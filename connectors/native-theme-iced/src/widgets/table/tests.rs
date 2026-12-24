@@ -5047,6 +5047,66 @@ fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> 
     Ok(())
 }
 
+/// Above 1 a table draws its header's bottom line on the device rows
+/// [`bottom_line_at`] gives and no other, the separator above it down to
+/// them, in both directions (KQ-29.7's rule R at 1.25, 1.5, 1.75 and 3).
+#[test]
+fn above_one_the_headers_bottom_line_is_drawn_on_the_rows_rule_r_gives() -> TestResult {
+    for scale in [1.25_f32, 1.5, 1.75, 3.0] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            let header = r.list.header(q(WidgetState::NONE));
+            let ground = fill(&header)?;
+            let (_, line) = Look::of(&header, "list.header", None)?.without_bottom_line();
+            let (width, line) = line.ok_or("no bottom line")?;
+            let line = over(ground, line);
+            let columns: Vec<_> = (0..2)
+                .map(|i| {
+                    Column::new(label(if i == 0 { "Name" } else { "Size" }))
+                        .width(Length::Fixed(100.0))
+                })
+                .collect();
+            let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+            let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+            let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+            let (_, headers, _) = nodes(&window);
+            let shot = window.shot(scale);
+            let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+            let shift = if direction == Direction::Rtl {
+                1.0
+            } else {
+                0.0
+            };
+            for (i, section) in headers.iter().enumerate() {
+                let what = format!("{direction:?} at {scale}, section {i}");
+                let drawn = Rectangle {
+                    x: section.x + shift,
+                    ..*section
+                };
+                let bottom =
+                    crate::scale::with_scale(Some(scale), || bottom_line_at(drawn, width, true))
+                        .ok_or("no bottom line drawn")?;
+                let (first, end) = (
+                    (scale * bottom.y).round(),
+                    (scale * (bottom.y + bottom.height)).round(),
+                );
+                let inside = (scale * (drawn.x + 20.0)).floor();
+                for row in (first as u32..end as u32).map(|row| row as f32) {
+                    assert!(
+                        near(pixel(inside, row), line, 2.0),
+                        "{what}: the line on {row}"
+                    );
+                }
+                for row in [first - 1.0, end] {
+                    assert!(near(pixel(inside, row), ground, 2.0), "{what}: {row} bare");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// At 1 and 2, in both directions, a header's line ends where the bottom
 /// line under it starts: where the two cross the pixel is the line's colour
 /// once, and on the rest's line the rest's own paler bottom line alone; at
@@ -5147,31 +5207,31 @@ fn where_a_headers_line_crosses_its_bottom_line_the_pixel_is_drawn_once() -> Tes
 
 /// Left to right the line between two sections lies on the first's last
 /// column, cut to its rect, and the line after the last section on the
-/// header's empty rest's first column, at scale 1 and above as below it
-/// (probe F5, K429; probe H2, K458: sections 102 and 97 from 10 give
-/// 111 and 209, from 13 114 and 212). The cut removes the inner line only
-/// where the fraction of s × its column and s add up to less than one half
-/// (arithmetic from K458's clip: at 0.2 the line of the section from 10
-/// on floor(22.2) lies right of the section's span, which ends on 22).
+/// header's empty rest's first column, at scale 1 as below it (probe F5,
+/// K429; probe H2, K458: sections 102 and 97 from 10 give 111 and 209,
+/// from 13 114 and 212; above 1
+/// `above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does`).
+/// The cut removes the inner line only where the fraction of s × its
+/// column and s add up to less than one half (arithmetic from K458's clip:
+/// at 0.2 the line of the section from 10 on floor(22.2) lies right of the
+/// section's span, which ends on 22).
 #[test]
 fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
     for (at, inner, outer) in [(10.0_f32, 111.0, 209.0), (13.0, 114.0, 212.0)] {
         let first = Rectangle::new(Point::new(at, 0.0), Size::new(102.0, 30.0));
         let second = Rectangle::new(Point::new(at + 102.0, 0.0), Size::new(97.0, 30.0));
-        for scale in [1.0_f32, 1.25] {
-            crate::scale::with_scale(Some(scale), || {
-                assert_eq!(
-                    section_line_at(first, 1.0, false, true),
-                    Some((inner, 1.0, PenAt::Drawn)),
-                    "at {at}, {scale}"
-                );
-                assert_eq!(
-                    section_line_at(second, 1.0, false, false),
-                    Some((outer, 1.0, PenAt::Drawn)),
-                    "at {at}, {scale}"
-                );
-            });
-        }
+        crate::scale::with_scale(Some(1.0), || {
+            assert_eq!(
+                section_line_at(first, 1.0, false, true),
+                Some((inner, 1.0, PenAt::Drawn)),
+                "at {at}"
+            );
+            assert_eq!(
+                section_line_at(second, 1.0, false, false),
+                Some((outer, 1.0, PenAt::Drawn)),
+                "at {at}"
+            );
+        });
     }
     // K163 at 2: sections of 100 from 0, the lines on device 197 to 198 and
     // 397 to 398, the rest's after the third on 599 to 600.
@@ -5202,4 +5262,140 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
             );
         });
     }
+}
+
+/// What a device column of a header's bottom row holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Px {
+    /// A section's bottom line or a line between sections, #d1d2d2.
+    Line,
+    /// The empty rest's own bottom line, #e6e6e6.
+    Rest,
+    /// The fill, #fcfcfc.
+    Bare,
+}
+
+/// Above scale 1 a header's lines cover the device pixels `QHeaderView`'s
+/// do, by rule R (probe Q29, KQ-29.7: F5's and G10's header, sections 102
+/// and 97 wide in one 260 by 30 at window (10, 20) and (13, 20), left to
+/// right and right to left, light, at 1.25, 1.5, 1.75, 2, 3 and 4; the
+/// readings of `out_q29_header_*`, each run twice alike): the separators'
+/// device columns in the order of x, none for the inner line right to left
+/// at 1.5 from 10; the bottom line's device rows; and the bottom row's
+/// columns, from the header's first device column to its end, each
+/// section's line cut to its rect, the rest's left to right not, its line
+/// over the sections'. A separator ends where the bottom line starts.
+#[test]
+fn above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does() -> TestResult {
+    use Px::{Bare, Line, Rest};
+    type Case = (
+        bool,
+        f32,
+        f32,
+        &'static [(i32, i32)],
+        (i32, i32),
+        &'static [(i32, i32, Px)],
+    );
+    #[rustfmt::skip]
+    let cases: [Case; 24] = [
+        (false, 10.0, 1.25, &[(138, 139), (261, 262)], (61, 62), &[(13, 139, Line), (139, 140, Bare), (140, 261, Line), (261, 337, Rest), (337, 338, Bare)]),
+        (false, 10.0, 1.5, &[(166, 167), (313, 314)], (73, 74), &[(15, 167, Line), (167, 168, Bare), (168, 313, Line), (313, 404, Rest), (404, 405, Bare)]),
+        (false, 10.0, 1.75, &[(193, 195), (365, 367)], (85, 87), &[(18, 195, Line), (195, 196, Bare), (196, 365, Line), (365, 472, Rest), (472, 473, Bare)]),
+        (false, 10.0, 2.0, &[(221, 223), (417, 419)], (97, 99), &[(20, 223, Line), (223, 224, Bare), (224, 417, Line), (417, 539, Rest), (539, 540, Bare)]),
+        (false, 10.0, 3.0, &[(332, 335), (626, 629)], (146, 149), &[(30, 335, Line), (335, 336, Bare), (336, 626, Line), (626, 809, Rest), (809, 810, Bare)]),
+        (false, 10.0, 4.0, &[(442, 446), (834, 838)], (194, 198), &[(40, 446, Line), (446, 448, Bare), (448, 834, Line), (834, 1078, Rest), (1078, 1080, Bare)]),
+        (false, 13.0, 1.25, &[(142, 143), (264, 266)], (61, 62), &[(16, 143, Line), (143, 144, Bare), (144, 264, Line), (264, 341, Rest)]),
+        (false, 13.0, 1.5, &[(170, 172), (317, 319)], (73, 74), &[(20, 172, Line), (172, 173, Bare), (173, 317, Line), (317, 409, Rest), (409, 410, Bare)]),
+        (false, 13.0, 1.75, &[(199, 200), (370, 372)], (85, 87), &[(23, 200, Line), (200, 201, Bare), (201, 370, Line), (370, 477, Rest), (477, 478, Bare)]),
+        (false, 13.0, 2.0, &[(227, 229), (423, 425)], (97, 99), &[(26, 229, Line), (229, 230, Bare), (230, 423, Line), (423, 545, Rest), (545, 546, Bare)]),
+        (false, 13.0, 3.0, &[(341, 344), (635, 638)], (146, 149), &[(39, 344, Line), (344, 345, Bare), (345, 635, Line), (635, 818, Rest), (818, 819, Bare)]),
+        (false, 13.0, 4.0, &[(454, 458), (846, 850)], (194, 198), &[(52, 458, Line), (458, 460, Bare), (460, 846, Line), (846, 1090, Rest), (1090, 1092, Bare)]),
+        (true, 10.0, 1.25, &[(88, 89), (211, 212)], (61, 62), &[(13, 89, Rest), (89, 90, Bare), (90, 338, Line)]),
+        (true, 10.0, 1.5, &[(106, 107)], (73, 74), &[(15, 107, Rest), (107, 108, Bare), (108, 253, Line), (253, 254, Bare), (254, 405, Line)]),
+        (true, 10.0, 1.75, &[(123, 125), (296, 297)], (85, 87), &[(18, 125, Rest), (125, 126, Bare), (126, 295, Line), (295, 296, Bare), (296, 473, Line)]),
+        (true, 10.0, 2.0, &[(141, 143), (338, 339)], (97, 99), &[(20, 143, Rest), (143, 144, Bare), (144, 337, Line), (337, 338, Bare), (338, 540, Line)]),
+        (true, 10.0, 3.0, &[(212, 215), (507, 509)], (146, 149), &[(30, 215, Rest), (215, 216, Bare), (216, 506, Line), (506, 507, Bare), (507, 810, Line)]),
+        (true, 10.0, 4.0, &[(282, 286), (676, 678)], (194, 198), &[(40, 286, Rest), (286, 288, Bare), (288, 674, Line), (674, 676, Bare), (676, 1080, Line)]),
+        (true, 13.0, 1.25, &[(92, 93), (215, 216)], (61, 62), &[(16, 93, Rest), (93, 94, Bare), (94, 214, Line), (214, 215, Bare), (215, 341, Line)]),
+        (true, 13.0, 1.5, &[(110, 112), (258, 259)], (73, 74), &[(20, 112, Rest), (112, 113, Bare), (113, 257, Line), (257, 258, Bare), (258, 410, Line)]),
+        (true, 13.0, 1.75, &[(129, 130), (301, 302)], (85, 87), &[(23, 130, Rest), (130, 131, Bare), (131, 300, Line), (300, 301, Bare), (301, 478, Line)]),
+        (true, 13.0, 2.0, &[(147, 149), (344, 345)], (97, 99), &[(26, 149, Rest), (149, 150, Bare), (150, 343, Line), (343, 344, Bare), (344, 546, Line)]),
+        (true, 13.0, 3.0, &[(221, 224), (516, 518)], (146, 149), &[(39, 224, Rest), (224, 225, Bare), (225, 515, Line), (515, 516, Bare), (516, 819, Line)]),
+        (true, 13.0, 4.0, &[(294, 298), (688, 690)], (194, 198), &[(52, 298, Rest), (298, 300, Bare), (300, 686, Line), (686, 688, Bare), (688, 1092, Line)]),
+    ];
+    let header = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light())
+        .list
+        .header(q(WidgetState::NONE));
+    let part = Fitted {
+        look: Look::of(&header, "list.header", None)?,
+        corners: false,
+    };
+    assert_eq!(part.look.bottom_line_width(), Some(1.0));
+    let rect = |x: f32, width: f32| Rectangle::new(Point::new(x, 20.0), Size::new(width, 30.0));
+    for (rtl, at, scale, separators, rows, bottom) in cases {
+        let what = format!("{} from {at} at {scale}", if rtl { "rtl" } else { "ltr" });
+        let device = |v: f32| (scale * v).round() as i32;
+        crate::scale::with_scale(Some(scale), || {
+            // The sections as laid (right to left mirrored, drawn one
+            // column right), each line with whether a section follows it.
+            let lines = if rtl {
+                [
+                    (rect(at + 61.0, 97.0), false),
+                    (rect(at + 158.0, 102.0), true),
+                ]
+            } else {
+                [(rect(at, 102.0), true), (rect(at + 102.0, 97.0), false)]
+            };
+            let got: Vec<_> = lines
+                .iter()
+                .filter_map(|&(section, inner)| section_line_at(section, 1.0, rtl, inner))
+                .map(|(x, width, pen)| {
+                    assert_eq!(pen, PenAt::Drawn, "{what}");
+                    (device(x), device(x + width))
+                })
+                .collect();
+            assert_eq!(got, separators, "{what}: the separators");
+            let foot = above_bottom_line(&part, 50.0);
+            assert_eq!(device(50.0 - foot), rows.0, "{what}: the separators' foot");
+            // Each part's drawn rect, whether its line is cut to it, and
+            // what it draws, in the order drawn: the sections, then the
+            // rest.
+            let parts = if rtl {
+                [
+                    (rect(at + 159.0, 102.0), true, Line),
+                    (rect(at + 62.0, 97.0), true, Line),
+                    (rect(at, 62.0), true, Rest),
+                ]
+            } else {
+                [
+                    (rect(at, 102.0), true, Line),
+                    (rect(at + 102.0, 97.0), true, Line),
+                    (rect(at + 199.0, 61.0), false, Rest),
+                ]
+            };
+            let (first, end) = (device(at), device(at + 260.0));
+            let mut columns = vec![Bare; (end - first) as usize];
+            for (drawn, cut, px) in parts {
+                let line = bottom_line_at(drawn, 1.0, cut);
+                let line = line.unwrap_or(Rectangle::new(Point::ORIGIN, Size::ZERO));
+                assert_eq!(
+                    (device(line.y), device(line.y + line.height)),
+                    rows,
+                    "{what}: the bottom line's rows under {drawn:?}"
+                );
+                for column in device(line.x).max(first)..device(line.x + line.width).min(end) {
+                    if let Some(at) = columns.get_mut((column - first) as usize) {
+                        *at = px;
+                    }
+                }
+            }
+            let mut read = Vec::with_capacity(columns.len());
+            for &(from, to, px) in bottom {
+                read.extend((from..to).map(|_| px));
+            }
+            assert_eq!(columns, read, "{what}: the bottom row from {first}");
+        });
+    }
+    Ok(())
 }

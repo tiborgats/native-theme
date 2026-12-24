@@ -1,8 +1,7 @@
 //! A label read as KDE's Qt reads one with mnemonics ([`Marks`]) and the
 //! text look that draws it with its marked characters underlined
 //! ([`TextLook::draw_marked`]): a menu's titles and entries draw it, and a
-//! [`super::TextLine`] made by [`super::TextLine::mnemonic`], a control's
-//! label.
+//! [`super::MnemonicLine`], a control's label.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -16,7 +15,7 @@ use super::baseline::{Baseline, line_top};
 use super::drop_down::{line_text, text_size};
 
 /// What a label read as KDE's Qt reads it marks (`menu::Entry::mnemonic`,
-/// `menu::mnemonic_bar`, [`super::TextLine::mnemonic`]): its key, the byte
+/// `menu::mnemonic_bar`, [`super::MnemonicLine`]): its key, the byte
 /// ranges of the characters it underlines in the text it shows, and the
 /// pieces Qt draws that text in while the line shows, `None` where it
 /// marks several, whose pieces were not measured (`native_theme::fonts`,

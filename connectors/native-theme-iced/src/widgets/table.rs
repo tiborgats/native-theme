@@ -88,16 +88,38 @@ const HEADER_FLAGS: [WidgetState; 3] = [
 /// 14 of 14 readings).
 const MIRRORED_ONE_RIGHT: f32 = 1.0;
 
-/// Whether a header's line `width` wide lies half its width left of and
-/// above its place at the scale drawn at now: above 1, where half of it is
-/// a whole number of device pixels, as Qt's aliased line of a logical
-/// pixel covers device [2x − 1, 2x + 1) at 2 (K163 left to right, K454
-/// right to left: the separators, the line after the last section and the
-/// bottom line). Not read at any other scale above 1.
-fn left_by_half(width: f32) -> bool {
-    let scale = crate::scale::current();
-    let half = device_scale(scale) * f64::from(width) / 2.0;
-    scale > 1.0 && half > 0.0 && half.fract() == 0.0
+/// The device pixels along one axis, the first and the end (not in it), that
+/// a header's line covering the logical pixels [`from`, `to`) at scale 1
+/// covers at `scale` above 1, by rule R (probe Q29, KQ-29.7: F5's and G10's
+/// header at 1.25, 1.5, 1.75, 2, 3 and 4, both directions; the separators
+/// 12 of 12 a direction, the bottom line 24 of 24): Qt's aliased line
+/// covers the device pixels whose centre lies in (s (from − 1/2), s (to −
+/// 1/2)], s the stated decimal ([`device_scale`]), half a logical pixel up
+/// and left of its place; at 2 the line on column x covers device [2x − 1,
+/// 2x + 1) (K163 left to right, K454 right to left). Read with lines a
+/// logical pixel wide.
+fn rule_r(from: f32, to: f32, scale: f32) -> (f64, f64) {
+    let s = device_scale(scale);
+    let first = |at: f32| (s * (f64::from(at) - 0.5) - 0.5).floor() + 1.0;
+    (first(from), first(to))
+}
+
+/// `pixels`, device pixels from the first to the end, cut to the device
+/// span of a rect `length` long from `at` at `scale`, as `QHeaderView` clips
+/// a section's painting to its rect: from r(s × `at`) to r(s × (`at` +
+/// `length`)) (KQ-29.7: right to left the inner line begins at r(s × its
+/// drawn left), each section's bottom line at r(s × its left)).
+fn cut_to(pixels: (f64, f64), at: f32, length: f32, scale: f32) -> (f64, f64) {
+    let (first, end) = span(at, length, scale);
+    (pixels.0.max(first), pixels.1.min(end))
+}
+
+/// `pixels`, device pixels from the first to the end, as a logical place
+/// and length at `scale`; `None` where they hold no pixel.
+fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
+    let s = device_scale(scale);
+    let (first, end) = pixels;
+    (end > first).then(|| ((first / s) as f32, ((end - first) / s) as f32))
 }
 
 /// Where the line `width` wide of the header's section `section` stands,
@@ -115,12 +137,14 @@ fn left_by_half(width: f32) -> bool {
 /// cut to that rect, below scale 1 only where the column the pen takes lies
 /// in the rect's device span (the fraction of s × place below one half);
 /// the last section's on the column left of its rect, the header's empty
-/// rest's last, uncut. In both directions, where half the line is a whole
-/// number of device pixels ([`left_by_half`]), Qt's aliased line lies half
-/// its width left of its column, cut to the rect as above (at 2: K163, left
-/// to right, sections from 0 of 100, the lines on device 197 to 198 and 397
-/// to 398, the rest's on 599 to 600; K454, right to left, the outer line
-/// on 141 to 142, the inner cut to 338). `None` where the line is cut away.
+/// rest's last, uncut. Above scale 1 on the device pixels rule R gives for
+/// that column ([`rule_r`]), cut to the rect as above: the inner line right
+/// to left begins at r(s × its drawn left), wholly cut away at 1.5 from 10
+/// (KQ-29.7: sections 102 and 97 from 10 and 13 at 1.25 to 4; at 2 K163,
+/// left to right, sections from 0 of 100, the lines on device 197 to 198
+/// and 397 to 398, the rest's on 599 to 600; K454, right to left, the outer
+/// line on 141 to 142, the inner cut to 338). `None` where the line is cut
+/// away.
 fn section_line_at(
     section: Rectangle,
     width: f32,
@@ -128,7 +152,21 @@ fn section_line_at(
     inner: bool,
 ) -> Option<(f32, f32, PenAt)> {
     let scale = crate::scale::current();
-    let left_by_half = left_by_half(width);
+    let right = section.x + section.width;
+    if scale > 1.0 {
+        let (from, rect) = match (rtl, inner) {
+            (false, true) => (right - width, Some((section.x, section.width))),
+            (false, false) => (right, None),
+            (true, false) => (section.x, None),
+            (true, true) => {
+                let x = section.x + MIRRORED_ONE_RIGHT;
+                (x, Some((x, section.width)))
+            }
+        };
+        let pixels = rule_r(from, from + width, scale);
+        let pixels = rect.map_or(pixels, |(at, length)| cut_to(pixels, at, length, scale));
+        return on_device(pixels, scale).map(|(x, wide)| (x, wide, PenAt::Drawn));
+    }
     let shown = |x: f32, from: f32, to: f32| match thin_pen(width, x, scale) {
         Some((pixel, _)) if scale < 1.0 => {
             let (first, end) = span(from, to - from, scale);
@@ -136,78 +174,92 @@ fn section_line_at(
         }
         _ => Some((x, width, PenAt::Drawn)),
     };
-    let right = section.x + section.width;
     match (rtl, inner) {
-        (false, true) if left_by_half => Some((right - width - width / 2.0, width, PenAt::Drawn)),
         (false, true) => shown(right - width, section.x, right),
-        (false, false) if left_by_half => Some((right - width / 2.0, width, PenAt::Drawn)),
         (false, false) => Some((right, width, PenAt::Drawn)),
-        (true, false) if left_by_half => Some((section.x - width / 2.0, width, PenAt::Drawn)),
         (true, false) => Some((section.x, width, PenAt::Drawn)),
         (true, true) => {
             let x = section.x + MIRRORED_ONE_RIGHT;
-            if left_by_half {
-                Some((x, width / 2.0, PenAt::Drawn))
-            } else {
-                shown(x, x, right + MIRRORED_ONE_RIGHT)
-            }
+            shown(x, x, right + MIRRORED_ONE_RIGHT)
         }
     }
 }
 
-/// `part` as a header's section or its empty rest on `drawn` paints it, and
-/// its bottom line apart where [`left_by_half`] holds for it: the part
-/// without that line, and the line half its width up and left of its place,
-/// [w / 2 left of `drawn`'s left, its right less w / 2) by [its bottom less
-/// 3w / 2, its bottom less w / 2), uncut (K163 at 2: device rows 57 and 58
-/// of a header 30 high, row 59 bare; K454 right to left: rows 97 and 98
-/// of one at 70). A section cuts it to its rect, which leaves its last
-/// device column bare (K163: 199 and 399; K454: 143 and 337); the rest
-/// does not (K163: from 599). Else `part` itself and no line.
-fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
-    if !part.look.bottom_line_width().is_some_and(left_by_half) {
+/// `part` as a header's section or its empty rest on `drawn` (on the
+/// window's device grid) paints it, and above scale 1 its bottom line apart:
+/// the part without that line, and the line on the device pixels
+/// [`bottom_line_at`] gives, cut to `drawn` where `cut`. At 1 and below
+/// `part` itself and no line.
+fn halved_bottom(
+    part: &Fitted,
+    drawn: Rectangle,
+    cut: bool,
+) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
+    if crate::scale::current() <= 1.0 || part.look.bottom_line_width().is_none() {
         return (Cow::Borrowed(part), None);
     }
     let (look, line) = part.look.clone().without_bottom_line();
-    match line {
-        Some((width, color)) => {
-            let half = width / 2.0;
-            let line = Rectangle {
-                x: drawn.x - half,
-                y: drawn.y + drawn.height - width - half,
-                width: drawn.width,
-                height: width,
-            };
-            let part = Fitted {
-                look,
-                corners: part.corners,
-            };
-            (Cow::Owned(part), Some((line, color)))
-        }
-        _ => (Cow::Borrowed(part), None),
-    }
+    let line = line.and_then(|(width, color)| Some((bottom_line_at(drawn, width, cut)?, color)));
+    let part = Fitted {
+        look,
+        corners: part.corners,
+    };
+    (Cow::Owned(part), line)
 }
 
-/// How far above the bottom of `part`, a header's section or its empty rest,
-/// its bottom line starts at the scale drawn at now ([`halved_bottom`]),
-/// which is where a header's line over it ends: at 1 and above, where the
-/// two cross, `QHeaderView`'s pixel is the line's colour once, and on the
-/// rest's line the rest's own paler bottom line alone (K163 left to right:
-/// at 1 column 99 rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2
-/// column 198 rows 0 to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58
-/// #e6e6e6; K454 the same right to left at 1 and 2). 0 without a bottom
-/// line, and below 1, where KDE's antialiased lines add where they cross
-/// (K454 at 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec
-/// beside it and the separator #dbdcdc above it).
-fn above_bottom_line(part: &Fitted) -> f32 {
+/// Where the bottom line `width` wide of a header's section or its empty
+/// rest on `drawn` (on the window's device grid) lies at the scale drawn at
+/// now above 1, as `QHeaderView` draws it, by rule R ([`rule_r`]): its rows
+/// those of the part's last logical row, its columns those of a line from
+/// the part's first column to its last, cut to `drawn`'s device span where
+/// `cut` (KQ-29.7, 24 of 24 readings: a header 30 high at y 20 on rows 61
+/// at 1.25, 73 at 1.5, 85 and 86 at 1.75, 97 and 98 at 2, 146 to 148 at 3,
+/// 194 to 197 at 4; each section's segment from r(s × its left), which
+/// leaves a device column bare after a section; left to right the empty
+/// rest's from the first column of the line after the last section; at 2
+/// K163 and K454). A section cuts it, the rest left to right does not; the
+/// rest right to left begins with the header, whose device span cuts it.
+/// `None` where the line holds no device pixel.
+fn bottom_line_at(drawn: Rectangle, width: f32, cut: bool) -> Option<Rectangle> {
+    let scale = crate::scale::current();
+    let bottom = drawn.y + drawn.height;
+    let columns = rule_r(drawn.x, drawn.x + drawn.width, scale);
+    let columns = if cut {
+        cut_to(columns, drawn.x, drawn.width, scale)
+    } else {
+        columns
+    };
+    let (x, wide) = on_device(columns, scale)?;
+    let (y, high) = on_device(rule_r(bottom - width, bottom, scale), scale)?;
+    Some(Rectangle {
+        x,
+        y,
+        width: wide,
+        height: high,
+    })
+}
+
+/// How far above `bottom`, the bottom of `part`, a header's section or its
+/// empty rest, its bottom line starts at the scale drawn at now
+/// ([`bottom_line_at`]), which is where a header's line over it ends: at 1
+/// and above, where the two cross, `QHeaderView`'s pixel is the line's
+/// colour once, and on the rest's line the rest's own paler bottom line
+/// alone (K163 left to right: at 1 column 99 rows 0 to 29 #d1d2d2, column
+/// 300 row 29 #e6e6e6; at 2 column 198 rows 0 to 58 #d1d2d2, row 59 bare,
+/// column 599 rows 57 and 58 #e6e6e6; K454 the same right to left at 1 and
+/// 2; KQ-29.7 at 1.25 to 4: each separator down to the row above the
+/// bottom line, which covers its columns). 0 without a bottom line, and
+/// below 1, where KDE's antialiased lines add where they cross (K454 at
+/// 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec beside it and
+/// the separator #dbdcdc above it).
+fn above_bottom_line(part: &Fitted, bottom: f32) -> f32 {
+    let scale = crate::scale::current();
     match part.look.bottom_line_width() {
-        Some(width) if crate::scale::current() >= 1.0 => {
-            if left_by_half(width) {
-                width + width / 2.0
-            } else {
-                width
-            }
+        Some(width) if scale > 1.0 => {
+            let (first, _) = rule_r(bottom - width, bottom, scale);
+            bottom - (first / device_scale(scale)) as f32
         }
+        Some(width) if scale >= 1.0 => width,
         _ => 0.0,
     }
 }
@@ -2387,9 +2439,19 @@ where
                     // sections, no line (K454: `fillRect (0, 0, W, 30)`).
                     let rest_line = match rest {
                         Some(rest) => {
-                            let (part, line) = halved_bottom(&look.rest, rest);
+                            let shown = Rectangle {
+                                x: rest.x - scrolled,
+                                ..rest
+                            };
+                            let (part, line) = halved_bottom(&look.rest, shown, look.rtl);
                             part.paint(renderer, rest, clip, frame, look.inner_radius);
-                            line
+                            line.map(|(line, color)| {
+                                let line = Rectangle {
+                                    x: line.x + scrolled,
+                                    ..line
+                                };
+                                (line, color)
+                            })
                         }
                         None if look.rtl => {
                             let first_column = Rectangle {
@@ -2442,21 +2504,33 @@ where
                         // The line between two sections stands over the
                         // first's bottom line, the one after the last over
                         // the rest's.
-                        let foot = above_bottom_line(if inner { part } else { &look.rest });
-                        let (part, bottom) = halved_bottom(part, drawn);
-                        part.paint(renderer, drawn, clip, frame, look.inner_radius);
-                        if let Some((line, color)) = bottom
-                            && let Some(line) = line.intersection(&drawn)
-                        {
-                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
-                        }
-                        // The line is placed where the window shows it, the
-                        // header scrolled with the cells: its pixels are
-                        // the window's.
+                        let foot = above_bottom_line(
+                            if inner { part } else { &look.rest },
+                            section.y + section.height,
+                        );
+                        // The lines are placed where the window shows them,
+                        // the header scrolled with the cells: their pixels
+                        // are the window's.
                         let shown = Rectangle {
                             x: section.x - scrolled,
                             ..section
                         };
+                        let (part, bottom) = halved_bottom(
+                            part,
+                            Rectangle {
+                                x: drawn.x - scrolled,
+                                ..drawn
+                            },
+                            true,
+                        );
+                        part.paint(renderer, drawn, clip, frame, look.inner_radius);
+                        if let Some((line, color)) = bottom {
+                            let line = Rectangle {
+                                x: line.x + scrolled,
+                                ..line
+                            };
+                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                        }
                         // The line after the last section is the empty
                         // rest's own, in the rest's state (F5, K429).
                         let color = if inner {

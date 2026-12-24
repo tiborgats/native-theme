@@ -1473,11 +1473,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   right to left a header's sections, their titles and arrows, are drawn
   one column right of their mirrored place, as `QHeaderView` draws them,
   the line between two cut to the section (below 1 shown only where its
-  column lies in the section's physical span). At 2, in both directions,
-  the separators lie half a logical pixel left of their column and the
-  bottom line half a logical pixel up, cut to each section, as KDE draws
-  them there; at 1.25, 1.5, 1.75 and 3 no reading places them, and they
-  stay on their columns and rows.
+  column lies in the section's physical span). Above 1, in both
+  directions, the separators and the bottom line cover the physical
+  pixels whose centre lies in their logical column or row moved half a
+  logical pixel left or up, a section's bottom line cut to the section,
+  as KDE draws them (read at 1.25, 1.5, 1.75, 2, 3 and 4).
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the

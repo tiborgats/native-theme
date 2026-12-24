@@ -4630,7 +4630,7 @@ where
         match state.downcast_mut::<ContextWait>() {
             Some(wait) if wait.open => Some(overlay::Element::new(Box::new(ContextLed {
                 inner,
-                pointer: wait.at + translation,
+                pointer: Point::new(wait.at.x + translation.x, wait.at.y + translation.y),
                 look: Rc::clone(&self.look),
                 spots: Rc::clone(&self.spots),
                 keys: Rc::clone(&self.keys),
