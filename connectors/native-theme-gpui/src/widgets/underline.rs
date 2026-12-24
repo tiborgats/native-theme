@@ -29,13 +29,19 @@ pub(super) struct Underline {
     width: f32,
     /// How far below the box's lower edge the line's centre lies: finite.
     offset: f32,
+    /// `layout.raster_rule`: whether below scale 1 the line is Qt's thin
+    /// pen ([`thin_pen`]).
+    raster_rule: Option<native_theme::RasterRule>,
 }
 
 impl Underline {
-    /// The line `f` states: `None` where it is no underline, or its stroke
-    /// is none, per side, or of a width that is not positive, or its width or
-    /// offset is not finite.
-    pub(super) fn of(f: &FocusIndicator) -> Option<Self> {
+    /// The line `f` states, drawn by the theme's `raster_rule`: `None` where
+    /// it is no underline, or its stroke is none, per side, or of a width
+    /// that is not positive, or its width or offset is not finite.
+    pub(super) fn of(
+        f: &FocusIndicator,
+        raster_rule: Option<native_theme::RasterRule>,
+    ) -> Option<Self> {
         if f.kind != FocusKind::Underline {
             return None;
         }
@@ -46,6 +52,7 @@ impl Underline {
             color: crate::hsla(color),
             width,
             offset: f.offset,
+            raster_rule,
         })
     }
 
@@ -63,7 +70,7 @@ impl Underline {
     ) -> Option<Self> {
         let part = part(r, focus_state(by_key) | at);
         let (f, _) = part_focus(r, &part, homes)?;
-        let line = Self::of(f)?;
+        let line = Self::of(f, r.layout.raster_rule)?;
         (by_key || !keyboard_only(f)).then_some(line)
     }
 
@@ -92,7 +99,7 @@ impl Underline {
         // Leaving, the line is the one it was drawn as: the focused part's.
         let held = part(r, focus_state(focus != Some(false)) | at);
         let (f, _) = part_focus(r, &held, homes)?;
-        let line = Self::of(f)?;
+        let line = Self::of(f, r.layout.raster_rule)?;
         let shows = if keyboard_only(f) {
             WidgetState::FOCUS_VISIBLE
         } else {
@@ -124,8 +131,9 @@ impl Underline {
     /// edge of the line and of the clip is multiplied by the scale and
     /// rounded to a whole device pixel, halves up.
     ///
-    /// A line narrower than a device pixel (below scale 1) is drawn as Qt
-    /// draws a pen: one device row on floor(scale × c), c the logical row
+    /// A line narrower than a device pixel (below scale 1), where the theme
+    /// paints by Qt's raster engine, is drawn as Qt draws a pen: one device
+    /// row on floor(scale × c), c the logical row
     /// the line lies on at scale 1 (the widget's top and the line's place
     /// below it, rounded as at scale 1), at the share `width × scale` of its
     /// colour ([`thin_pen`]), from column floor(scale × L) to floor(scale ×
@@ -159,7 +167,7 @@ impl Underline {
         let down = (below + 0.5).floor();
         // From the widget's top, whose device row the `f32` top times the
         // scale can fall just short of.
-        if let Some(pen) = thin_pen(top, down, self.width, scale) {
+        if let Some(pen) = thin_pen(self.raster_rule, top, down, self.width, scale) {
             let s = device_scale(scale);
             let row = (s * f64::from(pen.start)).round();
             let first = (s * f64::from(from)).floor();

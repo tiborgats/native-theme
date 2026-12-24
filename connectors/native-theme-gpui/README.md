@@ -879,11 +879,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
   read theirs with their own `mnemonics`. While Alt is held the line under
-  the marked letter shows, the label drawn in Qt's pieces; no line is drawn
+  the marked letter shows where the theme places it as Qt's band
+  (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
+  elsewhere), the label drawn in Qt's pieces; no line is drawn
   where gpui draws the letter in a fallback face, and a label laid right to
   left is drawn whole. A window's own binding on Alt and a letter shares the
   letter as Qt's window shortcut does. On X11, under a theme that states
-  `layout.popup_placement`, the menus lie on the device pixel KDE's do.
+  `layout.popup_placement`, the menus, a drop-down's open list and the date
+  field's calendar lie on the device pixel KDE's do, taken from the window's
+  place as gpui last heard it: before the window's first move is reported,
+  and after a resize by its left or top edge, that place is stale and they
+  may lie a device pixel off. Under Wayland they lie where gpui lays them,
+  the compositor telling the window neither place.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
@@ -935,7 +942,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   right or the middle button acts as one of the left (K293, K300). A `List`'s application
   holds one in its delegate, marks the row with it, and calls its `key`
   from the List's keys; in a `TablePlace` the mirror holds the table's
-  (`TableMirror::current`), its keys move it, and `TableParts` frames the
+  where the theme states a Qt item view (`list.interaction`, `kde-breeze`;
+  under any other theme the table has no current cell, and component's
+  `DataTable` answers its keys and presses itself, with no wait after a
+  press and its own double click) (`TableMirror::current`), its keys move it, and `TableParts` frames the
   current cell, unselected, in `list.item_focus` while the table has the
   focus. In a table that selects rows the current item is still a cell
   (kde-more.md K274): a click makes its cell current, Control with a key
@@ -1251,8 +1261,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `geometry::button` and `geometry::toolbar_button_rest` lay the theme's margin
   round the frame (KDE's 1 a side) as gpui's margin, outside the Button's own
   box, which gpui tests a press against, so a press in the margin does not
-  reach the Button, where Qt's push and tool buttons take it (Qt's
-  `QPushButton::hitButton` tests the whole box); room inside that box would
+  reach the Button, where KDE's push and tool buttons take it (not
+  measured); room inside that box would
   put the Button's fill and border at its edge, and a wrapper round the
   Button with the margin as its padding and an `on_click` would take the
   press without the pressed look, which the Button draws from its own box

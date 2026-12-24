@@ -485,6 +485,181 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
     }
 }
 
+/// Qt's item view's keys are kde-breeze's alone (`list.interaction`
+/// `QtItemView`, K267): with it unstated the table claims no key and keeps
+/// no current cell, and component's `DataTable` takes Up and Down itself,
+/// Down selecting the first row and then each next, Up the one before.
+#[gpui::test]
+fn without_qts_item_view_the_tables_own_keys_move_its_selection(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(r.list.interaction.is_some(), "precondition");
+    r.list.interaction = None;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_under(&mut app, &r, (Some(12), px(200.)));
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    let mut selected = Vec::new();
+    for key in ["down", "down", "down", "up"] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        selected.push(cx.update(|_, cx| state.read(cx).selection()));
+    }
+    assert_eq!(selected, [Row(0), Row(1), Row(2), Row(1)]);
+    let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
+    assert_eq!(current, None, "no current cell of Qt's");
+}
+
+/// With `list.interaction` unstated the presses are `DataTable`'s own, none
+/// of Qt's item view's: Control with a press on the selected row keeps it
+/// selected (component selects on a modified click), not turned over; a
+/// right press marks its row for the context menu and a middle press does
+/// nothing, neither selecting; and two presses pair only as the platform
+/// counts them (`click_count`), a press outside the table included, the
+/// connector pairing none itself.
+#[gpui::test]
+fn without_qts_item_view_the_presses_are_the_tables_own(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.interaction = None;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_under(&mut app, &r, (Some(12), px(200.)));
+    let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let told = doubles.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&state, move |_, event: &TableEvent, _| {
+            if let TableEvent::DoubleClickedRow(row) = event {
+                told.borrow_mut().push(*row);
+            }
+        })
+        .detach();
+    });
+    let selection = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.update(|_, cx| state.read(cx).selection())
+    };
+    let press = |cx: &mut VisualTestContext, at, button, modifiers, count| {
+        cx.simulate_event(gpui::MouseDownEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+        });
+    };
+    let two = centre(bounds(cx, parted_cell(2, 1)));
+    press(cx, two, MouseButton::Left, Modifiers::none(), 1);
+    assert_eq!(selection(cx), Row(2), "a press");
+    press(cx, two, MouseButton::Left, Modifiers::control(), 1);
+    assert_eq!(
+        selection(cx),
+        Row(2),
+        "Control with a press on the selected row"
+    );
+
+    let one = centre(bounds(cx, parted_cell(1, 1)));
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        press(cx, one, button, Modifiers::none(), 1);
+        assert_eq!(selection(cx), Row(2), "{button:?}");
+    }
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).right_clicked_row()),
+        Some(1),
+        "the row the context menu is for"
+    );
+
+    press(cx, two, MouseButton::Left, Modifiers::none(), 1);
+    wait_ms(cx, 100);
+    press(cx, two, MouseButton::Left, Modifiers::none(), 1);
+    redraw(cx);
+    assert!(doubles.borrow().is_empty(), "two single presses");
+    let outside = gpui::point(two.x, px(260.));
+    press(cx, outside, MouseButton::Left, Modifiers::none(), 1);
+    press(cx, two, MouseButton::Left, Modifiers::none(), 2);
+    redraw(cx);
+    assert_eq!(*doubles.borrow(), [2], "the platform's second press");
+    assert_eq!(selection(cx), Row(2));
+    let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
+    assert_eq!(current, None, "no current cell of Qt's");
+}
+
+/// `QHeaderView`'s line rules are kde-breeze's alone
+/// (`list.header_line_placement` `AliasedClipped`, K721): with the
+/// placement and `layout.raster_rule` unstated every section, the last one
+/// too, draws its line at its end edge (its right, its left right to
+/// left), as gpui-component's header cells do, the empty area none, and
+/// below 1 each line keeps its whole colour.
+#[gpui::test]
+fn without_the_stated_placement_every_section_draws_its_line_at_its_end(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(native_theme::WidgetState::NONE).variant(
+        native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        },
+    );
+    let Ok(Some(separator)) =
+        crate::fill_of(&r.list.header_separator(query), "list.header_separator")
+    else {
+        panic!("kde-breeze states the header's separator");
+    };
+    for rtl in [false, true] {
+        for scale in [1.0_f32, 0.5] {
+            let mut app = base.clone();
+            let (cx, _) =
+                parted_window_edited(&mut app, rtl, false, (false, 400.), Rc::default(), |r| {
+                    r.list.header_line_placement = None;
+                    r.layout.raster_rule = None;
+                });
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let heads = [column_box(cx, 0), column_box(cx, 1), column_box(cx, 2)];
+            let device = |x: Pixels| (f32::from(x) * scale).round();
+            let line = (f32::from(px(1.)) * scale).max(1.0).round();
+            let mut want: Vec<f32> = heads
+                .iter()
+                .map(|head| {
+                    if rtl {
+                        device(head.left())
+                    } else {
+                        device(head.right()) - line
+                    }
+                })
+                .collect();
+            want.sort_by(f32::total_cmp);
+            let middle = bounds(cx, TITLES[0]).center().y.scale(scale);
+            let mut lines: Vec<_> = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+                    .filter(|q| q.bounds.size.height > q.bounds.size.width)
+                    .filter_map(|q| {
+                        let c = q.background.as_solid()?;
+                        ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l))
+                            .then_some((q.bounds.left().0.round(), c.a))
+                    })
+                    .collect()
+            });
+            lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let got: Vec<_> = lines.iter().map(|(left, _)| *left).collect();
+            assert_eq!(
+                got, want,
+                "right to left {rtl} at {scale}: the lines' columns, {lines:?}"
+            );
+            assert!(
+                lines.iter().all(|(_, alpha)| *alpha == separator.a),
+                "right to left {rtl} at {scale}: a line at a share, {lines:?}"
+            );
+        }
+    }
+}
+
 /// Probe G10's header (K454): two sections, 102 and 97 wide, in a header
 /// 260 wide at window x 10.
 struct GTen {
@@ -1118,9 +1293,8 @@ fn widths_changed(cx: &mut VisualTestContext, held: &Held) -> Rc<RefCell<Vec<Vec
 
 /// The ruling's test 3 (K246): right to left a column's own handle lies at
 /// its left edge, and a drag of it to the left widens the column by as
-/// much, its right edge kept (qtbase `QHeaderView::mouseMoveEvent`,
-/// `firstPos - pos`); the column at its left keeps its width and moves
-/// with the edge. Dragged right past its least width it stops there. The
+/// much, its right edge kept; the column at its left keeps its width and
+/// moves with the edge. Dragged right past its least width it stops there. The
 /// table tells the new widths once, at the release, which
 /// [`TableMirror::follow`] gives in the application's order. The first
 /// column has no handle at its right edge; the last has one at its left.
@@ -2462,6 +2636,18 @@ fn parted_window(
     (bordered, width): (bool, f32),
     weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
 ) -> (&mut VisualTestContext, PartedState) {
+    parted_window_edited(cx, rtl, sorted, (bordered, width), weights, |_| {})
+}
+
+/// [`parted_window`] under kde-breeze's theme with `edit` applied to it.
+fn parted_window_edited(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    sorted: bool,
+    (bordered, width): (bool, f32),
+    weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, PartedState) {
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
     let direction = if rtl {
@@ -2470,9 +2656,11 @@ fn parted_window(
         gpui_base::LayoutDirection::Ltr
     };
     cx.update(|cx| direction.set_global(cx));
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let weights = weights.clone();
@@ -2657,6 +2845,34 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
         "the grid line at the left edge"
     );
     cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// A reversed `QHeaderView`'s pixel is kde-breeze's alone
+/// (`list.header_line_placement` `AliasedClipped`, K246, K454): with the
+/// placement unstated, right to left a section's title and its sort arrow
+/// stand at their mirrored place, as gpui-component's header cells do, their
+/// gaps from the edges the same as left to right.
+#[gpui::test]
+fn without_the_stated_placement_a_reversed_section_is_mirrored_whole(base: &mut TestAppContext) {
+    let gaps = |rtl: bool| {
+        let mut app = base.clone();
+        let (cx, _) =
+            parted_window_edited(&mut app, rtl, true, (false, 400.), Rc::default(), |r| {
+                r.list.header_line_placement = None;
+            });
+        let zero = column_box(cx, 0);
+        let title = bounds(cx, TITLES[0]);
+        let arrow = bounds(cx, "native-sort-arrow");
+        let gaps = if rtl {
+            (arrow.left() - zero.left(), zero.right() - title.right())
+        } else {
+            (zero.right() - arrow.right(), title.left() - zero.left())
+        };
+        cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        gaps
+    };
+    let (ltr, rtl) = (gaps(false), gaps(true));
+    assert_eq!(rtl, ltr, "the arrow's and the title's gaps");
 }
 
 /// A bordered place round a table drawn through [`TableParts`] under
@@ -3503,6 +3719,27 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
     );
 }
 
+/// The wait's 100 ms are kde-breeze's `timings.row_reveal_extra_ms` (K503):
+/// with it unstated, Qt's item view kept, a press on the part-shown row
+/// makes it current and selected and nothing scrolls it, not at 500 ms nor
+/// 2 s later: the connector adds no time of its own.
+#[gpui::test]
+fn without_the_stated_extra_a_pressed_row_waits_for_no_reveal(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.row_reveal_extra_ms, Some(100), "precondition");
+    r.timings.row_reveal_extra_ms = None;
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((5, 1)), Row(5)));
+    wait_ms(cx, 500);
+    assert_eq!(body_of(cx, &state).2, 0.0, "at 500 ms");
+    wait_ms(cx, 1500);
+    assert_eq!(body_of(cx, &state).2, 0.0, "2 s after the press");
+}
+
 /// Probe Q6 (K500 to K502, K504, K505) and probe Q1 (K465), at
 /// kde-breeze's 400 ms: a second press on the part-shown row 5, 399 ms
 /// after the first at the same point or 5 px to its right, is a double
@@ -3738,7 +3975,11 @@ fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
 /// 5 are a double click, told, that leaves the wait the first press
 /// started, row 5 shown whole 500 ms after the first (K552); a right
 /// press on row 3, then two left presses on row 5, the second a double
-/// click, told, which ends the wait (K553).
+/// click, told, which ends the wait (K553); after the first three of
+/// K549's presses a fourth on row 5, the one double click, told
+/// (KQ-29.14); a left press on row 3, then a right one on row 5, none,
+/// row 5 shown whole 500 ms after the right press, its own wait
+/// (KQ-29.15).
 #[gpui::test]
 fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Middle, Right};
@@ -3822,6 +4063,18 @@ fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     assert_eq!(*doubles.borrow(), [5], "K553: the third told");
     wait_ms(cx, 2000);
     assert_eq!(body_of(cx, &state).2, 0.0, "K553: the wait ended");
+    let mut app = base.clone();
+    let (cx, _, doubles, _) = open(&mut app, None, height);
+    presses(
+        cx,
+        &[(four, Left), (five, Left), (five, Left), (five, Left)],
+    );
+    assert_eq!(*doubles.borrow(), [5], "KQ-29.14: the fourth told");
+    let mut app = base.clone();
+    let (cx, state, doubles, _) = open(&mut app, None, height);
+    presses(cx, &[(three, Left), (mid, Right)]);
+    assert!(doubles.borrow().is_empty(), "KQ-29.15: none told");
+    shown_at(cx, &state, 500, "KQ-29.15: the right press's own wait");
 }
 
 /// K362, K363: during the wait any key the table receives with the focus
@@ -5738,4 +5991,178 @@ fn below_scale_one_a_rows_line_is_the_scales_share_of_the_grid(base: &mut TestAp
             super::disabled::assert_close(drawn, read, &format!("at {scale}: K508"));
         }
     }
+}
+
+/// A table of four rows of two columns, in column 1 content that keeps
+/// its press (row 0), a field taking the focus (row 1), a check box
+/// (row 2) and a button (row 3), telling how often each was acted on.
+struct Boxed {
+    parts: TableParts,
+    field: gpui::FocusHandle,
+    checked: Rc<Cell<bool>>,
+    clicks: Rc<Cell<usize>>,
+}
+
+/// A [`Boxed`] table's state.
+type BoxedState = Entity<TableState<TableMirror<Boxed>>>;
+
+impl TableSource for Boxed {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        4
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(120.))
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let content = match (row_ix, col_ix) {
+            (0, 1) => div()
+                .debug_selector(|| "boxed-keeps".into())
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child("Keep")
+                .into_any_element(),
+            (1, 1) => div()
+                .id("boxed-field")
+                .debug_selector(|| "boxed-field".into())
+                .track_focus(&self.field)
+                .child("Field")
+                .into_any_element(),
+            (2, 1) => {
+                let checked = self.checked.clone();
+                div()
+                    .debug_selector(|| "boxed-check".into())
+                    .child(
+                        Checkbox::new("boxed-check")
+                            .label("Box")
+                            .checked(checked.get())
+                            .on_change(move |value, _, _| checked.set(*value)),
+                    )
+                    .into_any_element()
+            }
+            (3, 1) => {
+                let clicks = self.clicks.clone();
+                div()
+                    .debug_selector(|| "boxed-button".into())
+                    .child(
+                        Button::new("boxed-button")
+                            .label("Push")
+                            .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
+                    )
+                    .into_any_element()
+            }
+            _ => format!("Cell {row_ix} {col_ix}").into_any_element(),
+        };
+        self.parts.cell(content, false)
+    }
+}
+
+/// KQ-29.17: a click on a widget in a cell of KDE's view
+/// (`setIndexWidget`) makes its cell current, selects its row and gives the
+/// widget the focus, which acts on it; the view itself sees no press. So a
+/// press on a cell's content chooses its cell as a press on the cell does,
+/// also where the content keeps the press; a field taking the focus keeps
+/// it; and the check box and the button act.
+#[gpui::test]
+fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let checked = Rc::new(Cell::new(false));
+    let clicks = Rc::new(Cell::new(0));
+    let field: Rc<RefCell<Option<gpui::FocusHandle>>> = Rc::default();
+    let held: Rc<RefCell<Option<BoxedState>>> = Rc::default();
+    let (source_checked, source_clicks, keep) = (checked.clone(), clicks.clone(), held.clone());
+    let kept_field = field.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let (checked, clicks) = (source_checked.clone(), source_clicks.clone());
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let own = parts.clone();
+            let field = kept_field.clone();
+            let state = window.use_keyed_state("boxed", cx, |window, cx| {
+                let handle = cx.focus_handle();
+                *field.borrow_mut() = Some(handle.clone());
+                let source = Boxed {
+                    parts: own,
+                    field: handle,
+                    checked,
+                    clicks,
+                };
+                TableMirror::state(source, window, cx)
+            });
+            *keep.borrow_mut() = Some(state.clone());
+            let table = TableMirror::data_table(&state, cx);
+            div()
+                .w(px(300.))
+                .h(px(220.))
+                .child(TablePlace::new(&state, &parts, table.bordered(true), cx))
+                .into_any_element()
+        }),
+    );
+    cx.update(|window, _| window.activate_window());
+    redraw(cx);
+    let state = held.borrow().clone().expect("the table was drawn");
+    let doubles = Rc::new(Cell::new(0));
+    let told = doubles.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&state, move |_, event: &TableEvent, _| {
+            if matches!(
+                event,
+                TableEvent::DoubleClickedRow(_) | TableEvent::DoubleClickedCell(..)
+            ) {
+                told.set(told.get() + 1);
+            }
+        })
+        .detach();
+    });
+    let field = field.borrow().clone().expect("the field's handle");
+    let table = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
+    for (name, row) in [
+        ("boxed-keeps", 0),
+        ("boxed-field", 1),
+        ("boxed-check", 2),
+        ("boxed-button", 3),
+    ] {
+        let at = bounds(cx, name).center();
+        cx.simulate_click(at, Modifiers::default());
+        redraw(cx);
+        let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
+        let selection = cx.update(|_, cx| state.read(cx).selection());
+        assert_eq!(
+            (current, selection),
+            (Some((row, 1)), TableSelection::Row(row)),
+            "{name}: its cell current, its row selected"
+        );
+        let focused = cx.update(|window, cx| window.focused(cx));
+        assert!(
+            focused.as_ref() != Some(&table),
+            "{name}: the table took the content's focus"
+        );
+        // The connector's check box takes no focus on a press, so the
+        // field keeps it, where KDE's box takes it (KQ-29.17; the limits
+        // row "A press on a check box gives it no focus", an error of
+        // 0.8.3); the button takes it.
+        match row {
+            1 | 2 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
+            3 => assert!(
+                focused.is_some() && focused != Some(field.clone()),
+                "{name}: the button's focus"
+            ),
+            _ => {}
+        }
+    }
+    assert!(checked.get(), "the box was toggled");
+    assert_eq!(clicks.get(), 1, "the button was clicked");
+    assert_eq!(doubles.get(), 0, "no double click told");
 }

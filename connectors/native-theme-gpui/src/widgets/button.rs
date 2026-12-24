@@ -416,8 +416,8 @@ const BODY_MARGIN_HOMES: [&str; 4] = [
 /// `count` advances of the space of its font `font` (`style`'s), and the
 /// label's own width where it is read as Qt reads it (kde-more.md K258): the
 /// label Qt's natural width of the text (K257) and the space the core's
-/// `qt_space_advance`, where the theme's fonts are Qt's (`qt`,
-/// `typography.font_whole_pixels`) and the system's face of the font is
+/// `qt_space_advance`, where the theme measures text as Qt does (`qt`,
+/// `typography.text_metrics` `QtFontMetrics`) and the system's face of the font is
 /// read so (feature `system-fonts`, Linux and FreeBSD); else the label as
 /// gpui lays it out and the space gpui's advance of it rounded to a whole
 /// pixel, halves up.
@@ -704,7 +704,7 @@ impl Button {
 
     /// The menu `f` builds, as a [`Menu`](super::Menu), opened under the
     /// button at a press of it or of Space, at Enter's release, as
-    /// `QPushButton::setMenu`'s (qtbase v6.12.1), in place of
+    /// `QPushButton::setMenu`'s (not measured; K558 its place), in place of
     /// [`on_click`](Self::on_click), which it then never runs. The button
     /// stays down while the menu is open, a press on it closes the menu, and
     /// the focus comes back to it. Where gpui-component's button stands in,
@@ -985,7 +985,7 @@ impl Button {
             count => count,
         };
         let inert = self.disabled || self.loading;
-        // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
+        // Down while its menu is open (not measured).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
             "toolbar.button"
@@ -1036,7 +1036,7 @@ impl Button {
                 count,
                 text.clone(),
                 label_at(r, query, toolbar),
-                r.typography.font_whole_pixels == Some(true),
+                r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics),
             )),
             _ => None,
         };
@@ -1050,6 +1050,10 @@ impl Button {
         let labelled = self.label.is_some();
         // The line under the mark where the mark takes its key.
         let written = self.written.clone().filter(|_| !toolbar && menu.is_none());
+        // The button's rect, its margin in it, which cuts the line (K708).
+        let rect = written
+            .as_ref()
+            .map(|_| Rc::new(std::cell::Cell::new(None)));
         let base = self.base(&focus, no_focus);
         let Self {
             id,
@@ -1134,14 +1138,15 @@ impl Button {
             // A push button's box is even where the theme says so (K180).
             .child({
                 let even = !toolbar && r.button.even_label_box == Some(true);
-                match &written {
-                    Some(written) => super::mnemonic::lined(
+                match (&written, &rect) {
+                    (Some(written), Some(rect)) => super::mnemonic::lined(
                         written,
                         super::paragraph::laid(label, font.line_gap, even),
                         super::mnemonic::line_mode(cx),
+                        super::mnemonic::LabelOwner::PushButton(rect.clone()),
                     ),
-                    None if even => super::paragraph::even_paragraph(label, font.line_gap),
-                    None => super::paragraph::paragraph(label, font.line_gap),
+                    _ if even => super::paragraph::even_paragraph(label, font.line_gap),
+                    _ => super::paragraph::paragraph(label, font.line_gap),
                 }
             })
             .children(room)
@@ -1290,16 +1295,24 @@ impl Button {
                 move || format!("{id}")
             })
             .child(frame)
+            .when_some(rect, |base, rect| {
+                base.child(
+                    gpui::canvas(move |bounds, _, _| rect.set(Some(bounds)), |_, (), _, _| {})
+                        .absolute()
+                        .inset_0(),
+                )
+            })
             .refine_style(&style))
     }
 }
 
-/// A Space press on a focused button, as `QAbstractButton` takes it
-/// (qtbase v6.12.1, `QAbstractButton::keyPressEvent`, `keyReleaseEvent`):
-/// down while Space is held, acting at its release; Escape while it is held
-/// lifts it without acting, and so does the focus leaving, which gpui's
-/// keyboard click already refuses (`ClickEvent::Keyboard` needs the press
-/// and the release under one focus).
+/// A Space press on a focused button, as `QAbstractButton` takes it (K177:
+/// Space presses it; K166: a check box drawn down while Space is held; the
+/// rest not measured): down while Space is held, acting at its release;
+/// Escape while it is held lifts it without acting, and so does the focus
+/// leaving, which gpui's keyboard click already refuses
+/// (`ClickEvent::Keyboard` needs the press and the release under one
+/// focus).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SpaceHold {
     /// Space is held: the button is drawn pressed.
@@ -1368,7 +1381,7 @@ fn space_held<E: gpui::InteractiveElement>(
         }
         match key.key.as_str() {
             // A key held down repeats its press; Qt takes the first alone
-            // (`QAbstractButton::keyPressEvent`, `!e->isAutoRepeat()`).
+            // (kde-more.md K177: down at the key's press, not auto-repeated).
             "space" if !event.is_held => {
                 down.update(cx, |hold, _| {
                     hold.held = true;

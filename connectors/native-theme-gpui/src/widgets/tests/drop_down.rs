@@ -571,9 +571,8 @@ fn the_open_keys_move_choose_and_close(cx: &mut TestAppContext) {
     assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
 }
 
-/// A disabled row: the open list's keys pass over it (`QListView`'s
-/// `moveCursor`), the pointer does not make it current
-/// (`QAbstractItemView::setCurrentIndex` takes enabled rows only), a click
+/// A disabled row: the open list's keys pass over it, the pointer does not
+/// make it current (K219: it draws no highlight; the rest not measured), a click
 /// neither chooses it nor takes the current row away, and the keys of the
 /// closed trigger pass over it.
 #[gpui::test]
@@ -659,7 +658,7 @@ fn the_closed_keys_step_from_the_choice(cx: &mut TestAppContext) {
 }
 
 /// The open list stops at its ends: Down on the last row and Up on the
-/// first keep it current (`QListView::moveCursor`), where component's
+/// first keep it current (not measured), where component's
 /// `List` would wrap round.
 #[gpui::test]
 fn the_open_list_does_not_wrap(cx: &mut TestAppContext) {
@@ -725,7 +724,8 @@ fn enter_on_the_open_list_stays_there_where_the_theme_says_no_more(cx: &mut Test
 }
 
 /// With no current row, a search matching nothing, Enter keeps the list
-/// open and reaches no parent (`QComboBoxPrivateContainer::eventFilter`).
+/// open and reaches no parent (K185: the list chooses only an enabled
+/// row; with none current not measured).
 #[gpui::test]
 fn enter_on_no_row_keeps_the_list_open(cx: &mut TestAppContext) {
     let (cx, opened) = drop_window(
@@ -1736,12 +1736,10 @@ fn an_editable_drop_downs_widest_row_is_not_clipped(cx: &mut TestAppContext) {
     );
 }
 
-/// K250, `QComboBoxPrivate::recomputeSizeHint`: a drop-down sized to its
-/// rows counts its placeholder as one more row, and with no row takes 7
-/// times the advance of "x", in whole pixels; an editable one does not
-/// count its field's placeholder: the size hint counts the combo box's own
-/// placeholder alone, which Qt leaves to the line edit in an editable one
-/// (qcombobox.cpp, read for behaviour).
+/// K250: a drop-down sized to its rows with no row takes 7 times the
+/// advance of "x", in whole pixels; it counts its placeholder as one more
+/// row, and an editable one does not count its field's placeholder, which
+/// Qt leaves to the line edit (the placeholder's share not measured).
 #[gpui::test]
 fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestAppContext) {
     const WIDE: &str = "A placeholder wider than every row";
@@ -1836,6 +1834,68 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
             "{id}: {drawn} wide, {want} by its text ({lead} + {band} + {text} + 30 + {margin})"
         );
     }
+}
+
+/// K251's bounding width and K250's seven xs are Qt's measure,
+/// `typography.text_metrics` `QtFontMetrics`, kde-breeze's alone: with it
+/// unstated a drop-down sized to its rows takes its placeholder's width as
+/// gpui lays the text out, and one with no row takes no width of seven xs.
+#[gpui::test]
+fn without_qts_text_metrics_a_drop_down_measures_as_gpui_does(cx: &mut TestAppContext) {
+    const WIDE: &str = "A placeholder wider than every row";
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.typography.text_metrics = None;
+    let font = r.combo_box.label(WidgetState::NONE);
+    let items: Vec<Item> = NAMES
+        .iter()
+        .map(|title| Item {
+            title: (*title).into(),
+            off: false,
+        })
+        .collect();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let one = items.clone();
+            let empty = window.use_keyed_state("sized-empty", cx, |window, cx| {
+                DropDownState::new(SearchableVec::new(Vec::<Item>::new()), vec![], window, cx)
+            });
+            let shown = window.use_keyed_state("sized-shown", cx, move |window, cx| {
+                DropDownState::new(SearchableVec::new(one), vec![], window, cx)
+            });
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(10.))
+                .p(px(20.))
+                .w(px(600.))
+                .child(DropDown::new(&empty).id("empty"))
+                .child(DropDown::new(&shown).id("shown").placeholder(WIDE))
+                .child(column_of(&font, "x-column", &["x"]))
+                .child(column_of(&font, "plain-wide", &[WIDE]))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    let field = r.combo_box.field(WidgetState::NONE);
+    let lead = crate::padding_of(&field)[3].unwrap_or_default();
+    let band =
+        crate::widgets::button::bands_inside(&field, "combo_box.field")[3].unwrap_or_default();
+    let around = lead + band + 30. + field.margin.left + field.margin.right;
+    let wide = f32::from(bounds(cx, "plain-wide").size.width);
+    let shown = f32::from(bounds(cx, "shown").size.width);
+    assert!(
+        (shown - (around + wide)).abs() < 0.01,
+        "shown: {shown} wide, {around} + gpui's {wide}"
+    );
+    let x = f32::from(bounds(cx, "x-column").size.width);
+    let empty = f32::from(bounds(cx, "empty").size.width);
+    assert!(
+        (empty - (around + 7. * x.round())).abs() >= 0.01,
+        "empty: {empty} wide, K250's seven xs without Qt's metrics"
+    );
 }
 
 /// K250: a drop-down the application gives no width is as wide as its
@@ -2848,4 +2908,38 @@ fn an_unstated_swatch_fills_its_room(cx: &mut TestAppContext) {
     assert_eq!(b.origin, room.origin);
     assert_eq!(b.size.width, room.size.width);
     assert_eq!(radius, 0.0);
+}
+
+/// The review of gpui round 24, S1 (K558): on X11, under kde-breeze's
+/// `layout.popup_placement`, the open list is placed by the connector's
+/// `QtPlaced`, so it moves by `global_rounded_shift` of its place in the
+/// window; at some scale of 0.75, 1.25, 1.5 and 1.75 that shift is not 0.
+/// Elsewhere it stays.
+#[gpui::test]
+fn the_open_list_lies_where_kdes_qt_puts_it_on_x11(cx: &mut TestAppContext) {
+    use crate::widgets::popup::{global_rounded_shift, take_x11_in_test};
+    let (cx, _) = drop_window(cx, Setup::kde());
+    settle(cx);
+    open(cx);
+    let mut moved = false;
+    for scale in [0.75_f32, 1.25, 1.5, 1.75] {
+        take_x11_in_test(false);
+        cx.simulate_scale_factor_change(scale);
+        settle(cx);
+        let laid = bounds(cx, "native-drop-down-panel").origin;
+        take_x11_in_test(true);
+        redraw(cx);
+        let placed = bounds(cx, "native-drop-down-panel").origin;
+        take_x11_in_test(false);
+        let window = cx.update(|window, _| window.bounds().origin);
+        let shift = global_rounded_shift(laid, window, scale).expect("a shift");
+        let near = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() < 1e-3;
+        assert!(
+            near(placed.x - laid.x, shift.x) && near(placed.y - laid.y, shift.y),
+            "{scale}: moved by {:?}, Qt's {shift:?}",
+            placed - laid
+        );
+        moved |= shift != gpui::point(px(0.0), px(0.0));
+    }
+    assert!(moved, "a scale where Qt's place differs");
 }

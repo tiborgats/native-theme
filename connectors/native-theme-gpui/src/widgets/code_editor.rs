@@ -5,7 +5,7 @@
 use gpui::{
     App, AppContext as _, Context, ElementId, Entity, Focusable as _, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Pixels, RenderOnce, SharedString, Styled,
-    Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
+    Subscription, Window, div, prelude::FluentBuilder as _, relative,
 };
 use gpui_base::LayoutDirection;
 use gpui_base::LogicalStyledExt as _;
@@ -20,7 +20,7 @@ use super::{Button, ButtonLook, TextField, ThemeSource};
 
 /// Between the panel's parts where the theme states no `layout.widget_gap`:
 /// gpui-component's (`input/search.rs`, `Render for SearchPanel`, `gap_2`).
-const GAP: f32 = 8.0;
+const GAP: gpui::Rems = gpui::rems(0.5);
 
 /// The words of a [`CodeEditor`]'s search panel: its two push buttons'
 /// labels, and what a screen reader and a tooltip call the rest. English by
@@ -334,7 +334,7 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
     let gap = ThemeSource::of(cx)
         .and_then(|t| t.look(crate::geometry::widget_gap))
         .flatten()
-        .unwrap_or(px(GAP));
+        .map_or(gpui::DefiniteLength::from(GAP), gpui::DefiniteLength::from);
     let shown = panel.read(cx);
     let (replaceable, replacing) = (shown.replaceable(cx), shown.replaces(cx));
     let (find, replace_with) = (shown.find.clone(), shown.replace_with.clone());

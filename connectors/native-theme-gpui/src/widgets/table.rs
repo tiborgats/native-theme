@@ -206,15 +206,14 @@ impl Element for Layered {
 
 /// A table's place in its room (kde-more.md K246, K256): a box as wide as
 /// the table's columns at the room's left, right to left at its right, as
-/// a reversed `QHeaderView` lays its sections from the right (qtbase
-/// v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`), so a row's fill,
-/// the selected row's highlight and the grid end at the last column's far
-/// edge. The room beside it is the header's empty area: a strip as high as
-/// the header drawn as `list.header_rest`, with `list.header_separator` at
-/// its edge against the columns where it is wider than one device pixel,
-/// as Breeze draws a header's empty area (breeze `breezestyle.cpp`,
-/// `Style::drawHeaderEmptyAreaControl`: `rect.topLeft()`, right to left
-/// `rect.topRight()`), over the table's ground. Without a 0.8.0 theme the
+/// a reversed `QHeaderView` lays its sections from the right, so a row's
+/// fill, the selected row's highlight and the grid end at the last
+/// column's far edge. The room beside it is the header's empty area: a
+/// strip as high as the header drawn as `list.header_rest`, with
+/// `list.header_separator` at its edge against the columns where it is
+/// wider than one device pixel, as Breeze draws a header's empty area
+/// (K458: its line on the area's left column; right to left K454: on its
+/// right column), over the table's ground. Without a 0.8.0 theme the
 /// strip is component's header: its fill and its line.
 ///
 /// Left to right the box ends at the last column where the theme says the
@@ -243,6 +242,11 @@ impl Element for Layered {
 /// (`round_stroke_to_device_pixel`: at least one device pixel). The room
 /// draws no border of its own, and its ground lies beside the box, not
 /// under the table's rounded corners.
+///
+/// The keys and presses below are a Qt item view's, taken where the theme
+/// states it (`list.interaction` `QtItemView`, `kde-breeze`, K267); under
+/// any other theme the room claims no key, no cell is current, and
+/// component's `DataTable` answers the keys and presses itself.
 ///
 /// Right to left, with a column or a cell selected, or nothing in a table
 /// that selects columns and not rows, Home moves to the application's
@@ -356,10 +360,15 @@ impl TablePlace {
             TableSelection::None => !table_state.row_selectable && table_state.col_selectable,
             TableSelection::Row(_) => false,
         };
-        let row_selected = matches!(selection, TableSelection::Row(_));
+        // Qt's table view's keys only where the theme states them
+        // (`list.interaction`); elsewhere component's `DataTable` takes
+        // every key itself.
+        let qt = parts.qt_item_view();
+        let ends = qt && ends;
+        let row_selected = qt && matches!(selection, TableSelection::Row(_));
         // The current cell's keys stand in for component's and for the
         // ends' and the row's above where the table selects cells or rows.
-        let moves = table_state.cell_selectable || table_state.row_selectable;
+        let moves = qt && (table_state.cell_selectable || table_state.row_selectable);
         let current = moves.then(|| {
             let (keyed, pressed) = (state.downgrade(), state.downgrade());
             let (drawn, typed, chosen) = (state.downgrade(), state.downgrade(), state.downgrade());
@@ -403,6 +412,8 @@ impl TablePlace {
         };
         if moves {
             TableMirror::follow_selection(table_state, cx);
+        } else {
+            table_state.delegate().let_go();
         }
         let mirror = table_state.delegate();
         let size = mirror.source().size(cx);
@@ -679,6 +690,7 @@ impl RenderOnce for TablePlace {
         let empty = match &area {
             Some(area) => {
                 let rest = PartFrame::new(&area.rest, "list.header_rest").ok();
+                let rule = area.raster_rule;
                 let separator = area.separator.map(|(fill, width)| {
                     canvas(
                         |_, _, _| {},
@@ -688,7 +700,7 @@ impl RenderOnce for TablePlace {
                                 return;
                             }
                             let fill =
-                                super::table_parts::thin_share(fill, f32::from(width), scale);
+                                super::table_parts::thin_share(rule, fill, f32::from(width), scale);
                             // Right to left `QHeaderView` lays the empty
                             // area's rect one pixel wider, its sections one
                             // pixel right, and Breeze's aliased line lies at

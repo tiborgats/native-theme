@@ -94,7 +94,7 @@ pub fn native_separator(t: &Theme, look: &SeparatorLook, room: bool) -> WidgetIn
             "line",
             "separator.color",
             look.color,
-            "native-theme-gpui/widgets/separator.rs:33",
+            "native-theme-gpui/widgets/separator.rs:36",
         ))
         .config(
             "thickness",
@@ -1225,38 +1225,38 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "bar",
             "tab.bar(NONE).fill",
             fill_of(&r.tab.bar(WidgetState::NONE), "tab.bar(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:269",
+            "native-theme-gpui/widgets/tab_bar.rs:275",
         ))
         .colors(stated_claim(
             "unselected tab",
             "tab.tab(NONE).fill",
             fill_of(&r.tab.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:270",
+            "native-theme-gpui/widgets/tab_bar.rs:276",
         ))
         .colors(stated_claim(
             "label",
             "tab.label(NONE).color",
             text_color_of(&r.tab.label(WidgetState::NONE)),
-            "native-theme-gpui/widgets/tab_bar.rs:271",
+            "native-theme-gpui/widgets/tab_bar.rs:277",
         ))
         .colors(stated_claim(
             "selected tab",
             "tab.tab(SELECTED).fill",
             fill_of(&r.tab.tab(WidgetState::SELECTED), "tab.tab(SELECTED).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:274",
+            "native-theme-gpui/widgets/tab_bar.rs:280",
         ))
         .colors(stated_claim(
             "selected label",
             "tab.label(SELECTED).color",
             text_color_of(&r.tab.label(WidgetState::SELECTED)),
-            "native-theme-gpui/widgets/tab_bar.rs:275",
+            "native-theme-gpui/widgets/tab_bar.rs:281",
         ))
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:416",
+            "native-theme-gpui/widgets/tab_bar.rs:426",
         ))
         .color(claim(
             "rule under the bar",
@@ -1268,7 +1268,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "hovered unselected tab, in place of its fill, over the bar",
             "tab.tab(HOVER).fill",
             state_fill_of(&r.tab.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:272",
+            "native-theme-gpui/widgets/tab_bar.rs:278",
         ))
         .colors(
             // With no rule for HOVER, gpui-component's own hovered label,
@@ -1278,13 +1278,13 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
                     "hovered label",
                     "tab.label(HOVER).color",
                     state_text_color_of(&r.tab.label(WidgetState::HOVER)),
-                    "native-theme-gpui/widgets/tab_bar.rs:273",
+                    "native-theme-gpui/widgets/tab_bar.rs:279",
                 ),
                 None => stated_claim(
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:435",
+                    "native-theme-gpui/widgets/tab_bar.rs:445",
                 ),
             },
         )
@@ -1297,7 +1297,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
                 "tab.indicator(SELECTED).fill",
             )
             .map(|fill| look.indicator.and(fill)),
-            "native-theme-gpui/widgets/tab_bar.rs:290",
+            "native-theme-gpui/widgets/tab_bar.rs:296",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
     let across = |stated: Option<f32>| match stated {
@@ -2454,7 +2454,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
     let room = if r.scrollbar.overlay_mode {
         "scrollbar.overlay_mode is true: the bar lies over the content, at its right edge (the left right to left)".to_string()
     } else {
-        "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper)".to_string()
+        "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (as Qt lays out a scroll area; not measured)".to_string()
     };
     WidgetInfo::new("ScrollBar")
         .instance(
@@ -2518,7 +2518,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         )
         .instance(
             "press on the track",
-            "moves the handle's middle to the press, then holds it: a move drags it and it is drawn held until the release, as Qt's bar does (QScrollBar::mousePressEvent; KStyle's SH_ScrollBar_LeftClickAbsolutePosition)",
+            "moves the handle's middle to the press, then holds it: a move drags it and it is drawn held until the release, as Qt's bar does (kde-more.md K345: the handle jumps under the pointer)",
         )
         .config(
             "wheel",

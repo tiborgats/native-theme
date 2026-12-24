@@ -1692,25 +1692,25 @@ fn native_indicator(
             "hover, checkbox.indicator(HOVER|CHECKED).fill in place of the fill",
             "checkbox.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:887",
+            "native-theme-gpui/widgets/checkbox.rs:907",
         ),
         (true, true) if checked => stated_claim(
             "hover, radio.indicator(HOVER|CHECKED).fill in place of the fill",
             "radio.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:889",
+            "native-theme-gpui/widgets/checkbox.rs:909",
         ),
         (false, true) => stated_claim(
             "hover, checkbox.indicator(HOVER).fill over the fill",
             "checkbox.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:886",
+            "native-theme-gpui/widgets/checkbox.rs:906",
         ),
         (true, true) => stated_claim(
             "hover, radio.indicator(HOVER).fill over the fill",
             "radio.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:888",
+            "native-theme-gpui/widgets/checkbox.rs:908",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the fill at rest",
@@ -1870,7 +1870,7 @@ fn native_indicator(
             "mark",
             "checkbox.checkmark(DISABLED|CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:829",
+            "native-theme-gpui/widgets/checkbox.rs:849",
         ),
         (true, true, true) => stated_claim(
             "mark",
@@ -1921,7 +1921,7 @@ fn native_indicator(
             "label, disabled, none stated: gpui-component's own muted_foreground",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:866",
+            "native-theme-gpui/widgets/checkbox.rs:886",
         ),
         (false, true, true, false) => claim(
             "label",
@@ -2025,7 +2025,7 @@ pub fn native_radio_column(
                 "unselected hover, radio.indicator(HOVER).fill over an unselected fill",
                 "radio.indicator(HOVER).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:888",
+                "native-theme-gpui/widgets/checkbox.rs:908",
             )
         } else {
             stated_claim(
@@ -2482,14 +2482,14 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
             "slider.track(NONE).stroke.color",
             stroke_color_of(&r.slider.track(WidgetState::NONE)),
             stroke_width_of(&r.slider.track(WidgetState::NONE)),
-            "native-theme-gpui/widgets/slider.rs:941",
+            "native-theme-gpui/widgets/slider.rs:949",
         ))
         .colors(edge_claim(
             "filled part's line",
             "slider.active_track(NONE).stroke.color",
             stroke_color_of(&r.slider.active_track(WidgetState::NONE)),
             stroke_width_of(&r.slider.active_track(WidgetState::NONE)),
-            "native-theme-gpui/widgets/slider.rs:948",
+            "native-theme-gpui/widgets/slider.rs:956",
         ))
         .color(claim(
             "thumb",
@@ -3484,6 +3484,9 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let Some(r) = native else {
         return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");
     };
+    if r.calendar.table_placement != Some(native_theme::DateTablePlacement::KDateTable) {
+        return info.not_themeable("calendar", "calendar.table_placement does not state KDE's date table, whose picker's look alone the theme gives, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)");
+    }
     let info = info
         .colors(stated_claim(
             "days' ground",

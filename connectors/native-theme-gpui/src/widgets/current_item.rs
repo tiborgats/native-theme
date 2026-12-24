@@ -9,7 +9,8 @@
 /// current index in a view that selects one item (kde-more.md K271, K273 to
 /// K276, measured on `QListWidget` and `QTableWidget` under Breeze, the same
 /// on `QListView` and `QTableView` over a model (K279), and at scale 2, in
-/// light and right to left (K302)):
+/// light and right to left (K302); not measured at scale 1.25, nor in light
+/// and right to left beyond the cases K302 names):
 ///
 /// - the view taking the focus with no current item, by Tab, Shift+Tab, a
 ///   program or the window's activation, makes the first enabled row's
@@ -1511,7 +1512,10 @@ mod tests {
     /// one row 200 ms apart; probe Q10, K537, left, right, left none;
     /// K541, (4, 4), (5, 0) and (0, 5) apart a double click, (0, 6) none;
     /// K542, 5.5 on either axis none (11 device pixels at scale 2), the
-    /// limit per axis; K500, at the
+    /// limit per axis; probe Q29, KQ-29.14, a fourth press pairing with the
+    /// third and another cell of the row 100 px away no pair, KQ-29.15, a
+    /// left and a right press at one point none, two right or two middle
+    /// presses on two rows a pair and no double click; K500, at the
     /// interval none; and a press on no item (a header, under the rows)
     /// pairs and spends the pair as one on an item.
     #[test]
@@ -1574,6 +1578,38 @@ mod tests {
             [(false, false), (false, false), (false, false)],
             "K537"
         );
+        assert_eq!(
+            presses(&[
+                (0, 10., 94., Left, three),
+                (100, 10., 97., Left, four),
+                (200, 10., 97., Left, four),
+                (300, 10., 97., Left, four),
+            ]),
+            [(false, false), (true, false), (false, false), (true, true)],
+            "KQ-29.14: the fourth press pairs with the third"
+        );
+        assert_eq!(
+            presses(&[
+                (0, 10., 102., Left, Some((4, 0))),
+                (100, 110., 102., Left, Some((4, 2)))
+            ]),
+            [(false, false), (false, false)],
+            "KQ-29.14: another cell of the row, 100 px away"
+        );
+        for (first, second) in [(Left, Right), (Right, Left)] {
+            assert_eq!(
+                presses(&[(0, 10., 102., first, four), (100, 10., 102., second, four)]),
+                [(false, false), (false, false)],
+                "KQ-29.15: {first:?} then {second:?} at one point"
+            );
+        }
+        for button in [Right, Middle] {
+            assert_eq!(
+                presses(&[(0, 10., 94., button, three), (100, 10., 97., button, four)]),
+                [(false, false), (true, false)],
+                "KQ-29.15: {button:?} on two rows 3 px apart"
+            );
+        }
         assert_eq!(
             presses(&[(0, 10., 84., Left, three), (200, 14., 88., Left, three)]),
             [(false, false), (true, true)],

@@ -63,8 +63,8 @@ const CORNER: &str = "native-scroll-bar-corner";
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does, and then holds it, as
-/// Qt's does (`QScrollBar::mousePressEvent`, KStyle's
-/// `SH_ScrollBar_LeftClickAbsolutePosition`). The wheel over the bar
+/// Qt's does (kde-more.md K345: the handle jumps under the pointer). The
+/// wheel over the bar
 /// scrolls its content. The bar shows as its [`ScrollbarMode`] says,
 /// gpui-base's theme's where the caller gives none, and fades in and out
 /// over gpui-base's scroll bar motion.
@@ -152,8 +152,7 @@ impl ScrollBar {
     /// The bar of the view that takes the keyboard focus by `handle` (a
     /// list's, a table's): the view has the focus where it or a part of it
     /// has, and a press on the bar gives it the focus, as Qt gives a
-    /// pressed scroll bar's view
-    /// (`QApplicationPrivate::giveFocusAccordingToFocusPolicy`). An area
+    /// pressed scroll bar's view (kde-more.md K212). An area
     /// that takes no focus has none to give.
     #[must_use]
     pub fn of_view(mut self, handle: &FocusHandle) -> Self {
@@ -866,8 +865,8 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let scrolled = px((-f32::from(at(handle.offset(), axis)) - f32::from(by))
                 .clamp(0., f32::from(extent)));
             let offset = scrolled_to(handle.offset(), axis, scrolled);
-            // At its end the bar leaves the wheel to the page, as Qt's
-            // `QScrollBar::wheelEvent` ignores a wheel that moved nothing.
+            // At its end the bar leaves the wheel to the page, as KDE's
+            // leaves a wheel that moved nothing (not measured).
             if offset != handle.offset() {
                 cx.stop_propagation();
                 handle.set_offset(offset);
@@ -883,7 +882,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
 ///
 /// Where the theme's bar does not float (`scrollbar.overlay_mode` is
 /// `false`), each bar has a strip beside the content, as Qt lays out a
-/// scroll area (`QAbstractScrollAreaPrivate::layoutChildren_helper`): the
+/// scroll area (not measured): the
 /// vertical one over the whole height, a table's header included, at the
 /// right (the left right to left), the horizontal one below the content up
 /// to it, each only while its handle has something to scroll, as the last

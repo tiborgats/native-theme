@@ -445,7 +445,7 @@ fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
         y: device.top - shift,
         width: device.right - device.left,
         height: device.bottom - device.top,
-        radii: device.radii,
+        radii: device.radii.map(|[across, _]| across),
     };
     let moved_layers: Vec<Layer> = formula_layers(&case.layers, s)
         .into_iter()
@@ -459,7 +459,7 @@ fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
     let Some(formula) = formula else { return };
 
     let y = row as i32;
-    let corner = device.radii[3] + 2.0;
+    let corner = device.radii[3][0] + 2.0;
     let xs = (device.left + corner).ceil() as i32..(device.right - corner).floor() as i32;
     let mut worst = 0.0_f64;
     for under in [None, Some(0.5), Some(1.0)] {
@@ -512,7 +512,7 @@ fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox
         top: y,
         right: x + width,
         bottom: y + height,
-        radii: [radius; 4],
+        radii: [[radius; 2]; 4],
     }
 }
 
@@ -709,5 +709,102 @@ fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
             },
             "{what}: {got:?} against {want:?}"
         );
+    }
+}
+
+/// kde-breeze's scroll bar thumb (review 23 of the gpui lane, S3; probe
+/// FP2, core commit 9ddba2321): the path its line runs along is core's
+/// `QtPath::rounded_box` with the connector's box and radii, and that is
+/// the path `QtPath::rounded_rect` builds for Breeze's `drawRoundedRect`
+/// at the stated corner less the line's centre, cut on each axis: quarter
+/// ellipses 3.4995 across and 4.0 along the bar on FP2's 8 by 32 handle,
+/// both orientations, every state, light and dark. The outline's corners
+/// are 4.0 across and 4.5005 along, so neither is a quad's.
+#[test]
+fn the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses() {
+    use native_theme::{
+        Orientation, Preset, QtBoxPath, QtPath, QtPathElement, StyleQuery, Theme, ThemeContext,
+    };
+    let points = |path: &QtPath| -> Vec<[f64; 2]> {
+        path.elements()
+            .iter()
+            .flat_map(|element| match *element {
+                QtPathElement::MoveTo(to) | QtPathElement::LineTo(to) => vec![to],
+                QtPathElement::CubicTo(a, b, to) => vec![a, b, to],
+                _ => vec![[f64::NAN; 2]],
+            })
+            .collect()
+    };
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&context);
+        for (orientation, [w, h], want) in [
+            (Orientation::Vertical, [8.0, 32.0], [3.4995, 4.0]),
+            (Orientation::Horizontal, [32.0, 8.0], [4.0, 3.4995]),
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::DISABLED,
+            ] {
+                let what = format!("{orientation:?} {state:?}");
+                let part = r
+                    .scrollbar
+                    .thumb(StyleQuery::new(state).orientation(orientation));
+                let look = Look::of(&part, "scrollbar.thumb");
+                assert!(look.is_ok(), "{what}: the thumb maps");
+                let Ok(look) = look else { return };
+                let Some((_, width)) = border_colour(&look.sides) else {
+                    panic!("{what}: one line round the thumb");
+                };
+                let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));
+                let outline = RoundBox::new(bounds, look.radii);
+                assert_eq!(outline.circular(), None, "{what}: the outline");
+                let along = |[a, b]: [f32; 2]| if w < h { [a, b] } else { [b, a] };
+                for radius in outline.radii {
+                    let [across, down] = along(radius);
+                    assert!(
+                        (across - 4.0).abs() < 1e-5 && (down - 4.5005).abs() < 1e-5,
+                        "{what}: outline {radius:?}"
+                    );
+                }
+                let line = look.line_path(bounds, width);
+                assert_eq!(line.circular(), None, "{what}: the line's path");
+                let rect = [line.left, line.top, line.width(), line.height()].map(f64::from);
+                let radii = line.radii.map(|radius| radius.map(f64::from));
+                for radius in radii {
+                    assert!(
+                        (radius[0] - want[0]).abs() < 1e-5 && (radius[1] - want[1]).abs() < 1e-5,
+                        "{what}: path {radius:?}"
+                    );
+                }
+                let centre = f64::from(width) / 2.0;
+                let stated = match part.corners.radius {
+                    native_theme::CornerRadius::Uniform(r) => f64::from(r),
+                    _ => f64::NAN,
+                };
+                let breeze = QtPath::rounded_rect(
+                    [
+                        centre,
+                        centre,
+                        f64::from(w) - 2.0 * centre,
+                        f64::from(h) - 2.0 * centre,
+                    ],
+                    [stated - centre; 2],
+                );
+                let ours = QtPath::rounded_box(rect, radii, QtBoxPath::TopClockwise);
+                let (Some(breeze), Some(ours)) = (breeze, ours) else {
+                    panic!("{what}: both paths are built");
+                };
+                let (breeze, ours) = (points(&breeze), points(&ours));
+                assert_eq!(breeze.len(), ours.len(), "{what}: the elements");
+                for (b, o) in breeze.iter().zip(&ours) {
+                    assert!(
+                        (b[0] - o[0]).abs() < 1e-5 && (b[1] - o[1]).abs() < 1e-5,
+                        "{what}: {o:?} against Breeze's {b:?}"
+                    );
+                }
+            }
+        }
     }
 }

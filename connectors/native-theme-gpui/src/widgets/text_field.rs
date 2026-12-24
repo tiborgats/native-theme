@@ -45,7 +45,10 @@ use super::{
 ///   empty one's caret at the left; an empty field's placeholder that reads
 ///   right to left is drawn by the field itself at the right where the
 ///   `Input` takes `geometry::input`'s refinement, gpui-base laying the
-///   placeholder and the caret with one alignment (kde-more.md K246).
+///   placeholder and the caret with one alignment (kde-more.md K246); this
+///   where the theme states Qt's line edit (`input.interaction`
+///   `QLineEdit`), elsewhere the text and the placeholder at gpui-base's
+///   own side.
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -688,7 +691,7 @@ impl RenderOnce for TextField {
                         .when_some(letters.and_then(|l| l.text), |input, colour| {
                             input.text_color(colour)
                         });
-                    if letters.is_some() {
+                    if let Some(side) = side.filter(|_| letters.is_some()) {
                         input.text_style().text_align.get_or_insert(side);
                     }
                     let style = input.style().clone();
@@ -737,12 +740,16 @@ impl RenderOnce for TextField {
 /// no strong letter, an empty field's too. Qt's line edit takes its
 /// direction from its text, not from the layout, so Latin and figures stay
 /// at the left from right to left too, and so does an empty field's caret,
-/// as the placeholder is no text of the line's: `QLineEdit::paintEvent`
-/// draws it apart, by its own direction (qtbase v6.12.1 `qlineedit.cpp`;
-/// kde-more.md K246), and so does the field where it can (`apart`,
-/// [`placeholder_apart`]). Where it cannot, an empty field stands at its
-/// placeholder's side, the caret with it.
-fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> gpui::TextAlign {
+/// as the placeholder is no text of the line's: `QLineEdit` draws it
+/// apart, by its own direction (kde-more.md K246), and so does the field
+/// where it can (`apart`, [`placeholder_apart`]). Where it cannot, an empty
+/// field stands at its placeholder's side, the caret with it. All of it
+/// where the theme states Qt's line edit ([`line_edit`]); elsewhere `None`,
+/// gpui-base's own side.
+fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> Option<gpui::TextAlign> {
+    if !line_edit(cx) {
+        return None;
+    }
     let state = state.read(cx);
     let text = state.value();
     let right = if text.is_empty() && !apart {
@@ -750,11 +757,19 @@ fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> gpui::TextAlig
     } else {
         reads_right_to_left(&text)
     };
-    if right {
+    Some(if right {
         gpui::TextAlign::Right
     } else {
         gpui::TextAlign::Left
-    }
+    })
+}
+
+/// Whether the theme states a single-line field as Qt's line edit
+/// (`input.interaction` `QLineEdit`, kde-breeze's; K246, K264).
+fn line_edit(cx: &App) -> bool {
+    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
+    })
 }
 
 /// Whether `style`, a field's, states the size and the line of its text, as
@@ -766,8 +781,9 @@ fn states_font(style: &gpui::StyleRefinement) -> bool {
 }
 
 /// Whether `text` reads right to left: the Unicode bidirectional class of
-/// its first strong letter is right to left, as `QString::isRightToLeft`
-/// tells it.
+/// its first strong letter is right to left (the rule by which KDE's field
+/// takes a mixed text's direction is not measured: K246 read texts of one
+/// direction).
 fn reads_right_to_left(text: &str) -> bool {
     use unicode_bidi::{BidiClass, bidi_class};
     let first = text.chars().find_map(|c| match bidi_class(c) {
@@ -906,7 +922,7 @@ fn number_field(
             .when_some(letters.and_then(|l| l.text), |input, colour| {
                 input.text_color(colour)
             });
-        if letters.is_some() {
+        if let Some(side) = side.filter(|_| letters.is_some()) {
             input.text_style().text_align.get_or_insert(side);
         }
         let style = input.style().clone();
@@ -1388,6 +1404,7 @@ mod field_menu {
                 return;
             }
             let menu = Menu::build(window, cx, |_| built);
+            menu.update(cx, |menu, _| menu.as_context());
             let held = open.clone();
             let closed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
                 held.update(cx, |open, cx| {
@@ -1409,7 +1426,7 @@ mod field_menu {
         let open = open.read(cx);
         let mut layers = vanishing_at(&open.leaving, cx);
         if let Some((menu, at, _)) = &open.menu {
-            layers.push(popup_at(menu.clone(), *at, cx));
+            layers.push(popup_at(menu.clone(), *at, true, cx));
         }
         layers
     }
@@ -1488,7 +1505,10 @@ fn layered<S: FieldState>(
     // gpui-base draws its placeholder in the style's muted colour, halved
     // in a disabled field (`input/base/element.rs`, `TextElement::prepaint`):
     // the field draws it there itself, and gpui-base none.
-    let drawn_apart = state.read(cx).placeholder_apart().filter(|_| apart);
+    let drawn_apart = state
+        .read(cx)
+        .placeholder_apart()
+        .filter(|_| apart && line_edit(cx));
     letters.apart = drawn_apart.map(|placeholder| {
         let colour = style.muted_foreground;
         style.muted_foreground = gpui::transparent_black();

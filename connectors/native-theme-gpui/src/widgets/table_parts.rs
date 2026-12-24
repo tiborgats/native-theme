@@ -16,8 +16,9 @@ use gpui_base::{LayoutDirection, Placement};
 use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
-    IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape, PartStated, PartStyle,
-    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
+    HeaderLinePlacement, IconStated, IconStyle, ListInteraction, ListKind, ListQuery, ListVariant,
+    MarkShape, PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TextStyle, TitleAlign,
+    WidgetState,
 };
 
 use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
@@ -74,6 +75,9 @@ pub(super) struct CurrentCell {
     pub(super) chosen: bool,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
+    /// What a press on it tells its table before its content hears it, the
+    /// content then keeping it or not.
+    pub(super) reach: Option<CellPress>,
     /// What a release over it tells its table.
     pub(super) release: Option<CellRelease>,
 }
@@ -121,9 +125,11 @@ const ROW_GROUP: &str = "native-table-row";
 const GRID_LINE: f32 = 1.0;
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
-/// in pixels: qtbase v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`,
-/// `rtlHorizontalOffset` (kde-more.md K246 measured it: the separator in a
-/// section's second column).
+/// in pixels (kde-more.md K246 measured it: the separator in a section's
+/// second column; K454: one column right of its mirrored place), its title
+/// and its sort arrow too, where the theme states `QHeaderView`'s line
+/// placement (`list.header_line_placement` `AliasedClipped`); else they stand
+/// at their mirrored place, as gpui-component's header cells do.
 const RTL_SECTION_SHIFT: f32 = 1.0;
 
 /// `length` back from an edge: a child placed that far outside its parent,
@@ -242,6 +248,8 @@ pub(super) struct StripLook {
     pub(super) line: [Option<Hsla>; 2],
     /// `separator.thickness`, where `list.header_separator` states a fill.
     pub(super) width: Option<Pixels>,
+    /// `layout.raster_rule` ([`thin_pen`]).
+    pub(super) raster_rule: Option<RasterRule>,
 }
 
 /// What a table's parts paint under a 0.8.0 theme, in an enabled view or a
@@ -289,6 +297,17 @@ pub(super) struct TableLook {
     rows_end: bool,
     /// The strip of row headers' fills and line.
     strip: StripLook,
+    /// `layout.raster_rule`: whether a line narrower than a device pixel is
+    /// Qt's thin pen below scale 1 ([`thin_pen`]).
+    pub(super) raster_rule: Option<RasterRule>,
+    /// `list.header_line_placement` stated `AliasedClipped`: the header's
+    /// lines laid as `QHeaderView`'s (K454, K458, K721), the last section
+    /// drawing none and the empty rest its own, right to left each section
+    /// one column right.
+    pub(super) qt_header_lines: bool,
+    /// `list.interaction` stated `QtItemView`: the table's current cell and
+    /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
+    pub(super) qt_item_view: bool,
 }
 
 impl TableLook {
@@ -336,10 +355,29 @@ impl TableLook {
             section_lines(view)?,
             section_lines(view | WidgetState::SELECTED)?,
         ];
+        // The line the cell's overlay draws from its edge in, what the
+        // part's clip leaves of it (kde-more.md K217, K449: Breeze's pen of
+        // 1 on the cell's edge, its inner half left where the edge lies on
+        // a whole device pixel, as gpui lays it); not mapped where that
+        // starts inside the edge or reaches outside, which a border cannot
+        // draw.
         let edge = |state: WidgetState| {
+            let home = "list.highlight";
             let part = l.highlight(table(state));
-            let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0)?;
-            Some((crate::state_stroke_color_of(&part)?, px(width)))
+            let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0);
+            let colour = crate::state_stroke_color_of(&part);
+            let (Some(width), Some(colour)) = (width, colour) else {
+                return Ok(None);
+            };
+            let inset = match part.stroke_inset {
+                Some(inset) if !inset.is_finite() => return Err(crate::Unmapped(home)),
+                inset => inset,
+            };
+            match super::frame::clipped_band(width, inset, part.clip, home)? {
+                None => Ok(None),
+                Some((0.0, wide)) => Ok(Some((colour, px(wide)))),
+                Some(_) => Err(crate::Unmapped(home)),
+            }
         };
         let hover_fill = |state: WidgetState| {
             let part = l.highlight(table(state | WidgetState::HOVER));
@@ -350,7 +388,7 @@ impl TableLook {
             Ok::<_, crate::Unmapped>(RowLook {
                 fill: crate::fill_of(&l.highlight(table(state)), "list.highlight")?,
                 hover_fill: hover_fill(state)?,
-                hover_edge: edge(state | WidgetState::HOVER),
+                hover_edge: edge(state | WidgetState::HOVER)?,
                 text: crate::text_color_of(&l.item_label(table(state))),
             })
         };
@@ -363,7 +401,7 @@ impl TableLook {
         let cell_hover = |state: WidgetState| {
             Ok::<_, crate::Unmapped>(CellHover {
                 fill: hover_fill(state)?,
-                edge: edge(state | WidgetState::HOVER),
+                edge: edge(state | WidgetState::HOVER)?,
             })
         };
         let ground = |state: WidgetState| {
@@ -437,7 +475,11 @@ impl TableLook {
                 ],
                 line: section_lines.map(|[rest, ..]| rest.map(|(fill, _)| fill)),
                 width: separator.map(|(_, width)| width),
+                raster_rule: r.layout.raster_rule,
             },
+            raster_rule: r.layout.raster_rule,
+            qt_header_lines: l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped),
+            qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
         })
     }
 }
@@ -453,13 +495,17 @@ pub(super) struct EmptyArea {
     /// `list.header_rest`, with `list.header`'s fill or line where it states
     /// none.
     pub(super) rest: PartStyle,
-    /// `list.header_separator`'s fill and `separator.thickness`.
+    /// `list.header_separator`'s fill and `separator.thickness`, where the
+    /// theme lays the header's lines as `QHeaderView` does
+    /// (`list.header_line_placement`), whose empty area draws its own.
     pub(super) separator: Option<(Hsla, Pixels)>,
     /// A disabled view's ground.
     pub(super) ground: Option<Hsla>,
     /// Whether the rows end at the last column's far edge,
     /// `list.rows_end_at_last_column` stated `true`.
     pub(super) rows_end: bool,
+    /// `layout.raster_rule` ([`thin_pen`]).
+    pub(super) raster_rule: Option<RasterRule>,
 }
 
 /// Where a table's header lies, and where its last section ends, both known
@@ -614,6 +660,13 @@ impl TableParts {
         self
     }
 
+    /// Whether the theme states the table's keys and current cell as a Qt
+    /// item view's (`list.interaction` `QtItemView`); where it does not,
+    /// component's `DataTable` takes the keys.
+    pub(super) fn qt_item_view(&self) -> bool {
+        self.look().is_some_and(|look| look.qt_item_view)
+    }
+
     /// The header row's height given ([`TableParts::header_row_height`]).
     pub(super) fn given_header_row_height(&self) -> Option<Pixels> {
         self.header_row_height
@@ -626,9 +679,10 @@ impl TableParts {
         let look = self.look()?;
         Some(EmptyArea {
             rest: look.rest.clone(),
-            separator: look.separator,
+            separator: look.separator.filter(|_| look.qt_header_lines),
             ground: look.disabled.and_then(|rows| rows.ground),
             rows_end: look.rows_end,
+            raster_rule: look.raster_rule,
         })
     }
 
@@ -643,8 +697,8 @@ impl TableParts {
 
     /// Whether the table's view has the focus: a selected row of a view
     /// without it is drawn at `list.highlight` and `list.item_label` with
-    /// `UNFOCUSED_VIEW`, as Qt draws a view's rows from the Inactive group
-    /// (`QPalette::Inactive`).
+    /// `UNFOCUSED_VIEW`, as KDE draws a view's selected rows without the
+    /// focus in the Inactive group's highlight (kde-more.md K162).
     #[must_use]
     pub fn view_focused(mut self, focused: bool) -> Self {
         self.unfocused = !focused;
@@ -719,35 +773,42 @@ impl TableParts {
         // draws none for (probe H, K458: `QHeaderView`'s empty area, its
         // line at x 199 where the sections end, floor(s × (H + 199)) below
         // 1); right to left a [`super::TablePlace`]'s empty area draws it.
-        let rest_line = look.separator.map(|(fill, width)| {
-            let place = self.place.clone();
-            canvas(
-                |_, _, _| {},
-                move |bounds, (), window, cx| {
-                    let Some(span) = place.get() else {
-                        return;
-                    };
-                    let end = span.sections_end;
-                    let scale = window.scale_factor();
-                    // As a place's empty area: none in the device pixel the
-                    // box's width is rounded up by.
-                    let device = |x: Pixels| (f32::from(x) * scale).round();
-                    if LayoutDirection::global(cx).is_rtl()
-                        || device(bounds.right()) - device(end) <= 1.0
-                    {
-                        return;
-                    }
-                    let wide = width.max(px(1.0 / scale));
-                    let line = Bounds::new(
-                        gpui::point(end, bounds.top()),
-                        gpui::size(wide, bounds.size.height),
-                    );
-                    window.paint_quad(gpui::fill(line, thin_share(fill, f32::from(width), scale)));
-                },
-            )
-            .absolute()
-            .inset_0()
-        });
+        let rule = look.raster_rule;
+        let rest_line = look
+            .separator
+            .filter(|_| look.qt_header_lines)
+            .map(|(fill, width)| {
+                let place = self.place.clone();
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, cx| {
+                        let Some(span) = place.get() else {
+                            return;
+                        };
+                        let end = span.sections_end;
+                        let scale = window.scale_factor();
+                        // As a place's empty area: none in the device pixel the
+                        // box's width is rounded up by.
+                        let device = |x: Pixels| (f32::from(x) * scale).round();
+                        if LayoutDirection::global(cx).is_rtl()
+                            || device(bounds.right()) - device(end) <= 1.0
+                        {
+                            return;
+                        }
+                        let wide = width.max(px(1.0 / scale));
+                        let line = Bounds::new(
+                            gpui::point(end, bounds.top()),
+                            gpui::size(wide, bounds.size.height),
+                        );
+                        window.paint_quad(gpui::fill(
+                            line,
+                            thin_share(rule, fill, f32::from(width), scale),
+                        ));
+                    },
+                )
+                .absolute()
+                .inset_0()
+            });
         let place = self.place.clone();
         let sections = sections.map(|sections| {
             canvas(
@@ -852,7 +913,7 @@ impl TableParts {
         // component's row line, `border_b_1`, is one device row below 1.
         let thin = state
             .scale
-            .and_then(|scale| super::frame::thin_pen(0.0, 0.0, GRID_LINE, scale))
+            .and_then(|scale| super::frame::thin_pen(look.raster_rule, 0.0, 0.0, GRID_LINE, scale))
             .map(|pen| pen.colour(look.grid_colour));
         let row = row.when_some(thin, |row, line| row.border_color(line));
         if state.disabled && look.disabled.is_none() {
@@ -985,6 +1046,7 @@ impl TableParts {
             current: cell.current && !self.unfocused && !self.disabled,
             paddings: self.padding,
             press: cell.press,
+            reach: cell.reach,
             release: cell.release,
         }
     }
@@ -1038,6 +1100,8 @@ pub struct TableCell {
     paddings: Edges<Pixels>,
     /// What a press on it tells its table.
     press: Option<CellPress>,
+    /// What a press on it tells its table before its content hears it.
+    reach: Option<CellPress>,
     /// What a release over it tells its table.
     release: Option<CellRelease>,
 }
@@ -1064,6 +1128,9 @@ impl RenderOnce for TableCell {
             .right(back(pad.right))
             .bottom(back(pad.bottom))
             .left(back(pad.left))
+            .when_some(self.reach, |whole, reach| {
+                whole.capture_any_mouse_down(move |event, window, cx| reach(event, window, cx))
+            })
             .when_some(self.press, |whole, press| {
                 whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
             })
@@ -1121,12 +1188,13 @@ impl RenderOnce for TableCell {
                 .child(self.content)
         };
         let colour = look.grid_colour;
+        let rule = look.raster_rule;
         cell.children(ring).when(look.grid == Some(true), |cell| {
             cell.child(
                 canvas(
                     |_, _, _| {},
                     move |whole, (), window, _| {
-                        let (line, share) = grid_line(whole, rtl, window.scale_factor());
+                        let (line, share) = grid_line(rule, whole, rtl, window.scale_factor());
                         let colour = Hsla {
                             a: colour.a * share,
                             ..colour
@@ -1151,9 +1219,10 @@ impl RenderOnce for TableCell {
 /// last logical column, the empty area's beyond the last section on floor(s
 /// × x), x its first, the last section drawing none, 28 of 28; kde-more.md
 /// K163; probe F5, the ruling on scales below 1, its third amendment, item
-/// 5; probe H, K458) and a `Separator` (K239); else `colour`.
-pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
-    thin_pen(0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
+/// 5; probe H, K458) and a `Separator` (K239), where the theme's `rule` is
+/// Qt's ([`thin_pen`]); else `colour`.
+pub(super) fn thin_share(rule: Option<RasterRule>, colour: Hsla, width: f32, scale: f32) -> Hsla {
+    thin_pen(rule, 0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
 }
 
 /// Where its pen is thinner than a device pixel, right to left, the device
@@ -1210,14 +1279,20 @@ pub(super) fn rtl_section_pen(whole: Bounds<Pixels>, width: f32, scale: f32) -> 
 /// Qt draws one: one device column on floor(s × (X + 0.5)), X the line's
 /// logical column, at the share s of its colour, in both directions
 /// (kde-more.md K152, K256; the ruling on scales below 1, rule A, and its
-/// second amendment, items 1 and 2), cut to the cell's device rows.
-pub(super) fn grid_line(whole: Bounds<Pixels>, rtl: bool, scale: f32) -> (Bounds<Pixels>, f32) {
+/// second amendment, items 1 and 2), cut to the cell's device rows, where
+/// the theme's `rule` is Qt's ([`thin_pen`]).
+pub(super) fn grid_line(
+    rule: Option<RasterRule>,
+    whole: Bounds<Pixels>,
+    rtl: bool,
+    scale: f32,
+) -> (Bounds<Pixels>, f32) {
     let column = if rtl {
         f32::from(whole.left())
     } else {
         f32::from(whole.right()) - GRID_LINE
     };
-    match thin_pen(0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
+    match thin_pen(rule, 0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
         Some(pen) => {
             let s = device_scale(scale);
             let at = (s * f64::from(column + GRID_LINE / 2.0)).floor();
@@ -1359,8 +1434,8 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// component's cell, which it reaches out to by the cell's padding and
 /// which clips it, it paints `list.header`, at rest, and hovered and
 /// pressed where the cell sorts ([`HeadCell::on_sort`]), as Qt shows those
-/// states only on a clickable section (`qheaderview.cpp`,
-/// `initStyleOptionForIndex`); a section of a selected column
+/// states only on a clickable section (not measured; K248 records it of
+/// the selected look); a section of a selected column
 /// ([`HeadCell::selected`]) at `list.header(SELECTED)`; down its right edge,
 /// but after the last section, `list.header_separator`'s fill,
 /// `separator.thickness` wide and at least one device pixel. The content is
@@ -1379,11 +1454,9 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 ///
 /// Right to left the cell is drawn as a reversed `QHeaderView` draws a
 /// section under Breeze (kde-more.md K246): its separator and its content
-/// one pixel right of the column (qtbase v6.12.1 `qheaderview.cpp`,
-/// `QHeaderView::paintEvent`, `rtlHorizontalOffset`); the separator down
-/// its left edge, and none on the last section, laid at the left (breeze
-/// `breezestyle.cpp`, `Style::drawHeaderSectionControl`, and
-/// `initStyleOptionForIndex`'s `Beginning`); the sort arrow left of the
+/// one pixel right of the column; the separator down its left edge, and
+/// none on the last section, laid at the left (K454, K458); the sort arrow
+/// left of the
 /// title, `list.sort_arrow_gap` before it; `list.header_align`'s start at
 /// the right. The columns stand in that order with a
 /// [`super::TableMirror`].
@@ -1413,9 +1486,8 @@ impl HeadCell {
     /// Runs `handler` on a click anywhere on the cell, which then answers
     /// the pointer with the header's hovered and pressed fills. The click
     /// goes no further: a sorting click does not select the column, as a
-    /// `QTableView` with sorting on disconnects its header's
-    /// `sectionPressed` from `selectColumn` (`qtableview.cpp`,
-    /// `QTableView::setSortingEnabled`).
+    /// `QTableView` with sorting on selects none (not measured; K273's
+    /// click on a section, which selects its column, names no sorting).
     #[must_use]
     pub fn on_sort(
         mut self,
@@ -1529,6 +1601,7 @@ impl HeadCell {
             .into_any_element(),
         };
         let gap = look.and_then(|look| look.arrow_gap);
+        let shifted = rtl && look.is_some_and(|look| look.qt_header_lines);
         Some(
             Layered::new(
                 div()
@@ -1542,7 +1615,9 @@ impl HeadCell {
                             if rtl { arrow.mr(gap) } else { arrow.ml(gap) }
                         },
                     )
-                    .when(rtl, |arrow| arrow.relative().left(px(RTL_SECTION_SHIFT)))
+                    .when(shifted, |arrow| {
+                        arrow.relative().left(px(RTL_SECTION_SHIFT))
+                    })
                     .child(arrow),
             )
             .into_any_element(),
@@ -1595,10 +1670,16 @@ impl RenderOnce for HeadCell {
         // The last section draws none: the part of the header beyond it
         // draws its own at its edge against the sections (probe H, K458;
         // [`TableParts::header`], [`super::TablePlace`]).
+        // That and right to left a section's place one column right are
+        // `QHeaderView`'s, where the theme states its line placement; else
+        // each section draws its line at its end edge, as gpui-component's
+        // header cells do.
+        let qt_lines = look.as_ref().is_some_and(|look| look.qt_header_lines);
+        let rule = look.as_ref().and_then(|look| look.raster_rule);
         let lines = look
             .as_ref()
             .and_then(|look| look.section_lines.get(usize::from(self.selected)).copied())
-            .filter(|_| !self.last);
+            .filter(|_| !(self.last && qt_lines));
         let separator = lines.and_then(|lines| {
             let width = lines.iter().flatten().map(|&(_, width)| width).next()?;
             let line = move |window: &Window| {
@@ -1612,11 +1693,11 @@ impl RenderOnce for HeadCell {
                 };
                 let (fill, width) = lines.get(at).copied().flatten()?;
                 Some((
-                    thin_share(fill, f32::from(width), window.scale_factor()),
+                    thin_share(rule, fill, f32::from(width), window.scale_factor()),
                     width,
                 ))
             };
-            if rtl {
+            if rtl && qt_lines {
                 return Some(
                     canvas(
                         |_, _, _| {},
@@ -1625,7 +1706,7 @@ impl RenderOnce for HeadCell {
                                 return;
                             };
                             let scale = window.scale_factor();
-                            let thin = thin_pen(0.0, 0.0, f32::from(width), scale).is_some();
+                            let thin = thin_pen(rule, 0.0, 0.0, f32::from(width), scale).is_some();
                             let line = if thin {
                                 rtl_section_line(bounds, scale)
                             } else {
@@ -1650,7 +1731,8 @@ impl RenderOnce for HeadCell {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .right_0()
+                .when(rtl, |line| line.left_0())
+                .when(!rtl, |line| line.right_0())
                 .w(width.max(device_pixel)),
             )
         });
@@ -1676,7 +1758,9 @@ impl RenderOnce for HeadCell {
                 (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => c.justify_end(),
                 _ => c,
             })
-            .when(rtl, |c| c.relative().left(px(RTL_SECTION_SHIFT)))
+            .when(rtl && qt_lines, |c| {
+                c.relative().left(px(RTL_SECTION_SHIFT))
+            })
             .child(self.content);
         let whole = |d: Div| {
             d.absolute()

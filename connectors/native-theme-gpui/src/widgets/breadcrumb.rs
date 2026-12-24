@@ -89,7 +89,7 @@ impl<T: Into<SharedString>> From<T> for BreadcrumbItem {
 /// that a click and Enter activate, drawn at FOCUS_VISIBLE while it has the
 /// focus from a key, with the theme's focus ring only where the theme
 /// states no such look. The bar does not light up with it, as KDE's does
-/// not (kurlnavigator.cpp `paintEvent` at kio v6.33.0). Its size is the
+/// not (not measured). Its size is the
 /// resting one's in every state; right to left it is mirrored. A path longer
 /// than its place is cut off at its start, so its last item stays in view.
 ///
@@ -240,7 +240,7 @@ impl RenderOnce for Breadcrumb {
         };
         let rest = &look.parts.rest;
         // A stated side lies inside the line; on an unstated one the items
-        // reach the bar's edge (kurlnavigator.cpp, the layout's margins).
+        // reach the bar's edge (not measured).
         let mut room = crate::padding_of(rest);
         for (side, band) in room
             .iter_mut()

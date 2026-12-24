@@ -257,6 +257,7 @@ fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppConte
 #[test]
 fn below_scale_one_a_mark_is_one_device_column_at_the_scale() {
     use crate::widgets::slider::mark_pen;
+    let qt = Some(native_theme::RasterRule::QtRaster);
     let columns = [
         (0.9, [9., 41., 73.]),
         (0.8, [8., 36., 65.]),
@@ -277,7 +278,7 @@ fn below_scale_one_a_mark_is_one_device_column_at_the_scale() {
                     } else {
                         Bounds::new(point(px(x), px(u0)), gpui::size(px(1.), px(length)))
                     };
-                    let (line, share) = mark_pen(laid, length, vertical, scale);
+                    let (line, share) = mark_pen(qt, laid, length, vertical, scale);
                     let [left, right, top, bottom] =
                         [line.left(), line.right(), line.top(), line.bottom()]
                             .map(|v| (f32::from(v) * scale).round());
@@ -294,7 +295,14 @@ fn below_scale_one_a_mark_is_one_device_column_at_the_scale() {
         }
     }
     let laid = Bounds::new(point(px(46.), px(14.)), gpui::size(px(1.), px(9.)));
-    assert_eq!(mark_pen(laid, 9., false, 1.0), (laid, 1.0), "at 1");
+    assert_eq!(mark_pen(qt, laid, 9., false, 1.0), (laid, 1.0), "at 1");
+    for (scale, _) in columns {
+        assert_eq!(
+            mark_pen(None, laid, 9., false, scale),
+            (laid, 1.0),
+            "at {scale} a theme that states no raster rule keeps the laid box"
+        );
+    }
 }
 
 /// At 0.5 each of a slider's twelve marks is painted, one device column at
@@ -309,7 +317,13 @@ fn at_half_scale_every_mark_is_painted(cx: &mut TestAppContext) {
     redraw(both);
     for ix in 0..12 {
         let mark = bounds(both, format!("native-slider-tick-{ix}").leak());
-        let (line, _) = crate::widgets::slider::mark_pen(mark, 9., false, 0.5);
+        let (line, _) = crate::widgets::slider::mark_pen(
+            Some(native_theme::RasterRule::QtRaster),
+            mark,
+            9.,
+            false,
+            0.5,
+        );
         let painted = painted_on(both, line);
         assert!(
             painted.is_some_and(|c| (c.a - 0.5).abs() < 1e-6),

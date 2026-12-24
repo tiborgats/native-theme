@@ -363,6 +363,62 @@ fn a_control_shown_again_keeps_its_place_in_the_turns(cx: &mut TestAppContext) {
     assert_eq!(*log.borrow(), vec!["Name", "New"], "K660: the second turn");
 }
 
+/// A view holding one push button read with mnemonics.
+struct Pane {
+    id: &'static str,
+    label: &'static str,
+    log: Log,
+}
+
+impl Render for Pane {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        let (name, log) = (self.label, self.log.clone());
+        Button::new(self.id)
+            .label(self.label)
+            .mnemonics()
+            .on_click(move |_, _, _| log.borrow_mut().push(name))
+    }
+}
+
+/// Review 24 S4: the turns follow the order the controls are laid in
+/// (K660's creation order) under gpui's cached views too. `&Save` in a
+/// cached view laid before `&Send` in another; with Alt held, the first
+/// view drawn again alone, as a hover of its button would have it, does
+/// not hand the first turn to `&Send`. Shown failing with the offers
+/// ordered by when they were last drawn.
+#[gpui::test]
+fn a_cached_view_drawn_again_keeps_its_controls_turns(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let panes = cx.update(|cx| {
+        let mut pane = |id, label| {
+            let log = log.clone();
+            cx.new(|_| Pane { id, label, log })
+        };
+        (pane("save", "&Save"), pane("send", "&Send"))
+    });
+    let (first, second) = (panes.0.clone(), panes.1.clone());
+    let (cx, _) = stage(cx, &kde(), move |_, _| {
+        let cached = |view: &Entity<Pane>| {
+            gpui::AnyView::from(view.clone()).cached(gpui::StyleRefinement::default())
+        };
+        div()
+            .child(cached(&first))
+            .child(cached(&second))
+            .into_any_element()
+    });
+    // A key first, as gpui draws every view again when the input turns from
+    // the pointer to the keyboard.
+    key(cx, "f5");
+    cx.simulate_modifiers_change(Modifiers::alt());
+    redraw(cx);
+    cx.update(|_, cx| panes.0.update(cx, |_, cx| cx.notify()));
+    redraw(cx);
+    key(cx, "alt-s");
+    cx.simulate_modifiers_change(Modifiers::default());
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["&Save"], "K660: the first turn");
+}
+
 /// K622: a push button sharing its letter with a menu title takes the
 /// first press (the focus alone), the title's menu opens at the second.
 #[gpui::test]
@@ -578,6 +634,54 @@ fn line_rows(cx: &mut VisualTestContext, label: Bounds<Pixels>) -> (Vec<Band>, V
     (new(&held), new(&after))
 }
 
+/// The line under a mark is Qt's band, drawn where the theme places it so
+/// (`typography.mnemonic_line` `QtBand`, kde-breeze's alone): with the
+/// placement unstated, kde-breeze's mode left as it is, a bar title's mark
+/// has no line while Alt is held, as gpui draws none of its own; skipped
+/// as the test below.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn without_qts_band_no_line_is_drawn_under_a_mark(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(FontsTold::default()),
+    );
+    let mut r = kde();
+    assert!(r.typography.mnemonic_line.is_some(), "precondition");
+    r.typography.mnemonic_line = None;
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown_bar = held.clone();
+    let (cx, _) = stage(&mut app, &r, move |_, _| {
+        div()
+            .children(shown_bar.borrow().clone())
+            .into_any_element()
+    });
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&File", |b| b.item(MenuItem::new("&New")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    repaint(cx);
+    let title = bounds(cx, "native-menu-title-label");
+    let (rows, after) = line_rows(cx, title);
+    assert!(
+        rows.is_empty() && after.is_empty(),
+        "a line without Qt's band: {rows:?}, {after:?}"
+    );
+}
+
 /// K593, K612, K613, K671: under kde-breeze, in its 10 pt Noto Sans, the
 /// line under a menu entry's mark shows only while Alt is held, solid, on
 /// one device row at a scale of 1 and two at a scale of 2 (its line 1 px
@@ -620,7 +724,7 @@ fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             })
         });
         *held.borrow_mut() = Some(bar.clone());
-        redraw(cx);
+        repaint(cx);
         let title = bounds(cx, "native-menu-title-label");
         let (rows, after) = line_rows(cx, title);
         assert!(
@@ -801,7 +905,7 @@ fn kerned_lines(
         })
     });
     *held.borrow_mut() = Some(bar);
-    redraw(cx);
+    repaint(cx);
     // The split label is drawn wider than its laid-out box (K638).
     let wider = |label: Bounds<Pixels>| Bounds {
         origin: point(label.origin.x - px(kern), label.origin.y),
@@ -823,7 +927,7 @@ fn kerned_lines(
 /// without the kern, its line from there (and cut at the label's start
 /// plus its width rounded up, the mark kerning in Noto Sans, K637), and
 /// the title, centred on the width drawn, moves left by half the 3 px, its
-/// line with it. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
+/// line from the whole part of its pen. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
 /// is.
 #[cfg(all(
     feature = "system-fonts",
@@ -864,11 +968,262 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
         );
         let [title_l, _] = column(&title_rows, "the kerned title");
         let [plain_title_l, _] = column(&plain_title, "the plain title");
+        // The pen 1.5 px left, the line from its whole part (core
+        // `qt_mnemonic_line`): 1 or 2 logical pixels at either scale.
         let moved = (plain_title_l - title_l) / scale;
         assert!(
-            moved > 0.0 && moved <= (KERN / 2.0).ceil(),
+            moved.fract() == 0.0 && (moved - KERN / 2.0).abs() <= 0.5,
             "{scale}: K638: the title not centred on the width drawn: moved {moved}"
         );
+    }
+}
+
+/// A control `make` makes, at `scale`, under a text system that kerns `AV`
+/// by `kern`, with Alt held: the line quads painted only then under the
+/// label `label` (as wide again on each side as the kern), their content
+/// masks' right edges, the label's box and the box of `rect`.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn control_line(
+    base: &TestAppContext,
+    scale: f32,
+    kern: f32,
+    (label, rect): (&'static str, &'static str),
+    make: fn() -> AnyElement,
+) -> (Vec<Band>, Vec<f32>, [Bounds<Pixels>; 2]) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
+    );
+    let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    let text = bounds(cx, label);
+    let wider = Bounds {
+        origin: point(text.origin.x - px(kern), text.origin.y),
+        size: gpui::size(text.size.width + px(kern + kern), text.size.height),
+    };
+    let (rows, _) = line_rows(cx, wider);
+    cx.simulate_modifiers_change(Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    });
+    redraw(cx);
+    let masks = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                rows.iter().any(|([l, t, r, b], _)| {
+                    let at = q.bounds;
+                    [at.left().0, at.top().0, at.right().0, at.bottom().0] == [*l, *t, *r, *b]
+                })
+            })
+            .map(|q| q.content_mask.bounds.right().0)
+            .collect()
+    });
+    let rect = bounds(cx, rect);
+    (rows, masks, [text, rect])
+}
+
+/// K707, K708 (probe Q26): a push button's label, drawn in pieces while the
+/// line shows, is centred on the width drawn: under a text system that
+/// kerns `AV` by 3 px, `A&V`'s line under the `V` lies where it does without
+/// the kern (the box 3 px narrower, centred, the pieces 3 px wider than
+/// it, centred again), not cut at the label's rect where the mark kerns; in
+/// a button too narrow for it the line is cut 2 logical pixels inside the
+/// button's edge. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
+/// is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_push_button_centres_its_split_label_and_cuts_its_line_inside_its_edge(
+    base: &mut TestAppContext,
+) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    const KERN: f32 = 3.0;
+    let natural: fn() -> AnyElement = || {
+        Button::new("go")
+            .label("A&V")
+            .mnemonics()
+            .into_any_element()
+    };
+    let column = |rows: &[Band], what: &str| -> [f32; 2] {
+        match rows {
+            [([l, _, r, _], _)] => [*l, *r],
+            _ => panic!("{what}: the line is not one quad: {rows:?}"),
+        }
+    };
+    for scale in [1.0_f32, 2.0] {
+        let names = ("go-label", "go");
+        let (plain, _, [plain_text, _]) = control_line(base, scale, 0.0, names, natural);
+        let (kerned, _, [text, _]) = control_line(base, scale, KERN, names, natural);
+        // The box's edges on device pixels: the kern give or take one.
+        let narrower = f32::from(plain_text.size.width) - f32::from(text.size.width);
+        assert!(
+            (narrower - KERN).abs() <= 1.0,
+            "{scale}: the kerned label's box {narrower} narrower"
+        );
+        let [plain_l, plain_r] = column(&plain, &format!("{scale}: plain"));
+        let [l, r] = column(&kerned, &format!("{scale}: kerned"));
+        assert!(
+            (l - plain_l).abs() <= 1.0 && (r - plain_r).abs() <= 1.0,
+            "{scale}: K707: the V's line moved with the kern: {l}..{r} against {plain_l}..{plain_r}"
+        );
+        // Two logical pixels wider than its label, the button's rect ends
+        // 1 px past the V, its line 1 px short of it.
+        let width = f32::from(plain_text.size.width);
+        let tight: fn() -> AnyElement = || {
+            TIGHT.with(|w| {
+                Button::new("go")
+                    .label("A&V")
+                    .mnemonics()
+                    .w(px(w.get()))
+                    .min_w(px(0.))
+                    .into_any_element()
+            })
+        };
+        TIGHT.with(|w| w.set(width + 2.0));
+        let (cut, _, [_, rect]) = control_line(base, scale, 0.0, names, tight);
+        let [l, r] = column(&cut, &format!("{scale}: tight"));
+        let edge = (f32::from(rect.right()) - 2.0) * scale;
+        assert!(l < r, "{scale}: K708: nothing of the line is left");
+        assert_eq!(r, edge, "{scale}: K708: not cut 2 inside the button's edge");
+    }
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+thread_local! {
+    /// The width of the tight button of
+    /// [`a_push_button_centres_its_split_label_and_cuts_its_line_inside_its_edge`].
+    static TIGHT: Cell<f32> = const { Cell::new(0.0) };
+}
+
+/// K709 (probe Q26), K670: a check box's or a radio button's label drawn in
+/// pieces wider than it is laid out keeps its start, and its glyphs and
+/// line are clipped to its start plus its laid-out width rounded up: under
+/// a text system that kerns `AV` by 3 px, `A&V`'s line is painted under a
+/// content mask ending there. Skipped as
+/// [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_check_boxs_split_label_is_clipped_to_its_rect(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    type Make = fn() -> AnyElement;
+    let controls: [(&str, Make); 2] = [
+        ("check box", || {
+            Checkbox::new("wrap")
+                .label("A&V")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("radio button", || {
+            Radio::new("red")
+                .label("A&V")
+                .mnemonics()
+                .into_any_element()
+        }),
+    ];
+    for scale in [1.0_f32, 2.0] {
+        for (name, make) in controls {
+            let names = ("native-checkbox-label", "native-checkbox-label");
+            let (_, plain_masks, [plain, _]) = control_line(base, scale, 0.0, names, make);
+            let (rows, masks, [text, _]) = control_line(base, scale, 3.0, names, make);
+            assert_eq!(plain.left(), text.left(), "{scale} {name}: the start moved");
+            let end = (f32::from(text.left()) + f32::from(text.size.width).ceil()) * scale;
+            assert!(!rows.is_empty(), "{scale} {name}: no line");
+            assert!(
+                masks.iter().all(|right| (right - end).abs() < 1e-3),
+                "{scale} {name}: K709: not clipped at {end}: {masks:?}"
+            );
+            assert!(
+                plain_masks.iter().all(|right| *right > end + 1.0),
+                "{scale} {name}: clipped though not drawn wider: {plain_masks:?}"
+            );
+        }
+    }
+}
+
+gpui::actions!(native_mnemonic_test, [Shortcut]);
+
+/// K696 (probe Q28, core's ed7e26705; the review of gpui round 24, S3): a
+/// push button and the window's own binding on its Alt+letter take turns,
+/// the button first: press 1 gives Go the focus and clicks nothing; the
+/// focus put back, press 2 is the shortcut's, told the key is ambiguous, so
+/// the binding does not run and the focus stays where it was; press 3 is
+/// Go's again, press 4 the shortcut's.
+#[gpui::test]
+fn a_button_and_a_window_shortcut_on_its_letter_take_turns(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let Ok(binding) =
+            gpui::KeyBinding::load("alt-g", Box::new(Shortcut), None, false, None, cx)
+        else {
+            panic!("the key does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let log = Log::default();
+    let fired = Rc::new(Cell::new(0_usize));
+    let (shared, heard) = (log.clone(), fired.clone());
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let build: Build = Box::new(move |_, _| {
+        let (go, heard) = (shared.clone(), heard.clone());
+        div()
+            .size_full()
+            .on_action(move |_: &Shortcut, _, _| heard.set(heard.get() + 1))
+            .child(
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+            )
+            .child(div().id("anchor").track_focus(&focus).size(px(10.)))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), build);
+    cx.update(|window, cx| anchor.focus(window, cx));
+    redraw(cx);
+    for press in 1..=4 {
+        key(cx, "alt-g");
+        let on_anchor = cx.update(|window, _| anchor.is_focused(window));
+        let gos = press % 2 == 1;
+        assert_eq!(
+            on_anchor,
+            !gos,
+            "press {press}: {}",
+            if gos {
+                "Go's turn took no focus"
+            } else {
+                "the shortcut's turn moved the focus"
+            }
+        );
+        assert!(log.borrow().is_empty(), "press {press} clicked Go in a tie");
+        assert_eq!(
+            fired.get(),
+            0,
+            "press {press}: the shortcut ran, told the key is ambiguous"
+        );
+        cx.update(|window, cx| anchor.focus(window, cx));
+        redraw(cx);
     }
 }
 
@@ -910,7 +1265,7 @@ fn a_turn_kept_from_sharers_gone_starts_the_turns_again(cx: &mut TestAppContext)
         })
     });
     *held.borrow_mut() = Some(first.clone());
-    redraw(cx);
+    repaint(cx);
     key(cx, "alt-g");
     assert_eq!(open(cx, &first), Some(1), "Alt+G under the first bar");
     key(cx, "escape");
@@ -926,7 +1281,7 @@ fn a_turn_kept_from_sharers_gone_starts_the_turns_again(cx: &mut TestAppContext)
     *held.borrow_mut() = Some(second.clone());
     with_go.set(true);
     drop(first);
-    redraw(cx);
+    repaint(cx);
     let focus = anchor.clone();
     cx.update(|window, _| assert!(focus.is_focused(window), "the anchor lost the focus"));
     key(cx, "alt-g");

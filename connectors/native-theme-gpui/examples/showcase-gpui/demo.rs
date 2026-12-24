@@ -3118,9 +3118,8 @@ fn native_tab_bar(
         // The chosen set's ChevronDown at `native_theme_gpui::geometry::icon_size_small`
         // (its own size where the theme states no `icons.sizes.small`, 0.8.0 spec
         // §10, rule 0); gpui-component's own glyph where the set has none, the
-        // button otherwise empty. The least width is for a button with a text:
-        // Breeze gives none to an icon alone (breezestyle.cpp,
-        // `pushButtonSizeFromContents`).
+        // button otherwise empty. The least width is for a button with a text
+        // (kde-more.md K262); Breeze gives none to an icon alone (not measured).
         widgets::Button::new("page-tabs-menu")
             .variant(native_theme::ButtonVariant::Flat)
             .min_w(px(0.))
@@ -7576,13 +7575,14 @@ pub(crate) fn editor_scroll_bar(
 /// and with one do nothing; a press in it of
 /// any button on no enabled row, on the empty part, a scroll bar or a
 /// disabled row, keeps the current row and makes none current where none
-/// is, as it gives the List the focus.
+/// is, as it gives the List the focus. All of it where the theme states a
+/// Qt item view (`support::qt_list`); elsewhere the List takes its keys.
 #[cfg(feature = "widgets")]
 fn list_with_bars(
     id: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     cx: &App,
-) -> impl IntoElement {
+) -> AnyElement {
     use gpui_base::actions::{SelectDown, SelectUp};
     use native_theme_gpui::widgets::CurrentKey;
     let handle = state.read(cx).scroll_handle().clone();
@@ -7592,6 +7592,9 @@ fn list_with_bars(
     )
     .vertical(&handle)
     .of_view(&state.focus_handle(cx));
+    if !crate::support::qt_list(cx) {
+        return div().size_full().child(bars).into_any_element();
+    }
     let on = |key: CurrentKey| {
         let list = state.downgrade();
         move |window: &mut Window, cx: &mut App| {
@@ -7703,6 +7706,7 @@ fn list_with_bars(
                 crate::support::list_pressed(list, event, cx);
             });
         })
+        .into_any_element()
 }
 
 /// The `List` over `state`, with gpui-base's scroll bar.

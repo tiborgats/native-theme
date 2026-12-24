@@ -8,7 +8,7 @@ use native_theme::{Direction, ResolvedTheme, WidgetState};
 
 use super::*;
 
-gpui::actions!(native_menu_test, [Ping]);
+gpui::actions!(native_menu_test, [Ping, Pong]);
 
 /// The menu shown in the window, once built.
 type Slot = Rc<RefCell<Option<Entity<Menu>>>>;
@@ -714,7 +714,7 @@ fn move_and_wait(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, ms: u64) {
     redraw(cx);
 }
 
-/// G9 review, must 2: Breeze's sloppy submenus (`SH_Menu_SloppySubMenus`,
+/// G9 review, must 2: Breeze's sloppy submenus (kde-more.md K225, the
 /// close timeout 300 ms): the pointer crossing another row on its way into
 /// a submenu leaves it open, and inside it the submenu's row is highlighted
 /// again; resting on the other row longer than the timeout closes it.
@@ -748,14 +748,31 @@ fn a_submenu_stays_open_while_the_pointer_crosses_a_row_into_it(cx: &mut TestApp
 }
 
 /// An open submenu stays `timings.menu_hover_close_ms` after the pointer
-/// left its row for another, and 300 ms where the theme states none.
+/// left its row for another; where the theme states none (K225 kde-breeze's
+/// alone) it closes at once, as gpui-component's `PopupMenu` closes it, and
+/// the pointer leaving the menus leaves it open, as there.
 #[gpui::test]
 fn a_submenu_stays_for_the_themes_hover_close_time(cx: &mut TestAppContext) {
-    for (stated, before, after) in [
-        (Some(900), 700, 400),
-        (Some(100), 50, 100),
-        (None, 200, 200),
-    ] {
+    {
+        let mut r = kde();
+        r.timings.menu_hover_close_ms = None;
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        let menu = open(cx, &stage, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+                .item(MenuItem::new("After"))
+        });
+        let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+        let (more, other) = (row(cx, 0, 0), row(cx, 0, 1));
+        move_and_wait(cx, centre(more), 200);
+        assert!(is_open(cx), "unstated: the submenu did not open");
+        let panel = panel(cx, 0).expect("the menu's panel");
+        let away = gpui::point(panel.left() - px(30.), panel.top());
+        move_and_wait(cx, away, 2000);
+        assert!(is_open(cx), "unstated: the pointer leaving closed it");
+        move_and_wait(cx, centre(other), 0);
+        assert!(!is_open(cx), "unstated: another row left it open");
+    }
+    for (stated, before, after) in [(Some(900), 700, 400), (Some(100), 50, 100)] {
         let mut r = kde();
         r.timings.menu_hover_close_ms = stated;
         let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
@@ -948,8 +965,422 @@ fn a_context_menu_opens_once_on_its_own_row(cx: &mut TestAppContext) {
     );
 }
 
+/// Probe Q27 (K701 to K703, K705, K706): a context menu opens below the
+/// pointer, its top left corner there left to right and its top right
+/// corner right to left; where it does not fit below it opens above, its
+/// bottom at the pointer, in either direction; left to right at the
+/// window's right edge it slides back in, its left edge before the
+/// pointer. A right press outside it closes it and opens none at the new
+/// place, and a left press outside it closes it and clicks nothing under
+/// it.
+#[gpui::test]
+fn a_context_menu_opens_as_kdes_does_at_the_pointer(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let r = preset_resolved(
+            Preset::KdeBreeze,
+            &ThemeContext::light().with_direction(direction),
+        );
+        cx.update(|cx| {
+            if rtl {
+                gpui_base::LayoutDirection::Rtl
+            } else {
+                gpui_base::LayoutDirection::Ltr
+            }
+            .set_global(cx)
+        });
+        let clicks = Rc::new(Cell::new(0));
+        let counted = clicks.clone();
+        let whole: Build = Box::new(move |_, _| {
+            use gpui::StatefulInteractiveElement as _;
+            let clicks = counted.clone();
+            div()
+                .id("page")
+                .debug_selector(|| "page".into())
+                .w(px(200.))
+                .h(px(400.))
+                .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
+                .native_context_menu(|b| b.item(MenuItem::new("Cut")).item(MenuItem::new("Copy")))
+                .into_any_element()
+        });
+        let cx = window_with_preset_resolved(cx, &r, whole);
+        // The window as large as the harness's column, which the element
+        // with the menu takes the presses in, the page over the whole of it.
+        cx.simulate_resize(gpui::size(px(200.), px(400.)));
+        redraw(cx);
+        let view = cx.update(|window, _| window.viewport_size());
+        let page = bounds(cx, "page");
+        assert!(
+            page.left() <= px(0.) && page.top() <= px(0.) && page.right() >= view.width,
+            "{page:?} does not cover the window {view:?}"
+        );
+        let open_at = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+            faded_in(cx);
+            panel(cx, 0)
+        };
+        let what = if rtl {
+            "right to left"
+        } else {
+            "left to right"
+        };
+        // Away from the edges.
+        // Its start side away from the edge the menu grows to.
+        let at = gpui::point(if rtl { view.width - px(10.) } else { px(10.) }, px(60.));
+        let Some(drawn) = open_at(cx, at) else {
+            panic!("{what}: the menu did not open");
+        };
+        let start = if rtl { drawn.right() } else { drawn.left() };
+        assert!(
+            near(start, f32::from(at.x)) && near(drawn.top(), f32::from(at.y)),
+            "{what}: K701: the menu {drawn:?} not at the pointer {at:?}"
+        );
+        // K705: a right press outside closes it and opens none.
+        let away = gpui::point(at.x, at.y + drawn.size.height + px(20.));
+        assert!(
+            page.contains(&away),
+            "{what}: the second press off the page"
+        );
+        cx.simulate_mouse_down(away, gpui::MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(away, gpui::MouseButton::Right, Modifiers::default());
+        faded_in(cx);
+        super::overlay::later(cx, 700);
+        assert!(
+            panel(cx, 0).is_none(),
+            "{what}: K705: the right press outside opened the menu again"
+        );
+        // K706: a left press outside closes it and clicks nothing.
+        assert!(
+            open_at(cx, at).is_some(),
+            "{what}: the menu did not open again"
+        );
+        cx.simulate_click(away, Modifiers::default());
+        super::overlay::later(cx, 700);
+        assert!(panel(cx, 0).is_none(), "{what}: K706: the menu stayed open");
+        assert_eq!(clicks.get(), 0, "{what}: K706: the press clicked the page");
+        // K703: at the foot of the window it opens above the pointer.
+        let low = gpui::point(at.x, view.height - px(5.));
+        let Some(drawn) = open_at(cx, low) else {
+            panic!("{what}: the menu did not open at the foot");
+        };
+        assert!(
+            near(drawn.bottom(), f32::from(low.y)),
+            "{what}: K703: the menu {drawn:?} not above the pointer {low:?}"
+        );
+        activate_key(cx, "escape");
+        super::overlay::later(cx, 700);
+        // K702: left to right at the right edge it slides back in.
+        if !rtl {
+            let edge = gpui::point(view.width - px(5.), px(60.));
+            let Some(drawn) = open_at(cx, edge) else {
+                panic!("the menu did not open at the right edge");
+            };
+            assert!(
+                drawn.right() <= view.width && drawn.left() < edge.x,
+                "K702: the menu {drawn:?} not slid in at {edge:?}"
+            );
+            activate_key(cx, "escape");
+            super::overlay::later(cx, 700);
+        }
+    }
+}
+
+/// A window of `size` under kde-breeze in `direction`, its page taking the
+/// presses for a context menu of two rows over the whole of it.
+fn context_window(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    size: gpui::Size<Pixels>,
+) -> &mut VisualTestContext {
+    let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+    let r = preset_resolved(
+        Preset::KdeBreeze,
+        &ThemeContext::light().with_direction(direction),
+    );
+    cx.update(|cx| {
+        if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        }
+        .set_global(cx)
+    });
+    let whole: Build = Box::new(move |_, _| {
+        div()
+            .id("page")
+            .w(size.width)
+            .h(size.height)
+            .native_context_menu(|b| b.item(MenuItem::new("Cut")).item(MenuItem::new("Copy")))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, whole);
+    cx.simulate_resize(size);
+    redraw(cx);
+    cx
+}
+
+/// The context menu's panel opened by a right press at `at`, closed again.
+fn context_opened(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) -> Option<Bounds<Pixels>> {
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    let drawn = panel(cx, 0);
+    activate_key(cx, "escape");
+    super::overlay::later(cx, 700);
+    drawn
+}
+
+/// Review 25 S1 and round 26 item 4 (K702, K703): under kde-breeze a
+/// context menu keeps no margin from the window's edges. Left to right at
+/// the right edge it slides to end on the window's last column; one that
+/// fits below the pointer exactly opens below, its bottom on the window's;
+/// right to left at the left edge it flips to the pointer's right, its left
+/// edge there, not slid to the window's first column.
+#[gpui::test]
+fn a_context_menu_meets_the_windows_edges_as_kdes_meets_the_screens(cx: &mut TestAppContext) {
+    let size = gpui::size(px(200.), px(400.));
+    let cx_ltr = context_window(cx, false, size);
+    let Some(menu) = context_opened(cx_ltr, gpui::point(px(10.), px(10.))) else {
+        panic!("the menu did not open");
+    };
+    let view = cx_ltr.update(|window, _| window.viewport_size());
+    let edge = gpui::point(view.width - px(5.), px(60.));
+    let Some(drawn) = context_opened(cx_ltr, edge) else {
+        panic!("the menu did not open at the right edge");
+    };
+    assert!(
+        near(drawn.right(), f32::from(view.width)) && near(drawn.top(), f32::from(edge.y)),
+        "K702: the menu {drawn:?} not flush with the window's right edge {view:?}"
+    );
+    let fits = gpui::point(px(10.), view.height - menu.size.height);
+    let Some(drawn) = context_opened(cx_ltr, fits) else {
+        panic!("the menu did not open where it fits exactly");
+    };
+    assert!(
+        near(drawn.top(), f32::from(fits.y)) && near(drawn.bottom(), f32::from(view.height)),
+        "K703: the menu {drawn:?} that fits below {fits:?} not opened below"
+    );
+    let mut rtl_app = cx.new_app();
+    let cx_rtl = context_window(&mut rtl_app, true, size);
+    let left = gpui::point(px(5.), px(60.));
+    let Some(drawn) = context_opened(cx_rtl, left) else {
+        panic!("right to left: the menu did not open at the left edge");
+    };
+    assert!(
+        near(drawn.left(), f32::from(left.x)) && near(drawn.top(), f32::from(left.y)),
+        "K702: right to left the menu {drawn:?} not flipped to the pointer's right {left:?}"
+    );
+}
+
+/// K701 at 1.25 on X11: device 401, 302 is the pointer's logical 320.8,
+/// 241.6, which Qt rounds to 321, 242 before it lays the menu at 1.25
+/// times that rounded, its first device pixel 401, 303; in the harness's
+/// column, the same fractions, device 11, 102 opens it at 11, 103; and,
+/// with the
+/// window's device origin 127 (its logical 101.6, Qt's 102), a pointer 10.6
+/// in is Qt's 112, so the menu stands 13 device pixels in, where rounding
+/// the pointer's place in the window (11) puts it 14 in.
+#[gpui::test]
+fn at_1_25_a_context_menu_stands_at_the_pointer_rounded_on_the_screen(cx: &mut TestAppContext) {
+    use crate::widgets::popup::{global_rounded_shift, pointer_offset, take_x11_in_test};
+    let size = gpui::size(px(76.), px(153.));
+    let laid = Bounds::new(gpui::point(px(11.), px(11.)), size);
+    let at = gpui::point(px(10.6), px(10.6));
+    let window = gpui::point(px(101.6), px(101.6));
+    let Some(offset) = pointer_offset(laid, at, window, 1.25) else {
+        panic!("no offset at 1.25");
+    };
+    let place = laid.origin + offset;
+    let Some(shift) = global_rounded_shift(place, window, 1.25) else {
+        panic!("no shift at 1.25");
+    };
+    let device = |v: Pixels| f32::from(v) * 1.25;
+    assert_eq!(
+        [device(place.x + shift.x), device(place.y + shift.y)],
+        [13.0, 13.0],
+        "Qt's 112 at 1.25 less the window's 127"
+    );
+    // Iced review 42 S2's case: the window's device origin 102 (81.6, Qt's
+    // 82), the pointer at device 503 on the screen, 320.8 in: Qt's g is
+    // r(402.4) = 402, the menu at device 503, 401 in the window, where
+    // rounding 320.8 in the window gives 402.
+    let window_s2 = gpui::point(px(81.6), px(81.6));
+    let at_s2 = gpui::point(px(320.8), px(320.8));
+    let laid_s2 = Bounds::new(gpui::point(px(321.), px(321.)), size);
+    let Some(offset) = pointer_offset(laid_s2, at_s2, window_s2, 1.25) else {
+        panic!("no offset at 1.25");
+    };
+    let place = laid_s2.origin + offset;
+    let Some(shift) = global_rounded_shift(place, window_s2, 1.25) else {
+        panic!("no shift at 1.25");
+    };
+    assert_eq!(
+        device(place.x + shift.x).round(),
+        401.0,
+        "Qt's 402 at 1.25 less the window's 102"
+    );
+    let rtl = Bounds::new(gpui::point(px(-65.), px(11.)), size);
+    let Some(offset) = pointer_offset(rtl, at, window, 1.25) else {
+        panic!("no offset at 1.25");
+    };
+    assert_eq!(
+        rtl.left() + offset.x,
+        px(10. - 76.),
+        "K701: right to left the menu ends at Qt's pointer"
+    );
+    let cx = context_window(cx, false, gpui::size(px(200.), px(400.)));
+    cx.simulate_scale_factor_change(1.25);
+    redraw(cx);
+    let origin = cx.update(|window, _| window.bounds().origin);
+    assert_eq!(
+        origin,
+        gpui::point(px(0.), px(0.)),
+        "the window at the screen's origin"
+    );
+    take_x11_in_test(true);
+    let drawn = context_opened(cx, gpui::point(px(8.8), px(81.6)));
+    take_x11_in_test(false);
+    let Some(drawn) = drawn else {
+        panic!("the menu did not open");
+    };
+    assert_eq!(
+        [device(drawn.left()), device(drawn.top())].map(f32::round),
+        [11.0, 103.0],
+        "K701: the panel's first device pixel"
+    );
+}
+
+/// Review 26, minor 4: K701 read a menu opened at the pointer; one opened by
+/// Shift+F10 (`ShowContextMenu`) stands at the focused element's corner,
+/// which is not rounded as the pointer's place. At 1.25 on X11 the corner
+/// at logical 9.6, device 12, keeps device 12, where a right press at the
+/// same place opens the menu at Qt's rounded 10, device 13.
+#[gpui::test]
+fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppContext) {
+    use crate::widgets::popup::take_x11_in_test;
+    let r = kde();
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let handle = cx.update(|cx| cx.focus_handle());
+    let focus = handle.clone();
+    let whole: Build = Box::new(move |_, _| {
+        div()
+            .size_full()
+            .relative()
+            .child(
+                div().absolute().top(px(9.6)).left(px(9.6)).child(
+                    div()
+                        .id("keyed")
+                        .track_focus(&focus)
+                        .h(px(24.))
+                        .w(px(100.))
+                        .debug_selector(|| "keyed".into())
+                        .native_context_menu(|b| b.item(MenuItem::new("Cut"))),
+                ),
+            )
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, whole);
+    cx.simulate_resize(gpui::size(px(300.), px(300.)));
+    cx.simulate_scale_factor_change(1.25);
+    redraw(cx);
+    let device = |v: Pixels| (f32::from(v) * 1.25).round();
+    let keyed = bounds(cx, "keyed");
+    assert_eq!(
+        [device(keyed.left()), device(keyed.top())],
+        [12.0, 12.0],
+        "precondition: the corner on device 12"
+    );
+    take_x11_in_test(true);
+    let pressed = context_opened(cx, keyed.origin);
+    cx.update(|window, cx| handle.focus(window, cx));
+    redraw(cx);
+    cx.dispatch_action(gpui_component::menu::ShowContextMenu);
+    faded_in(cx);
+    let opened = panel(cx, 0);
+    take_x11_in_test(false);
+    let (Some(pressed), Some(opened)) = (pressed, opened) else {
+        panic!("the menu did not open");
+    };
+    assert_eq!(
+        [device(pressed.left()), device(pressed.top())],
+        [13.0, 13.0],
+        "K701: the pointer's place rounded"
+    );
+    assert_eq!(
+        [device(opened.left()), device(opened.top())],
+        [12.0, 12.0],
+        "Shift+F10: the element's corner"
+    );
+}
+
+/// Review 25 M1: under a theme that states neither KDE's placement
+/// (`layout.popup_placement`) nor its dismissal
+/// (`layout.context_menu_dismissal`), adwaita's, a context menu opened near
+/// the window's foot keeps its top left corner at the pointer and slides up
+/// into the window, kept `CONTEXT_MENU_MARGIN` from its edge as
+/// gpui-component's `ContextMenu` keeps it, not flipped above
+/// the pointer; a left press outside it closes it and clicks what lies
+/// under it.
+#[gpui::test]
+fn a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on(
+    cx: &mut TestAppContext,
+) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(r.layout.popup_placement, None, "precondition");
+    assert_eq!(r.layout.context_menu_dismissal, None, "precondition");
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let clicks = Rc::new(Cell::new(0));
+    let counted = clicks.clone();
+    let whole: Build = Box::new(move |_, _| {
+        use gpui::StatefulInteractiveElement as _;
+        let clicks = counted.clone();
+        div()
+            .id("page")
+            .debug_selector(|| "page".into())
+            .w(px(200.))
+            .h(px(400.))
+            .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
+            .native_context_menu(|b| b.item(MenuItem::new("Cut")).item(MenuItem::new("Copy")))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, whole);
+    cx.simulate_resize(gpui::size(px(200.), px(400.)));
+    redraw(cx);
+    let view = cx.update(|window, _| window.viewport_size());
+    let low = gpui::point(px(10.), view.height - px(30.));
+    cx.simulate_mouse_down(low, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(low, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    let Some(drawn) = panel(cx, 0) else {
+        panic!("the menu did not open at the foot");
+    };
+    assert!(
+        drawn.size.height > px(40.),
+        "the menu {drawn:?} too low to tell a slide from a flip"
+    );
+    assert!(
+        near(drawn.left(), f32::from(low.x))
+            && near(
+                drawn.bottom(),
+                f32::from(view.height) - crate::widgets::menu::CONTEXT_MENU_MARGIN
+            ),
+        "the menu {drawn:?} not slid up from the pointer {low:?} in {view:?}"
+    );
+    let away = gpui::point(px(150.), px(40.));
+    assert!(
+        !drawn.contains(&away),
+        "the press outside lands on the menu"
+    );
+    cx.simulate_click(away, Modifiers::default());
+    super::overlay::later(cx, 700);
+    assert!(panel(cx, 0).is_none(), "the menu stayed open");
+    assert_eq!(clicks.get(), 1, "the press outside did not reach the page");
+}
+
 /// G9 review, should 7: right to left the menu's top right corner lies at
-/// the pointer, as `QMenu::popup` moves it left by its width.
+/// the pointer, as KDE's Qt opens a context menu by its width left of the
+/// pointer (kde-more.md K701).
 #[gpui::test]
 fn right_to_left_a_context_menu_opens_left_of_the_pointer(cx: &mut TestAppContext) {
     let r = preset_resolved(
@@ -1002,7 +1433,7 @@ fn keys_scroll_the_highlighted_row_into_view(cx: &mut TestAppContext) {
     );
 }
 
-/// G9 review, should 9 (`QMenu::mouseReleaseEvent`): the row the button
+/// G9 review, should 9 (not measured): the row the button
 /// comes up on runs, wherever it went down; a release off the menu leaves
 /// no row pressed and runs nothing.
 #[gpui::test]
@@ -1057,7 +1488,7 @@ fn the_row_under_the_release_runs(cx: &mut TestAppContext) {
     );
 }
 
-/// The keys as `QMenu::keyPressEvent` under Breeze: Tab and Shift+Tab move
+/// The keys as `QMenu` takes them under Breeze: Tab and Shift+Tab move
 /// as Down and Up; Enter with nothing highlighted highlights the first row
 /// and runs nothing; Space does nothing (`SH_Menu_SpaceActivatesItem`
 /// false).
@@ -1400,7 +1831,7 @@ fn over_a_control(
             };
             div()
                 .size_full()
-                .children(menu.map(|menu| popup_at(menu, corner, cx)))
+                .children(menu.map(|menu| popup_at(menu, corner, false, cx)))
                 .into_any_element()
         }),
     );
@@ -1682,7 +2113,8 @@ impl Render for Rooted {
             SelectPrevColumn,
             SelectNextColumn,
             SelectPageUp,
-            SelectPageDown
+            SelectPageDown,
+            Ping
         )
     }
 }
@@ -1822,6 +2254,43 @@ fn an_inline_menu_leaves_escape_and_tab(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 24 minor 1: a menu laid in place is no popup, so a letter its
+/// mnemonics do not mark goes on to the window's bindings; KQ-25.2's open
+/// menu that uses it up is a bar's.
+#[gpui::test]
+fn an_inline_menu_passes_an_unmarked_letter_on(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let Ok(binding) = gpui::KeyBinding::load("z", Box::new(Ping), None, false, None, cx) else {
+            panic!("the key does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let (mut cx, page) = rooted(cx);
+    let cx = &mut cx;
+    let (slot, outer) = page.read_with(cx, |p, _| (p.slot.clone(), p.outer.clone()));
+    let menu = cx.update(|window, cx| {
+        let menu = Menu::inline(cx, |b| {
+            b.item(MenuItem::new("&Open"))
+                .item(MenuItem::new("&Last"))
+                .item(MenuItem::new("&Lock"))
+                .mnemonics()
+        });
+        menu.read(cx).focus_handle(cx).focus(window, cx);
+        *slot.borrow_mut() = Some(menu.clone());
+        window.refresh();
+        menu
+    });
+    redraw(cx);
+    key(cx, "z");
+    assert_eq!(*outer.borrow(), ["Ping"], "the binding did not run");
+    key(cx, "l");
+    assert_eq!(
+        menu.read_with(cx, |m, _| m.highlighted()),
+        Some(1),
+        "K606: l"
+    );
+}
+
 /// The same inside gpui-component's `Dialog`, which binds Escape and Enter:
 /// Escape closes the menu and not the dialog, Enter runs the row and not
 /// the dialog's OK.
@@ -1868,10 +2337,10 @@ fn a_menu_in_a_dialog_keeps_its_keys(cx: &mut TestAppContext) {
     assert_eq!(accepted.get(), 0, "Enter reached the dialog's OK");
 }
 
-/// S3 of the G9 review (`QMenuSloppyState::childEnter`, qmenu.cpp): the
-/// pointer inside a submenu keeps every menu above it open, wherever in the
-/// submenu it is, a separator too, and from the third level as from the
-/// second.
+/// S3 of the G9 review (kde-more.md K225; past the second level not
+/// measured): the pointer inside a submenu keeps every menu above it open,
+/// wherever in the submenu it is, a separator too, and from the third level
+/// as from the second.
 #[gpui::test]
 fn a_submenu_stays_open_under_the_pointer_at_any_depth(cx: &mut TestAppContext) {
     let r = kde();
@@ -1935,7 +2404,7 @@ fn the_highlight_goes_with_the_pointer(cx: &mut TestAppContext) {
     assert_eq!(lit(cx), Some(WRAP), "the keys' own highlight");
 }
 
-/// S5 of the G9 review (`QMenu::keyPressEvent`): in a submenu, the key
+/// S5 of the G9 review: in a submenu, the key
 /// towards the next menu asks the bar for it on a row without a submenu,
 /// and the one back closes the submenu alone (K576); right to left Left
 /// and Right swap (not measured in a submenu; K630 read the bar's titles
@@ -2105,8 +2574,7 @@ fn a_click_opens_a_submenu_without_a_highlight(cx: &mut TestAppContext) {
 }
 
 /// Page Down and Page Up in a menu that scrolls move the highlight to the
-/// farthest row that fits in view with the one it leaves
-/// (`QMenuPrivate::scrollMenu` by `QAction` pages, qmenu.cpp).
+/// farthest row that fits in view with the one it leaves (not measured).
 #[gpui::test]
 fn the_page_keys_move_by_a_view_in_a_scrolling_menu(cx: &mut TestAppContext) {
     let r = kde();
@@ -3809,7 +4277,7 @@ fn a_context_menu_keeps_a_titles_letter(cx: &mut TestAppContext) {
     let bar = cx
         .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
     *held.borrow_mut() = Some(bar.clone());
-    redraw(cx);
+    repaint(cx);
     let at = gpui::point(px(60.), px(120.));
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
@@ -3925,7 +4393,7 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     let bar = cx
         .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
     *held.borrow_mut() = Some(bar.clone());
-    redraw(cx);
+    repaint(cx);
     let at = gpui::point(px(60.), px(120.));
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
@@ -3959,6 +4427,49 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     // and the key goes on as before.
     key(cx, "alt-q");
     assert_eq!(pinged.get(), 1, "Alt+Q, which nothing marks");
+}
+
+/// Review 25 S3, K699: two bindings of the window on Alt+F, no control
+/// marking f (`&Other` beside them) and no bar, are two shortcuts on one
+/// key, a tie of their own, each press ambiguous to one of them: neither
+/// ever runs.
+#[gpui::test]
+fn two_bindings_on_one_letter_never_run(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let load = |action: Box<dyn gpui::Action>, cx: &mut App| {
+            let Ok(binding) = gpui::KeyBinding::load("alt-f", action, None, false, None, cx) else {
+                panic!("the key does not parse");
+            };
+            binding
+        };
+        let bindings = [load(Box::new(Ping), cx), load(Box::new(Pong), cx)];
+        cx.bind_keys(bindings);
+    });
+    let ran: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let heard = ran.clone();
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let page: Build = Box::new(move |_, _| {
+        let (ping, pong) = (heard.clone(), heard.clone());
+        div()
+            .size_full()
+            .on_action(move |_: &Ping, _, _| ping.borrow_mut().push("Ping"))
+            .on_action(move |_: &Pong, _, _| pong.borrow_mut().push("Pong"))
+            .child(div().id("anchor").track_focus(&focus).size(px(10.)))
+            .child(Button::new("other").label("&Other").mnemonics())
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), page);
+    cx.update(|window, cx| anchor.focus(window, cx));
+    redraw(cx);
+    for _ in 0..4 {
+        key(cx, "alt-f");
+    }
+    assert_eq!(*ran.borrow(), Vec::<&str>::new(), "K699: a shortcut ran");
+    assert!(
+        cx.update(|window, _| anchor.is_focused(window)),
+        "K699: the focus moved"
+    );
 }
 
 /// A bar the application keeps but no longer draws takes no Alt and
@@ -4002,9 +4513,9 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     };
     let (first, second) = (make(cx), make(cx));
     *held.borrow_mut() = Some(first.clone());
-    redraw(cx);
+    repaint(cx);
     *held.borrow_mut() = None;
-    redraw(cx);
+    repaint(cx);
     key(cx, "alt-f");
     assert_eq!(opened(cx, &first), None, "the bar not drawn opened File");
     assert_eq!(pinged.get(), 1, "K688: Alt+F did not go on to the window");
@@ -4032,10 +4543,10 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
         faded_in(cx);
     };
     *held.borrow_mut() = Some(first.clone());
-    redraw(cx);
+    repaint(cx);
     tie(&first, 1, "K692: drawn again", cx);
     *held.borrow_mut() = Some(second.clone());
-    redraw(cx);
+    repaint(cx);
     tie(&second, 1, "the second bar drawn", cx);
     assert_eq!(opened(cx, &first), None, "the first bar, no longer drawn");
     second.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));
@@ -4476,6 +4987,112 @@ impl Render for BarPage {
             .child(self.bar.clone())
             .child(div().id("anchor").track_focus(&self.anchor).size(px(10.)))
     }
+}
+
+/// A page of one push button, `&Open`, read with mnemonics.
+struct OpenPage {
+    log: Rc<RefCell<Vec<&'static str>>>,
+}
+
+impl Render for OpenPage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let log = self.log.clone();
+        div().size_full().child(
+            Button::new("open")
+                .label("&Open")
+                .mnemonics()
+                .on_click(move |_, _, _| log.borrow_mut().push("Open")),
+        )
+    }
+}
+
+/// Iced review 42 M1, checked in gpui: under an open dialog the window's
+/// controls join no letter's tie, as Qt's dialog is a window of its own
+/// (K625, K644): `&OK` in the dialog alone takes Alt+O and is clicked, the
+/// page's `&Open` under it untouched.
+#[gpui::test]
+fn a_dialogs_control_alone_takes_a_letter_the_page_under_it_shares(cx: &mut TestAppContext) {
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&kde(), cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let shared = log.clone();
+    let handle = cx.add_window(|window, cx| {
+        let page = cx.new(|_| OpenPage { log: shared });
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    let cx = &mut cx;
+    redraw(cx);
+    let ok = log.clone();
+    let shown = cx.update(|window, cx| {
+        crate::widgets::open_dialog(window, cx, move |dialog, _, _| {
+            let ok = ok.clone();
+            dialog.title("Dialog").child(
+                Button::new("ok")
+                    .label("&OK")
+                    .mnemonics()
+                    .on_click(move |_, _, _| ok.borrow_mut().push("OK")),
+            )
+        })
+    });
+    assert_eq!(shown, crate::widgets::Shown::Ours);
+    cx.run_until_parked();
+    redraw(cx);
+    key(cx, "alt-o");
+    assert_eq!(*log.borrow(), ["OK"], "K644: Alt+O");
+}
+
+/// Iced review 42 M2, checked in gpui (K692, KQ-25.1): presses made while
+/// the bar is disabled, `&Find` alone clicked twice, keep no turn: enabled
+/// again, the next Alt+F goes to Find again, the tie's first turn, its
+/// focus alone, and opens no menu; the one after opens File.
+#[gpui::test]
+fn presses_made_while_the_bar_is_disabled_keep_no_turn(cx: &mut TestAppContext) {
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let shared = log.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let page: Build = Box::new(move |_, _| {
+        let log = shared.clone();
+        div()
+            .size_full()
+            .child(div().children(shown.borrow().clone()))
+            .child(
+                Button::new("find")
+                    .label("&Find")
+                    .mnemonics()
+                    .on_click(move |_, _, _| log.borrow_mut().push("Find")),
+            )
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), page);
+    let bar = cx
+        .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
+    *held.borrow_mut() = Some(bar.clone());
+    redraw(cx);
+    bar.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));
+    redraw(cx);
+    key(cx, "alt-f");
+    key(cx, "alt-f");
+    assert_eq!(*log.borrow(), ["Find", "Find"], "Find alone");
+    bar.update_in(cx, |bar, window, cx| bar.set_disabled(false, window, cx));
+    redraw(cx);
+    key(cx, "alt-f");
+    assert_eq!(opened(cx, &bar), None, "KQ-25.1: Alt+F opened File");
+    assert_eq!(
+        *log.borrow(),
+        ["Find", "Find"],
+        "the tie's turn clicked Find"
+    );
+    key(cx, "alt-f");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((0, Some(0), None)),
+        "the tie's second turn, File's"
+    );
 }
 
 /// Alt and a title's letter opens nothing while a dialog is open over the

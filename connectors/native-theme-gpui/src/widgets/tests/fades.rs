@@ -539,6 +539,42 @@ fn bar<'a>(
 const THUMB: &str = "native-scroll-bar-vertical-thumb";
 const TRACK: &str = "native-scroll-bar-vertical-track";
 
+/// The paths painted inside `b`, each its line's width in device pixels
+/// (`None` for a fill) and its colour. kde-breeze's handle ends in quarter
+/// ellipses and is painted as paths (`frame::take_paths`, read off a frame
+/// painted anew, [`repaint`]).
+fn handle_paths(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<(Option<f32>, Hsla)> {
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let paths = crate::widgets::frame::take_paths();
+    let b = cx.update(|window, _| b.scale(window.scale_factor()));
+    paths
+        .into_iter()
+        .filter(|(at, ..)| {
+            let slack = 0.01;
+            at.left().0 >= b.left().0 - slack
+                && at.top().0 >= b.top().0 - slack
+                && at.right().0 <= b.right().0 + slack
+                && at.bottom().0 <= b.bottom().0 + slack
+        })
+        .map(|(_, width, colour)| (width, colour))
+        .collect()
+}
+
+/// Whether the handle inside `b` is filled in `colour` ([`handle_paths`]).
+fn handle_filled(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    handle_paths(cx, b)
+        .iter()
+        .any(|(width, fill)| width.is_none() && same(*fill, colour))
+}
+
+/// Whether the handle inside `b` is lined in `colour` ([`handle_paths`]).
+fn handle_lined(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    handle_paths(cx, b)
+        .iter()
+        .any(|(width, line)| width.is_some() && same(*line, colour))
+}
+
 /// K199: the handle fades by the pointer on it, by the pointer on the bar
 /// and by the view's focus, each both ways.
 #[gpui::test]
@@ -550,8 +586,11 @@ fn the_handle_fades_by_each_flag(cx: &mut TestAppContext) {
     let within = WidgetState::HOVER_WITHIN;
     let b = bounds(cx, THUMB);
     let near = |cx: &mut VisualTestContext, colour: Hsla, what: &str| {
-        let quads = quads_within(cx, b);
-        assert!(filled(cx, b, colour), "{what}: {colour:?} in {quads:?}");
+        let paths = handle_paths(cx, b);
+        assert!(
+            handle_filled(cx, b, colour),
+            "{what}: {colour:?} in {paths:?}"
+        );
     };
     let rest = fill(&thumb(unfocused));
     near(cx, rest, "at rest");
@@ -602,16 +641,16 @@ fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
     pass(cx, 200);
     let held = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::PRESSED;
     let look = fill(&r.scrollbar.thumb(held));
-    assert!(filled(cx, b, look), "held off the bar");
+    assert!(handle_filled(cx, b, look), "held off the bar");
     release(cx, beside);
     pass(cx, 200);
     let [focused, unfocused] =
         [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW].map(|s| fill(&r.scrollbar.thumb(s)));
     assert!(!same(focused, unfocused), "the two are told apart");
     assert!(
-        filled(cx, b, focused),
+        handle_filled(cx, b, focused),
         "released: {:?}",
-        quads_within(cx, b)
+        handle_paths(cx, b)
     );
 }
 
@@ -1048,7 +1087,7 @@ fn the_handles_line_leaves_its_idle_look_faster(cx: &mut TestAppContext) {
     let idle = WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER_WITHIN;
     let at = |state| line(&r.scrollbar.thumb(state));
     let (idle, hovered) = (at(idle), at(idle | WidgetState::HOVER));
-    assert!(lined(cx, b, idle), "idle: {:?}", quads_within(cx, b));
+    assert!(handle_lined(cx, b, idle), "idle: {:?}", handle_paths(cx, b));
     onto(cx, b);
     pass(cx, 50);
     let weight = r.scrollbar.idle_line_weight.expect("the theme states it");
@@ -1056,9 +1095,9 @@ fn the_handles_line_leaves_its_idle_look_faster(cx: &mut TestAppContext) {
     let (linear, weighed) = (mixed(idle, hovered, 0.5), mixed(idle, hovered, share));
     assert!(!same(linear, weighed), "the two are told apart");
     assert!(
-        lined(cx, b, weighed),
+        handle_lined(cx, b, weighed),
         "{weighed:?}: {:?}",
-        quads_within(cx, b)
+        handle_paths(cx, b)
     );
 }
 

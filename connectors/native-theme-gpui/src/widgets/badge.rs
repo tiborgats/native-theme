@@ -15,9 +15,9 @@ use super::{ButtonIcon, LabelFont, PartFrame, ThemeSource};
 use crate::{Mapped, Unmapped};
 
 /// The padding a badge's theme leaves unstated, on every side:
-/// gpui-component's `Badge`'s, `p_0p5` at a rem of 16 px (`badge.rs`,
-/// `RenderOnce for Badge`).
-const PADDING: [f32; 4] = [2.0; 4];
+/// gpui-component's `Badge`'s, `p_0p5` (`badge.rs`, `RenderOnce for Badge`),
+/// at the window's rem.
+const PADDING: gpui::Rems = gpui::rems(0.125);
 
 /// The highest count shown as it is, unless the application names another:
 /// gpui-component's `Badge`'s (`badge.rs`, `Badge::new`).
@@ -29,8 +29,8 @@ const MAX: usize = 99;
 const COUNT_OUT: f32 = 3.0;
 
 /// The space between the icon and the text. No theme states it: KDE's, for
-/// every theme that states a badge (kde-more.md K123; templates/Badge.qml at
-/// kirigami v6.33.0), and in gpui-component's `Tag` in its place.
+/// every theme that states a badge (kde-more.md K123, the icon 4 to the
+/// text), and in gpui-component's `Tag` in its place.
 const ICON_GAP: Pixels = px(4.);
 
 /// The text size of gpui-component's `Tag` at its default size, `text_xs`
@@ -232,8 +232,11 @@ impl RenderOnce for Badge {
             _ => None,
         };
         let shown = text.is_some() || self.icon.is_some();
-        let [top, right, bottom, left] =
-            padding_inside(&look.container, PADDING, "badge.container");
+        let [top, right, bottom, left] = padding_inside(
+            &look.container,
+            [f32::from(PADDING.to_pixels(window.rem_size())); 4],
+            "badge.container",
+        );
         let size = look.font.size;
         let line = look
             .font

@@ -15,6 +15,18 @@ use crate::widgets::{DateField, DateFieldEvent, DateFieldState, DateLocale};
 /// November to 10 January; 13 and 20 December are Sundays.
 const CHOSEN: Date = date(2020, 12, 16);
 
+/// The days of the chosen day's week, 14 to 20 December 2020, by the
+/// names the calendar's cells are tagged with.
+const WEEK: [&str; 7] = [
+    "native-day-2020-12-14",
+    "native-day-2020-12-15",
+    "native-day-2020-12-16",
+    "native-day-2020-12-17",
+    "native-day-2020-12-18",
+    "native-day-2020-12-19",
+    "native-day-2020-12-20",
+];
+
 /// The field's state and the dates it told of.
 struct Field {
     state: Entity<DateFieldState>,
@@ -155,6 +167,39 @@ fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
     later(cx, 1);
     assert!(!shown(cx, "date-calendar"), "gone after 600 ms");
     assert!(crate::widgets::transitions_unmapped(&r).is_empty());
+}
+
+/// The review of gpui round 24, S1 (K558): on X11, under kde-breeze's
+/// `layout.popup_placement`, the open calendar is placed by the connector's
+/// `QtPlaced`, so it moves by `global_rounded_shift` of its place in the
+/// window; at some scale of 0.75, 1.25, 1.5 and 1.75 that shift is not 0.
+/// Elsewhere it stays.
+#[gpui::test]
+fn the_calendar_lies_where_kdes_qt_puts_it_on_x11(cx: &mut TestAppContext) {
+    use crate::widgets::popup::{global_rounded_shift, take_x11_in_test};
+    let r = kde();
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let mut moved = false;
+    for scale in [0.75_f32, 1.25, 1.5, 1.75] {
+        take_x11_in_test(false);
+        cx.simulate_scale_factor_change(scale);
+        settle(cx);
+        let laid = bounds(cx, "date-calendar").origin;
+        take_x11_in_test(true);
+        redraw(cx);
+        let placed = bounds(cx, "date-calendar").origin;
+        take_x11_in_test(false);
+        let window = cx.update(|window, _| window.bounds().origin);
+        let shift = global_rounded_shift(laid, window, scale).expect("a shift");
+        let near = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() < 1e-3;
+        assert!(
+            near(placed.x - laid.x, shift.x) && near(placed.y - laid.y, shift.y),
+            "{scale}: moved by {:?}, Qt's {shift:?}",
+            placed - laid
+        );
+        moved |= shift != gpui::point(px(0.0), px(0.0));
+    }
+    assert!(moved, "a scale where Qt's place differs");
 }
 
 /// A leaving transition whose curve nothing can draw takes no look with it.
@@ -540,13 +585,58 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
     );
 }
 
+/// KQ-29.16: in KDE's popup the date table keeps its hint at every scale,
+/// seven rows of 24 (168 high) at 0.2 to 1, where the picker as a window
+/// follows its window's rounding (K488). gpui's calendar lays its rows of
+/// the stated 24, the names' row and each week's, on whole device pixels
+/// (limits, 'gpui lays each length on a device pixel'): KDE's popup rows
+/// where 24 s is whole (0.25, 0.5, 0.75, 1), 25 at 0.2 and 0.4,
+/// 23⅓ at 0.3 and 0.6, 24 2/7 at 0.7, 23.75 at 0.8, 24 4/9 at 0.9.
+#[gpui::test]
+fn in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels(cx: &mut TestAppContext) {
+    let r = kde();
+    let row = r
+        .calendar
+        .cell_min_height
+        .expect("kde-breeze states the row");
+    assert_eq!(row, 24.0, "KQ-29.16's rows");
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    for scale in [0.2_f32, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let names = bounds(cx, "native-calendar-names");
+        let days = bounds(cx, "native-calendar-days");
+        let monday = bounds(cx, "native-day-2020-12-14");
+        let device = row * scale;
+        let laid = (device.abs() - 0.5).ceil().copysign(device) / scale;
+        let whole = (device - device.round()).abs() < 1e-4;
+        assert_eq!(
+            whole,
+            laid == row,
+            "{scale}: KDE's rows where 24 s is whole"
+        );
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        let got = [
+            f32::from(names.size.height),
+            f32::from(monday.size.height),
+            f32::from(days.bottom() - names.top()),
+        ];
+        assert!(
+            got.iter()
+                .zip([laid, laid, 7.0 * laid])
+                .all(|(g, w)| near(*g, w)),
+            "{scale}: the names' row, a week's and the table {got:?}, not rows of {laid}"
+        );
+    }
+}
+
 /// A row of KDE's date table as the probes' window made it at the scale
 /// `scale`: a seventh of the table, 7 (h + 6) + r(r(s × Wh) / s) − Wh high,
 /// r(v) = floor(v + 0.5), the probes' 10 pt rows h + 6 = 24 high in their
 /// host window of Wh 291 (kde-more.md K488, which gives every known reading:
 /// 167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9). The same
-/// picker in another window is another height; gpui's calendar keeps its
-/// own rows.
+/// picker in another window is another height, and in KDE's popup rows of
+/// 24 at every scale (KQ-29.16); gpui's calendar keeps its own rows.
 fn probe_row(scale: f64) -> f64 {
     const ROWS: f64 = 7.0 * 24.0;
     const WINDOW: f64 = 291.0;
@@ -892,6 +982,53 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     }
 }
 
+/// KDE's date picker's look is kde-breeze's alone
+/// (`calendar.table_placement`, kde-more.md K133, K187, K242): with it
+/// unstated the calendar is gpui-component's, at 1 and above and below 1
+/// too: no ground and no line under the weekdays' names, and the chosen day
+/// on gpui-component's primary colour, not `list.highlight`.
+#[gpui::test]
+fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestAppContext) {
+    let mut r = kde();
+    assert!(r.calendar.table_placement.is_some(), "precondition");
+    r.calendar.table_placement = None;
+    let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
+    let (line, ground) = (
+        colour(r.colors.view.foreground),
+        colour(r.colors.window.background),
+    );
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    for scale in [1.0_f32, 2.0, 0.75] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let area = bounds(cx, "native-calendar-names").scale(scale);
+        let quads = cx.update(|window, _| scene_read::scene_quads(window));
+        let drawn = |colour: Option<gpui::Hsla>| {
+            quads
+                .iter()
+                .any(|q| q.background.as_solid() == colour && area.contains(&q.bounds.center()))
+        };
+        assert!(
+            !drawn(line) && !drawn(ground),
+            "at {scale}: neither KDE's line nor its ground under the names"
+        );
+    }
+    cx.simulate_scale_factor_change(1.0);
+    redraw(cx);
+    let primary = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).primary);
+    let margin = r
+        .calendar
+        .highlight_margin
+        .expect("kde-breeze states the margin");
+    let chosen = bounds(cx, "native-day-2020-12-16");
+    assert_eq!(fill_on(cx, within(chosen, margin)), None, "not KDE's box");
+    assert_eq!(
+        fill_on(cx, chosen),
+        Some(primary),
+        "gpui-component's, the whole cell"
+    );
+}
+
 /// K242: the line under the names is a pen of 1 centred one above the
 /// names' row's bottom, on the device rows whose centre lies within it (one
 /// or two above scale 1, by where the row lies); it and the names' ground
@@ -1107,8 +1244,7 @@ fn the_highlight_is_the_column_less_its_margin_made_whole(base: &mut TestAppCont
             };
             let mut widths = Vec::new();
             let mut laid = Vec::new();
-            for day in 14..=20 {
-                let name: &'static str = format!("native-day-2020-12-{day}").leak();
+            for name in WEEK {
                 let cell = bounds(cx, name);
                 laid.push(cell.size.width);
                 cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
@@ -1133,7 +1269,7 @@ fn the_highlight_is_the_column_less_its_margin_made_whole(base: &mut TestAppCont
                 assert!(
                     drawn
                         .is_some_and(|got| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3)),
-                    "extra {extra}, at {scale}, 2020-12-{day}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
+                    "extra {extra}, at {scale}, {name}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
                 );
                 if let Some([left, _, right, _]) = drawn {
                     widths.push(right - left);
@@ -1904,6 +2040,85 @@ fn right_to_left_the_calendar_is_mirrored(cx: &mut TestAppContext) {
     assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
 }
 
+/// K357 (KQ-2.3): right to left at 1, 1.25, 1.5 and 2 every part of the
+/// calendar mirrors, at x' = W − x − w in the calendar W wide (logical),
+/// the arrows and the days among them; and the highlight of a day lies on
+/// the same device columns and rows in each physical cell both ways.
+#[gpui::test]
+fn right_to_left_every_calendar_part_mirrors_at_every_scale(cx: &mut TestAppContext) {
+    let r = kde();
+    let colours = [
+        highlight(&r, WidgetState::HOVER),
+        highlight(&r, WidgetState::SELECTED | WidgetState::HOVER),
+        highlight(&r, WidgetState::SELECTED),
+    ];
+    assert!(colours[0].is_some(), "kde-breeze fills the hovered day");
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let parts: Vec<&'static str> = [
+        "native-month-back",
+        "native-month-on",
+        "native-calendar-days",
+    ]
+    .into_iter()
+    .chain(WEEK)
+    .collect();
+    let read = |cx: &mut VisualTestContext, scale: f32| {
+        let panel = bounds(cx, "date-calendar");
+        let laid: Vec<[f32; 2]> = parts
+            .iter()
+            .map(|part| {
+                let b = bounds(cx, part);
+                [f32::from(b.left() - panel.left()), f32::from(b.size.width)]
+            })
+            .collect();
+        let mut cells: Vec<(f32, [f32; 4])> = Vec::new();
+        for name in WEEK {
+            let cell = bounds(cx, name);
+            cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+            settle(cx);
+            let drawn = fills(cx)
+                .into_iter()
+                .filter(|(q, colour)| {
+                    colours.contains(&Some(*colour)) && cell.contains(&q.center())
+                })
+                .map(|(q, _)| q)
+                .next_back();
+            let Some(q) = drawn else {
+                panic!("{scale}: {name}: no highlight in {cell:?}");
+            };
+            let device =
+                [q.left(), q.top(), q.right(), q.bottom()].map(|v| (f32::from(v) * scale).round());
+            cells.push((f32::from(cell.left()), device));
+        }
+        cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (
+            f32::from(panel.size.width),
+            laid,
+            cells.into_iter().map(|(_, d)| d).collect::<Vec<_>>(),
+        )
+    };
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let (width, ltr, ltr_cells) = read(cx, scale);
+        cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        redraw(cx);
+        let (rtl_width, rtl, rtl_cells) = read(cx, scale);
+        assert_eq!(rtl_width, width, "{scale}: the calendar's width");
+        for ((part, [x, w]), [x_rtl, w_rtl]) in parts.iter().zip(&ltr).zip(&rtl) {
+            assert!(
+                (w_rtl - w).abs() < 1e-3 && (x_rtl - (width - x - w)).abs() < 1e-3,
+                "{scale}: K357: {part} at {x_rtl} ({w_rtl} wide) right to left, {x} ({w}) left to right in {width}"
+            );
+        }
+        assert_eq!(
+            rtl_cells, ltr_cells,
+            "{scale}: K357: the highlight per physical cell"
+        );
+    }
+}
+
 /// The closed field's keys (kde-more.md K187, KDateComboBox).
 #[gpui::test]
 fn the_closed_fields_keys_step_the_date(cx: &mut TestAppContext) {
@@ -2221,6 +2436,19 @@ mod by_name {
             ]
             .map(|button| bounds(cx, button).left());
             assert!(lefts.is_sorted(), "{lefts:?}");
+            // K327: and their icons swapped, each pointing the way it goes.
+            for (button, icon) in [
+                ("native-year-back", "native-icon-arrow-right-double"),
+                ("native-month-back", "native-icon-arrow-right"),
+                ("native-month-on", "native-icon-arrow-left"),
+                ("native-year-on", "native-icon-arrow-left-double"),
+            ] {
+                let (b, i) = (bounds(cx, button), bounds(cx, icon));
+                assert!(
+                    b.contains(&i.center()),
+                    "right to left {icon} is in {button}"
+                );
+            }
             cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
         }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());

@@ -559,7 +559,7 @@ impl SearchableListItem for Week {
 
 /// The days the weeks of `year` are listed by: every seventh from 1 January
 /// on, and the last day of the year where its week is none of theirs
-/// (kdatepicker.cpp, `fillWeeksCombo`).
+/// (not measured).
 pub(super) fn week_starts(year: i16) -> Vec<Date> {
     let Ok(first) = Date::new(year, 1, 1) else {
         return Vec::new();
@@ -580,8 +580,8 @@ pub(super) fn week_starts(year: i16) -> Vec<Date> {
 
 /// The 42 days of the month of `date`: from the `first` weekday at or
 /// before its first day, a week earlier where that is the first day itself,
-/// so at least one day of the month before is there (kdatetable.cpp,
-/// `dateFromPos`); `None` where the calendar has no such day.
+/// so at least one day of the month before is there (not measured); `None`
+/// where the calendar has no such day.
 fn days_about(date: Date, first: Weekday) -> Vec<Option<Date>> {
     let start = date.first_of_month();
     let before = match start.weekday().since(first) {
@@ -963,9 +963,9 @@ impl DateFieldState {
         self.go(start.checked_add(Span::new().days(days)).ok(), window, cx);
     }
 
-    /// A key on the grid (kdatetable.cpp, `keyPressEvent`): Up and Down a
-    /// week, Left, Right, Minus and Plus a day, N today, Enter and Return
-    /// take the date. Whether it took the key.
+    /// A key on the grid: Up and Down a week, Left, Right, Minus and Plus a
+    /// day, N today, Enter and Return take the date (kde-more.md K235 the
+    /// arrows; the rest not measured). Whether it took the key.
     fn grid_key(
         &mut self,
         event: &KeyDownEvent,
@@ -997,7 +997,7 @@ impl DateFieldState {
 
     /// A key on the closed field: Space, Alt+Down and F4 open the calendar
     /// as a combo box's list; Up and Down the day after and before, Page Up
-    /// and Page Down the month (kdatecombobox.cpp, `keyPressEvent`), each
+    /// and Page Down the month (not measured), each
     /// on to the first date that way the user may choose, where there is
     /// one.
     fn field_key(
@@ -1053,6 +1053,13 @@ enum Highlight {
 
 /// What the calendar is drawn with.
 struct CalendarLook {
+    /// Whether it is KDE's date picker's ([`CalendarLook::of`]): the top
+    /// row's groups [`GROUP_GAP`] apart, the names and today in bold
+    /// (kde-more.md K133), and the table laid on device pixels as
+    /// `KDateTable` lays it, the names' ground and line ended on its last
+    /// device column ([`names_end`]) and below 1 its cells as Qt lays them
+    /// ([`names_below_one`]); else gpui-component's.
+    kdate: bool,
     names_ground: Option<Hsla>,
     names: Hsla,
     line: Hsla,
@@ -1260,7 +1267,15 @@ impl YearBox {
 }
 
 impl CalendarLook {
-    fn of(r: &ResolvedTheme) -> Mapped<Self> {
+    /// KDE's date picker's look, where the theme states its table
+    /// (`calendar.table_placement` `DateTablePlacement::KDateTable`): the
+    /// roles of kde-more.md K133 and the sizes of K187 and K242 are
+    /// `KDatePicker`'s alone. `None` under any other theme, whose calendar
+    /// is then gpui-component's ([`CalendarLook::upstream`]).
+    fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
+        if r.calendar.table_placement != Some(native_theme::DateTablePlacement::KDateTable) {
+            return Ok(None);
+        }
         let query = |s: WidgetState| ListQuery::new(s);
         let home = "list.highlight";
         let parts = |s: WidgetState| FrameParts::of(s, |s| r.list.highlight(query(s)));
@@ -1286,7 +1301,8 @@ impl CalendarLook {
         // A title the theme leaves unstated is lettered as body text.
         let title = LabelFont::of(&r.calendar.title, multiplier, "calendar.title")
             .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
-        Ok(Self {
+        Ok(Some(Self {
+            kdate: true,
             names_ground: ground(window.background),
             names: ground(window.foreground).unwrap_or(plain),
             line: ground(view.foreground).unwrap_or(plain),
@@ -1309,7 +1325,7 @@ impl CalendarLook {
             year: YearBox::of(r, multiplier)?,
             font,
             title,
-        })
+        }))
     }
 
     /// gpui-component's calendar's colours and sizes (`time/calendar.rs`).
@@ -1326,6 +1342,7 @@ impl CalendarLook {
             centred: None,
         };
         Self {
+            kdate: false,
             names_ground: None,
             names: t.muted_foreground,
             line: gpui::transparent_black(),
@@ -1365,8 +1382,10 @@ impl CalendarLook {
 ///   auto-raised ones, an arrow's icon drawn as `toolbar.button_icon` says
 ///   at rest, under the pointer and pressed (kde-more.md K268, K272). The
 ///   month opens a menu of the twelve over it, the year a field to type one.
-/// * **Grid:** the weekdays' names in bold, the window's colours and over a
-///   line in the view's text colour; under it 42 days, lettered
+/// * **Grid,** where the theme states KDE's date table
+///   (`calendar.table_placement` `KDateTable`, kde-more.md K133, K187,
+///   K242), else gpui-component's calendar's: the weekdays' names in bold,
+///   the window's colours and over a line in the view's text colour; under it 42 days, lettered
 ///   `list.item_label`, those of other months in its disabled colour, today
 ///   in bold and in a visited link's, the chosen day's highlight and the one
 ///   under the pointer `list.highlight`'s, `calendar.highlight_margin`
@@ -1554,6 +1573,7 @@ fn calendar(
 ) -> impl IntoElement + use<> {
     let look = ThemeSource::of(cx)
         .and_then(|t| t.look(CalendarLook::of))
+        .flatten()
         .unwrap_or_else(|| CalendarLook::upstream(window, cx));
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
@@ -1688,7 +1708,7 @@ fn navigation(
         .toolbar()
         .label(name)
         // As wide as the widest month, so the arrows stay where they are
-        // (kdatepicker.cpp, `setFontSize`).
+        // (not measured).
         .lettered(look.title.clone(), names.clone());
     // The shown month's row opens over the button (kde-more.md K187).
     let goes = state.clone();
@@ -1783,8 +1803,10 @@ fn navigation(
         .flex()
         .flex_row_dir(cx)
         .items_center()
-        .justify_center()
-        .gap(px(GROUP_GAP))
+        // gpui-base's calendar spreads its header's items over the row with
+        // no gap (`Calendar`'s `justify_between`).
+        .when(look.kdate, |row| row.justify_center().gap(px(GROUP_GAP)))
+        .when(!look.kdate, |row| row.justify_between())
         // A press on an arrow, the month or the year gives no control the
         // focus, as KDatePicker's (kde-more.md K330); without this the
         // calendar's focus trap would take it, as the buttons refuse it. A
@@ -1834,7 +1856,13 @@ fn grid(
             )
         })
         .collect();
-    let bold = FontWeight::BOLD;
+    // gpui-component letters the weekdays' names in the normal weight
+    // (`font_normal`).
+    let names_weight = if look.kdate {
+        FontWeight::BOLD
+    } else {
+        FontWeight::NORMAL
+    };
     let words: Vec<SharedString> = names.iter().map(|(name, _)| name.clone()).collect();
     // The least column (K187): every cell of the names' row holds it, and
     // the days' rows are as wide as that row.
@@ -1846,7 +1874,7 @@ fn grid(
             .child(
                 div()
                     .pl(px(look.wider))
-                    .child(look.font.room_for(bold, words.clone())),
+                    .child(look.font.room_for(names_weight, words.clone())),
             )
             .child(look.font.room_for(look.font.weight, digits))
     };
@@ -1865,6 +1893,7 @@ fn grid(
     // the line and the last device column the view's).
     let (names_ground, days_ground) = (look.names_ground, look.days_ground);
     let line = look.line;
+    let kdate = look.kdate;
     let ground_panel = panel.clone();
     let ground = gpui::canvas(
         |_, _, _| {},
@@ -1876,7 +1905,7 @@ fn grid(
             let panel = ground_panel.get();
             // Below 1 each cell as Qt lays KDE's, its line too, in the
             // order KDE paints them (K383 to K387).
-            if let Some(panel) = panel.filter(|_| scale < 1.0) {
+            if let Some(panel) = panel.filter(|_| kdate && scale < 1.0) {
                 let device = device_scale(scale);
                 let at = |v: Pixels| f64::from(f32::from(v));
                 let layers = names_below_one(
@@ -1911,7 +1940,11 @@ fn grid(
             if let Some(fill) = names_ground {
                 let below = on_device_rows(names_line(bounds), scale).bottom();
                 let row = Bounds::from_corners(bounds.origin, gpui::point(bounds.right(), below));
-                let row = names_end(row, panel, rtl, scale);
+                let row = if kdate {
+                    names_end(row, panel, rtl, scale)
+                } else {
+                    row
+                };
                 window.paint_quad(gpui::fill(row, fill));
             }
         },
@@ -1934,7 +1967,7 @@ fn grid(
                     look.font
                         .text()
                         .debug_selector(move || format!("native-calendar-name-text-{column}"))
-                        .font_weight(bold)
+                        .font_weight(names_weight)
                         .whitespace_nowrap()
                         .text_color(colour)
                         .child(name)
@@ -1960,11 +1993,15 @@ fn grid(
                             let origin = panel.get();
                             // Below 1 the ground's canvas lays it with the
                             // cells ([`names_below_one`]).
-                            if scale < 1.0 && origin.is_some() {
+                            if kdate && scale < 1.0 && origin.is_some() {
                                 return;
                             }
                             let at = on_device_rows(names_line(row), scale);
-                            let at = names_end(at, origin, rtl, scale);
+                            let at = if kdate {
+                                names_end(at, origin, rtl, scale)
+                            } else {
+                                at
+                            };
                             window.paint_quad(gpui::fill(at, line));
                         },
                     )
@@ -2052,7 +2089,8 @@ impl Day {
     }
 
     /// Its colour: today's, the chosen day's over it and a Sunday's over
-    /// both, in the shown month alone (kdatetable.cpp, `paintCell`).
+    /// both, in the shown month alone (kde-more.md K187, K326; the chosen
+    /// day under a Sunday's colour not measured).
     fn colour(self, look: &CalendarLook) -> Hsla {
         if !self.of_month || !self.live {
             return look.other;
@@ -2146,6 +2184,9 @@ impl Day {
                     .size_full()
                     .rounded(t.radius)
                     .when(self.chosen, |d| d.bg(t.primary))
+                    .when(!self.chosen && self.today && self.of_month, |d| {
+                        d.bg(t.accent)
+                    })
                     .when(!self.chosen && self.live, |d| {
                         d.hover(|s| s.bg(t.secondary_hover))
                     })
@@ -2169,7 +2210,7 @@ impl Day {
                 look.font
                     .text()
                     .debug_selector(move || format!("native-day-text-{date}"))
-                    .when(self.today && self.of_month, |text| {
+                    .when(look.kdate && self.today && self.of_month, |text| {
                         text.font_weight(FontWeight::BOLD)
                     })
                     .text_color(self.colour(look))

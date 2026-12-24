@@ -547,6 +547,7 @@ impl Parts {
                 written,
                 super::paragraph::laid(label, line_gap, false),
                 super::mnemonic::line_mode(cx),
+                super::mnemonic::LabelOwner::CheckBox,
             ),
             None => super::paragraph::paragraph(label, line_gap),
         }
@@ -1037,11 +1038,10 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
 }
 
 /// `row`, a check box's, radio's or switch's focused element, made to act on
-/// Space alone, on the key's release, as Qt's buttons do: their press keys
-/// are Space and Select (`QPlatformTheme::ButtonPressKeys`, which
-/// plasma-integration leaves as it is), acted on in `keyReleaseEvent`, and
-/// Enter goes on to the dialog's default button. gpui turns the release of
-/// Enter or Space on a focused element into a click (gpui 0.3.0
+/// Space alone, on the key's release: Qt's buttons press with Space and
+/// Select, and Enter goes on to the dialog's default button (kde-more.md
+/// K177, K234); that they act at the release is not measured. gpui turns
+/// the release of Enter or Space on a focused element into a click (gpui 0.3.0
 /// `elements/div.rs`, `Interactivity::paint`, which clicks only where the
 /// event's default is not prevented); the release of Enter has its default
 /// prevented here, in the capture phase, so no click follows, while both
@@ -1059,9 +1059,9 @@ pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
 /// `row`, the focused element of the check box or radio keyed `id`, made
 /// to act on Space alone ([`space_only`]) and held down while Space is
 /// held, acting at its release, and lifted without acting by Escape or by
-/// the focus leaving (all-lanes item 8; `QAbstractButton::keyPressEvent`,
-/// `keyReleaseEvent`, qtbase v6.12.1): its indicator is drawn pressed
-/// meanwhile ([`indicator_and_label`]).
+/// the focus leaving (all-lanes item 8; K177, K166; the release and Escape
+/// not measured): its indicator is drawn pressed meanwhile
+/// ([`indicator_and_label`]).
 fn space_pressed<E: InteractiveElement>(
     id: ElementId,
     row: E,

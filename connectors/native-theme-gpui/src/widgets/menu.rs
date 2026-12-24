@@ -8,7 +8,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::Anchor;
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, DismissEvent, Element,
     ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
@@ -33,8 +32,8 @@ use native_theme::fonts::{
     mnemonic_in_context_menu, mnemonic_in_open_menu, qt_mnemonic,
 };
 use native_theme::{
-    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated,
-    PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    ContextMenuDismissal, Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection,
+    PartStated, PartStyle, PopupPlacement, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
 use super::button::bands_inside;
@@ -360,8 +359,9 @@ impl MenuBuilder {
 
     /// Opens the menu with the row `ix`, by its index among those built,
     /// highlighted and where the menu is opened, so that it covers the
-    /// control there, as `QMenu::popup` opens a menu with an active action
-    /// (K187); as far as the window has room ([`popup_at`]).
+    /// control there, as `QMenu::popup`'s documentation places a menu at an
+    /// action (KDE's month menu's place is not measured: K187 read the date
+    /// picker's sizes); as far as the window has room ([`popup_at`]).
     #[must_use]
     pub(super) fn opened_at(mut self, ix: usize) -> Self {
         self.over = Some(ix);
@@ -408,27 +408,103 @@ impl MenuBuilder {
     }
 }
 
-/// `menu` opened at `at`, a press's place or an element's corner: its top
-/// start corner there, its top right corner right to left, as
-/// `QMenu::popup` moves the menu left by its width under a right-to-left
-/// layout (qmenu.cpp). A menu with a row to cover what it opened over
-/// ([`MenuBuilder::opened_at`]) has that row's corner there.
-pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
+/// `menu` opened at `at`, a press's place (`pointer`) or an element's
+/// corner, as [`at_point`] places it. A menu with a row to cover what it
+/// opened over ([`MenuBuilder::opened_at`]) has that row's corner there.
+pub(super) fn popup_at(
+    menu: Entity<Menu>,
+    at: Point<Pixels>,
+    pointer: bool,
+    cx: &App,
+) -> AnyElement {
     if menu.read(cx).over.is_none() {
-        return popup_by(menu, at_point(at, cx));
+        return by_pointer(menu, at, true, pointer, cx);
     }
     let blocker = wheel_blocker(&menu);
     layer(div().child(blocker).child(CoveredBy::new(menu, at)))
 }
 
-/// Where [`popup_at`] places a menu.
-fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
-    let anchor = if LayoutDirection::global(cx).is_rtl() {
-        Anchor::TopRight
+/// `menu` placed at the pointer `at` as [`at_point`] lays it, open (taking
+/// input, as [`popup_by`]) or on its way out (as [`vanishing_by`]): where
+/// the theme places it as KDE's Qt does ([`placed_as_kdes`]), moved from
+/// there as [`QtPlaced::at_pointer`] says, `at` the pointer's where
+/// `pointer`, else an element's corner.
+fn by_pointer(
+    menu: Entity<Menu>,
+    at: Point<Pixels>,
+    open: bool,
+    pointer: bool,
+    cx: &App,
+) -> AnyElement {
+    let positioner = at_point(at, cx);
+    if !placed_as_kdes(cx) {
+        return if open {
+            popup_by(menu, positioner)
+        } else {
+            vanishing_by(menu, positioner)
+        };
+    }
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let positioner = if open {
+        positioner.child(wheel_blocker(&menu))
     } else {
-        Anchor::TopLeft
+        positioner
     };
-    Positioner::corner(anchor, at)
+    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open, pointer)))
+}
+
+/// Where [`popup_at`] places a menu. Where the theme places a context menu
+/// as KDE's Qt does ([`placed_as_kdes`]): below `at`, its start edge there
+/// (its right edge right to left, K701), above it, its bottom there, where
+/// it does not fit below (K703), slid back to the window's edge where it
+/// passes it on its end side (left to right at the right edge, K702), with
+/// no margin: Qt's menu reaches the screen's last column (K702) and flips
+/// only where it does not fit (K703). Right to left at the left edge,
+/// where gpui-base's `Positioner` slides it in, [`QtPlaced::at_pointer`]
+/// flips it to the pointer's right (K702), and on X11 rounds its place as
+/// Qt does (K701); the edges are the window's, where Qt's are the screen's
+/// (limits.md). Elsewhere as gpui-component's `ContextMenu`: its top start
+/// corner at `at` (its top right corner right to left), slid into the
+/// window, not flipped, and kept [`CONTEXT_MENU_MARGIN`] from its edges.
+fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
+    if placed_as_kdes(cx) {
+        return Positioner::side(Bounds::new(at, gpui::size(px(0.), px(0.))))
+            .placement(Placement::Bottom)
+            .align(Align::Start)
+            .offset(px(0.))
+            .margin(px(0.));
+    }
+    let anchor = if LayoutDirection::global(cx).is_rtl() {
+        gpui::Anchor::TopRight
+    } else {
+        gpui::Anchor::TopLeft
+    };
+    Positioner::corner(anchor, at).margin(px(CONTEXT_MENU_MARGIN))
+}
+
+/// How far a context menu the theme does not place as KDE's keeps from the
+/// window's edges: gpui-component's `ContextMenu`'s
+/// (`menu/context_menu.rs`, `snap_to_window_with_margin(px(8.))`), in px.
+pub(super) const CONTEXT_MENU_MARGIN: f32 = 8.0;
+
+/// Whether the theme places a context menu at the pointer as KDE's Qt does
+/// (`layout.popup_placement` `PopupPlacement::GlobalRounded`, K701 to
+/// K703).
+fn placed_as_kdes(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.layout.popup_placement)))
+        .flatten()
+        == Some(PopupPlacement::GlobalRounded)
+}
+
+/// Whether the theme has a press outside an open context menu close it and
+/// go no further (`layout.context_menu_dismissal`
+/// `ContextMenuDismissal::OutsidePressConsumed`, K705, K706).
+fn outside_press_consumed(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.layout.context_menu_dismissal)))
+        .flatten()
+        == Some(ContextMenuDismissal::OutsidePressConsumed)
 }
 
 /// The vanishing menus of `leaving`, each where [`popup_at`] placed it.
@@ -436,7 +512,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
     leaving
         .shown(cx)
         .into_iter()
-        .map(|(menu, at)| vanishing_by(menu, at_point(at, cx)))
+        .map(|(menu, at)| by_pointer(menu, at, false, true, cx))
         .collect()
 }
 
@@ -444,11 +520,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
 fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(
-        positioner
-            .margin(px(VIEWPORT_MARGIN))
-            .child(QtPlaced(menu.into_any_element())),
-    )
+    layer(positioner.child(QtPlaced::new(menu)))
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -460,15 +532,14 @@ fn layer(popup: impl IntoElement) -> AnyElement {
         .into_any_element()
 }
 
-/// `menu` where `positioner` places it, kept `VIEWPORT_MARGIN` inside the
-/// window, in its [`layer`].
+/// `menu` where `positioner` places it, kept as far inside the window as
+/// its margin says, in its [`layer`].
 fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
     layer(
         positioner
-            .margin(px(VIEWPORT_MARGIN))
             .occlude()
             .child(wheel_blocker(&menu))
-            .child(QtPlaced(menu.into_any_element())),
+            .child(QtPlaced::new(menu)),
     )
 }
 
@@ -585,7 +656,7 @@ impl CoveredBy {
         let laid = Laid::default();
         let popup = div()
             .flex()
-            .child(QtPlaced(menu.clone().into_any_element()))
+            .child(QtPlaced::new(menu.clone()))
             .child(laid.clone());
         Self {
             menu,
@@ -641,7 +712,14 @@ impl Element for CoveredBy {
         let at = Point::new(self.at.x, px(f32::from(self.at.y) - up));
         let placed = Rc::new(Cell::new(at));
         let place = placed.clone();
-        at_point(at, cx)
+        // Its corner at the place, slid into the window where it does not
+        // fit (K187).
+        let anchor = if LayoutDirection::global(cx).is_rtl() {
+            gpui::Anchor::TopRight
+        } else {
+            gpui::Anchor::TopLeft
+        };
+        Positioner::corner(anchor, at)
             .margin(px(VIEWPORT_MARGIN))
             .on_position(move |position| place.set(position.bounds.origin))
             .child(div().w(size.width).h(size.height))
@@ -957,13 +1035,6 @@ const KIT_TITLE_PADDING_Y: f32 = 0.125;
 /// (`button/button.rs`, `ButtonVariant::hovered`).
 const KIT_TITLE_DARK_ALPHA: f32 = 0.5;
 
-/// How long an open submenu stays while the pointer is on another row of
-/// its menu without a submenu, where the theme states no
-/// `timings.menu_hover_close_ms` or there is none: this crate's own choice,
-/// Breeze's time for every theme (kde-more.md K225), not a value of the
-/// theme drawn.
-const SLOPPY_CLOSE: Duration = Duration::from_millis(300);
-
 /// gpui-component's panel line, `border_1` (`PopupMenu::render`), in px.
 const KIT_PANEL_BORDER: f32 = 1.0;
 
@@ -971,7 +1042,7 @@ const KIT_PANEL_BORDER: f32 = 1.0;
 /// `Positioner`'s own viewport margin (`positioner.rs`, `Positioner::side`
 /// and `Positioner::corner`: `margin: px(4.)`), in px. A menu higher than
 /// the window scrolls within what is left.
-const VIEWPORT_MARGIN: f32 = 4.0;
+pub(super) const VIEWPORT_MARGIN: f32 = 4.0;
 
 /// gpui-component's separator, a 2 px line with 0.125 rem above and below
 /// (`PopupMenu::render_item`: `border_b(px(2.))`, `my_0p5`), where the
@@ -1047,11 +1118,11 @@ pub enum MenuEvent {
 /// installed theme, or where it states what gpui cannot draw, the menu is
 /// drawn in gpui-component's tokens.
 ///
-/// Keys, as `QMenu::keyPressEvent` (qmenu.cpp) under Breeze: Up and Down
-/// (Tab and Shift+Tab alike) move the highlight over the enabled rows,
-/// round from the last to the first (`SH_Menu_SelectionWrap`), and scroll a
-/// menu higher than the window so the row is in view; Home and End go to
-/// the first and the last, as a scrollable menu does
+/// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
+/// Shift+Tab alike, not measured) move the highlight over the enabled rows,
+/// round from the last to the first (`SH_Menu_SelectionWrap`, K225), and
+/// scroll a menu higher than the window so the row is in view; Home and
+/// End go to the first and the last, as a scrollable menu does
 /// (`SH_Menu_Scrollable`), and Page Up and Page Down move the highlight by
 /// the height of a menu that scrolls; Enter chooses, or highlights the first
 /// row where none is; Space does nothing (`SH_Menu_SpaceActivatesItem`
@@ -1065,16 +1136,20 @@ pub enum MenuEvent {
 /// The row under the pointer is highlighted; the highlight goes, one a key
 /// set too, when the pointer leaves the menu or moves over a separator, a
 /// heading or a disabled row, and a key's stays while the pointer rests
-/// (`QMenu::leaveEvent`, `QMenu::mouseMoveEvent`). A submenu opens after
+/// (not measured). A submenu opens after
 /// `timings.menu_hover_open_ms` under the pointer (at once where unstated,
 /// as gpui-component's), closes `timings.menu_hover_close_ms` after the
-/// pointer went to another row (300 ms where unstated), and opens at once by
+/// pointer went to another row (at once where unstated, and kept open when
+/// the pointer leaves the menus, as gpui-component's), and opens at once by
 /// key or a click, its first row
 /// highlighted by a key alone, at `submenu_offset` from its menu's edge and
 /// its row's top, on the other side where it does not fit. Choosing a row
 /// closes every level, hands the focus back to the element that had it, then
 /// dispatches the row's action from there. A press outside the menu and its
-/// submenus closes it. It opens over a dialog, a sheet or a popover it is
+/// submenus closes it; where the theme says so
+/// (`layout.context_menu_dismissal`), a context menu's
+/// ([`ContextMenuExt`], a text field's) goes no further, to no element and
+/// to open no menu (K705, K706). It opens over a dialog, a sheet or a popover it is
 /// in, which a press on a row leaves open; a press outside that closes it
 /// leaves this crate's [`Dialog`](super::Dialog) and [`Sheet`](super::Sheet)
 /// open, while gpui-component's dialog and popover close with it. A closed
@@ -1112,6 +1187,13 @@ pub struct Menu {
     /// button; the middle one not tried).
     spared: Option<BarPlace>,
     inline: bool,
+    /// A context menu, an element's ([`ContextMenuExt`]) or a text field's:
+    /// where the theme says so ([`outside_press_consumed`]), the press
+    /// outside that closes it goes no further, neither to the element under
+    /// it nor to open another menu (K705, K706). A button's, a bar's and a
+    /// drop-down's menus are no context menus; their outside press was not
+    /// measured.
+    pressed_open: bool,
     /// Held by the first menu of a chain while it, or the submenu of one
     /// laid in place, is open, so that gpui-base and a dialog know of it.
     popover: Option<DeferredPopover>,
@@ -1229,6 +1311,7 @@ impl Menu {
             parts: None,
             spared: None,
             inline: false,
+            pressed_open: false,
             popover: None,
             fade: Fade::default(),
             closed: false,
@@ -1237,6 +1320,12 @@ impl Menu {
             mnemonics: built.mnemonics.then(|| Rc::from([])),
             context: false,
         }
+    }
+
+    /// Makes the menu a context menu opened at a press, as a text field's
+    /// (`Menu::pressed_open`).
+    pub(super) fn as_context(&mut self) {
+        self.pressed_open = true;
     }
 
     /// A menu of the rows `f` builds that stays where it is laid, among the
@@ -1669,7 +1758,9 @@ impl Menu {
             // the window, no shortcut firing and nothing opening or closing
             // (KQ-25.2); gpui hands a key to the bindings and the elements'
             // listeners on one route, so it is used up here: no binding and
-            // no focused field gets it (K580, K605, K682).
+            // no focused field gets it (K580, K605, K682). A menu laid in
+            // place is no popup and passes it on to the window.
+            Some(MnemonicAction::PassOn) if self.inline => return false,
             Some(MnemonicAction::PassOn) => {}
             // An entry whose submenu holds no rows is triggered as core
             // says: it opens nothing and every menu closes.
@@ -1698,8 +1789,8 @@ impl Menu {
     }
 
     /// Left or Right: `opens` a submenu, or the bar's next menu where the
-    /// row has none, at any depth (`QMenu::keyPressEvent` sends the key it
-    /// has no use for to the bar); else closes a submenu, or asks for the
+    /// row has none, at any depth (kde-more.md K629, K576: the key goes on
+    /// to the bar); else closes a submenu, or asks for the
     /// bar's menu before.
     fn sideways(&mut self, opens: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !opens {
@@ -1768,7 +1859,7 @@ impl Menu {
                 cx.notify();
             }
         } else if !self.holds_pointer(cx) {
-            self.close_submenu_soon(window, cx);
+            self.close_submenu_soon(true, window, cx);
         }
         if let Some(root) = self.root(cx).filter(|root| root.read(cx).inline) {
             // After this update: the root reads the menus under it, this one
@@ -1776,7 +1867,7 @@ impl Menu {
             window.defer(cx, move |window, cx| {
                 root.update(cx, |root, cx| {
                     if !root.holds_pointer(cx) {
-                        root.close_submenu_soon(window, cx);
+                        root.close_submenu_soon(true, window, cx);
                     }
                 });
             });
@@ -1792,17 +1883,21 @@ impl Menu {
                 .is_some_and(|(_, menu, _)| menu.read(cx).holds_pointer(cx))
     }
 
-    /// Closes the open submenu after `timings.menu_hover_close_ms`
-    /// ([`SLOPPY_CLOSE`] where unstated), unless the pointer is in it by
-    /// then or back on its row.
-    fn close_submenu_soon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closes the open submenu after `timings.menu_hover_close_ms`, unless
+    /// the pointer is in it by then or back on its row. Where the theme
+    /// states no such time, as gpui-component's `PopupMenu` does
+    /// (`render_item`'s hover): the pointer on another row closes it at
+    /// once, and the pointer leaving the menus (`left`) leaves it open.
+    fn close_submenu_soon(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.submenu.is_none() || self.sloppy_task.is_some() {
             return;
         }
-        let stays = Skin::of(cx)
-            .look()
-            .and_then(|look| look.hover_close)
-            .unwrap_or(SLOPPY_CLOSE);
+        let Some(stays) = Skin::of(cx).look().and_then(|look| look.hover_close) else {
+            if !left {
+                self.settle_hover(window, cx);
+            }
+            return;
+        };
         self.sloppy_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(stays).await;
             this.update_in(cx, |this, window, cx| {
@@ -1820,8 +1915,8 @@ impl Menu {
     /// submenu open, a row without one takes the highlight and the submenu
     /// stays open for `menu_hover_close_ms`, so the pointer can cross others
     /// on its way into it; once there, the submenu's row is highlighted
-    /// again (Qt's sloppy submenus, which Breeze turns on:
-    /// `QMenuSloppyState`, qmenu.cpp).
+    /// again (Qt's sloppy submenus, which Breeze turns on: kde-more.md
+    /// K225).
     fn hovered(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.highlighted = row;
         if row.is_some() && !self.inline && !self.focus.is_focused(window) {
@@ -1839,7 +1934,7 @@ impl Menu {
         }
         if !wants {
             self.hover_task = None;
-            self.close_submenu_soon(window, cx);
+            self.close_submenu_soon(false, window, cx);
             cx.notify();
             return;
         }
@@ -1858,8 +1953,7 @@ impl Menu {
 
     /// A button came up, on the menu or off it: no row stays pressed. The
     /// row under the pointer runs from its own handler where it is the
-    /// highlighted one, wherever the press was (`QMenu::mouseReleaseEvent`,
-    /// qmenu.cpp).
+    /// highlighted one, wherever the press was (not measured).
     fn released(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.pressed.take().is_some() {
             cx.notify();
@@ -1868,8 +1962,9 @@ impl Menu {
 
     /// The pointer came into this menu's open submenu, or a menu under it:
     /// what was waiting to close it or open another is dropped, and its row
-    /// is highlighted again, up the whole chain
-    /// (`QMenuSloppyState::childEnter`, qmenu.cpp).
+    /// is highlighted again, up the whole chain (kde-more.md K225: the
+    /// pointer entering the submenu stops the timer; the chain above not
+    /// measured).
     fn child_entered(&mut self, cx: &mut Context<Self>) {
         self.hover_task = None;
         self.sloppy_task = None;
@@ -1930,6 +2025,9 @@ impl Menu {
             self.close_submenu(window, cx);
         } else {
             self.dismiss(window, cx);
+            if self.pressed_open && outside_press_consumed(cx) {
+                cx.stop_propagation();
+            }
         }
     }
 
@@ -2304,7 +2402,7 @@ impl Render for Menu {
                     place
                         .margin(px(VIEWPORT_MARGIN))
                         .occlude()
-                        .child(QtPlaced(menu.clone().into_any_element())),
+                        .child(QtPlaced::new(menu.clone())),
                 )
                 .with_priority(POPUP_PRIORITY),
             )
@@ -2378,7 +2476,8 @@ impl Menu {
             Positioner::side(trigger)
                 .placement(side)
                 .align(Align::Start)
-                .offset(offset),
+                .offset(offset)
+                .margin(px(VIEWPORT_MARGIN)),
         )
     }
 }
@@ -2867,8 +2966,7 @@ impl BarMenu {
 /// menus. Escape closes the open menu and hands the focus back at once: the
 /// bar keeps no title current and takes no keys of its own, as Qt's menu bar
 /// under Plasma's platform theme, which states no menu-bar keyboard
-/// navigation (`SH_MenuBar_AltKeyNavigation` false, so
-/// `QMenuBarPrivate::setKeyboardMode` clears the current title, qmenubar.cpp;
+/// navigation (`SH_MenuBar_AltKeyNavigation` false, kde-more.md K171;
 /// measured with Breeze 6.8.4 and Qt 6.12.1: Alt alone does nothing, and
 /// after Escape the title is at rest and the keys reach the focused field).
 ///
@@ -3455,7 +3553,8 @@ impl Render for MenuBar {
             Some(
                 Positioner::side(title)
                     .placement(Placement::Bottom)
-                    .align(Align::Start),
+                    .align(Align::Start)
+                    .margin(px(VIEWPORT_MARGIN)),
             )
         };
         let popups: Vec<AnyElement> = self
@@ -3567,13 +3666,14 @@ impl Render for MenuBar {
 #[derive(Default)]
 struct ContextState {
     menu: Option<OpenContext>,
-    leaving: Leaving<(Point<Pixels>, Drawn)>,
+    leaving: Leaving<(Point<Pixels>, bool, Drawn)>,
 }
 
-/// An open context menu, where it opened and which element draws it.
+/// An open context menu, where it opened (a pointer's place or, opened by
+/// a key, the element's corner) and which element draws it.
 struct OpenContext {
     menu: Entity<Menu>,
-    place: (Point<Pixels>, Drawn),
+    place: (Point<Pixels>, bool, Drawn),
     _dismissed: Subscription,
 }
 
@@ -3654,9 +3754,13 @@ impl Element for OpenMenu {
 /// An element with a [`Menu`] at the pointer on a right click, and at its
 /// top start corner on gpui-component's `ShowContextMenu` (Shift+F10) while
 /// it or an element inside it holds the focus
-/// ([`ContextMenuExt::native_context_menu`]). The menu's top start corner
-/// lies there: its top right corner right to left, as `QMenu::popup` moves
-/// the menu left by its width under a right-to-left layout (qmenu.cpp).
+/// ([`ContextMenuExt::native_context_menu`]). Where the theme places a
+/// context menu as KDE's Qt does (`layout.popup_placement`
+/// `PopupPlacement::GlobalRounded`) the menu opens below that point, its
+/// top start corner there (its top right corner right to left, K701), and
+/// above it, its bottom there, where it does not fit below (K703), slid to
+/// the window's edge on its end side (K702); elsewhere its top start corner
+/// lies there, the menu slid into the window.
 pub struct NativeContextMenu<E> {
     id: ElementId,
     element: E,
@@ -3667,7 +3771,7 @@ pub struct NativeContextMenu<E> {
 /// `ShowContextMenu` key.
 pub trait ContextMenuExt: IntoElement + Sized {
     /// `self` with the menu `f` builds at a right click on it, at the
-    /// pointer (`Positioner::corner`, clamped into the window).
+    /// pointer, placed as [`NativeContextMenu`] says.
     #[track_caller]
     fn native_context_menu(
         self,
@@ -3703,11 +3807,13 @@ impl<E: IntoElement + 'static> IntoElement for NativeContextMenu<E> {
     }
 }
 
-/// Opens `build`'s menu at `at`, kept in `state`.
+/// Opens `build`'s menu at `at`, the pointer's place where `pointer`, else
+/// the element's corner, kept in `state`.
 fn open_context(
     state: &Entity<ContextState>,
     build: &Build,
     at: Point<Pixels>,
+    pointer: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -3717,10 +3823,11 @@ fn open_context(
         }
     };
     let (menu, dismissed) = opened_for(state, build, closed, window, cx);
+    menu.update(cx, |menu, _| menu.pressed_open = true);
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
             menu,
-            place: (at, Drawn::default()),
+            place: (at, pointer, Drawn::default()),
             _dismissed: dismissed,
         });
         cx.notify();
@@ -3761,10 +3868,10 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             .leaving
             .shown(cx)
             .into_iter()
-            .map(|(menu, (at, drawn))| (vanishing_by(menu, at_point(at, cx)), drawn))
+            .map(|(menu, (at, pointer, drawn))| (by_pointer(menu, at, false, pointer, cx), drawn))
             .chain(held.menu.as_ref().map(|open| {
-                let (at, drawn) = open.place.clone();
-                (popup_at(open.menu.clone(), at, cx), drawn)
+                let (at, pointer, drawn) = open.place.clone();
+                (popup_at(open.menu.clone(), at, pointer, cx), drawn)
             }))
             .map(|(menu, drawn)| OpenMenu {
                 menu,
@@ -3787,14 +3894,21 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    open_context(&pointer_state, &by_pointer, event.position, window, cx);
+                    open_context(
+                        &pointer_state,
+                        &by_pointer,
+                        event.position,
+                        true,
+                        window,
+                        cx,
+                    );
                 },
             )
             .on_action(
                 move |_: &gpui_component::menu::ShowContextMenu, window, cx| {
                     if let Some(on) = bounds.get() {
                         let at = if rtl { on.top_right() } else { on.origin };
-                        open_context(&key_state, &by_key, at, window, cx);
+                        open_context(&key_state, &by_key, at, false, window, cx);
                     }
                 },
             )
@@ -3904,8 +4018,7 @@ impl ButtonMenu {
     }
 
     /// `button` opening the menu at a press of the left button or of Space
-    /// (`QPushButton` opens its menu on `pressed`, qpushbutton.cpp,
-    /// `setMenu`).
+    /// (`QPushButton` opens its menu at the press, not measured).
     pub(super) fn pressed<E: gpui::InteractiveElement>(
         &self,
         button: E,
@@ -3958,8 +4071,8 @@ impl ButtonMenu {
 
 /// A button and its open menu: laid out as the button alone, the menu under
 /// the button as this frame lays it out, at its start edge, over it where
-/// the window has no room below (qpushbutton.cpp, `adjustedMenuPosition`),
-/// or a row of it over the button ([`MenuBuilder::opened_at`]).
+/// the window has no room below (not measured), or a row of it over the
+/// button ([`MenuBuilder::opened_at`]).
 /// The menu is not inside the button, whose text style and opacity it would
 /// take.
 struct MenuUnder {
@@ -4005,6 +4118,7 @@ impl Element for MenuUnder {
             Positioner::side(bounds)
                 .placement(Placement::Bottom)
                 .align(Align::Start)
+                .margin(px(VIEWPORT_MARGIN))
         };
         let corner = if LayoutDirection::global(cx).is_rtl() {
             bounds.top_right()
@@ -4023,7 +4137,7 @@ impl Element for MenuUnder {
             })
             .chain(self.menu.take().map(|menu| {
                 if covers(&menu) {
-                    popup_at(menu, corner, cx)
+                    popup_at(menu, corner, false, cx)
                 } else {
                     popup_by(menu, under())
                 }

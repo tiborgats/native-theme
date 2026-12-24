@@ -60,8 +60,6 @@ pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
 /// A control's mark as the keys see it, kept while the control is drawn.
 pub(super) struct Offer {
     window: AnyWindowHandle,
-    /// Its place in the order the offers were last drawn in.
-    made: u64,
     control: MnemonicControl,
     /// Its focus, by which a dialog's controls are told from those under it.
     focus: Option<FocusHandle>,
@@ -89,8 +87,9 @@ enum Last {
     Control(gpui::EntityId),
     /// The bar's title at this index.
     Title(usize),
-    /// The window's own shortcut on the letter ([`shortcut_on`]).
-    Shortcut,
+    /// The window's own shortcut on the letter at this index among those
+    /// taking it ([`shortcuts_on`]).
+    Shortcut(usize),
 }
 
 /// The application's mnemonics: every window's offers and bars, and each
@@ -99,7 +98,13 @@ enum Last {
 #[derive(Default)]
 struct Mnemonics {
     made: u64,
+    /// The offers in the order their controls take turns: as they were
+    /// drawn, an offer drawn again placed right after the one drawn before
+    /// it in the same frame ([`offer`]).
     offers: Vec<WeakEntity<Offer>>,
+    /// The window drawing now and the offer it drew last, cleared once its
+    /// frame is drawn.
+    drawing: Option<(AnyWindowHandle, Option<WeakEntity<Offer>>)>,
     bars: Vec<DrawnBar>,
     /// The open menus read with mnemonics, whichever has the focus taking
     /// its letters before any binding does.
@@ -182,17 +187,50 @@ pub(super) fn line_under(label: &str, host: MnemonicLineHost, cx: &App) -> Optio
 }
 
 /// The installed theme's mnemonic mode (`typography.mnemonic_underline`),
-/// as [`lined`] takes it; `None` without a theme.
+/// as [`lined`] takes it, where the theme places the line as Qt's band
+/// (`typography.mnemonic_line` `MnemonicLinePlacement::QtBand`, K667 to
+/// K673), the one line the connector draws; `None` without a theme or
+/// that placement, as gpui and gpui-component draw no line under a
+/// mnemonic of their own.
 pub(super) fn line_mode(cx: &App) -> Option<Option<native_theme::MnemonicUnderline>> {
-    ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.typography.mnemonic_underline)
+    ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+        (r.typography.mnemonic_line == Some(native_theme::MnemonicLinePlacement::QtBand))
+            .then_some(r.typography.mnemonic_underline)
+    })
+}
+
+/// The control a label read with mnemonics belongs to, which says where its
+/// split label stands and where its line is cut (probe Q26, K707 to K710).
+#[cfg_attr(
+    not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )),
+    allow(dead_code, reason = "no line is drawn without the system's faces")
+)]
+pub(super) enum LabelOwner {
+    /// A push button, whose label is centred on the width drawn and whose
+    /// line is cut at its rect less 2 logical pixels on each side
+    /// (`QtMnemonicLine::cut_to_push_button`, K707, K708): the rect, the
+    /// button's box with its margin as Qt counts it in the widget (K149),
+    /// as the button records it while it is laid.
+    PushButton(Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>),
+    /// A check box or a radio button: the label keeps its start, and while
+    /// it is drawn wider than laid out its glyphs and line are clipped to
+    /// its start plus its laid-out width rounded up (K670, K709).
+    CheckBox,
+    /// A tab, whose split label keeps its start and whose line is cut as a
+    /// check box's: not measured (limits.md).
+    Tab,
 }
 
 /// A control's label `text`, the element that lays the shown text of
 /// `label` ([`shown`]) in `shaped` and centres it in its own box where
 /// `centred` (`paragraph::laid`), with the line under its mark as
 /// [`line_under`] draws a menu's (its host `MnemonicLineHost::Control`,
-/// K667 to K669, K674) under the theme's mode `mode` ([`line_mode`]);
-/// `text` alone in [`line_under`]'s cases of `None`.
+/// K667 to K669, K674) under the theme's mode `mode` ([`line_mode`]), placed
+/// and cut as its `owner`'s; `text` alone in [`line_under`]'s cases of
+/// `None`.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -201,10 +239,15 @@ pub(super) fn lined(
     label: &str,
     (text, shaped, centred): (AnyElement, TextLayout, bool),
     mode: Option<Option<MnemonicUnderline>>,
+    owner: LabelOwner,
 ) -> AnyElement {
     match Marked::of(label, mode) {
-        Some(marked) => Underlined::new(marked, MnemonicLineHost::Control, (shaped, text, centred))
-            .into_any_element(),
+        Some(marked) => {
+            let mut lined =
+                Underlined::new(marked, MnemonicLineHost::Control, (shaped, text, centred));
+            lined.owner = Some(owner);
+            lined.into_any_element()
+        }
         None => text,
     }
 }
@@ -219,6 +262,7 @@ pub(super) fn lined(
     _: &str,
     (text, _, _): (gpui::AnyElement, gpui::TextLayout, bool),
     _: Option<Option<native_theme::MnemonicUnderline>>,
+    _: LabelOwner,
 ) -> gpui::AnyElement {
     text
 }
@@ -284,6 +328,8 @@ struct Underlined {
     pieces: Vec<Range<usize>>,
     host: MnemonicLineHost,
     mode: Option<MnemonicUnderline>,
+    /// A control's label's owner; `None` for a menu's.
+    owner: Option<LabelOwner>,
 }
 
 #[cfg(all(
@@ -346,8 +392,26 @@ impl gpui::Element for Underlined {
         }
         match self.split(window) {
             Some(split) => {
-                if split.paint(window, cx) {
-                    self.paint_line(Some(&split), window);
+                // A check box's or a radio button's label drawn wider than
+                // laid out is clipped to its rect (K709).
+                let clip =
+                    matches!(self.owner, Some(LabelOwner::CheckBox)) && split.drawn > split.unsplit;
+                let mut draw = |window: &mut Window| {
+                    if split.paint(window, cx) {
+                        self.paint_line(Some(&split), window);
+                    }
+                };
+                if clip {
+                    let rect = Bounds::from_corners(
+                        point(px(split.left), px(0.0)),
+                        point(
+                            px(split.left + split.unsplit.ceil()),
+                            window.viewport_size().height,
+                        ),
+                    );
+                    window.with_content_mask(Some(gpui::ContentMask { bounds: rect }), draw);
+                } else {
+                    draw(window);
                 }
             }
             None => {
@@ -370,6 +434,8 @@ struct Split {
     pieces: Vec<(f32, gpui::ShapedLine)>,
     /// The index in `pieces` of the marked character's.
     mark: usize,
+    /// Where the unsplit text starts, from the window's left edge.
+    left: f32,
     /// The top of the line box the pieces are painted in, and its height.
     top: f32,
     line_height: Pixels,
@@ -429,6 +495,7 @@ impl Underlined {
             pieces,
             host,
             mode,
+            owner: None,
         }
     }
 
@@ -458,9 +525,12 @@ impl Underlined {
     /// its pieces (`fonts::qt_mnemonic_pieces`) shaped apart in the text's
     /// style, laid one after another from where the unsplit text starts,
     /// the unsplit text's laid-out width unchanged (K638); a menu bar's
-    /// title, which Qt centres in its rect, centred on the width drawn, so
-    /// moved left by half what the split adds, a label laid from its start
-    /// keeping it (K638). `None` where the label is one piece, and where
+    /// title and a push button's label, which Qt centres in its rect,
+    /// centred on the width drawn, so moved left by half what the split adds
+    /// (K638, K707: `fonts::qt_centred_pen_x`'s halving toward zero at 1/64
+    /// px draws the same pixels as the half not cut, its doc says), a label
+    /// laid from its start keeping it (K638, K709). `None` where the label
+    /// is one piece, and where
     /// gpui does not lay its glyphs from left to right in the text's order:
     /// a right-to-left or mixed label, whose pieces bidi places and whose
     /// joined letters Qt keeps across the split (K640), which shaping the
@@ -500,9 +570,12 @@ impl Underlined {
         let (left, top) = self.origin(laid, window);
         let unsplit = f32::from(laid.width);
         let drawn: f32 = shaped.iter().map(|piece| f32::from(piece.width())).sum();
-        let start = match self.host {
-            MnemonicLineHost::MenuBarTitle => left - (drawn - unsplit) / 2.0,
-            _ => left,
+        let centred = matches!(self.host, MnemonicLineHost::MenuBarTitle)
+            || matches!(self.owner, Some(LabelOwner::PushButton(_)));
+        let start = if centred {
+            left - (drawn - unsplit) / 2.0
+        } else {
+            left
         };
         let mut pen = start;
         let pieces = shaped
@@ -516,6 +589,7 @@ impl Underlined {
         Some(Split {
             pieces,
             mark,
+            left,
             top,
             line_height: self.shaped.line_height(),
             unsplit,
@@ -537,8 +611,10 @@ impl Underlined {
     /// `QtMnemonicLine::cut_to_label`, K670), a title's from its left edge,
     /// an entry's or a control's to its left edge plus its width rounded up
     /// to a whole pixel, and not cut where no rule says whether it kerns (a
-    /// label drawn whole); antialiased row by row by its cover, or solid on
-    /// its rows and columns.
+    /// label drawn whole); a push button's, kerning or not, at its rect less
+    /// 2 logical pixels on each side (`QtMnemonicLine::cut_to_push_button`,
+    /// K708), the rect the button's prepaint recorded before this paint;
+    /// antialiased row by row by its cover, or solid on its rows and columns.
     ///
     /// Nothing where a face is not known or the core cannot follow the rule
     /// for it, the size or the scale, a fallback face among them (gpui names
@@ -598,7 +674,13 @@ impl Underlined {
         else {
             return;
         };
-        let line = if !kerns {
+        let line = if let Some(LabelOwner::PushButton(rect)) = &self.owner {
+            let rect = rect.get();
+            rect.and_then(|rect| {
+                let [l, r] = [rect.left(), rect.right()].map(|v| f32::from(v) * scale);
+                line.cut_to_push_button(l, r, scale)
+            })
+        } else if !kerns {
             Some(line)
         } else if line.antialiased {
             line.cut_to_label(left * scale, f32::INFINITY)
@@ -722,7 +804,12 @@ fn face_key(font: &gpui::Font) -> Option<FaceKey> {
 
 /// Offers the control keyed `id` to its window's mnemonics while it is
 /// drawn: its mark, state and kind (`control`), its focus, and what it does
-/// with an effect (`act`).
+/// with an effect (`act`). Its turn comes in the order the controls are
+/// drawn, as KDE's Qt's come in the order they were made (K660): an offer
+/// drawn after another in the same frame is placed right after it, and one
+/// drawn first in its frame keeps its place, a new one coming last. So a
+/// cached view gpui does not draw again keeps its controls' places among
+/// those drawn round it.
 pub(super) fn offer(
     id: impl Into<ElementId>,
     control: MnemonicControl,
@@ -732,26 +819,35 @@ pub(super) fn offer(
     cx: &mut App,
 ) {
     let at = window.window_handle();
-    let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, cx| {
-        let own = cx.weak_entity();
-        let all = cx.default_global::<Mnemonics>();
-        all.offers.retain(|held| held.upgrade().is_some());
-        all.offers.push(own);
-        Offer {
-            window: at,
-            made: 0,
-            control,
-            focus: focus.cloned(),
-            act: act.clone(),
-        }
+    let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, _| Offer {
+        window: at,
+        control,
+        focus: focus.cloned(),
+        act: act.clone(),
     });
-    let made = {
-        let all = cx.default_global::<Mnemonics>();
-        all.made = all.made.saturating_add(1);
-        all.made
+    let own = offer.downgrade();
+    let all = cx.default_global::<Mnemonics>();
+    all.offers.retain(|held| held.upgrade().is_some());
+    let before = match all.drawing.take() {
+        Some((window, before)) if window == at => before,
+        _ => {
+            cx.defer(|cx| cx.default_global::<Mnemonics>().drawing = None);
+            None
+        }
     };
+    let all = cx.default_global::<Mnemonics>();
+    match before.filter(|before| *before != own && all.offers.contains(before)) {
+        Some(before) => {
+            all.offers.retain(|held| *held != own);
+            if let Some(ix) = all.offers.iter().position(|held| *held == before) {
+                all.offers.insert(ix.saturating_add(1), own.clone());
+            }
+        }
+        None if !all.offers.contains(&own) => all.offers.push(own.clone()),
+        None => {}
+    }
+    all.drawing = Some((at, Some(own)));
     offer.update(cx, |offer, _| {
-        offer.made = made;
         offer.control = control;
         offer.focus = focus.cloned();
         offer.act = act;
@@ -852,22 +948,23 @@ pub(super) fn bar_titles(window: &Window, cx: &App) -> Rc<[MnemonicItem]> {
     bar_of(window, cx).map_or_else(|| Rc::from([]), |bar| bar.read(cx).mnemonic_titles())
 }
 
-/// Whether a binding of the application's keymap takes `keystroke` now,
-/// its action handled along the focus's path or globally, as gpui would run
-/// it (`Keymap::bindings_for_input` at the window's context stack,
-/// `Window::is_action_available`): the window's own shortcut on Alt and the
-/// letter, as a `QShortcut` of the window is (K691). `false` where the keymap
-/// cannot be read, being changed.
-fn shortcut_on(keystroke: &Keystroke, window: &Window, cx: &App) -> bool {
+/// How many bindings of the application's keymap take `keystroke` now,
+/// each action handled along the focus's path or globally, as gpui would
+/// run it (`Keymap::bindings_for_input` at the window's context stack,
+/// `Window::is_action_available`): the window's own shortcuts on Alt and
+/// the letter, each as a `QShortcut` of the window is (K691; two on one
+/// key, K699). None where the keymap cannot be read, being changed.
+fn shortcuts_on(keystroke: &Keystroke, window: &Window, cx: &App) -> usize {
     let keymap = cx.key_bindings();
     let Ok(keymap) = keymap.try_borrow() else {
-        return false;
+        return 0;
     };
     let (bindings, _) =
         keymap.bindings_for_input(std::slice::from_ref(keystroke), &window.context_stack());
     bindings
         .iter()
-        .any(|binding| window.is_action_available(binding.action(), cx))
+        .filter(|binding| window.is_action_available(binding.action(), cx))
+        .count()
 }
 
 /// Installs the interceptor once.
@@ -939,7 +1036,6 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
                     .is_some_and(|focus| holder.contains(focus, window))
             })
     });
-    offers.sort_by_key(|offer| offer.read(cx).made);
     let mut controls: Vec<MnemonicControl> = offers.iter().map(|o| o.read(cx).control).collect();
     let titles = match (&bar, modal) {
         (Some(bar), false) => bar.read(cx).mnemonic_titles(),
@@ -949,18 +1045,19 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         MnemonicKey::Char { ch, .. } => ch.to_lowercase().next(),
         _ => None,
     };
-    // The window's own shortcut on the letter, after the controls: core
-    // answers it beside no other control (K691).
-    let shortcut =
-        (!modal && letter.is_some() && shortcut_on(keystroke, window, cx)).then_some(offers.len());
-    if shortcut.is_some() {
-        controls.push(MnemonicControl::new(
-            letter,
-            true,
-            true,
-            MnemonicControlKind::Shortcut,
-        ));
-    }
+    // The window's own shortcuts on the letter, one member each, after the
+    // controls: their turns come after theirs and before the titles' (K691,
+    // K696 to K700).
+    let shortcuts = if !modal && letter.is_some() {
+        shortcuts_on(keystroke, window, cx)
+    } else {
+        0
+    };
+    let shortcut = |ix: usize| ix.checked_sub(offers.len()).filter(|&nth| nth < shortcuts);
+    controls.extend(
+        (0..shortcuts)
+            .map(|_| MnemonicControl::new(letter, true, true, MnemonicControlKind::Shortcut)),
+    );
     let held = letter.and_then(|letter| cx.try_global::<Mnemonics>()?.last.get(&letter).copied());
     let last = held.and_then(|held| match held {
         Last::Title(ix) => (ix < titles.len()).then_some(MnemonicTarget::Title(ix)),
@@ -968,7 +1065,9 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
             .iter()
             .position(|offer| offer.entity_id() == id)
             .map(MnemonicTarget::Control),
-        Last::Shortcut => shortcut.map(MnemonicTarget::Control),
+        Last::Shortcut(nth) => {
+            (nth < shortcuts).then(|| MnemonicTarget::Control(offers.len().saturating_add(nth)))
+        }
     });
     let mut action = mnemonic_in_window(&controls, &titles, key, last);
     // A turn kept from sharers no longer here (another bar's, a control
@@ -989,8 +1088,8 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
     let went = match action {
         // Activated, the key goes on to the binding, which runs it (K688,
         // K690); told it is ambiguous, the binding does not run (K691).
-        Some(MnemonicAction::Control(ix, effect)) if shortcut == Some(ix) => {
-            remember(Last::Shortcut, cx);
+        Some(MnemonicAction::Control(ix, effect)) if let Some(nth) = shortcut(ix) => {
+            remember(Last::Shortcut(nth), cx);
             return effect == MnemonicEffect::ActivateAmbiguously;
         }
         Some(MnemonicAction::OpenTitle(ix)) => match bar {

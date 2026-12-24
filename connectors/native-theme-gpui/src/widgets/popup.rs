@@ -78,7 +78,62 @@ impl Element for Inert {
 /// `PopupPlacement::GlobalRounded`, K558; [`global_rounded_shift`]); in
 /// place elsewhere, and under Wayland, whose compositor tells the client
 /// neither its window's logical place nor its device one (K559).
-pub(super) struct QtPlaced(pub(super) AnyElement);
+pub(super) struct QtPlaced {
+    element: AnyElement,
+    pointer: Option<AtPointer>,
+}
+
+/// A context menu's pointer, for [`QtPlaced::at_pointer`].
+#[derive(Clone, Copy)]
+struct AtPointer {
+    at: Point<Pixels>,
+    rtl: bool,
+    /// Whether it blocks the pointer where it is drawn.
+    occludes: bool,
+    /// Whether `at` is the pointer's, where a menu opened by a key has an
+    /// element's corner: only a pointer's place is rounded as K701 read it.
+    pointer: bool,
+}
+
+impl QtPlaced {
+    /// `element`, placed as [`QtPlaced`] says.
+    pub(super) fn new(element: impl gpui::IntoElement) -> Self {
+        Self {
+            element: element.into_any_element(),
+            pointer: None,
+        }
+    }
+
+    /// `element`, a context menu a theme stating
+    /// `PopupPlacement::GlobalRounded` opened at the pointer `at` (K701 to
+    /// K703), right to left where `rtl`, which gpui-base's `Positioner` laid
+    /// on the pointer's side of it: right to left, where that slid it in at
+    /// the window's left edge, flipped to the pointer's right where it fits
+    /// there (K702); on X11, its place from the pointer's global logical
+    /// place rounded ([`pointer_offset`]) where gpui rounds the press's
+    /// place in the window, then as [`QtPlaced`] places a popup. Where `at`
+    /// is not the `pointer`'s but an element's corner (a menu opened by a
+    /// key, which K701 did not read), that corner is kept and not rounded
+    /// as a pointer's. Where `occludes`, it blocks the pointer where it is
+    /// drawn, which the `Positioner` cannot, not knowing the move.
+    pub(super) fn at_pointer(
+        element: impl gpui::IntoElement,
+        at: Point<Pixels>,
+        rtl: bool,
+        occludes: bool,
+        pointer: bool,
+    ) -> Self {
+        Self {
+            element: element.into_any_element(),
+            pointer: Some(AtPointer {
+                at,
+                rtl,
+                occludes,
+                pointer,
+            }),
+        }
+    }
+}
 
 impl Element for QtPlaced {
     type RequestLayoutState = ();
@@ -99,7 +154,7 @@ impl Element for QtPlaced {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        (self.0.request_layout(window, cx), ())
+        (self.element.request_layout(window, cx), ())
     }
 
     fn prepaint(
@@ -111,24 +166,51 @@ impl Element for QtPlaced {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let rounded = cx.compositor_name() == "X11"
+        let rounded = on_x11(cx)
             && ThemeSource::of(cx)
                 .and_then(|t| t.look(|r| Ok(r.layout.popup_placement)))
                 .flatten()
                 == Some(PopupPlacement::GlobalRounded);
-        let shift = rounded
-            .then(|| {
-                global_rounded_shift(bounds.origin, window.bounds().origin, window.scale_factor())
-            })
-            .flatten();
-        match shift {
-            Some(shift) => window.with_element_offset(shift, |window| {
-                self.0.prepaint(window, cx);
-            }),
-            None => {
-                self.0.prepaint(window, cx);
+        let origin = window.bounds().origin;
+        let scale = window.scale_factor();
+        let f = |v: Pixels| f32::from(v);
+        let [mut x, mut y] = [0.0_f32; 2];
+        let at_moved =
+            |x: f32, y: f32| gpui::point(px(f(bounds.left()) + x), px(f(bounds.top()) + y));
+        if let Some(AtPointer {
+            at, rtl, pointer, ..
+        }) = self.pointer
+        {
+            let width = f(bounds.size.width);
+            let room = f(window.viewport_size().width);
+            if rtl && f(at.x) - width < 0.0 && f(at.x) + width <= room {
+                x = f(at.x) - f(bounds.left());
+            }
+            let laid = Bounds::new(at_moved(x, y), bounds.size);
+            if let Some(offset) = (rounded && pointer)
+                .then(|| pointer_offset(laid, at, origin, scale))
+                .flatten()
+            {
+                x += f(offset.x);
+                y += f(offset.y);
             }
         }
+        if let Some(shift) = rounded
+            .then(|| global_rounded_shift(at_moved(x, y), origin, scale))
+            .flatten()
+        {
+            x += f(shift.x);
+            y += f(shift.y);
+        }
+        if self.pointer.is_some_and(|pointer| pointer.occludes) {
+            window.insert_hitbox(
+                Bounds::new(at_moved(x, y), bounds.size),
+                gpui::HitboxBehavior::BlockMouse,
+            );
+        }
+        window.with_element_offset(gpui::point(px(x), px(y)), |window| {
+            self.element.prepaint(window, cx);
+        });
     }
 
     fn paint(
@@ -141,8 +223,76 @@ impl Element for QtPlaced {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.paint(window, cx);
+        self.element.paint(window, cx);
     }
+}
+
+/// How far a context menu `laid` in its window at the pointer `at`, the
+/// window's logical origin on the screen `window`, moves at `scale` to
+/// stand where KDE's Qt lays it in logical pixels on X11, before
+/// [`global_rounded_shift`] (K701): Qt's `g` is the pointer's global
+/// logical place rounded, `floor(W / s + at + 0.5)` on each axis, `W` the
+/// window's device place, and the menu's offset in the window `g − w`, `w`
+/// the window's logical place as Qt holds it, `floor(W / s + 0.5)`; gpui
+/// rounds the pointer's place in the window, which differs where `W / s`
+/// is no whole number. On an axis where the menu's start edge lies at the
+/// pointer (its left, or its top) it moves to `g − w`; where its end edge
+/// does (its right right to left, its bottom flipped above, K701, K703), to
+/// `g − w` less its size; where it was slid in (K702), not at all. How a
+/// half rounds was not measured (`PopupPlacement::GlobalRounded`'s doc).
+/// `None` at a scale that is not positive and finite.
+pub(super) fn pointer_offset(
+    laid: Bounds<Pixels>,
+    at: Point<Pixels>,
+    window: Point<Pixels>,
+    scale: f32,
+) -> Option<Point<Pixels>> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let s = f64::from(scale);
+    let f = |v: Pixels| f64::from(f32::from(v));
+    let axis = |start: Pixels, size: Pixels, at: Pixels, window: Pixels| {
+        let device = (f(window) * s).round();
+        let logical = device / s;
+        let offset = (logical + f(at) + 0.5).floor() - (logical + 0.5).floor();
+        let (start, size, at) = (f(start), f(size), f(at));
+        let place = if (start - at).abs() <= 0.5 {
+            offset
+        } else if (start + size - at).abs() <= 0.5 {
+            offset - size
+        } else {
+            start
+        };
+        let moved = place - start;
+        moved.is_finite().then_some(px(moved as f32))
+    };
+    Some(gpui::point(
+        axis(laid.left(), laid.size.width, at.x, window.x)?,
+        axis(laid.top(), laid.size.height, at.y, window.y)?,
+    ))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Whether a test has [`QtPlaced`] take its window for X11's, which
+    /// gpui's test platform does not name.
+    static X11_IN_TEST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Has [`QtPlaced`] on this thread take its window for X11's, or not.
+#[cfg(test)]
+pub(super) fn take_x11_in_test(on: bool) {
+    X11_IN_TEST.with(|x11| x11.set(on));
+}
+
+/// Whether gpui's compositor is X11 (`App::compositor_name`).
+fn on_x11(cx: &App) -> bool {
+    #[cfg(test)]
+    if X11_IN_TEST.with(Cell::get) {
+        return true;
+    }
+    cx.compositor_name() == "X11"
 }
 
 /// How far a popup laid at `place` in its window, whose logical origin on
@@ -308,7 +458,8 @@ impl Popup {
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
             .align(Align::Start);
-        let layer = deferred(positioner.child(surface)).with_priority(gpui_base::POPUP_PRIORITY);
+        let layer = deferred(positioner.child(QtPlaced::new(surface)))
+            .with_priority(gpui_base::POPUP_PRIORITY);
         #[cfg(feature = "gpui-fast")]
         let layer = if gpui_base::popups_beyond_window(cx) {
             layer.beyond_window()

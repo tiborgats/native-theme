@@ -4,7 +4,7 @@
 //! opened after it, and gpui-component's own overlays with the same title,
 //! body and buttons where there is none.
 
-mod centred;
+pub(super) mod centred;
 mod sheet;
 mod toast;
 
@@ -27,10 +27,10 @@ use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_
 use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
-    PartStated, PartStyle, ResolvedTheme,
+    DialogTitlePlacement, OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
 };
 
-use centred::Centred;
+use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
 use super::frame::{Fade, Motion};
@@ -258,6 +258,14 @@ pub struct DialogLook {
     /// Whether it stands in the middle of the window, `dialog.placement`;
     /// else a tenth of the window down, as gpui-component's.
     pub centred: bool,
+    /// How a centred panel is put on whole pixels: Kirigami's overlay rule
+    /// where the theme states `layout.overlay_dialog_placement`
+    /// `RoundedHalfUp` (K412), else half the spare room as gpui lays it.
+    centring: Centring,
+    /// How the title beside the close button is put on whole pixels:
+    /// Kirigami's rule where the theme states `dialog.title_placement`
+    /// `RoundedHalfUp` (K269 (4)), else half the spare room as gpui lays it.
+    title_centring: Centring,
     panel: PartStyle,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
@@ -419,6 +427,20 @@ impl DialogLook {
                 .transpose()?,
             width_from_content: d.width_from_content == Some(true),
             centred,
+            centring: match r.layout.overlay_dialog_placement {
+                Some(OverlayDialogPlacement::RoundedHalfUp) => Centring::Overlay {
+                    line: [bands.left, bands.top],
+                },
+                None => Centring::Half,
+                Some(_) => return Err(Unmapped("layout.overlay_dialog_placement")),
+            },
+            title_centring: match d.title_placement {
+                Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device {
+                    own: Some(d.title.line_height),
+                },
+                None => Centring::Half,
+                Some(_) => return Err(Unmapped("dialog.title_placement")),
+            },
             panel: d.panel.clone(),
             padding,
             bands,
@@ -975,7 +997,7 @@ const CLOSE: &str = "Close";
 
 /// The close button of an overlay, called `label`: a flat tool button with
 /// `window-close-symbolic`, and `window-close` while the pointer is on it
-/// (K136, K191; DialogHeaderTopContent.qml), each by its name; where the
+/// (K136, K191), each by its name; where the
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
 /// gpui-component's glyph where it has none of that either. With
 /// `takes_focus` it is a Tab stop, though a toolbar's button is none under
@@ -1229,7 +1251,8 @@ impl DialogLayer {
                 ..Style::default()
             };
             // Placed by its box at rest: its rise moves it from there.
-            let panel = Centred::new(div().flex().flex_none().child(panel), room, true, true);
+            let panel = Centred::new(div().flex().flex_none().child(panel), room, true, true)
+                .by(look.centring);
             return Some(base.popup(panel).into_any_element());
         }
         let down = f32::from(view.height) / 10.0 + lower;
@@ -1353,6 +1376,13 @@ impl Panel<'_> {
                     .key_context(keys::CLOSE)
                     .child(close_button(id, close_label, true, true, act, window, cx))
             });
+            // A title of several lines is as high as gpui lays it.
+            let title_centring = match look.title_centring {
+                Centring::Device { .. } if title.as_ref().is_some_and(|t| t.contains('\n')) => {
+                    Centring::Device { own: None }
+                }
+                way => way,
+            };
             let title = look
                 .title
                 .text()
@@ -1381,7 +1411,7 @@ impl Panel<'_> {
                 .flex()
                 .flex_row_dir(cx)
                 .items_center()
-                .child(Centred::new(title, column, false, true))
+                .child(Centred::new(title, column, false, true).by(title_centring))
                 .children(close)
                 .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
         });

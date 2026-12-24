@@ -1384,11 +1384,9 @@ impl SampleTableDelegate {
 
     /// The next step of column `col_ix`'s sort, as a click on a Qt header
     /// section steps it: ascending from unsorted or another column's sort,
-    /// then the other way at each click, never back to unsorted
-    /// (`qheaderview.cpp`, `QHeaderViewPrivate::flipSortIndicator`, with
-    /// `sortIndicatorClearable` off, its default, and no
-    /// `Qt::InitialSortOrderRole`, so `AscendingOrder` first), the rows
-    /// sorted to match. Returns each row's new place at its old one, which
+    /// then the other way at each click, never back to unsorted (not
+    /// measured), the rows sorted to match. Returns each row's new place at
+    /// its old one, which
     /// the table's mirror is told (`widgets::TableMirror::rows_reordered`),
     /// so that its current cell and selection follow their row, as a Qt
     /// view's do through a sort (kde-more.md K289); none where `col_ix` is
@@ -1708,9 +1706,8 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
     }
 
     /// Each column component's default width, 100 (`table/column.rs`,
-    /// `Column`'s `Default`), as Qt's default section is 100 wide
-    /// (qtbase v6.12.1 `qcommonstyle.cpp`,
-    /// `PM_HeaderDefaultSectionSizeHorizontal`, which Breeze 6.8.4 leaves).
+    /// `Column`'s `Default`), as a default `QTableView`'s sections are 100
+    /// wide under Breeze 6.8.4 (kde-more.md K170).
     fn column(&self, col_ix: usize, _cx: &App) -> Column {
         Self::COLUMNS
             .get(col_ix)
@@ -1912,9 +1909,22 @@ pub(crate) fn list_timings(cx: &App) -> native_theme::UiTimings {
         .unwrap_or_default()
 }
 
+/// Whether the installed theme states the List's keys and presses as a Qt
+/// item view's (`list.interaction` `QtItemView`, kde-more.md K267): its
+/// current row, keys, presses and waits below; under any other theme the
+/// List answers its keys and presses itself.
+#[cfg(feature = "widgets")]
+pub(crate) fn qt_list(cx: &App) -> bool {
+    use native_theme_gpui::ActiveNativeTheme as _;
+    cx.native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .is_some_and(|r| r.list.interaction == Some(native_theme::ListInteraction::QtItemView))
+}
+
 /// Starts the wait after a press on an enabled row of `list` anew: the
-/// theme's double-click interval (`timings.double_click_ms`) and 100 ms
-/// more (`timings.row_reveal_wait_ms()`), at
+/// theme's double-click interval (`timings.double_click_ms`) and its
+/// `timings.row_reveal_extra_ms` more, kde-breeze's 100
+/// (`timings.row_reveal_wait_ms()`), at
 /// whose end the row then current is scrolled into view as the keys scroll
 /// it, unless a key (`end_list_wait`) or a scroll (`list_drawn`) came in
 /// between, as KDE's views do (kde-more.md K348, K303, K362, K363); none
@@ -2065,7 +2075,8 @@ impl ListDelegate for SampleListDelegate {
         // enabled row scrolls nothing at once: it starts the wait after
         // which the current row is shown (`start_list_wait`), unless it
         // makes a double click with the press before
-        // (`widgets::PressSeen::doubled`).
+        // (`widgets::PressSeen::doubled`). All of it where the theme states
+        // a Qt item view (`qt_list`); elsewhere the List's own.
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -2073,7 +2084,18 @@ impl ListDelegate for SampleListDelegate {
                     .focus
                     .as_ref()
                     .is_some_and(|focus| focus.contains_focused(_window, _cx));
+            if !qt_list(_cx) {
+                return Some(row.view_focused(focused));
+            }
             let off = self.disabled;
+            // A row the List selected before a theme stated the Qt view (at
+            // its making, or under another theme) is its chosen row, current
+            // as a Qt view's chosen row is.
+            if self.current.get().is_none()
+                && let Some(chosen) = self.selected.filter(|&row| off != Some(row))
+            {
+                self.current.chosen(chosen, 0);
+            }
             self.current
                 .seen_skipping(focused, self.items.len(), |row| off == Some(row));
             let list = _cx.entity().downgrade();
@@ -2186,7 +2208,7 @@ impl ListDelegate for SampleListDelegate {
         }
         self.selected = ix.map(|i| i.row);
         #[cfg(feature = "widgets")]
-        if let Some(ix) = ix {
+        if let Some(ix) = ix.filter(|_| qt_list(cx)) {
             self.current.chosen(ix.row, 0);
         }
     }

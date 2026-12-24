@@ -1117,8 +1117,8 @@ fn a_toolbar_button_keeps_its_margin_round_its_box(cx: &mut TestAppContext) {
 /// Each item a `ToolbarItem`, the same in logical pixels at scales 1 and 2,
 /// also where the spare room is odd at scale 2 and in a bar whose parent
 /// lies half a logical pixel off the pixel grid: the item's top half the
-/// spare room rounded down to a whole logical pixel, as Qt's
-/// `QWidgetItem::setGeometry`, not gpui-component's centre on the half.
+/// spare room rounded down to a whole logical pixel, K266's odd spare pixel
+/// below, not gpui-component's centre on the half.
 #[gpui::test]
 fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) {
     use super::rounding::baselines::breeze_spaced;
@@ -1699,7 +1699,8 @@ pub(super) fn key_up(cx: &mut VisualTestContext, key: &'static str) {
     });
 }
 
-/// `QPushButton::setMenu`: under kde-breeze the menu opens at the press,
+/// A button's menu, as `QPushButton::setMenu`'s (not measured; K558 its
+/// place; `Button::menu`): under kde-breeze the menu opens at the press,
 /// under the button at its left edge, no row highlighted, and stays at the
 /// release; the button is drawn pressed while it is open, at rest once a
 /// second press on it closed the menu, and has the focus again. Its
@@ -1795,8 +1796,7 @@ fn the_keys_open_a_buttons_menu(cx: &mut TestAppContext) {
     assert_eq!((ran.clicks.get(), ran.chosen.get()), (0, 1));
 }
 
-/// Right to left the menu's right edge lies at the button's
-/// (qpushbutton.cpp, `adjustedMenuPosition`).
+/// Right to left the menu's right edge lies at the button's (not measured).
 #[gpui::test]
 fn right_to_left_a_buttons_menu_ends_at_its_right_edge(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
@@ -1935,8 +1935,8 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
 }
 
 /// A press in a kde-breeze push button's margin (1 a side, K180, K262) and
-/// in a tool button's (1 a side, K149) presses it, as Qt's
-/// `QPushButton::hitButton` tests the whole box (`SE_PushButtonBevel`);
+/// in a tool button's (1 a side, K149) presses it, as KDE's buttons take a
+/// press in their margin (not measured);
 /// through `geometry::button` and `geometry::toolbar_button_rest`
 /// gpui-component's Button lays the margin as gpui's, outside the box gpui
 /// tests a press against, and a press there does not reach it (README

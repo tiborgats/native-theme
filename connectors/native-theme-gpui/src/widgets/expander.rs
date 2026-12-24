@@ -497,9 +497,9 @@ impl RenderOnce for Expander {
                     .clone();
                 let is_hovered = *hovered.read(cx);
                 // A Tab stop that Space and Enter toggle, as KDE's
-                // KCollapsibleGroupBox (`Qt::TabFocus`; Space, Enter and
-                // Return, kcollapsiblegroupbox.cpp at kwidgetsaddons
-                // v6.31.0): gpui clicks a focused element on either key.
+                // KCollapsibleGroupBox (kde-more.md K201: `Qt::TabFocus`,
+                // Space and Return; Enter not measured): gpui clicks a
+                // focused element on either key.
                 let focus = window
                     .use_keyed_state(
                         SharedString::from(format!("{id}-focus-{ix}")),

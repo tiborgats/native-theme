@@ -26,7 +26,9 @@ use gpui::{
     StyleRefinement, Styled, Window, canvas, div, point, px,
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
-use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
+use native_theme::{
+    PartClip, PartStated, PartStyle, RasterRule, ShadowLayer, Stroke, StrokeAlign, WidgetState,
+};
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
 use mesh::{DeviceBox, MeshLayer};
@@ -243,9 +245,9 @@ impl FramePointer {
 /// An absolute box over the whole of its parent that lays the hitbox of
 /// `pointer` in its prepaint, so a frame sharing `pointer` and laid out
 /// after it answers the parent's whole region: a check box's indicator
-/// hovered and pressed with the pointer on the box or its label, as Qt's
-/// click rectangle is the indicator united with the text's
-/// (`SE_CheckBoxClickRect`, `QCheckBox::hitButton`).
+/// hovered and pressed with the pointer on the box or its label, as KDE's
+/// check box answers the pointer on its label (not measured; a probe is
+/// needed).
 pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
     let pointer = pointer.clone();
     canvas(
@@ -926,6 +928,19 @@ impl Look {
             return Err(Unmapped(home));
         }
         let (sides, stroke) = Self::sides_of(part, radii, home)?;
+        let inset = match part.stroke_inset {
+            Some(inset) if !inset.is_finite() => return Err(Unmapped(home)),
+            inset => inset,
+        };
+        // A clip that cuts a line is not drawn here: the line would keep
+        // what lies outside the box (`PartStyle::clip`).
+        for (_, width) in sides.into_iter().flatten() {
+            if clipped_band(width, inset, part.clip, home)?
+                != clipped_band(width, inset, None, home)?
+            {
+                return Err(Unmapped(home));
+            }
+        }
         if !part.opacity.is_finite() {
             return Err(Unmapped(home));
         }
@@ -952,10 +967,7 @@ impl Look {
             motion: Motion::drawn(part.transition),
             by_fades: part.stated_fades().is_some(),
             fine: false,
-            inset: match part.stroke_inset {
-                Some(inset) if !inset.is_finite() => return Err(Unmapped(home)),
-                inset => inset,
-            },
+            inset,
             home,
         })
     }
@@ -1026,24 +1038,48 @@ impl Look {
             ..colour
         };
         let scale = window.scale_factor();
-        // The radii as the box takes them (CSS §4.5): a pill's stated radius
-        // is far larger than any box, and gpui draws a quad whose radius
-        // passes half its side as nothing.
-        let radii = RoundBox::new(bounds, self.radii).radii;
+        // The radii as the box takes them ([`RoundBox::inside`]): a pill's
+        // stated radius is far larger than any box, and gpui draws a quad
+        // whose radius passes half its side as nothing.
+        let outline = RoundBox::new(bounds, self.radii);
         let border = border_colour(&self.sides);
         let under = self.under(fade, scale);
-        paint_outer_shadows(
-            RoundBox::new(bounds, radii),
-            &self.shadows,
-            under,
-            fade,
-            self.home,
-            window,
-        );
+        paint_outer_shadows(outline, &self.shadows, under, fade, self.home, window);
+        // A corner that is a quarter ellipse, on the outline or on the
+        // line's path, is drawn by paths: gpui's quad takes one radius.
+        let line_path = border.map(|(_, width)| self.line_path(snapped(bounds, scale), width));
+        let round = outline
+            .circular()
+            .filter(|_| line_path.is_none_or(|path| path.circular().is_some()));
         // The line lies on its own box, the part's moved by its inset
         // ([`Look::line_offsets`]); its fill ends as its centre line lies
         // from the part's edge ([`Look::fill_ends`]).
         let by = self.line_offsets();
+        let Some(radii) = round else {
+            self.paint_fill(bounds, None, &faded, window);
+            match (border, line_path) {
+                (Some((colour, width)), Some(path)) => {
+                    if width > 0.0
+                        && let Some(stroke) = path.path(PathBuilder::stroke(px(width)))
+                    {
+                        #[cfg(test)]
+                        record_path(
+                            path.bounds().scale(scale),
+                            Some(width * scale),
+                            faded(colour),
+                        );
+                        window.paint_path(stroke, faded(colour));
+                    }
+                }
+                _ => self.paint_bands(moved(bounds, by), &faded, window),
+            }
+            // gpui's inner shadow takes one radius per corner: left out,
+            // and reported.
+            if self.shadows.iter().any(|layer| layer.inset) {
+                drop_shadows(self.home);
+            }
+            return;
+        };
         let (line_box, line_radii) = (moved(bounds, by), adjusted(radii, by));
         if let Some((colour, width)) = border {
             // gpui lays a quad's border over its background, which reaches
@@ -1065,7 +1101,7 @@ impl Look {
             let background = if of_its_corners && (ends_at_the_edge || of_one_colour) {
                 self.fill.map(faded).unwrap_or_default()
             } else {
-                self.paint_fill(bounds, radii, &faded, window);
+                self.paint_fill(bounds, Some(radii), &faded, window);
                 gpui::transparent_black()
             };
             window.paint_quad(
@@ -1075,18 +1111,8 @@ impl Look {
                     .border_color(faded(pixel_share(colour, width, scale))),
             );
         } else {
-            self.paint_fill(bounds, radii, &faded, window);
-            let widths = self
-                .sides
-                .map(|side| side.map(|(_, width)| snapped_stroke(width, scale)));
-            for (band, side) in side_bands(snapped(line_box, scale), widths)
-                .into_iter()
-                .zip(self.sides)
-            {
-                if let (Some(band), Some((colour, width))) = (band, side) {
-                    window.paint_quad(gpui::fill(band, faded(pixel_share(colour, width, scale))));
-                }
-            }
+            self.paint_fill(bounds, Some(radii), &faded, window);
+            self.paint_bands(line_box, &faded, window);
         }
         let inner_layers: Vec<BoxShadow> = self
             .shadows
@@ -1196,6 +1222,39 @@ impl Look {
         ends
     }
 
+    /// Paints each side's line as a band of its own on `line_box`, the
+    /// part's box moved by [`Look::line_offsets`]: sides that differ meet
+    /// in square corners ([`Look::sides_of`]).
+    fn paint_bands(
+        &self,
+        line_box: Bounds<Pixels>,
+        faded: &impl Fn(Hsla) -> Hsla,
+        window: &mut Window,
+    ) {
+        let scale = window.scale_factor();
+        let widths = self
+            .sides
+            .map(|side| side.map(|(_, width)| snapped_stroke(width, scale)));
+        for (band, side) in side_bands(snapped(line_box, scale), widths)
+            .into_iter()
+            .zip(self.sides)
+        {
+            if let (Some(band), Some((colour, width))) = (band, side) {
+                window.paint_quad(gpui::fill(band, faded(pixel_share(colour, width, scale))));
+            }
+        }
+    }
+
+    /// The path a line `width` wide runs along, its centre line, on the
+    /// part's `edge`: as far in as the theme states its inset, else half
+    /// its width, its corners the stated ones less that and cut to half its
+    /// sides ([`RoundBox::inside`]), as Breeze's `drawRoundedRect` builds
+    /// the path its pen strokes.
+    fn line_path(&self, edge: Bounds<Pixels>, width: f32) -> RoundBox {
+        let centre = self.inset.unwrap_or(width.max(0.0) / 2.0);
+        RoundBox::inside(edge, self.radii, [centre; 4])
+    }
+
     /// How far each side's line lies out from the part's edge (in where
     /// negative) where the theme states its inset: half its width less the
     /// inset; `None` on a side without a line and where none is stated.
@@ -1211,11 +1270,13 @@ impl Look {
     /// the corner radii `radii`, up to where it ends ([`Look::fill_ends`]),
     /// its corners' radii less by the same: the device pixels past that
     /// whole, the one it ends in by the share it covers, as a band one
-    /// device pixel wide.
+    /// device pixel wide. Where `radii` is `None`, or a corner where it
+    /// ends is a quarter ellipse ([`RoundBox::inside`]), as a path that
+    /// ends there.
     fn paint_fill(
         &self,
         bounds: Bounds<Pixels>,
-        radii: [f32; 4],
+        radii: Option<[f32; 4]>,
         faded: &impl Fn(Hsla) -> Hsla,
         window: &mut Window,
     ) {
@@ -1225,23 +1286,35 @@ impl Look {
         let scale = window.scale_factor();
         let edge = snapped(bounds, scale);
         let ends = self.fill_ends(scale);
+        let ended = moved(edge, ends.map(|end| Some(-end / scale)));
+        let shape = match self.fill_radii {
+            Some(own) => RoundBox::new(ended, own),
+            None => RoundBox::inside(edge, self.radii, ends.map(|end| end / scale)),
+        };
         // The fill's own radii are those where it ends, so grown out to the
         // edge they come back to the stated ones there.
-        let radii = match self.fill_radii {
-            Some(own) => {
-                let ended = moved(edge, ends.map(|end| Some(-end / scale)));
-                let own = RoundBox::new(ended, own).radii;
-                adjusted(own, ends.map(|end| Some(end / scale)))
+        let radii = match (self.fill_radii, shape.circular(), radii) {
+            (Some(_), Some(own), Some(_)) => adjusted(own, ends.map(|end| Some(end / scale))),
+            (None, Some(_), Some(radii)) => radii,
+            _ => {
+                if let Some(path) = shape.path(PathBuilder::fill()) {
+                    record_fill_path(ended.scale(scale), faded(fill));
+                    #[cfg(test)]
+                    record_path(ended.scale(scale), None, faded(fill));
+                    window.paint_path(path, faded(fill));
+                }
+                return;
             }
-            None => radii,
         };
         let inward = |device: f32| (device > 0.0).then_some(-device / scale);
         let [end, ..] = ends;
         if self.fine && end.fract() > 0.0 && ends.iter().all(|other| *other == end) {
             let by = [inward(end); 4];
             let shape = RoundBox::new(moved(edge, by), adjusted(radii, by));
-            if let Some(path) = shape.path() {
+            if let Some(path) = shape.path(PathBuilder::fill()) {
                 record_fill_path(moved(edge, by).scale(scale), faded(fill));
+                #[cfg(test)]
+                record_path(moved(edge, by).scale(scale), None, faded(fill));
                 window.paint_path(path, faded(fill));
                 return;
             }
@@ -1360,6 +1433,41 @@ pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     }
 }
 
+/// What `clip` (`PartStyle::clip`) leaves of a line `width` wide whose
+/// centre line lies `inset` in from its part's edge, half its width in
+/// where the theme states no inset (the band then starts at the edge): how
+/// far in from the edge the band starts, and how wide it is; `None` where
+/// nothing of it is left. `PartClip::DevicePixelBox` is a mask of whole
+/// device pixels, from the box's edges rounded, halves away from zero: a
+/// pixel outside it gets nothing, one inside keeps the band's own coverage,
+/// what lies past a fractional edge too. gpui lays a box's edges on whole
+/// device pixels (rounded before it is painted, [`snapped`]), where the
+/// mask's edge is the box's, so the mask leaves the band from the edge in.
+/// Where KDE's edge falls inside a device pixel, its pixel there holds what
+/// the band covers of it on both sides of the edge (KQ-30.2: 0.875 at
+/// 1.25), a place gpui's layout does not give. Without a clip the
+/// band is whole, starting outside the edge where the inset is less than
+/// half the width. A clip this crate does not know is not mapped.
+pub(super) fn clipped_band(
+    width: f32,
+    inset: Option<f32>,
+    clip: Option<PartClip>,
+    home: &'static str,
+) -> Mapped<Option<(f32, f32)>> {
+    let width = width.max(0.0);
+    let start = match inset {
+        Some(inset) => inset - width / 2.0,
+        None => 0.0,
+    };
+    let end = start + width;
+    let start = match clip {
+        None => start,
+        Some(PartClip::DevicePixelBox) => start.max(0.0),
+        Some(_) => return Err(Unmapped(home)),
+    };
+    Ok((end > start).then_some((start, end - start)))
+}
+
 /// Where a straight line a pen draws lies across its length, and how strong,
 /// where the pen is narrower than a device pixel ([`thin_pen`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1396,10 +1504,19 @@ impl ThinPen {
 /// line K356, 440 of 440 at 0.9 to 0.5). `None` where the pen is a device
 /// pixel or wider, or draws nothing, and at scale 1 and above: a site then
 /// draws its line as it does. The pixel's edges are whole device pixels from `origin`, which gpui's
-/// snapping ([`snapped`]) leaves where they are.
-pub(crate) fn thin_pen(origin: f32, centre: f32, width: f32, scale: f32) -> Option<ThinPen> {
+/// snapping ([`snapped`]) leaves where they are. Only where the theme
+/// paints by Qt's raster engine (`layout.raster_rule`
+/// `RasterRule::QtRaster`, whose thin pen this is); `None` under every
+/// other `rule`, where gpui draws the line as it lays it.
+pub(crate) fn thin_pen(
+    rule: Option<RasterRule>,
+    origin: f32,
+    centre: f32,
+    width: f32,
+    scale: f32,
+) -> Option<ThinPen> {
     let share = width * scale;
-    if !(scale < 1.0 && share > 0.0 && share < 1.0) {
+    if rule != Some(RasterRule::QtRaster) || !(scale < 1.0 && share > 0.0 && share < 1.0) {
         return None;
     }
     let scale = device_scale(scale);
@@ -1564,30 +1681,71 @@ fn edges([top, right, bottom, left]: [f32; 4]) -> Edges<Pixels> {
     }
 }
 
+/// The largest difference, in logical pixels, between a corner's two radii
+/// that [`RoundBox::circular`] takes for `f32`'s rounding: a thousandth of
+/// a device pixel at scale 10.
+const ROUND_NOISE: f32 = 1e-4;
+
 /// A box with rounded corners in logical pixels; radii top left, top
-/// right, bottom right, bottom left, fitted to the box (CSS §4.5).
+/// right, bottom right, bottom left, each across and down, cut to the box
+/// ([`RoundBox::inside`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RoundBox {
     left: f32,
     top: f32,
     right: f32,
     bottom: f32,
-    radii: [f32; 4],
+    radii: [[f32; 2]; 4],
 }
 
 impl RoundBox {
     /// `bounds` with the corner radii `radii` (top left, top right, bottom
-    /// right, bottom left), scaled down together where two of them do not
-    /// fit their side (CSS §4.5).
+    /// right, bottom left), cut to the box ([`RoundBox::inside`]).
     pub(crate) fn new(bounds: Bounds<Pixels>, radii: [f32; 4]) -> Self {
-        Self {
-            left: f32::from(bounds.left()),
-            top: f32::from(bounds.top()),
-            right: f32::from(bounds.right()),
-            bottom: f32::from(bounds.bottom()),
-            radii: radii.map(|radius| radius.max(0.0)),
+        Self::inside(bounds, radii, [0.0; 4])
+    }
+
+    /// `bounds` moved in by `by` on each side, top, right, bottom, left (out
+    /// where negative), with the corners `radii` (top left, top right,
+    /// bottom right, bottom left) stated on `bounds`: a pill's
+    /// ([`crate::PILL_RADIUS`] or more) half the shorter side of `bounds`.
+    /// A round corner's radius across is less by how far its left or right
+    /// side moved in, its radius down by how far its top or bottom side did,
+    /// never below 0; each then cut to half that side of the moved box, on
+    /// that axis alone, as Qt's `drawRoundedRect` cuts it (the model's
+    /// `CornerRadius`; core's `QtPath::rounded_rect`), so a corner wider
+    /// than half a side is a quarter ellipse. A square corner stays square,
+    /// and so does a corner cut to 0 on either axis.
+    fn inside(bounds: Bounds<Pixels>, radii: [f32; 4], by: [f32; 4]) -> Self {
+        let [l, t, r, b] = sides_of(bounds);
+        let pill = (r - l).min(b - t).max(0.0) / 2.0;
+        let [top, right, bottom, left] = by;
+        let mut out = Self {
+            left: l + left,
+            top: t + top,
+            right: r - right,
+            bottom: b - bottom,
+            radii: [[0.0; 2]; 4],
+        };
+        let (half_across, half_down) = (out.width().max(0.0) / 2.0, out.height().max(0.0) / 2.0);
+        let moves = [(left, top), (right, top), (right, bottom), (left, bottom)];
+        for ((corner, stated), (across, down)) in out.radii.iter_mut().zip(radii).zip(moves) {
+            let stated = if stated >= crate::PILL_RADIUS {
+                pill
+            } else {
+                stated
+            };
+            if stated > 0.0 {
+                let cut = [
+                    (stated - across).max(0.0).min(half_across),
+                    (stated - down).max(0.0).min(half_down),
+                ];
+                if cut.iter().all(|radius| *radius > 0.0) {
+                    *corner = cut;
+                }
+            }
         }
-        .fitted()
+        out
     }
 
     fn width(&self) -> f32 {
@@ -1598,46 +1756,43 @@ impl RoundBox {
         self.bottom - self.top
     }
 
-    fn fitted(mut self) -> Self {
-        let [tl, tr, br, bl] = self.radii;
-        let mut factor: f32 = 1.0;
-        for (side, sum) in [
-            (self.width(), tl + tr),
-            (self.height(), tr + br),
-            (self.width(), br + bl),
-            (self.height(), bl + tl),
-        ] {
-            if sum > 0.0 {
-                factor = factor.min(side.max(0.0) / sum);
-            }
-        }
-        if factor < 1.0 {
-            self.radii = self.radii.map(|radius| radius * factor);
-        }
-        self
+    #[cfg(test)]
+    fn bounds(&self) -> Bounds<Pixels> {
+        from_sides(self.left, self.top, self.right, self.bottom)
     }
 
-    /// The box as a path, its corners quarter circles; `None` where gpui
-    /// builds none.
-    fn path(&self) -> Option<gpui::Path> {
+    /// The radii, one per corner, where every corner is a quarter circle
+    /// or square, as gpui's quad takes them; `None` where one is a quarter
+    /// ellipse. Two radii within [`ROUND_NOISE`] of each other are one: a
+    /// radius cut to half a side and the same radius less a line's centre
+    /// differ in `f32`'s last bits.
+    fn circular(&self) -> Option<[f32; 4]> {
+        self.radii
+            .iter()
+            .all(|[across, down]| (across - down).abs() <= ROUND_NOISE)
+            .then(|| self.radii.map(|[across, down]| across.min(down)))
+    }
+
+    /// The box as a path for `builder`, its corners quarter ellipses of
+    /// their radii; `None` where gpui builds none.
+    fn path(&self, mut builder: PathBuilder) -> Option<gpui::Path> {
         let [tl, tr, br, bl] = self.radii;
         let (l, t, r, b) = (self.left, self.top, self.right, self.bottom);
         let at = |x: f32, y: f32| point(px(x), px(y));
-        let mut path = PathBuilder::fill();
-        path.move_to(at(l + tl, t));
-        for (from, radius, to) in [
-            (at(r - tr, t), tr, at(r, t + tr)),
-            (at(r, b - br), br, at(r - br, b)),
-            (at(l + bl, b), bl, at(l, b - bl)),
-            (at(l, t + tl), tl, at(l + tl, t)),
+        builder.move_to(at(l + tl[0], t));
+        for (from, [across, down], to) in [
+            (at(r - tr[0], t), tr, at(r, t + tr[1])),
+            (at(r, b - br[1]), br, at(r - br[0], b)),
+            (at(l + bl[0], b), bl, at(l, b - bl[1])),
+            (at(l, t + tl[1]), tl, at(l + tl[0], t)),
         ] {
-            path.line_to(from);
-            if radius > 0.0 {
-                path.arc_to(at(radius, radius), px(0.0), false, true, to);
+            builder.line_to(from);
+            if across > 0.0 && down > 0.0 {
+                builder.arc_to(at(across, down), px(0.0), false, true, to);
             }
         }
-        path.close();
-        path.build().ok()
+        builder.close();
+        builder.build().ok()
     }
 
     /// The box in device pixels of `scale`, moved by `-origin` device
@@ -1650,7 +1805,7 @@ impl RoundBox {
             top: d(self.top) - y,
             right: d(self.right) - x,
             bottom: d(self.bottom) - y,
-            radii: self.radii.map(d),
+            radii: self.radii.map(|radius| radius.map(d)),
         }
     }
 }
@@ -1695,7 +1850,7 @@ fn device_stroke(width: f32, scale: f32) -> f32 {
 }
 
 thread_local! {
-    /// The homes of the parts whose outer shadows a frame left out while
+    /// The homes of the parts whose shadows a frame left out while
     /// painting, each once ([`dropped_shadows`]).
     static DROPPED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
@@ -1722,6 +1877,41 @@ fn record_fill_path(bounds: Bounds<gpui::ScaledPixels>, fill: Hsla) {
     });
 }
 
+/// A path a frame painted: its box in device pixels (a line's, the box its
+/// centre line runs on), the line's width in device pixels (`None` for a
+/// fill), and its colour.
+#[cfg(test)]
+pub(crate) type PaintedPath = (Bounds<gpui::ScaledPixels>, Option<f32>, Hsla);
+
+#[cfg(test)]
+thread_local! {
+    /// The paths painted on this thread since the last [`take_paths`], in
+    /// paint order.
+    static PATHS: RefCell<Vec<PaintedPath>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records a path painted.
+#[cfg(test)]
+fn record_path(bounds: Bounds<gpui::ScaledPixels>, width: Option<f32>, colour: Hsla) {
+    PATHS.with(|paths| {
+        if let Ok(mut paths) = paths.try_borrow_mut() {
+            paths.push((bounds, width, colour));
+        }
+    });
+}
+
+/// The paths painted on this thread since the last call, in paint order:
+/// official GPUI hands a test no path.
+#[cfg(test)]
+pub(crate) fn take_paths() -> Vec<PaintedPath> {
+    PATHS.with(|paths| {
+        paths
+            .try_borrow_mut()
+            .map(|mut p| std::mem::take(&mut *p))
+            .unwrap_or_default()
+    })
+}
+
 /// The fills painted as paths on this thread since the last call, in
 /// paint order, each its box in device pixels and its colour; recording
 /// from now on. For tests, an example's too: official GPUI hands a test
@@ -1734,18 +1924,21 @@ pub fn take_fill_paths() -> Vec<(Bounds<gpui::ScaledPixels>, Hsla)> {
     })
 }
 
-/// The parts whose outer shadows were left out while painting on this
-/// thread, each once, as [`Unmapped`] at the part's home: their mesh, at
-/// the size and scale the part was drawn at, passed the connector's budget
-/// (8 MiB, as iced's painter's), though [`PartFrame`] mapped the part. The
-/// rest of the part is drawn. Read it, for instance, after a frame, as the
-/// report of what the theme states and the window does not show.
+/// The parts whose shadows were left out while painting on this thread,
+/// each once, as [`Unmapped`] at the part's home: their outer shadows'
+/// mesh, at the size and scale the part was drawn at, passed the
+/// connector's budget (8 MiB, as iced's painter's), though [`PartFrame`]
+/// mapped the part; or a corner of the part, cut to its box, was a quarter
+/// ellipse under inner shadows, which gpui draws with one radius per
+/// corner. The rest of the part is drawn. Read it, for instance, after a
+/// frame, as the report of what the theme states and the window does not
+/// show.
 #[must_use]
 pub fn dropped_shadows() -> Vec<Unmapped> {
     DROPPED.with(|dropped| dropped.borrow().iter().map(|home| Unmapped(home)).collect())
 }
 
-/// Records that the outer shadows of the part at `home` were left out.
+/// Records that shadows of the part at `home` were left out.
 fn drop_shadows(home: &'static str) {
     DROPPED.with(|dropped| {
         if let Ok(mut dropped) = dropped.try_borrow_mut()
@@ -1870,7 +2063,7 @@ fn shadows_fit(radii: [f32; 4], layers: &[ShadowLayer]) -> bool {
             .iter()
             .all(|n| n.is_finite())
     });
-    finite && mesh::fits(radii.map(f64::from), &outer_layers(layers, 1.0))
+    finite && mesh::fits(radii.map(|r| [f64::from(r); 2]), &outer_layers(layers, 1.0))
 }
 
 #[cfg(test)]

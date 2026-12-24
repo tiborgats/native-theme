@@ -4,8 +4,7 @@
 //! `DataTable` those columns. Right to left the application's first column
 //! stands at the right and a column resizes by its left edge, its right edge
 //! kept, as a reversed `QHeaderView` lays and resizes its sections
-//! (kde-more.md K246; qtbase v6.12.1 `qheaderview.cpp`,
-//! `QHeaderView::mouseMoveEvent` and `QHeaderViewPrivate::sectionHandleAt`).
+//! (kde-more.md K246).
 //! component lays its columns from the left in both directions
 //! (`table/state.rs`, `TableState::render_table_header`), so the mirror
 //! hands it the application's column `i` as its column `n - 1 - i`, keeps
@@ -24,11 +23,9 @@
 //! which scrolls by a pixel a move while a resize drags past the table's
 //! left edge (its branch for the right edge follows a return on the same
 //! test and never runs): a reversed `QHeaderView` scrolls nothing while a
-//! section is resized, only while one is moved (qtbase v6.12.1
-//! `qheaderview.cpp`, `QHeaderView::mouseMoveEvent`, `startAutoScroll` in
-//! `MoveSection` alone), and the mirror keeps the resized column's right
-//! edge under the scroll offset. Left to right component's handles, with
-//! that scroll, stay.
+//! section is resized (not measured), and the mirror keeps the resized
+//! column's right edge under the scroll offset. Left to right component's
+//! handles, with that scroll, stay.
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -539,10 +536,14 @@ struct Presses {
     /// The row a Control press on the chosen row or cell left to unselect
     /// at the release of its button over that row, and the button.
     unselect: Option<(usize, MouseButton)>,
+    /// The cell the last press reached before its content heard it
+    /// ([`TableMirror::kept`]).
+    reached: Option<(usize, usize)>,
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
-/// double-click interval and 100 ms more (`timings.row_reveal_wait_ms()`), at whose
+/// double-click interval and `timings.row_reveal_extra_ms` more, kde-breeze's
+/// 100 (`timings.row_reveal_wait_ms()`), at whose
 /// end the current cell is scrolled into view, unless a key or a scroll
 /// ended it before.
 struct Wait {
@@ -581,9 +582,8 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The table's state: `TableState::new` over the mirror of `source`,
     /// whose Left and Right stop at the row's ends and Up and Down at the
-    /// first and the last row, as Qt's do (kde-more.md K256; qtbase v6.12.1
-    /// `qtableview.cpp`, `QTableView::moveCursor`), where component's wrap
-    /// round (`TableState::loop_selection`);
+    /// first and the last row, as Qt's do (kde-more.md K256), where
+    /// component's wrap round (`TableState::loop_selection`);
     /// right to left scrolled to the application's first column that is not
     /// pinned. Where the application turns the pinning off once the state
     /// is made (`TableState::col_fixed`) and the source pins a column, the
@@ -650,7 +650,41 @@ impl<S: TableSource> TableMirror<S> {
             )),
             untaken: true,
             unselect: None,
+            reached: None,
         });
+    }
+
+    /// After a press reached a cell of an enabled row ([`Presses::reached`]):
+    /// where no cell took it, its content kept it, and the cell becomes
+    /// current and is selected, its row in a table that selects rows, the
+    /// focus left as the content put it, no wait started and no double
+    /// click told, as KDE's view makes a widget's cell current on a click
+    /// on the widget while the view sees no press (KQ-29.17).
+    fn kept(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let mirror = table.delegate();
+        let mut presses = mirror.presses.get();
+        let reached = presses.reached.take();
+        let kept = std::mem::replace(&mut presses.untaken, false);
+        if kept {
+            presses.last = None;
+        }
+        mirror.presses.set(presses);
+        let Some((row, col)) = reached.filter(|_| kept) else {
+            return;
+        };
+        let cells = table.cell_selectable;
+        if mirror.source.row_disabled(row, cx)
+            || (cells && !mirror.source.column(col, cx).selectable)
+        {
+            return;
+        }
+        let laid = mirror.column_at(col, cx);
+        mirror.with_current(|current| current.chosen(row, col));
+        if cells {
+            table.set_selected_cell(row, laid, cx);
+        } else {
+            table.set_selected_row(row, cx);
+        }
     }
 
     /// A release `event` over a cell of row `row`: where it is the release
@@ -714,10 +748,11 @@ impl<S: TableSource> TableMirror<S> {
     }
 
     /// Starts the wait after a press on a row anew: the theme's
-    /// `timings.row_reveal_wait_ms()`, its double-click interval and 100 ms
-    /// more, at whose end the current cell is scrolled into view
-    /// ([`TableMirror::wait_ended`]); none where the theme states no
-    /// interval.
+    /// `timings.row_reveal_wait_ms()`, its double-click interval and its
+    /// `row_reveal_extra_ms` more (kde-breeze's 100), at whose end the
+    /// current cell is scrolled into view ([`TableMirror::wait_ended`]);
+    /// none, and no time of the connector's own, where the theme states
+    /// either not.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         let seen = super::ScrollSeen::at(Self::offsets(table));
         table.delegate_mut().wait = Self::reveal_wait(cx).map(|ms| Wait {
@@ -1030,12 +1065,13 @@ impl<S: TableSource> TableMirror<S> {
     /// in a cell-selecting table ([`TableSource::row_headers`]) selects the
     /// row and scrolls it into view at once, with no wait, as component's
     /// strip does, the row's first cell current, Down then the cell below
-    /// (K273 (1)). Not measured: a press
-    /// on content inside a cell that keeps its press (a check box, a
-    /// button), which here leaves the cell, its row and the wait as they
-    /// were (a widget in a cell of KDE's view, `QAbstractItemView::
-    /// setIndexWidget`, not read; limits, 'A press kept by a cell's content
-    /// leaves the current cell').
+    /// (K273 (1)). A press on a cell's content chooses the cell as well;
+    /// where the content took the focus, or declined it, the focus is left
+    /// as it put it, and where the content kept the press, the cell is
+    /// chosen after it, with no wait and no double click
+    /// ([`TableMirror::kept`]): KDE makes a widget's cell current and
+    /// selects its row on a click on the widget, which takes the focus,
+    /// the view seeing no press (KQ-29.17).
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the
@@ -1073,7 +1109,12 @@ impl<S: TableSource> TableMirror<S> {
         } else {
             press.click_count == 2
         };
-        table.focus_handle(cx).focus(window, cx);
+        // Content that took the focus, or declined it, prevented the
+        // press's default, as gpui's focusable elements do: the focus is
+        // then the content's (KQ-29.17).
+        if !window.default_prevented() {
+            table.focus_handle(cx).focus(window, cx);
+        }
         if double {
             // A double click changes neither the current cell nor the
             // selection and tells the application, of every button; of the
@@ -1337,6 +1378,13 @@ impl<S: TableSource> TableMirror<S> {
         table.delegate_mut().start_pinned = Some(pinned);
     }
 
+    /// Marks the table as held by no [`super::TablePlace`] that moves its
+    /// current cell, as under a theme that states no Qt item view: no cell
+    /// is then current and component's table takes the presses.
+    pub(super) fn let_go(&self) {
+        self.held.set(false);
+    }
+
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
     /// the last column, `placed`: the table then lays no box after it.
     pub(super) fn place(&self, placed: bool) {
@@ -1396,9 +1444,12 @@ impl<S: TableSource> TableMirror<S> {
             .copied()
             .flatten()
         {
-            Some(line) => {
-                super::table_parts::thin_share(line, f32::from(line_width), window.scale_factor())
-            }
+            Some(line) => super::table_parts::thin_share(
+                strip.look.raster_rule,
+                line,
+                f32::from(line_width),
+                window.scale_factor(),
+            ),
             None => theme.table_row_border,
         };
         let cell = div()
@@ -2106,11 +2157,35 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 });
             release
         });
+        let reach = held.then(|| {
+            let table = cx.entity().downgrade();
+            let reach: super::table_parts::CellPress =
+                Rc::new(move |event: &gpui::MouseDownEvent, _, cx| {
+                    let reached = table.update(cx, |table, _| {
+                        // A scroll bar laid over the row takes its press.
+                        if Self::on_the_bar(table, event.position) {
+                            return;
+                        }
+                        let mirror = table.delegate();
+                        let mut presses = mirror.presses.get();
+                        presses.reached = Some((row_ix, col));
+                        mirror.presses.set(presses);
+                    });
+                    if reached.is_ok() {
+                        let table = table.clone();
+                        cx.defer(move |cx| {
+                            let _ = table.update(cx, Self::kept);
+                        });
+                    }
+                });
+            reach
+        });
         let cell = super::table_parts::CurrentCell {
             current,
             disabled,
             chosen: selected,
             press,
+            reach,
             release,
         };
         super::table_parts::with_current_cell(cell, || {

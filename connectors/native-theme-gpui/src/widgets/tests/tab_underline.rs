@@ -148,6 +148,106 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
+/// KQ-29.18 (probe Q29, refuting K441's one reading without it): at 0.2
+/// KDE draws the focus line at every font from 7 to 14 pt, on the window's
+/// device row floor(s y) + 4 at 7 to 7.75 pt, + 5 at 8 to 12.25 pt and + 6
+/// at 12.5 to 14 pt, y the bar's top 50. Under the keyboard-focused
+/// selected tab the connector draws it as one row at the share s of the
+/// line's colour wherever its row lies in the tab, KDE's row at 8 pt; at
+/// the other fonts its row follows the tab gpui lays 30 high on whole
+/// device pixels (limits, 'At 0.2 the focus line follows the tab gpui
+/// lays', an error of 0.8.3): row 15 at 7 and 7.75 pt, where KDE's is 14,
+/// and none at 10 to 14 pt, cut away below the tab. The rows gpui draws
+/// today are pinned, so a fix or a further break shows.
+#[gpui::test]
+fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    const SCALE: f32 = 0.2;
+    let mut off = Vec::new();
+    for (points, below, drawn) in [
+        (7.0_f32, 4.0_f32, &[15.0_f32][..]),
+        (7.75, 4.0, &[15.0]),
+        (8.0, 5.0, &[15.0]),
+        (10.0, 5.0, &[]),
+        (12.25, 5.0, &[]),
+        (12.5, 6.0, &[]),
+        (13.5, 6.0, &[]),
+        (13.75, 6.0, &[]),
+        (14.0, 6.0, &[]),
+    ] {
+        let r = breeze_spaced(points, 0);
+        let tab = r
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+        let Some((_, Stroke::Uniform { color, .. }, _)) =
+            crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+                .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset))
+        else {
+            panic!("kde-breeze states the tab's underline");
+        };
+        let colour = crate::hsla(color);
+        let shared = colour.opacity(SCALE);
+        let mut app = base.clone();
+        let selected: Rc<RefCell<usize>> = Rc::default();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let selected = selected.clone();
+                let at = *selected.borrow();
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .child(
+                        TabBar::new("t")
+                            .children(
+                                TAB_NAMES[..2]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(at)
+                            .on_click(move |ix, _, _| *selected.borrow_mut() = *ix),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        cx.simulate_scale_factor_change(SCALE);
+        redraw(cx);
+        settle(cx);
+        let line = cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR);
+        let tab1 = bounds(cx, "tab1").scale(SCALE);
+        let rows: Vec<f32> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    q.background.as_solid().is_some_and(|c| {
+                        [c.h, c.s, c.l, c.a]
+                            .iter()
+                            .zip([shared.h, shared.s, shared.l, shared.a])
+                            .all(|(a, b)| (a - b).abs() < 1e-4)
+                    }) && q.bounds.intersects(&tab1)
+                })
+                .map(|q| q.bounds.top().0)
+                .collect()
+        });
+        let want = (SCALE * 50.0).floor() + below;
+        let inside = rows
+            .iter()
+            .all(|row| *row >= tab1.top().0 && *row < tab1.bottom().0);
+        if line.is_none() || !inside || rows != drawn || (points == 8.0 && rows != [want]) {
+            off.push(format!(
+                "{points} pt: rows {rows:?} (pinned {drawn:?}, KDE's {want}), line {line:?}"
+            ));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// Home and End select the first and the last tab, as the arrows select the
 /// next one, so the line shows under the label of the tab they reach; on
 /// that tab already, they ask for nothing.
@@ -365,7 +465,9 @@ fn an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole() {
         None,
         None,
     );
-    let line = crate::widgets::underline::Underline::of(&thin).expect("an underline");
+    use crate::widgets::underline::Underline;
+    let line =
+        Underline::of(&thin, Some(native_theme::RasterRule::QtRaster)).expect("an underline");
     let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(80.), px(30.)));
     let label = Bounds::new(point(px(20.), px(6.)), gpui::size(px(26.), px(18.)));
     let (rect, share) = line.rect(label, tab, 1.5).expect("the line");
@@ -373,6 +475,14 @@ fn an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole() {
     assert_eq!((rows, share), ([39., 40.], 1.0), "26 to 26.5 at 1.5");
     let (_, share) = line.rect(label, tab, 0.75).expect("the line below 1");
     assert_eq!(share, 0.375, "below 1 the pen's share");
+    // A theme that states no raster rule gets no thin pen: the line is laid
+    // on the device rows its edges round to, whole, none where they meet.
+    let plain = Underline::of(&thin, None).expect("an underline");
+    for scale in [0.75_f32, 0.5] {
+        if let Some((_, share)) = plain.rect(label, tab, scale) {
+            assert_eq!(share, 1.0, "at {scale}: no pen's share without Qt's rule");
+        }
+    }
 }
 
 /// Below scale 1 kde-breeze's tab line is one device row at the scale's
@@ -778,6 +888,55 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt(base: &mut TestAppContext) 
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// K257's natural width is Qt's measure, `typography.text_metrics`
+/// `QtFontMetrics`, kde-breeze's alone: with it unstated the same tabs'
+/// labels are as wide as gpui lays their text out, which is not Qt's
+/// natural width for every label of K257 at 1; skipped as the test above.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn without_qts_text_metrics_a_tabs_label_is_as_gpui_lays_it(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::bounding::tests::{K257, noto_sans};
+    if let Err(reason) = noto_sans() {
+        println!("K257 gpui tab check skipped: {reason}");
+        return;
+    }
+    const LABELS: [&str; 3] = ["First", "Second", "Third"];
+    let mut differ = 0;
+    for (points, widths, _) in K257 {
+        let mut r = breeze_spaced(points, 0);
+        r.typography.text_metrics = None;
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                TabBar::new("t")
+                    .w_full()
+                    .children(LABELS.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                    .selected_index(0)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        settle(cx);
+        let labels = ["First-label", "Second-label", "Third-label"];
+        for (label, w) in labels.into_iter().zip(widths) {
+            let laid = f32::from(bounds(cx, label).size.width);
+            if (laid - w).abs() > 0.51 {
+                differ += 1;
+            }
+        }
+    }
+    assert!(
+        differ > 0,
+        "every label as wide as Qt's without its metrics"
+    );
+}
+
 /// The tab's indicator the tab bar cannot draw is named at its home: an
 /// underline's stroke stated per side, and a fill; kde-breeze's underline
 /// is drawn, so nothing is named.
@@ -849,8 +1008,8 @@ fn selected_and_lined(cx: &mut VisualTestContext, selected: &Rc<RefCell<usize>>)
 }
 
 /// Item 3 of the gpui leftovers of G2 G3: QTabBar's Left and Right make the
-/// next tab current, stopping at the ends (qtbase v6.12.1 `qtabbar.cpp`,
-/// `QTabBar::keyPressEvent`), so under kde-breeze an arrow selects the tab
+/// next tab current, stopping at the ends (kde-more.md K231), so under
+/// kde-breeze an arrow selects the tab
 /// beside the focused one and the focus line stands on it, the current tab;
 /// at the last tab Right and at the first Left change nothing.
 #[gpui::test]
@@ -912,7 +1071,7 @@ fn the_arrows_select_the_tab_beside_and_stop_at_the_ends(cx: &mut TestAppContext
 }
 
 /// Review of G3b, item 4: right to left QTabBar mirrors the arrows
-/// (`QTabBar::keyPressEvent`, `isRightToLeft()`): under kde-breeze in a
+/// (kde-more.md K231): under kde-breeze in a
 /// right-to-left layout Left selects the next tab and Right the previous,
 /// stopping at the ends.
 #[gpui::test]
@@ -982,6 +1141,26 @@ fn run_colour(runs: &str, x: i64) -> Option<String> {
         let (from, to) = (from.parse::<i64>().ok()?, to.parse::<i64>().ok()?);
         (from..=to).contains(&x).then(|| colour.to_owned())
     })
+}
+
+/// K249's current tab below 1 is laid as Breeze's Qt lays it only where
+/// the theme paints by Qt's raster engine (`layout.raster_rule`
+/// `QtRaster`): kde-breeze's tab at 0.5 is, and the same tab with the rule
+/// unstated is not, nor kde-breeze's at 1.
+#[test]
+fn the_current_tab_is_laid_as_qts_where_the_theme_states_its_raster_rule() {
+    use crate::widgets::tab_bar::{TabLook, laid_as_qt};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Ok(look) = TabLook::of(&r) else {
+        panic!("kde-breeze's tabs map");
+    };
+    assert!(laid_as_qt(&look, 0.5), "kde-breeze at 0.5");
+    assert!(!laid_as_qt(&look, 1.0), "kde-breeze at 1");
+    r.layout.raster_rule = None;
+    let Ok(plain) = TabLook::of(&r) else {
+        panic!("the tabs map");
+    };
+    assert!(!laid_as_qt(&plain, 0.5), "no raster rule at 0.5");
 }
 
 /// Probe G1 (K440): below scale 1 the selected tab is Breeze's one
@@ -1130,6 +1309,82 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
     }
     assert_eq!(readings, 40, "four rows of ten bars");
     assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
+}
+
+/// Review 24 minor 3: below scale 1 the selected tab's path lies at the
+/// inset `tab.tab(SELECTED).stroke_inset` states, half the line only where
+/// it states none, as kde-breeze does: a patch stating half its pen lays
+/// the same pixels, one stating 0 other ones.
+#[gpui::test]
+fn below_scale_one_the_selected_tab_lies_at_its_stated_inset(base: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch, WidgetState};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let look = crate::widgets::TabLook::of(&r).expect("kde-breeze's tab look");
+    let half = f32::from(look.border_width) / 2.0;
+    assert_eq!(look.stroke_inset, None, "kde-breeze states no inset");
+    let laid = |inset: Option<f32>| {
+        let mut app = base.clone();
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            move |r| {
+                if let Some(inset) = inset {
+                    let tab = TabRule::new()
+                        .states(WidgetState::SELECTED)
+                        .tab(PartPatch::new().stroke_inset(inset));
+                    r.apply_patch(&ThemePatch::new().tab(tab));
+                }
+            },
+            Box::new(|_, _| {
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .w(px(800.))
+                    .child(
+                        TabBar::new("t")
+                            .w_full()
+                            .children(
+                                TAB_NAMES[..3]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(0),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(0.5);
+        redraw(cx);
+        redraw(cx);
+        let tab = bounds(cx, TAB_NAMES[0]);
+        let column = 0.5 * (f32::from(tab.left()) + f32::from(tab.size.width) / 4.0);
+        let mut rows: Vec<(i64, String)> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    let b = q.bounds;
+                    (b.size.height.0 - 1.0).abs() < 0.01
+                        && b.origin.x.0 <= column
+                        && column < b.origin.x.0 + b.size.width.0
+                })
+                .filter_map(|q| {
+                    let colour = q.background.as_solid().map(crate::colors::hsla_to_hex)?;
+                    Some((q.bounds.origin.y.0.round() as i64, colour))
+                })
+                .collect()
+        });
+        rows.sort();
+        rows
+    };
+    let unpatched = laid(None);
+    assert!(!unpatched.is_empty(), "no row of the tab's path laid");
+    assert_eq!(laid(Some(half)), unpatched, "half the pen stated again");
+    assert_ne!(
+        laid(Some(0.0)),
+        unpatched,
+        "the inset 0 laid as half the pen"
+    );
 }
 
 /// Review 20 of the gpui lane, S2: G1's 13.5 pt bars at 0.4 and 0.6 and its

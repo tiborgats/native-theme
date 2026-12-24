@@ -476,7 +476,7 @@ pub fn context_menu(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
         .instance(
             "opens",
-            "with its top-left corner at the pointer, its top-right corner right to left, kept inside the window (widgets/menu.rs, popup_at)",
+            "where the theme states layout.popup_placement GlobalRounded (kde-breeze), below the pointer, its top-left corner there and its top-right corner right to left, above the pointer, its bottom there, where it does not fit below, slid to the window's edge with no margin, right to left at the left edge flipped to the pointer's right, on X11 at the pointer's place on the screen rounded (kde-more.md K701 to K703; widgets/popup.rs, QtPlaced::at_pointer); under another theme its top-left corner at the pointer, its top-right corner right to left, slid inside the window 8 px from its edges, as gpui-component's ContextMenu (widgets/menu.rs, at_point); a press outside it closes it, and where the theme states layout.context_menu_dismissal OutsidePressConsumed (kde-breeze) goes no further (K705, K706)",
         )
         .instance(
             "items",

@@ -103,6 +103,9 @@ pub struct TabLook {
     /// `tab.tab(SELECTED).stroke_inset`: how far inside the selected tab's
     /// outer edge its outline's centre lies; `None`: half the line.
     pub stroke_inset: Option<Pixels>,
+    /// `layout.raster_rule`: where it is Qt's, the selected tab below
+    /// scale 1 is laid as Breeze's Qt lays it ([`TabBar`]).
+    pub raster_rule: Option<native_theme::RasterRule>,
 }
 
 /// One quad of the selected tab's flares ([`flare_quads`]): an annulus,
@@ -296,6 +299,7 @@ impl TabLook {
                 indicator_side: t.indicator_side,
                 outward_radius: t.active_outward_corner_radius,
                 stroke_inset: selected.stroke_inset,
+                raster_rule: r.layout.raster_rule,
             }),
             "tab.tab(NONE)",
         )
@@ -336,6 +340,7 @@ impl TabLook {
             },
             outward_radius: side(t.outward_radius).ok()?.filter(|r| *r > px(0.)),
             stroke_inset: side(t.stroke_inset).ok()?,
+            raster_rule: t.raster_rule,
         })
     }
 
@@ -467,10 +472,13 @@ fn selected_frame(
 }
 
 /// Whether the selected tab is laid as Breeze's Qt lays it below scale 1
-/// ([`qt_selected_tab`]): below 1, a line on its left, right and top side
-/// and none on its bottom (kde-more.md K249), over a bar of an opaque fill.
-fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
-    scale < 1.0
+/// ([`qt_selected_tab`]): where the theme paints by Qt's raster engine
+/// (`layout.raster_rule` `RasterRule::QtRaster`, whose thin drawer this
+/// is), below 1, a line on its left, right and top side and none on its
+/// bottom (kde-more.md K249), over a bar of an opaque fill.
+pub(super) fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
+    look.raster_rule == Some(native_theme::RasterRule::QtRaster)
+        && scale < 1.0
         && look.bar.a >= 1.0
         && look.border_sides.is_some_and(|[top, right, bottom, left]| {
             bottom == px(0.) && [top, right, left].iter().all(|w| *w == look.border_width)
@@ -680,8 +688,8 @@ fn paint_qt_selected_tab(
 
 /// Whether the theme's platform keeps the focus of a tab bar on the selected
 /// tab: it states a focus indicator for a selected tab and that an
-/// unselected one has none, as kde-breeze does (`QTabBar::initStyleOption`
-/// sets `State_HasFocus` on the current tab alone, kde-more.md K164).
+/// unselected one has none, as kde-breeze does (kde-more.md K164, K231:
+/// only the current tab is drawn focused).
 fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
     use native_theme::WidgetState;
     let indicated = |at: WidgetState| {
@@ -743,11 +751,12 @@ struct TabReads {
     indicator_side: Option<TabIndicatorSide>,
     outward_radius: Option<f32>,
     stroke_inset: Option<f32>,
+    raster_rule: Option<native_theme::RasterRule>,
 }
 
 /// The selected tab's indicator: a strip `line.width` thick across the tab's
 /// outer edge on `line.side`, over its outline, as Breeze fills its strip
-/// from the tab's frame rectangle (breezehelper.cpp:1471-1487); on top,
+/// from the tab's frame rectangle (kde-more.md K164: its rows 0 to 2); on top,
 /// rounded as the tab's top corners are. `bottom` is the width of the tab's
 /// bottom border, which it has none of where the tab curves out at its feet.
 fn indicator(line: TabIndicator, look: &TabLook, bottom: Pixels) -> gpui::Div {
@@ -827,8 +836,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// from the tab's edges, the outline inside it, so a tab is no larger for an outline (inside
 /// the outline, gpui-component's 0.75 rem at the theme's font size at a side left
 /// unstated), in `tab.label`'s family, size, weight and style, `item_gap` from its neighbours (none
-/// where unstated, as gpui-component's). Where the theme's fonts are Qt's
-/// (`typography.font_whole_pixels`), a label is as wide as Qt's natural
+/// where unstated, as gpui-component's). Where the theme measures text as
+/// Qt does (`typography.text_metrics`), a label is as wide as Qt's natural
 /// width of its text in the system's face of its font (feature `system-fonts`, Linux
 /// and FreeBSD; kde-more.md K257), so a text-only kde-breeze tab is
 /// max(80, W + 16) wide; else as gpui lays the text out. The tabs scroll sideways where they
@@ -1030,10 +1039,9 @@ impl TabBar {
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
     /// click reveals nothing. The bar first shown and a change of the
     /// selected index, of the strip's width or of the tabs scroll the
-    /// selected tab just into view, as `QTabBar` makes its current tab
-    /// visible in `setCurrentIndex`, `showEvent`, `resizeEvent` and
-    /// `QTabBarPrivate::refresh` (qtbase v6.12.1 `qtabbar.cpp`,
-    /// `QTabBarPrivate::makeVisible`); a frame that changes none of them
+    /// selected tab just into view, as `QTabBar` keeps its current tab
+    /// visible when it changes, when the bar is shown or resized and when
+    /// its tabs change (not measured); a frame that changes none of them
     /// leaves the strip where it was scrolled. Use `handle` to reveal a tab
     /// otherwise.
     #[must_use]
@@ -1195,9 +1203,8 @@ impl RenderOnce for TabBar {
         let focused = focused.filter(|_| !disabled);
         // The bar first shown, a change of the current tab, from anywhere,
         // of the strip's width or of the tabs scrolls the current tab just
-        // into view, as `QTabBar` does in `setCurrentIndex`, `showEvent`,
-        // `resizeEvent` and `QTabBarPrivate::refresh` (qtbase v6.12.1
-        // `qtabbar.cpp`, `QTabBarPrivate::makeVisible`); the focus moved to
+        // into view, as `QTabBar` keeps its current tab visible (not
+        // measured); the focus moved to
         // a tab in the same frame scrolls to that tab after it, the strip's
         // first width being taken while it is laid out.
         let selected = self.selected;
@@ -1313,9 +1320,9 @@ impl RenderOnce for TabBar {
         };
         let side_padding = TAB_PADDING.to_pixels(window.rem_size());
         let scale = window.scale_factor();
-        // Where the theme's fonts are Qt's, a label is as wide as Qt's
-        // natural width of its text (kde-more.md K257), where the system's
-        // face of its font measures it so; else as gpui lays it out.
+        // Where the theme measures text as Qt does, a label is as wide as
+        // Qt's natural width of its text (kde-more.md K257), where the
+        // system's face of its font measures it so; else as gpui lays it out.
         #[cfg(all(
             feature = "system-fonts",
             any(target_os = "linux", target_os = "freebsd")
@@ -1324,14 +1331,16 @@ impl RenderOnce for TabBar {
             let text = r.tab.label(state);
             let family = std::sync::Arc::<str>::from(font.family.as_ref());
             let size = f32::from(font.size);
-            (r.typography.font_whole_pixels == Some(true)).then_some(move |label: &str| {
-                super::bounding::natural_width(
-                    (&family, text.weight, text.style),
-                    size,
-                    label,
-                    scale,
-                )
-            })
+            (r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics)).then_some(
+                move |label: &str| {
+                    super::bounding::natural_width(
+                        (&family, text.weight, text.style),
+                        size,
+                        label,
+                        scale,
+                    )
+                },
+            )
         };
         #[cfg(not(all(
             feature = "system-fonts",
@@ -1560,6 +1569,7 @@ impl RenderOnce for TabBar {
                                     &written,
                                     (text.into_any_element(), shaped, false),
                                     line_mode,
+                                    super::mnemonic::LabelOwner::Tab,
                                 ))
                             }
                             (Some(below_top), None) => {
@@ -1572,6 +1582,7 @@ impl RenderOnce for TabBar {
                                     &written,
                                     (text.into_any_element(), shaped, false),
                                     line_mode,
+                                    super::mnemonic::LabelOwner::Tab,
                                 ))
                             }
                             (None, None) => label.child(tab.label),
@@ -1777,11 +1788,9 @@ pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underlin
 /// to the right of the focused one (to the left, right to left), the
 /// selected one, by the application's `on_click`, and gpui-base then moves
 /// the focus onto it; at either end they do nothing, and the focus does not
-/// wrap round, which gpui-base's `Tabs` would do. So QTabBar does: its
-/// `keyPressEvent` takes Left and Right alone, mirrored right to left, and
-/// makes the next tab current, stopping at the ends (qtbase v6.12.1
-/// `qtabbar.cpp`, `QTabBar::keyPressEvent`,
-/// `QTabBarPrivate::setCurrentNextEnabledIndex`). Home and End, which
+/// wrap round, which gpui-base's `Tabs` would do. So QTabBar does: Left
+/// and Right alone, mirrored right to left, make the next enabled tab
+/// current, stopping at the ends (kde-more.md K231). Home and End, which
 /// gpui-base has and QTabBar does not, select the first and the last tab
 /// likewise. Without an `on_click` no tab can be selected, and the focus
 /// stays. `probes` are the tabs' focus probes, in order.

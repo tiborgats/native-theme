@@ -636,8 +636,13 @@ fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
     cx.simulate_scale_factor_change(1.0);
     for _ in 0..2 {
         cx.run_until_parked();
+        native_theme_gpui::widgets::take_fill_paths();
         draw(&mut cx);
     }
+    // kde-breeze's handle, 8 wide with corners of 4.5005, ends in quarter
+    // ellipses and is painted as a path, which official GPUI hands no test:
+    // the connector records it (`widgets::take_fill_paths`).
+    let paths = native_theme_gpui::widgets::take_fill_paths();
     let fill = theme(&mut cx, &showcase).and_then(|r| {
         native_theme_gpui::fill_of(
             &r.scrollbar.thumb(native_theme::WidgetState::UNFOCUSED_VIEW),
@@ -653,6 +658,12 @@ fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
     let inside = frame.scale(scale);
     let handles: Vec<_> = quads_filled(&mut cx, fill)
         .into_iter()
+        .chain(
+            paths
+                .iter()
+                .filter(|(_, painted)| *painted == fill)
+                .map(|(b, _)| *b),
+        )
         .filter(|q| {
             q.origin.x >= inside.origin.x
                 && q.origin.y >= inside.origin.y
@@ -3877,9 +3888,8 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
 }
 
 /// A page chosen from the page row's menu has its tab scrolled just into
-/// view, as `QTabBar` makes its current tab visible when it changes (qtbase
-/// v6.12.1 `qtabbar.cpp`, `QTabBar::setCurrentIndex`,
-/// `QTabBarPrivate::makeVisible`): in a window too narrow for every tab, the
+/// view, as `QTabBar` makes its current tab visible when it changes (not
+/// measured): in a window too narrow for every tab, the
 /// last page's tab, hidden past the strip's end, ends at that end.
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -10281,6 +10291,82 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
     click(&mut cx, "data-list-row-1");
     let info = settle_on(&mut cx, &showcase, "data-list-row-0");
     assert!(!current(&info), "a row is chosen: {info:?}");
+}
+
+/// Qt's item view is kde-breeze's alone (`list.interaction`, K267): under
+/// adwaita no key or press moves the Basic List's current row, which stays
+/// as the theme before left it, and its own Up and Down move the selection.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    let kept = state(&mut cx).0;
+    click(&mut cx, "basic-list-row-0");
+    assert_eq!(state(&mut cx), (kept, Some(0)), "a click on the first row");
+    click(&mut cx, "basic-list-row-1");
+    assert_eq!(state(&mut cx), (kept, Some(1)), "the click");
+    for (key, selected) in [("up", 0), ("down", 1)] {
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+        assert_eq!(state(&mut cx), (kept, Some(selected)), "{key}");
+    }
+    // The List's own presses, none of Qt's view's: Control with a press on
+    // the selected row keeps it selected; a right press marks its row for
+    // the context menu and a middle one does nothing, neither selecting; a
+    // press the platform pairs with the one before, outside the List too,
+    // selects as any other.
+    let press = |cx: &mut VisualTestContext, at, button, modifiers, count| {
+        cx.simulate_event(gpui::MouseDownEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+        });
+        draw(cx);
+    };
+    let on = |cx: &mut VisualTestContext, selector| {
+        let bounds = bounds_of(cx, selector);
+        point(bounds.left() + px(8.), bounds.center().y)
+    };
+    let one = on(&mut cx, "basic-list-row-1");
+    let zero = on(&mut cx, "basic-list-row-0");
+    let left = gpui::MouseButton::Left;
+    press(&mut cx, one, left, gpui::Modifiers::control(), 1);
+    assert_eq!(state(&mut cx), (kept, Some(1)), "Control and a press");
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
+        press(&mut cx, zero, button, gpui::Modifiers::none(), 1);
+        assert_eq!(state(&mut cx), (kept, Some(1)), "{button:?}");
+    }
+    let marked = read(&mut cx, &showcase, |this, cx| {
+        this.basic_list
+            .read(cx)
+            .right_clicked_index()
+            .map(|ix| ix.row)
+    });
+    assert_eq!(marked, Some(0), "the row the context menu is for");
+    let outside = point(zero.x, zero.y - px(200.));
+    press(&mut cx, outside, left, gpui::Modifiers::none(), 1);
+    press(&mut cx, zero, left, gpui::Modifiers::none(), 2);
+    assert_eq!(state(&mut cx), (kept, Some(0)), "a paired press");
 }
 
 /// The Basic List's current row and its selection under the keys and the
@@ -27713,22 +27799,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:887",
+                "native-theme-gpui/widgets/checkbox.rs:907",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:889",
+                "native-theme-gpui/widgets/checkbox.rs:909",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:886",
+                "native-theme-gpui/widgets/checkbox.rs:906",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:888",
+                "native-theme-gpui/widgets/checkbox.rs:908",
             ),
         )
     } else {
@@ -27861,7 +27947,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:829",
+                "native-theme-gpui/widgets/checkbox.rs:849",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
@@ -28986,7 +29072,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:941",
+                        "native-theme-gpui/widgets/slider.rs:949",
                     ),
                 ),
                 (
@@ -28994,7 +29080,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:948",
+                        "native-theme-gpui/widgets/slider.rs:956",
                     ),
                 ),
                 (

@@ -653,6 +653,35 @@ fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// Qt's line edit is kde-breeze's alone (`input.interaction`, K246, K264):
+/// with it unstated a Hebrew text left to right keeps gpui-base's own side,
+/// the left, where the line edit puts it at the right.
+#[gpui::test]
+fn without_qts_line_edit_the_text_keeps_gpui_bases_side(cx: &mut TestAppContext) {
+    use gpui::TextAlign;
+    const HEBREW: &str = "\u{05e9}\u{05dc}\u{05d5}\u{05dd}";
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(r.input.interaction.is_some(), "precondition");
+    r.input.interaction = None;
+    let shown: Rc<std::cell::Cell<Option<TextAlign>>> = Rc::default();
+    let keep = shown.clone();
+    let vcx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("line", cx, |window, cx| {
+                InputState::new(window, cx).default_value(HEBREW)
+            });
+            keep.set(Some(state.read(cx).presentation().text_align()));
+            TextField::input(&state, refined_input(&state, cx)).into_any_element()
+        }),
+    );
+    redraw(vcx);
+    redraw(vcx);
+    assert_eq!(shown.get(), Some(TextAlign::Left));
+}
+
 /// component's `Input` over `state` with `geometry::input`'s refinement, as
 /// `TextField` asks for it, under the installed 0.8.0 theme.
 fn refined_input(state: &Entity<InputState>, cx: &App) -> Input {
@@ -669,10 +698,9 @@ fn refined_input(state: &Entity<InputState>, cx: &App) -> Input {
 
 /// K246: an empty field's Hebrew placeholder stands at the right, where the
 /// same word as the field's text stands, as Qt's line edit draws its
-/// placeholder by its own direction (qtbase v6.12.1 `qlineedit.cpp`,
-/// `QLineEdit::paintEvent`), in `input.placeholder`'s colour; gpui-base
-/// draws none of its own in the field, whose caret stays at the left. Read
-/// from the glyphs, GPUI Fast only, in both layout directions.
+/// placeholder by its own direction, in `input.placeholder`'s colour;
+/// gpui-base draws none of its own in the field, whose caret stays at the
+/// left. Read from the glyphs, GPUI Fast only, in both layout directions.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn an_empty_fields_hebrew_placeholder_stands_where_hebrew_text_does(base: &mut TestAppContext) {
@@ -1317,6 +1345,101 @@ fn a_right_click_opens_the_themed_menu_with_components_rows(cx: &mut TestAppCont
         cx.debug_bounds("native-menu-panel-0").is_none(),
         "the menu stayed open after its row ran"
     );
+}
+
+/// Review 25 S2: the field's own menu uses up the press outside it where
+/// the theme states `layout.context_menu_dismissal` `OutsidePressConsumed`
+/// (kde-breeze, K705, K706): a left press on a button beside the field
+/// closes the menu and does not click the button, and a right press on the
+/// field closes it and opens none. Under adwaita, which states no
+/// dismissal, the left press closes the menu and clicks the button.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn the_fields_menu_uses_up_the_press_outside_it_where_the_theme_states_it(cx: &mut TestAppContext) {
+    use native_theme::ContextMenuDismissal;
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let consumed =
+            r.layout.context_menu_dismissal == Some(ContextMenuDismissal::OutsidePressConsumed);
+        assert_eq!(
+            consumed,
+            preset == Preset::KdeBreeze,
+            "{preset:?}: precondition"
+        );
+        let clicks = Rc::new(std::cell::Cell::new(0_usize));
+        let counted = clicks.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("field-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("Hello")
+                });
+                let counted = counted.clone();
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(300.))
+                    .child(
+                        div().debug_selector(|| "beside".into()).child(
+                            Button::new("beside")
+                                .label("Beside")
+                                .on_click(move |_, _, _| counted.set(counted.get() + 1)),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| FIELD.into())
+                            .child(TextField::input(&state, Input::new(&state))),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let field = bounds(cx, FIELD);
+        let open = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+            menu_shown(cx);
+        };
+        open(cx, field.center());
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_some(),
+            "{preset:?}: the field's menu did not open"
+        );
+        let button = bounds(cx, "beside").center();
+        cx.simulate_click(button, gpui::Modifiers::default());
+        super::overlay::later(cx, 700);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_none(),
+            "{preset:?}: the left press outside left the menu open"
+        );
+        assert_eq!(
+            clicks.get(),
+            usize::from(!consumed),
+            "{preset:?}: the button's clicks after the press outside the menu"
+        );
+        // What a right press outside does where no dismissal is stated is
+        // gpui-base's, which no theme states.
+        if !consumed {
+            continue;
+        }
+        open(cx, field.center());
+        let Some(panel) = cx.debug_bounds("native-menu-panel-0") else {
+            panic!("{preset:?}: the field's menu did not open again");
+        };
+        let beside_it = gpui::point(field.left() + px(4.), field.center().y);
+        assert!(
+            !panel.contains(&beside_it),
+            "{preset:?}: the right press lands on the menu"
+        );
+        open(cx, beside_it);
+        super::overlay::later(cx, 700);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_none(),
+            "{preset:?}: a menu open after the right press outside it"
+        );
+    }
 }
 
 /// `TextField::context_menu`: the rows it adds follow component's in the
