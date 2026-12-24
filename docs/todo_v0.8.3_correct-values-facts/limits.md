@@ -170,7 +170,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L168 | Upstream receivers | `Theme.shadow` and the dialog's shadow | E | - | gpui | M | backlog.md 3290, 5936 | the entries | 0.8.3 |
 | L169 | Upstream receivers | Inner geometry: menu items, select and accordion arrow, resize handle, icon gap | E | - | gpui | L | backlog.md 4718, 4562, 5573, 4734 | the entries | 0.8.3 |
 | L170 | Upstream receivers | Style hooks for a menu item and a button's tooltip; the frame and size of gpui-component's `ColorSelect`, a field with a picker in it (the theme's colour field is `widgets::ColorField`, whose custom row asks the application for its picker) | E | - | gpui | L | backlog.md 3370, 4867 | the entries | 0.8.3 |
-| L171 | Upstream receivers | `Diff`'s code size is the monospace size times the UI font over 16 | E | Code in a Diff is smaller than the theme's monospace size under every preset whose UI font is not 16 px (on KDE, 13 px, by a fifth) | gpui | S | NEW | gpui-component 0.13.0 diff/mod.rs:595. Way round, not tried: the size corrected in the connector for the Diff, or a wrapper with another base size | 0.8.3 |
+| L171 | Upstream receivers | `Diff`'s code size is the monospace size times the UI font over 16 | D | - | gpui | - | NEW | gpui-component 0.13.0 diff/mod.rs:595. Built as the wrapper: `widgets::diff_sized` lays the code at the monospace size (ce8a1cb9f), test `a_sized_diff_letters_its_code_at_the_monospace_size` | - |
 | L172 | Upstream receivers | A TextView's rule takes the border's colour | E | The line in Markdown text is drawn in the window border's colour where the theme has one for separators | gpui | S | NEW | ROADMAP (read at 0.10.0, not re-read at 0.13.0); windows.md X4: the two differ in the dark scheme | 0.8.4 |
 | L173 | Upstream receivers | No scaling dialog entrance | E | `scale_fade` (GNOME, Windows, Material) is played as a plain fade | gpui | M | NEW | gpui-component 0.13.0 dialog/entrance.rs: SlideDown, Fade, FadeSlide, None. Way round: our own animation round the dialog's content | 0.8.4 |
 | L174 | Upstream receivers | GPUI's own `.tooltip()` waits 500 ms | D | - | gpui | - | - | gpui mapping.rs `tooltip_show_delay` gives the platform's time for the setter each element has (gpui-pre 0.3.16 elements/div.rs `tooltip_show_delay`) | - |
@@ -683,11 +683,11 @@ it goes with, so it stands in no size column either.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 124 | 73 | 28 | 28 | 13 |
+| E | 123 | 72 | 27 | 28 | 13 |
 | M | 40 | 33 | 28 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 46 | 43 | 0 | 0 | 0 |
-| D | 70 | 57 | 0 | 0 | 0 |
+| D | 71 | 58 | 0 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
 | all | 325 | 224 | 56 | 32 | 14 |
 
