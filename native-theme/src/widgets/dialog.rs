@@ -44,6 +44,18 @@ pub enum DialogInteraction {
     /// * **Tab** (K234, K933) goes in the order the controls were made and
     ///   Shift+Tab the other way, each going round inside the dialog; the
     ///   focus never leaves it, and a dialog of one control keeps it there.
+    /// * **Space** holds a focused push button down at the key's press and
+    ///   clicks it at the release: the accepting button accepts the dialog
+    ///   and the rejecting one rejects it, each closing it, and a button of
+    ///   the content is clicked, the dialog staying open; in a line field
+    ///   Space is typed (K234, K957).
+    /// * **The arrow keys** on a focused push button move the focus along
+    ///   the Tab order, going round, to every kind of control: Right and
+    ///   Down to the next, Left and Up to the one before; from right to left
+    ///   Left and Right swap, Up and Down do not. In a line field they are
+    ///   the field's. No arrow presses a button (K959).
+    /// * **Right to left** (K959) the button row is mirrored, the accepting
+    ///   button at the right; the Tab order does not change.
     /// * **Escape** closes the dialog (K934).
     /// * **At close** (K934), by Escape or a button: the window the dialog
     ///   was opened from keeps the control that had the focus then as its own
@@ -52,8 +64,9 @@ pub enum DialogInteraction {
     ///
     /// Not measured, and so left to the toolkit's own under this rule:
     /// whether an Enter held down since before the dialog opened presses
-    /// anything, a press outside the dialog, and how soon KWin makes the
-    /// window it was opened from active again.
+    /// anything, Space held while the focus moves away, a press outside the
+    /// dialog, and how soon KWin makes the window it was opened from active
+    /// again.
     QDialog,
     /// Kirigami's `Dialog` and `PromptDialog`, as KDE runs them (kirigami
     /// 6.33.0, Qt 6.12.1):
@@ -61,28 +74,60 @@ pub enum DialogInteraction {
     /// * **No default button** (kde-more.md K377): none is drawn apart, and
     ///   [`DialogWidget::default_button`] names none.
     /// * **The focus as the dialog opens the first time** is on the dialog
-    ///   itself, on none of its controls (K234, K377); opened again, see
-    ///   **At close** below.
-    /// * **Enter and Return** press no button, with the focus on the dialog
-    ///   or on a button the Tab key reached; in a text field they only
-    ///   submit the field, and the dialog stays open (K234, K377).
-    /// * **Space** presses a focused button at the key's release (K234).
-    /// * **Escape** rejects the dialog and closes it (K377, K234).
-    /// * **Tab** (K234) goes from the dialog to the footer's buttons from
-    ///   left to right, then the title's close button, then the content, and
-    ///   round again; without a footer, to the close button first; a
-    ///   `PromptDialog` has no title and so no close button. Of the footer's
-    ///   buttons a custom action's comes before the standard ones (K377).
-    /// * **A release outside the dialog** closes it (K189, read in
-    ///   Kirigami's files: `CloseOnReleaseOutside`).
-    /// * **At close** the focus is back on the control that opened the
-    ///   dialog, and a dialog opened again has the focus on its first Tab
-    ///   stop (K234).
+    ///   itself, on none of its controls (K234, K377, K939). The same dialog
+    ///   opened again gives the focus back to the control that had it as it
+    ///   closed, the title's close button and every control of the content
+    ///   included, but where that was a footer button the focus goes to the
+    ///   accepting one (OK), and in a dialog whose footer is one Close button,
+    ///   to the footer itself (K939).
+    /// * **Enter and Return**, the keypad's Enter and **Ctrl** with either
+    ///   press no button, with the focus on the dialog or on any button the
+    ///   Tab key reached; in a line field they only submit the field, and in
+    ///   a multi-line field Enter and Return make a new line and Ctrl with
+    ///   either does nothing; the dialog stays open in every case (K234,
+    ///   K377, K940).
+    /// * **Space** holds a focused button down at the key's press and acts
+    ///   at its release: the accepting button (OK) accepts the dialog, the
+    ///   rejecting one (Cancel) and both close buttons, the footer's and the
+    ///   title's, reject it, each closing it, and a button of the content is
+    ///   clicked, the dialog staying open; in a line field Space is typed
+    ///   (K234, K956).
+    /// * **Escape** rejects the dialog and closes it at the key's press,
+    ///   from every control, the fields included (K377, K234, K941).
+    /// * **Tab** (K234, K943) goes from the dialog to the footer's buttons
+    ///   in their order (OK first, from left to right in a dialog laid left
+    ///   to right), then the title's close button, then the
+    ///   content's controls, and round again, never leaving the dialog;
+    ///   Shift+Tab the other way, going round too; without a footer, to the
+    ///   close button first; a `PromptDialog` has no title and so no close
+    ///   button. Of the footer's buttons a custom action's comes before the
+    ///   standard ones (K377). A multi-line field keeps Tab, which types a
+    ///   tab there; Shift+Tab leaves it.
+    /// * **Right to left** (K958) the dialog is mirrored: the footer's
+    ///   accepting button at the right and the rejecting one at the left, the
+    ///   title's close button at the left and the title at the right; the
+    ///   Tab order does not change.
+    /// * **Left and Right** among the footer's buttons move the focus to the
+    ///   button on that side on the screen, in either direction, stopping at
+    ///   the row's end without going round; Up and Down do nothing there, and
+    ///   no arrow does anything on the title's close button or a button of
+    ///   the content; no arrow presses a button (K958).
+    /// * **A press and its release both outside the dialog**, of any mouse
+    ///   button, reject it and close it at the release; a press outside
+    ///   released inside, or the other way, does nothing; nothing under the
+    ///   scrim gets the click (K942, K189).
+    /// * **At close**, by every way of closing, the focus is back on the
+    ///   control that had it before the dialog opened: the control that
+    ///   opened it, or the field the focus stood in where the application
+    ///   opened it (K234, K944).
     ///
-    /// Not measured, and so left to the toolkit's own under this rule:
-    /// Ctrl+Return and Ctrl+keypad Enter, whether the press of a click
-    /// released outside must come down outside too, an Enter held down since
-    /// before the dialog opened, and right to left.
+    /// Not measured, and so left to the toolkit's own under this rule: an
+    /// Enter held down since before the dialog opened, Space held while the
+    /// focus moves away, the focus as a dialog made anew for each opening
+    /// opens (K939 opened one dialog again), and which footer button Left
+    /// and Right step from where the Tab key moved the focus (K958's key
+    /// sequences fit a current button of the footer's own that Tab does not
+    /// move, which was not measured as a rule).
     KirigamiDialog,
 }
 

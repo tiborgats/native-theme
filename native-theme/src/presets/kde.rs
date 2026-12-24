@@ -2283,21 +2283,19 @@ const BUTTON_FOCUS_OFFSET: f32 = 0.0;
 // widget's rectangle less 1 a side, by `innerRadius = Metrics::Frame_FrameRadius` 5, the outer
 // edge by 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4);
 // kde-more.md K904, K905 (measured, probe Q40): the band's centre line radius 6 by fit,
-// concentric with the frame's 4.5, so its inner edge 5
+// concentric with the frame's 4.5, so its inner edge 5; K948 (measured, probe Q42, the paint
+// commands): the band's inner edge radius 5 and its outer 7 at every scale, for the plain and the
+// editable combo box and the line edit alike
 const BUTTON_FOCUS_RADIUS: f32 = 5.0;
 
-/// The width of an editable combo box's focus band.
-// `combo_box.edit_focus` width: kde-more.md K905 (measured, probe Q40, an editable `QComboBox`
-// focused by Tab, light and dark, 1 and 2): one device column at 1 (x -1), two at 2 (x -2 .. -1),
-// wholly outside the widget's rectangle
-const COMBO_EDIT_FOCUS_WIDTH: f32 = 1.0;
-
-/// The radius of an editable combo box's focus band's inner edge.
-// `combo_box.edit_focus` corners: kde-more.md K905 (measured, probe Q40): the band's centre line
-// radius 6.0 by fit at scale 1, so its inner edge 5.5, not concentric with the frame's 4.5 (5.5
-// would be); 6.5 at 2, the radius between the two not settled (the entry `[measure 0.8.3] (KDE
-// K905)`)
-const COMBO_EDIT_FOCUS_RADIUS: f32 = 5.5;
+/// The focus band's offset from a field that is the whole widget, an
+/// editable combo box's and a line edit's: its inner edge 1 inside it.
+// `combo_box.edit_focus`, `input.field` focus: kde-more.md K948 (measured, probe Q42, the
+// `QFocusFrame`'s paint commands replayed against the grab, an editable and a plain `QComboBox`
+// and a `QLineEdit` of one size, light 1, 1.25, 1.5 and 2, dark 1): one even-odd band from 1
+// outside the widget's rectangle to 1 inside it, the same logical path for the three widgets at
+// every scale; the field's frame line at x 0 lies under the band's inner column
+const FIELD_FOCUS_OFFSET: f32 = -1.0;
 
 /// The focus band's offset from a slider's 18 px handle: its inner edge on
 /// the outline's centre line.
@@ -7411,8 +7409,23 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 Some(field_text_box_px(&ui_face, typography.body.size_px)),
                 // `input.caret_typing`: kde-more.md K806 (measured, probe Q36, `QLineEdit`): solid
                 // while typed in, the blink restarting at each key's release; the number field,
-                // which `input` holds too, not measured (a `QSpinBox`'s editor not read)
+                // which `input` holds too, not measured (a `QSpinBox`'s editor not read); K954,
+                // K955 (measured, probe Q42): a held key blinks until it repeats, a modifier's
+                // press keeps the phase
                 CaretTyping::SolidUntilRelease,
+                // `input.field` focus: kde-more.md K948, K949 (measured, probe Q42, a `QLineEdit`):
+                // the `QFocusFrame`'s band, 2 wide from 1 outside the widget to 1 inside it, its
+                // inner edge rounded by 5 and its outer by 7, for a Tab or Shift+Tab focus alone;
+                // the frame's line alone shows a click's focus, DecorationFocus (the field's focused
+                // rule); the number field, which `input` holds too, not measured
+                PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+                    FocusKind::Ring,
+                    Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
+                    Stroke::None,
+                    FIELD_FOCUS_OFFSET,
+                    Some(Corners::uniform(BUTTON_FOCUS_RADIUS)),
+                    Some(FocusTrigger::KeyboardOnly),
+                )))),
                 motion,
             ),
             c,
@@ -7435,6 +7448,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             // `text_area.caret_typing`: kde-more.md K807 (measured, probe Q36, `QTextEdit`): a press
             // shows the caret, the blink keeps its own phase
             CaretTyping::ShownAtPress,
+            // `text_area.field` focus: kde-more.md K162 (the review of the heights batch): a
+            // focused Breeze frame draws no ring, its line alone shows the focus, `[Colors:View]`
+            // DecorationFocus (the focused rule); K948 measured the ring on a `QLineEdit`, not on a
+            // text edit
+            PartProp::Focus(None),
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -10401,10 +10419,11 @@ fn window(
 /// unstated). Its text is laid at the line height and the line gap of `line`,
 /// a single-line field's without one, in the `text_box` of
 /// [`field_text_box_px`] where it has one. Its helper text is the body
-/// font's ([`helper_text`]) in the window's inactive text colour.
+/// font's ([`helper_text`]) in the window's inactive text colour. The
+/// field's focus indicator is `focus`.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the two fields differ in padding, least height, text line, text box and caret"
+    reason = "the two fields differ in padding, least height, text line, text box, caret and focus"
 )]
 fn input(
     c: &SchemeColors,
@@ -10416,17 +10435,11 @@ fn input(
     line: (f32, Option<f32>),
     text_box: Option<(f32, f32)>,
     caret_typing: CaretTyping,
+    focus: PartProp,
     motion: KdeMotion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
-        .base([
-            fill(c.view_background),
-            PartProp::Padding(padding),
-            // `input.field`, `text_area.field` focus: kde-more.md K162 (the review of the heights
-            // batch): a focused Breeze frame draws no ring, its line alone shows the focus, here
-            // `[Colors:View]` DecorationFocus (the focused rule below)
-            PartProp::Focus(None),
-        ])
+        .base([fill(c.view_background), PartProp::Padding(padding), focus])
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])));
     // probe FP: the line edit's pen 1 on a path of radius 4.5, [`FRAME_PATH_INSET`] inside the
     // widget ([`FRAME_RADIUS`])
@@ -12539,7 +12552,12 @@ fn dialog(
     // `dialog.interaction`: Kirigami's, as the dialog's look is (K269, K377; the datums decision's
     // §12): kde-more.md K377 (measured: no default button, Return and Enter press nothing, Escape
     // rejects), K234 (measured, Kirigami: the first focus on the dialog, the Tab order, Space at
-    // the release, the focus given back), K189 (Kirigami's `CloseOnReleaseOutside`)
+    // the release, the focus given back), K189 (Kirigami's `CloseOnReleaseOutside`), K939 to K944
+    // (measured, probe Q42: the focus on a later opening, Ctrl+Return and the fields' Return,
+    // Escape at the press, the scrim's press and release both outside, the whole Tab order going
+    // round, the focus given back after every way of closing), K956 (measured: Space at the
+    // release), K958 (measured: right to left mirrored, the Tab order kept, Left and Right among
+    // the footer's buttons by their side)
     dialog.interaction = Some(DialogInteraction::KirigamiDialog);
     dialog
 }
@@ -12842,18 +12860,20 @@ fn combo_box(
     // list stands 0 at the sides and 1 over its lower edge, where the plain field's margin of 1
     // gives the list's -1 and 0
     combo_box.edit_list_as_plain = Some(true);
-    // `combo_box.edit_focus`: kde-more.md K905 (measured, probe Q40, an editable `QComboBox` 260 x
-    // 32 focused by Tab, light and dark, 1 and 2): the frame at x 0 recoloured, the text field's
-    // focused line, and a band 1 wide wholly outside the widget, so from the field's edge, at
-    // alpha 0.301 / 0.292, the plain ring's colour (0.303 / 0.291, K904: Highlight at 0.3); no
-    // inner line; shown on a Tab, a click's focus not measured, so no trigger stated
+    // `combo_box.edit_focus`: kde-more.md K948 (measured, probe Q42): the `QFocusFrame`'s band,
+    // Highlight at alpha 0x4d, 2 wide from 1 outside the widget to 1 inside it, its inner edge
+    // rounded by 5 and its outer by 7 at every scale, the plain box's ring in the same place, so 1
+    // inside the editable field, the whole widget; no inner line (K905); the frame at x 0
+    // recoloured, the text field's focused line, under the band's inner column (K905's band 1
+    // wide was the outer column alone); K949 (measured): shown for a Tab or Shift+Tab focus
+    // alone, not for a click's focus nor after the window is made active again
     combo_box.edit_focus = Some(FocusIndicator::new(
         FocusKind::Ring,
-        Stroke::uniform(COMBO_EDIT_FOCUS_WIDTH, roles.focus_ring),
+        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
         Stroke::None,
-        0.0,
-        Some(Corners::uniform(COMBO_EDIT_FOCUS_RADIUS)),
-        None,
+        FIELD_FOCUS_OFFSET,
+        Some(Corners::uniform(BUTTON_FOCUS_RADIUS)),
+        Some(FocusTrigger::KeyboardOnly),
     ));
     // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
     // editable), K132 (measured: the open list's hovered and current row the same)
@@ -13349,7 +13369,9 @@ fn calendar(
     // `calendar.interaction`: kde-more.md K235 (measured: the day table's arrows, both
     // directions), K272, K330 (measured: the navigation buttons take no focus from a press, the
     // table takes it at the release), K925 (measured: Minus, Plus, N and Return, the page keys,
-    // Home and End nothing), K927 (measured: the month's menu over its button)
+    // Home and End nothing), K927 (measured: the month's menu over its button), K945 to K947
+    // (measured, probe Q42: the menu at the screen's bottom, right to left and at 2, the current
+    // month its active item, the open menu's keys)
     calendar.interaction = Some(CalendarInteraction::KDatePicker);
     // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
     // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +

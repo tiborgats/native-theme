@@ -195,14 +195,27 @@ pub enum CalendarInteraction {
     ///   date and report it chosen (a click's signals were not measured);
     ///   Page Up, Page Down, Home and End do nothing. The focus stays on the
     ///   table after every key, and no key opens a popup.
-    /// * **The month's menu** (K927): a press on the month's name, or Space
-    ///   on it, opens a menu of the twelve months without check marks, the
-    ///   current month its active item, the menu's left edge at the
-    ///   button's, the current month's row centred down the button (its top
-    ///   4 below the button's top, a row 29 high on a button 37 high). Where
+    /// * **The month's menu** (K927, K945): a press on the month's name, or
+    ///   Space on it, opens a menu of the twelve months without check marks,
+    ///   the current month its active item (K946), the menu's left edge at
+    ///   the button's, from right to left too, the current month's row
+    ///   centred down the button (its top 4 below the button's top, a row 29
+    ///   high on a button 37 high), in logical pixels at 2 as at 1. Where
     ///   that would cross the screen's top the menu stands at the screen's
-    ///   top, scrolled so that the current month's row keeps that place.
-    ///   After Escape the focus is on the day table, the date unchanged.
+    ///   top, scrolled so that the current month's row keeps that place;
+    ///   where it would cross the screen's bottom the menu is moved up to end
+    ///   on the screen, and the current month's row is then not at the
+    ///   button (K945).
+    /// * **The open month's menu** (K947): Up and Down move the active row
+    ///   one month, going round from December to January and back; Home and
+    ///   Page Up go to January, End and Page Down to December, Tab one row
+    ///   down; letters, digits, Left, Right and Space do nothing. Return and
+    ///   the keypad's Enter choose the active month, the day of the month
+    ///   kept, and close the menu, as a click on a row does; the pointer makes
+    ///   the row under it active, none outside the menu. In a menu scrolled at
+    ///   the screen's top the active row is scrolled into view. Escape closes
+    ///   it, the date unchanged (K927, K947). After every close the focus is
+    ///   on the day table.
     /// * **The navigation buttons** are tool buttons a press gives no focus
     ///   (K272, K330); from right to left they keep their pictures and change
     ///   places with their meaning, the left end's two going to the next year

@@ -26222,7 +26222,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "dialog.interaction"
 value = "kirigami_dialog"
-source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core round 66, the review of round 65, M1)"
+source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files), K939 to K944 (probe Q42: the focus on a later opening, Ctrl+Return and the fields' Return, Escape at the press, the scrim's press and release both outside, the Tab order going round, the focus given back), K956 (Space at the release), K958 (right to left mirrored, the Tab order kept, Left and Right among the footer's buttons by their side); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core rounds 66 and 67)"
 
 [[entry]]
 row = "KDE K234"
@@ -26231,7 +26231,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.interaction"
 value = "kirigami_dialog"
-source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core round 66, the review of round 65, M1)"
+source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files), K939 to K944 (probe Q42: the focus on a later opening, Ctrl+Return and the fields' Return, Escape at the press, the scrim's press and release both outside, the Tab order going round, the focus given back), K956 (Space at the release), K958 (right to left mirrored, the Tab order kept, Left and Right among the footer's buttons by their side); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core rounds 66 and 67)"
 
 [[entry]]
 row = "KDE K235"
@@ -26358,76 +26358,184 @@ at = "switch.slide_fill"
 value = "breeze_track"
 source = "kde-more.md K190 (qqc2-desktop-style 6.33.0 SwitchIndicator: the checked fill from the track's leading end to the thumb's far edge, the lines changing at once), K337 (light, scale 1: the fill follows the thumb, right to left mirrored); the same datum in both schemes (core round 65, the datums decision's §11)"
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.edit_focus.stroke.width"
-value = 1.0
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+value = 2.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.edit_focus.offset"
-value = 0.0
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+value = -1.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.edit_focus.corners"
-value = 5.5
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+value = 5.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.edit_focus.inner_stroke"
 value = "none"
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.trigger"
+value = "keyboard_only"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).focus.stroke.width"
+value = 2.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).focus.offset"
+value = -1.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).focus.corners"
+value = 5.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).focus.inner_stroke"
+value = "none"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).focus.trigger"
+value = "keyboard_only"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.edit_focus.stroke.width"
-value = 1.0
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+value = 2.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.edit_focus.offset"
-value = 0.0
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+value = -1.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.edit_focus.corners"
-value = 5.5
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+value = 5.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 [[entry]]
-row = "KDE K905"
+row = "KDE K948"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.edit_focus.inner_stroke"
 value = "none"
-source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.trigger"
+value = "keyboard_only"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).focus.stroke.width"
+value = 2.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).focus.offset"
+value = -1.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).focus.corners"
+value = 5.0
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).focus.inner_stroke"
+value = "none"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
+
+[[entry]]
+row = "KDE K948"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).focus.trigger"
+value = "keyboard_only"
+source = "kde-more.md K948 (probe Q42, Breeze 6.8.4 on Qt 6.12.1, the QFocusFrame's paint commands replayed against the grab, an editable and a plain QComboBox and a QLineEdit of one size, light 1, 1.25, 1.5 and 2, dark 1: one even-odd band of Highlight at alpha 0x4d from 1 outside the widget's rectangle to 1 inside it, its inner edge rounded by 5 and its outer by 7 at every scale, the same path for the three; the editable field and the line edit are the whole widget, so the band's inner edge 1 inside the field; no inner line, K905), K949 (shown for a Tab or Shift+Tab focus alone) (core round 67; K905's band 1 wide was the band's outer column, its inner one over the frame line)"
 
 # Probe Q41's datums (0.8.3 core round 66)
 
