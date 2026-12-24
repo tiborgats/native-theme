@@ -6671,3 +6671,20 @@ platform (`native-theme/src/watch/`).
       `a_tabs_label_is_its_own_width_where_the_theme_measures_not_as_qt`,
       `a_space_not_asked_as_qt_s_is_the_face_s_own` and
       `a_drop_down_measures_each_text_once_while_its_paragraph_stays`'s case with the datum unstated.
+
+### Closed items from Model: the iced painter's raster rule (2026-12-24)
+
+- [x] [error 0.8.3] (KDE K252) The iced connector draws Qt's thin pen (`paint.rs` `thin_pen`) by a stroke's width
+      times the scale, and paints a part's brush and pen by Qt's raster engine (`paint.rs` `qt_part`, through
+      `native_theme::qt_fill_path` and `qt_pen_path`; K215, K448) wherever the window's scale is stated
+      (`scale::stated`), under every preset, as the gpui entry above; gate both on `layout.raster_rule`. Crate:
+      iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core round 55); release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 46, 1f08c7a46):* `window_scale_ruled(scale, raster_rule, content)` states
+      `layout.raster_rule` beside the scale (`scale::qt_raster`); `qt_part`'s three sites, `own_part`, the pen below 1
+      (`pen_ring`, the shadow ring, `side_lines`' pens), `band`, `thin_pen` (focus underline, slider marks, table
+      header lines, tab line, separators, grid), `qt_polylines` (the arrows), the cut to a widget's device span and,
+      review 45 S2, a table's rows on whole device rows above 1 apply only under `RasterRule::QtRaster`;
+      `window_scale` and `window_scale_at` state none and iced draws its own (tests
+      `a_theme_with_no_raster_rule_gets_iceds_own_pixels`, `above_one_rows_lie_on_device_rows_only_under_qts_rule`,
+      `the_focus_line_follows_k252_from_7_to_14_pt` under kde-breeze's rule at 1, 1.25, 1.5 and 2).

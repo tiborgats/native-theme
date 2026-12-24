@@ -2149,17 +2149,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       `native_theme::qt_pen_path`; K252, K388, K389), under every preset, as the gpui entry above; gate it on
       `layout.raster_rule`. Crate: egui; size S; checked: core round 56's field, the code read on `v0.8.3-egui`
       (core round 55); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K252) The iced connector draws Qt's thin pen (`paint.rs` `thin_pen`) by a stroke's width
-      times the scale, and paints a part's brush and pen by Qt's raster engine (`paint.rs` `qt_part`, through
-      `native_theme::qt_fill_path` and `qt_pen_path`; K215, K448) wherever the window's scale is stated
-      (`scale::stated`), under every preset, as the gpui entry above; gate both on `layout.raster_rule`. Crate:
-      iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core round 55); release in
-      the sorting: 0.8.3.
-      *iced, 2026-12-24 (iced round 45):* not built: the painter (`paint.rs`, `focus_ring.rs`, `slider.rs`,
-      `table.rs`, `mark.rs`) is handed no theme, only a part's `Look` and the scale `window_scale` states, and
-      the public `part_box` and `window_scale` take no datum, so the gate needs a way to carry
-      `layout.raster_rule` to it (a `Look` field set at every `Look::of`, or a datum stated through
-      `window_scale`), a choice of the public API held for the coordinator.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
       shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
