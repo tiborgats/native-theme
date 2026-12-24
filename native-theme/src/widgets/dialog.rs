@@ -22,37 +22,66 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
     serde(rename_all = "snake_case")
 )]
 pub enum DialogInteraction {
-    /// Qt Widgets' `QDialog` for its keys and its first focus, Kirigami's
-    /// `Dialog` for its scrim and its close, as KDE runs them (Qt 6.12.1,
-    /// kirigami 6.33.0):
+    /// Qt Widgets' `QDialog`, as KDE runs it (Qt 6.12.1, Breeze 6.8.4):
     ///
     /// * **Enter and Return** (kde-more.md K234, K586): a focused push button
-    ///   made in the dialog (Qt's `autoDefault` one) takes them and is
-    ///   pressed; where nothing takes them (a
-    ///   line field after its own submit, a check box) they press the default
-    ///   button, the one [`DialogWidget::default_button`] names, and nothing
-    ///   where it names none (Kirigami's dialog, K377). In a multi-line field
-    ///   they are the field's, a new line, and the dialog stays open (K584);
-    ///   Shift+Return in a line field submits it and presses no button
-    ///   (K586); a Return that chooses a completion from a line field's open
-    ///   list presses nothing more (K586).
+    ///   made in the dialog (Qt's `autoDefault` one, as every push button
+    ///   made in it is, K932) takes them and is pressed; where nothing takes
+    ///   them (a line field after its own submit, a check box) they press the
+    ///   default button, the one [`DialogWidget::default_button`] names, and
+    ///   nothing where it names none. In a multi-line field they are the
+    ///   field's, a new line, and the dialog stays open (K584); Shift+Return
+    ///   in a line field submits it and presses no button (K586); a Return
+    ///   that chooses a completion from a line field's open list presses
+    ///   nothing more (K586).
     /// * **Ctrl+Return and Ctrl+keypad Enter** press the default button from
     ///   any field, a multi-line one included, and the field's text stays
     ///   unchanged (K585).
-    /// * **The focus as the dialog opens** (K234): the first control of the
-    ///   Tab order, but the default button where that first control is a push
-    ///   button; Tab goes in the order the controls were made and goes round
-    ///   inside the dialog.
-    /// * **The scrim** (K189): a press that comes down outside the dialog and
-    ///   is released outside it closes the dialog at the release.
-    /// * **At close** (K189, K234): the focus goes back to the control that
-    ///   had it when the dialog opened.
+    /// * **The focus as the dialog opens** (K234, K932): the first control of
+    ///   the Tab order, but the default button where that first control is a
+    ///   push button; in a dialog whose only control is a button row of one
+    ///   Close button, that button.
+    /// * **Tab** (K234, K933) goes in the order the controls were made and
+    ///   Shift+Tab the other way, each going round inside the dialog; the
+    ///   focus never leaves it, and a dialog of one control keeps it there.
+    /// * **At close** (K934), by Escape or a button: the window the dialog
+    ///   was opened from keeps the control that had the focus then as its own
+    ///   focus control, so the focus is back on it as soon as that window is
+    ///   active again; making it active is the window manager's.
     ///
-    /// Not measured: whether an Enter held down since before the dialog
-    /// opened presses anything, the first focus of a dialog whose only
-    /// control is its close button, and Escape in a Qt Widgets dialog
-    /// (Kirigami's rejects and closes, K377).
+    /// Not measured, and so left to the toolkit's own under this rule:
+    /// whether an Enter held down since before the dialog opened presses
+    /// anything, a press outside the dialog, and how soon KWin makes the
+    /// window it was opened from active again.
     QDialog,
+    /// Kirigami's `Dialog` and `PromptDialog`, as KDE runs them (kirigami
+    /// 6.33.0, Qt 6.12.1):
+    ///
+    /// * **No default button** (kde-more.md K377): none is drawn apart, and
+    ///   [`DialogWidget::default_button`] names none.
+    /// * **The focus as the dialog opens** is on the dialog itself, on none
+    ///   of its controls (K234, K377).
+    /// * **Enter and Return** press no button, with the focus on the dialog
+    ///   or on a button the Tab key reached; in a text field they only
+    ///   submit the field, and the dialog stays open (K234, K377).
+    /// * **Space** presses a focused button at the key's release (K234).
+    /// * **Escape** rejects the dialog and closes it (K377, K234).
+    /// * **Tab** (K234) goes from the dialog to the footer's buttons from
+    ///   left to right, then the title's close button, then the content, and
+    ///   round again; without a footer, to the close button first; a
+    ///   `PromptDialog` has no title and so no close button. Of the footer's
+    ///   buttons a custom action's comes before the standard ones (K377).
+    /// * **A release outside the dialog** closes it (K189, read in
+    ///   Kirigami's files: `CloseOnReleaseOutside`).
+    /// * **At close** the focus is back on the control that opened the
+    ///   dialog, and a dialog opened again has the focus on its first Tab
+    ///   stop (K234).
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule:
+    /// Ctrl+Return and Ctrl+keypad Enter, whether the press of a click
+    /// released outside must come down outside too, an Enter held down since
+    /// before the dialog opened, and right to left.
+    KirigamiDialog,
 }
 
 /// A dialog window. Its size limits are `panel.min_size` and

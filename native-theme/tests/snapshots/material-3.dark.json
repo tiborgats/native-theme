@@ -1344,6 +1344,7 @@
     "label_gap": null,
     "label_end_inset": null,
     "label_layout": null,
+    "short_fill": null,
     "track": {
       "base": {
         "fill": "#36343b",

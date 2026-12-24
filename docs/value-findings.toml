@@ -26221,8 +26221,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "dialog.interaction"
-value = "q_dialog"
-source = "kde-more.md K234, K584 to K586 (Enter, Return, Ctrl+Return and Shift+Return in a QDialog, the first focus, the Tab order), K189 (Kirigami's CloseOnReleaseOutside, the focus given back at close), K377 (no default button: dialog.default_button); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+value = "kirigami_dialog"
+source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core round 66, the review of round 65, M1)"
 
 [[entry]]
 row = "KDE K234"
@@ -26230,8 +26230,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.interaction"
-value = "q_dialog"
-source = "kde-more.md K234, K584 to K586 (Enter, Return, Ctrl+Return and Shift+Return in a QDialog, the first focus, the Tab order), K189 (Kirigami's CloseOnReleaseOutside, the focus given back at close), K377 (no default button: dialog.default_button); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+value = "kirigami_dialog"
+source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core round 66, the review of round 65, M1)"
 
 [[entry]]
 row = "KDE K235"
@@ -26428,3 +26428,41 @@ scheme = "dark"
 at = "combo_box.edit_focus.inner_stroke"
 value = "none"
 source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+# Probe Q41's datums (0.8.3 core round 66)
+
+[[entry]]
+row = "KDE K918"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "slider.interaction"
+value = "q_slider"
+source = "kde-more.md K918 (probe Q41, Breeze 6.8.4 on Qt 6.12.1: the keys' single and page steps, Home and End, Left and Right swapped right to left, K246), K919 (the wheel, three single steps a notch, Ctrl or Shift a page), K920 (every press gives the focus, the groove pages on while held, the middle press jumps), K206, K921 (the held handle keeps its pressed look); a behaviour of the toolkit, the same datum in both schemes (core round 66)"
+
+[[entry]]
+row = "KDE K918"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "slider.interaction"
+value = "q_slider"
+source = "kde-more.md K918 (probe Q41, Breeze 6.8.4 on Qt 6.12.1: the keys' single and page steps, Home and End, Left and Right swapped right to left, K246), K919 (the wheel, three single steps a notch, Ctrl or Shift a page), K920 (every press gives the focus, the groove pages on while held, the middle press jumps), K206, K921 (the held handle keeps its pressed look); a behaviour of the toolkit, the same datum in both schemes (core round 66)"
+
+[[entry]]
+row = "KDE K924"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.short_fill"
+value = "breeze_cut"
+source = "kde-more.md K924 (probe Q41, Breeze 6.8.4 on Qt 6.12.1, bars 6 and 24 high with a 6 thick groove, light and dark, scales 1 and 2, right to left at 1: a fill up to 6 long is the 6 long fill cut at its own length, from 7 on the plain fill of its length) (core round 66)"
+
+[[entry]]
+row = "KDE K924"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.short_fill"
+value = "breeze_cut"
+source = "kde-more.md K924 (probe Q41, Breeze 6.8.4 on Qt 6.12.1, bars 6 and 24 high with a 6 thick groove, light and dark, scales 1 and 2, right to left at 1: a fill up to 6 long is the 6 long fill cut at its own length, from 7 on the plain fill of its length) (core round 66)"

@@ -17,16 +17,41 @@ use crate::style::PartStyle;
 pub enum SliderInteraction {
     /// Qt's `QSlider`, as KDE runs it (Qt 6.12.1, Breeze 6.8.4):
     ///
-    /// * **The keys from right to left** (kde-more.md K246): the Right key
-    ///   lowers a horizontal slider's value and the Left key raises it; Up,
-    ///   Down, Page Up, Page Down, Home and End keep their sense, and a press
-    ///   on the groove towards the left end raises the value.
-    /// * **A held thumb** keeps its hovered look until the release, wherever
-    ///   the pointer is (K206).
+    /// * **The keys** (kde-more.md K918), with the focus, on a horizontal
+    ///   and a vertical slider alike: Right and Up one single step up, Left
+    ///   and Down one down, Page Up and Page Down one page step up and down,
+    ///   Home the least value and End the greatest; Ctrl, Shift and Alt
+    ///   change none of them, and Plus, Minus and Space do nothing. Each key
+    ///   acts at its press. From right to left (K246, K918) Left raises the
+    ///   value and Right lowers it, on a vertical slider too; Up, Down, the
+    ///   page keys, Home and End keep their sense.
+    /// * **The wheel** (K919) acts over the slider without the focus and
+    ///   gives it none. One notch (an angle of 120 eighths of a degree) is
+    ///   three single steps, the system's wheel lines (Qt's `angleDelta`:
+    ///   +120 up raises the value, +120 sideways lowers it); with Ctrl or
+    ///   Shift one notch is one page step. Parts of a notch add up, the value
+    ///   moving by the whole steps of the sum. From right to left the same,
+    ///   not mirrored.
+    /// * **A press** (K920) of any button, on the handle or the groove,
+    ///   gives the slider the focus. A left press on the handle holds it for
+    ///   dragging. A left press on the groove moves one page step towards the
+    ///   pointer at the press and then, while it is held, one page step after
+    ///   another up to the end of the range, not stopping at the pointer;
+    ///   moving the pointer does not drag, and Shift or Ctrl change nothing.
+    ///   A middle press moves the handle under the pointer and holds it for
+    ///   dragging; a right press changes nothing. A vertical slider's groove
+    ///   has the greatest value at its top; from right to left a press on the
+    ///   groove towards the left end raises the value (K246).
+    /// * **A held handle** keeps its pressed look until the release, wherever
+    ///   the pointer is (K206, K921). After the release it has the focused
+    ///   look, as the press gave the focus, which is the hovered one; with
+    ///   the focus gone, the look at rest (K921).
     ///
-    /// Not measured: the keys' steps from left to right, the wheel and
-    /// Ctrl with it, whether a press gives the focus, and whether a press on
-    /// the groove jumps to it or moves a page.
+    /// Not measured, and so left to the toolkit's own under this rule: the
+    /// groove's repeat times on an idle machine (K920 read the first repeat
+    /// 474 to 547 ms after the press, then one about every 50 ms, under
+    /// load), a held key's repeat, and a wheel's turn routed by the window
+    /// system.
     QSlider,
 }
 

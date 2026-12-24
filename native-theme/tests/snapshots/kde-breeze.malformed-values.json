@@ -2359,7 +2359,7 @@
     "tick_length": 9.0,
     "tick_length_above_only": 8.0,
     "disabled_opacity": 1.0,
-    "interaction": null,
+    "interaction": "q_slider",
     "track": {
       "base": {
         "fill": "#3e4144",
@@ -2651,6 +2651,7 @@
     "label_gap": 4.0,
     "label_end_inset": 2.0,
     "label_layout": "q_progress_bar",
+    "short_fill": "breeze_cut",
     "track": {
       "base": {
         "fill": "#3e4144",
@@ -6815,7 +6816,7 @@
     "title_placement": "rounded_half_up",
     "title_close_gap": 4.0,
     "button_row_stacks": false,
-    "interaction": "q_dialog",
+    "interaction": "kirigami_dialog",
     "panel": {
       "fill": "#232629",
       "stroke": {

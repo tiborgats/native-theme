@@ -159,8 +159,11 @@ pub enum DateTablePlacement {
     /// `go-jump-today`, a line field for the typed date and a week's combo
     /// box 91 wide. Right to left the whole picker is mirrored (K235).
     ///
-    /// Not measured: whether the table always shows six week rows, a month
-    /// that starts on the first column starting in the second.
+    /// **The week rows** (K926, Monday and Sunday first): the table always
+    /// shows six week rows; a month whose first day falls on the first
+    /// column starts in the second row, the first holding the previous
+    /// month's last week, so a February of 28 days from that column shows
+    /// the week before it, its four weeks and the next month's first week.
     ///
     /// A connector draws a date table so only where this placement is
     /// stated.
@@ -186,6 +189,20 @@ pub enum CalendarInteraction {
     ///   the same from right to left, where the day after then lies at the
     ///   left; in a date field's popup Left and Right change nothing until
     ///   the table has the focus.
+    /// * **The day table's other keys** (K925), with Shift, Ctrl or Alt or
+    ///   without: Minus is the day before and Plus the day after, the
+    ///   keypad's too, and N today; Return and the keypad's Enter keep the
+    ///   date and report it chosen, as a click on it does; Page Up, Page
+    ///   Down, Home and End do nothing. The focus stays on the table after
+    ///   every key, and no key opens a popup.
+    /// * **The month's menu** (K927): a press on the month's name, or Space
+    ///   on it, opens a menu of the twelve months without check marks, the
+    ///   current month its active item, the menu's left edge at the
+    ///   button's, the current month's row centred down the button (its top
+    ///   4 below the button's top, a row 29 high on a button 37 high). Where
+    ///   that would cross the screen's top the menu stands at the screen's
+    ///   top, scrolled so that the current month's row keeps that place.
+    ///   After Escape the focus is on the day table, the date unchanged.
     /// * **The navigation buttons** are tool buttons a press gives no focus
     ///   (K272, K330); from right to left they keep their pictures and change
     ///   places with their meaning, the left end's two going to the next year
@@ -195,9 +212,8 @@ pub enum CalendarInteraction {
     ///   table, never to the button; the year's name puts it in the year's
     ///   field, and back where it was when that field closes.
     ///
-    /// Not measured: Minus, Plus, N, Enter, Page Up, Page Down, Home and End
-    /// in the table and the closed field's keys; where the month's menu opens
-    /// and which month it focuses.
+    /// Not measured, and so left to the toolkit's own under this rule: the
+    /// closed date field's keys.
     KDatePicker,
 }
 
@@ -284,8 +300,9 @@ pub struct CalendarWidget {
     /// `None` where no source states it (the toolkit's own date popup).
     pub popup_date_actions: Option<bool>,
     /// How the calendar and the date field that opens it answer the keyboard
-    /// and the pointer: the day table's keys, the focus after each step and
-    /// the navigation buttons' focus; `None` where no source states it (the
+    /// and the pointer: the day table's keys, the focus after each step, the
+    /// navigation buttons' focus and the month's menu; `None` where no source
+    /// states it (the
     /// toolkit's own). A connector runs the stated model whatever the
     /// calendar's look, and where it is `None` leaves the keys to its
     /// toolkit's own date picker (egui_extras' `DatePickerButton` binds no

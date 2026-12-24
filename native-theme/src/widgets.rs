@@ -93,7 +93,9 @@ pub use menu::{MenuInteraction, MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
-pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressStripes};
+pub use progress_bar::{
+    ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressShortFill, ProgressStripes,
+};
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
@@ -143,10 +145,13 @@ pub enum ButtonInteraction {
     /// with them), as KDE runs them (Qt 6.12.1, Breeze 6.8.4):
     ///
     /// * **The keys** (kde-more.md K177): Space and Select press every
-    ///   button-like widget; Enter and Return press none of them, but a push
-    ///   button that stands in a dialog (K234's `autoDefault` button, or the
-    ///   dialog's default button). A check box passes Enter and Return on to
-    ///   its dialog, which presses its default button (K234).
+    ///   button-like widget; Enter and Return press none of them. Only where
+    ///   [`DialogWidget::interaction`](crate::DialogWidget::interaction) is
+    ///   [`DialogInteraction::QDialog`] do they press a push button that stands in the dialog (K234's
+    ///   `autoDefault` button, or the dialog's default button), and does a
+    ///   check box pass them on to the dialog, which presses its default
+    ///   button (K234). Under
+    ///   [`DialogInteraction::KirigamiDialog`] they press no button (K234, K377).
     /// * **Space held** (K177): the button goes down at the key's press, a
     ///   repeat of the held key is no further press, and the button acts at
     ///   the key's release; the Qt Quick controls act at the release too.
@@ -157,10 +162,18 @@ pub enum ButtonInteraction {
     ///   focus (K205, K731); a date picker's tool buttons take none (K272,
     ///   K330), as a tool bar's buttons state by
     ///   [`ToolbarWidget::button_takes_focus`](crate::ToolbarWidget::button_takes_focus).
+    /// * **An expander's header** (KDE's `KCollapsibleGroupBox`, K928) acts
+    ///   at the press, not the release: a press of any button on its title
+    ///   row, the row's empty part too, opens or closes it and gives no
+    ///   focus, and Space, Return and the keypad's Enter open or close it at
+    ///   the key's press, nothing at its release; the arrows, Plus, Minus,
+    ///   Asterisk and Escape do nothing. It takes the focus by Tab alone,
+    ///   after the widget before it, its children after it while it is open.
+    ///   From right to left the same, the title at the right.
     ///
-    /// Not measured: whether Escape, or the focus or the window lost, lets a
-    /// button that Space holds go without acting; an expander header's keys
-    /// and presses.
+    /// Not measured, and so left to the toolkit's own under this rule:
+    /// whether Escape, or the focus or the window lost, lets a button that
+    /// Space holds go without acting.
     QAbstractButton,
 }
 
@@ -598,18 +611,25 @@ pub enum ScrollbarInteraction {
     /// 6.8.4):
     ///
     /// * **A press on the groove** moves the value to the press, the handle
-    ///   jumping under the pointer (kde-more.md K299, K345).
+    ///   jumping under the pointer, and holds the handle for dragging, so it
+    ///   follows the pointer until the release; nothing steps or repeats
+    ///   while it is held (kde-more.md K299, K345, K923). A left press with
+    ///   Shift, Ctrl or Alt held, and a middle press, do the same as a plain
+    ///   left press; a right press opens the bar's context menu, the value
+    ///   unchanged (K923).
     /// * **The focus**: a press on the bar, on the groove or the handle,
     ///   gives its view the keyboard focus from the press, so the handle is
     ///   drawn as the focused view's (K212); a view that refuses a press's
     ///   focus keeps it where it was (K345).
     /// * **A held handle** keeps its hovered look until the release,
-    ///   wherever the pointer is, and at a release off the bar fades at once
-    ///   to the look without the pointer (K206, K238).
+    ///   wherever the pointer is, and has no pressed look of its own; the
+    ///   value stays where the drag put it when the pointer leaves the bar
+    ///   sideways (K206, K922). At a release off the bar it fades at once to
+    ///   the look without the pointer (K238): the focused view's, as the
+    ///   press gave the view the focus (K212, K922).
     ///
-    /// Not measured: whether the jumped handle then follows the pointer
-    /// while the press is held, a Shift press and a middle press on the
-    /// groove.
+    /// Not measured, and so left to the toolkit's own under this rule: the
+    /// context menu's entries.
     QScrollBar,
 }
 
@@ -1244,19 +1264,23 @@ impl ListWidget {
     serde(rename_all = "snake_case")
 )]
 pub enum TooltipDismissal {
-    /// Qt's `QToolTip`, as KDE runs it (Qt 6.12.1; kde-more.md K98): a
-    /// click, the wheel, or a change of the focus or of the active window
-    /// hides the tooltip at once; leaving the control, or the rectangle the
-    /// tooltip was given, hides it after
-    /// [`UiTimings::tooltip_linger_ms`](crate::UiTimings::tooltip_linger_ms);
-    /// the time in which the next tooltip comes quickly,
+    /// Qt's `QToolTip`, as KDE runs it (Qt 6.12.1; kde-more.md K98, K930,
+    /// K931): a click of the left or the right button, the wheel, or a
+    /// change of the focus (by the application too, the pointer still on
+    /// the control) or of the active window hides the tooltip at once; a
+    /// key does not, Escape and a modifier alone included. Moving inside the
+    /// control keeps it; leaving the control, or the rectangle the tooltip
+    /// was given, hides it after
+    /// [`UiTimings::tooltip_linger_ms`](crate::UiTimings::tooltip_linger_ms).
+    /// The time in which the next tooltip comes quickly,
     /// [`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms),
-    /// counts from the moment the last tooltip was shown, and a click, a key,
-    /// the wheel or a change of the focus ends it.
+    /// counts from the moment the last tooltip was shown, not hidden, and a
+    /// click, a key (a modifier alone too), the wheel or a change of the
+    /// focus ends it.
     ///
-    /// Not measured: whether a key hides a shown tooltip, and whether a
-    /// tooltip hidden by the window going inactive waits for a pointer move
-    /// before it shows again.
+    /// Not measured, and so left to the toolkit's own under this rule:
+    /// whether a tooltip hidden by the window going inactive waits for a
+    /// pointer move before it shows again.
     QToolTip,
 }
 

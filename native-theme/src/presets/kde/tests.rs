@@ -10068,9 +10068,10 @@ fn the_toolbar_s_line_lies_inside_its_bottom_margin() {
     }
 }
 
-/// The status bar and the tool bar each state one side of a line and no corners, the status bar
-/// its top (kde.md B19), the tool bar its bottom (B21), so a connector draws what is stated and
-/// cuts nothing itself.
+/// The status bar and the tool bar each state one side of a line, the status bar its top (kde.md
+/// B19), the tool bar its bottom (B21), so a connector draws what is stated and cuts nothing
+/// itself. No row states their corners, so they are left unstated (not `Corners::NONE`): one
+/// straight side has none to round.
 #[test]
 fn the_status_bar_and_the_tool_bar_state_one_side_and_no_corners() -> TestResult {
     for theme in both_schemes() {
@@ -10099,6 +10100,14 @@ fn the_status_bar_and_the_tool_bar_state_one_side_and_no_corners() -> TestResult
             "the status bar's corners"
         );
         assert_eq!(tool.corners, unstated, "the tool bar's corners");
+        assert!(
+            !theme.status_bar.bar.stated.contains(PartStated::CORNERS),
+            "the status bar's corners are stated"
+        );
+        assert!(
+            !tool.stated.contains(PartStated::CORNERS),
+            "the tool bar's corners are stated"
+        );
     }
     Ok(())
 }
@@ -15782,7 +15791,9 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
             assert_eq!(header.background, Some(hex(background)), "{on}");
             assert_eq!(header.foreground, Some(hex(text)), "{on}");
             for state in [WindowState::default(), maximized] {
-                assert_eq!(theme.window.title_bar(state).stroke, Stroke::None, "{on}");
+                let bar = theme.window.title_bar(state);
+                assert_eq!(bar.stroke, Stroke::None, "{on}");
+                assert!(bar.stated.contains(PartStated::STROKE), "{on} {state:?}");
             }
             let layout = theme.window.caption_layout.as_ref();
             assert_eq!(layout.map(|l| l.leading.len()), Some(0), "{on}");
