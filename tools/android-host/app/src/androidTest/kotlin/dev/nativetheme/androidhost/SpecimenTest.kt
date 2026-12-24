@@ -666,19 +666,16 @@ class SpecimenTest {
                 Thread.sleep(SETTLE_MS)
                 rule.waitForIdle()
                 val node = rule.onNodeWithTag(PART_TARGET, useUnmergedTree = true).fetchSemanticsNode()
-                val screen = Probe.screenshot()
-                if (screen == null) {
-                    text.append(Toml.record(listOf("specimen" to "shadow-$case", "property" to "screenshot", "error" to "takeScreenshot returned null")))
+                val left = node.positionOnScreen.x.roundToInt()
+                val top = node.positionOnScreen.y.roundToInt()
+                val reach = SHADOW_REACH_PX + 8
+                val crop = Probe.stableCrop(left - reach, top - reach, left + node.size.width + reach, top + node.size.height + reach)
+                if (crop == null) {
+                    text.append(Toml.record(listOf("specimen" to "shadow-$case", "property" to "screenshot", "error" to "no screenshot of the box")))
                 } else {
-                    val left = node.positionOnScreen.x.roundToInt()
-                    val top = node.positionOnScreen.y.roundToInt()
-                    val reach = SHADOW_REACH_PX + 8
-                    val crop = Probe.crop(screen, left - reach, top - reach, left + node.size.width + reach, top + node.size.height + reach)
-                    if (crop != null) {
-                        val ox = (left - reach).coerceAtLeast(0)
-                        val oy = (top - reach).coerceAtLeast(0)
-                        text.append(shadow(dir, crop, "shadow-$case", left - ox, top - oy, node.size.width, node.size.height, density))
-                    }
+                    val ox = (left - reach).coerceAtLeast(0)
+                    val oy = (top - reach).coerceAtLeast(0)
+                    text.append(shadow(dir, crop, "shadow-$case", left - ox, top - oy, node.size.width, node.size.height, density))
                 }
             }
             host.show {}

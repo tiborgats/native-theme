@@ -145,6 +145,28 @@ object Probe {
     /** The whole screen as UiAutomation composes it, every window included. */
     fun screenshot(): Bitmap? = instrumentation.uiAutomation.takeScreenshot()?.let { software(it) }
 
+    /**
+     * Box (left, top, right, bottom) of the screen once two screenshots
+     * [STABLE_GAP_MS] apart show it the same, up to [STABLE_TRIES]
+     * screenshots (the last one then), or null when no screenshot came: the
+     * compositor shows a test-clock frame on its own clock, and a window's
+     * enter animation runs on the system's.
+     */
+    fun stableCrop(left: Int, top: Int, right: Int, bottom: Int): Bitmap? {
+        var previous: Bitmap? = null
+        repeat(STABLE_TRIES) {
+            val screen = screenshot() ?: return previous
+            val box = crop(screen, left, top, right, bottom) ?: return null
+            if (previous?.sameAs(box) == true) return box
+            previous = box
+            Thread.sleep(STABLE_GAP_MS)
+        }
+        return previous
+    }
+
+    const val STABLE_GAP_MS = 200L
+    const val STABLE_TRIES = 25
+
     fun savePng(bitmap: Bitmap, file: File) {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

@@ -331,7 +331,7 @@ CONFIG
   # The new passes at the default settings.
   selected P-4 && instrument P-4 2400 "$package.SpecimenTest#geometry" -e variant default
   selected P-5 && instrument P-5 900 "$package.SpecimenTest#decorations" -e variant default
-  selected P-8 && instrument P-8 1200 "$package.FrameTest#frames" -e variant default
+  selected P-8 && instrument P-8 1200 "$package.FrameClockTest" -e variant default
   selected P-9 && instrument P-9 900 "$package.SpecimenTest#shadows" -e variant default
   selected P-11 && instrument P-11 600 "$package.FrameTest#dialog" -e variant default
 

@@ -327,17 +327,16 @@ class SettingsTest {
                             ),
                         )
                     )
-                    val screen = Probe.screenshot()
-                    if (screen != null) {
+                    run {
                         val left = node.positionOnScreen.x.roundToInt() - FOCUS_MARGIN_PX
                         val top = node.positionOnScreen.y.roundToInt() - FOCUS_MARGIN_PX
-                        val crop = Probe.crop(screen, left, top, left + node.size.width + 2 * FOCUS_MARGIN_PX, top + node.size.height + 2 * FOCUS_MARGIN_PX)
+                        val crop = Probe.stableCrop(left, top, left + node.size.width + 2 * FOCUS_MARGIN_PX, top + node.size.height + 2 * FOCUS_MARGIN_PX)
                         if (crop != null) {
                             val png = "focus-${specimen.id}-$press.png"
                             Probe.savePng(crop, File(dir, png))
                             entries.add("png" to png)
                             entries.add("png_origin_screen_px" to intArrayOf(left.coerceAtLeast(0), top.coerceAtLeast(0)))
-                            entries.add("source" to "isFocused (semantics), UiAutomation screenshot")
+                            entries.add("source" to "isFocused (semantics), UiAutomation screenshots until two in a row agree")
                         }
                     }
                     val key = "${node.id} ${node.positionOnScreen}"
