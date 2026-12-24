@@ -46,8 +46,8 @@ use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, T
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
     DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
-    MenuInteraction, MessageWidget, ProgressLabelLayout, RichTextLayout, RichTextWidget,
-    SelectedEdgeFill, SidebarInteraction, TagWidget,
+    MenuInteraction, MessageWidget, ProgressLabelLayout, ProgressShortFill, RichTextLayout,
+    RichTextWidget, SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
 use super::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
@@ -1284,6 +1284,7 @@ widget_patch! {
             label_gap: f32 => size,
             label_end_inset: f32 => size,
             label_layout: ProgressLabelLayout => none,
+            short_fill: ProgressShortFill => none,
         }
     }
 }
@@ -1914,6 +1915,7 @@ finite_without_numbers!(
     CaretTyping,
     WholePixelCentring,
     ProgressLabelLayout,
+    ProgressShortFill,
     MarkReveal,
     ButtonInteraction,
     DialogInteraction,

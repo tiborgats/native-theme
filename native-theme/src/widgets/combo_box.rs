@@ -220,16 +220,17 @@ pub struct ComboBoxWidget {
     /// where a plain one's stands round a widget of the same size: its
     /// [`list`](Self::list) margin counted from where a plain box's field
     /// would stand, the widget less [`field`](Self::field)'s margin, and not
-    /// from the editable field, which is the whole widget. `Some(false)`: the
-    /// margin counts from the editable field. `None` where no source states
-    /// it (the toolkit's own place).
+    /// from the editable field, which is the whole widget. `Some(false)`, and
+    /// `None` where no source states it: the margin counts from the editable
+    /// field, as for every combo box before this datum.
     pub edit_list_as_plain: Option<bool>,
     /// The keyboard focus indicator of an editable combo box, drawn round
     /// its field, the whole widget, whose line and padding are the text
-    /// field's: its offset counts from the widget's edge. A plain combo box's
-    /// indicator is [`field`](Self::field)'s `focus`, which an editable one
-    /// does not take. `None` where no source states it (the toolkit's own
-    /// focus look for an editable drop-down).
+    /// field's: its offset counts from the widget's edge. Where it is stated
+    /// an editable combo box takes it in place of [`field`](Self::field)'s
+    /// `focus`, the plain box's indicator. `None` where no source states it:
+    /// an editable combo box takes `field`'s `focus`, as every combo box did
+    /// before this datum.
     pub edit_focus: Option<FocusIndicator>,
     /// How the combo box and its open list answer the keyboard and the
     /// pointer; `None` where no source states it (the toolkit's own). A
@@ -396,7 +397,8 @@ impl ComboBoxWidget {
     /// padding lets the rows reach over the line. Its margin is its room
     /// round the field it opens from: the list is as wide as the field less
     /// the side margins, so a negative one makes it wider, and its top margin
-    /// is its distance below the field.
+    /// is its distance below the field. Which field an editable combo box's
+    /// list counts from is [`edit_list_as_plain`](Self::edit_list_as_plain)'s.
     #[must_use]
     pub fn list(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.list.eval(&query.into())

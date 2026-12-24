@@ -1334,6 +1334,7 @@
     "label_gap": null,
     "label_end_inset": null,
     "label_layout": null,
+    "short_fill": null,
     "track": {
       "base": {
         "fill": "#0000007f",
@@ -1941,11 +1942,6 @@
     "bar": {
       "base": {
         "fill": "#f6f6f6",
-        "stroke": {
-          "width": 0.5,
-          "color": "#c8c8c8"
-        },
-        "corners": 5.0,
         "padding": {
           "top": 0.0,
           "right": 8.0,

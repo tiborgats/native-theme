@@ -68,6 +68,29 @@ pub enum ProgressLabelLayout {
     QProgressBar,
 }
 
+/// How a progress bar draws a fill no longer than its groove is thick
+/// ([`ProgressBarWidget::short_fill`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ProgressShortFill {
+    /// Breeze's, under Qt (kde-more.md K924: Breeze 6.8.4 on Qt 6.12.1, a
+    /// groove 6 thick in bars 6 and 24 high, light and dark, scales 1 and
+    /// 2, every pixel of 20 fills from 1 to 20 logical pixels long): a fill
+    /// no longer than the groove is thick is the fill as long as the groove
+    /// is thick, its corners [`ProgressBarWidget::fill`]'s, cut straight at
+    /// its own length, so its start is rounded and its far end a straight
+    /// edge, the corner rows filled up to the cut. A longer fill is the
+    /// fill of its own length, both ends rounded. From right to left the
+    /// same mirrored, the cut at the left.
+    BreezeCut,
+}
+
 /// A progress bar. The track's height is exact: `track.min_size[1]` equals
 /// `max_size[1]` on a horizontal bar.
 #[derive(Clone, Debug, PartialEq)]
@@ -109,6 +132,11 @@ pub struct ProgressBarWidget {
     /// [`label_end_inset`](Self::label_end_inset) its distances, and not
     /// where it is `None`. Read only where the application shows the text.
     pub label_layout: Option<ProgressLabelLayout>,
+    /// How a fill no longer than the groove is thick is drawn; `None` where
+    /// no source states it (the toolkit's own). A connector draws such a
+    /// fill by the stated rule whatever the fill's corners, and not where
+    /// it is `None`.
+    pub short_fill: Option<ProgressShortFill>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
     pub(crate) label: TextRules,
@@ -143,6 +171,7 @@ impl ProgressBarWidget {
             label_gap: None,
             label_end_inset: None,
             label_layout: None,
+            short_fill: None,
             track,
             fill,
             label: unstated_text(),

@@ -4418,6 +4418,8 @@ fn status_bar(
         .background
         .map(fill)
         .into_iter()
+        // `status_bar.bar` stroke: platform-facts.md (§2.14) `border.color`, `border.line_width` ←
+        // `defaults.border`; no row names a side, so the inherited line goes all round
         .chain(border(roles, layout.border_width))
     {
         bar.apply(&prop);

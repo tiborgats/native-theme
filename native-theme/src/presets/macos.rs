@@ -3042,7 +3042,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu_bar: menu_bar(c),
         tab: tab(c, g, &colors, &typography),
         sidebar: sidebar(c, &colors, &typography, &layout),
-        toolbar: toolbar(c, g, &colors, &typography, &layout),
+        toolbar: toolbar(c, g, &colors, &typography),
         status_bar: status_bar(c, &typography, &layout),
         popover: popover(c, &colors, &typography, &layout),
         switch: switch(c, g, &colors, &typography),
@@ -4798,9 +4798,8 @@ fn sidebar(
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
-/// is `defaults.background_color` where unstated) in the default line and
-/// radius (0.7.2: `toolbar.border` is `defaults.border` where unstated) with
-/// `macos-monterey`'s padding, least height and item gap; its buttons'
+/// is `defaults.background_color` where unstated), no line and no radius
+/// stated (no source gives them), with `macos-monterey`'s padding, least height and item gap; its buttons'
 /// labels in the UI font (`toolbar.font`: `defaults.font` where unstated)
 /// and their measured colours,
 /// their icons at the toolbar's size (`toolbar.icon_size`:
@@ -4821,14 +4820,14 @@ fn toolbar(
     g: &Generation,
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
 ) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(c.background),
-            outline(layout, c.border),
-            corners(layout),
-        ])
+        // `toolbar.bar` stroke and corners unstated: platform-facts.md (§2.13) `border.color`,
+        // `border.line_width`, `border.corner_radius` ❓: the bar's lower edge is the title bar's
+        // separator, whose style the system chooses (`NSWindow.titlebarSeparatorStyle`
+        // `.automatic`), and no source gives its colour, width or the bar's radius; 0.7.2's default
+        // line and radius had none
+        .base([fill(c.background)])
         .base(symmetric_padding(
             g.toolbar_padding_vertical,
             g.toolbar_padding_horizontal,

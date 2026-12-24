@@ -7826,3 +7826,36 @@ platform (`native-theme/src/watch/`).
       window is inactive for Qt and KWin, and Kirigami's Header set reads its inactive background #eff0f1 / #202326,
       the text as in an active window; kde-breeze's `colors.header.background` follows `window_active`. Test
       `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [measure 0.8.3] (KDE K246) widgets/slider.rs and presets/kde.rs, `slider.interaction`: kde-breeze states
+      none, as `SliderInteraction::QSlider` holds only K246's keys from right to left and K206's held thumb; not
+      read: the keys' steps from left to right, the wheel and Ctrl with it, whether a press gives the focus, and
+      whether a press on the groove jumps or moves a page. Then kde-breeze states it. Crate: native-theme; size S;
+      checked: K246, K206. Run: probe Q41 (its item 1); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 66; kde-more.md K918 to K921, probe Q41):* the keys' steps both ways
+      (K918), the wheel with Ctrl and Shift a page step (K919), every press giving the focus, the groove's paging and
+      the middle press's jump (K920), and the held handle's pressed look (K921); kde-breeze states
+      `slider.interaction` `QSlider`. The groove's repeat times went to the new entry `[measure 0.8.3] (KDE K920)`.
+      Tests `a_patch_states_the_slider_interaction`, `a_theme_file_states_the_slider_interaction`.
+- [x] [measure 0.8.3] (KDE K345) widgets.rs, `ScrollbarInteraction::QScrollBar`: K299, K345, K212, K206 and K238
+      read the groove's jump, the focus a press gives and the held handle; not read: whether the jumped handle
+      then follows the pointer while the press is held, a Shift press and a middle press on the groove. Crate:
+      native-theme; size S; checked: K299, K345, K212, K206, K238. Run: probe Q41 (its item 2); release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 66; kde-more.md K922, K923, probe Q41):* the jumped handle is held
+      for dragging and follows the pointer; Shift, Ctrl, Alt and a middle press do as a plain left press, a right
+      press opens the bar's context menu; the held handle keeps its hovered look, with no pressed one, and does not
+      snap back. `ScrollbarInteraction::QScrollBar`'s doc states them. Test
+      `a_theme_file_states_the_scrollbar_interaction`.
+- [x] [measure 0.8.3] (KDE K898) widgets/menu.rs, `MenuWidget::width_columns`' width rule: the label's laid width
+      `L` (`boundingRect(QRect(), TextSingleLine | TextShowMnemonic, label)`) is the ceiling of its advance or that
+      plus 1, which the advance does not predict (K898); neither `fonts::qt_bounding_width` (`boundingRect(text)`,
+      exact in 540 of 1278 Q40 menus) nor the advance's ceiling (930 of 1278) gives it, so a connector has no rule
+      for it (the review of round 64, S1). Then a function beside `qt_bounding_width` where the rule gives `L`
+      exactly. Crate: native-theme; size S; checked: K897 to K899, the review's recount of the 1278 menus. Run:
+      probe Q41 (its item 9); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 66; kde-more.md K938, probe Q41):* `L` is the ceiling of the float
+      advance plus the last shaped glyph's negative right bearing rounded halves up, 50 790 of 50 790 texts in five
+      fonts at three scales, which is K257's natural width: `fonts::qt_natural_width` gives it, and
+      `width_columns`' doc and `qt_natural_width`'s now say so (no second function: the rule is the same one; the 42
+      texts K257's fixture shares with Q41 agree at every size and scale). Test:
+      `tests/text_width::every_measured_noto_sans_natural_width_is_qt_s` (K257's replay).

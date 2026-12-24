@@ -393,7 +393,7 @@ pub use widgets::{
 };
 pub use widgets::{
     CaretTyping, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
-    MenuInteraction, ProgressLabelLayout, SidebarInteraction,
+    MenuInteraction, ProgressLabelLayout, ProgressShortFill, SidebarInteraction,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,

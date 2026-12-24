@@ -11,6 +11,17 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Material3).resolve(&ctx))
 }
 
+/// The status bar states no line: Material has no status bar (platform-facts.md §2.14,
+/// material.md C7), so no source gives one.
+#[test]
+fn the_status_bar_states_no_line() {
+    for theme in both_schemes() {
+        let bar = &theme.status_bar.bar;
+        assert!(!bar.stated.contains(crate::style::PartStated::STROKE));
+        assert_eq!(bar.stroke, Stroke::None);
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
