@@ -1118,9 +1118,8 @@ fn widths_changed(cx: &mut VisualTestContext, held: &Held) -> Rc<RefCell<Vec<Vec
 
 /// The ruling's test 3 (K246): right to left a column's own handle lies at
 /// its left edge, and a drag of it to the left widens the column by as
-/// much, its right edge kept (qtbase `QHeaderView::mouseMoveEvent`,
-/// `firstPos - pos`); the column at its left keeps its width and moves
-/// with the edge. Dragged right past its least width it stops there. The
+/// much, its right edge kept; the column at its left keeps its width and
+/// moves with the edge. Dragged right past its least width it stops there. The
 /// table tells the new widths once, at the release, which
 /// [`TableMirror::follow`] gives in the application's order. The first
 /// column has no handle at its right edge; the last has one at its left.

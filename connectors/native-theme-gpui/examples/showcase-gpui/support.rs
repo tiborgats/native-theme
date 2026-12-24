@@ -1384,11 +1384,9 @@ impl SampleTableDelegate {
 
     /// The next step of column `col_ix`'s sort, as a click on a Qt header
     /// section steps it: ascending from unsorted or another column's sort,
-    /// then the other way at each click, never back to unsorted
-    /// (`qheaderview.cpp`, `QHeaderViewPrivate::flipSortIndicator`, with
-    /// `sortIndicatorClearable` off, its default, and no
-    /// `Qt::InitialSortOrderRole`, so `AscendingOrder` first), the rows
-    /// sorted to match. Returns each row's new place at its old one, which
+    /// then the other way at each click, never back to unsorted (not
+    /// measured), the rows sorted to match. Returns each row's new place at
+    /// its old one, which
     /// the table's mirror is told (`widgets::TableMirror::rows_reordered`),
     /// so that its current cell and selection follow their row, as a Qt
     /// view's do through a sort (kde-more.md K289); none where `col_ix` is
@@ -1708,9 +1706,8 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
     }
 
     /// Each column component's default width, 100 (`table/column.rs`,
-    /// `Column`'s `Default`), as Qt's default section is 100 wide
-    /// (qtbase v6.12.1 `qcommonstyle.cpp`,
-    /// `PM_HeaderDefaultSectionSizeHorizontal`, which Breeze 6.8.4 leaves).
+    /// `Column`'s `Default`), as a default `QTableView`'s sections are 100
+    /// wide under Breeze 6.8.4 (kde-more.md K170).
     fn column(&self, col_ix: usize, _cx: &App) -> Column {
         Self::COLUMNS
             .get(col_ix)

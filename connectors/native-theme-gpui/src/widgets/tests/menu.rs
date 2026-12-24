@@ -1187,7 +1187,7 @@ fn keys_scroll_the_highlighted_row_into_view(cx: &mut TestAppContext) {
     );
 }
 
-/// G9 review, should 9 (`QMenu::mouseReleaseEvent`): the row the button
+/// G9 review, should 9 (not measured): the row the button
 /// comes up on runs, wherever it went down; a release off the menu leaves
 /// no row pressed and runs nothing.
 #[gpui::test]
@@ -1242,7 +1242,7 @@ fn the_row_under_the_release_runs(cx: &mut TestAppContext) {
     );
 }
 
-/// The keys as `QMenu::keyPressEvent` under Breeze: Tab and Shift+Tab move
+/// The keys as `QMenu` takes them under Breeze: Tab and Shift+Tab move
 /// as Down and Up; Enter with nothing highlighted highlights the first row
 /// and runs nothing; Space does nothing (`SH_Menu_SpaceActivatesItem`
 /// false).
@@ -2053,10 +2053,10 @@ fn a_menu_in_a_dialog_keeps_its_keys(cx: &mut TestAppContext) {
     assert_eq!(accepted.get(), 0, "Enter reached the dialog's OK");
 }
 
-/// S3 of the G9 review (`QMenuSloppyState::childEnter`, qmenu.cpp): the
-/// pointer inside a submenu keeps every menu above it open, wherever in the
-/// submenu it is, a separator too, and from the third level as from the
-/// second.
+/// S3 of the G9 review (kde-more.md K225; past the second level not
+/// measured): the pointer inside a submenu keeps every menu above it open,
+/// wherever in the submenu it is, a separator too, and from the third level
+/// as from the second.
 #[gpui::test]
 fn a_submenu_stays_open_under_the_pointer_at_any_depth(cx: &mut TestAppContext) {
     let r = kde();
@@ -2120,7 +2120,7 @@ fn the_highlight_goes_with_the_pointer(cx: &mut TestAppContext) {
     assert_eq!(lit(cx), Some(WRAP), "the keys' own highlight");
 }
 
-/// S5 of the G9 review (`QMenu::keyPressEvent`): in a submenu, the key
+/// S5 of the G9 review: in a submenu, the key
 /// towards the next menu asks the bar for it on a row without a submenu,
 /// and the one back closes the submenu alone (K576); right to left Left
 /// and Right swap (not measured in a submenu; K630 read the bar's titles
@@ -2290,8 +2290,7 @@ fn a_click_opens_a_submenu_without_a_highlight(cx: &mut TestAppContext) {
 }
 
 /// Page Down and Page Up in a menu that scrolls move the highlight to the
-/// farthest row that fits in view with the one it leaves
-/// (`QMenuPrivate::scrollMenu` by `QAction` pages, qmenu.cpp).
+/// farthest row that fits in view with the one it leaves (not measured).
 #[gpui::test]
 fn the_page_keys_move_by_a_view_in_a_scrolling_menu(cx: &mut TestAppContext) {
     let r = kde();

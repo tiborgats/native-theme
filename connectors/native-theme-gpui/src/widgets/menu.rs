@@ -1083,11 +1083,11 @@ pub enum MenuEvent {
 /// installed theme, or where it states what gpui cannot draw, the menu is
 /// drawn in gpui-component's tokens.
 ///
-/// Keys, as `QMenu::keyPressEvent` (qmenu.cpp) under Breeze: Up and Down
-/// (Tab and Shift+Tab alike) move the highlight over the enabled rows,
-/// round from the last to the first (`SH_Menu_SelectionWrap`), and scroll a
-/// menu higher than the window so the row is in view; Home and End go to
-/// the first and the last, as a scrollable menu does
+/// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
+/// Shift+Tab alike, not measured) move the highlight over the enabled rows,
+/// round from the last to the first (`SH_Menu_SelectionWrap`, K225), and
+/// scroll a menu higher than the window so the row is in view; Home and
+/// End go to the first and the last, as a scrollable menu does
 /// (`SH_Menu_Scrollable`), and Page Up and Page Down move the highlight by
 /// the height of a menu that scrolls; Enter chooses, or highlights the first
 /// row where none is; Space does nothing (`SH_Menu_SpaceActivatesItem`
@@ -1101,7 +1101,7 @@ pub enum MenuEvent {
 /// The row under the pointer is highlighted; the highlight goes, one a key
 /// set too, when the pointer leaves the menu or moves over a separator, a
 /// heading or a disabled row, and a key's stays while the pointer rests
-/// (`QMenu::leaveEvent`, `QMenu::mouseMoveEvent`). A submenu opens after
+/// (not measured). A submenu opens after
 /// `timings.menu_hover_open_ms` under the pointer (at once where unstated,
 /// as gpui-component's), closes `timings.menu_hover_close_ms` after the
 /// pointer went to another row (300 ms where unstated), and opens at once by
@@ -1751,8 +1751,8 @@ impl Menu {
     }
 
     /// Left or Right: `opens` a submenu, or the bar's next menu where the
-    /// row has none, at any depth (`QMenu::keyPressEvent` sends the key it
-    /// has no use for to the bar); else closes a submenu, or asks for the
+    /// row has none, at any depth (kde-more.md K629, K576: the key goes on
+    /// to the bar); else closes a submenu, or asks for the
     /// bar's menu before.
     fn sideways(&mut self, opens: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !opens {
@@ -1873,8 +1873,8 @@ impl Menu {
     /// submenu open, a row without one takes the highlight and the submenu
     /// stays open for `menu_hover_close_ms`, so the pointer can cross others
     /// on its way into it; once there, the submenu's row is highlighted
-    /// again (Qt's sloppy submenus, which Breeze turns on:
-    /// `QMenuSloppyState`, qmenu.cpp).
+    /// again (Qt's sloppy submenus, which Breeze turns on: kde-more.md
+    /// K225).
     fn hovered(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.highlighted = row;
         if row.is_some() && !self.inline && !self.focus.is_focused(window) {
@@ -1911,8 +1911,7 @@ impl Menu {
 
     /// A button came up, on the menu or off it: no row stays pressed. The
     /// row under the pointer runs from its own handler where it is the
-    /// highlighted one, wherever the press was (`QMenu::mouseReleaseEvent`,
-    /// qmenu.cpp).
+    /// highlighted one, wherever the press was (not measured).
     fn released(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.pressed.take().is_some() {
             cx.notify();
@@ -1921,8 +1920,9 @@ impl Menu {
 
     /// The pointer came into this menu's open submenu, or a menu under it:
     /// what was waiting to close it or open another is dropped, and its row
-    /// is highlighted again, up the whole chain
-    /// (`QMenuSloppyState::childEnter`, qmenu.cpp).
+    /// is highlighted again, up the whole chain (kde-more.md K225: the
+    /// pointer entering the submenu stops the timer; the chain above not
+    /// measured).
     fn child_entered(&mut self, cx: &mut Context<Self>) {
         self.hover_task = None;
         self.sloppy_task = None;
@@ -2924,8 +2924,7 @@ impl BarMenu {
 /// menus. Escape closes the open menu and hands the focus back at once: the
 /// bar keeps no title current and takes no keys of its own, as Qt's menu bar
 /// under Plasma's platform theme, which states no menu-bar keyboard
-/// navigation (`SH_MenuBar_AltKeyNavigation` false, so
-/// `QMenuBarPrivate::setKeyboardMode` clears the current title, qmenubar.cpp;
+/// navigation (`SH_MenuBar_AltKeyNavigation` false, kde-more.md K171;
 /// measured with Breeze 6.8.4 and Qt 6.12.1: Alt alone does nothing, and
 /// after Escape the title is at rest and the keys reach the focused field).
 ///
@@ -3967,8 +3966,7 @@ impl ButtonMenu {
     }
 
     /// `button` opening the menu at a press of the left button or of Space
-    /// (`QPushButton` opens its menu on `pressed`, qpushbutton.cpp,
-    /// `setMenu`).
+    /// (`QPushButton` opens its menu at the press, not measured).
     pub(super) fn pressed<E: gpui::InteractiveElement>(
         &self,
         button: E,
@@ -4021,8 +4019,8 @@ impl ButtonMenu {
 
 /// A button and its open menu: laid out as the button alone, the menu under
 /// the button as this frame lays it out, at its start edge, over it where
-/// the window has no room below (qpushbutton.cpp, `adjustedMenuPosition`),
-/// or a row of it over the button ([`MenuBuilder::opened_at`]).
+/// the window has no room below (not measured), or a row of it over the
+/// button ([`MenuBuilder::opened_at`]).
 /// The menu is not inside the button, whose text style and opacity it would
 /// take.
 struct MenuUnder {

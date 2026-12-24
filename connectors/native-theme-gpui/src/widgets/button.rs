@@ -704,7 +704,7 @@ impl Button {
 
     /// The menu `f` builds, as a [`Menu`](super::Menu), opened under the
     /// button at a press of it or of Space, at Enter's release, as
-    /// `QPushButton::setMenu`'s (qtbase v6.12.1), in place of
+    /// `QPushButton::setMenu`'s (not measured; K558 its place), in place of
     /// [`on_click`](Self::on_click), which it then never runs. The button
     /// stays down while the menu is open, a press on it closes the menu, and
     /// the focus comes back to it. Where gpui-component's button stands in,
@@ -985,7 +985,7 @@ impl Button {
             count => count,
         };
         let inert = self.disabled || self.loading;
-        // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
+        // Down while its menu is open (not measured).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
             "toolbar.button"
@@ -1306,12 +1306,13 @@ impl Button {
     }
 }
 
-/// A Space press on a focused button, as `QAbstractButton` takes it
-/// (qtbase v6.12.1, `QAbstractButton::keyPressEvent`, `keyReleaseEvent`):
-/// down while Space is held, acting at its release; Escape while it is held
-/// lifts it without acting, and so does the focus leaving, which gpui's
-/// keyboard click already refuses (`ClickEvent::Keyboard` needs the press
-/// and the release under one focus).
+/// A Space press on a focused button, as `QAbstractButton` takes it (K177:
+/// Space presses it; K166: a check box drawn down while Space is held; the
+/// rest not measured): down while Space is held, acting at its release;
+/// Escape while it is held lifts it without acting, and so does the focus
+/// leaving, which gpui's keyboard click already refuses
+/// (`ClickEvent::Keyboard` needs the press and the release under one
+/// focus).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SpaceHold {
     /// Space is held: the button is drawn pressed.
@@ -1380,7 +1381,7 @@ fn space_held<E: gpui::InteractiveElement>(
         }
         match key.key.as_str() {
             // A key held down repeats its press; Qt takes the first alone
-            // (`QAbstractButton::keyPressEvent`, `!e->isAutoRepeat()`).
+            // (kde-more.md K177: down at the key's press, not auto-repeated).
             "space" if !event.is_held => {
                 down.update(cx, |hold, _| {
                     hold.held = true;

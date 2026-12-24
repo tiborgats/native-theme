@@ -21,15 +21,14 @@ use gpui_component::input::{InputEvent, InputState};
 /// (gpui_platform_windows events.rs, `wheel_scroll_amount`).
 const NOTCH_LINES: f32 = 3.0;
 
-/// How many logical pixels of a touchpad's scroll are one notch: Qt counts
-/// 12 of a notch's 120 parts for each (qtwayland v6.12.1
-/// `qwaylandinputdevice.cpp`, as the iced connector reads it).
+/// How many logical pixels of a touchpad's scroll are one notch, 12 of a
+/// notch's 120 parts for each, the figure the iced connector takes (not
+/// measured; kde-more.md K243 measured a high-resolution wheel's parts
+/// adding up to a step).
 const NOTCH_PIXELS: f32 = 10.0;
 
 /// How far from zero a range reaches where Qt's spin boxes read typed text
-/// with group separators in it (`QSpinBoxPrivate::validateAndInterpret`,
-/// `QDoubleSpinBoxPrivate::validateAndInterpret`, qtbase v6.12.1, read for
-/// behaviour alone).
+/// with group separators in it (not measured).
 const GROUPED_FROM: f64 = 1000.0;
 
 /// The steps of Page Up and Page Down, and of a step of an arrow, of Up or
@@ -644,8 +643,7 @@ impl NumberFieldState {
     /// there; off both the hold ends, so coming back onto either arrow does
     /// nothing (design run 15, Q8). Qt's spin box does so once it repeats;
     /// before its first repeat it judges no move and goes on repeating
-    /// (kde-more.md K243; qabstractspinbox.cpp `mouseMoveEvent` at qtbase
-    /// v6.12.1), a difference `limits.md` names.
+    /// (kde-more.md K243), a difference `limits.md` names.
     pub(crate) fn pointer_over(
         &mut self,
         over: Option<bool>,
@@ -695,8 +693,7 @@ impl NumberFieldState {
                             return false;
                         }
                         // At the range's end the hold ends, as Qt's
-                        // `QAbstractSpinBox::timerEvent` resets it there
-                        // (qtbase v6.12.1).
+                        // repeat stops there (kde-more.md K243).
                         if (up && high) || (!up && low) {
                             this.release();
                             return false;

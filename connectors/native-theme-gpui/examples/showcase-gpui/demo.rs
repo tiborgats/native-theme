@@ -3118,9 +3118,8 @@ fn native_tab_bar(
         // The chosen set's ChevronDown at `native_theme_gpui::geometry::icon_size_small`
         // (its own size where the theme states no `icons.sizes.small`, 0.8.0 spec
         // §10, rule 0); gpui-component's own glyph where the set has none, the
-        // button otherwise empty. The least width is for a button with a text:
-        // Breeze gives none to an icon alone (breezestyle.cpp,
-        // `pushButtonSizeFromContents`).
+        // button otherwise empty. The least width is for a button with a text
+        // (kde-more.md K262); Breeze gives none to an icon alone (not measured).
         widgets::Button::new("page-tabs-menu")
             .variant(native_theme::ButtonVariant::Flat)
             .min_w(px(0.))

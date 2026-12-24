@@ -68,8 +68,7 @@ impl Mark {
     /// of their whole length, in the order stated, square ends cut square at
     /// the end reached; `Boxes` nothing below 1 and all of them at 1, as
     /// Breeze draws the partial mark's squares only once its animation has
-    /// ended (breezehelper.cpp `renderCheckBox` at breeze v6.8.4: the
-    /// animated branch's brush is transparent).
+    /// ended (K52: their brush is still transparent while they would come).
     #[must_use]
     pub(crate) fn drawn(mut self, share: f32) -> Self {
         self.share = if share.is_finite() {

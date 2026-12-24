@@ -849,8 +849,8 @@ fn selected_and_lined(cx: &mut VisualTestContext, selected: &Rc<RefCell<usize>>)
 }
 
 /// Item 3 of the gpui leftovers of G2 G3: QTabBar's Left and Right make the
-/// next tab current, stopping at the ends (qtbase v6.12.1 `qtabbar.cpp`,
-/// `QTabBar::keyPressEvent`), so under kde-breeze an arrow selects the tab
+/// next tab current, stopping at the ends (kde-more.md K231), so under
+/// kde-breeze an arrow selects the tab
 /// beside the focused one and the focus line stands on it, the current tab;
 /// at the last tab Right and at the first Left change nothing.
 #[gpui::test]
@@ -912,7 +912,7 @@ fn the_arrows_select_the_tab_beside_and_stop_at_the_ends(cx: &mut TestAppContext
 }
 
 /// Review of G3b, item 4: right to left QTabBar mirrors the arrows
-/// (`QTabBar::keyPressEvent`, `isRightToLeft()`): under kde-breeze in a
+/// (kde-more.md K231): under kde-breeze in a
 /// right-to-left layout Left selects the next tab and Right the previous,
 /// stopping at the ends.
 #[gpui::test]

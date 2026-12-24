@@ -1,6 +1,6 @@
 //! The keyboard focus of a disabled view: it takes none, and hands on one it
-//! has, as Qt gives the next widget the focus of one that is disabled
-//! (`QWidgetPrivate::setEnabled_helper`, `focusNextPrevChild`).
+//! has, as Qt gives the next widget the focus of one that is disabled (not
+//! measured).
 
 use gpui::{App, BorrowAppContext as _, FocusHandle, Global, WeakFocusHandle, Window};
 

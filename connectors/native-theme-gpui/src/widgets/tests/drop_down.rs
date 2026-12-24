@@ -571,9 +571,8 @@ fn the_open_keys_move_choose_and_close(cx: &mut TestAppContext) {
     assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
 }
 
-/// A disabled row: the open list's keys pass over it (`QListView`'s
-/// `moveCursor`), the pointer does not make it current
-/// (`QAbstractItemView::setCurrentIndex` takes enabled rows only), a click
+/// A disabled row: the open list's keys pass over it, the pointer does not
+/// make it current (K219: it draws no highlight; the rest not measured), a click
 /// neither chooses it nor takes the current row away, and the keys of the
 /// closed trigger pass over it.
 #[gpui::test]
@@ -659,7 +658,7 @@ fn the_closed_keys_step_from_the_choice(cx: &mut TestAppContext) {
 }
 
 /// The open list stops at its ends: Down on the last row and Up on the
-/// first keep it current (`QListView::moveCursor`), where component's
+/// first keep it current (not measured), where component's
 /// `List` would wrap round.
 #[gpui::test]
 fn the_open_list_does_not_wrap(cx: &mut TestAppContext) {
@@ -725,7 +724,8 @@ fn enter_on_the_open_list_stays_there_where_the_theme_says_no_more(cx: &mut Test
 }
 
 /// With no current row, a search matching nothing, Enter keeps the list
-/// open and reaches no parent (`QComboBoxPrivateContainer::eventFilter`).
+/// open and reaches no parent (K185: the list chooses only an enabled
+/// row; with none current not measured).
 #[gpui::test]
 fn enter_on_no_row_keeps_the_list_open(cx: &mut TestAppContext) {
     let (cx, opened) = drop_window(
@@ -1736,12 +1736,10 @@ fn an_editable_drop_downs_widest_row_is_not_clipped(cx: &mut TestAppContext) {
     );
 }
 
-/// K250, `QComboBoxPrivate::recomputeSizeHint`: a drop-down sized to its
-/// rows counts its placeholder as one more row, and with no row takes 7
-/// times the advance of "x", in whole pixels; an editable one does not
-/// count its field's placeholder: the size hint counts the combo box's own
-/// placeholder alone, which Qt leaves to the line edit in an editable one
-/// (qcombobox.cpp, read for behaviour).
+/// K250: a drop-down sized to its rows with no row takes 7 times the
+/// advance of "x", in whole pixels; it counts its placeholder as one more
+/// row, and an editable one does not count its field's placeholder, which
+/// Qt leaves to the line edit (the placeholder's share not measured).
 #[gpui::test]
 fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestAppContext) {
     const WIDE: &str = "A placeholder wider than every row";

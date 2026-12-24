@@ -2454,7 +2454,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
     let room = if r.scrollbar.overlay_mode {
         "scrollbar.overlay_mode is true: the bar lies over the content, at its right edge (the left right to left)".to_string()
     } else {
-        "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper)".to_string()
+        "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (as Qt lays out a scroll area; not measured)".to_string()
     };
     WidgetInfo::new("ScrollBar")
         .instance(
@@ -2518,7 +2518,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         )
         .instance(
             "press on the track",
-            "moves the handle's middle to the press, then holds it: a move drags it and it is drawn held until the release, as Qt's bar does (QScrollBar::mousePressEvent; KStyle's SH_ScrollBar_LeftClickAbsolutePosition)",
+            "moves the handle's middle to the press, then holds it: a move drags it and it is drawn held until the release, as Qt's bar does (kde-more.md K345: the handle jumps under the pointer)",
         )
         .config(
             "wheel",

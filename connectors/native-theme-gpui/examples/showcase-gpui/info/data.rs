@@ -95,7 +95,7 @@ pub fn data_table(
     if parted.is_some() {
         return data_table_rest(
             info.config("parts", "the header cells, rows and cells are native_theme_gpui::widgets::TableParts' (native-theme-gpui/widgets/table_parts.rs, TableParts), each reporting itself; striped where list.alternate_rows is true (TableParts::stripes)")
-                .instance("sortable", "every column, by a click anywhere on its header cell: the first click sorts it ascending, each further one the other way, never back to unsorted, one column at a time, as a Qt header section steps its sort (qheaderview.cpp, flipSortIndicator), and the showcase sorts its rows to match (SampleTableDelegate::step_sort); a sorting click selects no column, as a QTableView with sorting on does not (qtableview.cpp, setSortingEnabled); gpui-component's own sort buttons, and its sort by several keys, are left out, as no column is sortable for it"),
+                .instance("sortable", "every column, by a click anywhere on its header cell: the first click sorts it ascending, each further one the other way, never back to unsorted, one column at a time, as a Qt header section steps its sort (not measured), and the showcase sorts its rows to match (SampleTableDelegate::step_sort); a sorting click selects no column, as a QTableView with sorting on does not (not measured);gpui-component's own sort buttons, and its sort by several keys, are left out, as no column is sortable for it"),
             [rows, columns],
             styled,
             header,
@@ -166,7 +166,7 @@ fn data_table_rest(
     };
     #[cfg(feature = "widgets")]
     let info = info.config("scroll bars", if styled {
-        "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(NONE; orientation=…), with UNFOCUSED_VIEW while the table has not the focus, which a press on the bar gives it, HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
+        "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(NONE; orientation=…), with UNFOCUSED_VIEW while the table has not the focus, which a press on the bar gives it, HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (as Qt lays out a scroll area; not measured), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     } else {
         "native_theme_gpui::widgets::ScrollBars round the table, which with no native theme installed are gpui-base's own Scrollbar over the table (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     });
@@ -735,7 +735,7 @@ pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> Widge
     };
     let selected = match head {
         HeadState::Selected => {
-            "SELECTED: a row is selected, so each section holds a selected cell, which a QTableView draws at its selected look (kde-more.md K248; qheaderview.cpp, initStyleOptionForIndex)"
+            "SELECTED: a row is selected, so each section holds a selected cell, which a QTableView draws at its selected look (kde-more.md K248)"
         }
         HeadState::Rest => "at rest: no row is selected",
     };

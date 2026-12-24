@@ -680,8 +680,8 @@ fn paint_qt_selected_tab(
 
 /// Whether the theme's platform keeps the focus of a tab bar on the selected
 /// tab: it states a focus indicator for a selected tab and that an
-/// unselected one has none, as kde-breeze does (`QTabBar::initStyleOption`
-/// sets `State_HasFocus` on the current tab alone, kde-more.md K164).
+/// unselected one has none, as kde-breeze does (kde-more.md K164, K231:
+/// only the current tab is drawn focused).
 fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
     use native_theme::WidgetState;
     let indicated = |at: WidgetState| {
@@ -747,7 +747,7 @@ struct TabReads {
 
 /// The selected tab's indicator: a strip `line.width` thick across the tab's
 /// outer edge on `line.side`, over its outline, as Breeze fills its strip
-/// from the tab's frame rectangle (breezehelper.cpp:1471-1487); on top,
+/// from the tab's frame rectangle (kde-more.md K164: its rows 0 to 2); on top,
 /// rounded as the tab's top corners are. `bottom` is the width of the tab's
 /// bottom border, which it has none of where the tab curves out at its feet.
 fn indicator(line: TabIndicator, look: &TabLook, bottom: Pixels) -> gpui::Div {
@@ -1030,10 +1030,9 @@ impl TabBar {
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
     /// click reveals nothing. The bar first shown and a change of the
     /// selected index, of the strip's width or of the tabs scroll the
-    /// selected tab just into view, as `QTabBar` makes its current tab
-    /// visible in `setCurrentIndex`, `showEvent`, `resizeEvent` and
-    /// `QTabBarPrivate::refresh` (qtbase v6.12.1 `qtabbar.cpp`,
-    /// `QTabBarPrivate::makeVisible`); a frame that changes none of them
+    /// selected tab just into view, as `QTabBar` keeps its current tab
+    /// visible when it changes, when the bar is shown or resized and when
+    /// its tabs change (not measured); a frame that changes none of them
     /// leaves the strip where it was scrolled. Use `handle` to reveal a tab
     /// otherwise.
     #[must_use]
@@ -1195,9 +1194,8 @@ impl RenderOnce for TabBar {
         let focused = focused.filter(|_| !disabled);
         // The bar first shown, a change of the current tab, from anywhere,
         // of the strip's width or of the tabs scrolls the current tab just
-        // into view, as `QTabBar` does in `setCurrentIndex`, `showEvent`,
-        // `resizeEvent` and `QTabBarPrivate::refresh` (qtbase v6.12.1
-        // `qtabbar.cpp`, `QTabBarPrivate::makeVisible`); the focus moved to
+        // into view, as `QTabBar` keeps its current tab visible (not
+        // measured); the focus moved to
         // a tab in the same frame scrolls to that tab after it, the strip's
         // first width being taken while it is laid out.
         let selected = self.selected;
@@ -1779,11 +1777,9 @@ pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underlin
 /// to the right of the focused one (to the left, right to left), the
 /// selected one, by the application's `on_click`, and gpui-base then moves
 /// the focus onto it; at either end they do nothing, and the focus does not
-/// wrap round, which gpui-base's `Tabs` would do. So QTabBar does: its
-/// `keyPressEvent` takes Left and Right alone, mirrored right to left, and
-/// makes the next tab current, stopping at the ends (qtbase v6.12.1
-/// `qtabbar.cpp`, `QTabBar::keyPressEvent`,
-/// `QTabBarPrivate::setCurrentNextEnabledIndex`). Home and End, which
+/// wrap round, which gpui-base's `Tabs` would do. So QTabBar does: Left
+/// and Right alone, mirrored right to left, make the next enabled tab
+/// current, stopping at the ends (kde-more.md K231). Home and End, which
 /// gpui-base has and QTabBar does not, select the first and the last tab
 /// likewise. Without an `on_click` no tab can be selected, and the focus
 /// stays. `probes` are the tabs' focus probes, in order.

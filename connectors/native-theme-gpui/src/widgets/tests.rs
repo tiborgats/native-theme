@@ -2734,8 +2734,7 @@ fn a_tracked_tab_bar_scrolls_its_handle_on_a_click(cx: &mut TestAppContext) {
 
 /// A change of the selection from outside the bar, as a menu of the pages
 /// makes it, scrolls the newly selected tab just into view, as `QTabBar`
-/// does on every change of its current tab (qtbase v6.12.1 `qtabbar.cpp`,
-/// `QTabBar::setCurrentIndex`, `QTabBarPrivate::makeVisible`): a tab past
+/// does on every change of its current tab (not measured): a tab past
 /// the strip's end ends at its end, a tab before its start starts there,
 /// and a tab the strip shows whole moves nothing.
 #[gpui::test]
@@ -2782,10 +2781,9 @@ fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
 }
 
 /// The selected tab is scrolled just into view when the bar is first shown,
-/// when its width changes and when its tabs change, as `QTabBar` makes its
-/// current tab visible in `showEvent`, `resizeEvent` and
-/// `QTabBarPrivate::refresh` (qtbase v6.12.1 `qtabbar.cpp`); a frame that
-/// changes none of them leaves the strip where it was scrolled.
+/// when its width changes and when its tabs change, as `QTabBar` keeps its
+/// current tab visible (not measured); a frame that changes none of them
+/// leaves the strip where it was scrolled.
 #[gpui::test]
 fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();

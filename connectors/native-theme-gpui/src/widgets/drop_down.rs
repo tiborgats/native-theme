@@ -224,7 +224,7 @@ fn text_line(r: &ResolvedTheme, text: &TextStyle, home: &'static str) -> Option<
 
 /// A row's padding: `combo_box.row_padding`, or a colour's row (`swatch`)
 /// `combo_box.swatch.row_inset` on every side where stated (a colour's row
-/// is the line high and twice the inset, kcolorcombo.cpp).
+/// is the line high and twice the inset, kde-more.md K213, K315).
 fn row_padding(r: &ResolvedTheme, swatch: bool) -> Option<Edges> {
     match swatch_of(r, swatch) {
         Some(s) => Some(Edges::new(
@@ -696,8 +696,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// those it was measured from. The widest text is the widest row's, or
     /// with no row 7 times the advance of "x" in whole pixels, and the
     /// placeholder's where it is wider, as `QComboBox` takes them
-    /// (qcombobox.cpp, `QComboBoxPrivate::recomputeSizeHint`, kde-more.md
-    /// K250).
+    /// (kde-more.md K250).
     fn sized(
         state: &Entity<Self>,
         room: RowsRoom,
@@ -862,9 +861,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// The first enabled row after (`forward`) or before the row at
     /// `current` in `rows`, which may itself be disabled; with none current
     /// the first enabled row forward and none backward, as `QComboBox`
-    /// steps its index from -1 (qcombobox.cpp, `keyPressEvent`, `MoveDown`
-    /// and `MoveUp`, which skip rows without `Qt::ItemIsEnabled`). No row
-    /// past either end: the list does not wrap.
+    /// steps its index, skipping disabled rows (K185; from no current row
+    /// not measured). No row past either end: the list does not wrap.
     fn neighbour(
         rows: &[(IndexPath, bool)],
         current: Option<usize>,
@@ -904,8 +902,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
 
     /// A key on an editable combo box's closed field (kde-more.md K185):
     /// Alt+Down and F4 open the list, Page Up, Alt+Up and Page Down choose
-    /// the row before or after as Up and Down do (`QComboBox::keyPressEvent`,
-    /// which takes them with a line edit too); whether it took the key. Up and
+    /// the row before or after as Up and Down do (K185 measured them on an
+    /// editable box too); whether it took the key. Up and
     /// Down are the field's actions ([`Self::step`]); Space, Home, End,
     /// Enter and Return are the text's.
     fn edit_key(
@@ -933,10 +931,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// A key on the open list (K185): Up and Down move its current row to
-    /// the enabled row before or after, stopping at either end as
-    /// `QListView::moveCursor` does (qlistview.cpp, `MoveUp`, `MoveDown`:
-    /// at the end the current row stays), the first enabled row where none
-    /// is current; Home and End to the first or the last enabled one.
+    /// the enabled row before or after, stopping at either end, the current
+    /// row staying there (at the ends not measured), the first enabled row
+    /// where none is current; Home and End to the first or the last enabled
+    /// one.
     /// Whether it took the key.
     fn list_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let current = self.current(cx);
@@ -965,7 +963,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// goes on to the trigger's parent as a key the closed trigger does not
     /// take: it is dispatched again once the focus is back on the trigger.
     /// On a disabled row or none the list stays open and keeps the
-    /// key (qcombobox.cpp, `QComboBoxPrivateContainer::eventFilter`); a
+    /// key (K185: the list chooses only an enabled row); a
     /// multiple choice turns the current row on or off, stays open and
     /// keeps the key. A key that asked the application for a colour has done
     /// its work and goes no further.
@@ -1003,7 +1001,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
 
     /// Alt+Down or F4 on the open list (K185): the list closes with its
     /// current row chosen; with none, or a disabled one, as it was
-    /// (qcombobox.cpp, `QComboBoxPrivateContainer::eventFilter`). A multiple
+    /// (K185). A multiple
     /// choice, which Qt does not have, closes alone.
     fn take_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let row = self
@@ -1044,8 +1042,8 @@ fn opens(event: &KeyDownEvent) -> bool {
     }
 }
 
-/// Alt+Up, which a combo box takes as Up: `QComboBox::keyPressEvent`
-/// (qcombobox.cpp) moves up on `Key_Up` without Control; Alt+Down opens.
+/// Alt+Up, which a combo box takes as Up (K185: Alt+Up chooses the row
+/// above, as Up); Alt+Down opens.
 fn alt_up(event: &KeyDownEvent) -> bool {
     let m = event.keystroke.modifiers;
     event.keystroke.key == "up" && m.alt && !(m.control || m.platform || m.function)
@@ -2518,7 +2516,7 @@ fn keep_custom(
 ///
 /// The box's insets and corners are `combo_box.swatch`'s: inset from the
 /// label's room by `field_inset`, a row the text's line high and
-/// `row_inset` round the box (kcolorcombo.cpp). Its rows are a list's:
+/// `row_inset` round the box (kde-more.md K213, K315). Its rows are a list's:
 /// `list.highlight` at `highlight_margin` inside the row, under the box, a
 /// ring round it on the current row and, where a key moved that away, on
 /// the pointer's; at most `max_rows` of them show (K213). Unstated, the box

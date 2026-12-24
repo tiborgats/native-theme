@@ -11,14 +11,10 @@ use gpui::{
 /// in a `QToolBar`: the item takes the row's height as its own, and its
 /// child keeps its own height, its top the row's top and half the spare
 /// room made a whole logical pixel, rounded down, so an odd spare pixel
-/// lies below at every scale (qtbase v6.12.1 `qtoolbarlayout.cpp`,
-/// `QToolBarLayout::layoutActions`, which gives every item the bar's height
-/// less its margins, and `qlayoutitem.cpp`, `QWidgetItem::setGeometry`,
-/// which puts a widget that cannot grow at the rect's top plus an integer
-/// half of the room left; kde-more.md K266: a 29 high text button at y 8 in
-/// a row of 34 from 6, a 33 high one at y 6). gpui-component's `Toolbar`
-/// centres its items (`items_center`), half the odd pixel above and half
-/// below, which at scale 2 is a device pixel higher than KDE's.
+/// lies below at every scale (kde-more.md K266: a 29 high text button at
+/// y 8 in a row of 34 from 6, a 33 high one at y 6). gpui-component's
+/// `Toolbar` centres its items (`items_center`), half the odd pixel above
+/// and half below, which at scale 2 is a device pixel higher than KDE's.
 ///
 /// In a `ToolbarGroup` the group itself needs the row's height too
 /// (`.self_stretch()`), and so does each `ToolbarGroup` nested in it, or it

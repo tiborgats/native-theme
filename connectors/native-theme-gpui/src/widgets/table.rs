@@ -206,15 +206,14 @@ impl Element for Layered {
 
 /// A table's place in its room (kde-more.md K246, K256): a box as wide as
 /// the table's columns at the room's left, right to left at its right, as
-/// a reversed `QHeaderView` lays its sections from the right (qtbase
-/// v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`), so a row's fill,
-/// the selected row's highlight and the grid end at the last column's far
-/// edge. The room beside it is the header's empty area: a strip as high as
-/// the header drawn as `list.header_rest`, with `list.header_separator` at
-/// its edge against the columns where it is wider than one device pixel,
-/// as Breeze draws a header's empty area (breeze `breezestyle.cpp`,
-/// `Style::drawHeaderEmptyAreaControl`: `rect.topLeft()`, right to left
-/// `rect.topRight()`), over the table's ground. Without a 0.8.0 theme the
+/// a reversed `QHeaderView` lays its sections from the right, so a row's
+/// fill, the selected row's highlight and the grid end at the last
+/// column's far edge. The room beside it is the header's empty area: a
+/// strip as high as the header drawn as `list.header_rest`, with
+/// `list.header_separator` at its edge against the columns where it is
+/// wider than one device pixel, as Breeze draws a header's empty area
+/// (K458: its line on the area's left column; right to left K454: on its
+/// right column), over the table's ground. Without a 0.8.0 theme the
 /// strip is component's header: its fill and its line.
 ///
 /// Left to right the box ends at the last column where the theme says the

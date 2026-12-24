@@ -121,9 +121,8 @@ const ROW_GROUP: &str = "native-table-row";
 const GRID_LINE: f32 = 1.0;
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
-/// in pixels: qtbase v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`,
-/// `rtlHorizontalOffset` (kde-more.md K246 measured it: the separator in a
-/// section's second column).
+/// in pixels (kde-more.md K246 measured it: the separator in a section's
+/// second column; K454: one column right of its mirrored place).
 const RTL_SECTION_SHIFT: f32 = 1.0;
 
 /// `length` back from an edge: a child placed that far outside its parent,
@@ -1378,8 +1377,8 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// component's cell, which it reaches out to by the cell's padding and
 /// which clips it, it paints `list.header`, at rest, and hovered and
 /// pressed where the cell sorts ([`HeadCell::on_sort`]), as Qt shows those
-/// states only on a clickable section (`qheaderview.cpp`,
-/// `initStyleOptionForIndex`); a section of a selected column
+/// states only on a clickable section (not measured; K248 records it of
+/// the selected look); a section of a selected column
 /// ([`HeadCell::selected`]) at `list.header(SELECTED)`; down its right edge,
 /// but after the last section, `list.header_separator`'s fill,
 /// `separator.thickness` wide and at least one device pixel. The content is
@@ -1398,11 +1397,9 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 ///
 /// Right to left the cell is drawn as a reversed `QHeaderView` draws a
 /// section under Breeze (kde-more.md K246): its separator and its content
-/// one pixel right of the column (qtbase v6.12.1 `qheaderview.cpp`,
-/// `QHeaderView::paintEvent`, `rtlHorizontalOffset`); the separator down
-/// its left edge, and none on the last section, laid at the left (breeze
-/// `breezestyle.cpp`, `Style::drawHeaderSectionControl`, and
-/// `initStyleOptionForIndex`'s `Beginning`); the sort arrow left of the
+/// one pixel right of the column; the separator down its left edge, and
+/// none on the last section, laid at the left (K454, K458); the sort arrow
+/// left of the
 /// title, `list.sort_arrow_gap` before it; `list.header_align`'s start at
 /// the right. The columns stand in that order with a
 /// [`super::TableMirror`].
@@ -1432,9 +1429,8 @@ impl HeadCell {
     /// Runs `handler` on a click anywhere on the cell, which then answers
     /// the pointer with the header's hovered and pressed fills. The click
     /// goes no further: a sorting click does not select the column, as a
-    /// `QTableView` with sorting on disconnects its header's
-    /// `sectionPressed` from `selectColumn` (`qtableview.cpp`,
-    /// `QTableView::setSortingEnabled`).
+    /// `QTableView` with sorting on selects none (not measured; K273's
+    /// click on a section, which selects its column, names no sorting).
     #[must_use]
     pub fn on_sort(
         mut self,

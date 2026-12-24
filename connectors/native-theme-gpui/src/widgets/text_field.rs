@@ -737,11 +737,10 @@ impl RenderOnce for TextField {
 /// no strong letter, an empty field's too. Qt's line edit takes its
 /// direction from its text, not from the layout, so Latin and figures stay
 /// at the left from right to left too, and so does an empty field's caret,
-/// as the placeholder is no text of the line's: `QLineEdit::paintEvent`
-/// draws it apart, by its own direction (qtbase v6.12.1 `qlineedit.cpp`;
-/// kde-more.md K246), and so does the field where it can (`apart`,
-/// [`placeholder_apart`]). Where it cannot, an empty field stands at its
-/// placeholder's side, the caret with it.
+/// as the placeholder is no text of the line's: `QLineEdit` draws it
+/// apart, by its own direction (kde-more.md K246), and so does the field
+/// where it can (`apart`, [`placeholder_apart`]). Where it cannot, an empty
+/// field stands at its placeholder's side, the caret with it.
 fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> gpui::TextAlign {
     let state = state.read(cx);
     let text = state.value();

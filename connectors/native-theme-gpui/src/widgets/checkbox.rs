@@ -1060,9 +1060,9 @@ pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
 /// `row`, the focused element of the check box or radio keyed `id`, made
 /// to act on Space alone ([`space_only`]) and held down while Space is
 /// held, acting at its release, and lifted without acting by Escape or by
-/// the focus leaving (all-lanes item 8; `QAbstractButton::keyPressEvent`,
-/// `keyReleaseEvent`, qtbase v6.12.1): its indicator is drawn pressed
-/// meanwhile ([`indicator_and_label`]).
+/// the focus leaving (all-lanes item 8; K177, K166; the release and Escape
+/// not measured): its indicator is drawn pressed meanwhile
+/// ([`indicator_and_label`]).
 fn space_pressed<E: InteractiveElement>(
     id: ElementId,
     row: E,

@@ -1795,8 +1795,7 @@ fn the_keys_open_a_buttons_menu(cx: &mut TestAppContext) {
     assert_eq!((ran.clicks.get(), ran.chosen.get()), (0, 1));
 }
 
-/// Right to left the menu's right edge lies at the button's
-/// (qpushbutton.cpp, `adjustedMenuPosition`).
+/// Right to left the menu's right edge lies at the button's (not measured).
 #[gpui::test]
 fn right_to_left_a_buttons_menu_ends_at_its_right_edge(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));

@@ -3888,9 +3888,8 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
 }
 
 /// A page chosen from the page row's menu has its tab scrolled just into
-/// view, as `QTabBar` makes its current tab visible when it changes (qtbase
-/// v6.12.1 `qtabbar.cpp`, `QTabBar::setCurrentIndex`,
-/// `QTabBarPrivate::makeVisible`): in a window too narrow for every tab, the
+/// view, as `QTabBar` makes its current tab visible when it changes (not
+/// measured): in a window too narrow for every tab, the
 /// last page's tab, hidden past the strip's end, ends at that end.
 #[cfg(feature = "widgets")]
 #[gpui::test]

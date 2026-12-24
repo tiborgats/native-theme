@@ -641,7 +641,7 @@ fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
 }
 
 /// A held arrow's repeat that brings the number to the range's end ends the
-/// hold, as Qt's `QAbstractSpinBox::timerEvent` resets it there: the
+/// hold, as Qt's repeat stops there (kde-more.md K243): the
 /// pointer moved onto the other arrow, the button still down, steps
 /// nothing.
 #[gpui::test]

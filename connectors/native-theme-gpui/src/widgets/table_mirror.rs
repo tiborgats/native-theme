@@ -4,8 +4,7 @@
 //! `DataTable` those columns. Right to left the application's first column
 //! stands at the right and a column resizes by its left edge, its right edge
 //! kept, as a reversed `QHeaderView` lays and resizes its sections
-//! (kde-more.md K246; qtbase v6.12.1 `qheaderview.cpp`,
-//! `QHeaderView::mouseMoveEvent` and `QHeaderViewPrivate::sectionHandleAt`).
+//! (kde-more.md K246).
 //! component lays its columns from the left in both directions
 //! (`table/state.rs`, `TableState::render_table_header`), so the mirror
 //! hands it the application's column `i` as its column `n - 1 - i`, keeps
@@ -24,11 +23,9 @@
 //! which scrolls by a pixel a move while a resize drags past the table's
 //! left edge (its branch for the right edge follows a return on the same
 //! test and never runs): a reversed `QHeaderView` scrolls nothing while a
-//! section is resized, only while one is moved (qtbase v6.12.1
-//! `qheaderview.cpp`, `QHeaderView::mouseMoveEvent`, `startAutoScroll` in
-//! `MoveSection` alone), and the mirror keeps the resized column's right
-//! edge under the scroll offset. Left to right component's handles, with
-//! that scroll, stay.
+//! section is resized (not measured), and the mirror keeps the resized
+//! column's right edge under the scroll offset. Left to right component's
+//! handles, with that scroll, stay.
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -581,9 +578,8 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The table's state: `TableState::new` over the mirror of `source`,
     /// whose Left and Right stop at the row's ends and Up and Down at the
-    /// first and the last row, as Qt's do (kde-more.md K256; qtbase v6.12.1
-    /// `qtableview.cpp`, `QTableView::moveCursor`), where component's wrap
-    /// round (`TableState::loop_selection`);
+    /// first and the last row, as Qt's do (kde-more.md K256), where
+    /// component's wrap round (`TableState::loop_selection`);
     /// right to left scrolled to the application's first column that is not
     /// pinned. Where the application turns the pinning off once the state
     /// is made (`TableState::col_fixed`) and the source pins a column, the

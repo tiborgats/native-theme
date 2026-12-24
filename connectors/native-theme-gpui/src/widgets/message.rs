@@ -247,8 +247,7 @@ fn close_button(id: ElementId, f: ClickHandler, window: &mut Window, cx: &mut Ap
 /// theme calls `file`, else the theme's `IconRole::WindowClose`, at `size`.
 /// It is a Tab stop, as Kirigami's tool buttons are and a tool bar's is not
 /// (kde-more.md K140), and no wider than its icon and padding: the least
-/// width is for a button with a text (breezestyle.cpp
-/// `pushButtonSizeFromContents` at breeze v6.8.4).
+/// width is for a button with a text (K262; an icon alone not measured).
 pub(super) fn flat_tool(
     id: ElementId,
     file: &'static str,

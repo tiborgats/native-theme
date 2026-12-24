@@ -669,10 +669,9 @@ fn refined_input(state: &Entity<InputState>, cx: &App) -> Input {
 
 /// K246: an empty field's Hebrew placeholder stands at the right, where the
 /// same word as the field's text stands, as Qt's line edit draws its
-/// placeholder by its own direction (qtbase v6.12.1 `qlineedit.cpp`,
-/// `QLineEdit::paintEvent`), in `input.placeholder`'s colour; gpui-base
-/// draws none of its own in the field, whose caret stays at the left. Read
-/// from the glyphs, GPUI Fast only, in both layout directions.
+/// placeholder by its own direction, in `input.placeholder`'s colour;
+/// gpui-base draws none of its own in the field, whose caret stays at the
+/// left. Read from the glyphs, GPUI Fast only, in both layout directions.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn an_empty_fields_hebrew_placeholder_stands_where_hebrew_text_does(base: &mut TestAppContext) {

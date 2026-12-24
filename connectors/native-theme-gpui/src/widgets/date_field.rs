@@ -559,7 +559,7 @@ impl SearchableListItem for Week {
 
 /// The days the weeks of `year` are listed by: every seventh from 1 January
 /// on, and the last day of the year where its week is none of theirs
-/// (kdatepicker.cpp, `fillWeeksCombo`).
+/// (not measured).
 pub(super) fn week_starts(year: i16) -> Vec<Date> {
     let Ok(first) = Date::new(year, 1, 1) else {
         return Vec::new();
@@ -580,8 +580,8 @@ pub(super) fn week_starts(year: i16) -> Vec<Date> {
 
 /// The 42 days of the month of `date`: from the `first` weekday at or
 /// before its first day, a week earlier where that is the first day itself,
-/// so at least one day of the month before is there (kdatetable.cpp,
-/// `dateFromPos`); `None` where the calendar has no such day.
+/// so at least one day of the month before is there (not measured); `None`
+/// where the calendar has no such day.
 fn days_about(date: Date, first: Weekday) -> Vec<Option<Date>> {
     let start = date.first_of_month();
     let before = match start.weekday().since(first) {
@@ -963,9 +963,9 @@ impl DateFieldState {
         self.go(start.checked_add(Span::new().days(days)).ok(), window, cx);
     }
 
-    /// A key on the grid (kdatetable.cpp, `keyPressEvent`): Up and Down a
-    /// week, Left, Right, Minus and Plus a day, N today, Enter and Return
-    /// take the date. Whether it took the key.
+    /// A key on the grid: Up and Down a week, Left, Right, Minus and Plus a
+    /// day, N today, Enter and Return take the date (kde-more.md K235 the
+    /// arrows; the rest not measured). Whether it took the key.
     fn grid_key(
         &mut self,
         event: &KeyDownEvent,
@@ -997,7 +997,7 @@ impl DateFieldState {
 
     /// A key on the closed field: Space, Alt+Down and F4 open the calendar
     /// as a combo box's list; Up and Down the day after and before, Page Up
-    /// and Page Down the month (kdatecombobox.cpp, `keyPressEvent`), each
+    /// and Page Down the month (not measured), each
     /// on to the first date that way the user may choose, where there is
     /// one.
     fn field_key(
@@ -1688,7 +1688,7 @@ fn navigation(
         .toolbar()
         .label(name)
         // As wide as the widest month, so the arrows stay where they are
-        // (kdatepicker.cpp, `setFontSize`).
+        // (not measured).
         .lettered(look.title.clone(), names.clone());
     // The shown month's row opens over the button (kde-more.md K187).
     let goes = state.clone();
@@ -2052,7 +2052,8 @@ impl Day {
     }
 
     /// Its colour: today's, the chosen day's over it and a Sunday's over
-    /// both, in the shown month alone (kdatetable.cpp, `paintCell`).
+    /// both, in the shown month alone (kde-more.md K187, K326; the chosen
+    /// day under a Sunday's colour not measured).
     fn colour(self, look: &CalendarLook) -> Hsla {
         if !self.of_month || !self.live {
             return look.other;
