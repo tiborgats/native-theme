@@ -9,12 +9,12 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
 | Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 102 | 29 | 3 | 51 | 19 |
-| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 194 | 8 | 73 | 52 | 61 |
+| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 196 | 8 | 75 | 52 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 285 | 15 | 140 | 46 | 84 |
 | Inputs (input, text area, combo box, list) | 191 | 3 | 81 | 47 | 60 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 117 | 5 | 21 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 165 | 0 | 85 | 39 | 41 |
-| **TOTAL** | **1054** | **60** | **403** | **262** | **329** |
+| **TOTAL** | **1056** | **60** | **405** | **262** | **329** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 227.
 
@@ -325,6 +325,8 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 
 | `window.title(normal).style` | `window.title_bar_font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `window.title(normal).weight` | `window.title_bar_font.weight` | DERIVED | → T18(c) |  |
 | `window.title_bar(normal).fill` | `window.title_bar_background`, `window.inactive_title_bar_background` | DIRECT | `visuals.widgets.open.weak_bg_fill` (of `window.title_bar_background`); \[window_title_bar\] `fill` (of `window.inactive_title_bar_background`) | one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's |
+| `window.title_bar(normal).stroke.color` | — (a home of the 0.8.0 model alone) | SCOPED | \[window_title_bar\] `stroke.color` | a home of the 0.8.0 model alone: as window.title_bar(normal).stroke.width, drawn over the title frame's fill |
+| `window.title_bar(normal).stroke.width` | — (a home of the 0.8.0 model alone) | SCOPED | \[window_title_bar\] `stroke.width` | a home of the 0.8.0 model alone: 0.7.2 had no title bar line; egui strokes the title frame round the title bar (egui-0.38.0/src/containers/window.rs, title_ui's header_frame); unstated, the window frame's, as egui's title frame is (Window::title_frame unwrap_or the window frame) |
 
 ### Buttons (button, link, switch, checkbox, radio, segmented control)
 
@@ -1258,8 +1260,8 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.window_shadow.color` | `window.frame(normal).shadows` | `colors.shadow` |  |
 | `visuals.window_shadow.offset` | `window.frame(normal).shadows` |  |  |
 | `visuals.window_shadow.spread` | — (a formula's result) | `window.frame(normal).shadows` |  |
-| `visuals.window_stroke.color` | `colors.window.border` |  | `combo_box.list(NONE).stroke.color` «combo_box.list», `dialog.panel.fill` \[dialog\], `dialog.panel.stroke.color` \[dialog\], `menu.panel(NONE).stroke.color` «menu», `menu.panel(NONE).stroke.color` «combo_box.list», `popover.panel.fill` \[popover\], `popover.panel.stroke.color` \[popover\], `popover.panel.stroke.color` «menu», `popover.panel.stroke.color` «combo_box.list», `tooltip.panel.fill` \[tooltip\], `tooltip.panel.stroke.color` \[tooltip\], `window.frame(normal).fill` \[window\], `window.frame(normal).stroke.color` \[window\] |
-| `visuals.window_stroke.width` | `layout.border_width` |  | `combo_box.list(NONE).stroke.width` «combo_box.list», `dialog.panel.stroke.width` \[dialog\], `menu.panel(NONE).stroke.width` «menu», `menu.panel(NONE).stroke.width` «combo_box.list», `popover.panel.stroke.width` \[popover\], `popover.panel.stroke.width` «menu», `popover.panel.stroke.width` «combo_box.list», `tooltip.panel.stroke.width` \[tooltip\], `window.frame(normal).stroke.width` \[window\] |
+| `visuals.window_stroke.color` | `colors.window.border` |  | `combo_box.list(NONE).stroke.color` «combo_box.list», `dialog.panel.fill` \[dialog\], `dialog.panel.stroke.color` \[dialog\], `menu.panel(NONE).stroke.color` «menu», `menu.panel(NONE).stroke.color` «combo_box.list», `popover.panel.fill` \[popover\], `popover.panel.stroke.color` \[popover\], `popover.panel.stroke.color` «menu», `popover.panel.stroke.color` «combo_box.list», `tooltip.panel.fill` \[tooltip\], `tooltip.panel.stroke.color` \[tooltip\], `window.frame(normal).fill` \[window\], `window.frame(normal).stroke.color` \[window\], `window.title_bar(normal).stroke.color` \[window_title_bar\] |
+| `visuals.window_stroke.width` | `layout.border_width` |  | `combo_box.list(NONE).stroke.width` «combo_box.list», `dialog.panel.stroke.width` \[dialog\], `menu.panel(NONE).stroke.width` «menu», `menu.panel(NONE).stroke.width` «combo_box.list», `popover.panel.stroke.width` \[popover\], `popover.panel.stroke.width` «menu», `popover.panel.stroke.width` «combo_box.list», `tooltip.panel.stroke.width` \[tooltip\], `window.frame(normal).stroke.width` \[window\], `window.title_bar(normal).stroke.width` \[window_title_bar\] |
 | \[card\] `fill` | — (the `Frame` preset's own value) |  | `card.container(NONE).fill` \[card\] |
 | \[card\] `inner_margin.bottom` | — (the `Frame` preset's own value) |  | `card.container(NONE).padding.bottom` \[card\] |
 | \[card\] `inner_margin.left` | — (the `Frame` preset's own value) |  | `card.container(NONE).padding.left` \[card\] |
@@ -1456,7 +1458,7 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `window.shadow.spread` | as window.shadow.offset |
 | `window_title_bar.corner_radius` | as window_title_bar.inner_margin.left |
 | `window_title_bar.inner_margin.bottom` | as window_title_bar.inner_margin.left |
-| `window_title_bar.inner_margin.left` | Frame::window's, as the window frame's; the title bar states only its fill (§5.2) |
+| `window_title_bar.inner_margin.left` | Frame::window's, as the window frame's; the title bar states only its fill and its line (§5.2) |
 | `window_title_bar.inner_margin.right` | as window_title_bar.inner_margin.left |
 | `window_title_bar.inner_margin.top` | as window_title_bar.inner_margin.left |
 | `window_title_bar.outer_margin.bottom` | as window.outer_margin.left |
@@ -1467,6 +1469,4 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `window_title_bar.shadow.color` | as window_title_bar.inner_margin.left |
 | `window_title_bar.shadow.offset` | as window_title_bar.inner_margin.left |
 | `window_title_bar.shadow.spread` | as window_title_bar.inner_margin.left |
-| `window_title_bar.stroke.color` | as window_title_bar.inner_margin.left |
-| `window_title_bar.stroke.width` | as window_title_bar.inner_margin.left |
 | `wrap_mode` | text-wrapping behaviour, not appearance data (§5.10) |

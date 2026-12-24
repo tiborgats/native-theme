@@ -652,6 +652,43 @@ fn the_radio_dot_shrinks_and_fades_together() {
     }
 }
 
+/// Where the theme states no `radio.dot_reveal`, the dot is there at once, whole, as egui draws
+/// it, while the circle fades: adwaita, patched to a 100 ms indicator transition so this crate
+/// paints the circle, states none.
+#[test]
+fn under_none_the_radio_dot_is_there_at_once() {
+    let way = "{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }";
+    let theme = patched_theme(
+        Preset::Adwaita,
+        &format!("[[widgets.radio.rules]]\nstates = []\nindicator.transition = {way}\n"),
+    );
+    let r = light(&theme);
+    assert_eq!(r.radio.dot_reveal, None, "adwaita states no dot reveal");
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, radio(&shown));
+    let _ = shot(&mut scene, &r, 0.0, vec![]);
+    shown.set(Check::On);
+    let mut radii = Vec::new();
+    for ms in [10.0, 40.0, 80.0, 150.0] {
+        let drawn = shot(&mut scene, &r, ms, vec![]);
+        let dot = drawn
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Circle(c) if c.fill.a() > 0 => Some(c.radius),
+                _ => None,
+            })
+            .fold(f32::INFINITY, f32::min);
+        radii.push(dot);
+    }
+    let settled = radii.last().copied().unwrap_or(f32::NAN);
+    assert!(settled.is_finite(), "a dot at rest: {radii:?}");
+    assert!(
+        radii.iter().all(|r| (r - settled).abs() < 1e-3),
+        "the dot grows: {radii:?}"
+    );
+}
+
 /// kde-more.md K319 (1), M41: a disabled box fades as an enabled one: checked, its fill is the
 /// unchecked one's in the first frame, half-way 50 ms on and the checked one's at 100 ms, from
 /// `DISABLED` to `DISABLED | CHECKED`; unchecked, it fades back the same way, the check box's

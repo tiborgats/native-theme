@@ -2357,7 +2357,7 @@ fn the_check_column_and_the_arrow_mirror_from_right_to_left() {
 }
 
 /// A menu none of whose items has a shortcut ends its widest item's text
-/// `menu.trailing_padding_without_shortcuts` before its edge (K873: 15), the item's trailing
+/// `menu.trailing_padding_without_shortcuts` before its edge (K897, K899: 14), the item's trailing
 /// padding where the theme states none (K874: 27), and that padding where an item has one.
 #[test]
 fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
@@ -2366,7 +2366,7 @@ fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
     let [_, right, _, _] = native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
     let right = right.unwrap();
     let room = r.menu.trailing_padding_without_shortcuts.unwrap();
-    assert_eq!((room, right), (15.0, 27.0), "K873, K874");
+    assert_eq!((room, right), (14.0, 27.0), "K897, K899, K874");
     let unstated = NtTheme::preset(Preset::KdeBreeze)
         .with_transform(|r| r.menu.trailing_padding_without_shortcuts = None);
     for (what, theme, shortcut, want) in [

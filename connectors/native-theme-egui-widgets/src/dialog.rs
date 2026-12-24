@@ -12,8 +12,9 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonOrder, DialogEntranceStyle, DialogTitlePlacement, Direction, Edges, IconStated,
-    IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated, WidgetState,
+    DialogButtonOrder, DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction,
+    Edges, IconStated, IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated,
+    WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
@@ -80,11 +81,14 @@ use width::{Needs, Width};
 /// [`Self::open`]. Without one the dialog is closed by the program alone. While a popup is open
 /// in the dialog, Escape and a click outside close the popup only.
 ///
-/// **Focus.** As it opens, its first widget that takes the focus gets it, the default button
-/// where that widget is a push button, unless the program has given the focus to another. The
-/// close button is in the Tab order, the last to get it.
+/// **Focus.** Where the theme states `dialog.interaction` `QDialog` (K234, K932), as it opens
+/// its first widget that takes the focus gets it, the default button where that widget is a push
+/// button, unless the program has given the focus to another; the close button is in the Tab
+/// order, the last to get it. Under `KirigamiDialog` (kde-breeze; K234, K377) the focus is on
+/// the dialog itself as it opens, on none of its widgets. Under either the focus the window had
+/// when the dialog opened is given back once it is gone (K934, K234).
 ///
-/// **Enter.** In a dialog Enter clicks the push button ([`Button`] but for
+/// **Enter.** Under `QDialog` alone, in a dialog Enter clicks the push button ([`Button`] but for
 /// [`ButtonKind::Tool`]) that has the focus. An Enter that no widget takes, from a check box or a
 /// field of one line say, presses the default button ([`Self::default_button`]), if the dialog
 /// has one; Ctrl+Enter (Command+Enter on a Mac) presses it too from a text field of one line or
@@ -92,11 +96,12 @@ use width::{Needs, Width};
 /// (K585, K586). An Enter that opened the dialog, also again on its way out, or is held since
 /// before it did, does neither, and nothing to egui's own widgets in it, until it is let go.
 ///
-/// With no atlas installed it is egui's `Modal` with the title in egui's heading style: it takes
-/// no focus at the open and gives none back at the close, and binds no key but egui's own
-/// Escape. With an atlas the keys and the focus above are Qt's and Kirigami's under every
-/// theme, which no datum gates yet (a `[error 0.8.3]` entry in `docs/todo.md`, audit rows 2 and
-/// 3).
+/// Under `KirigamiDialog` Enter and Return press no button (K234, K377): a focused button is
+/// pressed by Space at its release.
+///
+/// Where the theme states no `dialog.interaction`, and with no atlas installed, its keys and
+/// focus are egui's `Modal`'s: it takes no focus at the open and gives none back at the close,
+/// and binds no key but egui's own Escape; with no atlas the title is in egui's heading style.
 #[must_use = "You should call `.show(..)`"]
 pub struct Dialog<'a> {
     id: egui::Id,
@@ -152,8 +157,9 @@ const WITHIN: &str = "native-theme-dialog";
 #[derive(Clone, Copy, Debug)]
 struct Within {
     key: egui::Id,
-    /// Whether it takes keys: not in the pass it opens in, whose Enter may have opened it, nor
-    /// while it leaves, nor with no atlas installed, where it is egui's `Modal`.
+    /// Whether it takes Enter as Qt Widgets' `QDialog` (`dialog.interaction` `QDialog`, K234):
+    /// not in the pass it opens in, whose Enter may have opened it, nor while it leaves, nor
+    /// under another rule or none, where Enter presses no button of it.
     keys: bool,
     leaving: bool,
     default: Option<Choice>,
@@ -492,9 +498,15 @@ impl<'a> Dialog<'a> {
             .data(|d| d.get_temp::<Kept>(key))
             .filter(|kept| kept.pass.saturating_add(1) >= pass);
         let fresh = last.is_none();
-        // the focus taken at the open and given back at the close only under a theme (K189);
-        // with no atlas egui's `Modal`, which moves no focus
-        let themed = r.is_some();
+        // the focus taken at the open and given back at the close only where the theme states
+        // the dialog's rules (`dialog.interaction`: K934 for `QDialog`, K234 for
+        // `KirigamiDialog`); unstated, egui's `Modal`, which moves no focus
+        let rules = r.and_then(|r| r.dialog.interaction);
+        let themed = rules.is_some();
+        // Qt Widgets' Enter and Return: the default button, a line field's Shift+Enter, the
+        // Enter held from before (K234, K586)
+        let qdialog = rules == Some(DialogInteraction::QDialog);
+        let kirigami_rules = rules == Some(DialogInteraction::KirigamiDialog);
         if fresh && !self.open {
             if themed {
                 stack::give_back(ctx, key);
@@ -542,7 +554,7 @@ impl<'a> Dialog<'a> {
             }
         }
         let opened = self.open && (fresh || kept.leaving);
-        if themed && (opened || kept.enter_held) {
+        if qdialog && (opened || kept.enter_held) {
             kept.enter_held = keys::drop_held_enter(ctx);
         }
         // opened again on its way out, it has given the focus up
@@ -553,7 +565,7 @@ impl<'a> Dialog<'a> {
         }
 
         // a field of one line keeps the focus at Shift+Enter, as KDE's line edit (K586)
-        let shift_enter_field = keys::field_at_shift_enter(ctx).filter(|_| self.open && themed);
+        let shift_enter_field = keys::field_at_shift_enter(ctx).filter(|_| self.open && qdialog);
         let (least, most) = sizes(ctx, r);
         let from_content = r.is_some_and(|r| r.dialog.width_from_content == Some(true));
         let sizing = from_content && fresh;
@@ -572,7 +584,7 @@ impl<'a> Dialog<'a> {
         }
         let within = Within {
             key,
-            keys: self.open && !opened && themed,
+            keys: self.open && !opened && qdialog,
             leaving: !self.open,
             default: self.default,
         };
@@ -711,11 +723,14 @@ impl<'a> Dialog<'a> {
         if open {
             keys::keep_field_at_shift_enter(ctx, shift_enter_field);
             let default = kept_button(ctx, Within::default_key(key));
-            if kept.unfocused && r.is_some() {
+            if kept.unfocused && themed {
                 if response.is_top_modal && !sizing {
                     kept.unfocused = false;
                     let close = close_button.map(|(id, _)| id);
-                    if ctx.memory(|m| m.focused()).is_none()
+                    // Qt Widgets' first stop (K234, K932); Kirigami's focus is on the dialog
+                    // itself, on none of its controls (K234, K377)
+                    if !kirigami_rules
+                        && ctx.memory(|m| m.focused()).is_none()
                         && let Some(stop) = first_stop(ctx, (key, layer), default, close)
                     {
                         ctx.memory_mut(|m| m.request_focus(stop));

@@ -11,8 +11,12 @@
 //! (egui-0.38.0 `src/context.rs`, `Context::get_response`), so the widget is added with those
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
 //! release.
+//!
+//! All of it only where the theme states `button.interaction` `QAbstractButton` (kde-breeze);
+//! where it states none, and with no atlas, a widget's keys are egui's own.
 
-use native_theme_egui::egui;
+use native_theme_egui::native_theme::ButtonInteraction;
+use native_theme_egui::{ThemeAtlas, egui};
 
 /// What Space did to a widget in this pass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -175,6 +179,11 @@ pub(crate) fn add<R>(
 ) -> R {
     let held_id = id.with("native_theme_space_held");
     let ctx = ui.ctx().clone();
+    if !qt_keys(&ctx) {
+        // egui's own keys where the theme states no `button.interaction`
+        ctx.data_mut(|d| d.remove::<bool>(held_id));
+        return add(ui, Press::default());
+    }
     let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
     if was_held && ui.is_enabled() && escaped(&ctx) {
         // Escape cancels the press and the widget keeps the focus, which egui took away at the
@@ -226,6 +235,17 @@ pub(crate) fn add<R>(
     }
     put_back(&ctx, kept);
     out
+}
+
+/// Whether the theme installed in `ctx` states Qt's button keys (`button.interaction`
+/// `QAbstractButton`, K177), which the module's rules are; with none stated, or no atlas, a
+/// button-like widget's keys are egui's own.
+fn qt_keys(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+        atlas
+            .resolved(ctx)
+            .is_some_and(|r| r.button.interaction == Some(ButtonInteraction::QAbstractButton))
+    })
 }
 
 /// A press of Escape with no modifier.

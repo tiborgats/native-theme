@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 402, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 404, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1054,
+        1056,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -532,7 +532,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 51, 19],
-        [8, 73, 52, 61],
+        [8, 75, 52, 61],
         [15, 140, 46, 84],
         [3, 81, 47, 60],
         [5, 21, 27, 64],
@@ -1846,6 +1846,9 @@ const MODEL_ONLY: &[&str] = &[
     // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
     "typography.body.line_height",
     "window.title(normal).line_height",
+    // K914 (core round 66): the title bar's own line
+    "window.title_bar(normal).stroke.width",
+    "window.title_bar(normal).stroke.color",
     // E7: a table's grid and stripes
     "list.grid_shown",
     "list.grid_color_disabled",

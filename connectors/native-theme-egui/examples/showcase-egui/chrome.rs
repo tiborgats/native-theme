@@ -2281,12 +2281,23 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                             ui.available_width()
                         };
                         dialog.add(registry, ui, "palette query", |ui| {
-                            ui.add(
+                            let field = ui.add(
                                 egui::TextEdit::singleline(&mut query)
                                     .id(query_id)
                                     .hint_text("A page, a preset or a colour mode…")
                                     .desired_width(width),
-                            )
+                            );
+                            // the field takes the focus as the palette opens, gpui-component's
+                            // `Command` focusing its input, under every dialog rule
+                            let given = query_id.with("given");
+                            if open && !ui.data(|d| d.get_temp::<bool>(given).unwrap_or(false)) {
+                                if field.has_focus() {
+                                    ui.data_mut(|d| d.insert_temp(given, true));
+                                } else {
+                                    field.request_focus();
+                                }
+                            }
+                            field
                         });
                         registry.note_last(
                             "padding",
@@ -2404,6 +2415,7 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
         if shown.is_none() {
             app.palette_shown = None;
         }
+        ui.data_mut(|d| d.remove::<bool>(query_id.with("given")));
         return;
     }
     let state = PaletteState { query, selected };

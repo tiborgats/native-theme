@@ -1962,6 +1962,16 @@ sinks   = [
 ]
 note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's"
 
+["window.title_bar(normal).stroke.width"]
+verdict = "scoped"
+sinks   = [{ path = "stroke.width", surface = "window_title_bar" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no title bar line; egui strokes the title frame round the title bar (egui-0.38.0/src/containers/window.rs, title_ui's header_frame); unstated, the window frame's, as egui's title frame is (Window::title_frame unwrap_or the window frame)"
+
+["window.title_bar(normal).stroke.color"]
+verdict = "scoped"
+sinks   = [{ path = "stroke.color", surface = "window_title_bar" }]
+note    = "a home of the 0.8.0 model alone: as window.title_bar(normal).stroke.width, drawn over the title frame's fill"
+
 # ---- §5.3 Buttons and selection controls — button, link, switch, checkbox, radio, segmented control
 
 ["button.body(CHECKED).fill"]
@@ -7131,12 +7141,10 @@ upstream = "native-theme-egui has no cell for it: egui's Separator takes the sco
 "window.shadow.blur"   = "as window.shadow.offset"
 "window.shadow.spread" = "as window.shadow.offset"
 "window.shadow.color"  = "as window.shadow.offset"
-"window_title_bar.inner_margin.left"   = "Frame::window's, as the window frame's; the title bar states only its fill (§5.2)"
+"window_title_bar.inner_margin.left"   = "Frame::window's, as the window frame's; the title bar states only its fill and its line (§5.2)"
 "window_title_bar.inner_margin.right"  = "as window_title_bar.inner_margin.left"
 "window_title_bar.inner_margin.top"    = "as window_title_bar.inner_margin.left"
 "window_title_bar.inner_margin.bottom" = "as window_title_bar.inner_margin.left"
-"window_title_bar.stroke.width"        = "as window_title_bar.inner_margin.left"
-"window_title_bar.stroke.color"        = "as window_title_bar.inner_margin.left"
 "window_title_bar.corner_radius"       = "as window_title_bar.inner_margin.left"
 "window_title_bar.outer_margin.left"   = "as window.outer_margin.left"
 "window_title_bar.outer_margin.right"  = "as window.outer_margin.left"

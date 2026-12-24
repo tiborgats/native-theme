@@ -2454,6 +2454,13 @@ pub(crate) fn frame_source(
             "window.title_bar(normal).fill",
             notes,
         ),
+        title_bar_line: {
+            const WIDTH: &str = "window.title_bar(normal).stroke.width";
+            let part = r.window.title_bar(window);
+            meet_stroke(&part, WIDTH, notes);
+            let (edge, align) = edge(&part);
+            (edge.color, edge.width.map(|w| (w, WIDTH)), align)
+        },
         dialog: surface(&r.dialog.panel, homes!("dialog.panel"), notes),
         popover: surface(&r.popover.panel, homes!("popover.panel"), notes),
         tooltip: surface(&r.tooltip.panel, homes!("tooltip.panel"), notes),

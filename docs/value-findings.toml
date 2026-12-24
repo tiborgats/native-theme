@@ -22716,22 +22716,22 @@ value = 0.0
 source = "kde-more.md K814 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode the first tab at the widget's edge) (core round 62)"
 
 [[entry]]
-row = "KDE K816"
+row = "KDE K897"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "menu.shortcut_gap"
-value = 4.0
-source = "kde-more.md K816 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 4 between the widest label's advance and the widest shortcut's) (core round 62)"
+value = 3.0
+source = "kde-more.md K897, K899, K902 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, 1062 of 1062 menus: an item with a shortcut B + 46 wide, the label from 16 and the key ending 27 from the row's edge, so 3 from the label's bounding box to the key; K816's 4 was ink to ink) (core round 64)"
 
 [[entry]]
-row = "KDE K816"
+row = "KDE K897"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "menu.shortcut_gap"
-value = 4.0
-source = "kde-more.md K816 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 4 between the widest label's advance and the widest shortcut's) (core round 62)"
+value = 3.0
+source = "kde-more.md K897, K899, K902 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, 1062 of 1062 menus: an item with a shortcut B + 46 wide, the label from 16 and the key ending 27 from the row's edge, so 3 from the label's bounding box to the key; K816's 4 was ink to ink) (core round 64)"
 
 [[entry]]
 row = "KDE K42"
@@ -22950,22 +22950,22 @@ value = 5.0
 source = "kde.md U25: Frame_FrameRadius 5, the flat button's corners K126 names (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K825"
+row = "KDE K904"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(NONE).focus.offset"
 value = 0.0
-source = "kde-more.md K825 (probe Q37, a QPushButton focused by setFocus: the 2 px ring outside the button's line, which stays as it is) (core round 63, the review of round 62, M1)"
+source = "kde-more.md K904 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton focused by a Tab key click, the band 2 px from 1 outside the widget to the button's frame, which stands 1 inside the widget, so its inner edge on the frame's outer edge; no inner line), K825 (probe Q37, focused by setFocus: the 2 px ring outside the button's line) (core round 63, the review of round 62, M1; core round 65, the review of round 64, minor 1)"
 
 [[entry]]
-row = "KDE K825"
+row = "KDE K904"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(NONE).focus.offset"
 value = 0.0
-source = "kde-more.md K825 (probe Q37, a QPushButton focused by setFocus: the 2 px ring outside the button's line, which stays as it is) (core round 63, the review of round 62, M1)"
+source = "kde-more.md K904 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton focused by a Tab key click, the band 2 px from 1 outside the widget to the button's frame, which stands 1 inside the widget, so its inner edge on the frame's outer edge; no inner line), K825 (probe Q37, focused by setFocus: the 2 px ring outside the button's line) (core round 63, the review of round 62, M1; core round 65, the review of round 64, minor 1)"
 
 [[entry]]
 row = "KDE D29"
@@ -25596,22 +25596,22 @@ value = true
 source = "kde-more.md K106: tiled to an edge, corners 0, all four; the shadow stays (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
 
 [[entry]]
-row = "KDE K873"
+row = "KDE K897"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "menu.trailing_padding_without_shortcuts"
-value = 15.0
-source = "kde-more.md K873 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light: the widest label's last ink 15 logical px from the row's edge in a menu without shortcuts, at 1 and 2) (core round 63)"
+value = 14.0
+source = "kde-more.md K897, K899, K902 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, 1062 of 1062 menus: an item without a shortcut B + 30 wide, the label from 16, so 14 after the label's bounding box; K873's 15 was the ink of a label whose box is its advance + 1) (core round 64)"
 
 [[entry]]
-row = "KDE K873"
+row = "KDE K897"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "menu.trailing_padding_without_shortcuts"
-value = 15.0
-source = "kde-more.md K873 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light: the widest label's last ink 15 logical px from the row's edge in a menu without shortcuts, at 1 and 2) (core round 63)"
+value = 14.0
+source = "kde-more.md K897, K899, K902 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, 1062 of 1062 menus: an item without a shortcut B + 30 wide, the label from 16, so 14 after the label's bounding box; K873's 15 was the ink of a label whose box is its advance + 1) (core round 64)"
 
 [[entry]]
 row = "KDE K877"
@@ -25774,3 +25774,695 @@ scheme = "dark"
 at = "scrollbar.thumb(NONE).stroke.width"
 value = 1.001
 source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the scroll bar's thumb (core round 63, item 3: one of round 62's P* leaves, which cited no row)"
+
+# kde-more.md K859, K881: the date field's popup as a menu, a disabled tab bar's line (0.8.3 core round 64)
+
+[[entry]]
+row = "KDE K881"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.bar(DISABLED).stroke.bottom.paint"
+value = "#d6d7d9"
+source = "kde-more.md K881 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the line under a QTabWidget's tabs, the widget disabled as a whole, the Disabled group's frame line) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K881"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.bar(DISABLED).stroke.bottom.paint"
+value = "#2d3033"
+source = "kde-more.md K881 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the line under a QTabWidget's tabs, the widget disabled as a whole, the Disabled group's frame line) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.corners"
+value = 5.0005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's outline radius, kde.md D30 and probe FP's path radius 4.5 + 0.5005) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.stroke.width"
+value = 1.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's 1 px line, kde.md D30) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.stroke_inset"
+value = 0.5005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's pen path 0.5005 inside, kde-more.md K215, probe FP) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 2.0, blur = 10.0, spread = -2.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 5.0, blur = 20.0, spread = -2.0, color = "#00000038", inset = false }]
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's shadow, kde-more.md K1; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.transition"
+value = { duration_ms = 150, delay_ms = 0, timing = "linear" }
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's fade, kde-more.md K59, KWin's fadingpopups; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup_date_actions"
+value = true
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: below the picker a 5 high separator and nine `QAction`s 29 high, Next Year to Last Year, `out_q38_pop_date_*`'s action list) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.corners"
+value = 5.0005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's outline radius, kde.md D30 and probe FP's path radius 4.5 + 0.5005) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.stroke.width"
+value = 1.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's 1 px line, kde.md D30) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.stroke_inset"
+value = 0.5005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's pen path 0.5005 inside, kde-more.md K215, probe FP) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 2.0, blur = 10.0, spread = -2.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 5.0, blur = 20.0, spread = -2.0, color = "#00000038", inset = false }]
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's shadow, kde-more.md K1; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.transition"
+value = { duration_ms = 150, delay_ms = 0, timing = "linear" }
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's fade, kde-more.md K59, KWin's fadingpopups; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup_date_actions"
+value = true
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: below the picker a 5 high separator and nine `QAction`s 29 high, Next Year to Last Year, `out_q38_pop_date_*`'s action list) (core round 64, the review of round 63, S5)"
+
+# kde-more.md K132: a combo box's open list against its field (0.8.3 core round 64)
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.list(NONE).margin.top"
+value = 0.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): opened below, the list's top on the box's last row, the box's bottom − 1 at 1 and 2, so it touches the field's frame, which stands 1 inside the box; K909 (probe Q40) the same for the plain box (the editable box's list: `combo_box.edit_list_as_plain`), the popup's top 1 above the combo's bottom (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.list(NONE).margin.left"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side; K909 (probe Q40) the same for the plain box (the editable box's list: `combo_box.edit_list_as_plain`), the popup at the combo's x and of its width (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.list(NONE).margin.right"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side; K909 (probe Q40) the same for the plain box (the editable box's list: `combo_box.edit_list_as_plain`), the popup at the combo's x and of its width (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.list(NONE).margin.top"
+value = 0.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): opened below, the list's top on the box's last row, the box's bottom − 1 at 1 and 2, so it touches the field's frame, which stands 1 inside the box; K909 (probe Q40) the same for the plain box (the editable box's list: `combo_box.edit_list_as_plain`), the popup's top 1 above the combo's bottom (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.list(NONE).margin.left"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side; K909 (probe Q40) the same for the plain box (the editable box's list: `combo_box.edit_list_as_plain`), the popup at the combo's x and of its width (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.list(NONE).margin.right"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side; K909 (probe Q40) the same for the plain box (the editable box's list: `combo_box.edit_list_as_plain`), the popup at the combo's x and of its width (core round 64, the review of round 63, minor 4)"
+
+# kde-more.md K904 to K911: the trace-699 entry's leaves probe Q40 read (0.8.3 core round 64)
+
+[[entry]]
+row = "KDE K904"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.body(NONE).focus.corners"
+value = 5.0
+source = "kde-more.md K904 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton focused by Tab, the band 2 px from 1 outside the widget to its frame, the frame 1 inside the widget, the band's inner edge radius 5 by fit, nothing changed inside the frame) (core round 64)"
+
+[[entry]]
+row = "KDE K904"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.body(NONE).focus.inner_stroke"
+value = "none"
+source = "kde-more.md K904 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton focused by Tab, the band 2 px from 1 outside the widget to its frame, the frame 1 inside the widget, the band's inner edge radius 5 by fit, nothing changed inside the frame) (core round 64)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.field(NONE).focus.corners"
+value = 5.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain QComboBox focused by Tab, as the push button: the band 2 px from 1 outside the widget to the field's frame, which stands 1 inside the widget, its inner edge radius 5 by fit, no inner line) (core round 64)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.field(NONE).focus.inner_stroke"
+value = "none"
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain QComboBox focused by Tab, as the push button: the band 2 px from 1 outside the widget to the field's frame, which stands 1 inside the widget, its inner edge radius 5 by fit, no inner line) (core round 64)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.field(NONE).focus.offset"
+value = 0.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain QComboBox focused by Tab, as the push button: the band 2 px from 1 outside the widget to the field's frame, which stands 1 inside the widget, its inner edge radius 5 by fit, no inner line) (core round 64)"
+
+[[entry]]
+row = "KDE K907"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.icon_text_gap"
+value = 4.0
+source = "kde-more.md K907 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton's sizeHint with a 16 px icon 170, without 150, so 16 + 4) (core round 64)"
+
+[[entry]]
+row = "KDE K908"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "colors.view.foreground_muted"
+value = "#707d8a"
+source = "kde-more.md K908 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: kdeglobals [Colors:View] ForegroundInactive, the palettes' PlaceholderText, the placeholder's painted colour and Kirigami's View set alike) (core round 64)"
+
+[[entry]]
+row = "KDE K910"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.fill(NONE).stroke_inset"
+value = 0.5
+source = "kde-more.md K910 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the filled part's 1 px line fits a stroke centred 0.5 inside the edge, the fill from its centre line, by the device rows' colours at 2) (core round 64)"
+
+[[entry]]
+row = "KDE K910"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "slider.active_track(NONE).stroke_inset"
+value = 0.5
+source = "kde-more.md K910 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the slider's groove as the progress bar's, a stroke centred 0.5 inside the edge) (core round 64)"
+
+[[entry]]
+row = "KDE K911"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.label_gap"
+value = 4.0
+source = "kde-more.md K911 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a qqc2-desktop-style Switch, `spacing` 4, the indicator's end to the text's first ink 4, both directions) (core round 64)"
+
+[[entry]]
+row = "KDE K911"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.label_gap_stretches"
+value = false
+source = "kde-more.md K911 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: at 300 wide the text stays beside the indicator) (core round 64)"
+
+[[entry]]
+row = "KDE K911"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.label_side"
+value = "trailing"
+source = "kde-more.md K911 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the text right of the indicator left to right, left of it right to left) (core round 64)"
+
+[[entry]]
+row = "KDE K904"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.body(NONE).focus.corners"
+value = 5.0
+source = "kde-more.md K904 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton focused by Tab, the band 2 px from 1 outside the widget to its frame, the frame 1 inside the widget, the band's inner edge radius 5 by fit, nothing changed inside the frame) (core round 64)"
+
+[[entry]]
+row = "KDE K904"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.body(NONE).focus.inner_stroke"
+value = "none"
+source = "kde-more.md K904 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton focused by Tab, the band 2 px from 1 outside the widget to its frame, the frame 1 inside the widget, the band's inner edge radius 5 by fit, nothing changed inside the frame) (core round 64)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.field(NONE).focus.corners"
+value = 5.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain QComboBox focused by Tab, as the push button: the band 2 px from 1 outside the widget to the field's frame, which stands 1 inside the widget, its inner edge radius 5 by fit, no inner line) (core round 64)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.field(NONE).focus.inner_stroke"
+value = "none"
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain QComboBox focused by Tab, as the push button: the band 2 px from 1 outside the widget to the field's frame, which stands 1 inside the widget, its inner edge radius 5 by fit, no inner line) (core round 64)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.field(NONE).focus.offset"
+value = 0.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain QComboBox focused by Tab, as the push button: the band 2 px from 1 outside the widget to the field's frame, which stands 1 inside the widget, its inner edge radius 5 by fit, no inner line) (core round 64)"
+
+[[entry]]
+row = "KDE K907"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.icon_text_gap"
+value = 4.0
+source = "kde-more.md K907 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a QPushButton's sizeHint with a 16 px icon 170, without 150, so 16 + 4) (core round 64)"
+
+[[entry]]
+row = "KDE K908"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.view.foreground_muted"
+value = "#a1a9b1"
+source = "kde-more.md K908 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: kdeglobals [Colors:View] ForegroundInactive, the palettes' PlaceholderText, the placeholder's painted colour and Kirigami's View set alike) (core round 64)"
+
+[[entry]]
+row = "KDE K910"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.fill(NONE).stroke_inset"
+value = 0.5
+source = "kde-more.md K910 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the filled part's 1 px line fits a stroke centred 0.5 inside the edge, the fill from its centre line, by the device rows' colours at 2) (core round 64)"
+
+[[entry]]
+row = "KDE K910"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "slider.active_track(NONE).stroke_inset"
+value = 0.5
+source = "kde-more.md K910 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the slider's groove as the progress bar's, a stroke centred 0.5 inside the edge) (core round 64)"
+
+[[entry]]
+row = "KDE K911"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.label_gap"
+value = 4.0
+source = "kde-more.md K911 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a qqc2-desktop-style Switch, `spacing` 4, the indicator's end to the text's first ink 4, both directions) (core round 64)"
+
+[[entry]]
+row = "KDE K911"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.label_gap_stretches"
+value = false
+source = "kde-more.md K911 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: at 300 wide the text stays beside the indicator) (core round 64)"
+
+[[entry]]
+row = "KDE K911"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.label_side"
+value = "trailing"
+source = "kde-more.md K911 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the text right of the indicator left to right, left of it right to left) (core round 64)"
+
+[[entry]]
+row = "KDE K900"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.width_columns"
+value = [22.0, 22.0]
+source = "kde-more.md K900 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, 59 menus at 9, 10 and 11 pt, scales 1, 1.25 and 2: an icon anywhere in the menu adds 22 to every item, a checkable action 22, both 44) (core round 64)"
+
+[[entry]]
+row = "KDE K900"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.width_columns"
+value = [22.0, 22.0]
+source = "kde-more.md K900 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, 59 menus at 9, 10 and 11 pt, scales 1, 1.25 and 2: an icon anywhere in the menu adds 22 to every item, a checkable action 22, both 44) (core round 64)"
+
+# The None-path audits' datums and the editable combo box's list (0.8.3 core round 65)
+
+[[entry]]
+row = "KDE K177"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.interaction"
+value = "q_abstract_button"
+source = "kde-more.md K177 (Space and Select press, Enter and Return only a dialog's push button, the action at the key's release), K234 (a check box passes Enter on to its dialog), K166 (Space held: the press without the hover line), K205, K731 (a press focuses a push button and a check box), K272, K330 (a date picker's tool buttons take none); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K177"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.interaction"
+value = "q_abstract_button"
+source = "kde-more.md K177 (Space and Select press, Enter and Return only a dialog's push button, the action at the key's release), K234 (a check box passes Enter on to its dialog), K166 (Space held: the press without the hover line), K205, K731 (a press focuses a push button and a check box), K272, K330 (a date picker's tool buttons take none); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K234"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core round 66, the review of round 65, M1)"
+
+[[entry]]
+row = "KDE K234"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K377 (Kirigami's dialog: no default button, Return and Enter press nothing, Escape rejects), K234 (its Kirigami part: the first focus on the dialog, the Tab order going round, Space at the release, the focus given back), K189 (CloseOnReleaseOutside in Kirigami's files); the dialog's look is Kirigami's, so its interaction too (the datums decision's §12); a behaviour of the toolkit, the same datum in both schemes (core round 66, the review of round 65, M1)"
+
+[[entry]]
+row = "KDE K235"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.interaction"
+value = "k_date_picker"
+source = "kde-more.md K235 (the day table's arrows, both directions), K272, K330 (the navigation buttons take no focus from a press, the table takes it at the release); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K235"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.interaction"
+value = "k_date_picker"
+source = "kde-more.md K235 (the day table's arrows, both directions), K272, K330 (the navigation buttons take no focus from a press, the table takes it at the release); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K98"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tooltip.dismissal"
+value = "q_tool_tip"
+source = "kde-more.md K98 (a click, the wheel, or a change of the focus or the window hides the tooltip at once; a click, a key, the wheel or a change of the focus ends the quick reshow); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K98"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tooltip.dismissal"
+value = "q_tool_tip"
+source = "kde-more.md K98 (a click, the wheel, or a change of the focus or the window hides the tooltip at once; a click, a key, the wheel or a change of the focus ends the quick reshow); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K231"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.interaction"
+value = "q_tab_bar"
+source = "kde-more.md K231 (Left and Right alone choose the next enabled tab at once, swapped from right to left, stopping at the ends), K164 (the Right key, the focus on the current tab only); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K231"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.interaction"
+value = "q_tab_bar"
+source = "kde-more.md K231 (Left and Right alone choose the next enabled tab at once, swapped from right to left, stopping at the ends), K164 (the Right key, the focus on the current tab only); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K212"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.interaction"
+value = "q_scroll_bar"
+source = "kde-more.md K299, K345 (a press on the groove jumps the handle under the pointer), K212, K345 (the press gives the view the focus where it takes a press's focus), K206, K238 (a held handle stays hovered until the release); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K212"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.interaction"
+value = "q_scroll_bar"
+source = "kde-more.md K299, K345 (a press on the groove jumps the handle under the pointer), K212, K345 (the press gives the view the focus where it takes a press's focus), K206, K238 (a held handle stays hovered until the release); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K909"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_list_as_plain"
+value = true
+source = "kde-more.md K909 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain and an editable QComboBox 200 wide open the same popup, at the widget's x and width, its top 1 above the widget's bottom; round the editable field, the whole widget, 0 at the sides and 1 over its lower edge) (core round 65, the review of round 64, M1)"
+
+[[entry]]
+row = "KDE K909"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_list_as_plain"
+value = true
+source = "kde-more.md K909 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain and an editable QComboBox 200 wide open the same popup, at the widget's x and width, its top 1 above the widget's bottom; round the editable field, the whole widget, 0 at the sides and 1 over its lower edge) (core round 65, the review of round 64, M1)"
+[[entry]]
+row = "KDE K179"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "radio.dot_reveal"
+value = "breeze_grow"
+source = "kde-more.md K179 (Breeze 6.8.4 on Qt 6.12.1, light and dark, scales 1 and 2: both ways the dot drawn at radius 3c and opacity c with the fill's fade, its area c³ within 0.02 where c is 0.37 or more), K53; a behaviour of the style, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K179"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "radio.dot_reveal"
+value = "breeze_grow"
+source = "kde-more.md K179 (Breeze 6.8.4 on Qt 6.12.1, light and dark, scales 1 and 2: both ways the dot drawn at radius 3c and opacity c with the fill's fade, its area c³ within 0.02 where c is 0.37 or more), K53; a behaviour of the style, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K190"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.slide_fill"
+value = "breeze_track"
+source = "kde-more.md K190 (qqc2-desktop-style 6.33.0 SwitchIndicator: the checked fill from the track's leading end to the thumb's far edge, the lines changing at once), K337 (light, scale 1: the fill follows the thumb, right to left mirrored); the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K190"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.slide_fill"
+value = "breeze_track"
+source = "kde-more.md K190 (qqc2-desktop-style 6.33.0 SwitchIndicator: the checked fill from the track's leading end to the thumb's far edge, the lines changing at once), K337 (light, scale 1: the fill follows the thumb, right to left mirrored); the same datum in both schemes (core round 65, the datums decision's §11)"
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.stroke.width"
+value = 1.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.offset"
+value = 0.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.corners"
+value = 5.5
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.inner_stroke"
+value = "none"
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.stroke.width"
+value = 1.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.offset"
+value = 0.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.corners"
+value = 5.5
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.inner_stroke"
+value = "none"
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+# Probe Q41's datums (0.8.3 core round 66)
+
+[[entry]]
+row = "KDE K918"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "slider.interaction"
+value = "q_slider"
+source = "kde-more.md K918 (probe Q41, Breeze 6.8.4 on Qt 6.12.1: the keys' single and page steps, Home and End, Left and Right swapped right to left, K246), K919 (the wheel, three single steps a notch, Ctrl or Shift a page), K920 (every press gives the focus, the groove pages on while held, the middle press jumps), K206, K921 (the held handle keeps its pressed look); a behaviour of the toolkit, the same datum in both schemes (core round 66)"
+
+[[entry]]
+row = "KDE K918"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "slider.interaction"
+value = "q_slider"
+source = "kde-more.md K918 (probe Q41, Breeze 6.8.4 on Qt 6.12.1: the keys' single and page steps, Home and End, Left and Right swapped right to left, K246), K919 (the wheel, three single steps a notch, Ctrl or Shift a page), K920 (every press gives the focus, the groove pages on while held, the middle press jumps), K206, K921 (the held handle keeps its pressed look); a behaviour of the toolkit, the same datum in both schemes (core round 66)"
+
+[[entry]]
+row = "KDE K924"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.short_fill"
+value = "breeze_cut"
+source = "kde-more.md K924 (probe Q41, Breeze 6.8.4 on Qt 6.12.1, bars 6 and 24 high with a 6 thick groove, light and dark, scales 1 and 2, right to left at 1: a fill up to 6 long is the 6 long fill cut at its own length, from 7 on the plain fill of its length) (core round 66)"
+
+[[entry]]
+row = "KDE K924"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.short_fill"
+value = "breeze_cut"
+source = "kde-more.md K924 (probe Q41, Breeze 6.8.4 on Qt 6.12.1, bars 6 and 24 high with a 6 thick groove, light and dark, scales 1 and 2, right to left at 1: a fill up to 6 long is the 6 long fill cut at its own length, from 7 on the plain fill of its length) (core round 66)"

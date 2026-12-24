@@ -4,16 +4,66 @@ use super::{PartRules, WidgetOrigin, unstated_part};
 use crate::query::StyleQuery;
 use crate::style::PartStyle;
 
+/// How a slider answers the keyboard and the pointer
+/// ([`SliderWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum SliderInteraction {
+    /// Qt's `QSlider`, as KDE runs it (Qt 6.12.1, Breeze 6.8.4):
+    ///
+    /// * **The keys** (kde-more.md K918), with the focus, on a horizontal
+    ///   and a vertical slider alike: Right and Up one single step up, Left
+    ///   and Down one down, Page Up and Page Down one page step up and down,
+    ///   Home the least value and End the greatest; Ctrl, Shift and Alt
+    ///   change none of them, and Plus, Minus and Space do nothing. Each key
+    ///   acts at its press. From right to left (K246, K918) Left raises the
+    ///   value and Right lowers it, on a vertical slider too; Up, Down, the
+    ///   page keys, Home and End keep their sense.
+    /// * **The wheel** (K919) acts over the slider without the focus and
+    ///   gives it none. One notch (an angle of 120 eighths of a degree) is
+    ///   three single steps, the system's wheel lines (Qt's `angleDelta`:
+    ///   +120 up raises the value, +120 sideways lowers it); with Ctrl or
+    ///   Shift one notch is one page step. Parts of a notch add up, the value
+    ///   moving by the whole steps of the sum. From right to left the same,
+    ///   not mirrored.
+    /// * **A press** (K920) of any button, on the handle or the groove,
+    ///   gives the slider the focus. A left press on the handle holds it for
+    ///   dragging. A left press on the groove moves one page step towards the
+    ///   pointer at the press and then, while it is held, one page step after
+    ///   another up to the end of the range, not stopping at the pointer;
+    ///   moving the pointer does not drag, and Shift or Ctrl change nothing.
+    ///   A middle press moves the handle under the pointer and holds it for
+    ///   dragging; a right press changes nothing. A vertical slider's groove
+    ///   has the greatest value at its top; from right to left a press on the
+    ///   groove towards the left end raises the value (K246).
+    /// * **A held handle** keeps its pressed look until the release, wherever
+    ///   the pointer is (K206, K921). After the release it has the focused
+    ///   look, as the press gave the focus, which is the hovered one; with
+    ///   the focus gone, the look at rest (K921).
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: the
+    /// groove's repeat times on an idle machine (K920 read the first repeat
+    /// 474 to 547 ms after the press, then one about every 50 ms, under
+    /// load), a held key's repeat, and a wheel's turn routed by the window
+    /// system.
+    QSlider,
+}
+
 /// A slider. The track's thickness is exact: `track.min_size` equals
 /// `max_size` across the slider's axis; the thumb's size likewise on
 /// `thumb`.
 ///
 /// A horizontal slider follows
 /// [`ThemeContext::direction`](crate::ThemeContext::direction): from right to
-/// left its least value is at the right, the filled portion runs from the
-/// right end to the thumb, the Right key lowers the value and the Left key
-/// raises it; Up, Down, Page Up, Page Down, Home and End keep their sense
-/// (measured on KDE, kde-more.md K246).
+/// left its least value is at the right and the filled portion runs from the
+/// right end to the thumb (measured on KDE, kde-more.md K246). Its keys
+/// there are [`interaction`](Self::interaction)'s.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SliderWidget {
@@ -29,6 +79,14 @@ pub struct SliderWidget {
     /// The opacity of the whole disabled slider drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// How the slider answers the keyboard and the pointer: its keys, its
+    /// wheel, the focus a press gives and a held thumb's look; `None` where
+    /// no source states it (the toolkit's own). A connector runs the stated
+    /// model whatever the slider's look, and where it is `None` leaves them
+    /// to its toolkit's own slider (iced's `slider` steps by Up and Down
+    /// only while the pointer is over it, steps by Ctrl and the wheel and
+    /// sets the default by Command and a press).
+    pub interaction: Option<SliderInteraction>,
     pub(crate) track: PartRules,
     pub(crate) active_track: PartRules,
     pub(crate) thumb: PartRules,
@@ -65,6 +123,7 @@ impl SliderWidget {
             tick_length,
             tick_length_above_only: None,
             disabled_opacity,
+            interaction: None,
             track,
             active_track,
             thumb,

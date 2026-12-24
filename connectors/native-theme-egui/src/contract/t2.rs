@@ -43,12 +43,13 @@ const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
 /// The rows T2 cannot splice: window chrome homes every bundled preset states alike, which only
 /// a probe could move, and no public route states a window part (`WindowChrome`'s parts are
 /// private, and a patch has no window section, 0.8.0 spec §7). Each must stay unspliced.
-const NO_ROUTE: [&str; 5] = [
+const NO_ROUTE: [&str; 6] = [
     "window.frame(normal).padding.bottom",
     "window.frame(normal).padding.left",
     "window.frame(normal).padding.right",
     "window.frame(normal).padding.top",
     "window.title(normal).style",
+    "window.title_bar(normal).stroke.color",
 ];
 
 /// The globals no patch section states (`native_theme::ThemePatch`), set in place.

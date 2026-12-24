@@ -19,6 +19,18 @@ fn every_theme() -> Vec<(Preset, ResolvedTheme)> {
         .collect()
 }
 
+/// The tool bar states no line and no corners: platform-facts.md §2.13 gives neither (its lower
+/// edge is the title bar's separator, whose style the system chooses).
+#[test]
+fn the_tool_bar_states_no_line_and_no_corners() {
+    for (preset, theme) in every_theme() {
+        let bar = theme.toolbar.bar(WidgetState::NONE);
+        assert!(!bar.stated.contains(PartStated::STROKE), "{preset:?}");
+        assert!(!bar.stated.contains(PartStated::CORNERS), "{preset:?}");
+        assert_eq!(bar.stroke, Stroke::None, "{preset:?}");
+    }
+}
+
 #[test]
 fn the_presets_define_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);

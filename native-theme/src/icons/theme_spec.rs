@@ -38,10 +38,13 @@ pub struct IconThemeSpec {
 pub struct IconSizes {
     /// Toolbar buttons' icons.
     pub toolbar: Option<f32>,
-    /// Small icons for inline use; `kde-breeze`'s tool buttons outside a
-    /// tool bar (a status bar's, a date picker's steps) take this size where
-    /// a tool bar's take [`toolbar`](Self::toolbar) (kde-more.md K272, K812:
-    /// 16 against 22).
+    /// Small icons for inline use. Under `kde-breeze` a tool button outside
+    /// a tool bar (a status bar's, a date picker's steps) takes this size
+    /// where a tool bar's takes [`toolbar`](Self::toolbar) (kde-more.md
+    /// K272, K812: 16 against 22); Breeze's push button's icon size is 16
+    /// too (K812), so these reads do not tell the small size from the
+    /// button's. Under every other preset no source states a stand-alone
+    /// tool button's icon size, and a connector lays its toolkit's own.
     pub small: Option<f32>,
     /// Large icons for menus and lists.
     pub large: Option<f32>,

@@ -5297,6 +5297,17 @@ fn bar_outline(part: &native_theme::PartStyle) -> Option<f32> {
     }
 }
 
+/// The width of the line a bar's frame draws all round (`bar_outline`), and none where the theme
+/// states no stroke for the bar (core round 66: adwaita's and material-3's status bar, the macOS
+/// toolbars); `None` for a stated stroke that is no line all round.
+fn bar_outline_or_none(part: &native_theme::PartStyle) -> Option<f32> {
+    if part.stated.contains(native_theme::PartStated::STROKE) {
+        bar_outline(part)
+    } else {
+        Some(egui::Stroke::NONE.width)
+    }
+}
+
 /// The status bar is padded as the gpui showcase's on a side the theme leaves unstated, a half
 /// pixel rounded toward zero as gpui rounds it, where egui rounded it away from zero: under
 /// material-3 and windows-11 (a 14 px font, a quarter of it 3.5) 3 px above and below, where 4.
@@ -5323,9 +5334,10 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
         let (vertical, horizontal) = gpui_status_bar_padding(&harness)?;
         let status = place_of(&harness, "chrome.status_bar");
         let toggle = place_of(&harness, "chrome.status_bar.toggle");
-        // both presets state a line all round the bar, which its frame draws inside its padding
-        let outline = bar_outline(&r.status_bar.bar)
-            .ok_or_else(|| format!("{preset} states no outline round the status bar"))?;
+        // windows-11 states a line all round the bar, which its frame draws inside its padding,
+        // material-3 none (core round 66)
+        let outline = bar_outline_or_none(&r.status_bar.bar)
+            .ok_or_else(|| format!("{preset} states a status bar line not all round"))?;
         assert!(
             (toggle.left() - status.left() - outline - horizontal).abs() < 0.25,
             "{preset}: the status bar's toggle is {} from the bar's left, not {outline} + \
@@ -5336,11 +5348,21 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
         let line = harness
             .ctx
             .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
-        let expected = outline + vertical + line.max(toggle.height()) + vertical + outline;
+        // the panel's separator above the bar, the scope's line (egui's own where the theme
+        // states no stroke, none where the bar's frame draws its stroke; egui's `Panel` sets its
+        // width aside)
+        let separator = scope_style(&harness, native_theme_egui::Role::StatusBar)?
+            .visuals
+            .widgets
+            .noninteractive
+            .bg_stroke
+            .width;
+        let expected =
+            separator + outline + vertical + line.max(toggle.height()) + vertical + outline;
         assert!(
             (status.height() - expected).abs() < 0.25,
-            "{preset}: the status bar is {} tall, a {outline} line + {vertical} + its content \
-             + {vertical} + the line is {expected}",
+            "{preset}: the status bar is {} tall, a {separator} separator + a {outline} line + \
+             {vertical} + its content + {vertical} + the line is {expected}",
             status.height()
         );
     }
@@ -5586,10 +5608,10 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
     );
     assert_eq!(r.toolbar.item_gap, None);
 
-    // macos-tahoe states a line all round each bar, which the bar's frame draws inside its
-    // padding (datums-decision §11)
-    let outline = bar_outline(&r.toolbar.bar(WidgetState::NONE))
-        .ok_or("macos-tahoe states no outline round the toolbar")?;
+    // a line all round a bar the bar's frame draws inside its padding (datums-decision §11);
+    // macos-tahoe states none round the toolbar (core round 66)
+    let outline = bar_outline_or_none(&r.toolbar.bar(WidgetState::NONE))
+        .ok_or("macos-tahoe states a toolbar line not all round")?;
     let bar = place_of(&harness, "chrome.toolbar");
     let first = place_of(&harness, "chrome.toolbar.command_palette");
     assert!(
@@ -5632,8 +5654,8 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
     let (vertical, horizontal) = gpui_status_bar_padding(&harness)?;
     let status = place_of(&harness, "chrome.status_bar");
     let toggle = place_of(&harness, "chrome.status_bar.toggle");
-    let outline = bar_outline(&r.status_bar.bar)
-        .ok_or("macos-tahoe states no outline round the status bar")?;
+    let outline = bar_outline_or_none(&r.status_bar.bar)
+        .ok_or("macos-tahoe states a status bar line not all round")?;
     assert!(
         (toggle.left() - status.left() - outline - horizontal).abs() < 0.5,
         "the status bar's toggle is {} from the bar's left, not {outline} + {horizontal}",

@@ -378,6 +378,10 @@ pub use widgets::{
     RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
+    ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
+    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
+};
+pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
     RadioWidget, ResolvedTheme, RowEdge, ScrollbarParts, ScrollbarWidget, SelectedEdgeFill,
     TooltipWidget, WidgetOrigin,
@@ -389,7 +393,7 @@ pub use widgets::{
 };
 pub use widgets::{
     CaretTyping, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
-    MenuInteraction, ProgressLabelLayout, SidebarInteraction,
+    MenuInteraction, ProgressLabelLayout, ProgressShortFill, SidebarInteraction,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,

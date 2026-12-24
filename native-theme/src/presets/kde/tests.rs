@@ -4566,7 +4566,7 @@ fn distinct_decorations() -> (SchemeColors, ColorRoles, Typography, LayoutMetric
     let mut c = LIGHT;
     c.decoration_hover = DECORATION_HOVER;
     c.accent = DECORATION_FOCUS;
-    let colors = roles(&c, None, None, None, false);
+    let colors = roles(&c, None, None, None, false, true);
     let typography = typography(&colors, None, font_units(None, &ThemeContext::default()));
     let layout = Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light())
@@ -5620,18 +5620,18 @@ fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
-/// menu by 4 px, its top edge level with the item's, from left to right; from right to left
-/// there no probe measured it, and none is stated; on X11 by 5 px, its first item level with the
-/// item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item
-/// level with the item.
+/// menu by 4 px, its top edge level with the item's, from left to right and, by the virtual
+/// KWin's run (K913), from right to left; on X11 by 5 px, its first item level with the item,
+/// the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item level
+/// with the item.
 #[test]
 fn a_submenu_opens_where_the_session_places_it() {
     for (x11, direction, offset) in [
         (None, Direction::Ltr, Some([-4.0, 0.0])),
         (Some(false), Direction::Ltr, Some([-4.0, 0.0])),
         (Some(true), Direction::Ltr, Some([-5.0, -4.0])),
-        (None, Direction::Rtl, None),
-        (Some(false), Direction::Rtl, None),
+        (None, Direction::Rtl, Some([-4.0, 0.0])),
+        (Some(false), Direction::Rtl, Some([-4.0, 0.0])),
         (Some(true), Direction::Rtl, Some([-4.0, -4.0])),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -10066,6 +10066,50 @@ fn the_toolbar_s_line_lies_inside_its_bottom_margin() {
         assert_eq!(bar.stroke, bottom_line_of(c.toolbar_border));
         assert_eq!(bar.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
     }
+}
+
+/// The status bar and the tool bar each state one side of a line, the status bar its top (kde.md
+/// B19), the tool bar its bottom (B21), so a connector draws what is stated and cuts nothing
+/// itself. No row states their corners, so they are left unstated (not `Corners::NONE`): one
+/// straight side has none to round.
+#[test]
+fn the_status_bar_and_the_tool_bar_state_one_side_and_no_corners() -> TestResult {
+    for theme in both_schemes() {
+        let Stroke::Complex(status) = &theme.status_bar.bar.stroke else {
+            return Err("the status bar's line is not one side".into());
+        };
+        assert_eq!(status.top.width, 1.0, "the status bar's top");
+        assert_eq!(
+            [status.right.width, status.bottom.width, status.left.width],
+            [0.0; 3],
+            "the status bar's other sides"
+        );
+        let tool = theme.toolbar.bar(WidgetState::NONE);
+        let Stroke::Complex(tools) = &tool.stroke else {
+            return Err("the tool bar's line is not one side".into());
+        };
+        assert_eq!(tools.bottom.width, 1.0, "the tool bar's bottom");
+        assert_eq!(
+            [tools.top.width, tools.right.width, tools.left.width],
+            [0.0; 3],
+            "the tool bar's other sides"
+        );
+        let unstated = PartStyle::default().corners;
+        assert_eq!(
+            theme.status_bar.bar.corners, unstated,
+            "the status bar's corners"
+        );
+        assert_eq!(tool.corners, unstated, "the tool bar's corners");
+        assert!(
+            !theme.status_bar.bar.stated.contains(PartStated::CORNERS),
+            "the status bar's corners are stated"
+        );
+        assert!(
+            !tool.stated.contains(PartStated::CORNERS),
+            "the tool bar's corners are stated"
+        );
+    }
+    Ok(())
 }
 
 /// A column header has its line on its bottom edge alone and Breeze's margins of 6, the line in
@@ -15704,6 +15748,99 @@ fn a_list_row_s_highlight_is_clipped_as_k764_and_k765_read() {
     }
 }
 
+/// An editable combo box's open list stands as kde-more.md K909 read it: the popup of a plain
+/// and of an editable box at the widget's x and width, its top 1 above the widget's bottom. The
+/// list's margin counts from where the plain field stands, 1 inside the widget, so round the
+/// editable field, the whole widget, it is 0 at the sides and 1 over the lower edge.
+#[test]
+fn an_editable_combo_box_s_list_stands_as_k909_read() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    let combo_box = &theme.combo_box;
+    assert_eq!(combo_box.edit_list_as_plain, Some(true));
+    let field = combo_box.field(WidgetState::NONE).margin;
+    let list = combo_box.list(WidgetState::NONE).margin;
+    assert_eq!(list.left + field.left, 0.0, "the leading side");
+    assert_eq!(list.right + field.right, 0.0, "the trailing side");
+    assert_eq!(list.top - field.bottom, -1.0, "below the widget's bottom");
+}
+
+/// The virtual KWin's run (kde-more.md K914 to K916): the title bar draws no line, active or
+/// inactive; its caption layout is the icon, the caption, then minimise, maximise and close;
+/// in an inactive window the Header set's background is its inactive one, #eff0f1 / #202326,
+/// the text as in an active window, the active one #dee0e2 / #292c30.
+#[test]
+fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    let trailing = [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Close,
+    ];
+    for (ctx, active_bg, inactive_bg, text) in [
+        (ThemeContext::light(), 0xdee0e2, 0xeff0f1, 0x232629),
+        (ThemeContext::dark(), 0x292c30, 0x202326, 0xfcfcfc),
+    ] {
+        for (on, background) in [(true, active_bg), (false, inactive_bg)] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
+            let header = theme.colors.header;
+            assert_eq!(header.background, Some(hex(background)), "{on}");
+            assert_eq!(header.foreground, Some(hex(text)), "{on}");
+            for state in [WindowState::default(), maximized] {
+                let bar = theme.window.title_bar(state);
+                assert_eq!(bar.stroke, Stroke::None, "{on}");
+                assert!(bar.stated.contains(PartStated::STROKE), "{on} {state:?}");
+            }
+            let layout = theme.window.caption_layout.as_ref();
+            assert_eq!(layout.map(|l| l.leading.len()), Some(0), "{on}");
+            assert_eq!(layout.map(|l| &l.trailing[..]), Some(&trailing[..]), "{on}");
+        }
+    }
+}
+
+/// An editable combo box's focus ring stands as K905 read it: a band 1 wide from the widget's
+/// edge, its inner edge rounded by 5.5, the plain ring's colour, no inner line; the plain box's
+/// ring is 2 wide with corners 5 (K904).
+#[test]
+fn an_editable_combo_box_s_focus_ring_stands_as_k905_read() -> TestResult {
+    for theme in both_schemes() {
+        let edit = theme
+            .combo_box
+            .edit_focus
+            .as_ref()
+            .ok_or("no editable ring")?;
+        let plain = theme
+            .combo_box
+            .field(WidgetState::NONE)
+            .focus
+            .ok_or("no plain ring")?;
+        let Stroke::Uniform { width, color, .. } = edit.stroke else {
+            return Err("the editable band is not one stroke".into());
+        };
+        let Stroke::Uniform {
+            width: plain_width,
+            color: plain_color,
+            ..
+        } = plain.stroke
+        else {
+            return Err("the plain band is not one stroke".into());
+        };
+        assert_eq!((width, plain_width), (1.0, 2.0));
+        assert_eq!(color, plain_color);
+        assert_eq!(edit.inner_stroke, Stroke::None);
+        assert_eq!(edit.offset, 0.0);
+        assert_eq!(edit.corners, Some(Corners::uniform(5.5)));
+        assert_eq!(plain.corners, Some(Corners::uniform(5.0)));
+        assert_eq!(edit.kind, FocusKind::Ring);
+        assert_eq!(edit.trigger, None);
+    }
+    Ok(())
+}
+
 /// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264
 /// read Escape in `QPlainTextEdit` and `QTextEdit` as in `QLineEdit`, and K246 a text area's
 /// text at the side of its own direction as a line edit's.
@@ -15938,7 +16075,8 @@ fn probe_q37_s_chrome_is_stated() {
                 StrokeAlign::Inside,
             )
         );
-        assert_eq!(theme.menu.shortcut_gap, Some(4.0));
+        // K897 to K902: 3 from the label's box B
+        assert_eq!(theme.menu.shortcut_gap, Some(3.0));
         assert_eq!(theme.status_bar.item_gap, Some(6.0));
         assert_eq!(
             theme.tab.bar(WidgetState::NONE).padding,
@@ -16065,10 +16203,82 @@ fn probe_q38_s_chrome_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Probe Q39 (kde-more.md K873 to K896): a menu without shortcuts ends 15 after its widest label
-/// (K873) where a shortcut's ends 27 from the row's edge (K874); a menu bar title with the button
-/// held is the open one (K877); a disabled tab widget's line (K881); a disabled editable combo
-/// box's placeholder (K896).
+/// The menu's width rule (kde-more.md K897 to K903), from the theme's datums, gives probe Q40's
+/// widths at 10 pt: Q39's (a), (b), (c) and (f) rebuilt (K902) and set2's s02 (K903), each from
+/// its labels' bounding widths B and its widest shortcut's advance K.
+#[test]
+fn the_menu_width_rule_gives_q40_s_widths() -> TestResult {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let menu = &theme.menu;
+        let panel = menu.panel(WidgetState::NONE);
+        let Stroke::Uniform { width: line, .. } = panel.stroke else {
+            return Err(format!("{scheme:?}: the panel's line is not uniform").into());
+        };
+        let frame = 2.0 * line + panel.padding.left + panel.padding.right;
+        let inset = menu.label_inset.ok_or("no label inset")?;
+        let gap = menu.shortcut_gap.ok_or("no shortcut gap")?;
+        let plain_end = menu
+            .trailing_padding_without_shortcuts
+            .ok_or("no trailing room")?;
+        let key_end = menu.item(WidgetState::NONE).padding.right;
+        let [icons, checks] = menu.width_columns.ok_or("no width columns")?;
+        assert_eq!(menu.width_columns, Some([22.0, 22.0]), "{scheme:?}");
+        // (labels' B, whether each has a shortcut), the widest shortcut's advance, the width
+        type Menu = (&'static [(f32, bool)], f32, f32);
+        let menus: [Menu; 5] = [
+            (&[(46.0, false)], 0.0, 84.0),
+            (&[(46.0, false), (29.0, true)], 39.0, 123.0),
+            (&[(46.0, false), (42.0, false)], 0.0, 84.0),
+            (&[(93.0, true)], 39.0, 186.0),
+            (&[(100.0, true)], 39.0, 193.0),
+        ];
+        for (items, keys, width) in menus {
+            let widest = items
+                .iter()
+                .map(|&(b, key)| inset + b + if key { gap + key_end } else { plain_end })
+                .fold(0.0_f32, f32::max);
+            assert_eq!(frame + widest + keys, width, "{scheme:?} {items:?}");
+        }
+        // K901: the narrowest menu, one item "i" of B 4, is 42; K900: icons and check marks add 44
+        assert_eq!(frame + inset + 4.0 + plain_end, 42.0, "{scheme:?}");
+        assert_eq!(icons + checks, 44.0, "{scheme:?}");
+    }
+    Ok(())
+}
+
+/// The date field's popup is a `QMenu` (kde-more.md K859): the menu panel's shadow and fade, and
+/// below the calendar a separator 5 high and nine rows 29 high, the menu's separator and rows.
+#[test]
+fn the_date_popup_is_a_menu_with_its_actions() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let date = &theme.calendar.popup;
+        let menu = theme.menu.panel(WidgetState::NONE);
+        assert!(date.shadows.is_some(), "{scheme:?}");
+        assert_eq!(date.shadows, menu.shadows, "{scheme:?}");
+        assert!(date.transition.is_some(), "{scheme:?}");
+        assert_eq!(date.transition, menu.transition, "{scheme:?}");
+        assert_eq!(theme.calendar.popup_date_actions, Some(true), "{scheme:?}");
+        let separator = theme.menu.separator(WidgetState::NONE);
+        let room = separator.margin.top + separator.margin.bottom;
+        assert_eq!(
+            separator.min_size[1].map(|line| line + room),
+            Some(5.0),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.menu.item(WidgetState::NONE).min_size[1],
+            Some(29.0),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// Probe Q39 (kde-more.md K873 to K896): a menu without shortcuts ends 14 after its widest label's
+/// box (K873, the box Q40's K902) where a shortcut's ends 27 from the row's edge (K874); a menu
+/// bar title with the button held is the open one (K877); a disabled tab widget's line (K881); a
+/// disabled editable combo box's placeholder (K896).
 #[test]
 fn probe_q39_s_chrome_is_stated() {
     for (theme, [line, text, placeholder]) in both_schemes().into_iter().zip([
@@ -16083,7 +16293,7 @@ fn probe_q39_s_chrome_is_stated() {
         );
         assert_eq!(
             theme.menu.trailing_padding_without_shortcuts,
-            Some(15.0),
+            Some(14.0),
             "{scheme:?}"
         );
         for state in [

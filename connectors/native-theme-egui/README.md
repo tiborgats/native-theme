@@ -303,7 +303,9 @@ reaches is then shown a frame later where the passes run out.
   at the theme's `timings.tooltip_*` times: the next tooltip within
   `tooltip_reshow_ms` after its short delay, closing after `tooltip_hide_ms`,
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
-  on a click, the wheel or a change of focus. `response.on_native_hover_text(text)`
+  on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
+  (kde-breeze, K98) at a change of focus or of the active window too.
+  `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
 - **Menus** — a menu given `role_modifier(ui, Role::Menu, ..)` takes the

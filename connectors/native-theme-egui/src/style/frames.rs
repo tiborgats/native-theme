@@ -89,6 +89,9 @@ pub(crate) struct FrameSource {
     pub window: SurfaceSource,
     /// The title bar's fill on a window that is not active.
     pub title_bar: Option<Rgba>,
+    /// The title bar's line, its colour, its width with the width's home, and where it lies,
+    /// each `None` where unstated: the window frame's then, as egui's title frame is.
+    pub title_bar_line: (Option<Rgba>, Read<f32>, LineAlign),
     pub dialog: SurfaceSource,
     pub popover: SurfaceSource,
     pub tooltip: SurfaceSource,
@@ -265,10 +268,23 @@ pub(crate) fn surface_frame_from(
         // `Window::title_frame` (`window.rs:272`): the window frame with the inactive title-bar
         // fill; egui paints the active title bar's fill from `widgets.open.weak_bg_fill` instead
         // (`window.rs:1426-1428`, §5.2), so this fill shows on a window that is not topmost.
+        // egui strokes the title frame round the title bar (`window.rs:1466-1476`): the title
+        // bar's own line where stated, `window.title_bar(normal).stroke`.
         Surface::WindowTitleBar => {
             let mut f = egui::Frame::window(base);
             if let Some(c) = src.title_bar {
                 f.fill = to_color32(c);
+            }
+            let (color, width, align) = src.title_bar_line;
+            if let Some((w, path)) = width {
+                f.stroke.width = length(path, w, f.stroke.width, notes);
+            }
+            if let Some(c) = color {
+                f.stroke.color = Line {
+                    color: to_color32(c),
+                    align,
+                }
+                .over(Some(f.fill));
             }
             f
         }
@@ -391,7 +407,7 @@ mod tests {
 
     /// §5.2: `Surface::Window` writes fill and stroke; radius, margin and shadow are the
     /// preset's, which reads the base style's `window_*` fields. The title-bar frame differs
-    /// from it in its fill alone.
+    /// from it in its fill and its stated line alone.
     #[test]
     fn the_window_frames_write_fill_and_stroke_over_egui_s_window_preset() -> TestResult {
         let (r, inactive) = themes();
@@ -420,9 +436,14 @@ mod tests {
                 "window.title_bar(normal).fill"
             )?
         );
+        // kde-breeze's title bar states no line (K914): the title frame strokes none
+        let title_bar = r.window.title_bar(WindowState::default());
+        assert_eq!(stroke_width_of(&title_bar), Some(0.0));
+        assert_eq!(tb.stroke.width, 0.0);
         assert_eq!(
             egui::Frame {
                 fill: own.fill,
+                stroke: own.stroke,
                 ..tb
             },
             own
@@ -608,26 +629,27 @@ mod tests {
     /// side facing the content alone, the panel's separator, which neither frame draws.
     #[test]
     fn a_bars_frame_draws_its_stated_stroke_on_every_side() -> TestResult {
-        let theme = Theme::preset(Preset::Adwaita);
-        let (r, inactive) = (
-            theme.resolve(&ThemeContext::light()),
-            theme.resolve(&ThemeContext::light().with_window_active(false)),
-        );
-        let src = source(&r, &inactive);
-        for (side, part, home) in [
+        // adwaita's toolbar and windows-11's status bar state a line all round (core round 66)
+        for (preset, side, home) in [
+            (Preset::Adwaita, PanelSide::Top, "toolbar.bar(NONE).stroke"),
             (
-                PanelSide::Top,
-                r.toolbar.bar(WidgetState::NONE),
-                "toolbar.bar(NONE).stroke",
-            ),
-            (
+                Preset::Windows11,
                 PanelSide::Bottom,
-                r.status_bar.bar.clone(),
                 "status_bar.bar.stroke",
             ),
         ] {
+            let theme = Theme::preset(preset);
+            let (r, inactive) = (
+                theme.resolve(&ThemeContext::light()),
+                theme.resolve(&ThemeContext::light().with_window_active(false)),
+            );
+            let src = source(&r, &inactive);
+            let part = match side {
+                PanelSide::Top => r.toolbar.bar(WidgetState::NONE),
+                _ => r.status_bar.bar.clone(),
+            };
             let native_theme::Stroke::Uniform { width, .. } = part.stroke.prevailing() else {
-                return Err(format!("adwaita's {home} is no line all round").into());
+                return Err(format!("{preset:?}'s {home} is no line all round").into());
             };
             let (f, _) = frame(Surface::Panel(side), &src);
             assert_eq!(f.stroke.width, width, "{side:?}");
