@@ -3510,27 +3510,23 @@ impl Look {
         let scale = native_theme_egui::pixels::device_scale(ppp);
         let points = |device: f64| (device / scale) as f32;
         let mut shapes = Vec::new();
-        let mut ends = [0.0; 2];
-        for (end, (edge, y)) in ends.iter_mut().zip([
-            (RowEdge::Top, row.rect.top()),
-            (RowEdge::Bottom, row.rect.bottom()),
-        ]) {
+        let mut end_of = |edge: RowEdge, y: f32| {
             let cut = edge_cut(y, scale, edge);
-            *end = points(cut.end);
-            let Some((top, cover)) = cut.held else {
-                continue;
-            };
-            let tint = r.list.selected_edge_fill(row.query, ppp, edge, cover);
-            if let Some(colour) = tint.map(reads::to_color32).or(plain) {
-                let rows = egui::Rangef::new(points(top), points(top + 1.0));
-                // a mesh, not a feathered rectangle: its edges lie on the device row's, which it
-                // fills whole
-                let mut mesh = egui::Mesh::default();
-                mesh.add_colored_rect(egui::Rect::from_x_y_ranges(across, rows), colour);
-                shapes.push(egui::Shape::mesh(mesh));
+            if let Some((top, cover)) = cut.held {
+                let tint = r.list.selected_edge_fill(row.query, ppp, edge, cover);
+                if let Some(colour) = tint.map(reads::to_color32).or(plain) {
+                    let rows = egui::Rangef::new(points(top), points(top + 1.0));
+                    // a mesh, not a feathered rectangle: its edges lie on the device row's, which
+                    // it fills whole
+                    let mut mesh = egui::Mesh::default();
+                    mesh.add_colored_rect(egui::Rect::from_x_y_ranges(across, rows), colour);
+                    shapes.push(egui::Shape::mesh(mesh));
+                }
             }
-        }
-        let [top, bottom] = ends;
+            points(cut.end)
+        };
+        let top = end_of(RowEdge::Top, row.rect.top());
+        let bottom = end_of(RowEdge::Bottom, row.rect.bottom());
         let held = egui::Rect::from_x_y_ranges(egui::Rangef::EVERYTHING, top..=bottom);
         Some((held, shapes))
     }
@@ -3593,20 +3589,25 @@ fn edge_cut(y: f32, scale: f64, edge: RowEdge) -> EdgeCut {
     let fract = at - row;
     let top = edge == RowEdge::Top;
     let cover = if top { 1.0 - fract } else { fract };
-    let hundredths = (cover * 100.0).round();
-    if hundredths < 1.0 || hundredths > 99.0 {
+    let hundredths = (cover * HUNDREDTHS).round();
+    if hundredths < 1.0 || hundredths > HUNDREDTHS - 1.0 {
         return EdgeCut {
             end: at.round(),
             held: None,
         };
     }
-    let held = hundredths > 50.0 || (hundredths > 49.0 && !top);
+    let half = HUNDREDTHS * 0.5;
+    let held = hundredths > half || (hundredths >= half && !top);
     let end = if top == held { row } else { row + 1.0 };
     EdgeCut {
         end,
         held: held.then_some((row, cover as f32)),
     }
 }
+
+/// The hundredths a selected row's share of the device row its edge cuts is matched to
+/// (`ListWidget::selected_edge_fill`, K747 to K752).
+const HUNDREDTHS: f64 = 100.0;
 
 /// How many shapes a body row reserves for its fills ([`Look::row_shapes`]).
 const ROW_PIECES: usize = 4;
