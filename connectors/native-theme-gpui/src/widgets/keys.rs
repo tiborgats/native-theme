@@ -41,9 +41,19 @@ pub(super) const SEARCH: &str = "NativeSearchPanel";
 pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
-/// A push button, which Enter presses in a dialog too (kde-more.md K234).
-pub(super) const BUTTON: &str = "NativePresses NativeButton";
-/// A link, which Enter follows in a dialog too.
+/// A push button, which Enter presses in a dialog too where the theme
+/// states `button.interaction` (`qt`, kde-more.md K234); elsewhere Enter is
+/// the dialog's `Confirm` (gpui-base `dialog.rs`, `init`).
+pub(super) fn button(qt: bool) -> &'static str {
+    if qt {
+        "NativePresses NativeButton"
+    } else {
+        "NativeButton"
+    }
+}
+
+/// A link, which Enter follows in a dialog too; taken only where the theme
+/// states `button.interaction` (`super::button::qbutton`).
 pub(super) const LINK: &str = "NativePresses";
 /// What holds a dialog's accepting button, and what holds its title's close
 /// button; they claim no key.

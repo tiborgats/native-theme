@@ -2497,6 +2497,19 @@ mod by_name {
             let today = bounds(cx, "native-icon-go-jump-today");
             assert_eq!(today.size, gpui::size(px(16.), px(16.)), "today");
         }
+        {
+            // The review of round 28, M2: K272's size is KDatePicker's, so
+            // with `calendar.table_placement` unstated an arrow is a
+            // button's icon, as the today button's, whatever `small` says.
+            let mut r = naming("named");
+            r.icons.sizes.small = Some(20.0);
+            r.calendar.table_placement = None;
+            let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+            let arrow = bounds(cx, "native-icon-arrow-left");
+            let today = bounds(cx, "native-icon-go-jump-today");
+            assert_eq!(arrow.size, today.size, "an arrow without KDateTable");
+            assert_ne!(arrow.size, gpui::size(px(20.), px(20.)));
+        }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());
         for gone in ["native-year-back", "native-year-on", "native-today"] {
             assert!(!shown(cx, gone), "{gone}");
@@ -2540,6 +2553,7 @@ mod by_name {
                 let back = Turn {
                     back: true,
                     years: false,
+                    kdate: true,
                 };
                 let button = turn(back, &state, window, cx);
                 div()

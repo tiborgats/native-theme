@@ -1510,6 +1510,64 @@ fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) 
     );
 }
 
+/// The gpui audit, row 2: Space's hold is kde-breeze's alone
+/// (`button.interaction`, K177, K166). Under adwaita, which leaves it
+/// unstated, a button held by Space keeps its focused body, as gpui draws
+/// no press from a key, and gpui's keyboard click acts at the release.
+#[gpui::test]
+fn under_adwaita_space_held_draws_no_press(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CLICKS: AtomicUsize = AtomicUsize::new(0);
+    CLICKS.store(0, Ordering::SeqCst);
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.button.interaction.is_none(), "precondition");
+    let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
+    let shown = at(WidgetState::FOCUS_VISIBLE);
+    let pressed = at(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
+    assert!(
+        wanted(&shown, 1.0) != wanted(&pressed, 1.0),
+        "adwaita no longer tells the pressed body apart"
+    );
+    let fills = |quads: Vec<gpui::Quad>| -> Vec<_> {
+        quads
+            .iter()
+            .map(|q| (q.background.as_solid(), q.border_color))
+            .collect()
+    };
+    let cx = one_button(
+        cx,
+        Preset::Adwaita,
+        |_| {},
+        || {
+            Button::new("b").label("B").on_click(|_, _, _| {
+                CLICKS.fetch_add(1, Ordering::SeqCst);
+            })
+        },
+    );
+    let b = bounds(cx, "b");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    let key = |name: &'static str| gpui::Keystroke::parse(name).expect("a keystroke");
+    let focused = fills(quads_within(cx, b));
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: key("space"),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    settle(cx);
+    assert_eq!(
+        fills(quads_within(cx, b)),
+        focused,
+        "Space held draws the focused button"
+    );
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: key("space"),
+    });
+    settle(cx);
+    assert_eq!(CLICKS.load(Ordering::SeqCst), 1, "the release clicks");
+}
+
 /// Review of G3b, item 4: under kde-breeze, Space held on a button focused
 /// by Tab, then the focus moved off it and Space released, acts nowhere, and
 /// the button is drawn at rest, not pressed (QAbstractButton's focus out
@@ -1809,10 +1867,11 @@ fn a_buttons_menu_opens_under_it_at_the_press(cx: &mut TestAppContext) {
 }
 
 /// D10's item (10), gated: where the theme leaves `menu.interaction`
-/// unstated (kde-breeze's look kept), a button's menu opens at the click,
-/// not at the press.
+/// unstated (kde-breeze's look kept), a button's menu opens at the left
+/// press, as gpui-base's `Popover` opens a gpui-component button's menu
+/// (the review of round 28, M1), and Space's press opens nothing.
 #[gpui::test]
-fn without_qmenu_a_buttons_menu_opens_at_the_click(cx: &mut TestAppContext) {
+fn without_qmenu_a_buttons_menu_opens_at_the_press(cx: &mut TestAppContext) {
     use crate::widgets::MenuItem;
     let cx = window_with_resolved(
         cx,
@@ -1835,9 +1894,19 @@ fn without_qmenu_a_buttons_menu_opens_at_the_click(cx: &mut TestAppContext) {
     let b = bounds(cx, "b");
     let left = MouseButton::Left;
     cx.simulate_mouse_down(b.center(), left, Modifiers::default());
-    assert!(opened(cx).is_none(), "the press opened the menu");
+    assert!(opened(cx).is_some(), "the press did not open the menu");
     cx.simulate_mouse_up(b.center(), left, Modifiers::default());
-    assert!(opened(cx).is_some(), "the click did not open the menu");
+    assert!(opened(cx).is_some(), "the release closed the menu");
+    cx.simulate_click(b.center(), Modifiers::default());
+    assert!(opened(cx).is_none(), "a second press left the menu open");
+    let space = gpui::Keystroke::parse("space").expect("a keystroke");
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: space,
+        is_held: false,
+        prefer_character_input: false,
+    });
+    redraw(cx);
+    assert!(opened(cx).is_none(), "Space's press opened the menu");
 }
 
 /// Space opens a button's menu at its press, held down too, and no row is
@@ -1916,19 +1985,18 @@ fn an_inert_button_opens_no_menu(cx: &mut TestAppContext) {
 }
 
 /// Without a native theme gpui-component's button opens the same menu: at a
-/// click, as no `menu.interaction` is stated, closed by a second one, its
-/// `on_click` never run.
+/// press, closed by a second one, its `on_click` never run.
 #[gpui::test]
 fn gpui_components_button_opens_the_menu_without_a_theme(cx: &mut TestAppContext) {
     let (cx, ran) = menu_button(cx, None, |b| b);
     let b = bounds(cx, "menu-button");
     cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
-    assert!(opened(cx).is_none(), "the press opened the menu");
-    cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
     let Some(panel) = opened(cx) else {
-        panic!("the click did not open the menu");
+        panic!("the press did not open the menu");
     };
     assert_eq!((panel.left(), panel.top()), (b.left(), b.bottom()));
+    cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
+    assert!(opened(cx).is_some(), "the release closed the menu");
     cx.simulate_click(b.center(), Modifiers::default());
     assert!(opened(cx).is_none(), "a second press left the menu open");
     assert_eq!(ran.clicks.get(), 0, "on_click ran");

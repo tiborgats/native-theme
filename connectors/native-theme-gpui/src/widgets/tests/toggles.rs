@@ -1013,6 +1013,32 @@ fn space_toggles_and_enter_goes_on(cx: &mut TestAppContext) {
     }
 }
 
+/// The gpui audit, row 1: Enter going on to the dialog is kde-breeze's
+/// alone (`button.interaction`, K177, K234). Under adwaita, which leaves it
+/// unstated, gpui-base's check box, radio and switch toggle on Enter.
+#[gpui::test]
+fn under_adwaita_enter_toggles(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.button.interaction.is_none(), "precondition");
+    let builds: [(Control, &str); 3] = [
+        (checkbox, "check box"),
+        (radio, "radio"),
+        (switch, "switch"),
+    ];
+    for (build, what) in builds {
+        let on = Rc::new(Cell::new(false));
+        let o = on.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::Adwaita, ThemeContext::light())),
+            Box::new(move |_, _| build(o.get(), o.clone())),
+        );
+        focus_next(cx);
+        activate_key(cx, "enter");
+        assert!(on.get(), "{what}: Enter toggles it");
+    }
+}
+
 /// A key pressed (`down`) or released on the focused element, and the
 /// frame drawn after it.
 fn key(cx: &mut VisualTestContext, name: &str, down: bool) {

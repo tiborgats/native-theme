@@ -1136,7 +1136,10 @@ impl RenderOnce for RowOver {
                         window.paint_quad(gpui::fill(first, tint));
                     }
                     if let Some(tint) = bottom {
-                        let at = gpui::point(bounds.left(), bounds.bottom() - row);
+                        let at = gpui::point(
+                            bounds.left(),
+                            px(f32::from(bounds.bottom()) - 1.0 / scale),
+                        );
                         window
                             .paint_quad(gpui::fill(Bounds::new(at, gpui::size(width, row)), tint));
                     }

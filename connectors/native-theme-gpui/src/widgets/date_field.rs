@@ -1634,6 +1634,9 @@ pub(super) struct Turn {
     pub(super) back: bool,
     /// By a year, not a month.
     pub(super) years: bool,
+    /// The theme states `calendar.table_placement` `KDateTable`, whose
+    /// arrows are KDatePicker's stand-alone tool buttons (K272).
+    pub(super) kdate: bool,
 }
 
 /// The button of `turn`; `None` for a year's where the icon theme has no
@@ -1645,8 +1648,10 @@ pub(super) fn turn(
     cx: &mut App,
 ) -> Option<Button> {
     // A stand-alone tool button's icon is `icons.sizes.small` (kde-more.md
-    // K272, K812: 16, against a tool bar's 22); elsewhere a button's.
+    // K272, K812: 16, against a tool bar's 22), KDatePicker's; elsewhere a
+    // button's.
     let size = ThemeSource::of(cx)
+        .filter(|_| turn.kdate)
         .and_then(|t| t.look(|r| Ok(r.icons.sizes.small)))
         .flatten()
         .and_then(super::length)
@@ -1734,7 +1739,8 @@ fn navigation(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
-    let mut arrow = |back, years| turn(Turn { back, years }, state, window, cx);
+    let kdate = look.kdate;
+    let mut arrow = |back, years| turn(Turn { back, years, kdate }, state, window, cx);
     let (year_back, month_back) = (arrow(true, true), arrow(true, false));
     let (month_on, year_on) = (arrow(false, false), arrow(false, true));
 

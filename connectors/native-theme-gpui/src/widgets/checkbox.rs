@@ -1046,8 +1046,14 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
 /// event's default is not prevented); the release of Enter has its default
 /// prevented here, in the capture phase, so no click follows, while both
 /// its press and its release go on to the listeners round the control.
-/// gpui names no Select key, so Select is not answered.
-pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
+/// gpui names no Select key, so Select is not answered. Only where the
+/// theme states `button.interaction` (`qt`, [`super::button::qbutton`]);
+/// elsewhere `row` is handed back, acting on Enter and Space as gpui-base's
+/// controls do.
+pub(super) fn space_only<E: InteractiveElement>(row: E, qt: bool) -> E {
+    if !qt {
+        return row;
+    }
     row.capture_key_up(|event, window, _| {
         let stroke = &event.keystroke;
         if stroke.key == "enter" && !stroke.modifiers.modified() {
@@ -1061,20 +1067,25 @@ pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
 /// held, acting at its release, and lifted without acting by Escape or by
 /// the focus leaving (all-lanes item 8; K177, K166; the release and Escape
 /// not measured): its indicator is drawn pressed meanwhile
-/// ([`indicator_and_label`]).
+/// ([`indicator_and_label`]). Only where the theme states
+/// `button.interaction` ([`super::button::qbutton`]); elsewhere `row` is
+/// handed back as gpui-base's.
 fn space_pressed<E: InteractiveElement>(
     id: ElementId,
     row: E,
     window: &mut Window,
     cx: &mut App,
 ) -> E {
+    if !super::button::qbutton(cx) {
+        return row;
+    }
     let focus = window
         .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone();
     let focused = focus.is_focused(window);
     let (hold, _) = super::button::space_hold((id, "space"), focused, true, window, cx);
-    super::button::space_held_row(space_only(row), &hold, &focus)
+    super::button::space_held_row(space_only(row, true), &hold, &focus)
 }
 
 use super::frame::{Crossing, FramePointer, Motion, Passes, pointer_area};
@@ -1750,7 +1761,8 @@ fn indicator_and_label(
 /// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.1), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
-/// to the dialog as on the platform (`space_only`), a pointer press does
+/// to the dialog where the theme states `button.interaction` (`space_only`)
+/// and toggles it elsewhere, as gpui-base's does, a pointer press does
 /// not move focus, a disabled one is inert, and it reports itself as a
 /// checkbox with its toggled state.
 ///

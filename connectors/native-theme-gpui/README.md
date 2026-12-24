@@ -882,7 +882,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `widgets::Sidebar` answers no key and no right or middle press without
   `sidebar.interaction` (K278); a `widgets::Menu` and `widgets::MenuBar`
   answer no key without `menu.interaction` (K555), and a button's menu then
-  opens at the click, not the press; a `widgets::DropDown` chooses by no key
+  opens at the left press as gpui-base's `Popover` does, and at Enter and
+  Space by gpui's keyboard click; a `widgets::DropDown` chooses by no key
   when closed without `combo_box.interaction` (K185), gpui's click on Enter
   and Space opening it, its open list taking gpui-component's `List`'s keys,
   the pointer not moving the current row and a single choice checked; a

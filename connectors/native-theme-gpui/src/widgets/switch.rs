@@ -919,13 +919,14 @@ impl Switch {
             return Err(Box::new(self));
         };
         let track = self.track(&look, frames, ring, thumb_left, window, cx);
+        let qt = super::button::qbutton(cx);
         Ok(BaseSwitch::new(self.id)
             .checked(checked)
             .disabled(self.disabled)
             .track_focus(&focus_handle)
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)
-            .map(super::checkbox::space_only)
+            .map(|switch| super::checkbox::space_only(switch, qt))
             .when_some(
                 self.accessibility_label.or_else(|| self.label.clone()),
                 |switch, label| switch.accessibility_label(label),

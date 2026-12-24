@@ -1221,7 +1221,9 @@ fn enter_on_a_colour_fields_custom_row_does_not_accept_its_dialog(cx: &mut TestA
 }
 
 /// A button of ours in gpui-component's dialog takes Enter from the
-/// dialog's own, with a theme and without one.
+/// dialog's own under a theme that states `button.interaction` (K234);
+/// without a theme it is gpui-component's button, and Enter the dialog's
+/// `Confirm` (the gpui audit, row 3).
 #[gpui::test]
 fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) {
     for themed in [false, true] {
@@ -1261,7 +1263,8 @@ fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) 
             tabs += 1;
         }
         press(&mut cx, "enter");
-        assert_eq!((pressed.get(), accepted.get()), (1, 1), "themed: {themed}");
+        let want = if themed { (1, 1) } else { (0, 2) };
+        assert_eq!((pressed.get(), accepted.get()), want, "themed: {themed}");
     }
 }
 
@@ -2078,6 +2081,91 @@ fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone(cx: &mut TestAppC
     assert_eq!(page.clicks.get(), 1, "the page has the pointer again");
 }
 
+/// The gpui audit, rows 3 to 6: the dialog's Qt rules are kde-breeze's
+/// alone (`dialog.interaction` `QDialog`, `button.interaction`; K234, K585,
+/// K189). Under adwaita, which states neither, gpui-component's: the focus
+/// starts on the first Tab stop, a push button of the body too; Enter on a
+/// focused button of the dialog's is the dialog's `Confirm` and accepts it;
+/// Control with Enter in a text field accepts nothing; a press outside
+/// closes it at the press.
+#[gpui::test]
+fn under_adwaita_the_dialog_is_gpui_components(cx: &mut TestAppContext) {
+    use crate::widgets::TextField;
+    use gpui_component::input::{Input, InputState};
+
+    let r = adwaita();
+    assert!(r.dialog.interaction.is_none(), "precondition");
+    assert!(r.button.interaction.is_none(), "precondition");
+    let (mut cx, page) = themed(cx, &r);
+    let cx = &mut cx;
+    open(cx, |dialog| {
+        sample(dialog, 40.).child(Button::new("b").label("B"))
+    });
+    settle(cx);
+    assert_eq!(
+        place(cx),
+        "button",
+        "the body's button, first in the Tab order"
+    );
+    press(cx, "escape");
+    assert!(cx.update(|window, _| page.focus.is_focused(window)));
+
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let said = log.clone();
+    open(cx, move |dialog| {
+        let (ok, no) = (said.clone(), said.clone());
+        dialog.buttons(
+            DialogButton::new("OK").on_click(move |_, _| {
+                ok.borrow_mut().push("ok");
+                true
+            }),
+            DialogButton::new("Cancel").on_click(move |_, _| {
+                no.borrow_mut().push("cancel");
+                true
+            }),
+        )
+    });
+    settle(cx);
+    if place(cx) == "accept" {
+        press(cx, "tab");
+    }
+    assert_eq!(place(cx), "button", "the rejecting button has the focus");
+    press(cx, "enter");
+    assert_eq!(*log.borrow(), ["ok"], "Enter is the dialog's Confirm");
+    assert!(!shown(cx, "native-dialog-0"));
+
+    log.borrow_mut().clear();
+    let state = cx.update(|window, cx| cx.new(|cx| InputState::new(window, cx)));
+    let said = log.clone();
+    open(cx, move |dialog| {
+        let ok = said.clone();
+        dialog
+            .child(TextField::input(&state, Input::new(&state)))
+            .buttons(
+                DialogButton::new("OK").on_click(move |_, _| {
+                    ok.borrow_mut().push("ok");
+                    true
+                }),
+                cancel(),
+            )
+    });
+    settle(cx);
+    press(cx, "ctrl-enter");
+    assert!(
+        log.borrow().is_empty(),
+        "Control with Enter accepts nothing"
+    );
+    assert!(shown(cx, "native-dialog-0"));
+    press(cx, "escape");
+
+    open(cx, |dialog| sample(dialog, 40.));
+    settle(cx);
+    cx.simulate_mouse_down(OUTSIDE, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert!(!shown(cx, "native-dialog-0"), "closed at the press");
+    cx.simulate_mouse_up(OUTSIDE, MouseButton::Left, Modifiers::default());
+}
+
 /// K189's `CloseOnReleaseOutside`: the press outside keeps it open, its
 /// release closes it; a press on the panel released outside does not, nor
 /// does one that is not closable.
@@ -2183,6 +2271,59 @@ mod by_name {
         settle(&mut window);
         assert!(shown(&mut window, "native-dialog-close"));
         assert!(!shown(&mut window, "native-icon-window-close-symbolic"));
+    }
+
+    /// The gpui audit, rows 7 and 8, and the datums decision §12: the
+    /// files `window-close-symbolic`, `window-close` and `dialog-close` are
+    /// freedesktop names, taken only where `icons.set` is the freedesktop
+    /// set. Under Material's set, with the icon theme holding all three,
+    /// the dialog's close button swaps nothing and a message's close button
+    /// takes no `dialog-close`: each is the role's icon or gpui-component's.
+    #[gpui::test]
+    fn under_another_set_the_close_icons_are_the_roles(cx: &mut TestAppContext) {
+        use crate::widgets::Message;
+        const NAME: &str =
+            "widgets::tests::overlay::by_name::under_another_set_the_close_icons_are_the_roles";
+        if !in_child() {
+            let ran = run(NAME, Child::kde("all"), |icons| {
+                let all = [
+                    ("window-close-symbolic", BOX),
+                    ("window-close", BOX),
+                    ("dialog-close", BOX),
+                ];
+                write_scalable_theme(icons, "all", &all)
+            });
+            assert!(ran.is_ok(), "{ran:?}");
+            return;
+        }
+        use native_theme::icons::IconSet;
+        for set in [IconSet::Freedesktop, IconSet::Material] {
+            let mut r = naming("all");
+            r.icons.set = set;
+            let named = set == IconSet::Freedesktop;
+            let (mut window, _) = themed(cx, &r);
+            open(&mut window, |dialog| sample(dialog, 40.));
+            settle(&mut window);
+            assert!(shown(&mut window, "native-dialog-close"), "{set:?}");
+            // The role's icon is drawn as `native-icon-window-close` too.
+            let swap = "native-icon-window-close-symbolic";
+            assert_eq!(shown(&mut window, swap), named, "{set:?}: {swap}");
+            let message = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(|_, _| {
+                    Message::new("m", StatusKind::Information, "Text")
+                        .on_close(|_, _, _| {})
+                        .into_any_element()
+                }),
+            );
+            redraw(message);
+            assert_eq!(
+                shown(message, "native-icon-dialog-close"),
+                named,
+                "{set:?}: the message's close"
+            );
+        }
     }
 
     /// K67's icons of OK and Cancel where the theme has the files and its
