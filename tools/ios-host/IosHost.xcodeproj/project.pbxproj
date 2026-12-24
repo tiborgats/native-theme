@@ -9,7 +9,10 @@
 /* Begin PBXBuildFile section */
 		1A0000000000000000000001 /* IosHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000002 /* IosHost.swift */; };
 		1A0000000000000000000005 /* Measure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000006 /* Measure.swift */; };
+		1A0000000000000000000007 /* MeasurePasses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000008 /* MeasurePasses.swift */; };
+		1A0000000000000000000009 /* More.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000000000000000000000A /* More.swift */; };
 		1A0000000000000000000101 /* PressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000102 /* PressTests.swift */; };
+		1A0000000000000000000105 /* DriveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000106 /* DriveTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,9 +28,12 @@
 /* Begin PBXFileReference section */
 		1A0000000000000000000002 /* IosHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosHost.swift; sourceTree = "<group>"; };
 		1A0000000000000000000006 /* Measure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Measure.swift; sourceTree = "<group>"; };
+		1A0000000000000000000008 /* MeasurePasses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurePasses.swift; sourceTree = "<group>"; };
+		1A000000000000000000000A /* More.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = More.swift; sourceTree = "<group>"; };
 		1A0000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1A0000000000000000000004 /* IosHost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IosHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A0000000000000000000102 /* PressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressTests.swift; sourceTree = "<group>"; };
+		1A0000000000000000000106 /* DriveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveTests.swift; sourceTree = "<group>"; };
 		1A0000000000000000000104 /* IosHostUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IosHostUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -63,6 +69,8 @@
 			children = (
 				1A0000000000000000000002 /* IosHost.swift */,
 				1A0000000000000000000006 /* Measure.swift */,
+				1A0000000000000000000008 /* MeasurePasses.swift */,
+				1A000000000000000000000A /* More.swift */,
 				1A0000000000000000000003 /* Info.plist */,
 			);
 			path = IosHost;
@@ -72,6 +80,7 @@
 			isa = PBXGroup;
 			children = (
 				1A0000000000000000000102 /* PressTests.swift */,
+				1A0000000000000000000106 /* DriveTests.swift */,
 			);
 			path = IosHostUITests;
 			sourceTree = "<group>";
@@ -181,6 +190,8 @@
 			files = (
 				1A0000000000000000000001 /* IosHost.swift in Sources */,
 				1A0000000000000000000005 /* Measure.swift in Sources */,
+				1A0000000000000000000007 /* MeasurePasses.swift in Sources */,
+				1A0000000000000000000009 /* More.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -189,6 +200,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A0000000000000000000101 /* PressTests.swift in Sources */,
+				1A0000000000000000000105 /* DriveTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

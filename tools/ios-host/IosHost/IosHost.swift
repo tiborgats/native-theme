@@ -21,7 +21,13 @@
 // the campaign set instead (campaignSpecimens), `set=lists` the list set
 // (listSpecimens: list rows, a segment, a tab bar item, an outline header,
 // an inset-grouped row, switch rows), which the press mode also presses in
-// place of the buttons. The backdrops: the
+// place of the buttons; `set=more` the more set (moreSpecimens,
+// tools/ios-host/IosHost/More.swift: text fields and views, progress views,
+// spinners, bars, lists, the inline date picker, a SwiftUI group box, a
+// stepper), drawn, pressed, hovered and focused as the list set is. The
+// launch arguments `rtl` (with `-AppleLanguages (he) -AppleLocale he_IL`)
+// and `tint=<hex>` are run.sh's settings of the same names (More.swift,
+// LaunchSettings). The backdrops: the
 // system background, opaque black and opaque white, all else equal, for a
 // per-pixel solve of the layer's colour and alpha (tools/ios-host/solve.swift);
 // a glass style has a second page over a known pattern, with a column of the
@@ -110,6 +116,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
+        // The `tint=<hex>` setting, before any scene (More.swift).
+        if let tint = LaunchSettings.current.tint { window.tintColor = tint }
         // `measure<N>` is tools/ios-host/IosHost/Measure.swift's mode.
         let mode = CommandLine.arguments.dropFirst().first ?? "run"
         window.rootViewController = mode.hasPrefix("measure") ? MeasureController() : HostViewController()
@@ -244,7 +252,19 @@ enum ButtonState: String {
     /// (the list set).
     case cellDisabled = "cell_disabled"
     case cellDisabledSelected = "cell_disabled_selected"
+    /// A text field or text view the first responder (the more set; one
+    /// such cell per page, as only one view can be first responder).
+    case firstResponder = "first_responder"
+    /// The first to fourth part of a specimen pressed (the more set: a
+    /// stepper's halves, a toolbar's items, left to right).
+    case pressedFirst = "pressed_1"
+    case pressedSecond = "pressed_2"
+    case pressedThird = "pressed_3"
+    case pressedFourth = "pressed_4"
 }
+
+/// The states the press mode presses on a specimen with a press view.
+let pressedStates: Set<ButtonState> = [.pressed, .pressedFirst, .pressedSecond, .pressedThird, .pressedFourth]
 
 let allStates: [ButtonState] = [.normal, .highlighted, .disabled, .toggleOff, .selected, .selectedHighlighted, .focused]
 let untoggledStates: [ButtonState] = [.normal, .highlighted, .disabled, .focused]
@@ -332,10 +352,14 @@ struct Specimen {
     let variant: [(key: String, value: String)]
     let sizes: [SizeChoice]
     let states: [ButtonState]
+    /// The rows of a page of the list and more sets (a tall specimen takes
+    /// fewer).
+    var pageRows: Int = 6
     let make: @MainActor (UIButton.Configuration.Size) -> Sample
 
-    /// Whether the specimen moves without end (the activity indicator).
-    var animated: Bool { variant.contains { $0.key == "activity_indicator" } }
+    /// Whether the specimen moves without end (the activity indicator, the
+    /// more set's spinners and the caret of its first responders).
+    var animated: Bool { variant.contains { $0.key == "activity_indicator" || $0.key == "moves" } }
 }
 
 @MainActor
@@ -1574,30 +1598,59 @@ final class HostViewController: UIViewController {
         var pages: [Page] = []
         if hover {
             // As the list set's press pages: the specimen hovered over each
-            // solve backdrop, then at rest over each.
+            // solve backdrop, then at rest over each. The more set hovers
+            // its specimens that have a part to press.
+            let hovered =
+                set == "more"
+                ? moreSpecimens().filter { $0.states.contains { pressedStates.contains($0) } } : hoverSpecimens()
             for appearance in appearances {
-                for specimen in hoverSpecimens() {
+                for specimen in hovered {
                     let slots = grid([.hovered], solveBackdrops) + grid([.normal], solveBackdrops)
-                    pages += roomyPages(appearance, specimen, noSize, slots, columns: 1, rows: 6)
+                    pages += roomyPages(appearance, specimen, noSize, slots, columns: 1, rows: specimen.pageRows)
                 }
             }
             self.pages = pages
             super.init(nibName: nil, bundle: nil)
             return
         }
-        if set == "lists" && !focus {
+        if focus && set == "more" {
+            // Each more specimen at rest and focused, over the system
+            // background; at most two cells a page.
+            for appearance in appearances {
+                for specimen in moreSpecimens() {
+                    pages += roomyPages(
+                        appearance, specimen, noSize, grid([.normal, .focused], [solveBackdrops[0]]), columns: 1,
+                        rows: max(1, min(2, specimen.pageRows)))
+                }
+            }
+            self.pages = pages
+            super.init(nibName: nil, bundle: nil)
+            return
+        }
+        if (set == "lists" || set == "more") && !focus {
             // One column of the screen's width: a list row or a bar is wider
             // than a third of it. The press pages: the specimen pressed over
-            // each solve backdrop, then at rest over each.
+            // each solve backdrop, then at rest over each. A first
+            // responder (the more set) has a page of its own per backdrop.
             for appearance in appearances {
-                for specimen in listSpecimens() {
+                for specimen in set == "more" ? moreSpecimens() : listSpecimens() {
+                    let rows = specimen.pageRows
                     if press {
-                        guard specimen.states.contains(.pressed) else { continue }
-                        let slots = grid([.pressed], solveBackdrops) + grid([.normal], solveBackdrops)
-                        pages += roomyPages(appearance, specimen, noSize, slots, columns: 1, rows: 6)
+                        let pressed = specimen.states.filter { pressedStates.contains($0) }
+                        guard !pressed.isEmpty else { continue }
+                        let slots = grid(pressed, solveBackdrops) + grid([.normal], solveBackdrops)
+                        pages += roomyPages(appearance, specimen, noSize, slots, columns: 1, rows: rows)
                     } else {
-                        let slots = grid(specimen.states.filter { $0 != .pressed }, solveBackdrops)
-                        pages += roomyPages(appearance, specimen, noSize, slots, columns: 1, rows: 6)
+                        let states = specimen.states.filter { !pressedStates.contains($0) && $0 != .firstResponder }
+                        pages += roomyPages(appearance, specimen, noSize, grid(states, solveBackdrops), columns: 1, rows: rows)
+                        guard specimen.states.contains(.firstResponder) else { continue }
+                        for backdrop in solveBackdrops {
+                            pages.append(
+                                Page(
+                                    appearance: appearance, specimen: specimen, size: noSize,
+                                    slots: [(state: .firstResponder, backdrop: backdrop)], columns: 1, rows: rows,
+                                    part: "first_responder_\(backdrop.name)"))
+                        }
                     }
                 }
             }
@@ -1707,6 +1760,7 @@ final class HostViewController: UIViewController {
                 failures.append("create \(directory): \(error)")
             }
         }
+        failures += LaunchSettings.current.problems(view)
         if focusMode {
             UIView.setAnimationsEnabled(false)
         } else if !pressMode {
@@ -1810,7 +1864,7 @@ final class HostViewController: UIViewController {
                 self.pressQueue = self.cells.filter { cell in
                     guard let sample = cell.sample else { return false }
                     if self.hoverMode { return cell.state == .hovered }
-                    if sample.pressView != nil { return cell.state == .pressed }
+                    if sample.pressView != nil { return pressedStates.contains(cell.state) }
                     return sample.button != nil || sample.barItem != nil
                 }
                 self.aloneWritten = false
@@ -1882,7 +1936,9 @@ final class HostViewController: UIViewController {
         case .disabledHighlighted:
             control.isHighlighted = true
             control.isEnabled = false
-        case .cellDisabled, .cellDisabledSelected: return false
+        case .cellDisabled, .cellDisabledSelected, .firstResponder, .pressedFirst, .pressedSecond, .pressedThird,
+            .pressedFourth:
+            return false
         }
         return true
     }
@@ -2874,6 +2930,7 @@ final class HostViewController: UIViewController {
             preferred_content_size_category = \(quoted(traits.preferredContentSizeCategory.rawValue))
             focus_system = \(UIFocusSystem.focusSystem(for: self) != nil)
             interface_idiom = \(traits.userInterfaceIdiom.rawValue)
+            \(LaunchSettings.current.lines(view).joined(separator: "\n"))
 
             [layout]
             margin_pt = \(number(margin))
@@ -3105,7 +3162,7 @@ final class HostViewController: UIViewController {
         func value(_ key: String) -> String { quoted(environment[key] ?? "absent") }
         func plist(_ key: String) -> String { quoted((info[key] as? String) ?? "absent") }
         let styles = configurationStyles().map { quoted($0.name) }.joined(separator: ", ")
-        let names = (specimenSet == "lists" ? listSpecimens() : specimenSet == "campaign" || specimenSet == "popup" ? campaignSpecimens() : specimens(quick: quick)).filter {
+        let names = (specimenSet == "lists" ? listSpecimens() : specimenSet == "more" ? moreSpecimens() : specimenSet == "campaign" || specimenSet == "popup" ? campaignSpecimens() : specimens(quick: quick)).filter {
             specimenSet != "popup" || $0.variant.contains { $0.key == "pop_up" }
         }.map {
             quoted($0.name)

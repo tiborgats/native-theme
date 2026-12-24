@@ -85,6 +85,13 @@ struct MeasureScene {
     let read: (@MainActor (MeasureController, SceneRead) -> Void)?
     /// Undoes what the setup presented; calls its argument when done.
     let teardown: (@MainActor (MeasureController, @escaping () -> Void) -> Void)?
+    /// What the UI test does in the scene after its setup (a drive script,
+    /// MeasurePasses.swift's runDrive), or nil for nothing; the settle
+    /// begins once it is done.
+    var drive: (@MainActor (MeasureController) -> String?)? = nil
+    /// Whether the screenshot's page code is checked (a rotated interface's
+    /// is not where the portrait screenshot has it).
+    var checksCode = true
 
     var page: String { "pages/\(appearance.name)/\(name)/\(part)-\(backdrop).png" }
 }
@@ -273,14 +280,14 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
     private var codeRetakes = 0
     private var settleShots = 0
     private var previousCrops: [[UInt8]?] = []
-    private var reads: [String] = []
+    var reads: [String] = []
     private var entries: [String] = []
-    private var failures: [String] = []
+    var failures: [String] = []
     private var retakes: [String] = []
     private var started = false
     private var finished = false
     private var screenWritten = false
-    private var codeWindow: UIWindow?
+    var codeWindow: UIWindow?
     private var codeSquares: [UIView] = []
     /// The views a scene names for its reads, and the objects it keeps alive.
     var named: [String: UIView] = [:]
@@ -288,11 +295,28 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
     var presentedForScene: UIViewController?
     /// What a scene recorded while it ran, for its read.
     var notes: [String: String] = [:]
+    /// Whether a UI test drives the scenes (the `driven` argument,
+    /// IosHostUITests/DriveTests.swift): the drive scripts run, and the app
+    /// shows `measure-done` in place of exiting.
+    let driven: Bool
+    /// The pixels the scene's read asks for in its screenshot, and those
+    /// taken (MeasurePasses.swift).
+    var pixelPoints: [PixelPoint] = []
+    var pixelSamples: [PixelSample] = []
+    /// What a scene found for a later one (a menu item's centre).
+    var memory: [String: CGPoint] = [:]
+    var driveNumber = 0
+    var driveMarker: UIView?
+    /// Counts the scenes shown: a timed sampler stops once its scene is over.
+    var sceneSerial = 0
+    /// The raster pass's shapes in the window, by backdrop.
+    var rasterBoxes: [String: [(String, CGRect)]] = [:]
 
     init() {
         let arguments = Array(CommandLine.arguments.dropFirst())
         let argument = arguments.first ?? "measure"
         run = argument.allSatisfy { $0.isLetter || $0.isNumber } ? argument : "measure"
+        driven = arguments.contains("driven")
         passes = arguments.first { $0.hasPrefix("passes=") }.map {
             $0.dropFirst("passes=".count).split(separator: ",").map(String.init)
         } ?? []
@@ -330,6 +354,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
         }
         UIView.setAnimationsEnabled(false)
         installCode()
+        failures += LaunchSettings.current.problems(view)
         if passes.isEmpty { failures.append("no passes: run.sh passes them as passes=<list>") }
         for pass in passes {
             switch pass {
@@ -353,9 +378,26 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
                 mark("read button behavior")
                 readButtonBehavior()
                 scenes += behaviorScenes()
+            case "menus": scenes += menuScenes()
+            case "fields": scenes += fieldScenes()
+            case "progress": scenes += progressScenes()
+            case "scroll": scenes += scrollScenes()
+            case "modals": scenes += modalScenes()
+            case "motion": scenes += motionScenes()
+            case "timing": scenes += timingScenes()
+            case "calendar": scenes += calendarScenes()
+            case "metrics":
+                mark("read metrics")
+                readMetrics()
+            case "raster": scenes += rasterScenes()
+            case "bars": scenes += barScenes()
+            case "split": scenes += splitScenes()
             default:
                 failures.append("unknown pass \(pass)")
             }
+        }
+        if !driven && scenes.contains(where: { $0.drive != nil }) {
+            failures.append("a pass drives its scenes with the UI test (DriveTests): run.sh runs it, not simctl launch")
         }
         guard !scenes.isEmpty else {
             finish()
@@ -496,11 +538,13 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
     private func show(_ index: Int) {
         guard !finished else { return }
         sceneIndex = index
+        sceneSerial += 1
         let scene = scenes[index]
         for subview in view.subviews { subview.removeFromSuperview() }
         named = [:]
         kept = []
         notes = [:]
+        pixelPoints = []
         presentedForScene = nil
         codeRetakes = 0
         settleShots = 0
@@ -511,6 +555,17 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
         mark("scene \(index) \(scene.page)")
         regions = scene.setup(self)
         view.layoutIfNeeded()
+        if let drive = scene.drive, let script = drive(self) {
+            runDrive(script) { [weak self] in self?.scheduleRead(index) }
+        } else {
+            scheduleRead(index)
+        }
+    }
+
+    /// The scene's read and first screenshot, `settle` seconds from now.
+    private func scheduleRead(_ index: Int) {
+        guard !finished, sceneIndex == index else { return }
+        let scene = scenes[index]
         DispatchQueue.main.asyncAfter(deadline: .now() + scene.settle) { [weak self] in
             guard let self, !self.finished else { return }
             let read = SceneRead()
@@ -519,6 +574,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
             read.set("backdrop", quoted(scene.backdrop))
             read.set("appearance", quoted(scene.appearance.name))
             read.set("page", quoted(scene.page))
+            if let drive = self.notes["drive"] { read.set("drive", drive) }
             scene.read?(self, read)
             self.reads.append(
                 "[[scene_read]]\n" + read.fields.joined(separator: "\n") + "\n\n" + read.views.joined())
@@ -578,7 +634,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
             finish()
             return
         }
-        if let problem = codeProblem(bytes, width: source.width, height: source.height) {
+        if scene.checksCode, let problem = codeProblem(bytes, width: source.width, height: source.height) {
             if codeRetakes < maxRetakes {
                 codeRetakes += 1
                 try? manager.removeItem(at: screenshot)
@@ -641,6 +697,9 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
 
                 """)
         }
+        takePixelSamples(
+            bytes, width: source.width, height: source.height, scene: scene.name, part: scene.part,
+            appearance: scene.appearance.name)
         if !screenWritten {
             screenWritten = true
             entries.insert(screenEntry(source: source), at: 0)
@@ -685,6 +744,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
             screenshot_color_space = \(quoted((source.colorSpace?.name as String?) ?? "none"))
             preferred_content_size_category = \(quoted(traits.preferredContentSizeCategory.rawValue))
             interface_idiom = \(traits.userInterfaceIdiom.rawValue)
+            \(LaunchSettings.current.lines(view).joined(separator: "\n"))
             layout = "each scene's regions are its [[capture]] rect_pt; a grid's columns are the backdrops system (UIColor.systemBackground), black (#000000) and white (#ffffff), margin_pt and gap_pt apart"
             margin_pt = \(number(margin))
             gap_pt = \(number(gap))
@@ -693,7 +753,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
             """
     }
 
-    private func write(_ image: UIImage, to name: String) {
+    func write(_ image: UIImage, to name: String) {
         let url = out.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -729,6 +789,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
             platform_version = \(plistValue("DTPlatformVersion"))
             platform_build = \(plistValue("DTPlatformBuild"))
             scenes = \(scenes.count)
+            driven = \(driven)
             animations = "disabled (UIView.setAnimationsEnabled(false)); presentations are made with animated: false"
             reduce_motion = \(UIAccessibility.isReduceMotionEnabled)
             darker_system_colors = \(UIAccessibility.isDarkerSystemColorsEnabled)
@@ -741,7 +802,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
     private func finish() {
         guard !finished else { return }
         finished = true
-        let index = ([environmentEntry()] + reads + entries).joined(separator: "\n")
+        let index = ([environmentEntry()] + reads + entries + solvedEntries()).joined(separator: "\n")
         do {
             try index.write(to: out.appendingPathComponent("index.toml"), atomically: true, encoding: .utf8)
         } catch {
@@ -751,7 +812,14 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
         try? retakeLog.write(to: out.appendingPathComponent("sync/retakes"), atomically: true, encoding: .utf8)
         let status = failures.isEmpty ? "ok\n" : failures.joined(separator: "\n") + "\n"
         try? status.write(to: out.appendingPathComponent("sync/done"), atomically: true, encoding: .utf8)
-        exit(failures.isEmpty ? 0 : 1)
+        guard driven else { exit(failures.isEmpty ? 0 : 1) }
+        // The UI test ends the app once it sees this.
+        if presentedViewController != nil { dismiss(animated: false) }
+        for subview in view.subviews { subview.removeFromSuperview() }
+        let label = UILabel(frame: CGRect(x: margin, y: stageTop, width: 200, height: 40))
+        label.text = failures.isEmpty ? "measure-done" : "measure-failed"
+        label.accessibilityIdentifier = "measure-done"
+        view.addSubview(label)
     }
 
     // MARK: view trees
@@ -787,6 +855,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
                 "shadow_radius_pt = \(number(layer.shadowRadius))",
                 "shadow_offset_pt = \(pair(layer.shadowOffset))",
                 "shadow_color = \(colorValue(layer.shadowColor))",
+                "shadow_path_bounds_pt = \(layer.shadowPath.map { rectangle($0.boundingBox) } ?? absent)",
                 "compositing_filter = \(layer.compositingFilter.map { described($0) } ?? absent)",
                 "filters = [\((layer.filters ?? []).map { described($0) }.joined(separator: ", "))]",
             ]
