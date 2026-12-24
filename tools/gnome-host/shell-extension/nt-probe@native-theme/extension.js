@@ -39,11 +39,28 @@ export default class NtProbe extends Extension {
             return global.context.unsafe_mode;
         });
         console.log(`nt-probe: unsafe mode ${this._unsafe}`);
-        const seat = Clutter.get_default_backend().get_default_seat();
-        this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
-        this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, '/org/nativetheme/Probe');
+        this._seatFrom = null;
+        let seat = null;
+        for (const [name, fn] of [
+            ['global.stage.context.get_backend()', () => global.stage.context.get_backend().get_default_seat()],
+            ['global.backend', () => global.backend.get_default_seat()],
+            ['Clutter.get_default_backend()', () => Clutter.get_default_backend().get_default_seat()],
+        ]) {
+            try {
+                seat = fn();
+            } catch (e) {
+                console.log(`nt-probe: seat through ${name}: ${e.message}`);
+            }
+            if (seat) {
+                this._seatFrom = name;
+                break;
+            }
+        }
+        this._pointer = seat?.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE) ?? null;
+        this._keyboard = seat?.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE) ?? null;
+        console.log(`nt-probe: seat through ${this._seatFrom}, pointer ${!!this._pointer}, keyboard ${!!this._keyboard}`);
         const hide = () => attempt(() => Main.overview.hide());
         if (Main.layoutManager._startingUp)
             this._startup = Main.layoutManager.connect('startup-complete', hide);
@@ -76,6 +93,9 @@ export default class NtProbe extends Extension {
             shell: Config.PACKAGE_VERSION,
             unsafe_set: this._unsafe,
             unsafe_now: attempt(() => global.context.unsafe_mode),
+            seat_from: this._seatFrom,
+            pointer: !!this._pointer,
+            keyboard: !!this._keyboard,
             starting_up: attempt(() => Main.layoutManager._startingUp),
             overview: attempt(() => Main.overview.visible),
         });
@@ -132,17 +152,23 @@ export default class NtProbe extends Extension {
         return true;
     }
 
+    _device(d) {
+        if (!d)
+            throw new Error('nt-probe: no virtual input device (no seat found)');
+        return d;
+    }
+
     Pointer(x, y) {
-        this._pointer.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+        this._device(this._pointer).notify_absolute_motion(GLib.get_monotonic_time(), x, y);
     }
 
     Button(code, pressed) {
-        this._pointer.notify_button(GLib.get_monotonic_time(), code,
+        this._device(this._pointer).notify_button(GLib.get_monotonic_time(), code,
             pressed ? Clutter.ButtonState.PRESSED : Clutter.ButtonState.RELEASED);
     }
 
     Key(keyval, pressed) {
-        this._keyboard.notify_keyval(GLib.get_monotonic_time(), keyval,
+        this._device(this._keyboard).notify_keyval(GLib.get_monotonic_time(), keyval,
             pressed ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
     }
 
