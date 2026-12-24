@@ -1699,7 +1699,8 @@ pub(super) fn key_up(cx: &mut VisualTestContext, key: &'static str) {
     });
 }
 
-/// `QPushButton::setMenu`: under kde-breeze the menu opens at the press,
+/// A button's menu, as `QPushButton::setMenu`'s (not measured; K558 its
+/// place; `Button::menu`): under kde-breeze the menu opens at the press,
 /// under the button at its left edge, no row highlighted, and stays at the
 /// release; the button is drawn pressed while it is open, at rest once a
 /// second press on it closed the menu, and has the focus again. Its

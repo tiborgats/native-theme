@@ -915,8 +915,8 @@ fn lines_ending_at(
 
 /// G7 review, must 1 and Qt's order: a click anywhere on a header cell
 /// sorts, inside component's padding round its content too, and selects no
-/// column, as a `QTableView` with sorting on does not
-/// (`QTableView::setSortingEnabled`).
+/// column, as a header click sorts again in KDE's row-selecting table with
+/// sorting on (kde-more.md K300; a column-selecting table's not read).
 #[gpui::test]
 fn a_click_in_a_header_cells_padding_sorts_and_selects_no_column(cx: &mut TestAppContext) {
     let options = sorting(None, true);

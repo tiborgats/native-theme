@@ -485,6 +485,31 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
     }
 }
 
+/// Qt's item view's keys are kde-breeze's alone (`list.interaction`
+/// `QtItemView`, K267): with it unstated the table claims no key and keeps
+/// no current cell, and component's `DataTable` takes Up and Down itself,
+/// Down selecting the first row and then each next, Up the one before.
+#[gpui::test]
+fn without_qts_item_view_the_tables_own_keys_move_its_selection(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(r.list.interaction.is_some(), "precondition");
+    r.list.interaction = None;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_under(&mut app, &r, (Some(12), px(200.)));
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    let mut selected = Vec::new();
+    for key in ["down", "down", "down", "up"] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        selected.push(cx.update(|_, cx| state.read(cx).selection()));
+    }
+    assert_eq!(selected, [Row(0), Row(1), Row(2), Row(1)]);
+    let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
+    assert_eq!(current, None, "no current cell of Qt's");
+}
+
 /// `QHeaderView`'s line rules are kde-breeze's alone
 /// (`list.header_line_placement` `AliasedClipped`, K721): with the
 /// placement and `layout.raster_rule` unstated every section, the last one
@@ -3585,6 +3610,27 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
         (down - high).abs() < 0.5,
         "500 ms after the second press: {down}"
     );
+}
+
+/// The wait's 100 ms are kde-breeze's `timings.row_reveal_extra_ms` (K503):
+/// with it unstated, Qt's item view kept, a press on the part-shown row
+/// makes it current and selected and nothing scrolls it, not at 500 ms nor
+/// 2 s later: the connector adds no time of its own.
+#[gpui::test]
+fn without_the_stated_extra_a_pressed_row_waits_for_no_reveal(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.row_reveal_extra_ms, Some(100), "precondition");
+    r.timings.row_reveal_extra_ms = None;
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((5, 1)), Row(5)));
+    wait_ms(cx, 500);
+    assert_eq!(body_of(cx, &state).2, 0.0, "at 500 ms");
+    wait_ms(cx, 1500);
+    assert_eq!(body_of(cx, &state).2, 0.0, "2 s after the press");
 }
 
 /// Probe Q6 (K500 to K502, K504, K505) and probe Q1 (K465), at

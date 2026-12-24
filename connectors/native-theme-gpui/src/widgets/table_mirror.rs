@@ -542,7 +542,8 @@ struct Presses {
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
-/// double-click interval and 100 ms more (`timings.row_reveal_wait_ms()`), at whose
+/// double-click interval and `timings.row_reveal_extra_ms` more, kde-breeze's
+/// 100 (`timings.row_reveal_wait_ms()`), at whose
 /// end the current cell is scrolled into view, unless a key or a scroll
 /// ended it before.
 struct Wait {
@@ -747,10 +748,11 @@ impl<S: TableSource> TableMirror<S> {
     }
 
     /// Starts the wait after a press on a row anew: the theme's
-    /// `timings.row_reveal_wait_ms()`, its double-click interval and 100 ms
-    /// more, at whose end the current cell is scrolled into view
-    /// ([`TableMirror::wait_ended`]); none where the theme states no
-    /// interval.
+    /// `timings.row_reveal_wait_ms()`, its double-click interval and its
+    /// `row_reveal_extra_ms` more (kde-breeze's 100), at whose end the
+    /// current cell is scrolled into view ([`TableMirror::wait_ended`]);
+    /// none, and no time of the connector's own, where the theme states
+    /// either not.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         let seen = super::ScrollSeen::at(Self::offsets(table));
         table.delegate_mut().wait = Self::reveal_wait(cx).map(|ms| Wait {
@@ -1374,6 +1376,13 @@ impl<S: TableSource> TableMirror<S> {
         table.scroll_to_col(laid, cx);
         let pinned = table.col_fixed;
         table.delegate_mut().start_pinned = Some(pinned);
+    }
+
+    /// Marks the table as held by no [`super::TablePlace`] that moves its
+    /// current cell, as under a theme that states no Qt item view: no cell
+    /// is then current and component's table takes the presses.
+    pub(super) fn let_go(&self) {
+        self.held.set(false);
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at

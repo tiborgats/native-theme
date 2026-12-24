@@ -359,8 +359,9 @@ impl MenuBuilder {
 
     /// Opens the menu with the row `ix`, by its index among those built,
     /// highlighted and where the menu is opened, so that it covers the
-    /// control there, as `QMenu::popup` opens a menu with an active action
-    /// (K187); as far as the window has room ([`popup_at`]).
+    /// control there, as `QMenu::popup`'s documentation places a menu at an
+    /// action (KDE's month menu's place is not measured: K187 read the date
+    /// picker's sizes); as far as the window has room ([`popup_at`]).
     #[must_use]
     pub(super) fn opened_at(mut self, ix: usize) -> Self {
         self.over = Some(ix);
@@ -462,9 +463,9 @@ fn by_pointer(
 /// where gpui-base's `Positioner` slides it in, [`QtPlaced::at_pointer`]
 /// flips it to the pointer's right (K702), and on X11 rounds its place as
 /// Qt does (K701); the edges are the window's, where Qt's are the screen's
-/// (limits.md). Elsewhere gpui-base's own: its top start corner at
-/// `at` (its top right corner right to left), slid into the window and
-/// kept [`VIEWPORT_MARGIN`] from its edges.
+/// (limits.md). Elsewhere as gpui-component's `ContextMenu`: its top start
+/// corner at `at` (its top right corner right to left), slid into the
+/// window, not flipped, and kept [`CONTEXT_MENU_MARGIN`] from its edges.
 fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
     if placed_as_kdes(cx) {
         return Positioner::side(Bounds::new(at, gpui::size(px(0.), px(0.))))
@@ -478,8 +479,13 @@ fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
     } else {
         gpui::Anchor::TopLeft
     };
-    Positioner::corner(anchor, at).margin(px(VIEWPORT_MARGIN))
+    Positioner::corner(anchor, at).margin(px(CONTEXT_MENU_MARGIN))
 }
+
+/// How far a context menu the theme does not place as KDE's keeps from the
+/// window's edges: gpui-component's `ContextMenu`'s
+/// (`menu/context_menu.rs`, `snap_to_window_with_margin(px(8.))`), in px.
+pub(super) const CONTEXT_MENU_MARGIN: f32 = 8.0;
 
 /// Whether the theme places a context menu at the pointer as KDE's Qt does
 /// (`layout.popup_placement` `PopupPlacement::GlobalRounded`, K701 to

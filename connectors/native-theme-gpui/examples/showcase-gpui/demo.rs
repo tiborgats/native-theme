@@ -7575,13 +7575,14 @@ pub(crate) fn editor_scroll_bar(
 /// and with one do nothing; a press in it of
 /// any button on no enabled row, on the empty part, a scroll bar or a
 /// disabled row, keeps the current row and makes none current where none
-/// is, as it gives the List the focus.
+/// is, as it gives the List the focus. All of it where the theme states a
+/// Qt item view (`support::qt_list`); elsewhere the List takes its keys.
 #[cfg(feature = "widgets")]
 fn list_with_bars(
     id: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     cx: &App,
-) -> impl IntoElement {
+) -> AnyElement {
     use gpui_base::actions::{SelectDown, SelectUp};
     use native_theme_gpui::widgets::CurrentKey;
     let handle = state.read(cx).scroll_handle().clone();
@@ -7591,6 +7592,9 @@ fn list_with_bars(
     )
     .vertical(&handle)
     .of_view(&state.focus_handle(cx));
+    if !crate::support::qt_list(cx) {
+        return div().size_full().child(bars).into_any_element();
+    }
     let on = |key: CurrentKey| {
         let list = state.downgrade();
         move |window: &mut Window, cx: &mut App| {
@@ -7702,6 +7706,7 @@ fn list_with_bars(
                 crate::support::list_pressed(list, event, cx);
             });
         })
+        .into_any_element()
 }
 
 /// The `List` over `state`, with gpui-base's scroll bar.

@@ -2299,11 +2299,6 @@ data's shape, or under every preset, on the datum.
       the 0.8.4 entry above for the desktops: UIKit's `UITableView` and Compose's lazy lists, where they have a
       current item; `ios-13`'s and `material`'s `list.interaction` follows, `None` until then. Crate: native-theme;
       size S; checked: kde-more.md K267; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K267) The gpui connector moves a list's and a table's current item and pairs a press with its
-      release by Qt's item views' rules under every preset (`current_item.rs`, `table_mirror.rs`, `table.rs`,
-      `keys.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own
-      where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
-      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
       `Pairing`, `Presses`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
@@ -2435,10 +2430,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K503) iOS's and Material's, as the 0.8.4 entry above; `ios-13`'s and `material`'s
       `timings.row_reveal_extra_ms` follows. Crate: native-theme; size S; checked: kde-more.md K503; release in the
       sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K503) The gpui connector's reader of `row_reveal_wait_ms` (`table_mirror.rs`) gets `None`
-      now where `timings.row_reveal_extra_ms` is unstated, which every preset but kde-breeze leaves; check it takes
-      `None` as no wait of KDE's, with no +100 of its own (core round 57, N6). Crate: gpui; size S; checked: core
-      round 57's method; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K503) egui-widgets' reader of `row_reveal_wait_ms` (`views.rs` `reveal_wait`) gets `None`
       there too; check it as the gpui entry above (core round 57, N6; split per crate in core round 58). Crate:
       egui-widgets; size S; checked: core round 57's method; release in the sorting: 0.8.3.
@@ -2588,14 +2579,6 @@ data's shape, or under every preset, on the datum.
       `PartClip::DevicePixelBox`, which kde-breeze's plain list states since core round 57 (K451, K764, K765), as its
       table did. Crate: iced; size S; checked: core round 57's preset value, the site `prep/datums-decision.md` names
       (W5); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K558) The gpui connector's menu places a popup at a point (`menu.rs` `at_point`, `popup_at`)
-      by KDE's rules under every preset: it chooses `Positioner::side`, which flips the menu above the pointer where
-      it does not fit below (K703) and keeps a 4 px margin, both KDE's; the corner at the pointer and the slide at the
-      window's edge are the toolkit's own. Gate that choice on `layout.popup_placement` being
-      `PopupPlacement::GlobalRounded`, which kde-breeze alone states, as egui does; where it is `None`, place the menu
-      as gpui-component's `ContextMenu` does (`anchored().position(..).snap_to_window_with_margin(px(8.))`, the anchor
-      `Anchor::TopLeft` made logical, no flip) (`prep/datums-decision.md` §7, Q1). Crate: gpui; size S; checked: the
-      site the decision names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 
 ### Model: a press outside an open context menu (2026-12-24)
 
@@ -2940,6 +2923,35 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       item 7. Lane: egui; no file of the crate cites K341 at dbdcee5bf.
 
 ### native-theme-gpui connector
+
+- [ ] [measure 0.8.3] (gpui rounds 26 and 27, 2026-12-24: the connector's source citations, D10) The gpui crate
+      cited Qt, KDE and Kirigami sources for what it does; each citation a K row states is now that row (round 27's
+      sweep of `Class::method` names: the sorting header K300, the unfocused view's rows K162), and these claims no
+      row states are kept, softened, until a probe reads them (offscreen Breeze 6.8.4, Qt 6.12.1, light, scale 1
+      unless said): (1) Space presses a check box at its release (`widgets/checkbox.rs`; K177 and K234 read only
+      that it presses); probe: Space pressed and held on a focused `QCheckBox`, `toggled` timed against the press
+      and the release; (2) a check box is hovered and pressed with the pointer on its label (`widgets/frame.rs`
+      `pointer_area`); probe: the indicator's pixels with the pointer over the label, at rest and pressed; (3) a
+      scroll bar at its end leaves the wheel to what holds it (`widgets/scroll_bar.rs`); probe: a `QScrollArea`
+      inside another, the inner one at its end, a wheel step over it, both offsets read; (4) the switch's handle
+      flush with the track's ends and over its outline (`widgets/switch.rs`, `widgets/tests.rs`); probe:
+      Kirigami's switch's pixels on and off; (5) a press in a push button's margin presses it (README Limits,
+      `widgets/tests/button.rs`); probe: presses 1 to 3 px outside the drawn frame, `clicked` read;
+      (6) a number field's held arrow ends when the pointer moves onto the text inside the box
+      (`widgets/number_field.rs`; K243 read a move off the box); probe: an arrow held, the pointer moved onto the
+      text, the steps counted; (7) a field's direction for a mixed text taken from its first strong letter
+      (`widgets/text_field.rs` `reads_right_to_left`; K246 read texts of one direction); probe: `QLineEdit` with
+      "abc אבג" and "אבג abc", the text's side read; (8) how KDE's spin box judges typed decimals past
+      `decimals` (`widgets/number_field.rs` `decimals`); probe: a `QDoubleSpinBox` of 2 decimals, "1.234" typed
+      key by key and pasted, the text read; (9) the date picker's month menu opens with the shown month over its
+      button (`widgets/menu.rs` `opened_at`; K187 read the picker's sizes); probe: the month button pressed, the
+      menu's rows' places against the button read; (10) a push button's menu opens at the press, under the button,
+      no row highlighted, and stays at the release (`widgets/button.rs` `menu`; K558 read its place alone); probe:
+      a `QPushButton` with `setMenu`, the menu's show timed against the press and the release. Crates: gpui (the
+      citations softened), native-theme (the probe); size S; checked: the greps `\bQ[A-Z]\w*::\w+` and
+      `\bK[A-Z]\w+::\w+` find in the crate only citations a K row or the class's documentation states
+      (`QLocale::toDouble`, `QDoubleSpinBox::decimals`, `QMenu::popup`) and item (10)'s `QPushButton::setMenu`,
+      marked not measured; release in the sorting: 0.8.3.
 
 - [ ] [wish] (backlog 2666) Key the icon tables by `gpui_kit_assets::IconName` (gpui-kit 0.6.1:
       `ALL`, `PartialEq`, `Debug`, `Hash`) so the hand audit and the

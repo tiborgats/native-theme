@@ -765,8 +765,9 @@ fn states_font(style: &gpui::StyleRefinement) -> bool {
 }
 
 /// Whether `text` reads right to left: the Unicode bidirectional class of
-/// its first strong letter is right to left, as `QString::isRightToLeft`
-/// tells it.
+/// its first strong letter is right to left (the rule by which KDE's field
+/// takes a mixed text's direction is not measured: K246 read texts of one
+/// direction).
 fn reads_right_to_left(text: &str) -> bool {
     use unicode_bidi::{BidiClass, bidi_class};
     let first = text.chars().find_map(|c| match bidi_class(c) {

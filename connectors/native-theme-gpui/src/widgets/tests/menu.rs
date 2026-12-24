@@ -1301,7 +1301,8 @@ fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppCo
 /// (`layout.popup_placement`) nor its dismissal
 /// (`layout.context_menu_dismissal`), adwaita's, a context menu opened near
 /// the window's foot keeps its top left corner at the pointer and slides up
-/// into the window, kept `VIEWPORT_MARGIN` from its edge, not flipped above
+/// into the window, kept `CONTEXT_MENU_MARGIN` from its edge as
+/// gpui-component's `ContextMenu` keeps it, not flipped above
 /// the pointer; a left press outside it closes it and clicks what lies
 /// under it.
 #[gpui::test]
@@ -1345,7 +1346,7 @@ fn a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_pres
         near(drawn.left(), f32::from(low.x))
             && near(
                 drawn.bottom(),
-                f32::from(view.height) - crate::widgets::menu::VIEWPORT_MARGIN
+                f32::from(view.height) - crate::widgets::menu::CONTEXT_MENU_MARGIN
             ),
         "the menu {drawn:?} not slid up from the pointer {low:?} in {view:?}"
     );

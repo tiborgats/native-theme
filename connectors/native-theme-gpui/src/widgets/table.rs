@@ -243,6 +243,11 @@ impl Element for Layered {
 /// draws no border of its own, and its ground lies beside the box, not
 /// under the table's rounded corners.
 ///
+/// The keys and presses below are a Qt item view's, taken where the theme
+/// states it (`list.interaction` `QtItemView`, `kde-breeze`, K267); under
+/// any other theme the room claims no key, no cell is current, and
+/// component's `DataTable` answers the keys and presses itself.
+///
 /// Right to left, with a column or a cell selected, or nothing in a table
 /// that selects columns and not rows, Home moves to the application's
 /// first column, at the right, and End to its last, at the left
@@ -355,10 +360,15 @@ impl TablePlace {
             TableSelection::None => !table_state.row_selectable && table_state.col_selectable,
             TableSelection::Row(_) => false,
         };
-        let row_selected = matches!(selection, TableSelection::Row(_));
+        // Qt's table view's keys only where the theme states them
+        // (`list.interaction`); elsewhere component's `DataTable` takes
+        // every key itself.
+        let qt = parts.qt_item_view();
+        let ends = qt && ends;
+        let row_selected = qt && matches!(selection, TableSelection::Row(_));
         // The current cell's keys stand in for component's and for the
         // ends' and the row's above where the table selects cells or rows.
-        let moves = table_state.cell_selectable || table_state.row_selectable;
+        let moves = qt && (table_state.cell_selectable || table_state.row_selectable);
         let current = moves.then(|| {
             let (keyed, pressed) = (state.downgrade(), state.downgrade());
             let (drawn, typed, chosen) = (state.downgrade(), state.downgrade(), state.downgrade());
@@ -402,6 +412,8 @@ impl TablePlace {
         };
         if moves {
             TableMirror::follow_selection(table_state, cx);
+        } else {
+            table_state.delegate().let_go();
         }
         let mirror = table_state.delegate();
         let size = mirror.source().size(cx);

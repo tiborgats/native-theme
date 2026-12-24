@@ -942,7 +942,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   right or the middle button acts as one of the left (K293, K300). A `List`'s application
   holds one in its delegate, marks the row with it, and calls its `key`
   from the List's keys; in a `TablePlace` the mirror holds the table's
-  (`TableMirror::current`), its keys move it, and `TableParts` frames the
+  where the theme states a Qt item view (`list.interaction`, `kde-breeze`;
+  under any other theme the table has no current cell, and component's
+  `DataTable` answers its keys and presses itself, with no wait after a
+  press and its own double click) (`TableMirror::current`), its keys move it, and `TableParts` frames the
   current cell, unselected, in `list.item_focus` while the table has the
   focus. In a table that selects rows the current item is still a cell
   (kde-more.md K274): a click makes its cell current, Control with a key

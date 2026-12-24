@@ -16,8 +16,8 @@ use gpui_base::{LayoutDirection, Placement};
 use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
-    HeaderLinePlacement, IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape,
-    PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TextStyle, TitleAlign,
+    HeaderLinePlacement, IconStated, IconStyle, ListInteraction, ListKind, ListQuery, ListVariant,
+    MarkShape, PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TextStyle, TitleAlign,
     WidgetState,
 };
 
@@ -302,6 +302,9 @@ pub(super) struct TableLook {
     /// drawing none and the empty rest its own, right to left each section
     /// one column right.
     pub(super) qt_header_lines: bool,
+    /// `list.interaction` stated `QtItemView`: the table's current cell and
+    /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
+    pub(super) qt_item_view: bool,
 }
 
 impl TableLook {
@@ -473,6 +476,7 @@ impl TableLook {
             },
             raster_rule: r.layout.raster_rule,
             qt_header_lines: l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped),
+            qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
         })
     }
 }
@@ -653,6 +657,13 @@ impl TableParts {
         self
     }
 
+    /// Whether the theme states the table's keys and current cell as a Qt
+    /// item view's (`list.interaction` `QtItemView`); where it does not,
+    /// component's `DataTable` takes the keys.
+    pub(super) fn qt_item_view(&self) -> bool {
+        self.look().is_some_and(|look| look.qt_item_view)
+    }
+
     /// The header row's height given ([`TableParts::header_row_height`]).
     pub(super) fn given_header_row_height(&self) -> Option<Pixels> {
         self.header_row_height
@@ -683,8 +694,8 @@ impl TableParts {
 
     /// Whether the table's view has the focus: a selected row of a view
     /// without it is drawn at `list.highlight` and `list.item_label` with
-    /// `UNFOCUSED_VIEW`, as Qt draws a view's rows from the Inactive group
-    /// (`QPalette::Inactive`).
+    /// `UNFOCUSED_VIEW`, as KDE draws a view's selected rows without the
+    /// focus in the Inactive group's highlight (kde-more.md K162).
     #[must_use]
     pub fn view_focused(mut self, focused: bool) -> Self {
         self.unfocused = !focused;

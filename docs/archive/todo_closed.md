@@ -6848,3 +6848,41 @@ platform (`native-theme/src/watch/`).
       `KDateTable`; `names_end` and `names_below_one` are used only there, elsewhere the names' ground and line
       fill the names' row as gpui lays it. Test `without_the_stated_placement_the_names_row_ends_at_its_box`
       (`widgets/tests/date_field.rs`, at 0.5 to 2), K334's tests unchanged.
+
+### Closed items from Model: the interaction and placement datums of the sweep (2026-12-24)
+- [x] [error 0.8.3] (KDE K267) The gpui connector moves a list's and a table's current item and pairs a press with its
+      release by Qt's item views' rules under every preset (`current_item.rs`, `table_mirror.rs`, `table.rs`,
+      `keys.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own
+      where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `TablePlace::new` runs the mirror's current cell, its keys, the
+      ends' and the row's key bindings (`keys.rs`'s table contexts) and the press rules only where
+      `TableParts::qt_item_view` holds (`list.interaction` `QtItemView`); elsewhere the room claims no key, the
+      mirror is let go (`TableMirror::let_go`) and component's `DataTable` answers keys and presses. The datums
+      decision's refuting check (§9) passed first: test `without_qts_item_view_the_tables_own_keys_move_its_selection`
+      (`widgets/tests/tables_mirror.rs`: Down, Down, Down, Up select rows 0, 1, 2, 1, no current cell). The list's
+      rules are its application's (`CurrentItem` is driven by the delegate): the showcase's Basic list runs them
+      only under `support::qt_list`, test `under_adwaita_the_basic_lists_own_keys_move_it`
+      (`examples/showcase-gpui/tests.rs`); kde-breeze's table and list tests unchanged; README says what a table
+      lacks under `None`.
+- [x] [error 0.8.3] (KDE K503) The gpui connector's reader of `row_reveal_wait_ms` (`table_mirror.rs`) gets `None`
+      now where `timings.row_reveal_extra_ms` is unstated, which every preset but kde-breeze leaves; check it takes
+      `None` as no wait of KDE's, with no +100 of its own (core round 57, N6). Crate: gpui; size S; checked: core
+      round 57's method; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, checked (gpui round 27):* `TableMirror::reveal_wait` and the showcase's `start_list_wait`
+      take the method's `None` as no wait, with no time of their own; their docs name `row_reveal_extra_ms`. Test
+      `without_the_stated_extra_a_pressed_row_waits_for_no_reveal` (`widgets/tests/tables_mirror.rs`: kde-breeze
+      with the extra unstated, nothing scrolled at 500 ms nor 2 s).
+- [x] [error 0.8.3] (KDE K558) The gpui connector's menu places a popup at a point (`menu.rs` `at_point`, `popup_at`)
+      by KDE's rules under every preset: it chooses `Positioner::side`, which flips the menu above the pointer where
+      it does not fit below (K703) and keeps a 4 px margin, both KDE's; the corner at the pointer and the slide at the
+      window's edge are the toolkit's own. Gate that choice on `layout.popup_placement` being
+      `PopupPlacement::GlobalRounded`, which kde-breeze alone states, as egui does; where it is `None`, place the menu
+      as gpui-component's `ContextMenu` does (`anchored().position(..).snap_to_window_with_margin(px(8.))`, the anchor
+      `Anchor::TopLeft` made logical, no flip) (`prep/datums-decision.md` §7, Q1). Crate: gpui; size S; checked: the
+      site the decision names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed:* the gate on `popup_placement` was built in gpui round 25 (e9e87b1ba); gpui round 27
+      gives the `None` path gpui-component's `ContextMenu` margin, `CONTEXT_MENU_MARGIN` 8, in place of
+      gpui-base's 4. Test `a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on`
+      (`widgets/tests/menu.rs`, adwaita: the top left corner at the pointer, slid up 8 px from the window's foot,
+      not flipped).

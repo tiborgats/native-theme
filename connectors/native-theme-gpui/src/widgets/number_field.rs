@@ -85,7 +85,8 @@ pub enum NumberFieldFault {
 ///   ([`NumberFieldEvent::Change`]).
 ///
 /// A decimal number is read with an exponent too (`1e2`, pasted, is 100;
-/// typed key by key, `1e` is refused), as `QLocale::toDouble` reads one.
+/// typed key by key, `1e` is refused), as `QLocale::toDouble` reads one
+/// (its documentation).
 /// White space typed at either end is dropped, and the decimal separator
 /// typed on the separator steps over it. The group separator
 /// ([`group_separator`](Self::group_separator)) is read where the range
@@ -268,9 +269,10 @@ impl NumberFieldState {
     }
 
     /// How many digits stand after the separator, as
-    /// `QDoubleSpinBox::decimals` says: the number is rounded to them, a
-    /// digit typed past them is refused, and typed text is judged as a
-    /// `QDoubleSpinBox` judges it.
+    /// `QDoubleSpinBox::decimals` says (its documentation): the number is
+    /// rounded to them and a digit typed past them is refused, typed text
+    /// judged by [`NumberFieldState`]'s rules (how KDE's spin box judges typed
+    /// decimals is not measured).
     #[must_use]
     pub fn decimals(self, decimals: u8) -> Self {
         self.with(|n| n.decimals = Some(decimals.into()))

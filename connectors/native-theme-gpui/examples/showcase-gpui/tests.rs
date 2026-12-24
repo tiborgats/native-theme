@@ -10293,6 +10293,34 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
     assert!(!current(&info), "a row is chosen: {info:?}");
 }
 
+/// Qt's item view is kde-breeze's alone (`list.interaction`, K267): under
+/// adwaita the Basic List keeps no current row and its own Up and Down
+/// move the selection.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    click(&mut cx, "basic-list-row-1");
+    assert_eq!(state(&mut cx), (None, Some(1)), "the click");
+    for (key, selected) in [("up", 0), ("down", 1)] {
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+        assert_eq!(state(&mut cx), (None, Some(selected)), "{key}");
+    }
+}
+
 /// The Basic List's current row and its selection under the keys and the
 /// pointer, as a Qt view's (kde-more.md K271, K275): from the chosen row
 /// Down selects the next enabled one, past the disabled third, End the
