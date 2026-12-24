@@ -7985,3 +7985,28 @@ platform (`native-theme/src/watch/`).
       from the field, the whole widget; corners 5; `FocusTrigger::KeyboardOnly`). Tests
       `an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read`,
       `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.
+- [x] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
+      `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
+      first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
+      `--virtual`, default kwinrc, scale 1); the model has it only as `toolbar.bar`'s bottom line, which stands
+      under a tool bar, so a connector draws a main window without a tool bar with no line under the title bar.
+      Probe Q42 (K950, K951, core round 67) read the part: the window's own paint, a `QMainWindow`'s and a
+      `QDialog`'s (a plain `QWidget` window none), over its Window fill: with neither bar the line on row 0;
+      under a menu bar or top tool bars a Header-coloured block (#dee0e2 / #292c30) from row 0 and the line at
+      its foot, row 30 under a 30-high menu bar alone (the first row below it), the tool bar's own last row under
+      a tool bar (B21's line, which `toolbar.bar` states); 1 px at 1, 2 device rows at 2; the same in an inactive
+      window; a central widget that fills its first row covers it there. No datum states the window's own line
+      or its block: the model's change (a datum of the window's client area, or of the menu bar's foot) is the
+      coordinator's ruling. Crate: native-theme; size S; checked: K914, K950, K951, B21, `toolbar_border`'s
+      comment. Run: none, the model's change; then the block's colour in an inactive window with a bar (not
+      read); release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (core round 68; kde-more.md K914, K950, K951; kde.md B17, B21, R9; the work folder's
+      `prep/datums-decision.md` §14.4):* the line is the window's: `WindowChrome::tools_area` (the block's fill and
+      the line as its bottom side) and `tools_area_placement` `ToolsAreaPlacement::QtMainWindow`, whose `foot_row`
+      gives row F (30, 41, 71, none with neither bar); kde-breeze states the block in `bar_background`'s colour
+      (inactive #eff0f1 / #202326 from B17's M2, the inactive tool bar painting nothing of its own, K950) and the
+      line `toolbar_border`, and no line on `toolbar.bar` and `menu_bar.bar`, the tool bar's padding 6 on every
+      side (still 46 high). K848 is answered. The connectors' drawing is the per-crate entries
+      `[error 0.8.3] (KDE K950)`. Tests `the_qt_main_window_s_foot_row_stands_as_k950_read`,
+      `kde_breeze_states_the_tools_area_and_no_bar_line`, `only_kde_breeze_states_a_tools_area`,
+      `a_window_border_size_hides_the_tools_area`.

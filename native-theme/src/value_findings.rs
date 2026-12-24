@@ -26,7 +26,7 @@
 //!   (`NONE`, `HOVER|CHECKED`) and after `; ` its axes (`size`, `surface`,
 //!   `position`, `orientation`, `variant`, `shape`, `alternate`, each
 //!   `name=Value`; a message's and a badge's status kind as `kind` or
-//!   `variant`); the window's as `window.<frame|title_bar|title>(<state>)`,
+//!   `variant`); the window's as `window.<frame|title_bar|title|tools_area>(<state>)`,
 //!   the state `normal`, `maximized`, `tiled` (every edge) or `fullscreen`; an
 //!   item of a list by its index (`min_size[1]`). A ruled part is compared as
 //!   its getter returns it for the query.
@@ -901,6 +901,7 @@ fn window(theme: &ResolvedTheme, getter: &str, state: &str) -> Result<(Json, Wit
         "frame" => style(theme.window.frame(state)),
         "title_bar" => style(theme.window.title_bar(state)),
         "title" => style(theme.window.title(state)),
+        "tools_area" => style(theme.window.tools_area(state)),
         other => Err(format!("`window.{other}` is no getter of the window")),
     }
 }

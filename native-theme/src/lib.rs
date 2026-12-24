@@ -405,7 +405,8 @@ pub use widgets::{
     StatusBarWidget, TabParts, TabWidget, ToolbarParts, ToolbarWidget,
 };
 pub use window::{
-    CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome, WindowState,
+    CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,
+    WindowIconRule, WindowState,
 };
 
 /// OS-detected accessibility preferences.

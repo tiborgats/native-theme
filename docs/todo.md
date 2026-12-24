@@ -2456,12 +2456,11 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `calendar.popup` where stated (the gpui sweep's F1, F2); the reversed header's one-pixel shift gated on
       `list.header_line_placement` (F6); a spinner's size by `spinner.icon_sizes` (F10; K831: Kirigami draws the icon
       size at or below the item). gpui-component's own where a datum is `None`, and where none exists: a chart's grid
-      (F7; KDE has no themed one, K832), a table's footer (F8; K847) and the first-row line under the title bar
-      (F9; K950, probe Q42: the line is the window's own paint, #b9bbbd / #535659 at row 0 with neither bar, at the
-      foot of a Header-coloured block under a menu bar or a top tool bar; no part of the title bar or a bar draws
-      it, so it is no `window.title_bar` value; the model's decision on it is coming, core round 68,
-      `WindowChrome::tools_area`). Crate: gpui; size M; checked: the sweeps' findings, the datums' docs (core round
-      62), K950; release in the sorting: 0.8.3.
+      (F7; KDE has no themed one, K832), a table's footer (F8; K847) and the title bar's bottom line (F9;
+      `window.title_bar` states none for kde-breeze, K848, K914: the decoration draws none; the line under it is the
+      window's, `window.tools_area`, since core round 68, the entry `[error 0.8.3] (KDE K950)` for gpui). Crate:
+      gpui; size M; checked:
+      the sweeps' findings, the datums' docs (core round 62); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K818) The egui connector's table lines take `separator.thickness` (the egui sweep's 2): read
       `list.grid_width` for the grid's rows and columns and `list.header_separator(NONE).min_size[0]` for the header's
       lines (K818: 1 logical px), egui_extras' own where `None`. A check box's and a radio button's least row (3) is
@@ -2522,34 +2521,48 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       to the real session's run). Crate: native-theme; size S; checked: K481, K482, K775, K845, K913. Run: the real
       session's run (the work folder's `probe-passes.md` P2), the application laid right to left and left to right,
       the submenu opened by key and by pointer, light, at 1.25, 1.5 and 2; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
-      `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
-      first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
-      `--virtual`, default kwinrc, scale 1); the model has it only as `toolbar.bar`'s bottom line, which stands
-      under a tool bar, so a connector draws a main window without a tool bar with no line under the title bar.
-      Probe Q42 (K950, K951, core round 67) read the part: the window's own paint, a `QMainWindow`'s and a
-      `QDialog`'s (a plain `QWidget` window none), over its Window fill: with neither bar the line on row 0;
-      under a menu bar or top tool bars a Header-coloured block (#dee0e2 / #292c30) from row 0 and the line at
-      its foot, row 30 under a 30-high menu bar alone (the first row below it), the tool bar's own last row under
-      a tool bar (B21's line, which `toolbar.bar` states); 1 px at 1, 2 device rows at 2; the same in an inactive
-      window; a central widget that fills its first row covers it there. No datum states the window's own line
-      or its block: the model's change (a datum of the window's client area, or of the menu bar's foot) is the
-      coordinator's ruling. Crate: native-theme; size S; checked: K914, K950, K951, B21, `toolbar_border`'s
-      comment. Run: none, the model's change; then the block's colour in an inactive window with a bar (not
-      read); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K915) presets/kde.rs, reader/kde.rs and window.rs, the title bar's icon and the user's
-      caption layout: under a default kwinrc the title bar shows the window's icon at the leading end, 20 wide at
-      x 8 (K915), which `CaptionButtonKind` cannot name, so kde-breeze states no leading button and no connector
-      draws the icon; and the reader reads no kwinrc `[org.kde.kdecoration2] ButtonsOnLeft` and `ButtonsOnRight`
+- [ ] [error 0.8.3] (KDE K915) presets/kde.rs, reader/kde.rs and window.rs, what of the title bar's icon and
+      the user's caption layout core round 68 left: the icon is `CaptionButtonKind::WindowIcon`, kde-breeze's
+      leading end (K915, K952), its 24 x 24 box at (6, 6) and its size 24 in the caption rules and its fit and
+      fallback `WindowIconRule::KWinDecoration` (K952, K953); still open: in the dark scheme KWin draws a
+      monochrome theme icon dark (#232629 on #292c30, K953), a colour icon in its own colours, and the ink's
+      colour source is not settled, so `caption_icon(WindowIcon, _)` states no colour; what a press on the icon
+      does; and the reader reads no kwinrc `[org.kde.kdecoration2] ButtonsOnLeft` and `ButtonsOnRight`
       (`SystemOverrides::caption_layout` is set by no reader), so kde-breeze states the default layout whatever
-      the user set. Probe Q42 (K952, K953, core round 67, the private KWin 6.8.4, light and dark, scale 1) read
-      the icon: a 24 x 24 box at (6, 6) of the 36-high title bar, the window's icon scaled to it, a 16 px-only
-      icon drawn at 16 centred in it, not scaled up, active and inactive alike; with no icon set, Breeze's
-      `wayland`; in the dark scheme KWin draws a monochrome theme icon dark (#232629 on #292c30), a colour icon in
-      its own colours. Crate: native-theme; size M; checked: K915, K952, K953, D33, `CaptionLayout`,
-      `SystemOverrides`. Run: the real session's run, whether a press on the icon opens the window menu, at 2;
-      then the model's change (the icon as a kind, or a datum of its own), the coordinator's ruling, and the
-      reader's kwinrc keys; release in the sorting: 0.8.3.
+      the user set. Crate: native-theme; size M; checked: K915, K952, K953, D33, `CaptionLayout`,
+      `SystemOverrides`, `WindowIconRule`. Run: probe Q43, a dark colour scheme whose Window, Header and View text
+      colours all differ, with a monochrome window icon: which colour the ink takes; then `caption_icon(WindowIcon)`
+      states it for a monochrome icon, from the row; the real session's run, whether a press on the icon opens the
+      window menu, at 2; then the reader's kwinrc keys; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
+      `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
+      and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
+      `foot_row` with the menu bar's and the top tool bars' logical heights, the block's `fill` on rows 0 to F
+      after the top bars' fills and the bottom side's line on row F, on rule R's device rows (K721), before the
+      content below; the content draws no second fill over row F; a tool bar outside the window's top area (a page
+      sample, at the bottom, at a side) shows no line under kde-breeze (K951); under `None` nothing changes.
+      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: the four
+      cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone at 2 (rows 59 and 60
+      the line, 61 the block); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K950) The egui connector draws the window's tools area (core round 68): as the gpui entry
+      `[error 0.8.3] (KDE K950)` says, at the menu-bar and tool-bar `TopBottomPanel`s and the central panel's
+      fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
+      so `window.window_icon_rule` is not drawn there. Crate: egui; size M; checked: the work folder's
+      `prep/datums-decision.md` §14.4 and §14.7, K950, K951; test: as gpui's; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K950) The iced connector draws the window's tools area (core round 68): as the gpui entry
+      `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
+      M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
+      `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
+      `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback
+      (`wayland`, under the freedesktop icon set alone), as that end's first item, in the box of
+      `caption_button(WindowIcon, _)` at its margin, `geometry::title_bar` stating the leading padding 0 under the
+      rule, the icon fitted by the rule; the crate offers the icon element and the showcase passes its icon in
+      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. Crate: gpui;
+      size M; checked: the work folder's `prep/datums-decision.md` §14.7, K915, K952, K953; test: the Layout
+      sample under kde-breeze at 1 shows a 24 box at (6, 6), and a 16 px icon at (10, 10) to (25, 25); release in
+      the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
       `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
       verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read
