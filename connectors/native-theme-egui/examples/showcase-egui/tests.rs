@@ -10895,12 +10895,21 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
         .find(|r| r.info.kind == title)
         .map(|r| r.whole)
         .ok_or_else(|| format!("the table {kind:?} records no title"))?;
-    // a rectangle, or a line on Qt's path at the frame's stated inset (probe FP)
+    // a rectangle, or a line on Qt's path at the frame's stated inset (probe FP), the box it
+    // lies in that inset out from the path, not the path's own outline (kde-breeze's 1 px line
+    // at 0.5005, the outline 0.0005 inside the box)
+    let container = r.list.container(table_query());
+    let inset = container.stroke_inset;
     flat_shapes(harness)
         .iter()
         .filter_map(as_rect_shape)
-        .filter_map(|(s, _)| {
-            (s.rect.expand(0.5).contains_rect(record)
+        .filter_map(|(s, on_path)| {
+            let half = 0.5 * s.stroke.width;
+            let rect = match inset {
+                Some(inset) if on_path && !s.stroke.is_empty() => s.rect.expand(inset - half),
+                _ => s.rect,
+            };
+            (rect.expand(0.5).contains_rect(record)
                 && if frame.stroke.is_empty() {
                     s.fill == frame.fill
                 } else {
@@ -10908,7 +10917,7 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
                         && s.stroke.color.a() > 0
                         && s.fill.a() == 0
                 })
-            .then_some(s.rect)
+            .then_some(rect)
         })
         .min_by(|a, b| a.area().total_cmp(&b.area()))
         .ok_or_else(|| format!("no frame round the table {kind:?}'s title at {record:?}"))
@@ -11160,17 +11169,29 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 let query = native_theme::StyleQuery::new(WidgetState::UNFOCUSED_VIEW)
                     .orientation(native_theme::Orientation::Vertical);
                 let (from, to) = ends(&r.scrollbar.thumb(query));
+                // the thumb's box on the device pixel grid, as `scroll::box_shape` lays it: egui
+                // centres it in the groove (kde-breeze: 21 less 8, 6.5 a side), the box rounded
+                // to whole pixels lies at Qt's columns, 6 from the bar's far edge (K172, x 7
+                // to 14 of 21)
+                let box_right = ((inside.right() - scroll.bar_outer_margin) * px).round() / px;
+                let want_right = box_right - to.x;
+                let want_width = scroll.bar_width - from.x - to.x;
                 let thumb = rects(&harness).iter().any(|r| {
                     r.fill.a() > 0
-                        && close(
-                            r.rect.right(),
-                            inside.right() - scroll.bar_outer_margin - to.x,
-                        )
-                        && close(r.rect.width(), scroll.bar_width - from.x - to.x)
+                        && close(r.rect.right(), want_right)
+                        && close(r.rect.width(), want_width)
                         && r.rect.bottom() <= inside.bottom() + SLACK
                 });
                 if !thumb {
-                    wrong.push(format!("{at}: no bar inside the frame {inside:?}"));
+                    let near: Vec<egui::Rect> = rects(&harness)
+                        .iter()
+                        .filter(|r| r.fill.a() > 0 && (r.rect.right() - want_right).abs() < 8.0)
+                        .map(|r| r.rect)
+                        .collect();
+                    wrong.push(format!(
+                        "{at}: no bar inside the frame {inside:?}, its thumb's right at \
+                         {want_right}, {want_width} wide: {near:?}"
+                    ));
                 }
                 covered.insert("a bar that takes room");
             } else if !data {
