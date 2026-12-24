@@ -642,7 +642,16 @@ Not read from a comment: egui 0.38.0's `Area` (`src/containers/area.rs`, `round_
 sites, against K558's rule as `layout.popup_placement` `GlobalRounded` states it (core rounds 41 and 42).
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
 | native-theme-egui src/popups/place.rs, `place_popup` | A popup egui lays for the application, not through the crate, lands where egui rounds it on X11, not where KDE's Qt puts it | U | KDE's Qt puts a popup on X11 at r(s × (r(W / s) + o)) − W from the window's device origin W, o the popup's offset in the window (K558). egui rounds an area's place to a device pixel and keeps only the rounded place (`round_area_position`), and the plugin does not see what a popup was laid against, so it cannot take back the offset o the rule needs. The crate asks for the place where it lays a popup itself (`native_theme_egui::place_popup`, the plugin moving the popup's layer at the pass's end: the drop-down's list, the editable drop-down's list, the date picker's calendar and month menu, a `BarTitle`'s menu and a `SubMenu`'s); egui's own `ComboBox`, `Popup`, `MenuBar` menus and context menus an application opens itself stay where egui rounds them, one device pixel off where the two roundings differ (K558: 84 where 83 at 0.75, 141 where 140 at 1.25); an application can call `place_popup` with the popup's layer and what it is laid against. A submenu laid where no side of its row rounds to egui's place keeps egui's. Tooltips are not moved: K558 measured a drop-down's list and menus | egui | - | NEW | K558; egui 0.38.0 `src/containers/area.rs`, read; tests `a_popup_lands_where_kdes_qt_puts_it_on_x11`, `the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it` (native-theme-egui), `the_open_list_lands_where_kdes_qt_puts_a_popup` (egui's own `ComboBox` left where egui puts it) | - |
+
+## A right press on the window's last device pixel (core round 46, 2026-12-24)
+
+Not read from a comment: kde-more.md K704 (probe Q27) against the connectors' context menus.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' context menus (gpui's `NativeContextMenu`, egui's `Response::context_menu`, an iced application's on a view's right press), at scale 1.25 | A right press on the window's last device column or row opens the menu where the widget there takes the press | F | A deliberate difference, as gpui's date field right to left (K265): K704 measured Qt at 1.25 giving a right press on a full-window `QMainWindow`'s last device column 1599 or row 999 (logical 1279.2, 799.2) to the main window, not to its central widget, so no context menu opened; one device pixel in, and at scale 1 on the last column and row, the central widget took it and the menu opened. That is Qt's hit test of its window, not a menu's or a theme's property (K704: no core part, no connector part), so it is not copied. Whether each toolkit's own hit test gives that press to the widget there was not run | connectors | - | NEW | K704 (probe Q27: light, scales 1 and 1.25, both directions, Xvfb with no window manager, the two runs agreeing); other scales not measured | - |
 
 ## Counts
 
@@ -657,8 +666,8 @@ it goes with, so it stands in no size column either.
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 39 | 36 | 0 | 0 | 0 |
 | D | 63 | 49 | 0 | 0 | 0 |
-| F | 39 | 17 | 0 | 1 | 0 |
-| all | 322 | 221 | 65 | 35 | 14 |
+| F | 40 | 18 | 0 | 1 | 0 |
+| all | 323 | 222 | 65 | 35 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
