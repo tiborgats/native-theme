@@ -419,7 +419,13 @@ egui_extras' own `TableBuilder::striped`.
   K673), antialiased under a title and solid under an entry; Qt's baseline
   is taken 0.0469 past the glyphs' row, Noto Sans 10's (K639), under every
   face, and no line is drawn where the core refuses the face (K674).
-  A labelled control (a button, a check box) takes no mnemonic yet.
+  A labelled control (a button, a check box) takes no mnemonic yet. egui keeps
+  no list of an application's shortcuts: a window's own Alt and letter
+  shortcuts join the bar's ties only where the application hands them in each
+  pass (`menu::alt_shortcuts`) and reads what the bar did with a press
+  (`menu::alt_shortcut_press`: activated, or told the key is ambiguous on its
+  turn, K691, K696 to K700); a press the bar does not take is left in the input
+  for the application's own test.
 - On macOS, `Spinner` renders an arc rather than discrete radial fins (the theme
   model carries no fin geometry).
 - `table::Table` mirrors itself from right to left only where the application

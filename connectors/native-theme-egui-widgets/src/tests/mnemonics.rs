@@ -1673,66 +1673,163 @@ fn a_bar_under_an_open_dialog_takes_no_letter() -> TestResult {
     Ok(())
 }
 
-/// limits.md's K691 row: an application's own Alt+F shortcut, which egui hands no list of, does
-/// not join the bar's tie (K691, K697): tested before the bar in the pass it takes the key press
-/// and the bar still opens `&File` on the typed text, both on one press; tested after the bar, the
-/// bar has taken the press and the shortcut never fires.
-#[test]
-fn an_applications_alt_shortcut_is_no_member_of_the_bars_tie() -> TestResult {
-    let alt_f = egui::KeyboardShortcut::new(egui::Modifiers::ALT, egui::Key::F);
-    for (first, want_fired) in [(true, 1), (false, 0)] {
-        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
-        let fired = Cell::new(0_u32);
-        let shown = Cell::new(false);
-        let clock = Cell::new(0.0);
-        let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
-            clock.set(clock.get() + 0.25);
-            let mut events = events;
-            events.insert(0, egui::Event::ModifiersChanged(modifiers));
-            let input = egui::RawInput {
-                time: Some(clock.get()),
-                events,
-                focused: true,
-                ..Default::default()
-            };
-            let _ = pass(&ctx, input, |ui| {
-                shown.set(false);
-                let shortcut = |ui: &egui::Ui| {
-                    if ui.input_mut(|i| i.consume_shortcut(&alt_f)) {
-                        fired.set(fired.get() + 1);
-                    }
-                };
-                if first {
-                    shortcut(ui);
-                }
-                let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
-                    .unwrap_or_default();
-                egui::MenuBar::new()
-                    .config(MenuConfig::new().style(style))
-                    .ui(ui, |ui| {
-                        let _ = BarTitle::mnemonic("&File").show(ui, |ui| {
-                            let _ = ui.add(Item::mnemonic("&New"));
-                            shown.set(true);
-                        });
-                        let _ = BarTitle::mnemonic("&Help").show(ui, |ui| {
-                            let _ = ui.add(Item::mnemonic("&About"));
-                        });
-                    });
-                if !first {
-                    shortcut(ui);
-                }
-            });
+/// One press of Alt and `ch` in a window of a bar `&File` [`&New`], `&Edit` [`&Undo`], `&Help`
+/// [`&About`] whose own Alt shortcuts `shortcuts` are handed to the bar (`menu::alt_shortcuts`),
+/// tested after it as an application tests a key, then passes until the bar settles: per press,
+/// what the bar did with a shortcut (`menu::alt_shortcut_press`), the title whose menu is open,
+/// and whether the application's own test of the key saw it.
+struct ShortcutWindow {
+    ctx: egui::Context,
+    shortcuts: Vec<crate::menu::AltShortcut>,
+    clock: Cell<f64>,
+}
+
+/// What one press did in a [`ShortcutWindow`].
+#[derive(Debug, PartialEq)]
+struct ShortcutStep {
+    press: Option<crate::menu::ShortcutPress>,
+    open: Option<&'static str>,
+    seen: bool,
+}
+
+impl ShortcutWindow {
+    fn new(shortcuts: Vec<crate::menu::AltShortcut>) -> Self {
+        let window = Self {
+            ctx: installed(&NtTheme::preset(Preset::KdeBreeze)),
+            shortcuts,
+            clock: Cell::new(0.0),
         };
         for _ in 0..3 {
-            step(egui::Modifiers::NONE, Vec::new());
+            let _ = window.step(egui::Modifiers::NONE, Vec::new());
         }
-        let (modifiers, events) = typed('f', true, false);
-        step(modifiers, events);
-        for _ in 0..2 {
-            step(egui::Modifiers::NONE, Vec::new());
-        }
-        assert_eq!(fired.get(), want_fired, "first {first}: the shortcut fired");
-        assert!(shown.get(), "first {first}: File's menu opened");
+        window
     }
+
+    /// One pass of `events` under `modifiers`.
+    fn step(&self, modifiers: egui::Modifiers, events: Vec<egui::Event>) -> ShortcutStep {
+        self.clock.set(self.clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(self.clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let mut step = ShortcutStep {
+            press: None,
+            open: None,
+            seen: false,
+        };
+        let _ = pass(&self.ctx, input, |ui| {
+            crate::menu::alt_shortcuts(ui.ctx(), &self.shortcuts);
+            let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                .unwrap_or_default();
+            let mut open = None;
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    for (title, entry) in
+                        [("&File", "&New"), ("&Edit", "&Undo"), ("&Help", "&About")]
+                    {
+                        let _ = BarTitle::mnemonic(title).show(ui, |ui| {
+                            let _ = ui.add(Item::mnemonic(entry));
+                            open = Some(title);
+                        });
+                    }
+                });
+            step.press = crate::menu::alt_shortcut_press(ui.ctx());
+            step.open = open;
+            step.seen = self.shortcuts.iter().any(|shortcut| {
+                let key = egui::Key::from_name(&shortcut.letter.to_uppercase().to_string());
+                key.is_some_and(|key| ui.input(|i| i.key_pressed(key) && i.modifiers.alt))
+            });
+        });
+        step
+    }
+
+    /// Alt and `ch` pressed, then two quiet passes: what the press did, the menu open after.
+    fn press(&self, ch: char) -> ShortcutStep {
+        let (modifiers, events) = typed(ch, true, false);
+        let mut step = self.step(modifiers, events);
+        for _ in 0..2 {
+            step.open = self.step(egui::Modifiers::NONE, Vec::new()).open;
+        }
+        step
+    }
+
+    /// Escape, closing an open menu.
+    fn escape(&self) {
+        let (modifiers, events) = key(egui::Key::Escape);
+        let _ = self.step(modifiers, events);
+        for _ in 0..2 {
+            let _ = self.step(egui::Modifiers::NONE, Vec::new());
+        }
+    }
+}
+
+/// A window's own Alt shortcuts handed to the bar (`menu::alt_shortcuts`) share their letters as
+/// KDE's Qt shares them, the bar taking the press from the application's own test: a shortcut on
+/// Edit's letter is told the key is ambiguous, then Edit's menu opens, then the shortcut again
+/// (K691); two shortcuts on a letter no title marks take turns, each only told it is ambiguous
+/// (K699); a shortcut alone on its letter is activated on every press (K688, K690).
+#[test]
+fn an_alt_shortcut_handed_to_the_bar_takes_its_turn_in_the_tie() -> TestResult {
+    use crate::menu::{AltShortcut, ShortcutPress};
+    let step = |press, open| ShortcutStep {
+        press,
+        open,
+        seen: false,
+    };
+    let window = ShortcutWindow::new(vec![AltShortcut::new('e', true)]);
+    assert_eq!(
+        window.press('e'),
+        step(Some(ShortcutPress::Ambiguous(0)), None),
+        "K691, press 1"
+    );
+    assert_eq!(
+        window.press('e'),
+        step(None, Some("&Edit")),
+        "K691, press 2"
+    );
+    window.escape();
+    assert_eq!(
+        window.press('e'),
+        step(Some(ShortcutPress::Ambiguous(0)), None),
+        "K691, press 3"
+    );
+    let window = ShortcutWindow::new(vec![
+        AltShortcut::new('q', true),
+        AltShortcut::new('q', true),
+    ]);
+    for (n, at) in [0, 1, 0, 1].into_iter().enumerate() {
+        assert_eq!(
+            window.press('q'),
+            step(Some(ShortcutPress::Ambiguous(at)), None),
+            "K699, press {n}"
+        );
+    }
+    let window = ShortcutWindow::new(vec![AltShortcut::new('q', true)]);
+    for n in 0..2 {
+        assert_eq!(
+            window.press('q'),
+            step(Some(ShortcutPress::Activated(0)), None),
+            "K688, press {n}"
+        );
+    }
+    Ok(())
+}
+
+/// Without a shortcut handed in, an application's own Alt shortcut is no member of the bar's
+/// tie: the press of a letter no title marks is left in the input for its own test, and the bar
+/// says nothing of it.
+#[test]
+fn an_alt_shortcut_not_handed_in_is_left_to_the_application() -> TestResult {
+    let window = ShortcutWindow::new(Vec::new());
+    let (modifiers, events) = typed('q', true, false);
+    let _ = window.step(modifiers, events);
+    let left = window.ctx.input(|i| i.key_pressed(egui::Key::Q));
+    assert!(left, "Alt+Q is left in the input");
+    assert_eq!(crate::menu::alt_shortcut_press(&window.ctx), None);
     Ok(())
 }

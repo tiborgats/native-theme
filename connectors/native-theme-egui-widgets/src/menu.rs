@@ -29,6 +29,7 @@ mod current;
 mod mnemonic;
 
 use current::Bar;
+pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
 use mnemonic::{Keep, Marked};
 
 const NONE: WidgetState = WidgetState::NONE;

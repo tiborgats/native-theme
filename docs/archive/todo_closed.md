@@ -5635,6 +5635,24 @@ and many have since drifted, as the archive's [README](README.md) warns.
       cell of its selected row #d8efff light and #1e485e dark, as K307's list; egui's table draws kde-breeze's
       `SELECTED | HOVER | UNFOCUSED_VIEW` there, those colours: test
       `on_a_selected_row_of_a_view_without_the_focus_the_hover_lights_its_cell`. limits.md's row class D.
+- [x] [toolkit] (limits, 2026-12-23: A window's own Alt and letter shortcut does not join a tie with the bar's
+      titles) egui-widgets `menu::mnemonic`, `bar_keys`: in KDE's Qt a window's Alt-letter `QShortcut` is a tie
+      member after the controls and before the titles, told the key is ambiguous on its turn; two shortcuts on one
+      letter take turns; a disabled one leaves the tie (K691, K696 to K700; core's `MnemonicControlKind::Shortcut`);
+      egui keeps no list of an application's shortcuts (an application tests its keys itself, `consume_key`,
+      `consume_shortcut`), so the crate cannot hand the core a shortcut: one tested before the bar fires on
+      every press and the title takes its turn on the same press, one tested after never sees a press the bar
+      took. Crate: egui-widgets; size -; checked: kde-more.md K691, K696 to K700, core rounds 42 and 45; egui
+      0.38.0 `src/input_state/mod.rs`, read; test `an_applications_alt_shortcut_is_no_member_of_the_bars_tie`;
+      release in the sorting: -. `[toolkit]`: class
+      U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+  *Closed 2026-12-24, fixed (egui round AG, review AF S2):* the crate's own list of a window's Alt-letter
+      shortcuts: `menu::alt_shortcuts` hands them (`menu::AltShortcut`) to the bar each pass, `bar_keys` asks
+      core's `fonts::mnemonic_in_window` with them as `MnemonicControlKind::Shortcut`, takes the press it answers
+      from the pass's input and `menu::alt_shortcut_press` says what it did (`ShortcutPress::Activated`,
+      `Ambiguous`). Tests `an_alt_shortcut_handed_to_the_bar_takes_its_turn_in_the_tie` (K691, K699, K688,
+      seen failing first with the list left out: Edit's menu opened on the first press) and
+      `an_alt_shortcut_not_handed_in_is_left_to_the_application`. limits.md's row class D.
 
 
 ## Post-1.0 / Deferred

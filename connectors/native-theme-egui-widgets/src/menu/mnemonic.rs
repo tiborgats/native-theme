@@ -13,7 +13,10 @@ use std::sync::Arc;
 use native_theme_egui::egui::layers::ShapeIdx;
 use native_theme_egui::egui::{self, Id};
 use native_theme_egui::native_theme::ResolvedTheme;
-use native_theme_egui::native_theme::fonts::{self, MnemonicAction, MnemonicItem, MnemonicKey};
+use native_theme_egui::native_theme::fonts::{
+    self, MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect, MnemonicItem,
+    MnemonicKey, MnemonicTarget,
+};
 
 use super::current::Bar;
 use crate::indicator::GRID;
@@ -517,9 +520,111 @@ fn take(ui: &egui::Ui, ch: char) {
     });
 }
 
-/// The title each letter last opened or lit, by its place in its bar, kept for the letter's next
-/// press: one for the context, as Qt keeps the cycle's place for the process, across windows
-/// (K605), another letter between leaving it.
+/// A window's own shortcut on Alt and a letter, as Qt's `QShortcut` of the window, handed to the
+/// window's menu bar ([`alt_shortcuts`]) so that it shares its letter with the bar's titles as
+/// KDE's Qt shares it (kde-more.md K691, K696 to K700).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AltShortcut {
+    /// The letter pressed with Alt.
+    pub letter: char,
+    /// Whether the shortcut is enabled: a disabled one leaves a tie with one other owner of its
+    /// letter (K700).
+    pub enabled: bool,
+}
+
+impl AltShortcut {
+    /// The shortcut on Alt and `letter`, enabled or not.
+    #[must_use]
+    pub fn new(letter: char, enabled: bool) -> Self {
+        Self { letter, enabled }
+    }
+}
+
+/// What the window's menu bar did with a press of Alt and an [`AltShortcut`]'s letter
+/// ([`alt_shortcut_press`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ShortcutPress {
+    /// The shortcut at this index of the list handed in is activated, as Qt's `activated`: no
+    /// title or other shortcut marks its letter (K688, K690).
+    Activated(usize),
+    /// The shortcut at this index is told the key is ambiguous, as Qt's `activatedAmbiguously`,
+    /// not activated: on its turn where a title or another shortcut shares its letter (K691,
+    /// K696 to K699).
+    Ambiguous(usize),
+}
+
+/// The shortcuts handed in for a pass of one window.
+#[derive(Clone)]
+struct Handed {
+    pass: u64,
+    shortcuts: Vec<AltShortcut>,
+}
+
+/// What the bar did with a shortcut in a pass of one window.
+#[derive(Clone, Copy)]
+struct Pressed {
+    pass: u64,
+    press: ShortcutPress,
+}
+
+/// The key of the shortcuts handed in for `viewport`'s pass.
+fn handed_key(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native_theme_egui_widgets::menu::alt_shortcuts", viewport))
+}
+
+/// The key of what the bar did with a shortcut in `viewport`'s pass.
+fn pressed_key(viewport: egui::ViewportId) -> Id {
+    Id::unique((
+        "native_theme_egui_widgets::menu::alt_shortcut_press",
+        viewport,
+    ))
+}
+
+/// Hands the window's own Alt and letter shortcuts, `shortcuts`, to its menu bar for this pass:
+/// call it each pass before the bar's titles are shown, and test the shortcuts after them as the
+/// application tests a key. Where the installed theme gives the bar its letters and every menu
+/// is closed, a shortcut whose letter a title of the bar or another shortcut marks takes its
+/// turn among them, the shortcuts' turns before the titles', and a shortcut alone on its letter
+/// is activated: the bar takes the key from the pass's input, so the application's own test
+/// does not see it, and says what it did ([`alt_shortcut_press`]) (kde-more.md K688, K690, K691,
+/// K696 to K700). A press the bar does not take, where the theme gives it no letters, no title
+/// is shown, a modal dialog stands over the bar (K622, K625) or a menu is open (whose own keys
+/// take the letter, K694), is left in the input for the application's test.
+pub fn alt_shortcuts(ctx: &egui::Context, shortcuts: &[AltShortcut]) {
+    let key = handed_key(ctx.viewport_id());
+    let pass = ctx.cumulative_pass_nr();
+    let handed = Handed {
+        pass,
+        shortcuts: shortcuts.to_vec(),
+    };
+    ctx.data_mut(|d| d.insert_temp(key, handed));
+}
+
+/// What the window's menu bar did in this pass with a press of a shortcut handed to it
+/// ([`alt_shortcuts`]); `None` where it took no press for one. Read it after the bar's titles.
+#[must_use]
+pub fn alt_shortcut_press(ctx: &egui::Context) -> Option<ShortcutPress> {
+    let key = pressed_key(ctx.viewport_id());
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<Pressed>(key))
+        .filter(|pressed| pressed.pass == pass)
+        .map(|pressed| pressed.press)
+}
+
+/// The shortcuts handed in for this pass of `ctx`'s window ([`alt_shortcuts`]).
+fn handed(ctx: &egui::Context) -> Vec<AltShortcut> {
+    let key = handed_key(ctx.viewport_id());
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<Handed>(key))
+        .filter(|handed| handed.pass == pass)
+        .map(|handed| handed.shortcuts)
+        .unwrap_or_default()
+}
+
+/// The title or shortcut each letter last went to, kept for the letter's next press: one for
+/// the context, as Qt keeps the cycle's place for the process, across windows (K605), another
+/// letter between leaving it.
 fn last_key() -> Id {
     Id::unique("native_theme_egui_widgets::menu::mnemonic::last")
 }
@@ -530,8 +635,10 @@ fn last_key() -> Id {
 /// the menu closes (K605, K654); a disabled title's letter is used up and takes its turn, opening
 /// nothing and changing no pixel (K609, K680, K681); a lit title with
 /// no entries leaves the bar closed, so the keys act so then too (K610). The menu opens the bar
-/// `on`'s own way ([`Bar::open`]). Nothing where no title opted in, the theme gives no keys or a
-/// modal dialog stands over the bar (K622, K625).
+/// `on`'s own way ([`Bar::open`]). The window's own shortcuts handed in for the pass
+/// ([`alt_shortcuts`]) take their turns before the titles' and are answered through
+/// [`alt_shortcut_press`] (K691, K696 to K700). Nothing where no title opted in, the theme gives
+/// no keys or a modal dialog stands over the bar (K622, K625).
 pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
     if !keys(r) {
         return;
@@ -559,23 +666,66 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
         return;
     }
     let letter: String = ch.to_lowercase().collect();
-    let kept = ui.data(|d| d.get_temp::<HashMap<String, usize>>(last_key()));
+    let kept = ui.data(|d| d.get_temp::<HashMap<String, MnemonicTarget>>(last_key()));
     let last = kept.and_then(|kept| kept.get(&letter).copied());
     let items: Vec<MnemonicItem> = titles.iter().map(|kept| kept.item).collect();
-    let mut answer = fonts::mnemonic_on_closed_bar(&items, key, last);
+    // the window's own shortcuts handed in for the pass ([`alt_shortcuts`]), each a member of
+    // its letter's tie, its turn before the titles' (K691, K696 to K700)
+    let shortcuts: Vec<MnemonicControl> = handed(ui.ctx())
+        .iter()
+        .map(|shortcut| {
+            MnemonicControl::new(
+                Some(shortcut.letter),
+                shortcut.enabled,
+                true,
+                MnemonicControlKind::Shortcut,
+            )
+        })
+        .collect();
+    let ask = |last: Option<MnemonicTarget>| {
+        if shortcuts.is_empty() {
+            let title = match last {
+                Some(MnemonicTarget::Title(at)) => Some(at),
+                _ => None,
+            };
+            fonts::mnemonic_on_closed_bar(&items, key, title)
+        } else {
+            fonts::mnemonic_in_window(&shortcuts, &items, key, last)
+        }
+    };
+    let mut answer = ask(last);
     if answer.is_none() && last.is_some() {
         // a place kept from a bar this one's sharers do not reach (another window's, or this
         // bar before a title went), which the core answers `None`: dropped, asked again without
         ui.data_mut(|d| {
-            d.get_temp_mut_or_default::<HashMap<String, usize>>(last_key())
+            d.get_temp_mut_or_default::<HashMap<String, MnemonicTarget>>(last_key())
                 .remove(&letter);
         });
-        answer = fonts::mnemonic_on_closed_bar(&items, key, None);
+        answer = ask(None);
     }
+    let keep = |target: MnemonicTarget| {
+        ui.data_mut(|d| {
+            d.get_temp_mut_or_default::<HashMap<String, MnemonicTarget>>(last_key())
+                .insert(letter.clone(), target);
+        });
+    };
     let (at, opens) = match answer {
         Some(MnemonicAction::OpenTitle(at)) => (at, Some(true)),
         Some(MnemonicAction::LightTitle(at)) => (at, Some(false)),
         Some(MnemonicAction::DisabledTitle(at)) => (at, None),
+        Some(MnemonicAction::Control(at, effect)) => {
+            let press = match effect {
+                MnemonicEffect::Activate => ShortcutPress::Activated(at),
+                MnemonicEffect::ActivateAmbiguously => ShortcutPress::Ambiguous(at),
+                _ => return,
+            };
+            take(ui, ch);
+            keep(MnemonicTarget::Control(at));
+            let key = pressed_key(ui.ctx().viewport_id());
+            let pass = ui.ctx().cumulative_pass_nr();
+            ui.data_mut(|d| d.insert_temp(key, Pressed { pass, press }));
+            return;
+        }
         Some(MnemonicAction::Nothing) => return take(ui, ch),
         _ => return,
     };
@@ -583,10 +733,7 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
         return;
     };
     take(ui, ch);
-    ui.data_mut(|d| {
-        d.get_temp_mut_or_default::<HashMap<String, usize>>(last_key())
-            .insert(letter, at);
-    });
+    keep(MnemonicTarget::Title(at));
     match opens {
         Some(true) => on.open(ui, title.id),
         Some(false) => {
