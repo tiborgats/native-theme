@@ -1110,7 +1110,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       inside its 20 px cell (`CHECKBOX_INDICATOR_SIZE`, the cell's 2 in `CHECKBOX_PADDING`; kde.md U35, kde-more.md
       K183), its corners 4.5005, `CheckBox_Radius` 4 at the 1.001 pen's centre line plus half the pen
       (`CHECKBOX_RADIUS`; kde.md D27, probe FP) (tests `a_check_box_and_a_radio_button_are_qt_s_height`,
-      `k215_paths_are_the_recorded_ones`).
+      `k215_paths_are_the_recorded_ones`). `docs/platform-facts.md` §2.5's KDE `indicator_width` (16),
+      `label_gap` (6) and `border.corner_radius` (4.5) cells give them since core round 48 (kde.md §6, U35, U36,
+      D27).
 
 ### Model: the menu bar has no fill of its own
 
@@ -1589,8 +1591,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `a_disabled_slider_has_no_value_part`, `derivations_on_breeze_s_own_settings`,
       `a_scheme_unlike_breeze_moves_every_derived_colour` and the kde-breeze snapshots,
       `each_scheme_s_theme_is_its_snapshot`). The entry's other KDE colours went under their own rows (the switch's
-      tracks, kde.md D6; the on-selection texts, D7). What is left, adwaita's, windows-11's and ios-13's colours,
-      stands in docs/todo.md as `[error 0.8.4] (backlog 624)`.
+      tracks, kde.md D6; the on-selection texts, D7). The §2.1.3 KDE `border.color` cell the entry asked for with
+      the preset states the mix, #c6c8c9 / #4c4e51, since core round 48 (kde.md §6, D1). What is left, adwaita's,
+      windows-11's and ios-13's colours, stands in docs/todo.md as `[error 0.8.4] (backlog 624)`.
 
 ### Closed items from Lists: the selection of a view without the keyboard focus, and Breeze's outline
 
@@ -1662,8 +1665,10 @@ and many have since drifted, as the archive's [README](README.md) warns.
       0.2 × 0.7 over the window, #d2d3d5 / #3e4144 (kde.md D17, measured), derived from the user's scheme
       (`derive_s_3_2`), and it and the fill are pills of the 6 px groove, `GROOVE_RADIUS` 3 (D18), with no shadow
       (tests `derivations_on_breeze_s_own_settings`, `the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction`,
-      `k215_paths_are_the_recorded_ones` and the kde-breeze snapshots, `each_scheme_s_theme_is_its_snapshot`). What
-      is left, adwaita's, the macOS presets' and ios-13's progress bars, stands in docs/todo.md as
+      `k215_paths_are_the_recorded_ones` and the kde-breeze snapshots, `each_scheme_s_theme_is_its_snapshot`).
+      `docs/platform-facts.md` §2.10's KDE `track_color` (#d2d3d5 / #3e4144) and `border.corner_radius` (3) cells,
+      which the entry asked to correct, give them since core round 48 (kde.md §6, D17, D18). What is left,
+      adwaita's, the macOS presets' and ios-13's progress bars, stands in docs/todo.md as
       `[error 0.8.4] (backlog 835)`.
 
 ### KDE reader: `switch.thumb_background` and `menu.icon_size` are not read
@@ -1740,9 +1745,10 @@ and many have since drifted, as the archive's [README](README.md) warns.
       keeps #cccfd2 / #4e5359 where Plasma draws #3daee9. Decide whether the
       model gains hover outline fields (and the KDE reader derives them from
       `DecorationHover`) and a disabled thumb outline.
-  *Closed 2026-12-24, fixed (180baafd2, 8b4b4ef52):* kde-breeze's switch states its HOVER and FOCUS_VISIBLE
+  *Closed 2026-12-24, fixed (180baafd2, 8b4b4ef52, a764459b1):* kde-breeze's switch states its HOVER and
+      FOCUS_VISIBLE
       rules: the off track's and the handle's line in the Button set's DecorationHover, #3daee9 (kde.md D39), derived
-      from the user's scheme; and a disabled handle's line from the Disabled group, #e2e2e2 / #34373b (D40) (tests
+      from the user's scheme, whose `[Colors:Button] DecorationHover` the reader reads (a764459b1); and a disabled handle's line from the Disabled group, #e2e2e2 / #34373b (D40) (tests
       `the_switch_follows_the_button_set_s_hover_colour`,
       `asked_about_disabled_the_disabled_checked_indicators_state_their_frame`).
 
@@ -1828,12 +1834,13 @@ and many have since drifted, as the archive's [README](README.md) warns.
       for which reader values go into both variants is a design of its own:
       the icon theme and the accent's shades are meant to differ by mode
       (`docs/archive/todo_v0.7.1_caret-blink-rationale.md` B1).
-  *Closed 2026-12-24, fixed for KDE (316460df1, 5765d9b99):* KDE has one icon theme setting, and the user's
+  *Closed 2026-12-24, fixed for KDE (316460df1, 5765d9b99, 47321a02d):* KDE has one icon theme setting, and the user's
       icon theme and its sizes hold in both schemes (the scheme guard before the icon theme went from
       `presets/kde.rs` `resolve()`); where `AutomaticLookAndFeel` is on, the other scheme takes the other global
       theme's icon theme with its colours (kde-more.md K103) (tests
       `the_icon_theme_holds_with_its_sizes_where_the_system_was_in_the_other_scheme`,
-      `with_automatic_switching_the_other_scheme_is_the_other_global_theme_s`). The fonts and the caret were done
+      `the_other_scheme_takes_the_other_global_theme_s_icon_theme`,
+      `a_package_without_colors_names_its_scheme_in_defaults`). The fonts and the caret were done
       before (backlog.md's row). What is left, adwaita's guard, stands in docs/todo.md as
       `[error 0.8.4] (backlog 1671)`.
 
@@ -2564,9 +2571,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       *Issue #4's leftovers (0.7.2, 2026-11-20, 38ba86af):* the slider's #93cee9 is gone
       (`docs/issues/0004_kde-leftovers-rationale.md` E8: its hover is the handle's
       outline); the sidebar's stays.
-  *Closed 2026-12-24, fixed (180baafd2, 0495733df):* the last `#93cee9`, kde-breeze's sidebar hover, is a
+  *Closed 2026-12-24, fixed (180baafd2, 0495733df, 8b4b4ef52):* the last `#93cee9`, kde-breeze's sidebar hover, is a
       hovered list row's, Highlight at 0.3 as Qt's raster lays it with a line of Highlight at 0.8 (kde.md U21:
-      KDE's sidebars are item views), derived from the user's scheme (test
+      KDE's sidebars are item views), derived from the user's scheme (8b4b4ef52) (test
       `a_focused_view_s_hovered_row_is_qt_s_raster_pixel`). The solarized and tokyo-night button labels are those
       palettes' own colours (backlog.md's row).
 - [x] [error 0.8.3] (backlog 3732) The progress bar's fill on its track is below AA on 32 of 34 (the iced

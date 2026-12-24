@@ -509,6 +509,8 @@ not look for one.
       source*). Left, the rows backlog.md names: adwaita's text, secondary text, link, shadow, warning text and
       separator line (gnome.md 1.1, 1.2, 1.3, 1.9, 1.10, 1.23); windows-11's splitter under the pointer and pressed
       (windows.md D23, a CHOICE; D49 is fixed already); ios-13's disabled slider track (ios.md 26) is 0.8.5's.
+      And the GNOME colour cells of `docs/platform-facts.md` §2.1.3 and §2.1.4, which state no value (gnome.md,
+      *Wrong `docs/platform-facts.md` cells (GNOME column)*): their libadwaita 1.10.0 values first, then the preset.
 
 ### Disabled: presets that state both mechanisms
 
@@ -971,31 +973,21 @@ model, the platform presets and the three connectors
         them from the colour scheme, and it cannot be right while the preset
         states another value; and its slider's hover fill in 0.7.2 (E8); the
         rest of this entry stays for 1.0, M8-76):
-        `slider.disabled_fill_color`, `disabled_track_color` and
-        `disabled_thumb_color`
-        (`kde-breeze.toml` `[light.slider] disabled_fill_color, disabled_track_color, disabled_thumb_color`,
-        `[dark.slider] disabled_fill_color, disabled_track_color, disabled_thumb_color`;
-        §2.9: no fill, the groove #d9dcdd / #2a2b2e, the handle #f0f0f0 /
-        #272a2e); `splitter.hover_color`
-        (`[light.splitter] hover_color`, `[dark.splitter] hover_color`; §2.17:
-        ← `divider_color`); the switch's hover and disabled tracks
+        the switch's hover and disabled tracks
         (`[light.switch] hover_checked_background, hover_unchecked_background, disabled_checked_background, disabled_unchecked_background`
         and the same four in `[dark.switch]`; §2.21: hover changes borders
         only; disabled #e6e7e8 / #26292c checked, #e9e9e9 / #2e3135
-        unchecked); `segmented_control.hover_background`
-        (`[light.segmented_control] hover_background`,
-        `[dark.segmented_control] hover_background`; §2.25: the tab bar's
-        proxy, #3daee933); `expander.arrow_color` `#232629` / `#fcfcfc`
-        (`[light.expander] arrow_color`, `[dark.expander] arrow_color`; §2.27:
-        #424447 / #dbdbdc); `link.disabled_text_color` `#a3cae2` / `#164160`
-        (`[light.link] disabled_text_color`, `[dark.link] disabled_text_color`;
-        §2.28: Kirigami's `LinkButton` draws the Disabled
-        text colour, #a0a1a3 / #686a6c). Inherited where the rows give
-        another: the list's border (`defaults.border`, #bcc0bf / #4d545b,
-        radius 5, a shadow; §2.15: #c6c8c9 / #4c4e51, radius 4.5, no shadow)
-        and the popover's (§2.16: #c2c5c9 / #474c51, 1); `link.active_text_color`
-        (§2.28: `Qt.darker`, #14405c / #0e4d79); the progress bar's padding
-        (§2.10: 0).
+        unchecked).
+        *Core round 48 (2026-12-24):* the other kde-breeze items left this list, each fixed by its fact row, the
+        values of N3 (180baafd2) derived from the user's scheme since 8b4b4ef52 and pinned by the kde-breeze
+        snapshots (`each_scheme_s_theme_is_its_snapshot`): the disabled slider, one groove #d9dcdd / #2a2b2e with
+        no value part and the handle #f0f0f0 / #272a2e (kde.md D2 to D4; test `a_disabled_slider_has_no_value_part`);
+        the splitter's hover and pressed line, `separatorColor()` (D5); the segmented control's hover, which changes
+        no fill (kde-more.md K22); the expander's arrow, #424447 / #dbdbdc (D9); the disabled link, #a0a1a3 /
+        #686a6c, and the pressed one, `Qt.darker`, #14405c / #0e4d79 (D10, D11; test
+        `a_link_s_hover_pressed_and_disabled_colours_win_over_visited`); the list's line, #c6c8c9 / #4c4e51, with
+        corners 5 as the outline's radius and no shadow (D1, D12, B11); the popover's line, #c2c5c9 / #474c51, 1
+        (the crate's `popover_border`, kde-more.md K23); the progress bar's padding, 0.
         *Issue #4 (0.7.1):* kde-breeze's `slider.thumb_hover_color` waits for Breeze's
         hover outline, the step proposed after 0.7.1 (*KDE: what a Qt application under
         Breeze shows that native-theme does not (issue #4)*, "What Breeze draws that the
@@ -5773,6 +5765,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.5] (exceptions 537) `material-3:basic.column_1.w` and 5 more: column edges on half pixels,
       rounded apart. Below the widget, by the sorting (class U), until a trial says so. Size -; checked:
       gpui-pre 0.3.16 taffy.rs rounds each edge to device pixels; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (exceptions 530) `rest@kde-breeze/light:basic.table.row_2.text` and 1 more (`menu@`): the
+      group's reason in `docs/showcase-exceptions.toml`, "kde-breeze states no outline of a selected row", is no
+      longer true: kde-breeze outlines a selected row in its fill's own colour since 180baafd2 (kde.md D38; backlog
+      755, closed). The egui lane's: remove the group, or give it the reason a capture of the showcases shows.
 - [ ] [error 0.8.3] (exceptions 548) `adwaita:basic.column_2.w` and 6 more: as 537: a column's width is the
       difference of two rounded edges. Below the widget, by the sorting (class U), until a trial says so. Size
       -; checked: as 537; release in the sorting: 0.8.3+0.8.4+0.8.5.
