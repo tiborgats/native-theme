@@ -1787,7 +1787,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// (K271: Left on the first cell changes nothing) and in a disabled row
     /// (K277 (M3)), with Shift as without (not measured); the other keys
     /// as [`key_move`] says, Home and End to the row's first and last cell
-    /// (QTableView::moveCursor; K271: End stays in the row). With Control
+    /// (K271: End stays in the row). With Control
     /// the cell reached turns its row's choice over ([`moved_to`]).
     fn key_cell(&self, event: &Event, from: Option<(usize, usize)>, layout: Layout<'_>) -> Step {
         use iced_core::keyboard::key::Named;

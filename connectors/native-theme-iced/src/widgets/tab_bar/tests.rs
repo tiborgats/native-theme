@@ -929,8 +929,7 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
 
 /// K257's natural widths W, in px, of "First", "Second" and "Third" in
 /// Noto Sans Regular at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the same
-/// at scales 1, 1.25 and 2: Qt's `QFontMetrics::size(Qt::TextShowMnemonic,
-/// text).width()` (the core's `tests/fixtures/qt-natural-width.txt`, from
+/// at scales 1, 1.25 and 2 (the core's `tests/fixtures/qt-natural-width.txt`, from
 /// kde-measure/natural-width).
 pub(crate) const K257: [(f32, [f32; 3]); 9] = [
     (7.0, [20.0, 31.0, 22.0]),

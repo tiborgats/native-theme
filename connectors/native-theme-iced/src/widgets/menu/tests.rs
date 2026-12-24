@@ -1267,6 +1267,32 @@ fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> Tes
 }
 
 /// The menus run KDE's keys only where the theme states `menu.interaction`
+/// A menu whose panel states no padding insets its items by the popover's
+/// (the 0.8.0 spec's §5): adwaita, windows-11 and material-3 state
+/// `popover.panel` padding and no `menu.panel` padding; a side neither
+/// states is `iced_aw`'s 5.
+#[test]
+fn a_menu_panel_of_no_padding_takes_the_popovers() -> TestResult {
+    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(
+            padding_of(&r.menu.panel(WidgetState::NONE)),
+            [None; 4],
+            "{preset:?}: precondition"
+        );
+        let line = crate::mapping::styles::aw::menu_source(&r)?
+            .frame_width
+            .unwrap_or(aw_own().menu_border.width);
+        let [top, right, bottom, left] = padding_of(&r.popover.panel);
+        let side = |pad: Option<f32>| pad.map_or(AW_MENU_PADDING, |pad| pad + line);
+        let look = menu_look(&r)?;
+        assert_eq!(look.inset, [side(left), side(right)], "{preset:?}");
+        assert_eq!(look.vertical, [side(top), side(bottom)], "{preset:?}");
+        assert!(top.is_some(), "{preset:?}: the popover states its padding");
+    }
+    Ok(())
+}
+
 /// `QMenu` (kde-breeze): not with it unstated, kde-breeze's other data
 /// kept, nor under Adwaita.
 #[test]
@@ -2380,7 +2406,13 @@ fn menus_are_mirrored_from_right_to_left() -> TestResult {
     use native_theme::Direction;
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         let one = |direction| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-            let r = mirrored::theme(preset, direction);
+            let mut r = mirrored::theme(preset, direction);
+            // kde-breeze states no submenu offset from right to left under
+            // KWin Wayland, where no probe measured it (core round 61): the
+            // mirror is compared at the offset it states from left to right.
+            if r.menu.submenu_offset.is_none() {
+                r.menu.submenu_offset = mirrored::theme(preset, Direction::Ltr).menu.submenu_offset;
+            }
             let entry = |label| Entry::new(&r, label).on_press_maybe(Some(()));
             let entries = vec![
                 entry("ooo").icon(mirrored::square()).shortcut("xo"),

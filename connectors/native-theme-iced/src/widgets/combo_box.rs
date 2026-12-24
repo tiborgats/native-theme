@@ -27,9 +27,9 @@ use crate::opacity::ink;
 mod tests;
 
 /// An editable combo box in the theme's look: a [`TextField`] whose text
-/// stands in the combo box's own padding (`combo_box.field(NONE)`'s
-/// padding and line; iced's text input's on a side it states none for),
-/// laid short of the arrow's column (`combo_box.arrow_area_width`, the
+/// stands in the text field's padding, as the model states an editable
+/// combo box's (`native_theme`'s `ComboBoxWidget` docs: its padding and its
+/// line the text field's), laid short of the arrow's column (`combo_box.arrow_area_width`, the
 /// field's trailing padding grown by it; where `combo_box.edit_arrow_inset`
 /// is stated, the text runs to the column, which stands that far from the
 /// trailing edge), the arrow drawn centred in it
@@ -99,10 +99,7 @@ where
     ) -> Mapped<Self> {
         let look = Box::new(drop_down_look(r)?);
         let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
-        let base = crate::mapping::padding_inside(
-            &r.combo_box.field(WidgetState::NONE),
-            iced_widget::text_input::DEFAULT_PADDING,
-        );
+        let base = crate::input_padding(r)?;
         let label = r.input.text(WidgetState::NONE);
         let padding = match look.column_of(look.text_size.or_else(|| text_size(&label))) {
             Some(column) if look.rtl => base.left(look.edit_inset.unwrap_or(base.left) + column),

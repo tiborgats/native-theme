@@ -388,8 +388,9 @@ where
     /// names one; a press sends `on_press` with the button's index in
     /// `buttons`. The default button, drawn as `button.body(DEFAULT)`,
     /// which Enter presses ([`ButtonKind::Default`]): none where the theme
-    /// states none (`dialog.default_button` `None`, kde-breeze's: Return
-    /// and Enter press nothing, K377); where it names a role, the first of
+    /// states none (`dialog.default_button` `None`, kde-breeze's: with no
+    /// button focused, Return and Enter press nothing, K377; a push button
+    /// the focus is on takes Return, K234, K584 to K586); where it names a role, the first of
     /// `buttons` of that role, none where none is (K374); where it states
     /// none, the one the application marks
     /// ([`DialogButton::default_where_unstated`]). Escape and a press

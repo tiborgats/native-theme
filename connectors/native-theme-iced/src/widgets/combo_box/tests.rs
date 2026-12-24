@@ -717,10 +717,7 @@ fn an_editable_combo_box_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
 fn an_edit_height_inside_the_padding_is_unmapped() -> TestResult {
     let r = kde();
     let line = crate::widgets::text_field::theme_text_line(&r).ok_or("no text line")?;
-    let padding = crate::mapping::padding_inside(
-        &r.combo_box.field(WidgetState::NONE),
-        iced_widget::text_input::DEFAULT_PADDING,
-    );
+    let padding = crate::input_padding(&r)?;
     let around = padding.top + padding.bottom;
     let options = fruit();
     for (height, drawn) in [

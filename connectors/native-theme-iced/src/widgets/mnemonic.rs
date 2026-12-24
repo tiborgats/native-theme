@@ -645,8 +645,8 @@ impl MnemonicLine {
         self
     }
 
-    /// The label of the widget named `buddy`, as a Qt label with a buddy
-    /// (`QLabel::setBuddy`): under a [`super::window_scale`] Alt and its
+    /// The label of the widget named `buddy`, as a Qt label with a buddy:
+    /// under a [`super::window_scale`] Alt and its
     /// letter give the focus to the buddy, and nothing else changes; where
     /// the buddy takes no focus (disabled, not in the window, or no
     /// focusable widget) nothing changes and the key is used up

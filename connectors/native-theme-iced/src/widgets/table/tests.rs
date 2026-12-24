@@ -2746,6 +2746,82 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no item view model takes a press on the table as
+/// iced's own widgets take one (iced_widget 0.14.2 `src/button.rs`: the
+/// left button and a finger) and pairs presses over the view alone, as
+/// iced's click is made (iced_core 0.14.0 `mouse::click`), as the list's
+/// `a_list_with_no_interaction_stated_takes_left_presses_over_it_alone`:
+/// a right or a middle press on a cell or on the header chooses nothing
+/// and gives no focus, a Ctrl+click on the chosen row clears nothing with
+/// `on_deselect` too, and a press beside the table, a few pixels from its
+/// last row, pairs with nothing: of the two left presses on that row 100 ms
+/// after it, the first chooses the row and the second is a double click,
+/// which sends nothing.
+#[test]
+fn a_table_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestResult {
+    use iced_core::time::Instant;
+    let mut r = kde();
+    r.list.interaction = None;
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let (mut window, log) = table_of(&r, three_columns())?;
+        let (_, headers, rows) = nodes(&window);
+        let cell = rows.get(2).and_then(|row| row.get(1)).ok_or("no cell")?;
+        let header = headers.first().ok_or("no header")?;
+        for (point, what) in [(cell.center(), "a cell"), (header.center(), "the header")] {
+            let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+            let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+            let _ = send(&mut window, pressed, at(point));
+            let _ = send(&mut window, released, at(point));
+            assert!(log.borrow().is_empty(), "{button:?} on {what}");
+            assert_eq!(window.focused(), None, "{button:?} on {what}");
+        }
+    }
+
+    let spec = Spec {
+        selected: Some(1),
+        deselect: true,
+        ..three_columns()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    let (_, _, rows) = nodes(&window);
+    let chosen = rows.get(1).and_then(|row| row.get(2)).ok_or("no cell")?;
+    let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    let _ = send(&mut window, control, mouse::Cursor::Unavailable);
+    window.a_while_later();
+    let (_, at_press) = send_told(&mut window, press(), at(chosen.center()));
+    let (_, at_release) = send_told(&mut window, release(), at(chosen.center()));
+    assert_eq!(
+        at_release, 0,
+        "Ctrl+click on the chosen row: no choice cleared"
+    );
+    assert_eq!(
+        at_press,
+        log.borrow().len(),
+        "the press's messages are rows"
+    );
+    assert!(log.borrow().iter().all(|sent| *sent == Sent::Row(1)));
+
+    let (mut window, log) = table_of(&r, Spec::default())?;
+    let (table, _, rows) = nodes(&window);
+    let last = *rows.last().and_then(|row| row.first()).ok_or("no row")?;
+    let on_row = Point::new(last.center_x(), last.y + last.height - 1.0);
+    let beside = Point::new(on_row.x, table.y + table.height + 1.0);
+    assert!(
+        on_row.distance(beside) < 6.0,
+        "{on_row:?} and {beside:?}: as near as iced's click distance"
+    );
+    let start = Instant::now() + Duration::from_secs(60);
+    let left = mouse::Button::Left;
+    let (_, sent) = crate::widgets::list::tests::clicked_in_turn(
+        &mut window,
+        (start, Duration::from_millis(100)),
+        &[(beside, left), (on_row, left), (on_row, left)],
+    );
+    assert_eq!(sent, [[0, 0], [1, 0], [0, 0]]);
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    Ok(())
+}
+
 /// K271 (3), K274: Ctrl+click on a cell of the chosen row sends the
 /// cleared choice at its release, nothing at its press (K447: the table
 /// chooses one row, SingleSelection), and makes the cell current at the

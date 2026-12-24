@@ -12,8 +12,8 @@ use iced_core::{
 use crate::widgets::drop_down::bounding::{Advance, NaturalWidths, label_paragraph};
 
 /// A label in the middle of a box as wide as its text and `spaces`
-/// advances of its font's space, as Qt's `QToolButton::sizeHint` sizes a
-/// tool button's text (kde-more.md K258): where `qt` (the theme measures as
+/// advances of its font's space, as KDE sizes a tool button's text
+/// (kde-more.md K258): where `qt` (the theme measures as
 /// `QFontMetrics` does) the text's natural width (K257) where it is read
 /// so, else its own width, rounded up to a whole pixel where
 /// `whole_pixels`; the space's advance in the face the text is asked in,

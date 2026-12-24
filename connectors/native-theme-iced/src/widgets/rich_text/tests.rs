@@ -270,6 +270,21 @@ fn a_list_of_no_stated_spacing_is_the_inner_viewer_s() -> TestResult {
     Ok(())
 }
 
+/// A space between blocks stated negative or not finite is reported, not
+/// read as unstated.
+#[test]
+fn a_bad_block_spacing_is_unmapped() {
+    for bad in [-1.0, f32::NAN, f32::INFINITY] {
+        let mut r = kde();
+        r.rich_text.block_spacing = Some(bad);
+        assert_eq!(
+            RichText::new(&r, Plain).err(),
+            Some(Unmapped("rich_text.block_spacing")),
+            "{bad}"
+        );
+    }
+}
+
 /// Where the theme states no rich text (adwaita), the viewer draws every
 /// item as its inner one and leaves iced's own inline code.
 #[test]

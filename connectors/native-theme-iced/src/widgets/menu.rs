@@ -278,13 +278,14 @@ pub(crate) struct MenuLook {
     arrow_column: Option<[f32; 2]>,
     /// The check box's and the radio button's looks.
     toggles: (ToggleLook, ToggleLook),
-    /// The panel's side padding (`menu.panel(NONE)`) and its line, left and
-    /// right, which each entry insets itself by; on a side the theme states
-    /// none, [`AW_MENU_PADDING`].
+    /// The panel's side padding (`menu.panel(NONE)`, else `popover.panel`'s,
+    /// as the 0.8.0 spec's §5 keeps it) and its line, left and right, which
+    /// each entry insets itself by; on a side neither states,
+    /// [`AW_MENU_PADDING`].
     inset: [f32; 2],
-    /// The panel's top and bottom padding (`menu.panel(NONE)`) and its
-    /// line, which `iced_aw` pads the panel by; on a side the theme states
-    /// none, [`AW_MENU_PADDING`].
+    /// The panel's top and bottom padding (`menu.panel(NONE)`, else
+    /// `popover.panel`'s) and its line, which `iced_aw` pads the panel by; on
+    /// a side neither states, [`AW_MENU_PADDING`].
     pub(crate) vertical: [f32; 2],
     separator: SeparatorLook,
     section: SectionLook,
@@ -400,7 +401,11 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let own = aw_own();
     let line = source.frame_width.unwrap_or(own.menu_border.width);
     let [top, right, bottom, left] = padding_of(&m.panel(WidgetState::NONE));
-    let side = |panel: Option<f32>| match panel {
+    // Where the menu's panel states no padding, the popover's insets its
+    // items, as 0.7.2 inset them (docs/archive/v0.8.0-spec.md §5, the note
+    // on the menu's popup frame and `menu.panel_padding_*`).
+    let [p_top, p_right, p_bottom, p_left] = padding_of(&r.popover.panel);
+    let side = |panel: Option<f32>, popup: Option<f32>| match panel.or(popup) {
         Some(pad) => pad + line,
         None => AW_MENU_PADDING,
     };
@@ -498,8 +503,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             toggle_look(r, Control::Checkbox)?,
             toggle_look(r, Control::Radio)?,
         ),
-        inset: [side(left), side(right)],
-        vertical: [side(top), side(bottom)],
+        inset: [side(left, p_left), side(right, p_right)],
+        vertical: [side(top, p_top), side(bottom, p_bottom)],
         separator,
         section,
         shadow,
@@ -4684,8 +4689,8 @@ struct ContextLed<'b, Message, Renderer> {
 }
 
 /// Where a context menu `size` large opens in an overlay `bounds` large, for
-/// a press of the pointer at `pointer`, as KDE opens it (`QMenu::exec` at
-/// `QCursor::pos()`; `PopupPlacement::GlobalRounded`'s doc): at the
+/// a press of the pointer at `pointer`, as KDE opens it
+/// (`PopupPlacement::GlobalRounded`'s doc): at the
 /// pointer's position rounded to a whole pixel, r(v) = floor(v + 0.5)
 /// (kde-more.md K701, at 1.25); left to right its corner there, right to
 /// left its right edge (x the pointer's less the width, K701). Left to

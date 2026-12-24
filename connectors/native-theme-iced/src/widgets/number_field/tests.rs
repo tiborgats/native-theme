@@ -1375,6 +1375,33 @@ fn with_no_interaction_stated_no_spin_box_rule_acts() -> TestResult {
     Ok(())
 }
 
+/// Under no `input.interaction` a press on an arrow steps by one with
+/// Control held too, gives the field no focus, and is kept at the range's
+/// end, as `iced_aw`'s `NumberInput` takes it (iced_aw 0.14.1
+/// `src/widget/number_input.rs`, `update`: one step a press, the event
+/// captured, its input not focused); a wheel's notch with Control steps by
+/// one too, in a theme that states `input.wheel_steps` alone.
+#[test]
+fn with_no_interaction_stated_an_arrow_steps_by_one_and_takes_no_focus() -> TestResult {
+    let mut r = adwaita();
+    r.input.wheel_steps = Some(true);
+    let mut app = App::new(&r, 0, 0..=100, |field| field.width(100.0))?;
+    app.ctrl(true)?;
+    up_chevron(&mut app)?;
+    assert_eq!(app.value, 1, "Ctrl and the up chevron");
+    assert!(!app.focused(), "the press gives no focus");
+    let _ = app.parts(120.0)?;
+    assert_eq!(app.value, 2, "Ctrl and a notch");
+    let mut app = App::new(&r, 100, 0..=100, |field| field.width(100.0))?;
+    let right = 100.0 - crate::input_padding(&app.r)?.right;
+    let at = mouse::Cursor::Available(Point::new(right - 2.0, 8.0));
+    let handled = app.event(press(), at)?;
+    assert!(handled.captured, "an arrow at the end keeps the press");
+    assert!(!app.focused());
+    assert!(app.sent().is_empty());
+    Ok(())
+}
+
 /// Each arrow's fade is its own (K203): the one the pointer left fades out
 /// while the other fades in.
 #[test]

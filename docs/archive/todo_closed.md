@@ -7415,3 +7415,27 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       Page Down and Page Up move the current row by the rows wholly shown less one, the page following, Ctrl+Page
       Down acting as Page Down, no page key reaching the window (the FlatList and List faces). The crate work is
       the entry `[error 0.8.3] (KDE K791) iced, the side bar's page keys`.
+
+### Closed items from iced: values without a source (iced round 48)
+
+- [x] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
+      (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
+      `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the
+      0.8.0 spec's §5 (notes to the table, the menu's popup frame) and platform-facts §2.6 (the popup border is
+      §2.16's), so round 47 left it. Wants a ruling. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md
+      O5; release in the sorting: 0.8.4.
+  *Closed 2026-12-24, not an error (iced round 48, the review of iced round 47, M3, the coordinator's ruling):*
+      docs/archive/v0.8.0-spec.md §5, the note on the menu's popup frame and `menu.panel_padding_*`, states it:
+      0.7.2 frames a menu's popup with `popover.border` and, where the panel's padding is unset, insets the items
+      by the popover's padding, and those values stay at `popover.panel` alone, where a connector reads them for
+      a menu as it does in 0.7.2; platform-facts §2.6 gives the menu's border colour, line width and shadow as the
+      popup's of §2.16. The code keeps the fallback and cites both.
+- [x] [error 0.8.4] (sweep O2) A menu panel's padding falls back to the popover's (`popover.panel`) where
+      `menu.panel` states none: `widgets::menu`'s `menu_look`. Built in iced round 47 as "no longer the
+      popover's", `iced_aw`'s 5 on every side in its place.
+  *Closed 2026-12-24, not an error (iced round 48, the review of iced round 47, M3):* the same clause of the
+      0.8.0 spec's §5 states the popover's padding for a menu whose panel states none; adwaita (8), windows-11
+      (15, 16, 17, 16) and material-3 (8 above and below, 0 at the sides) state `popover.panel` padding and no
+      `menu.panel` padding, so round 47's change moved their menus to `iced_aw`'s 5. Round 48 restores the
+      popover's step in `menu_look`'s `side` and the `inset` and `vertical` docs (kde-breeze, which states
+      `menu.panel` padding 3, unchanged).

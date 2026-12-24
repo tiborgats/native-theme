@@ -285,11 +285,16 @@ let controls: Column<'_, Message> = column![
   from right to left the column at its left. An arrow steps at the press and
   while it is held by `timings.spin_repeat_delay_ms` and
   `timings.spin_repeat_interval_ms` (once where either is unstated);
-  Control makes a step ten; the wheel steps where `input.wheel_steps` says
+  where the theme states `input.interaction`, Control makes a step ten, a
+  press on an arrow gives the field the focus and one on an arrow that
+  cannot step goes on to what is round the field, as Qt's spin box (K243);
+  the wheel steps where `input.wheel_steps` says
   so, its parts summed, and under `window_scale` gives the field the focus,
   taking it from another widget; without `window_scale` it gives none.
   Where the theme states no `input.interaction`, the field binds no key
-  and selects nothing, and typing is checked as `iced_aw`'s `NumberInput`
+  and selects nothing, a step is one whatever the modifiers, and a press on
+  an arrow gives no focus and is kept, as `iced_aw`'s `NumberInput` takes
+  it; typing is checked as `iced_aw`'s `NumberInput`
   checks it (`iced_aw` 0.14.1 `src/widget/number_input.rs`,
   `check_value`): an edit stands where its text is a number of the range
   as `FromStr` reads it (the field's decimal separator in the place of
@@ -1618,7 +1623,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (a right or a middle press chooses nothing, a Ctrl+click clears no
   choice), the current row
   is the chosen one, a number field holds the application's range and
-  step, and its arrows step by a press; they bind no key (no arrows, Home,
+  step, and its arrows step by one at a press, Control or not, and give no
+  focus; they bind no key (no arrows, Home,
   End, page keys, Space or Tab along a table's cells), wait no time after
   a press, and pair presses over the view as iced's own click kinds them
   (iced_core 0.14.0 `mouse::click`: the same button, a finger's as the
@@ -1861,12 +1867,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **A text's width where KDE sizes a widget by it:** a `widgets::DropDown`
   whose theme states `combo_box.text_end_room` (kde-breeze) is as wide as
   its widest row or placeholder as KDE's Qt measures a text
-  (K251, `QFontMetrics::boundingRect`: the glyphs' boxes in whole pixels on a pen
+  (K251: the glyphs' boxes in whole pixels on a pen
   in 1/64 px, read from the font by
   `native_theme::fonts::qt_bounding_width`). Where the theme states
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), a `TabBar`'s label and a
   text-only tool button's are as wide as Qt's natural width of their text
-  (`QFontMetrics::size`, `fonts::qt_natural_width`), the tool button with
+  (`fonts::qt_natural_width`), the tool button with
   `toolbar.button_label_spaces` advances of the space beside it, read in
   the face the text is asked in whatever the text
   (`fonts::qt_space_advance`; K257, K258). Where the width cannot be read,

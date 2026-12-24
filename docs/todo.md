@@ -6746,16 +6746,19 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 
 The sweep of native-theme-iced for values with no source (reviews/sweep-unsourced-iced.md, K1 to K11 reach
 kde-breeze, O1 to O14 other themes). Built in iced round 47: K1's corners (a bar title rounded by
-`menu_bar.item(NONE).corners`), K6 (an editable combo box's text in `combo_box.field(NONE)`'s padding), K10 (the
-time picker's hand and the colour picker's bars `iced_aw`'s own), K11 (the accent and secondary status
-containers iced's own class's border), O2 (a menu panel's padding no longer the popover's), O7 (a bar title's
-looks from `menu_bar` alone, else iced's flat button's), O9 (the step arrows no longer the combo box's chevron)
-and O10 (an unfocused text selection no longer a list's). The entries below need a datum, a measurement or a
-ruling.
+`menu_bar.item(NONE).corners`), K10 (the time picker's hand and the colour picker's bars `iced_aw`'s own), K11
+(the accent and secondary status containers iced's own class's border), O7 (a bar title's looks from `menu_bar`
+alone, else iced's flat button's), O9 (the step arrows no longer the combo box's chevron) and O10 (an unfocused
+text selection no longer a list's). K6 and O2 were built in round 47 and undone in round 48 (the review of
+round 47, M1 and M3): the model states an editable combo box's padding as the text field's, and the 0.8.0
+spec's §5 the menu's popover padding; O2 and O5 are closed as wrong findings (docs/archive/todo_closed.md). The
+entries below need a datum, a measurement or a ruling.
 
 - [ ] [error 0.8.3] (KDE, sweep K1) A menu bar title's text at rest has no datum: kde-breeze's
       `menu_bar.item_label` base states no colour, so `widgets::menu::bar` draws the title at rest in iced's flat
-      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). The datum:
+      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). Under the connector's own
+      `to_theme` that colour is `background.base.text`, `colors.window.foreground` (#232629 for kde-breeze light,
+      as before), so the showcase does not change; under iced's stock `Theme::Light` the titles are black. The datum:
       `menu_bar.item_label(NONE).color` in kde-breeze, light and dark, from probe Q37 (a `QMenuBar`'s title at
       rest). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K1; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE, sweep K2) A menu row's gap between label and shortcut is `layout.widget_gap`, the gap
@@ -6780,13 +6783,17 @@ ruling.
       title-to-close gap, from probe Q37 (the Kirigami dialog of K255 and K269 with a title long enough to
       elide: the title's trailing edge against the button's leading edge). Crate: iced; size S; checked:
       reviews/sweep-unsourced-iced.md K5; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE, sweep K6) Where an editable combo box's text stands is not measured: since iced round
-      47 `widgets::ComboBox` lays it in `combo_box.field(NONE)`'s padding and line (kde-breeze 4.999 and 1 at the
-      leading edge; before, the text field's 7 and 1), and K254 measures the editable box's height and frame
-      rows alone. Probe Q37: an editable `QComboBox`'s `lineEdit().geometry()` and the caret's `cursorRect()` at
-      the start, plain against editable, offscreen Breeze; where it differs, a `combo_box` datum for the
-      editable field's text room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K6; release in
-      the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE, sweep K6) An editable combo box's text inset, 1 px apart from the line edit's in
+      K246's ink: `widgets::ComboBox` lays its text in the text field's padding and line (`crate::input_padding`,
+      kde-breeze 7 and 1 at the leading edge, so the text's box 8 in), as core's `ComboBoxWidget` docs state
+      (`text_end_room`: an editable one's padding is the text field's, its line too; `edit_height`). K246
+      (kde-more.md, the table) reads the editable combo box's Latin text at L 9 and the line edit's at L 8, ink
+      columns, where its table notes that letters start 1 to 2 px inside their box, so a label's two figures may
+      differ by 1, and the two texts are not named the same: whether the 1 px holds is not settled. Probe Q37:
+      an editable `QComboBox`'s `lineEdit()` geometry and its caret's `cursorRect()` at the start, against a
+      `QLineEdit`'s, the same text, offscreen Breeze, 1 and 2. Where they differ, an [error 0.8.3] for core: a
+      `combo_box` datum for the editable field's text inset. Crate: native-theme, iced; size S; checked: K246,
+      K254, the review of iced round 47 (M1); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE, sweep K7) A drop-down's and a pick list's placeholder takes the text field's colour
       (`input.placeholder(NONE)`, kde-breeze #707d8a): `widgets::drop_down`'s `drop_down_look` and
       `mapping/styles.rs` `pick_list_source`; the model's combo box has no placeholder part. The datum: a combo
@@ -6816,13 +6823,6 @@ ruling.
       its gap, the item's least height): `widgets::menu`'s `menu_look`; every preset but kde-breeze. The datum:
       `menu.section` in each desktop preset (the phones' in 0.8.5), else iced's own (no heading room). Crate:
       iced; size S; checked: reviews/sweep-unsourced-iced.md O4; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
-      (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
-      `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the
-      0.8.0 spec's §5 (notes to the table, the menu's popup frame) and platform-facts §2.6 (the popup border is
-      §2.16's), so round 47 left it. Wants a ruling: the model inherits the popover's frame into the menu's,
-      or the connector draws `iced_aw`'s own. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O5;
-      release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] (sweep O6) A menu's columns borrow sizes where unstated: the icon's side the label's size,
       the submenu arrow's side the label's size, the check column the check box's side plus
       `menu.icon_text_gap`, the gap before the arrow `layout.widget_gap` (sweep K2): `widgets::menu`; every
@@ -6853,9 +6853,9 @@ ruling.
       size S; checked: reviews/sweep-unsourced-iced.md O13; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] (sweep O14) An unstated `combo_box.arrow_inset` places a plain combo box's arrow column the
       field's trailing padding from its edge (`mapping.rs` `combo_box_padding_with`, `drop_down.rs` `column_in`),
-      where the model's doc says the line's width. It reaches no bundled preset since round 47 (windows-11's
-      trailing padding is 0, so its padding is the line; the editable box now reads `combo_box.field`'s padding,
-      sweep K6). Not built in round 47: iced's `PickList` lays its label up to the arrow by its one padding, so
+      where the model's doc says the line's width. It reaches no bundled preset's plain combo box (windows-11's
+      trailing padding is 0, so its padding is the line); whether the editable box, back in the text field's
+      padding since round 48 (sweep K6), reaches one was not checked again. Not built in round 47: iced's `PickList` lays its label up to the arrow by its one padding, so
       the arrow at the line takes the label's room with it, and the label's end the doc states needs the
       connector's own label room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O14; release in
       the sorting: 0.8.4.

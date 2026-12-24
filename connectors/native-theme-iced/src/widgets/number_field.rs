@@ -626,6 +626,18 @@ where
         }
     }
 
+    /// How many steps an arrow's press or a wheel's notch makes: ten while
+    /// Control is held, as Qt's spin box takes them (K243), where the theme
+    /// states `input.interaction`; else one, as `iced_aw`'s `NumberInput`
+    /// steps whatever the modifiers.
+    fn short(&self, state: &State<Renderer::Paragraph>) -> u32 {
+        if self.look.qt && state.modifiers.command() {
+            LONG
+        } else {
+            1
+        }
+    }
+
     /// What an arrow, a key or the wheel does in an enabled field; whether
     /// the event was one of theirs, which the text field then does not see.
     fn act(
@@ -637,7 +649,7 @@ where
         field: &mut Tree,
         shell: &mut Shell<'_, Message>,
     ) -> bool {
-        let short = if state.modifiers.command() { LONG } else { 1 };
+        let short = self.short(state);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -645,11 +657,18 @@ where
                     return false;
                 };
                 let up = index == 0;
-                give_focus::<Renderer::Paragraph>(field);
-                // An arrow that cannot step leaves the press to what is
-                // round the field, as Qt does.
+                // Qt's spin box takes the focus at a press on an arrow, and
+                // an arrow that cannot step leaves the press to what is
+                // round the field (K243); `iced_aw`'s `NumberInput` gives
+                // its input no focus and keeps every press on an arrow
+                // (iced_aw 0.14.1 `src/widget/number_input.rs`, `update`).
+                if self.look.qt {
+                    give_focus::<Renderer::Paragraph>(field);
+                }
                 if self.step(up, short, state, field, shell) {
                     state.held = Some(Hold { up, due: None });
+                    shell.capture_event();
+                } else if !self.look.qt {
                     shell.capture_event();
                 }
                 shell.request_redraw();
@@ -707,7 +726,7 @@ where
             return;
         };
         let over = over.map(|index| index == 0);
-        let count = if state.modifiers.command() { LONG } else { 1 };
+        let count = self.short(state);
         match event {
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
