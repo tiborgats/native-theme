@@ -201,7 +201,9 @@
 //! padding, K742), as Qt lays a widget out
 //! mirrored (`QStyle::visualRect`, qstyle.cpp at qtbase v6.11.0), the
 //! scroll bar's line takes its side from Breeze's own rule (`S1`), and the
-//! first segment's rounded corners are the leading ones (K26); every other
+//! first segment's rounded corners are the leading ones (K26), and the title
+//! bar icon's margin states its left side from left to right alone, its top
+//! in both (K952 measured left to right only); every other
 //! per-side value the preset states is the same on both sides, and the
 //! segments' are its only per-corner radii. The
 //! text scale is linear (spec §6, resolution step 2): every font size,
@@ -7408,7 +7410,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         status_bar: status_bar(&colors, &typography, &layout, ctx.direction),
         tooltip: tooltip(c, &colors, &typography, &layout, motion),
-        window: window(c, &colors, &title_font, &layout, ctx.window_active),
+        window: window(
+            c,
+            &colors,
+            &title_font,
+            &layout,
+            ctx.window_active,
+            ctx.direction,
+        ),
         input: step_buttons(
             input(
                 c,
@@ -10332,13 +10341,16 @@ fn tooltip(
 /// block in the bars' fill ([`bar_background`]) with the tools area's line
 /// at its foot, is the window's own paint (K950, K951). The caption layout
 /// is a default kwinrc's, the window's icon leading (K915, K952): its box
-/// and size are stated, no caption button's look.
+/// and size are stated, and its margin's top and left sides for a
+/// left-to-right title bar; from right to left (`direction`) only the top
+/// side, the horizontal place being unmeasured; no caption button's look.
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
     layout: &LayoutMetrics,
     active: bool,
+    direction: Direction,
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     let mut frame_maximized = PartStyle::default();
@@ -10405,7 +10417,12 @@ fn window(
         tools_area.apply(&prop);
     }
     // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured): the icon's 24 x 24 box at
-    // (6, 6) of the title bar, left to right
+    // (6, 6) of the title bar, left to right; right to left the horizontal place is not measured
+    // (the entry `[measure 0.8.3] (KDE K915)`), so only the top side is stated
+    let icon_margin_sides = match direction {
+        Direction::Ltr => EdgeFlags::TOP | EdgeFlags::LEFT,
+        Direction::Rtl => EdgeFlags::TOP,
+    };
     let caption_button = RuleBuilder::new(PartStyle::default())
         .rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
@@ -10414,7 +10431,7 @@ fn window(
                 PartProp::MaxSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
                 PartProp::MarginSides(
                     Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
-                    EdgeFlags::TOP | EdgeFlags::LEFT,
+                    icon_margin_sides,
                 ),
             ],
         )

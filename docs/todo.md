@@ -2621,6 +2621,14 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       colours all differ, with a monochrome window icon: which colour the ink takes; then `caption_icon(WindowIcon)`
       states it for a monochrome icon, from the row; the real session's run, whether a press on the icon opens the
       window menu, at 2; then the reader's kwinrc keys; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K915) presets/kde.rs, the title bar's icon from right to left: K952 read the icon's
+      24 x 24 box at (6, 6) of a left-to-right title bar alone, so kde-breeze's `caption_button(WindowIcon, _)` states
+      its margin's top and left sides from left to right and only the top side from right to left (the review of
+      core round 68, M1); whether KWin then places the icon at the right end, and its margin from that edge, is not
+      read (probe Q43 read none). Crate: native-theme; size S; checked: K915, K952, `WindowIconRule`'s doc. Run: the
+      next probe, a `QMainWindow` laid right to left (`setLayoutDirection` or `-reverse`) under the private KWin
+      6.8.4, default kwinrc, light, scale 1, the icon box's place; then kde-breeze states the horizontal side for
+      `Direction::Rtl` from the row; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
       `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
       and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from

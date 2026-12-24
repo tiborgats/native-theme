@@ -5215,8 +5215,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 /// left-to-right layout), the vertical scroll bar's line
 /// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
 /// swatch (K133), the segments' outer
-/// corners (K26) and the tab bar's padding (K814), in every state; nothing
-/// else differs.
+/// corners (K26) and the tab bar's padding (K814), in every state; the title
+/// bar icon's margin, measured left to right alone (K952), states its top
+/// side only; nothing else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -5347,7 +5348,35 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
+        // kde-more.md K952: the title bar icon's place was measured left to right alone, so right
+        // to left its margin states the top side and leaves the horizontal ones unstated.
+        let icon = crate::window::CaptionButtonKind::WindowIcon;
+        let margins = PartStated::MARGIN_TOP
+            | PartStated::MARGIN_RIGHT
+            | PartStated::MARGIN_BOTTOM
+            | PartStated::MARGIN_LEFT;
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            let rtl_box = rtl.window.caption_button(icon, state);
+            let ltr_box = ltr.window.caption_button(icon, state);
+            assert_eq!(
+                rtl_box.stated & margins,
+                PartStated::MARGIN_TOP,
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(rtl_box.margin.top, ltr_box.margin.top, "{scheme:?}");
+            assert_eq!(
+                PartStyle {
+                    margin: ltr_box.margin,
+                    stated: ltr_box.stated,
+                    ..rtl_box
+                },
+                ltr_box,
+                "{scheme:?} {state:?}"
+            );
+        }
+        assert_ne!(rtl.window, ltr.window, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
@@ -10062,8 +10091,7 @@ fn a_busy_bar_s_first_stripes_are_highlight_without_a_line() {
 /// the Header colour, #dee0e2 / #292c30 active and #eff0f1 / #202326 inactive (K950; kde.md B17),
 /// with a 1 px line on its bottom edge alone, #b9bbbd / #535659 in both (K914, K951; B21), placed
 /// as a `QMainWindow` places it. The tool bar and the menu bar state no line of their own (K950),
-/// and the tool bar keeps `ToolBar_ItemMargin` 6 on every side, a bar of 6 + 34 + 6 = 46 round
-/// a 34 px button (B21).
+/// and the tool bar keeps `ToolBar_ItemMargin` 6 on every side (B21).
 #[test]
 fn kde_breeze_states_the_tools_area_and_no_bar_line() {
     use crate::window::{ToolsAreaPlacement, WindowState};
@@ -10095,20 +10123,15 @@ fn kde_breeze_states_the_tools_area_and_no_bar_line() {
                 assert_eq!(solid(&bar.fill), Some(hex(block)), "{name} {at}");
             }
             assert_eq!(tool.padding, Edges::all(6.0), "{at}");
-            let button = 34.0;
-            assert_eq!(
-                tool.padding.top + button + tool.padding.bottom,
-                46.0,
-                "{at}"
-            );
         }
     }
 }
 
-/// Every preset but kde-breeze states no tools area: no row states such a window paint.
+/// Every preset but kde-breeze states no tools area and no window icon: no row states such a
+/// window paint or a title bar's icon (`prep/datums-decision.md` §14.4, §14.7).
 #[test]
 fn only_kde_breeze_states_a_tools_area() {
-    use crate::window::WindowState;
+    use crate::window::{CaptionButtonKind, WindowState};
     for preset in Preset::ALL {
         if *preset == Preset::KdeBreeze {
             continue;
@@ -10125,6 +10148,29 @@ fn only_kde_breeze_states_a_tools_area() {
                 "{preset:?}"
             );
             assert_eq!(theme.window.window_icon_rule, None, "{preset:?}");
+            let icon = CaptionButtonKind::WindowIcon;
+            assert!(
+                theme.window.caption_layout.as_ref().is_none_or(|layout| {
+                    !layout.leading.contains(&icon) && !layout.trailing.contains(&icon)
+                }),
+                "{preset:?}"
+            );
+            assert!(
+                theme
+                    .window
+                    .caption_button(icon, WidgetState::NONE)
+                    .stated
+                    .is_empty(),
+                "{preset:?}"
+            );
+            assert!(
+                theme
+                    .window
+                    .caption_icon(icon, WidgetState::NONE)
+                    .stated
+                    .is_empty(),
+                "{preset:?}"
+            );
         }
     }
 }
