@@ -1575,12 +1575,10 @@ impl Menu {
     }
 
     /// A key pressed in the menu. A popup keeps those of [`keys::LIST`] it
-    /// has no use for too; a menu laid in place leaves Tab and Escape.
+    /// has no use for too; a menu laid in place leaves Tab and Escape. Its
+    /// mnemonics were asked already, the menu offering itself to the
+    /// window's interceptor as it is drawn (`mnemonic::offer_menu`).
     fn key_pressed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.mnemonic(&event.keystroke, window, cx) {
-            cx.stop_propagation();
-            return;
-        }
         let held = event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
         let back = gpui::Modifiers::shift();
