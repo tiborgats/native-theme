@@ -130,19 +130,24 @@ pub struct MenuWidget {
     ///
     /// The room is the item less its top padding at each end: from
     /// `padding.top` below the item's top to `padding.top` above its bottom,
-    /// in an item `H = max(min_size[1], L + padding.top + padding.bottom)`
-    /// high, `L` the label's line (the item's
-    /// [`item`](Self::item) part for the query). The label's line then
-    /// stands at `padding.top` plus the centring's offset of `L` in a room
+    /// in an item `H` high as it is laid, whatever sets that height (the
+    /// label's line, the least height, the check box, the icon). The label's
+    /// line `L` (the item's [`item`](Self::item) part for the query) stands
+    /// at `padding.top` plus the centring's offset of `L` in a room
     /// `H − 2 × padding.top` high; under `OddPixelBelow` its top is
     /// `padding.top + floor((H − 2 × padding.top − L) / 2)` below the
     /// item's. Where the bottom padding is larger than the top one, its
     /// excess is room: Breeze lays its margin (`MenuItem_MarginHeight`, 4)
-    /// at both ends and adds one pixel to the content, which kde-breeze
-    /// states as the fifth pixel of `menu.item`'s bottom padding (padding 4
-    /// above and 5 below, least height 29), so the rule gives Breeze's
+    /// at both ends round a content the largest of the text line, 20, the
+    /// check box (20) and the icon, plus one pixel, which kde-breeze states
+    /// as the fifth pixel of `menu.item`'s bottom padding (padding 4 above
+    /// and 5 below, least height 29). So the rule gives Breeze's
     /// `4 + floor((max(L, 20) + 1 − L) / 2)` (kde-more.md K181: twelve fonts
-    /// of twelve, scale 1). Not measured: fractional scales.
+    /// of twelve, scale 1, a 16 px icon), and beside an icon `I` taller
+    /// than 20, `4 + floor((I + 1 − L) / 2)` (K181's sizing; not measured
+    /// with such an icon). Paddings other than kde-breeze's 4 above and 5
+    /// below are this rule's extension and were not measured. Not measured:
+    /// fractional scales.
     pub label_centring: Option<WholePixelCentring>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,

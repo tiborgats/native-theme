@@ -10981,8 +10981,9 @@ fn menu(
     menu.interaction = Some(MenuInteraction::QMenu);
     // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
     // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it, which the
-    // field's rule gives with `menu.item`'s padding 4 above and 5 below and least height 29: the
-    // room the item less 4 at each end (breezestyle.cpp `drawMenuItemControl`, breezestyle.h
+    // field's rule gives with `menu.item`'s padding 4 above and 5 below: the room the item as laid
+    // (the text line, 20, the check box and the icon, plus 1, plus 4 at each end) less 4 at each
+    // end (breezestyle.cpp `menuItemSizeFromContents`, `drawMenuItemControl`, breezestyle.h
     // `centerRect` at breeze v6.8.4)
     menu.label_centring = Some(WholePixelCentring::OddPixelBelow);
     let mut section_label = label(
