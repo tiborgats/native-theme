@@ -5059,13 +5059,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       half-width line would, not at the pen's centre line on the stated inset (K215; probe FP);
       `indicator::fill_end` already does it for an `Outline`. Crate: egui-widgets; size S; checked: K215,
       probe FP, round AD's report item 4; review AD S2; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A table's hovered cell's half pen at scale 1 is the thin drawer's
-      laying of the half, lighter than KDE's) core `presets::kde`, `TABLE_CELL_HOVER_LINE_WIDTH`;
-      egui-widgets `table::Rows::row`: Breeze draws the hovered cell's 1 px pen centred on the cell's edge,
-      clipped to the cell (K217: #8fd0f2 at scale 1); kde-breeze states the half, 0.5 at the inset 0.25, and
-      the plugin's thin drawer lays that half as a 0.5 pen, #9bd5f3. The core states the cell's line as Qt
-      draws it (the whole pen on the edge, the cell's clip), the connectors hand the plugin that clip.
-      Crate: core, egui-widgets; size S; checked: K217; review AD M3; round AE; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Where the theme states nothing the crate must draw itself, a check
       box's frame is egui's own, on egui's stroke kind) egui-widgets `check_box::CheckBox`: `egui::Checkbox`
       draws the box there, inside by egui's stroke kind with circular corners, not on the indicator's stated

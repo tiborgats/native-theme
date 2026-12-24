@@ -5418,6 +5418,23 @@ and many have since drifted, as the archive's [README](README.md) warns.
       kde-breeze keys are horizontal places that D24's vertical padding does not settle; the header's side padding
       is unstated. The KDE part stands again in docs/todo.md as `[error 0.8.3] (exceptions 951)`.
 
+### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
+- [x] [error 0.8.3] (limits, 2026-12-23: A table's hovered cell's half pen at scale 1 is the thin drawer's
+      laying of the half, lighter than KDE's) core `presets::kde`, `TABLE_CELL_HOVER_LINE_WIDTH`;
+      egui-widgets `table::Rows::row`: Breeze draws the hovered cell's 1 px pen centred on the cell's edge,
+      clipped to the cell (K217: #8fd0f2 at scale 1); kde-breeze states the half, 0.5 at the inset 0.25, and
+      the plugin's thin drawer lays that half as a 0.5 pen, #9bd5f3. The core states the cell's line as Qt
+      draws it (the whole pen on the edge, the cell's clip), the connectors hand the plugin that clip.
+      Crate: core, egui-widgets; size S; checked: K217; review AD M3; round AE; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (core round 49, egui round AF):* core 8a13e7804 states the cell's line as Qt draws
+      it, Breeze's pen of 1 at the inset 0 and `PartStyle::clip` `DevicePixelBox` (`TABLE_CELL_PEN_WIDTH`, K449;
+      core test `a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels`); egui 0fed1199c cuts each
+      piece of a body row to its part's box on whole device pixels where the part states it
+      (`indicator::clip_box`, `table::Look::row_shapes`). Tests `see_through_lines_show_the_measured_edge_pixels`
+      (#8fd0f2 at 1, #58b9ec at 2, #9bd5f3 at 0.75, #a9dbf5 at 0.5, the pixel outside the edge the ground) and
+      `a_hovered_cells_highlight_is_cut_to_its_box_on_device_pixels`.
+
+
 ## Post-1.0 / Deferred
 
 ### Change notification
