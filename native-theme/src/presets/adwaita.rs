@@ -2675,6 +2675,7 @@ fn window(
         frame,
         title_bar.clone(),
         title_bar,
+        PartStyle::default(),
         title,
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),

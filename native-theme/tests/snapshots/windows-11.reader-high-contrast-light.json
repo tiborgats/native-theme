@@ -300,6 +300,8 @@
     "caption_layout": null,
     "tiled": null,
     "fullscreen_title_bar": null,
+    "tools_area_placement": null,
+    "window_icon_rule": null,
     "frame": {
       "fill": "#010101",
       "stroke": {
@@ -322,6 +324,7 @@
     "title_bar_maximized": {
       "fill": "#010101"
     },
+    "tools_area": {},
     "title": {
       "family": "Segoe UI",
       "color": "#040404",

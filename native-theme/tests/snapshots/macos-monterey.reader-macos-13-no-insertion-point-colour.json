@@ -297,6 +297,8 @@
     "caption_layout": null,
     "tiled": null,
     "fullscreen_title_bar": null,
+    "tools_area_placement": null,
+    "window_icon_rule": null,
     "frame": {
       "fill": "#036706",
       "stroke": {
@@ -319,6 +321,7 @@
     "title_bar_maximized": {
       "fill": "#ffffff"
     },
+    "tools_area": {},
     "title": {
       "family": "SF Pro",
       "color": "#187c30",
