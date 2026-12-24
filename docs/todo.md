@@ -5379,6 +5379,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table`; release
       in the sorting: closed when the connector draws its own calendar, or upstream takes these from a style.
       Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-24: `[toolkit]`: `iced_aw`'s calendar does not mirror from right to left)
+      native-theme-iced README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar does
+      not mirror from right to left. KDE's date picker mirrors every part right to left, 7 of 7 at x' = W - x - w,
+      the arrow buttons' icons swapped, at 1, 1.25, 1.5 and 2 (K327, K357); `iced_aw` 0.14.1's `DatePicker` lays
+      its month and year rows, the weekday names and the days left to right whatever the direction, and takes no
+      direction from its style. Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`
+      (no direction read); not built in iced round 43 (review 42, S6); release in the sorting: closed when the
+      connector draws its own calendar, or upstream lays it by the direction. Entered as the row's own
+      `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-22: An outer shadow under a line laid inside the box over a translucent
       fill) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a
       line laid inside the box over a translucent fill, on an edge off the pixel grid. iced lays the fill and

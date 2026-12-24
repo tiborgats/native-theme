@@ -660,6 +660,14 @@ Not read from a comment: kde-more.md K704 (probe Q27) against the connectors' co
 |---|---|---|---|---|---|---|---|---|
 | the connectors' context menus (gpui's `NativeContextMenu`, egui's `Response::context_menu`, an iced application's on a view's right press), at scale 1.25 | A right press on the window's last device column or row opens the menu where the widget there takes the press | F | A deliberate difference, as gpui's date field right to left (K265): K704 measured Qt at 1.25 giving a right press on a full-window `QMainWindow`'s last device column 1599 or row 999 (logical 1279.2, 799.2) to the main window, not to its central widget, so no context menu opened; one device pixel in, and at scale 1 on the last column and row, the central widget took it and the menu opened. That is Qt's hit test of its window, not a menu's or a theme's property (K704: no core part, no connector part), so it is not copied. Whether each toolkit's own hit test gives that press to the widget there was not run | connectors | - | NEW | K704 (probe Q27: light, scales 1 and 1.25, both directions, Xvfb with no window manager, the two runs agreeing); other scales not measured | - |
 
+## iced's date picker right to left (iced round 43, 2026-12-24)
+
+Not read from a comment: what of K357 (probe P11) `iced_aw`'s calendar cannot draw.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar does not mirror from right to left | E | KDE's date picker mirrors every part right to left, 7 of 7 at x' = W - x - w, the arrow buttons' icons swapped, at 1, 1.25, 1.5 and 2 (K327, K357); `iced_aw` 0.14.1's `DatePicker` lays its month and year rows, the weekday names and the days left to right whatever the direction, and takes no direction from its style | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs` (no direction read); README: "does not mirror from right to left"; not built in iced round 43 (review 42, S6) | closed when the connector draws its own calendar, or upstream lays it by the direction |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -669,13 +677,13 @@ column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 120 | 69 | 27 | 25 | 11 |
+| E | 121 | 70 | 27 | 25 | 12 |
 | M | 35 | 28 | 25 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 38 | 35 | 0 | 0 | 0 |
 | D | 79 | 66 | 0 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 317 | 216 | 52 | 28 | 12 |
+| all | 318 | 217 | 52 | 28 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
