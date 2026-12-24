@@ -4460,7 +4460,9 @@ const MESSAGE_FILL_RADIUS: f32 = 3.0;
 // `message.icon_centred_up_to`: kde-more.md K757 (probe Q34, measured): Kirigami's
 // `InlineMessage` centres its icon beside every text up to 37 px high and places it at the
 // content's top + 4 beside every text from 38 up, whatever the line count, light and dark, scales
-// 1 and 2; read at whole heights only, so 37 is the tallest height read centred
+// 1 and 2; read at whole heights only, so 37 is the tallest height read centred; a text's height
+// compared rounded up to a whole logical pixel, as K753 and K754 read Qt laying out Kirigami's
+// dialog heading (extended to the message's label, not read)
 const MESSAGE_ICON_CENTRED_UP_TO: f32 = 37.0;
 
 /// The space between the box a closable tag's text is laid in and its remove button.
@@ -8741,10 +8743,10 @@ fn checkbox(
     // `checkbox.hover_line_over`: kde-more.md K211: the hover line is a stroke of its own over the
     // line (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     checkbox.hover_line_over = Some(true);
-    // `checkbox.check_reveal`: kde-more.md K178 (measured): from unchecked to checked the mark is
-    // drawn along its lines and fades in with the fill (coverage 0.10 at 32 ms to 1.00 from 117
-    // ms), from partly checked to checked at once, from unchecked to partly checked only at the
-    // end; K52
+    // `checkbox.check_reveal`: kde-more.md K178 (measured, light at 1; its second run and K318,
+    // light and dark at 1 and 2): from unchecked to checked the mark is drawn along its lines and
+    // fades in with the fill (coverage 0.10 at 32 ms to 1.00 from 117 ms), from partly checked to
+    // checked at once, from unchecked to partly checked only at the end; K52
     checkbox.check_reveal = Some(MarkReveal::DrawnAlong);
     checkbox
 }
@@ -9208,7 +9210,10 @@ fn list(
     // The list's highlight clipped to its box as whole device pixels: kde-more.md K451 (probe G9:
     // the painter's clip the row less its margin, logical (1, 73, 194, 22) of the viewport,
     // K765), K764 (recomputed from K451's 16 recordings at 0.5 to 2, light and dark:
-    // `qt_clip_rect`'s one rounding, halves away from zero, gives all 64 box edges)
+    // `qt_clip_rect`'s one rounding, halves away from zero, gives all 64 box edges). Those read
+    // only the hovered row of an unfocused `QListView`; the clip stands on the highlight's base,
+    // so it extends that reading to a focused view's hovered row, the tree view and the selected
+    // and pressed rows, which were not read
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
         .base([
             PartProp::Margin(Edges::symmetric(
@@ -9963,6 +9968,11 @@ fn input(
     );
     // `input.text_box_height`: kde-more.md K240 (measured)
     input.text_box_height = text_box.map(|(height, _)| height);
+    // `input.interaction`, `text_area.interaction`: kde-more.md K264, K270 (measured: Escape
+    // ignored by the line edit, the text edits `QPlainTextEdit` and `QTextEdit` and the spin box),
+    // K243 (measured: the spin box's keys, ends and selection), K246 (measured: the text at the
+    // side of its own direction, a text area's alike)
+    input.interaction = Some(InputInteraction::QLineEdit);
     input
 }
 
@@ -10019,10 +10029,6 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
     input.wheel_steps = Some(true);
-    // `input.interaction`: kde-more.md K264, K270 (measured: Escape ignored by the line edit, the
-    // text edits and the spin box), K243 (measured: the spin box's keys, ends and selection),
-    // K246 (measured: the text at the side of its own direction)
-    input.interaction = Some(InputInteraction::QLineEdit);
     input
 }
 

@@ -2157,16 +2157,19 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 - [ ] [measure 0.8.5] (KDE K251) iOS's and Material's measure of a text's width for a control's size, as the 0.8.4
       entry above for the desktops; `ios-13`'s and `material`'s `typography.text_metrics` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K251; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K251) The egui connectors size text by Qt's `QFontMetrics` rules without a datum that names
-      them (core round 55's review, M1): egui-widgets `tab.rs` `label` and `least_width` take K257's natural width
+- [ ] [error 0.8.3] (KDE K251) egui-widgets sizes text by Qt's `QFontMetrics` rules without a datum that names
+      them (core round 55's review, M1): `tab.rs` `label` and `least_width` take K257's natural width
       (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
       installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of` and
       `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated, and `rows_width` and
       `EMPTY_TEXT` an empty box's width by K762's rule (W3); `button.rs` `spaced_width` takes K257 and K258 wherever
       `toolbar.button_label_spaces` is stated. Gate them on `typography.text_metrics` being
       `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round 56), the toolkit's own measure where it
-      is `None`. Crate: egui, egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`;
-      release in the sorting: 0.8.3.
+      is `None`. Every site is in egui-widgets; the egui crate's `fonts::natural_width`, `bounding_width` and
+      `space_advance` are the measures those sites call and gate nothing themselves (checked in core round 58: no
+      other caller in `connectors/native-theme-egui/src` on `origin/v0.8.3-egui`), so the egui crate has no entry.
+      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K251) The gpui connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
       `widgets/drop_down.rs` `RowsRoom::of` and `RowsRoom::width` take K251's bounding width wherever
       `combo_box.text_end_room` is stated, `DropDown::sized` the empty width by K762's rule (W3), `widgets/button.rs`
@@ -2299,10 +2302,13 @@ data's shape, or under every preset, on the datum.
       where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
-      `Pairing`, `Presses`); egui's `plugin::raise_passes` raises the tall row by Ctrl+End (K569) as one of them. Gate
-      it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
+      `Pairing`, `Presses`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the
+      toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K267) The egui connector raises the tall row by Ctrl+End (K569) under every preset
+      (`plugin.rs` `plugin::raise_passes`). Gate it on `list.interaction`, which kde-breeze alone states (core round
+      57), the toolkit's own where it is `None`. Crate: egui; size S; checked: core round 57's field, the site read on
+      `v0.8.3-egui` (split from the egui-widgets entry in core round 58); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K267) The iced connector's rows do so under every preset (`widgets/rows.rs` `LastPress`,
       `Candidate`, `list.rs`, `table.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round
       57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
@@ -2339,10 +2345,16 @@ data's shape, or under every preset, on the datum.
       desktops: UIKit's `UIMenu` and Compose's `DropdownMenu`; `ios-13`'s and `material`'s `menu.interaction` follows,
       `None` until then. Crate: native-theme; size S; checked: kde-more.md K555; release in the sorting: 0.8.5.
 - [ ] [error 0.8.3] (KDE K555) The gpui connector's menu answers the keys and the pointer by QMenu's rules under every
-      preset (`menu.rs`); its `SLOPPY_CLOSE` waits `menu_hover_close_ms`'s 300 ms where that field is unstated too
-      (§6, E4). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where
-      it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
-      read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+      preset (`menu.rs`). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's
+      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K225) The gpui connector's menu closes an open submenu after `widgets/menu.rs`
+      `SLOPPY_CLOSE`, Breeze's 300 ms, where `timings.menu_hover_close_ms` is unstated too, against that field's doc
+      (`None`, the toolkit's own rule) (`prep/datums-decision.md` §6, E4; split from the K555 entry in core round 58).
+      Gate the wait on `timings.menu_hover_close_ms`, which kde-breeze states as 300 (K225), and where it is `None`
+      use gpui-component's own rule (`menu/popup_menu.rs`; the decision's grep there for `Duration` found no submenu
+      timer, not verified further). Crate: gpui; size S; checked: the decision's §6, the site read on `v0.8.3-gpui`;
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
       on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -2381,18 +2393,24 @@ data's shape, or under every preset, on the datum.
       is built: `InputInteraction::QLineEdit`, Escape (K264, K270), a spin box's keys, ends and selection (K243) and
       the text side (K246) (core round 57). Left: how GTK's `GtkEntry` and `GtkSpinButton`, WinUI's `TextBox` and
       `NumberBox` and AppKit's `NSTextField` and `NSStepper` answer Escape and the arrows, by a capture or a recording
-      per platform; their presets' `input.interaction` follows, `None` until then. Crate: native-theme; size S;
-      checked: kde-more.md K264, K270, K243, the tests `a_patch_states_the_input_interaction` and
-      `a_theme_file_states_the_input_interaction`; release in the sorting: 0.8.4.
+      per platform; their presets' `input.interaction` and `text_area.interaction` follow, `None` until then (kde-breeze
+      states both since core round 58). Crate: native-theme; size S; checked: kde-more.md K264, K270, K243, the tests
+      `a_patch_states_the_input_interaction`, `a_theme_file_states_the_input_interaction` and
+      `a_text_area_s_interaction_stands_as_k264_and_k246_read`; release in the sorting: 0.8.4.
 - [ ] [measure 0.8.5] (KDE K264) iOS's and Material's text field's and number field's keys, as the 0.8.4 entry above
       for the desktops: UIKit's `UITextField` and Compose's `TextField`; `ios-13`'s and `material`'s
-      `input.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K264; release
-      in the sorting: 0.8.5.
+      `input.interaction` and `text_area.interaction` follow, `None` until then. Crate: native-theme; size S;
+      checked: kde-more.md K264; release in the sorting: 0.8.5.
 - [ ] [error 0.8.3] (KDE K264) The egui connector answers Escape and lays a field's text side by Qt's rules under
-      every preset (`ext.rs` `native_scope`, `Role::Input`; `plugin::mark_focused_field`; `field.rs`). Gate it on
-      `input.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
-      egui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`;
-      release in the sorting: 0.8.3.
+      every preset (`ext.rs` `native_scope`, `Role::Input`; `plugin::mark_focused_field`). Gate it on
+      `input.interaction`, a text area's on `text_area.interaction`, which kde-breeze alone states (core rounds 57 and
+      58), the toolkit's own where it is `None`. Crate: egui; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K264) egui-widgets' field answers Escape and lays its text side by Qt's rules (K246) under
+      every preset (`field.rs`, which holds the Escape handling). Gate it on `input.interaction`, a text area's on
+      `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
+      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the site read on `v0.8.3-egui` (split from
+      the egui entry in core round 58); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
       (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
@@ -2401,8 +2419,9 @@ data's shape, or under every preset, on the datum.
 - [ ] [error 0.8.3] (KDE K264) The iced connector's text area and number field do so under every preset
       (`widgets/text_area.rs`, `widgets/mark/number.rs`, which cites K270, `number_field/numbers.rs` and the mirrored
       widgets). The number-field code of the three crates cites no validator or locale row (K243, K270, and K161, K46,
-      K203 for sizes and fades). Gate it on `input.interaction`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
+      K203 for sizes and fades). Gate the number field on `input.interaction` and the text area on
+      `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
+      `None`. Crate: iced; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K503) The other desktops' extra wait before a view scrolls a partly shown row whole
       (`timings.row_reveal_extra_ms`). KDE's is built: 100 ms after the double-click interval (K503, K362; core round
@@ -2413,11 +2432,16 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K503) iOS's and Material's, as the 0.8.4 entry above; `ios-13`'s and `material`'s
       `timings.row_reveal_extra_ms` follows. Crate: native-theme; size S; checked: kde-more.md K503; release in the
       sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K503) The readers of `row_reveal_wait_ms` (gpui `table_mirror.rs`, egui-widgets `views.rs`
-      `reveal_wait`, iced `rows.rs`, `table.rs`) get `None` now where `timings.row_reveal_extra_ms` is unstated, which
-      every preset but kde-breeze leaves; check each takes `None` as no wait of KDE's, with no +100 of its own (core
-      round 57, N6). Crate: gpui, egui-widgets, iced; size S; checked: core round 57's method; release in the sorting:
-      0.8.3.
+- [ ] [error 0.8.3] (KDE K503) The gpui connector's reader of `row_reveal_wait_ms` (`table_mirror.rs`) gets `None`
+      now where `timings.row_reveal_extra_ms` is unstated, which every preset but kde-breeze leaves; check it takes
+      `None` as no wait of KDE's, with no +100 of its own (core round 57, N6). Crate: gpui; size S; checked: core
+      round 57's method; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K503) egui-widgets' reader of `row_reveal_wait_ms` (`views.rs` `reveal_wait`) gets `None`
+      there too; check it as the gpui entry above (core round 57, N6; split per crate in core round 58). Crate:
+      egui-widgets; size S; checked: core round 57's method; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K503) The iced connector's readers of `row_reveal_wait_ms` (`rows.rs`, `table.rs`) get
+      `None` there too; check them as the gpui entry above (core round 57, N6; split per crate in core round 58).
+      Crate: iced; size S; checked: core round 57's method; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
       release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
       GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
@@ -2562,10 +2586,13 @@ data's shape, or under every preset, on the datum.
       table did. Crate: iced; size S; checked: core round 57's preset value, the site `prep/datums-decision.md` names
       (W5); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K558) The gpui connector's menu places a popup at a point (`menu.rs` `at_point`, `popup_at`)
-      by KDE's global rounding under every preset; gate it on `layout.popup_placement` being
-      `PopupPlacement::GlobalRounded`, which kde-breeze alone states, the toolkit's own placement where it is `None`
-      (`prep/datums-decision.md` §7, Q1). Crate: gpui; size S; checked: the site the decision names, read on
-      `v0.8.3-gpui`; release in the sorting: 0.8.3.
+      by KDE's rules under every preset: it chooses `Positioner::side`, which flips the menu above the pointer where
+      it does not fit below (K703) and keeps a 4 px margin, both KDE's; the corner at the pointer and the slide at the
+      window's edge are the toolkit's own. Gate that choice on `layout.popup_placement` being
+      `PopupPlacement::GlobalRounded`, which kde-breeze alone states, as egui does; where it is `None`, place the menu
+      as gpui-component's `ContextMenu` does (`anchored().position(..).snap_to_window_with_margin(px(8.))`, the anchor
+      `Anchor::TopLeft` made logical, no flip) (`prep/datums-decision.md` §7, Q1). Crate: gpui; size S; checked: the
+      site the decision names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 
 ### Model: a press outside an open context menu (2026-12-24)
 

@@ -1267,7 +1267,7 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
-    "interaction": null,
+    "interaction": "q_line_edit",
     "field": {
       "exclusive": [
         [

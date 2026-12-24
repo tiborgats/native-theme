@@ -238,7 +238,9 @@ impl ButtonWidget {
     serde(rename_all = "snake_case")
 )]
 pub enum MarkReveal {
-    /// Breeze's, under Qt (kde-more.md K178, light, scale 1; K52): from
+    /// Breeze's, under Qt (kde-more.md K178, light, scale 1, and its second
+    /// run, light and dark, scales 1 and 2; K318, light and dark, scales 1
+    /// and 2; K52): from
     /// unchecked to checked the mark is drawn along its lines from its first
     /// end at the fade's progress and fades in with the fill at the same
     /// time, the drawn part ahead of the opacity (coverage over the settled
@@ -248,9 +250,6 @@ pub enum MarkReveal {
     /// unchecked to partly checked the partial mark shows only at the end.
     /// How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
-    ///
-    /// Not measured: dark and scale 2 for the drawing along (K318 reads the
-    /// unchecking).
     DrawnAlong,
 }
 

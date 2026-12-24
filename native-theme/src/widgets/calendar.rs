@@ -112,9 +112,15 @@ pub enum DateTablePlacement {
     /// (x0 + S)))` (K383: 885 of 885 readings at 0.9, 0.8, 0.75, 0.7, 0.6
     /// and 0.5, both directions; not verified that every Qt build computes
     /// it with a fused multiply-add), and below 0.5 KDE ends one column
-    /// short of that in some cases (K400). The line under the names lies at
-    /// `y = H / 7 − 1` in the cell's frame, on the device row `floor(s ×
-    /// (top + H / 7 − 1))` (K424, K425: 72 readings at 0.4, 0.3 and 0.2).
+    /// short of that in some cases (K400).
+    ///
+    /// **The line under the names at 0.4, 0.3 and 0.2.** It lies at `y = H /
+    /// 7 − 1` in the cell's frame, on the device row `floor(s × (top + H / 7
+    /// − 1))`, an aliased pen of 1 on `floor(s × c)` (K389) with `c` the
+    /// line's own place (K425: 9 of 9 recorded places; K424: the rule fits
+    /// 68 of 72 readings, and 72 of 72 on the lowest row listed, the 4 others
+    /// at 0.2 right to left where the reading column crosses a day name's
+    /// glyph). K424 and K425 read the rule at those three scales alone.
     KDateTable,
 }
 

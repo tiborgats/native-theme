@@ -23,7 +23,9 @@ pub enum InputInteraction {
     ///
     /// * **Escape**: the field, a text area and a spin box ignore it alike,
     ///   the key going on to the parent, the text, the cursor, the selection
-    ///   and a changed value kept (kde-more.md K264, K270).
+    ///   and a changed value kept (kde-more.md K264, K270, light, scale 1;
+    ///   the three text edits in dark at 1 by K581, K582 and K587, the spin
+    ///   box in dark at 1 and light at 2 by K336).
     /// * **The spin box's keys, ends and selection** (K243): Up and Down one
     ///   step, Page Up and Page Down ten, Ctrl with Up or Down ten, nothing
     ///   stepped past the range's end, the text selected after a step. A held
@@ -39,7 +41,8 @@ pub enum InputInteraction {
     ///   field and an editable combo box alike).
     ///
     /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
-    /// Not measured: Escape at other scales than 1.
+    /// Not measured: a text field's or a text area's Escape at other scales
+    /// than 1.
     QLineEdit,
 }
 

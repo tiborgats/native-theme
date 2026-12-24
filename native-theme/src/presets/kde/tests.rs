@@ -15199,6 +15199,8 @@ fn k215_paths_are_the_recorded_ones() {
 /// pixels whose centre lies in the half-open box `(s (a − 1/2), s (b + 1/2)]` on each axis, gives
 /// kde-more.md K252's tab underline at 10 pt at scale 1 (row 26, columns 114 to 141) and K164's at
 /// scale 2 (device rows 51 and 52, columns 227 to 282); the closed box would paint two rows at 1.
+/// The box is the doc's arithmetic, checked against the rows in this test; no crate code computes
+/// it, so the test holds the doc to the rows and the preset to the variant, nothing more.
 #[test]
 fn the_raster_rule_s_aliased_pen_paints_k252_s_and_k164_s_pixels() {
     assert_eq!(
@@ -15246,7 +15248,9 @@ fn the_raster_rule_s_aliased_pen_paints_k252_s_and_k164_s_pixels() {
 
 /// `tag.remove_gap`, measured from the text's box, the advance rounded up to a whole logical
 /// pixel with the text centred in it, gives kde-more.md K756's gaps from the advance's end, 4.28
-/// ("Tag"), 4.26 ("Wolf"), 4.19 ("Hello world") and 4.30 ("fff"), from their advances.
+/// ("Tag"), 4.26 ("Wolf"), 4.19 ("Hello world") and 4.30 ("fff"), from their advances. The
+/// rounding is the doc's arithmetic, checked against the row in this test; no crate code computes
+/// it, so the test holds the doc to the row and the preset to the value, nothing more.
 #[test]
 fn a_tag_s_remove_gap_stands_as_k756_read() {
     let gap = Theme::preset(Preset::KdeBreeze)
@@ -15273,7 +15277,9 @@ fn a_tag_s_remove_gap_stands_as_k756_read() {
 /// `message.icon_centred_up_to` and the centred place its doc states give kde-more.md K757's and
 /// K758's icon rows: y 10, 11, 11, 12, 12, 13 beside texts 32 to 37 high (an odd spare's half
 /// pixel down, the content's top 5), y 10 beside a shorter text (the content 32 high), and y 9
-/// (the top + 4) from 38 up.
+/// (the top + 4) from 38 up. The place is the doc's arithmetic, checked against the rows in this
+/// test; no crate code computes it, so the test holds the doc to the rows and the preset to the
+/// value, nothing more.
 #[test]
 fn a_message_s_icon_stands_as_k757_and_k758_read() {
     let up_to = Theme::preset(Preset::KdeBreeze)
@@ -15308,7 +15314,8 @@ fn a_message_s_icon_stands_as_k757_and_k758_read() {
 
 /// `ProgressLabelLayout::QProgressBar`'s percent, cut and not rounded as its doc states, gives
 /// kde-more.md K761's texts; rounded, it would not at 335, 336, 665 to 667 and 995 to 999 of
-/// 1000.
+/// 1000. The cut is the doc's arithmetic, checked against the row in this test; no crate code
+/// computes it, so the test holds the doc to the row and the preset to the variant, nothing more.
 #[test]
 fn the_progress_percent_is_cut_as_k761_read() {
     assert_eq!(
@@ -15342,7 +15349,9 @@ fn the_progress_percent_is_cut_as_k761_read() {
 
 /// A plain list's highlight states the device-pixel clip, its box the row less its margin of 1:
 /// kde-more.md K765's clip (1, 73, 194, 22) from row 3's (0, 72, 196, 24), the clip K764's
-/// recomputation took.
+/// recomputation took. K451 and K764 read the hovered row of an unfocused view alone; the hovered
+/// row of a focused view and the selected row asserted here are the preset's extension of that
+/// reading, which the clip on the highlight's base makes.
 #[test]
 fn a_list_row_s_highlight_is_clipped_as_k764_and_k765_read() {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -15369,9 +15378,27 @@ fn a_list_row_s_highlight_is_clipped_as_k764_and_k765_read() {
     }
 }
 
+/// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264
+/// read Escape in `QPlainTextEdit` and `QTextEdit` as in `QLineEdit`, and K246 a text area's
+/// text at the side of its own direction as a line edit's.
+#[test]
+fn a_text_area_s_interaction_stands_as_k264_and_k246_read() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(
+        theme.input.interaction,
+        Some(crate::InputInteraction::QLineEdit)
+    );
+    assert_eq!(
+        theme.text_area.interaction,
+        Some(crate::InputInteraction::QLineEdit)
+    );
+}
+
 /// `WholePixelCentring::OddPixelBelow`'s rule as its doc states it, `top + floor((H − h) / 2)`,
 /// gives kde-more.md K266's three odd cases: at 9 pt the text buttons, 29 high, at y 8 in the row
 /// of 34 from y 6; at 11 pt, 33, at y 6; at 13.5 pt the icon button, 34, at y 7 in the row of 37.
+/// The rule is the doc's arithmetic, checked against the row in this test; no crate code computes
+/// it, so the test holds the doc to the row and the preset to the variant, nothing more.
 #[test]
 fn a_tool_bar_s_lower_item_stands_as_k266_read() {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -15387,7 +15414,9 @@ fn a_tool_bar_s_lower_item_stands_as_k266_read() {
 
 /// `menu.label_centring`'s rule as its doc states it, the line's top `4 + floor((max(L, 20) + 1 −
 /// L) / 2)` in the item, gives kde-more.md K181's twelve fonts: the item's height, the line's top
-/// and the room below it.
+/// and the room below it. The rule is the doc's arithmetic, checked against the row in this test;
+/// no crate code computes it, so the test holds the doc to the row and the preset to the variant,
+/// nothing more.
 #[test]
 fn a_menu_item_s_label_stands_as_k181_read() {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();

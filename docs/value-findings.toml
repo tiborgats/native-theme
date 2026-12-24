@@ -22010,7 +22010,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "layout.raster_rule"
 value = "qt_raster"
-source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K413 (probe P21f: every drawn row of a combo box inside its device span), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128: an aliased pen of 1 on the logical row Y from x0 to x1 on the device pixels whose centre lies in the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)], at 1 the row Y and the columns x0 to x1 alone: 10 pt tab 0's row 26, columns 114 to 141), K164 (scale 2: device rows 51 and 52, columns 227 to 282), K386 and K508 (an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5), its pens floor(l) and floor(r)), K36, K42 (marks: square ends, the mitre cut at twice the width) (core round 57: review 56, M1 and S1; W1)"
+source = "kde-more.md K215 (73 cases measured, light and dark, scales 1 and 2, and three parts by source alone: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K413 (probe P21f: every drawn row of a combo box inside its device span), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128: an aliased pen of 1 on the logical row Y from x0 to x1 on the device pixels whose centre lies in the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)], at 1 the row Y and the columns x0 to x1 alone: 10 pt tab 0's row 26, columns 114 to 141), K164 (scale 2: device rows 51 and 52, columns 227 to 282), K386 and K508 (an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5), its pens floor(l) and floor(r)), K36, K42 (marks: square ends, the mitre cut at twice the width) (core round 57: review 56, M1 and S1; W1)"
 
 [[entry]]
 row = "KDE K252"
@@ -22019,7 +22019,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "layout.raster_rule"
 value = "qt_raster"
-source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K413, K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128, on the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K164 (scale 2), K386, K508, K36, K42 (as the light entry); K388's, K389's and K393's to K398's rows name no scheme"
+source = "kde-more.md K215 (73 cases measured, light and dark, scales 1 and 2, and three parts by source alone: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K413, K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128, on the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K164 (scale 2), K386, K508, K36, K42 (as the light entry); K388's, K389's and K393's to K398's rows name no scheme"
 
 # kde-more.md K251, K257, K258: Qt's QFontMetrics for a control's size (0.8.3 core round 56)
 
@@ -22194,6 +22194,24 @@ value = "q_line_edit"
 source = "kde-more.md K264 (Escape in a text field goes to its parent), K270 (a spin box ignores Escape), K243 (a spin box's keys, ends and selection), K246 (the text side); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N5)"
 
 [[entry]]
+row = "KDE K264"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.interaction"
+value = "q_line_edit"
+source = "kde-more.md K264 (Escape in QPlainTextEdit and QTextEdit goes to their parent, as in QLineEdit), K246 (a text area's text at the side of its own direction, as a line edit's); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 58, review 57 M1)"
+
+[[entry]]
+row = "KDE K264"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.interaction"
+value = "q_line_edit"
+source = "kde-more.md K264 (Escape in QPlainTextEdit and QTextEdit goes to their parent, as in QLineEdit), K246 (a text area's text at the side of its own direction, as a line edit's); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 58, review 57 M1)"
+
+[[entry]]
 row = "KDE K270"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -22362,7 +22380,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.check_reveal"
 value = "drawn_along"
-source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), K52 (the indicator's fade) (core round 57, N14)"
+source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), its second run and K318 (light and dark, scales 1 and 2: the same drawing along and fade), K52 (the indicator's fade) (core round 57, N14; core round 58, review 57 S1)"
 
 [[entry]]
 row = "KDE K178"
@@ -22371,7 +22389,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "checkbox.check_reveal"
 value = "drawn_along"
-source = "kde-more.md K178 (read in the light scheme at scale 1; the dark scheme not measured for the drawing along, K318 reads the unchecking), K52 (the indicator's fade) (core round 57, N14)"
+source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), its second run and K318 (light and dark, scales 1 and 2: the same drawing along and fade), K52 (the indicator's fade) (core round 57, N14; core round 58, review 57 S1)"
 
 [[entry]]
 row = "KDE K764"
