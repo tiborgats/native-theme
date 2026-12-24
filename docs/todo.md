@@ -2521,25 +2521,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `widgets::date_picker`'s mirrored panel (`a_shown_date_picker_stands_on_the_menu_s_panel`) and the showcase's
       contract homes. Crate: iced; size S; checked: the iced sweep's K9, K859, `CalendarWidget::popup`; release in
       the sorting: 0.8.4.
-- [ ] [error 0.8.3] (KDE K584) iced's dialog binds Qt's keys and focus under every theme (the iced audit's 7 and
-      21): Ctrl+Return pressing the default button before any control sees it, Enter and Ctrl+keypad Enter pressing it
-      (K584 to K586), the dialog opening on its first control or its accepting push button (where K377 reads
-      Kirigami's as opening on none), the focus going back to the control that had it at the close and Tab held
-      inside (`dialog.rs` `update`, `dialog/focus.rs` `first`, the doc of `Dialog`). iced 0.14 has no dialog, so under
-      `None` §3.3 (2): no platform key. Waits for core's dialog interaction datum (§11). Crate: iced; size M; checked:
-      the iced audit's rows 7 and 21; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] iced's slider binds keys no measured row states under every theme (`slider.rs` `keyed`,
-      `update`; the iced audit's 9): a press giving the focus, the four arrows stepping with focus (Left and Right
-      swapped right to left), Page Up and Page Down by `shift_step`, Home and End to the ends, no Ctrl+wheel and no
-      Command+press. The rule cites no measured row: as kde-breeze's it is invented until probe Q41 measures it; the
-      code stays as it is until then. Under `None` iced's own (`slider.rs`: Up and Down only with the pointer over it,
-      Ctrl+wheel steps, Command+press sets the default, Shift takes `shift_step`). Waits for Q41 and core's slider
-      datum (§11). Crate: iced; size S; checked: the iced audit's row 9; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] iced's progress bar draws a filled part shorter than the bar is high as the end of one as long
-      as it is high, cut at the value, under every theme (`progress_bar.rs` draw; the iced audit's 13). The rule cites
-      no measured row: as kde-breeze's it is invented until probe Q41 measures it; the code stays as it is until then,
-      its doc saying so. Under `None` iced's own (one quad of the filled length in the style's radius). Waits for Q41
-      and core's datum (§11). Crate: iced; size S; checked: the iced audit's row 13; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] the bars' frames, iced against gpui and egui: since iced round 48 (the iced audit's 14, datums
       decision §11) iced's status bar and tool bar draw the stroke the theme states on every side it states
       (`widgets::boxes` `barred`), where gpui draws only the status bar's top line and the toolbar's bottom line

@@ -308,8 +308,9 @@ fn a_drop_downs_text_and_arrow_are_mirrored() -> TestResult {
     Ok(())
 }
 
-/// From right to left a slider's Right key lowers and Left raises; Up and
-/// Down do as ever, and so does Right on a vertical slider.
+/// From right to left a slider's Right key lowers and Left raises, on a
+/// vertical slider too; Up and Down do as ever (kde-breeze's `QSlider`,
+/// K246, K918).
 #[test]
 fn a_slider_s_side_keys_follow_its_direction() -> TestResult {
     use keyboard::key::Named;
@@ -324,7 +325,8 @@ fn a_slider_s_side_keys_follow_its_direction() -> TestResult {
         (Direction::Rtl, false, Named::ArrowDown, 49.0),
         (Direction::Rtl, false, Named::Home, 0.0),
         (Direction::Rtl, false, Named::End, 100.0),
-        (Direction::Rtl, true, Named::ArrowRight, 51.0),
+        (Direction::Rtl, true, Named::ArrowRight, 49.0),
+        (Direction::Rtl, true, Named::ArrowLeft, 51.0),
     ] {
         let r = theme(Preset::KdeBreeze, direction);
         let sent = Rc::new(Cell::new(None));
@@ -345,7 +347,9 @@ fn a_slider_s_side_keys_follow_its_direction() -> TestResult {
     Ok(())
 }
 
-/// A press near a right-to-left slider's left end asks for a high value.
+/// A left press on the groove near a right-to-left slider's left end
+/// raises the value by a page step (K246, K920), and a middle press there,
+/// which puts the handle under the pointer, asks for a high value.
 #[test]
 fn a_press_on_a_mirrored_slider_counts_from_the_right() -> TestResult {
     use std::cell::Cell;
@@ -353,13 +357,22 @@ fn a_press_on_a_mirrored_slider_counts_from_the_right() -> TestResult {
     let r = theme(Preset::KdeBreeze, Direction::Rtl);
     let sent = Rc::new(Cell::new(None));
     let told = Rc::clone(&sent);
-    let slider = Slider::new(&r, 0.0..=100.0, 50.0, move |value: f32| {
-        told.set(Some(value))
-    })?;
-    let mut window = Window::new(framed(slider, None), SIZE)?;
+    let made = || {
+        let told = Rc::clone(&told);
+        Slider::new(&r, 0.0..=100.0, 50.0, move |value: f32| {
+            told.set(Some(value))
+        })
+    };
+    let mut window = Window::new(framed(made()?, None), SIZE)?;
     let area = field(&window).ok_or("no slider")?;
     let at = iced_core::Point::new(area.x + 1.0, area.center_y());
     let _ = press(&mut window, at);
+    assert_eq!(sent.get(), Some(51.0));
+    let mut window = Window::new(framed(made()?, None), SIZE)?;
+    let middle = iced_core::Event::Mouse(iced_core::mouse::Event::ButtonPressed(
+        iced_core::mouse::Button::Middle,
+    ));
+    let _ = window.event(middle, iced_core::mouse::Cursor::Available(at));
     assert_eq!(sent.get(), Some(100.0));
     Ok(())
 }

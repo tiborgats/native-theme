@@ -823,10 +823,22 @@ let controls: Column<'_, Message> = column![
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
-  pressed, focused and disabled, with the handle's shadow and focus ring. It
-  takes the keyboard focus (Tab and a press): the arrows move it by `step`,
-  Page Up and Page Down by `shift_step`, Home and End to the ends; disabled,
-  it answers nothing and is no Tab stop. `ticks(values, side)` draws a mark
+  pressed, focused and disabled, with the handle's shadow and focus ring.
+  Tab focuses it. Where the theme states `slider.interaction` `QSlider`
+  (kde-breeze, K918 to K921) a press of any button focuses it too, the
+  arrows move it by `step` (from right to left Left raises it, along either
+  orientation), Page Up and Page Down by `shift_step`, Home and End to the
+  ends; a left press on the groove moves it one page step towards the
+  pointer (not again while held: the repeat's times are not measured on an
+  idle machine), one on the handle holds the handle where it was taken, a
+  middle press puts the handle under the pointer and holds it, and a notch
+  of the wheel over it moves it three steps, a page step with Ctrl or
+  Shift, its parts adding up. Elsewhere it is iced's own `slider`: a left
+  press puts the value at the pointer and holds it, giving no focus (with
+  Ctrl it changes nothing, as iced's sets a default value), Up and Down
+  with the pointer over it and the wheel with Ctrl move it a step
+  (`shift_step` with Shift), and no other key does. Disabled, it answers
+  nothing and is no Tab stop. `ticks(values, side)` draws a mark
   under each value, in `slider.tick(CHECKED)`'s colour up to the value.
   The handle is centred in its space, `slider.thumb`'s size with its margin
   on both sides, whose ends are the slider's (kde-breeze: 20 across, 23 with
@@ -853,7 +865,11 @@ let controls: Column<'_, Message> = column![
   at its end in `progress_bar.label`, centred in the room of "100%" or its
   own where the theme states `progress_bar.label_layout` `QProgressBar`
   (K237), else in its own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
-  `enabled(false)` draws the parts as stated with `DISABLED`. A new value is shown by
+  `enabled(false)` draws the parts as stated with `DISABLED`. A filled part
+  shorter than the bar is high is, where the theme states
+  `progress_bar.short_fill` `BreezeCut` (kde-breeze, K924), the end of one
+  that long cut at the value, else one part of its own length, as iced's
+  own bar draws it. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
@@ -895,17 +911,28 @@ let controls: Column<'_, Message> = column![
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, and `dialog.area_line` parts them while the content scrolls.
   It comes in by `dialog.entrance` and leaves the same way back over
-  `dialog.exit_transition` (`Dialog::open(false)`). It opens with the focus on
-  its first control, or, where that is a push button, on the button of
-  `ButtonKind::Default` if it has one, unless the application puts the focus
-  elsewhere. While it is there the
-  window behind takes no input and Tab stays in the dialog, going from its
-  last control to the first and Shift+Tab back; the control that
-  had the focus gets it back, a `TextField` with its caret or selection.
-  Buttons that do not fit beside the others go to a further row. Enter that no control takes presses the button
-  of `ButtonKind::Default`; Escape, a press and release outside the panel and
-  the close button beside the title (`dialog.close_button`) send
-  `Dialog::on_dismiss`'s message. `dialog_button_order` gives the buttons'
+  `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
+  window behind takes no input, and a focus the application sets as it
+  opens it stays. Its keys and focus are the rule `dialog.interaction`
+  states. Under `QDialog` (Qt Widgets, K234, K584 to K586, K932 to K934) it
+  opens with the focus on its first control, or, where that is a push
+  button, on the button of `ButtonKind::Default` if it has one; Tab stays
+  in the dialog, the content, the buttons and the close button, going from
+  its last control to the first and Shift+Tab back; Enter that no control
+  takes presses the button of `ButtonKind::Default`, Ctrl+Return before any
+  control sees it; Escape sends `Dialog::on_dismiss`'s message. Under
+  `KirigamiDialog` (kde-breeze; K189, K234, K377) it opens with the focus on
+  none of its controls, and opened again on the first one Tab meets; Tab
+  stays in it, the buttons, the close button and then the content; Enter
+  presses no button, a focused one neither; Escape and a press and release
+  outside the panel send `Dialog::on_dismiss`'s message. Under both the
+  control that had the focus gets it back, a `TextField` with its caret or
+  selection. Where the theme states no rule it binds no key: it opens with
+  no control focused, Tab goes as iced's `focus_next` does, past the last
+  control to none, Enter, Escape and a press outside send nothing, and no
+  control gets the focus back. The close button beside the title
+  (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
+  rule. Buttons that do not fit beside the others go to a further row. `dialog_button_order` gives the buttons'
   order. The buttons stand at the end `dialog.button_align` names, the
   trailing one where it names none. `Dialog::buttons(r, &buttons,
   on_press)` lays a row by roles instead (`DialogButton::new(role, label)`,
@@ -1742,7 +1769,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   button and a switch toggle at a left press, a segment and an
   expander's header act at a left press, a press gives none of them the
   focus, and no Space, Select or Enter presses them; a tab bar chooses at
-  a left press and binds no key and no wheel line.
+  a left press and binds no key and no wheel line. A dialog binds keys only
+  under `dialog.interaction`, and `widgets::Slider` is iced's own slider
+  without `slider.interaction`.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
   now: its current row keeps its number where rows are added, removed,

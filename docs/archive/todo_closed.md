@@ -7806,3 +7806,46 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `width_columns`' doc and `qt_natural_width`'s now say so (no second function: the rule is the same one; the 42
       texts K257's fixture shares with Q41 agree at every size and scale). Test:
       `tests/text_width::every_measured_noto_sans_natural_width_is_qt_s` (K257's replay).
+- [x] [error 0.8.3] (KDE K584) iced's dialog binds Qt's keys and focus under every theme (the iced audit's 7 and
+      21): Ctrl+Return pressing the default button before any control sees it, Enter and Ctrl+keypad Enter pressing it
+      (K584 to K586), the dialog opening on its first control or its accepting push button (where K377 reads
+      Kirigami's as opening on none), the focus going back to the control that had it at the close and Tab held
+      inside (`dialog.rs` `update`, `dialog/focus.rs` `first`, the doc of `Dialog`). iced 0.14 has no dialog, so under
+      `None` §3.3 (2): no platform key. Waits for core's dialog interaction datum (§11). Crate: iced; size M; checked:
+      the iced audit's rows 7 and 21; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 66's `dialog.interaction`):* `widgets::Dialog` binds its keys
+      and focus by the rule the theme states. `QDialog`: as before (first control or the accepting push button, Enter,
+      Ctrl+Return and Ctrl+keypad Enter press the default button, Escape dismisses, Tab held inside, the focus given
+      back), but no press outside dismisses (not measured). `KirigamiDialog` (kde-breeze): opens on none of its controls
+      and opened again on its first Tab stop, Tab from the footer's buttons to the close button and the content and
+      round, Enter presses no button (a focused one neither), Escape and a press and release outside dismiss, the
+      focus given back. `None`: no first focus, no key, no press outside, Tab as iced's `focus_next`, no focus given
+      back. A key held since before the dialog opened is no longer filtered: neither rule measured it. Tests
+      `without_an_interaction_the_dialog_binds_no_key`, `under_kirigamis_rule_enter_presses_no_button`,
+      `dialog_keeps_pointer_and_tab_inside`.
+- [x] [error 0.8.3] iced's slider binds keys no measured row states under every theme (`slider.rs` `keyed`,
+      `update`; the iced audit's 9): a press giving the focus, the four arrows stepping with focus (Left and Right
+      swapped right to left), Page Up and Page Down by `shift_step`, Home and End to the ends, no Ctrl+wheel and no
+      Command+press. The rule cites no measured row: as kde-breeze's it is invented until probe Q41 measures it; the
+      code stays as it is until then. Under `None` iced's own (`slider.rs`: Up and Down only with the pointer over it,
+      Ctrl+wheel steps, Command+press sets the default, Shift takes `shift_step`). Waits for Q41 and core's slider
+      datum (§11). Crate: iced; size S; checked: the iced audit's row 9; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 66's `slider.interaction`, K918 to K921):* under `QSlider`
+      (kde-breeze) a press of any button focuses the slider, a left press on the groove moves it one page step towards
+      the pointer (once: the repeat's idle times are not measured), one on the handle holds it where it was taken, a
+      middle press puts the handle under the pointer, a wheel notch moves three steps (a page step with Ctrl or
+      Shift, parts adding up), the keys as before and Left raising from right to left on a vertical slider too.
+      Under `None` iced's own slider (no focus at a press, Ctrl+press changes nothing, Ctrl+wheel and Up and Down with
+      the pointer over it step, Shift takes `shift_step`). The wheel's sideways lines and its pixel deltas are left
+      unbound under `QSlider`: their sign and routing are not measured. Tests
+      `a_press_and_a_drag_move_the_value_on_the_step`, `the_wheel_moves_three_steps_a_notch`,
+      `without_an_interaction_the_slider_is_iceds_own`.
+- [x] [error 0.8.3] iced's progress bar draws a filled part shorter than the bar is high as the end of one as long
+      as it is high, cut at the value, under every theme (`progress_bar.rs` draw; the iced audit's 13). The rule cites
+      no measured row: as kde-breeze's it is invented until probe Q41 measures it; the code stays as it is until then,
+      its doc saying so. Under `None` iced's own (one quad of the filled length in the style's radius). Waits for Q41
+      and core's datum (§11). Crate: iced; size S; checked: the iced audit's row 13; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 66's `progress_bar.short_fill`, K924):* the cut short fill is
+      drawn only under `BreezeCut` (kde-breeze); elsewhere one part of its own length in the fill's corners, as iced's
+      own bar. Tests `a_fill_shorter_than_high_is_cut_at_its_value`,
+      `without_a_short_fill_a_short_fill_is_one_part`.

@@ -1620,12 +1620,17 @@ fn keys() -> TestResult {
 
 /// What a drop-down in an open dialog of `r` and the dialog's default button
 /// send for a row chosen by `to` and Enter in the open list: of "one" and
-/// of "Custom…", which asks the application for something.
+/// of "Custom…", which asks the application for something. The dialog's
+/// rule is `QDialog`, whose Enter presses the default button.
 fn enter_in_a_dialog(
     r: &ResolvedTheme,
     to: key::Named,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     const ROWS: [&str; 2] = ["one", "Custom…"];
+    // A dialog whose Enter presses the default button, Qt Widgets' rule.
+    let mut ruled = r.clone();
+    ruled.dialog.interaction = Some(native_theme::DialogInteraction::QDialog);
+    let r = &ruled;
     let own = DropDown::new(r, &ROWS[..], ROWS.first(), |row: &str| row.to_owned())?
         .asks(|row| *row == "Custom…")
         .id(ID);

@@ -151,6 +151,14 @@ pub(crate) struct SliderLook {
     /// A horizontal slider in a right-to-left context: its start is its
     /// right end.
     rtl: bool,
+    /// Whether the theme states `slider.interaction` `QSlider` (kde-breeze,
+    /// K918 to K921): the keys with the focus, the wheel's notches, a press
+    /// of any button giving the focus, the groove's page step and the
+    /// handle's grab; else iced's own slider's.
+    qt: bool,
+    /// A right-to-left context, along either orientation: under `qt`, Left
+    /// raises the value and Right lowers it (K246, K918).
+    keys_rtl: bool,
 }
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
@@ -281,12 +289,27 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         ring_on_handle,
         fade,
         rtl: !vertical && r.context.direction == Direction::Rtl,
+        qt: matches!(
+            s.interaction,
+            Some(native_theme::SliderInteraction::QSlider)
+        ),
+        keys_rtl: r.context.direction == Direction::Rtl,
     })
 }
 
-/// A slider of the theme's look over a range of `T`, which takes the
-/// keyboard focus: Tab and a press focus it, the arrows move it by `step`,
-/// Page Up and Page Down by `shift_step`, Home and End to the range's ends.
+/// A slider of the theme's look over a range of `T`, which Tab focuses.
+/// Where the theme states `slider.interaction` `QSlider` (kde-breeze,
+/// K918 to K921) a press of any button focuses it too, the arrows move it
+/// by `step` (Left raising it from right to left, along either
+/// orientation), Page Up and Page Down by `shift_step`, Home and End to
+/// the range's ends; a left press on the groove moves it one page step
+/// towards the pointer, one on the handle holds the handle where it was
+/// taken, a middle press puts the handle under the pointer and holds it,
+/// and a notch of the wheel over it moves it three steps, a page step with
+/// Ctrl or Shift. Elsewhere it is iced's own slider: a left press puts the
+/// value at the pointer and holds it, Up and Down with the pointer over it
+/// and the wheel with Ctrl move it a step (`shift_step` with Shift), and it
+/// takes no other key.
 /// The handle shows hovered while the pointer is over it, the other parts
 /// while it is over the slider. With [`Slider::ticks`] it draws marks
 /// beside the groove. From right to left a horizontal one starts at its
@@ -491,6 +514,15 @@ impl Geometry {
 /// (the slider's and the handle's) at the last redraw request.
 struct State {
     dragging: bool,
+    /// Under `QSlider`, how far along the slider from the handle's centre
+    /// the press that holds the handle went down; `None` where the value
+    /// follows the pointer itself.
+    grab: Option<f32>,
+    /// The keyboard's modifiers, as the last event gave them.
+    modifiers: keyboard::Modifiers,
+    /// Under `QSlider`, the steps the wheel turned that are not yet whole,
+    /// and whether they are page steps.
+    wheel: (f32, bool),
     focus: Focus,
     pointer: Option<[usize; 2]>,
     /// The handle's fades.
@@ -585,19 +617,20 @@ where
         Some(space / 2.0 + travel * fraction as f32)
     }
 
-    /// The value the pointer at `point` gives, on the step from the start.
-    fn locate(&self, geometry: &Geometry, point: Point) -> Option<f64> {
+    /// The value the handle's centre `along` the slider from its start
+    /// gives, on `step` from the start.
+    fn locate(&self, geometry: &Geometry, along: f32, step: Option<f64>) -> Option<f64> {
         let [space, _] = self.look()?.space;
         let (start, end) = self.ends();
         let travel = geometry.length() - space;
-        let at = geometry.along(point) - space / 2.0;
+        let at = along - space / 2.0;
         let fraction = if travel > 0.0 {
             f64::from((at / travel).clamp(0.0, 1.0))
         } else {
             0.0
         };
         let value = start + fraction * (end - start);
-        let stepped = match self.step {
+        let stepped = match step {
             Some(step) if step.is_finite() && step > 0.0 => {
                 start + ((value - start) / step).round() * step
             }
@@ -606,23 +639,48 @@ where
         Some(self.clamped(stepped))
     }
 
+    /// The step iced's own slider takes: `shift_step` with Shift held,
+    /// else the step.
+    fn iced_step(&self, modifiers: keyboard::Modifiers) -> Option<f64> {
+        if modifiers.shift() {
+            self.shift_step.or(self.step)
+        } else {
+            self.step
+        }
+    }
+
+    /// The value one of iced's own steps up or down from `value` gives,
+    /// as iced's slider counts it: the whole steps of the value, one more
+    /// or one fewer, held to the range (iced_widget 0.14.2
+    /// `src/slider.rs`, `update`'s `increment` and `decrement`).
+    fn iced_stepped(&self, value: f64, up: bool, modifiers: keyboard::Modifiers) -> Option<f64> {
+        let step = self.iced_step(modifiers)?;
+        if !(step.is_finite() && step > 0.0) {
+            return None;
+        }
+        let steps = (value / step).round();
+        let moved = step * if up { steps + 1.0 } else { steps - 1.0 };
+        let (start, end) = self.ends();
+        Some(if up { moved.min(end) } else { moved.max(start) })
+    }
+
     /// `value` held to the range.
     fn clamped(&self, value: f64) -> f64 {
         let (start, end) = self.ends();
         value.clamp(start.min(end), start.max(end))
     }
 
-    /// The value a key gives, from `value`; `None` for a key that does not
-    /// move the slider. Right and Left go to where the handle then stands:
-    /// from right to left Right lowers.
+    /// The value a key gives under `QSlider`, from `value`; `None` for a key
+    /// that does not move the slider. From right to left Right lowers and
+    /// Left raises, along either orientation (K246, K918).
     fn keyed(&self, key: &keyboard::Key, value: f64) -> Option<f64> {
         use keyboard::key::Named;
         let (start, end) = self.ends();
         let key = match key {
-            keyboard::Key::Named(Named::ArrowRight) if self.look()?.rtl => {
+            keyboard::Key::Named(Named::ArrowRight) if self.look()?.keys_rtl => {
                 &keyboard::Key::Named(Named::ArrowLeft)
             }
-            keyboard::Key::Named(Named::ArrowLeft) if self.look()?.rtl => {
+            keyboard::Key::Named(Named::ArrowLeft) if self.look()?.keys_rtl => {
                 &keyboard::Key::Named(Named::ArrowRight)
             }
             key => key,
@@ -674,7 +732,221 @@ where
             self.value = new;
         }
     }
+
+    /// Lets the handle go, where it is held, and sends the release message.
+    fn let_go(&self, state: &mut State, shell: &mut Shell<'_, Message>)
+    where
+        Message: Clone,
+    {
+        if state.dragging {
+            state.dragging = false;
+            state.grab = None;
+            if let Some(message) = &self.on_release {
+                shell.publish(message.clone());
+            }
+        }
+    }
+
+    /// The events under `QSlider` (K918 to K921): a press of any button on
+    /// the slider gives it the focus; a left press on the handle holds it
+    /// where it was taken, one on the groove moves the value one page step
+    /// towards the pointer, a middle press puts the handle under the pointer
+    /// and holds it; the wheel over the slider, focused or not, moves it
+    /// [`WHEEL_LINES`] single steps a notch, one page step with Ctrl or
+    /// Shift, the parts of a notch adding up; with the focus the keys of
+    /// [`Self::keyed`]. The groove's repeat while the press is held is not
+    /// measured on an idle machine, so the groove moves once.
+    fn qt_update(
+        &mut self,
+        state: &mut State,
+        geometry: &Geometry,
+        event: &Event,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) where
+        Message: Clone,
+    {
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(button)) => {
+                let Some(point) = cursor.position_over(geometry.bounds) else {
+                    return;
+                };
+                state.focus.focus();
+                let at = self.position(geometry, self.value.into());
+                match button {
+                    mouse::Button::Left => {
+                        let on_handle = self.handle(geometry).is_some_and(|b| b.contains(point));
+                        if on_handle {
+                            state.dragging = true;
+                            state.grab = at.map(|at| geometry.along(point) - at);
+                        } else if let (Some(at), Some(page)) = (at, self.shift_step.or(self.step)) {
+                            let toward = if geometry.along(point) > at {
+                                page
+                            } else {
+                                -page
+                            };
+                            let value: f64 = self.value.into();
+                            let moved = value + toward;
+                            if moved.is_finite() {
+                                self.change(self.clamped(moved), shell);
+                            }
+                        }
+                    }
+                    mouse::Button::Middle => {
+                        state.dragging = true;
+                        state.grab = None;
+                        if let Some(value) = self.locate(geometry, geometry.along(point), self.step)
+                        {
+                            self.change(value, shell);
+                        }
+                    }
+                    _ => {}
+                }
+                shell.capture_event();
+            }
+            Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if let Some(point) = cursor.position_over(geometry.bounds) {
+                    state.focus.focus();
+                    state.dragging = true;
+                    state.grab = None;
+                    if let Some(value) = self.locate(geometry, geometry.along(point), self.step) {
+                        self.change(value, shell);
+                    }
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(
+                mouse::Button::Left | mouse::Button::Middle,
+            ))
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
+                self.let_go(state, shell);
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. })
+            | Event::Touch(touch::Event::FingerMoved { .. }) => {
+                if state.dragging {
+                    let grab = state.grab.unwrap_or_default();
+                    if let Some(value) = (cursor.land().position()).and_then(|point| {
+                        self.locate(geometry, geometry.along(point) - grab, self.step)
+                    }) {
+                        self.change(value, shell);
+                    }
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { y, .. },
+            }) if cursor.is_over(geometry.bounds) => {
+                let pages = state.modifiers.control() || state.modifiers.shift();
+                let (sum, were_pages) = state.wheel;
+                let sum = if were_pages == pages { sum } else { 0.0 };
+                let sum = sum + if pages { *y } else { *y * WHEEL_LINES };
+                let whole = sum.trunc();
+                state.wheel = (sum - whole, pages);
+                let step = if pages {
+                    self.shift_step.or(self.step)
+                } else {
+                    self.step
+                };
+                if let Some(step) = step
+                    && whole != 0.0
+                {
+                    let value: f64 = self.value.into();
+                    let moved = value + f64::from(whole) * step;
+                    if moved.is_finite() {
+                        self.change(self.clamped(moved), shell);
+                    }
+                }
+                shell.capture_event();
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if state.focus.field => {
+                if let Some(value) = self.keyed(key, self.value.into()) {
+                    self.change(value, shell);
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The events as iced's own slider takes them (iced_widget 0.14.2
+    /// `src/slider.rs`, `update`): a left press on the slider puts the value
+    /// at the pointer and holds it there, on [`Self::iced_step`], and takes
+    /// no focus; with Command (Ctrl) held it changes nothing, as iced's sets
+    /// the default value, which this slider has none of; the wheel with Ctrl
+    /// held over the slider, and Up and Down with the pointer over it, move
+    /// it one of iced's steps ([`Self::iced_stepped`]).
+    fn iced_update(
+        &mut self,
+        state: &mut State,
+        geometry: &Geometry,
+        event: &Event,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) where
+        Message: Clone,
+    {
+        use keyboard::key::Named;
+        let step = self.iced_step(state.modifiers);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if let Some(point) = cursor.position_over(geometry.bounds) {
+                    if state.modifiers.command() {
+                        state.dragging = false;
+                    } else {
+                        state.dragging = true;
+                        state.grab = None;
+                        if let Some(value) = self.locate(geometry, geometry.along(point), step) {
+                            self.change(value, shell);
+                        }
+                    }
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
+                self.let_go(state, shell);
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. })
+            | Event::Touch(touch::Event::FingerMoved { .. }) => {
+                if state.dragging {
+                    if let Some(value) = (cursor.land().position())
+                        .and_then(|point| self.locate(geometry, geometry.along(point), step))
+                    {
+                        self.change(value, shell);
+                    }
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if state.modifiers.control() && cursor.is_over(geometry.bounds) =>
+            {
+                let (mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. }) =
+                    delta;
+                let value = self.value.into();
+                if let Some(value) = self.iced_stepped(value, *y >= 0.0, state.modifiers) {
+                    self.change(value, shell);
+                }
+                shell.capture_event();
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(named @ (Named::ArrowUp | Named::ArrowDown)),
+                ..
+            }) if cursor.is_over(geometry.bounds) => {
+                let up = *named == Named::ArrowUp;
+                if let Some(value) = self.iced_stepped(self.value.into(), up, state.modifiers) {
+                    self.change(value, shell);
+                }
+                shell.capture_event();
+            }
+            _ => {}
+        }
+    }
 }
+
+/// The single steps one notch of the wheel moves a slider under `QSlider`:
+/// the system's wheel lines, three (kde-more.md K919).
+const WHEEL_LINES: f32 = 3.0;
 
 impl<T, Message, Renderer> Widget<Message, Theme, Renderer> for Slider<'_, T, Message>
 where
@@ -689,6 +961,9 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State {
             dragging: false,
+            grab: None,
+            modifiers: keyboard::Modifiers::empty(),
+            wheel: (0.0, false),
             focus: Focus {
                 field: false,
                 window: true,
@@ -774,53 +1049,17 @@ where
         {
             state.focus.unfocus();
         }
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            state.modifiers = *modifiers;
+        }
         if !self.enabled {
             state.focus.unfocus();
             state.dragging = false;
         } else if !shell.is_event_captured() {
-            match event {
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    if let Some(point) = cursor.position_over(geometry.bounds) {
-                        state.focus.focus();
-                        state.dragging = true;
-                        if let Some(value) = self.locate(&geometry, point) {
-                            self.change(value, shell);
-                        }
-                        shell.capture_event();
-                    }
-                }
-                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(
-                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
-                ) => {
-                    if state.dragging {
-                        state.dragging = false;
-                        if let Some(message) = &self.on_release {
-                            shell.publish(message.clone());
-                        }
-                    }
-                }
-                Event::Mouse(mouse::Event::CursorMoved { .. })
-                | Event::Touch(touch::Event::FingerMoved { .. }) => {
-                    if state.dragging {
-                        if let Some(value) = cursor
-                            .land()
-                            .position()
-                            .and_then(|point| self.locate(&geometry, point))
-                        {
-                            self.change(value, shell);
-                        }
-                        shell.capture_event();
-                    }
-                }
-                Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if state.focus.field => {
-                    if let Some(value) = self.keyed(key, self.value.into()) {
-                        self.change(value, shell);
-                        shell.capture_event();
-                    }
-                }
-                _ => {}
+            if self.look().is_some_and(|look| look.qt) {
+                self.qt_update(state, &geometry, event, cursor, shell);
+            } else {
+                self.iced_update(state, &geometry, event, cursor, shell);
             }
         }
         let pointer = self.pointer(state, &geometry, cursor);

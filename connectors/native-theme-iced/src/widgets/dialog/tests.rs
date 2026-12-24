@@ -440,6 +440,14 @@ fn dark() -> ResolvedTheme {
     Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark())
 }
 
+/// kde-breeze's look under Qt Widgets' `QDialog` rule, as a theme file can
+/// state it (kde-breeze states `KirigamiDialog`).
+pub(crate) fn qdialog() -> ResolvedTheme {
+    let mut r = kde();
+    r.dialog.interaction = Some(DialogInteraction::QDialog);
+    r
+}
+
 fn panel_fill(r: &ResolvedTheme) -> Result<[u8; 3], Box<dyn std::error::Error>> {
     let fill = crate::fill_of(&r.dialog.panel, "dialog.panel")?.ok_or("no fill")?;
     Ok(bytes(fill))
@@ -759,49 +767,56 @@ fn the_area_lines_are_as_sharp_as_a_separator() -> TestResult {
 
 /// While the dialog is open the window behind takes no press and no focus,
 /// and shows no pointer; Tab goes through the dialog and from its last
-/// control to the first, Shift+Tab the other way round, as in a `QDialog`.
+/// control to the first, Shift+Tab the other way round: under `QDialog`
+/// the content, the buttons and the close button, under kde-breeze's
+/// `KirigamiDialog` the buttons, the close button and the content (K234),
+/// where a press and release outside also dismisses it (K189).
 /// An operation that takes the focus away takes it from the last control too.
 #[test]
 fn dialog_keeps_pointer_and_tab_inside() -> TestResult {
-    let mut stage = Stage::settled(App::new(kde(), Content::Form))?;
-    stage.app.stays = true;
-    let opener = Point::new(10.0, 10.0);
-    stage.press(opener)?;
-    assert_eq!(stage.interaction, mouse::Interaction::Idle);
-    assert_eq!(stage.log(), []);
-    stage.release(opener)?;
-    assert_eq!(stage.log(), [Msg::Away]);
+    let kirigami = ["ok", "cancel", "unnamed", "field", "inner"];
+    let widgets = ["field", "inner", "ok", "cancel", "unnamed"];
+    for (r, order, away) in [(kde(), kirigami, true), (qdialog(), widgets, false)] {
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        stage.app.stays = true;
+        let opener = Point::new(10.0, 10.0);
+        stage.press(opener)?;
+        assert_eq!(stage.interaction, mouse::Interaction::Idle);
+        assert_eq!(stage.log(), []);
+        stage.release(opener)?;
+        let want_away = if away { vec![Msg::Away] } else { Vec::new() };
+        assert_eq!(stage.log(), want_away, "{order:?}");
 
-    stage.focus("opener")?;
-    assert_eq!(stage.focused()?, []);
-    let mut round = Vec::new();
-    for _ in 0..5 {
+        stage.focus("opener")?;
+        assert_eq!(stage.focused()?, []);
+        let mut round = Vec::new();
+        for _ in 0..5 {
+            stage.operate(focusable::focus_next::<()>())?;
+            round.extend(stage.focused()?);
+        }
+        let mut want = ids(order);
+        assert_eq!(round, want, "{order:?}");
+        let [first, .., last] = order;
         stage.operate(focusable::focus_next::<()>())?;
-        round.extend(stage.focused()?);
-    }
-    let close = widget::Id::new("unnamed");
-    let mut want = ids(["field", "inner", "ok", "cancel"]);
-    want.push(close);
-    assert_eq!(round, want);
-    stage.operate(focusable::focus_next::<()>())?;
-    assert_eq!(stage.focused()?, ids(["field"]));
-    let mut back = Vec::new();
-    for _ in 0..5 {
-        stage.operate(focusable::focus_previous::<()>())?;
-        back.extend(stage.focused()?);
-    }
-    want.reverse();
-    assert_eq!(back, want);
+        assert_eq!(stage.focused()?, ids([first]));
+        let mut back = Vec::new();
+        for _ in 0..5 {
+            stage.operate(focusable::focus_previous::<()>())?;
+            back.extend(stage.focused()?);
+        }
+        want.reverse();
+        assert_eq!(back, want, "{order:?}");
 
-    // From the first control, and from the last.
-    stage.operate(focusable::unfocus::<()>())?;
-    assert_eq!(stage.focused()?, []);
-    stage.operate(focusable::focus_previous::<()>())?;
-    assert_eq!(stage.focused()?, ids(["unnamed"]));
-    stage.operate(focusable::unfocus::<()>())?;
-    assert_eq!(stage.focused()?, []);
-    stage.operate(focusable::focus_next::<()>())?;
-    assert_eq!(stage.focused()?, ids(["field"]));
+        // From the first control, and from the last.
+        stage.operate(focusable::unfocus::<()>())?;
+        assert_eq!(stage.focused()?, []);
+        stage.operate(focusable::focus_previous::<()>())?;
+        assert_eq!(stage.focused()?, ids([last]));
+        stage.operate(focusable::unfocus::<()>())?;
+        assert_eq!(stage.focused()?, []);
+        stage.operate(focusable::focus_next::<()>())?;
+        assert_eq!(stage.focused()?, ids([first]));
+    }
     Ok(())
 }
 
@@ -844,7 +859,10 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
         }
         let mut stage = Stage::settled(App::new(r.clone(), Content::Form))?;
         let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
-        let close = *stage.reach()?.focusables.last().ok_or("no close button")?;
+        // The header's control, the topmost.
+        let close = *(stage.reach()?.focusables.iter())
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .ok_or("no close button")?;
         assert_eq!((close.width, close.height), (34.0, 34.0), "rtl {rtl}");
         assert_eq!(close.y - at.y, 8.0, "rtl {rtl}");
         let side = if rtl {
@@ -1416,6 +1434,96 @@ fn escape_and_a_release_outside_dismiss() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `dialog.interaction` (adwaita), the dialog,
+/// which iced lacks, binds no platform key (`native_theme`'s
+/// `DialogWidget::interaction`): it opens with no control focused; Enter,
+/// Ctrl+Return, Escape and a press and release outside the panel send
+/// nothing; Tab goes as iced's `focus_next` goes, past the last control to
+/// none, and the base stays out of its reach; and at close the focus goes
+/// back to no control.
+#[test]
+fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.dialog.interaction, None);
+    let mut app = App::new(adwaita.clone(), Content::Form);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    assert_eq!(stage.focused()?, [], "no first focus");
+    stage.send(&[named(Named::Enter)])?;
+    stage.send(&[enter(false, keyboard::Modifiers::CTRL)])?;
+    stage.send(&[named(Named::Escape)])?;
+    stage.frame(1010)?;
+    stage.click(AWAY)?;
+    stage.frame(1020)?;
+    assert_eq!(stage.log(), [], "no key and no press outside");
+    // adwaita states no close button: Cancel is the last control.
+    assert_ne!(stage.app.r.dialog.close_button, Some(true));
+    stage.focus("cancel")?;
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, [], "past the last control");
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["field"]), "the first again");
+
+    let mut app = App::new(adwaita, Content::Form);
+    app.open = false;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("window-field")?;
+    stage.app.open = true;
+    stage.frame(2000)?;
+    stage.frame(3000)?;
+    assert_eq!(stage.focused()?, [], "the window's field unfocused");
+    stage.app.open = false;
+    stage.frame(4000)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, [], "no focus given back");
+    Ok(())
+}
+
+/// Under kde-breeze's `KirigamiDialog` (K234, K377) the dialog opens with
+/// the focus on none of its controls, the window's field's taken; Enter
+/// presses no button, with no control focused and with the focus on the
+/// default button or another one; Escape dismisses it; at close the
+/// window's field gets the focus back; opened again, the dialog starts on
+/// its first Tab stop, the footer's first button.
+#[test]
+fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
+    let r = kde();
+    assert_eq!(
+        r.dialog.interaction,
+        Some(DialogInteraction::KirigamiDialog)
+    );
+    let mut app = App::new(r, Content::Form);
+    app.open = false;
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("window-field")?;
+    stage.app.open = true;
+    stage.frame(2000)?;
+    stage.frame(3000)?;
+    assert_eq!(stage.focused()?, [], "on the dialog itself");
+    stage.key(Named::Enter)?;
+    stage.frame(3010)?;
+    assert_eq!(stage.log(), [], "no control focused");
+    for id in ["ok", "cancel"] {
+        stage.focus(id)?;
+        stage.key(Named::Enter)?;
+        stage.frame(3020)?;
+        assert_eq!(stage.log(), [], "{id} focused");
+        assert!(stage.app.open, "{id}");
+    }
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    stage.app.open = false;
+    stage.frame(4000)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]), "given back");
+    stage.app.open = true;
+    stage.frame(5000)?;
+    stage.frame(6000)?;
+    assert_eq!(stage.focused()?, ids(["ok"]), "opened again");
+    Ok(())
+}
+
 /// A dialog round a text area that holds the focus closes at the first
 /// Escape: the area leaves the key to it and keeps the focus, as Qt's text
 /// edits do (K264).
@@ -1425,6 +1533,7 @@ fn escape_in_a_text_area_dismisses_at_once() -> TestResult {
         let mut app = App::new(kde(), Content::Area);
         app.stays = stays;
         let mut stage = Stage::settled(app)?;
+        stage.focus("area")?;
         assert_eq!(stage.focused()?, ids(["area"]), "precondition");
         stage.key(Named::Escape)?;
         assert_eq!(stage.log(), [Msg::Away], "stays: {stays}");
@@ -1447,6 +1556,7 @@ fn escape_in_a_text_area_with_no_interaction_stated_is_iceds() -> TestResult {
     let mut app = App::new(r, Content::Area);
     app.stays = true;
     let mut stage = Stage::settled(app)?;
+    stage.focus("area")?;
     assert_eq!(stage.focused()?, ids(["area"]), "precondition");
     stage.key(Named::Escape)?;
     assert_eq!(stage.log(), [Msg::Away]);
@@ -1528,7 +1638,7 @@ fn the_footer_and_the_close_button_mirror_under_rtl() -> TestResult {
 /// presses itself and a field types its space.
 #[test]
 fn enter_goes_to_the_control_first() -> TestResult {
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(qdialog(), Content::Form);
     app.stays = true;
     let mut stage = Stage::settled(app)?;
     stage.send(&[named(Named::Enter), named(Named::Enter)])?;
@@ -1621,7 +1731,7 @@ fn return_in_a_line_field_submits_then_accepts() -> TestResult {
         ),
     ];
     for (what, keypad, modifiers, accepts) in cases {
-        let mut app = App::new(kde(), Content::Form);
+        let mut app = App::new(qdialog(), Content::Form);
         app.stays = true;
         let mut stage = Stage::of(app, submitting)?;
         stage.frame(0)?;
@@ -1690,7 +1800,7 @@ fn an_unmeasured_enter_stays_iceds_fields() -> TestResult {
 fn ctrl_return_accepts_from_every_field() -> TestResult {
     let ctrl = keyboard::Modifiers::CTRL;
     for (keypad, submits) in [(false, false), (true, true)] {
-        let mut app = App::new(kde(), Content::Form);
+        let mut app = App::new(qdialog(), Content::Form);
         app.stays = true;
         let mut stage = Stage::of(app, submitting)?;
         stage.frame(0)?;
@@ -1707,7 +1817,7 @@ fn ctrl_return_accepts_from_every_field() -> TestResult {
         };
         assert_eq!(stage.log(), want, "the line field, keypad {keypad}");
 
-        let mut app = App::new(kde(), Content::Area);
+        let mut app = App::new(qdialog(), Content::Area);
         app.stays = true;
         let mut stage = Stage::settled(app)?;
         assert_eq!(stage.focused()?, ids(["area"]), "precondition");
@@ -1740,6 +1850,7 @@ fn return_in_a_text_area_starts_a_line() -> TestResult {
         let mut app = App::new(kde(), Content::Area);
         app.area = iced_widget::text_editor::Content::with_text("hello");
         let mut stage = Stage::settled(app)?;
+        stage.focus("area")?;
         stage
             .app
             .area
@@ -1815,7 +1926,7 @@ fn escape_in_a_line_field_dismisses_at_once() -> TestResult {
 /// not the one that accepts it, nor are its repeats while it is held.
 #[test]
 fn the_enter_that_opens_does_not_accept() -> TestResult {
-    let mut app = App::new(kde(), Content::Box(200.0, 40.0));
+    let mut app = App::new(qdialog(), Content::Box(200.0, 40.0));
     app.open = false;
     let mut stage = Stage::settled(app)?;
     stage.focus("opener")?;
@@ -1995,7 +2106,7 @@ fn a_click_outside_dismisses_after_a_list_and_beside_a_tooltip() -> TestResult {
 #[test]
 fn the_focus_goes_back() -> TestResult {
     let closed = |opener| -> Result<Stage, Box<dyn std::error::Error>> {
-        let mut app = App::new(kde(), Content::Form);
+        let mut app = App::new(qdialog(), Content::Form);
         app.open = false;
         app.opener = opener;
         let mut stage = Stage::settled(app)?;
@@ -2043,7 +2154,7 @@ fn the_focus_goes_back() -> TestResult {
     );
 
     // The opener itself gone: the control left in its place.
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(qdialog(), Content::Form);
     app.open = false;
     let mut stage = Stage::settled(app)?;
     stage.focus("opener")?;
@@ -2060,7 +2171,7 @@ fn the_focus_goes_back() -> TestResult {
 /// when it is gone, and starts with widgets of its own.
 #[test]
 fn a_dialog_after_a_dialog_gives_the_focus_back() -> TestResult {
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(qdialog(), Content::Form);
     app.open = false;
     let mut stage = Stage::settled(app)?;
     stage.focus("opener")?;
@@ -2091,7 +2202,7 @@ fn a_dialog_over_a_dialog_gives_the_focus_back() -> TestResult {
             .open(app.title == "both")
             .into())
     }
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(qdialog(), Content::Form);
     app.open = false;
     let mut stage = Stage::of(app, two)?;
     stage.frame(0)?;
@@ -2139,7 +2250,7 @@ fn a_dialog_closing_under_another_gives_the_focus_after_it() -> TestResult {
         let lower = Dialog::new(r, app.window()?, more)?.open(app.title == "lower");
         Ok(Dialog::new(r, lower, app.body()?)?.open(app.open).into())
     }
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(qdialog(), Content::Form);
     app.open = false;
     let mut stage = Stage::of(app, two)?;
     stage.frame(0)?;
@@ -2477,7 +2588,7 @@ fn a_row_of_roles_takes_the_theme_s_default_button() -> TestResult {
         ),
         (None, vec![Msg::Role(3)]),
     ] {
-        let mut r = kde();
+        let mut r = qdialog();
         r.dialog.default_button = default;
         let mut stage = Stage::of(App::new(r, Content::Form), roled)?;
         stage.frame(0)?;
@@ -2578,10 +2689,10 @@ fn a_wider_content_neither_blinks_nor_takes_the_focus() -> TestResult {
     Ok(())
 }
 
-/// A dialog opens with the focus on its first control, on the accepting
-/// button where that one is a push button, wherever it stands among the
-/// others, and on the close button where it is the only one; without a
-/// control nothing has the focus, the window's neither.
+/// Under `QDialog` a dialog opens with the focus on its first control, on
+/// the accepting button where that one is a push button, wherever it stands
+/// among the others, and on the close button where it is the only one;
+/// without a control nothing has the focus, the window's neither.
 #[test]
 fn a_dialog_opens_on_its_first_control_or_the_accepting_button() -> TestResult {
     fn turned(app: &App) -> Mapped<View<'_>> {
@@ -2625,7 +2736,7 @@ fn a_dialog_opens_on_its_first_control_or_the_accepting_button() -> TestResult {
     ];
     for (i, (view, content, want)) in cases.into_iter().enumerate() {
         let want: Vec<_> = want.iter().copied().map(widget::Id::new).collect();
-        let mut app = App::new(kde(), content);
+        let mut app = App::new(qdialog(), content);
         app.open = false;
         let mut stage = Stage::of(app, view)?;
         stage.frame(0)?;
@@ -2640,10 +2751,10 @@ fn a_dialog_opens_on_its_first_control_or_the_accepting_button() -> TestResult {
 }
 
 /// The focus the application sets in the update that opens the dialog stays;
-/// another dialog in its place opens with its own.
+/// another dialog in its place opens with its own (`QDialog`).
 #[test]
 fn a_focus_the_application_sets_stays() -> TestResult {
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(qdialog(), Content::Form);
     app.open = false;
     let mut stage = Stage::settled(app)?;
     stage.app.open = true;
@@ -2665,7 +2776,7 @@ fn a_focus_the_application_sets_stays() -> TestResult {
 /// the dialog would open with it.
 #[test]
 fn the_focus_of_a_control_that_is_gone_goes_to_the_first() -> TestResult {
-    let mut stage = Stage::settled(App::new(kde(), Content::Form))?;
+    let mut stage = Stage::settled(App::new(qdialog(), Content::Form))?;
     stage.focus("inner")?;
     stage.app.content = Content::Box(200.0, 40.0);
     stage.frame(1010)?;
@@ -2708,8 +2819,9 @@ fn a_content_that_scrolls_keeps_its_width_beside_the_bar() -> TestResult {
     Ok(())
 }
 
-/// Under every preset, and one that states nothing of a dialog, the dialog
-/// is drawn, holds its panel inside the window and is dismissed.
+/// Under every preset, and one that states nothing of a dialog's look, the
+/// dialog is drawn, holds its panel inside the window and is dismissed by
+/// Escape where the theme states a `dialog.interaction`.
 #[test]
 fn every_preset_has_a_dialog() -> TestResult {
     let mut themes = vec![("unstated".to_owned(), unstated())];
@@ -2727,6 +2839,7 @@ fn every_preset_has_a_dialog() -> TestResult {
             None => return Err(format!("{what}: no fill").into()),
         };
         let iced_escape = r.input.interaction.is_none();
+        let ruled = r.dialog.interaction.is_some();
         let mut stage = Stage::settled(App::new(r, Content::Form))?;
         let at = panel(&mut stage)?;
         assert!(
@@ -2738,6 +2851,7 @@ fn every_preset_has_a_dialog() -> TestResult {
         let inner = stage.bounds("inner")?;
         let beside = stage.px(inner.x + 118.0, inner.center_y());
         assert_between(beside, fill, fill, 1.0, &what);
+        stage.focus("field")?;
         if iced_escape {
             // iced's own field takes the first Escape and gives up the
             // focus; Qt's passes it on (K264), where the theme states so.
@@ -2745,7 +2859,9 @@ fn every_preset_has_a_dialog() -> TestResult {
             assert_eq!(stage.log(), [], "{what}: the field's Escape");
         }
         stage.key(Named::Escape)?;
-        assert_eq!(stage.log(), [Msg::Away], "{what}");
+        // Escape is the dialog's only under a stated `dialog.interaction`.
+        let want = if ruled { vec![Msg::Away] } else { Vec::new() };
+        assert_eq!(stage.log(), want, "{what}");
     }
     Ok(())
 }

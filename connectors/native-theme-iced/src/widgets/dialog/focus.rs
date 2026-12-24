@@ -42,6 +42,19 @@ pub(super) fn first(stops: &[Stop]) -> Option<Place> {
     Some(Place { at, caret: None })
 }
 
+/// The first of `stops`, where a Kirigami dialog opened again starts
+/// (kde-more.md K234); none where it has no control.
+pub(super) fn start(stops: &[Stop]) -> Option<Place> {
+    (!stops.is_empty()).then_some(Place { at: 0, caret: None })
+}
+
+/// Whether the one of `stops` that holds the focus is a push button.
+pub(super) fn is_button_held(stops: &[Stop]) -> bool {
+    stops
+        .iter()
+        .any(|stop| stop.focused && stop.button.is_some())
+}
+
 /// The control of an open dialog that had the focus at its last layout.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Held {

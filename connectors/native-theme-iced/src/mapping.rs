@@ -924,15 +924,17 @@ pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
 /// cannot draw, its bottom side's width; 0, which draws none, for a stroke
 /// stated as none and for one line all round (a stroke per side that
 /// [`Stroke::prevailing`] reduces to one too), which `styles::toolbar`'s
-/// container draws as its border.
+/// container draws as its border; 0 too where the theme states no stroke
+/// for the bar (the macOS presets, platform-facts.md §2.13), as iced's
+/// container draws no border by default.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no stroke for the bar.
+/// None: every stroke the theme states has a bottom side.
 pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
     let bar = r.toolbar.bar(WidgetState::NONE);
     if !bar.stated.contains(PartStated::STROKE) {
-        return Err(Unmapped("toolbar.bar(NONE).stroke.width"));
+        return Ok(iced_core::Border::default().width);
     }
     Ok(match (&bar.stroke.prevailing(), bottom_side(&bar.stroke)) {
         (Stroke::Uniform { .. }, _) => 0.0,
