@@ -205,6 +205,71 @@ fn inline_code_is_the_fixed_font_with_no_box() -> TestResult {
     Ok(())
 }
 
+/// The `nth` row of the document's first block, a list.
+fn list_row(window: &Window<'_>, nth: usize) -> Result<Rectangle, String> {
+    Ok(child(child(Layout::new(&window.node), 0)?, nth)?.bounds())
+}
+
+/// kde-breeze's lists (kde-more.md K797 to K801): their items, and the
+/// blocks of an item, stand one block margin apart, half the font's pixel
+/// size rounded down, at the body's size `rich_text.block_spacing` and at
+/// another size `rich_text.layout`'s rule.
+#[test]
+fn list_items_stand_one_block_margin_apart() -> TestResult {
+    let r = kde();
+    let stated = r.rich_text.block_spacing.ok_or("no block spacing")?;
+    let layout = r.rich_text.layout.ok_or("no rich text layout")?;
+    assert_eq!(layout.block_spacing(r.typography.body.size_px), stated);
+    let viewer = RichText::new(&r, Plain)?;
+    let style = viewer.style(Style::from(&Theme::Light));
+    for (document, size) in [
+        ("- a\n- b", r.typography.body.size_px),
+        ("1. a\n2. b", r.typography.body.size_px),
+        ("- a\n- b", 20.0),
+        ("1. a\n2. b", 20.0),
+    ] {
+        let items: Vec<Item> = markdown::parse(document).collect();
+        let element: El<'_> =
+            markdown::view_with(&items, Settings::with_text_size(size, style), &viewer);
+        let window = Window::new(element, Size::new(WIDTH, 300.0))?;
+        let (first, second) = (list_row(&window, 0)?, list_row(&window, 1)?);
+        let space = second.y - (first.y + first.height);
+        assert_eq!(space, layout.block_spacing(size), "{document:?} at {size}");
+    }
+    // At 20 px the rule gives 10 (floor(20 / 2)).
+    assert_eq!(layout.block_spacing(20.0), 10.0);
+
+    // An item's two blocks.
+    let items: Vec<Item> = markdown::parse("- a\n\n  b\n- c").collect();
+    let window = drawn(&r, &viewer, &items)?;
+    let blocks = child(child(child(Layout::new(&window.node), 0)?, 0)?, 1)?;
+    let (a, b) = (child(blocks, 0)?.bounds(), child(blocks, 1)?.bounds());
+    assert_eq!(b.y - (a.y + a.height), stated, "an item's blocks");
+    Ok(())
+}
+
+/// Where the theme states a bullet's look but no space between blocks, the
+/// list is iced's own, unchanged: the boxes the inner viewer lays.
+#[test]
+fn a_list_of_no_stated_spacing_is_the_inner_viewer_s() -> TestResult {
+    let mut r = kde();
+    r.rich_text.block_spacing = None;
+    assert!(r.rich_text.bullet.stated.contains(PartStated::FILL));
+    assert!(r.rich_text.list_indent.is_some());
+    let viewer = RichText::new(&r, Plain)?;
+    let style = viewer.style(Style::from(&Theme::Light));
+    let items: Vec<Item> = markdown::parse("- a\n- b\n\n1. x\n2. y").collect();
+    let themed = drawn(&r, &viewer, &items)?;
+    let settings = Settings::with_text_size(r.typography.body.size_px, style);
+    let plain: El<'_> = markdown::view_with(&items, settings, &Plain);
+    let plain = Window::new(plain, Size::new(WIDTH, 300.0))?;
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    boxes(Layout::new(&themed.node), &mut a);
+    boxes(Layout::new(&plain.node), &mut b);
+    assert_eq!(a, b);
+    Ok(())
+}
+
 /// Where the theme states no rich text (adwaita), the viewer draws every
 /// item as its inner one and leaves iced's own inline code.
 #[test]

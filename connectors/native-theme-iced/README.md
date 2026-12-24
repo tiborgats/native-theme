@@ -215,11 +215,15 @@ let controls: Column<'_, Message> = column![
   `number_align`'s side), list indent and block quotes (their margin, box
   and text) as `rich_text` states them, and whose `style` gives inline code
   `rich_text.code`'s box and `code_label`'s font and colour. Where the
-  theme states a list's bullet, `bullet_gap` or `list_indent`, the viewer
-  lays that list, and its items and the blocks of an item stand the
-  document's spacing (`markdown::Settings::spacing`) apart, which no theme
-  datum states; every other part the theme leaves unstated, and every other
-  item, is the inner viewer's.
+  theme states the space between blocks (`rich_text.block_spacing`) and a
+  list's bullet, `bullet_gap` or `list_indent`, the viewer lays that list,
+  its items and the blocks of an item that space apart (`rich_text.layout`'s
+  rule at the document's text size where stated: kde-breeze's one block
+  margin, half the pixel size rounded down, K797 to K801); where the theme
+  states no such space the list is the inner viewer's, unchanged. Every
+  other part the theme leaves unstated, and every other item, is the inner
+  viewer's; the space between the document's other blocks is the
+  application's `markdown::Settings::spacing`.
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. It takes the

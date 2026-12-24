@@ -7234,6 +7234,26 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
 
 ### Closed items of the iced connector (iced round 47)
 
+- [x] [error 0.8.3] (KDE K743) Rich text list spacing laid by the connector has no source; waits for core r60's
+      rich_text spacing datum. Where the theme states a list's `bullet`, `bullet_gap` or `list_indent` (a numbered
+      list: `list_indent`), the iced connector's `widgets::RichText` lays the list itself, its items and an item's
+      blocks the document's spacing (`markdown::Settings::spacing`) apart, which no theme datum states; iced's own
+      lists lay other spacings (iced_widget 0.14.2 `src/markdown.rs`, `unordered_list`, `ordered_list`), and KDE's
+      is one block margin, floor(pixel size / 2) (probe Q36; K743 reads Qt's items 6 px apart). So a theme stating
+      only `bullet_gap` moves the items apart. Decided (the coordinator, 2026-12-24, after probe Q36): where the
+      theme states the spacing (core round 60's `rich_text` datum, kde-breeze's), the connector lays its own list
+      with it; where the spacing is `None`, it draws iced's own list unchanged (`self.inner.unordered_list`,
+      `ordered_list`), even where the theme states a bullet's look; iced's factors are never written in the
+      connector. Crate: iced; size S; checked: the review of iced round 45 (M2), probe Q36; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 47, after core round 60):* `widgets::RichText` lays a list itself only
+      where the theme states `rich_text.block_spacing` as well as the list's look, its items and an item's blocks
+      that space apart, `rich_text.layout`'s rule (`RichTextLayout::block_spacing`) at the document's text size where
+      the layout is stated; where the spacing is `None` the list is iced's own, unchanged, a stated bullet too. No
+      factor of iced's is written in the connector. Tests `list_items_stand_one_block_margin_apart` (kde-breeze, the
+      body's size and 20 px, an item's two blocks) and `a_list_of_no_stated_spacing_is_the_inner_viewer_s`. The space
+      outside the lists: the [error 0.8.3] (KDE K797) entry.
+
 - [x] [error 0.8.3] (KDE K181) The iced connector lays a menu item's label by Qt's rule, not by the formula
       `menu.label_centring` defines: `widgets/marked.rs` `entry_middle` puts the label at the room's top plus the
       ceiling of half the spare room the item's stated paddings leave, the odd pixel above it, where

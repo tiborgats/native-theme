@@ -6,7 +6,9 @@ use iced_core::text::{Highlight, LineHeight, Wrapping};
 use iced_core::{Background, Border, Color, Element, Font, Length, Padding, Pixels, Theme};
 use iced_widget::markdown::{self, Bullet, Item, Settings, Style, Viewer};
 use iced_widget::{Space, checkbox, column, container, row, rule, text};
-use native_theme::{PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle, TitleAlign};
+use native_theme::{
+    PartStated, PartStyle, ResolvedTheme, RichTextLayout, TextStated, TextStyle, TitleAlign,
+};
 
 use crate::paint::{Look, look_box};
 use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, stroke_width_of};
@@ -16,7 +18,8 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 /// of [`RichText::style`] its look; `inner` draws every other item, and each
 /// of the three where the theme states nothing of it.
 ///
-/// - **Bullets.** A bullet is a box of `rich_text.bullet`'s size
+/// - **Bullets.** In a list the viewer lays (below), a bullet is a box of
+///   `rich_text.bullet`'s size
 ///   (`min_size`, both sides) in its fill and corners, centred on the
 ///   item's first line, `bullet_gap` before the item's text, where the theme
 ///   states its fill and both sides; else iced's own "•". Each item's text
@@ -24,7 +27,8 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 ///   the column before it; where `list_indent` is unstated the marker and
 ///   the text stand side by side, `bullet_gap` apart, inside iced's own
 ///   padding. A task's check box is iced's own, laid as a bullet.
-/// - **Numbers.** Where the theme states `list_indent`, a number and its
+/// - **Numbers.** Where the theme states `list_indent` (and the space
+///   between blocks, below), a number and its
 ///   "." in `rich_text.number`'s font, size and colour, each iced's own
 ///   where unstated, in the column before the item's text, at
 ///   `number_align`'s side (iced's own right where unstated). The model
@@ -43,14 +47,16 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 ///   over iced's own. iced's `Style` takes no size for inline code: it is
 ///   drawn at its paragraph's size, `code_label`'s size not read.
 ///
-/// Where the theme states a list's bullet, `bullet_gap` or `list_indent`
-/// (a numbered list: `list_indent`), the viewer lays the list itself, and
-/// its items, and the blocks of an item, stand the document's spacing
-/// apart (`Settings::spacing`), which no theme datum states (docs/todo.md,
-/// "rich text list spacing laid by the connector has no source"); where
-/// the theme states none of them, the list is `inner`'s. iced lays a
-/// document from left to right alone, so the parts are laid so whatever
-/// the theme's direction.
+/// Where the theme states the space between blocks (`rich_text.block_spacing`)
+/// and a list's bullet, `bullet_gap` or `list_indent` (a numbered list:
+/// `list_indent`), the viewer lays the list itself, its items, and the
+/// blocks of an item, that space apart: `rich_text.layout`'s rule at the
+/// document's text size where the layout is stated
+/// (`RichTextLayout::block_spacing`, one block margin), else
+/// `block_spacing` as stated. Where the theme states no space between
+/// blocks, or none of those parts, the list is `inner`'s, unchanged, a
+/// stated bullet's look too. iced lays a document from left to right alone,
+/// so the parts are laid so whatever the theme's direction.
 ///
 /// ```rust,no_run
 /// use iced::widget::markdown;
@@ -84,6 +90,11 @@ pub struct RichText<V> {
     bullet: Option<(Look, [f32; 2])>,
     bullet_gap: Option<f32>,
     list_indent: Option<f32>,
+    /// `rich_text.block_spacing`, where stated: the space between two
+    /// blocks at the body font.
+    block_spacing: Option<f32>,
+    /// `rich_text.layout`, whose rule gives the space at another font.
+    layout: Option<RichTextLayout>,
     number: Label,
     number_align: Option<Horizontal>,
     quote: Option<Quote>,
@@ -228,6 +239,10 @@ impl<V> RichText<V> {
             bullet,
             bullet_gap: rich.bullet_gap,
             list_indent: rich.list_indent,
+            block_spacing: rich
+                .block_spacing
+                .filter(|space| space.is_finite() && *space >= 0.0),
+            layout: rich.layout,
             number: Label::of(&rich.number)?,
             number_align,
             quote,
@@ -261,9 +276,36 @@ impl<V> RichText<V> {
         }
     }
 
-    /// Whether the viewer lays a bulleted list itself.
+    /// Whether the viewer lays a bulleted list itself: where the theme
+    /// states the space between blocks and the list's look.
     fn lays_bullets(&self) -> bool {
-        self.bullet.is_some() || self.bullet_gap.is_some() || self.list_indent.is_some()
+        self.block_spacing.is_some()
+            && (self.bullet.is_some() || self.bullet_gap.is_some() || self.list_indent.is_some())
+    }
+
+    /// Whether the viewer lays a numbered list itself: where the theme
+    /// states the space between blocks and the list's indent.
+    fn lays_numbers(&self) -> bool {
+        self.block_spacing.is_some() && self.list_indent.is_some()
+    }
+
+    /// `settings` with the space between the blocks of a list the viewer
+    /// lays: `rich_text.layout`'s rule at the document's text size where it
+    /// is stated (`RichTextLayout::block_spacing`), else
+    /// `rich_text.block_spacing` as stated; `settings` as they are where
+    /// the theme states no spacing.
+    fn list_settings(&self, settings: Settings) -> Settings {
+        let Some(stated) = self.block_spacing else {
+            return settings;
+        };
+        let spacing = match self.layout {
+            Some(layout) => layout.block_spacing(settings.text_size.0),
+            None => stated,
+        };
+        Settings {
+            spacing: Pixels(spacing),
+            ..settings
+        }
     }
 
     /// A list item's row: `marker` in the column before `items`, at `align`
@@ -352,6 +394,7 @@ where
         if !self.lays_bullets() {
             return self.inner.unordered_list(settings, bullets);
         }
+        let blocks = self.list_settings(settings);
         let line = LineHeight::default().to_absolute(settings.text_size);
         let gap = self.bullet_gap.unwrap_or(settings.spacing.0);
         let rows = bullets.iter().map(|bullet| {
@@ -366,7 +409,7 @@ where
                 (Bullet::Task { done, .. }, _) => checkbox(*done).size(settings.text_size).into(),
             };
             let marker = container(marker).height(line).align_y(Vertical::Center);
-            let items = markdown::view_with(bullet_items(bullet), settings, self);
+            let items = markdown::view_with(bullet_items(bullet), blocks, self);
             self.item_row(marker.into(), Horizontal::Right, gap, items)
         });
         // iced's own list pads itself by the spacing at either side.
@@ -374,10 +417,7 @@ where
             Some(_) => Padding::ZERO,
             None => Padding::from([0.0, settings.spacing.0]),
         };
-        column(rows)
-            .spacing(settings.spacing)
-            .padding(padding)
-            .into()
+        column(rows).spacing(blocks.spacing).padding(padding).into()
     }
 
     /// iced's own list (iced_widget 0.14.2 `src/markdown.rs`,
@@ -388,9 +428,10 @@ where
         start: u64,
         bullets: &'a [Bullet],
     ) -> Element<'a, Message, Theme, Renderer> {
-        if self.list_indent.is_none() {
+        if !self.lays_numbers() {
             return self.inner.ordered_list(settings, start, bullets);
         }
+        let blocks = self.list_settings(settings);
         let size = self.number.size.map_or(settings.text_size, Pixels);
         let font = self.number.font.unwrap_or(settings.style.font);
         let align = self.number_align.unwrap_or(Horizontal::Right);
@@ -403,10 +444,10 @@ where
                 Some(color) => label.color(color),
                 None => label,
             };
-            let items = markdown::view_with(bullet_items(bullet), settings, self);
+            let items = markdown::view_with(bullet_items(bullet), blocks, self);
             self.item_row(label.into(), align, settings.spacing.0, items)
         });
-        column(rows).spacing(settings.spacing).into()
+        column(rows).spacing(blocks.spacing).into()
     }
 
     /// iced's own quote (iced_widget 0.14.2 `src/markdown.rs`, `quote`) on

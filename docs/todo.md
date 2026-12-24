@@ -6897,18 +6897,15 @@ ruling.
       levels and more, a quote holding a list, Arabic, or a bullet's height off its line (K793, K796). Crate:
       native-theme; size S; checked: K792 to K796, the test `rich_text_s_markers_follow_q35_s_rules`. Run: probe Q37
       (the work folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K743) Rich text list spacing laid by the connector has no source; waits for core r60's
-      rich_text spacing datum. Where the theme states a list's `bullet`, `bullet_gap` or `list_indent` (a numbered
-      list: `list_indent`), the iced connector's `widgets::RichText` lays the list itself, its items and an item's
-      blocks the document's spacing (`markdown::Settings::spacing`) apart, which no theme datum states; iced's own
-      lists lay other spacings (iced_widget 0.14.2 `src/markdown.rs`, `unordered_list`, `ordered_list`), and KDE's
-      is one block margin, floor(pixel size / 2) (probe Q36; K743 reads Qt's items 6 px apart). So a theme stating
-      only `bullet_gap` moves the items apart. Decided (the coordinator, 2026-12-24, after probe Q36): where the
-      theme states the spacing (core round 60's `rich_text` datum, kde-breeze's), the connector lays its own list
-      with it; where the spacing is `None`, it draws iced's own list unchanged (`self.inner.unordered_list`,
-      `ordered_list`), even where the theme states a bullet's look; iced's factors are never written in the
-      connector. Crate: iced; size S; checked: the review of iced round 45 (M2), probe Q36; release in the
-      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K797) The space between a rich-text document's blocks outside a list is not the theme's in
+      iced: kde-breeze states `rich_text.block_spacing` (one block margin, floor(pixel size / 2), K797 to K801), which
+      `widgets::RichText` lays inside the lists it lays alone; the space between the document's other blocks
+      (paragraphs, headings, quotes, code blocks) is the application's `markdown::Settings::spacing`, and the iced
+      showcase passes iced's own (`Settings::with_text_size`). iced reuses that one number as a list's padding where
+      `list_indent` is unstated and as the gap before a number's item text, so a `RichText` method that gives the
+      document's settings the block spacing moves those too: say which of them follow it. Crate: iced; size S;
+      checked: core round 60's `RichTextWidget::block_spacing` doc, the test
+      `list_items_stand_one_block_margin_apart`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from
