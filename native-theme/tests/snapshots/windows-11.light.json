@@ -344,6 +344,7 @@
     "icon_text_gap": 8.0,
     "disabled_opacity": 1.0,
     "even_label_box": null,
+    "interaction": null,
     "body": {
       "exclusive": [
         [
@@ -1430,6 +1431,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "dot_reveal": null,
     "indicator": {
       "base": {
         "fill": "#00000006",
@@ -1641,6 +1643,7 @@
     "show_state_glyphs": null,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
+    "slide_fill": null,
     "track": {
       "base": {
         "fill": "#00000006",
@@ -1804,6 +1807,7 @@
     "tick_length": 4.0,
     "tick_length_above_only": null,
     "disabled_opacity": 1.0,
+    "interaction": null,
     "track": {
       "base": {
         "fill": "#00000072"
@@ -1943,6 +1947,7 @@
     "min_thumb_length": 17.0,
     "overlay_mode": false,
     "idle_line_weight": null,
+    "interaction": null,
     "track": {
       "base": {
         "fill": "#ffffff00"
@@ -2024,6 +2029,7 @@
     "indicator_side": null,
     "active_outward_corner_radius": 4.0,
     "document_line_one_device_pixel": null,
+    "interaction": null,
     "bar": {
       "base": {
         "fill": "#f3f3f3"
@@ -2142,6 +2148,7 @@
     "label_centring": null,
     "shortcut_gap": null,
     "trailing_padding_without_shortcuts": null,
+    "width_columns": null,
     "panel": {
       "base": {
         "fill": "#f9f9f9"
@@ -2702,6 +2709,8 @@
     "swatch": null,
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
+    "edit_list_as_plain": null,
+    "edit_focus": null,
     "interaction": null,
     "field": {
       "base": {
@@ -3156,6 +3165,7 @@
     "title_placement": null,
     "title_close_gap": null,
     "button_row_stacks": null,
+    "interaction": null,
     "panel": {
       "fill": "#f3f3f3",
       "stroke": {
@@ -3206,6 +3216,7 @@
     "origin": "native",
     "glides": null,
     "exit_transition": null,
+    "dismissal": null,
     "panel": {
       "fill": "#f9f9f9",
       "stroke": {
@@ -3421,7 +3432,9 @@
     "year_bevel": null,
     "year_field_chars": null,
     "table_placement": null,
-    "popup": {}
+    "popup": {},
+    "popup_date_actions": null,
+    "interaction": null
   },
   "rich_text": {
     "origin": "native",

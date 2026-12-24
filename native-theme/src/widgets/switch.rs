@@ -5,6 +5,27 @@ use crate::layout::LabelSide;
 use crate::query::StyleQuery;
 use crate::style::{PartStyle, TextStyle};
 
+/// How a switch's track is filled while its thumb slides
+/// ([`SwitchWidget::slide_fill`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum SlideFill {
+    /// KDE's `SwitchIndicator` (qqc2-desktop-style 6.33.0; kde-more.md K190):
+    /// the thumb's transition moves the thumb and nothing else; while it
+    /// slides the track is filled as the unchecked track, with the checked
+    /// track's fill from the track's leading end to the thumb's far edge, so
+    /// the checked fill neither fades nor jumps; the track's and the thumb's
+    /// lines change at once. Right to left mirrored, the leading end at the
+    /// right (K337).
+    BreezeTrack,
+}
+
 /// An on/off switch: its track, its thumb and its label. The on switch is
 /// the one queried with `CHECKED`.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +55,11 @@ pub struct SwitchWidget {
     /// track: 0 where the thumb is flush with the ends; `None` where no
     /// source states it (the toolkit's own place).
     pub thumb_inset: Option<f32>,
+    /// How the track is filled while the thumb slides; `None` where no
+    /// source states it (the toolkit's own). A connector fills the track by
+    /// the stated rule whatever the track's look and the thumb's transition,
+    /// and not where it is `None`.
+    pub slide_fill: Option<SlideFill>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
     pub(crate) label: TextRules,
@@ -76,6 +102,7 @@ impl SwitchWidget {
             show_state_glyphs,
             disabled_opacity,
             thumb_inset: None,
+            slide_fill: None,
             track,
             thumb,
             label,

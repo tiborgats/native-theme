@@ -7,7 +7,7 @@ use crate::color::Color;
 use crate::geometry::{Edges, Stroke};
 use crate::motion::Transition;
 use crate::query::StyleQuery;
-use crate::style::{IconStyle, PartStyle, TextStyle};
+use crate::style::{FocusIndicator, IconStyle, PartStyle, TextStyle};
 
 /// A colour shown as a box in a combo box (a colour combo box): in the
 /// field and in a row of its list, with what else that list has of its own.
@@ -216,6 +216,21 @@ pub struct ComboBoxWidget {
     /// closed the list, also reaches the window, where a dialog's default
     /// button takes it. `None` where no source states it: it does not.
     pub list_enter_reaches_parent: Option<bool>,
+    /// Whether an editable combo box's open list stands round the widget
+    /// where a plain one's stands round a widget of the same size: its
+    /// [`list`](Self::list) margin counted from where a plain box's field
+    /// would stand, the widget less [`field`](Self::field)'s margin, and not
+    /// from the editable field, which is the whole widget. `Some(false)`: the
+    /// margin counts from the editable field. `None` where no source states
+    /// it (the toolkit's own place).
+    pub edit_list_as_plain: Option<bool>,
+    /// The keyboard focus indicator of an editable combo box, drawn round
+    /// its field, the whole widget, whose line and padding are the text
+    /// field's: its offset counts from the widget's edge. A plain combo box's
+    /// indicator is [`field`](Self::field)'s `focus`, which an editable one
+    /// does not take. `None` where no source states it (the toolkit's own
+    /// focus look for an editable drop-down).
+    pub edit_focus: Option<FocusIndicator>,
     /// How the combo box and its open list answer the keyboard and the
     /// pointer; `None` where no source states it (the toolkit's own). A
     /// connector runs the stated model whatever the combo box's look, and
@@ -286,6 +301,8 @@ impl ComboBoxWidget {
             swatch: None,
             list_exit_transition: None,
             list_enter_reaches_parent: None,
+            edit_list_as_plain: None,
+            edit_focus: None,
             interaction: None,
             field,
             label,

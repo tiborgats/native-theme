@@ -48,7 +48,7 @@ pub struct QtMnemonicLine {
     wide: bool,
     /// Whether the line's pixel size, scale and pen are among those probe Q38 read a wide line's
     /// first column at (K856, K857): [`HALF_READ_PIXEL_SIZES`], [`HALF_READ_SCALES`] and a pen
-    /// of at most [`HALF_READ_LAST_PEN`].
+    /// of at most [`HALF_READ_LAST_RUN_PEN`] or one of [`HALF_READ_HIGH_PENS`].
     half_read: bool,
 }
 
@@ -60,8 +60,12 @@ const HALF_READ_PIXEL_SIZES: [i64; 5] = [11, 13, 15, 16, 18];
 /// The scales probe Q38 read a wide line starting on a device half at (K857).
 const HALF_READ_SCALES: [f32; 3] = [1.25, 1.5, 1.75];
 
-/// The last whole logical pen probe Q38 read a wide line starting on a device half at (K857).
-const HALF_READ_LAST_PEN: f64 = 2047.0;
+/// The last whole logical pen of the run of pens probe Q38 read a wide line starting on a device
+/// half at, every such pen from the first (K857: 2 to 254 at 1.25 and 1.75, 1 to 255 at 1.5).
+const HALF_READ_LAST_RUN_PEN: f64 = 255.0;
+
+/// The whole logical pens probe Q38 read past that run (K857); the pens between were not read.
+const HALF_READ_HIGH_PENS: [f64; 6] = [510.0, 511.0, 1022.0, 1023.0, 2046.0, 2047.0];
 
 /// The device x from which probe Q38 read a wide line's first column at an exact half never
 /// painted (K857); below it the column was painted in some lines and not in others (K858).
@@ -88,7 +92,8 @@ impl QtMnemonicLine {
     /// or not by the face and the size, and sometimes the pen's x; Qt's own line of widths 3, 5,
     /// 6 and 7 device pixels is painted there or not by its length and its start's binary
     /// magnitude, of widths 1, 2 and 4 never at 1.25). Q38 read 25 families at the pixel sizes
-    /// 11, 13, 15, 16 and 18 and the scales 1.25, 1.5 and 1.75 with whole pens up to 2047: from
+    /// 11, 13, 15, 16 and 18 and the scales 1.25, 1.5 and 1.75 with whole pens up to 255 and at
+    /// 510, 511, 1022, 1023, 2046 and 2047: from
     /// a device x of 16 the first column was never painted (K857: 132155 lines), as the rule
     /// gives, so the rule answers there; below it some lines painted it and others did not, with
     /// no rule found (K858), and at 24 pt and above it was painted at 17.5 (K785), so it stays
@@ -498,9 +503,10 @@ fn line(
         at.line_width
     };
     let below = ceil_pixel(at.position)?.min(at.descent.checked_sub(thickness)?);
+    let pen = f64::from(piece.start).trunc();
     let half_read = HALF_READ_PIXEL_SIZES.contains(&px)
         && HALF_READ_SCALES.contains(&scale)
-        && f64::from(piece.start).trunc() <= HALF_READ_LAST_PEN;
+        && (pen <= HALF_READ_LAST_RUN_PEN || HALF_READ_HIGH_PENS.contains(&pen));
     let logical = |fixed: i64| fixed as f64 / PIXEL as f64;
     let scale = f64::from(scale);
     let device = |logical: f64| (scale * logical) as f32;
@@ -1144,6 +1150,10 @@ mod tests {
         assert_eq!(columns(17, 1.25, 14.0..22.0), None);
         assert_eq!(columns(15, 2.5, 7.0..15.0), None);
         assert_eq!(columns(15, 1.5, 2049.0..2057.0), None);
+        // the last pen of the run read (1.5 x 255 = 382.5), and one between the pens read (1.5 x
+        // 1001 = 1501.5)
+        assert_eq!(columns(15, 1.5, 255.0..263.0), Some(383..395));
+        assert_eq!(columns(15, 1.5, 1001.0..1009.0), None);
         // not on a half: the rule as before
         assert_eq!(columns(15, 1.25, 12.0..20.0), Some(15..25));
     }

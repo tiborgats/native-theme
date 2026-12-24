@@ -50,6 +50,10 @@ use super::widgets::{
     SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
 use super::widgets::{
+    ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
+    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
+};
+use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
     ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget,
     PopoverWidget, ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -1185,7 +1189,11 @@ widget_patch! {
     ruled button: ButtonWidget, ButtonPatch, ButtonRule<ButtonMatcher> {
         parts { body: PartPatch, label: TextPatch, icon: IconPatch }
         set { icon_text_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit, even_label_box: bool => none }
+        opt {
+            disabled_opacity: f32 => unit,
+            even_label_box: bool => none,
+            interaction: ButtonInteraction => none,
+        }
     }
 }
 
@@ -1231,6 +1239,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             checked_fill_alpha: f32 => unit,
             hover_line_over: bool => none,
+            dot_reveal: DotReveal => none,
         }
     }
 }
@@ -1246,6 +1255,7 @@ widget_patch! {
             show_state_glyphs: bool => none,
             disabled_opacity: f32 => unit,
             thumb_inset: f32 => size,
+            slide_fill: SlideFill => none,
         }
     }
 }
@@ -1254,7 +1264,11 @@ widget_patch! {
     ruled slider: SliderWidget, SliderPatch, SliderRule<()> {
         parts { track: PartPatch, active_track: PartPatch, thumb: PartPatch, tick: PartPatch }
         set { tick_length: f32 => size }
-        opt { disabled_opacity: f32 => unit, tick_length_above_only: f32 => size }
+        opt {
+            disabled_opacity: f32 => unit,
+            tick_length_above_only: f32 => size,
+            interaction: SliderInteraction => none,
+        }
     }
 }
 
@@ -1278,7 +1292,7 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt { idle_line_weight: f32 => unit }
+        opt { idle_line_weight: f32 => unit, interaction: ScrollbarInteraction => none }
     }
 }
 
@@ -1298,6 +1312,7 @@ widget_patch! {
             indicator_side: TabIndicatorSide => none,
             active_outward_corner_radius: f32 => size,
             document_line_one_device_pixel: bool => none,
+            interaction: TabInteraction => none,
         }
     }
 }
@@ -1327,6 +1342,7 @@ widget_patch! {
             label_centring: WholePixelCentring => none,
             shortcut_gap: f32 => size,
             trailing_padding_without_shortcuts: f32 => size,
+            width_columns: [f32; 2] => sizes,
         }
     }
 }
@@ -1442,6 +1458,8 @@ widget_patch! {
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
             list_enter_reaches_parent: bool => none,
+            edit_list_as_plain: bool => none,
+            edit_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
         }
     }
@@ -1555,6 +1573,8 @@ widget_patch! {
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
             table_placement: DateTablePlacement => none,
+            popup_date_actions: bool => none,
+            interaction: CalendarInteraction => none,
         }
     }
 }
@@ -1621,6 +1641,7 @@ widget_patch! {
             title_placement: DialogTitlePlacement => none,
             title_close_gap: f32 => size,
             button_row_stacks: bool => none,
+            interaction: DialogInteraction => none,
         }
     }
 }
@@ -1629,7 +1650,11 @@ widget_patch! {
     static tooltip: TooltipWidget, TooltipPatch {
         parts { panel: PartPatch, text: TextPatch }
         set {}
-        opt { glides: bool => none, exit_transition: Transition => transition }
+        opt {
+            glides: bool => none,
+            exit_transition: Transition => transition,
+            dismissal: TooltipDismissal => none,
+        }
     }
 }
 
@@ -1890,6 +1915,15 @@ finite_without_numbers!(
     WholePixelCentring,
     ProgressLabelLayout,
     MarkReveal,
+    ButtonInteraction,
+    DialogInteraction,
+    CalendarInteraction,
+    TooltipDismissal,
+    TabInteraction,
+    SliderInteraction,
+    ScrollbarInteraction,
+    DotReveal,
+    SlideFill,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
@@ -2536,6 +2570,9 @@ impl Rescale {
         }
         if let Some(column) = &mut theme.menu.arrow_column {
             column.iter_mut().for_each(|length| self.gap(length));
+        }
+        if let Some(rooms) = &mut theme.menu.width_columns {
+            rooms.iter_mut().for_each(|length| self.gap(length));
         }
         self.optional_gap(&mut theme.menu.label_inset);
         if let Some(section) = &mut theme.menu.section {
