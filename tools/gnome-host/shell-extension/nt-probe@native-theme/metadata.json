@@ -1,0 +1,6 @@
+{
+  "uuid": "nt-probe@native-theme",
+  "name": "native-theme probe",
+  "description": "Measurement only, in the GNOME container: the windows' places, pointer and key input through Clutter's virtual devices, and the shell's unsafe mode for its Screenshot interface (tools/gnome-host/passes.sh).",
+  "shell-version": ["49", "50", "51", "52"]
+}

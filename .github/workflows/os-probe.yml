@@ -3,8 +3,9 @@ name: OS probe
 # Runs tools/os-probe (native-theme-os-probe, never published) on each macOS
 # and Windows runner image and uploads what the OS reported: probe.toml and,
 # on macOS, the control renders; and the GNOME jobs, in the GNOME container
-# (tools/linux-containers/gnome): its build, the harness (tools/gnome-host) and
-# the vector generator (tools/gnome-vectors); and the KDE jobs, in the KDE
+# (tools/linux-containers/gnome): its build, the harness (tools/gnome-host),
+# the vector generator (tools/gnome-vectors) and the session passes
+# (tools/gnome-host/passes.sh); and the KDE jobs, in the KDE
 # container (tools/linux-containers/kde): its build, the accent run
 # (scripts/measure_kde_accent.sh) and the render host (tools/kde-host); the
 # Android host (tools/android-host) on the emulator; the WinUI host
@@ -22,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host); empty runs every job"
+        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, gnome-passes, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host); empty runs every job"
         required: false
         default: ""
       images:
@@ -530,7 +531,9 @@ jobs:
   # built from the Arch Linux Archive snapshot of the release set, checked to
   # carry the release set's libadwaita, GTK and gsettings-desktop-schemas, and
   # pushed to ghcr.io for the GNOME jobs to pull. packages.txt lists every
-  # package the image holds.
+  # package the image holds. The session target (GNOME Shell, the desktop
+  # portal, IBus, from the same snapshot) is built on it and pushed beside it
+  # for gnome-passes; session-packages.txt lists its packages.
   gnome-container:
     name: GNOME container
     if: inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',gnome-container,')
@@ -540,14 +543,19 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/tiborgats/native-theme-gnome:2026-10-29
+      SESSION_IMAGE: ghcr.io/tiborgats/native-theme-gnome:2026-10-29-session
     steps:
       - uses: actions/checkout@v6
       - name: Build the image
         run: |
-          docker build \
+          docker build --target base \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.description=native-theme's GNOME measurement container (Arch Linux Archive 2026/10/29)" \
             -t "$IMAGE" -f tools/linux-containers/gnome/Containerfile tools/linux-containers/gnome
+          docker build --target session \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.description=native-theme's GNOME session container: the base image with GNOME Shell, the desktop portal and IBus (Arch Linux Archive 2026/10/29)" \
+            -t "$SESSION_IMAGE" -f tools/linux-containers/gnome/Containerfile tools/linux-containers/gnome
       - name: Check the release set
         run: |
           mkdir -p gnome-container
@@ -558,10 +566,15 @@ jobs:
           grep -Fx -f gnome-container/expected.txt gnome-container/packages.txt | sort > gnome-container/found.txt
           cat gnome-container/found.txt
           cmp gnome-container/expected.txt gnome-container/found.txt
+          docker run --rm "$SESSION_IMAGE" cat /usr/share/native-theme/packages.txt > gnome-container/session-packages.txt
+          grep -Fx -f gnome-container/expected.txt gnome-container/session-packages.txt | sort > gnome-container/session-found.txt
+          cmp gnome-container/expected.txt gnome-container/session-found.txt
+          grep -E '^(gnome-shell|xdg-desktop-portal|xdg-desktop-portal-gnome|ibus|ibus-hangul|python-gobject) ' gnome-container/session-packages.txt
       - name: Push the image
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGE" | tee gnome-container/push.txt
+          docker push "$SESSION_IMAGE" | tee gnome-container/session-push.txt
           docker logout ghcr.io
       - name: Upload the image's record
         if: always()
@@ -669,6 +682,56 @@ jobs:
         with:
           name: gnome-vectors
           path: gnome-vectors-out
+
+  # The GNOME session passes (P1 to P7 of the 0.8.4 GNOME measurement): the
+  # session image's headless GNOME Shell with GTK on its Wayland display, the
+  # desktop portal as the session activates it, IBus for the input method;
+  # each pass run twice, each run in a fresh session, and the two compared
+  # file by file (tools/gnome-host/passes.sh). One runner per pass.
+  gnome-passes:
+    name: GNOME session pass (${{ matrix.pass }})
+    needs: gnome-container
+    if: >-
+      !cancelled() && needs.gnome-container.result != 'failure'
+      && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',gnome-passes,'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        pass: [P1, P2, P3, P4, P5, P6, P7]
+    env:
+      IMAGE: ghcr.io/tiborgats/native-theme-gnome:2026-10-29-session
+      OUT: gnome-passes-out
+    steps:
+      - uses: actions/checkout@v6
+      - name: Pull the image
+        run: |
+          mkdir -p "$OUT"
+          docker logout ghcr.io > /dev/null 2>&1 || true
+          if docker pull "$IMAGE" > "$OUT/pull.txt" 2>&1; then
+            echo "pull without credentials: succeeded" | tee -a "$OUT/pull.txt"
+          else
+            echo "pull without credentials: failed" | tee -a "$OUT/pull.txt"
+            echo "::warning::$IMAGE does not pull without credentials"
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker pull "$IMAGE"
+            docker logout ghcr.io
+          fi
+          cat "$OUT/pull.txt"
+      - name: Run the pass
+        run: |
+          docker run --rm --shm-size=1g -v "$PWD:/work" -w /work "$IMAGE" \
+            bash tools/gnome-host/passes.sh "${{ matrix.pass }}" "$OUT"
+      - name: Upload the pass's output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gnome-passes-${{ matrix.pass }}
+          path: gnome-passes-out
 
   # The KDE container (D2, spike K): tools/linux-containers/kde/Containerfile
   # built from the Arch Linux Archive snapshot of the release set, checked to

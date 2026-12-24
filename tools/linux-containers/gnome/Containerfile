@@ -9,8 +9,14 @@
 # alone then moves each of its packages to the snapshot's version, downgrades
 # included. /usr/share/native-theme/packages.txt lists every installed package
 # (`pacman -Q`), for the evidence files to record.
+#
+# Two targets: `base` (the image above, pushed as :2026-10-29) and `session`,
+# which adds GNOME Shell, the desktop portal with its GNOME backend, IBus with
+# its Hangul engine and a Korean font, all from the same snapshot, for the
+# session passes (tools/gnome-host/passes.sh), pushed as
+# :2026-10-29-session. Its packages.txt lists the session image's packages.
 
-FROM docker.io/library/archlinux:base-20261025.0.616225@sha256:e82623936fa1a69700b48e98b058df6eaab18b737c27473a7234a40fdecb9413
+FROM docker.io/library/archlinux:base-20261025.0.616225@sha256:e82623936fa1a69700b48e98b058df6eaab18b737c27473a7234a40fdecb9413 AS base
 
 ARG SNAPSHOT=2026/10/29
 
@@ -23,4 +29,12 @@ RUN echo "Server = https://archive.archlinux.org/repos/${SNAPSHOT}/\$repo/os/\$a
  && rm -rf /var/cache/pacman/pkg/* \
  && mkdir -p /usr/share/native-theme \
  && echo "${SNAPSHOT}" > /usr/share/native-theme/snapshot.txt \
+ && pacman -Q > /usr/share/native-theme/packages.txt
+
+FROM base AS session
+
+RUN pacman -S --noconfirm --needed \
+      gnome-shell xdg-desktop-portal xdg-desktop-portal-gnome python-gobject \
+      ibus ibus-hangul adobe-source-han-sans-kr-fonts \
+ && rm -rf /var/cache/pacman/pkg/* \
  && pacman -Q > /usr/share/native-theme/packages.txt
