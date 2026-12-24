@@ -3456,6 +3456,61 @@ fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppCont
     assert_eq!(fill_after(cx, 150), first, "still");
 }
 
+/// K199's gate as a widget paints it (the review of round 28, S1): adwaita's
+/// progress track, 8 high with corners of 9, is a quad of radii 4 and no
+/// path, as gpui fits a quad's radii; the same theme stating Qt's painter
+/// (`layout.raster_rule` `QtRaster`) paints it as a path of quarter
+/// ellipses.
+#[gpui::test]
+fn the_tracks_long_corners_are_cut_per_axis_only_under_qts_painter(cx: &mut TestAppContext) {
+    use native_theme::RasterRule;
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_ne!(adwaita.layout.raster_rule, Some(RasterRule::QtRaster));
+    for qt in [false, true] {
+        let mut r = adwaita.clone();
+        if qt {
+            r.layout.raster_rule = Some(RasterRule::QtRaster);
+        }
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| ProgressBar::new("p").into_any_element()),
+        );
+        let bar = bounds(cx, "native-progress");
+        assert_eq!(f32::from(bar.size.height), 8., "precondition: 8 high");
+        crate::widgets::frame::take_paths();
+        repaint(cx);
+        let paths = crate::widgets::frame::take_paths();
+        let (s, b) =
+            cx.update(|window, _| (window.scale_factor(), bar.scale(window.scale_factor())));
+        let near = |a: &Bounds<gpui::ScaledPixels>| {
+            (a.left().0 - b.left().0).abs() <= 0.01
+                && (a.top().0 - b.top().0).abs() <= 0.01
+                && (a.size.width.0 - b.size.width.0).abs() <= 0.01
+                && (a.size.height.0 - b.size.height.0).abs() <= 0.01
+        };
+        let path = paths
+            .iter()
+            .any(|(at, width, _)| width.is_none() && near(at));
+        assert_eq!(path, qt, "qt {qt}: the track a path: {paths:?}");
+        let quad = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .find(|q| q.bounds == b && !q.background.is_transparent())
+        });
+        if qt {
+            assert!(quad.is_none(), "no quad under Qt's painter: {quad:?}");
+        } else {
+            assert_eq!(
+                quad.map(|q| q.corner_radii.top_left.0),
+                Some(4. * s),
+                "gpui's fit, a quarter circle"
+            );
+        }
+    }
+}
+
 /// The spinner draws the icon set's indicator where the set has one, filling
 /// `spinner.diameter`, and the arc for a set without one.
 #[gpui::test]
@@ -4891,8 +4946,8 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
 /// The solid fill of the quad painted at `b`, given in window pixels.
 /// [`painted_fill`], or the fill the frame painted on `b` as a path where
 /// a corner is a quarter ellipse (`frame::take_paths`, read off a frame
-/// painted anew, [`repaint`]): adwaita's track, 8 high with corners of 9,
-/// ends in quarter ellipses 9 across and 4 down.
+/// painted anew, [`repaint`]), as under Qt's painter (`layout.raster_rule`
+/// `QtRaster`) an over-long radius is cut per axis.
 fn painted_fill_or_path(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
     crate::widgets::frame::take_paths();
     repaint(cx);

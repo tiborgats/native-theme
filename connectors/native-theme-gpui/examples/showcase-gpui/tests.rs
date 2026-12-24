@@ -18265,11 +18265,8 @@ fn install_next_layout(
     install_next(cx, &r);
 }
 
-/// The installed 0.8.0 theme's layout metric `build` reads
-/// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
-/// `section_gap`), as the pages read it.
-/// The width of a border side `geometry::toolbar` sets, none where it sets
-/// no side.
+/// The width of a border side `geometry::toolbar` sets, 0 where it sets no
+/// side, `None` for a width not in pixels.
 fn border_side(side: Option<gpui::AbsoluteLength>) -> Option<Pixels> {
     match side {
         Some(gpui::AbsoluteLength::Pixels(width)) => Some(width),
@@ -18292,6 +18289,9 @@ fn toolbar_line_top(r: &native_theme::ResolvedTheme) -> native_theme_gpui::Mappe
     ))
 }
 
+/// The installed 0.8.0 theme's layout metric `build` reads
+/// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
+/// `section_gap`), as the pages read it.
 fn layout_metric(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,

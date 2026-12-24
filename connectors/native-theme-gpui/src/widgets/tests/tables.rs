@@ -2256,7 +2256,10 @@ fn unrounded_edges(cx: &mut VisualTestContext, state: &MirroredState, ix: usize)
 /// the row holding its centre; a tie is tinted at neither edge (limits,
 /// gpui round 28). Scrolled by part of a device pixel at 0.75 and 1.25,
 /// some edge tints at a cover that is no tie, some tie tints nothing, and
-/// every tint lies on the cut device row the selected row's fill holds.
+/// every tint lies on the cut device row the selected row's fill holds; at
+/// 0.8, where the rows' 30 make whole device pixels and so drift not, a
+/// bottom edge tints too (the review of round 28, minor 2). A tie is a
+/// cover of a half within 1e-4.
 #[gpui::test]
 fn a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row(
     base: &mut TestAppContext,
@@ -2279,10 +2282,10 @@ fn a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_ro
         .map(|fill| crate::hsla(fill.focused))
         .collect();
     assert!(!tints.is_empty(), "kde-breeze states Q32's tints");
-    for scale in [0.75_f32, 1.25] {
+    for scale in [0.75_f32, 1.25, 0.8] {
         let mut app = base.clone();
         let (cx, state) = mirrored_stripes(&mut app, &r, 1, scale);
-        let (mut tinted, mut ties) = (0, 0);
+        let (mut tinted, mut ties, mut bottoms) = (0, 0, 0);
         let mut off = Vec::new();
         for step in 0..8 {
             if step > 0 {
@@ -2318,7 +2321,7 @@ fn a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_ro
                 (RowEdge::Top, top, 1.0 - share(top), first),
                 (RowEdge::Bottom, bottom, share(bottom), end - 1.0),
             ] {
-                let tie = (cover * 100.0).round() == 50.0;
+                let tie = (cover - 0.5).abs() <= 1e-4;
                 let cut = (scale * y).floor();
                 let want = (share(y) > 0.0 && !tie && row == cut)
                     .then(|| r.list.selected_edge_fill(query, scale, edge, cover))
@@ -2336,11 +2339,19 @@ fn a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_ro
                 }
                 if drawn.is_some() {
                     tinted += 1;
+                    if edge == RowEdge::Bottom {
+                        bottoms += 1;
+                    }
                 }
             }
         }
         assert!(off.is_empty(), "{off:#?}");
         assert!(tinted > 0, "at {scale}: no edge tinted");
-        assert!(ties > 0, "at {scale}: no tie reached");
+        let device_height = scale * 30.0;
+        if (device_height - device_height.round()).abs() < 1e-3 {
+            assert!(bottoms > 0, "at {scale}: no bottom edge tinted");
+        } else {
+            assert!(ties > 0, "at {scale}: no tie reached");
+        }
     }
 }

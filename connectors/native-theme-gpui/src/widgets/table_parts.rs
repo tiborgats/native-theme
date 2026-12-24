@@ -1212,7 +1212,7 @@ impl EdgeTints {
                 .selected_edge_fill(query, scale, edge, cover)
                 .map(crate::hsla)
         };
-        let tie = |cover: f32| (cover * 100.0).round() == 50.0;
+        let tie = |cover: f32| (cover - 0.5).abs() <= 1e-4;
         let first = (f32::from(laid.top()) * scale).round();
         let last = (f32::from(laid.bottom()) * scale).round() - 1.0;
         let top_cover = 1.0 - share(top);
