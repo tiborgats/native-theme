@@ -26322,3 +26322,38 @@ scheme = "dark"
 at = "combo_box.edit_list_as_plain"
 value = true
 source = "kde-more.md K909 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: a plain and an editable QComboBox 200 wide open the same popup, at the widget's x and width, its top 1 above the widget's bottom; round the editable field, the whole widget, 0 at the sides and 1 over its lower edge) (core round 65, the review of round 64, M1)"
+[[entry]]
+row = "KDE K179"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "radio.dot_reveal"
+value = "breeze_grow"
+source = "kde-more.md K179 (Breeze 6.8.4 on Qt 6.12.1, light and dark, scales 1 and 2: both ways the dot drawn at radius 3c and opacity c with the fill's fade, its area c³ within 0.02 where c is 0.37 or more), K53; a behaviour of the style, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K179"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "radio.dot_reveal"
+value = "breeze_grow"
+source = "kde-more.md K179 (Breeze 6.8.4 on Qt 6.12.1, light and dark, scales 1 and 2: both ways the dot drawn at radius 3c and opacity c with the fill's fade, its area c³ within 0.02 where c is 0.37 or more), K53; a behaviour of the style, the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K190"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.slide_fill"
+value = "breeze_track"
+source = "kde-more.md K190 (qqc2-desktop-style 6.33.0 SwitchIndicator: the checked fill from the track's leading end to the thumb's far edge, the lines changing at once), K337 (light, scale 1: the fill follows the thumb, right to left mirrored); the same datum in both schemes (core round 65, the datums decision's §11)"
+
+[[entry]]
+row = "KDE K190"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.slide_fill"
+value = "breeze_track"
+source = "kde-more.md K190 (qqc2-desktop-style 6.33.0 SwitchIndicator: the checked fill from the track's leading end to the thumb's far edge, the lines changing at once), K337 (light, scale 1: the fill follows the thumb, right to left mirrored); the same datum in both schemes (core round 65, the datums decision's §11)"

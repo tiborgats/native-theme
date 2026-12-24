@@ -1803,6 +1803,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": 0.3,
     "hover_line_over": true,
+    "dot_reveal": "breeze_grow",
     "indicator": {
       "exclusive": [
         [
@@ -2069,6 +2070,7 @@
     "show_state_glyphs": false,
     "disabled_opacity": 1.0,
     "thumb_inset": 0.0,
+    "slide_fill": "breeze_track",
     "track": {
       "base": {
         "fill": "#3e4144",

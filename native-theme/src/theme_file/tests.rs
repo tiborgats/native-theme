@@ -1606,6 +1606,20 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `radio.dot_reveal`; a hover line over the circle alone states none.
+    a_theme_file_states_the_radio_dot_reveal:
+    radio.dot_reveal = crate::DotReveal::BreezeGrow;
+    "widgets.radio", "dot_reveal = \"breeze_grow\""; "hover_line_over = true"
+}
+
+a_theme_file_states! {
+    /// `switch.slide_fill`; a thumb's inset alone states none.
+    a_theme_file_states_the_switch_slide_fill:
+    switch.slide_fill = crate::SlideFill::BreezeTrack;
+    "widgets.switch", "slide_fill = \"breeze_track\""; "thumb_inset = 0.0"
+}
+
+a_theme_file_states! {
     /// `button.interaction`; an even label box alone states none.
     a_theme_file_states_the_button_interaction:
     button.interaction = crate::ButtonInteraction::QAbstractButton;

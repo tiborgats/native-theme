@@ -378,8 +378,8 @@ pub use widgets::{
     RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
-    ButtonInteraction, CalendarInteraction, DialogInteraction, ScrollbarInteraction,
-    SliderInteraction, TabInteraction, TooltipDismissal,
+    ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
+    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,

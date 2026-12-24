@@ -982,6 +982,7 @@
     "disabled_opacity": 0.4,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "dot_reveal": null,
     "indicator": {
       "base": {
         "fill": "#303034",
@@ -1125,6 +1126,7 @@
     "show_state_glyphs": null,
     "disabled_opacity": 0.4,
     "thumb_inset": null,
+    "slide_fill": null,
     "track": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.15)",

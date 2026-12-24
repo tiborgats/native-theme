@@ -102,7 +102,7 @@ pub use slider::{SliderInteraction, SliderParts, SliderWidget};
 pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
-pub use switch::{SwitchParts, SwitchWidget};
+pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
 pub use toolbar::{ToolbarParts, ToolbarWidget};
@@ -302,7 +302,12 @@ pub enum MarkReveal {
     /// ms, 1.00 from 117 ms by `setCheckState` and 132 ms by Space); from
     /// partly checked to checked the mark is there at once, whole; from
     /// unchecked to partly checked the partial mark shows only at the end.
-    /// How the fill's fade runs is the indicator's fade's
+    /// Checked and partly checked change into each other at once, nothing
+    /// fading (measured from partly checked to checked, K178; the other way
+    /// is K178's reading of the same branch, not measured). While the fill
+    /// fades in or out the box's line stays the unchecked one, its inner
+    /// half tinted as [`indicator_passes`](crate::indicator_passes) lays it
+    /// (K208). How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
     DrawnAlong,
 }
@@ -433,6 +438,27 @@ impl CheckboxWidget {
 // radio
 // ---------------------------------------------------------------------------
 
+/// How a radio button's dot comes and goes as the button is checked and
+/// unchecked ([`RadioWidget::dot_reveal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DotReveal {
+    /// Breeze's, under Qt (kde-more.md K179, light and dark, scales 1 and 2;
+    /// K53): both ways the dot grows and fades in, or shrinks and fades out,
+    /// together, drawn at `c` of its settled radius and at opacity `c`, `c`
+    /// the indicator's fade's progress, the fill fading with it; the
+    /// circle's line leaves the checked colour in the first frame when the
+    /// button is unchecked and takes it with the last step when it is
+    /// checked. How the fade runs is the indicator's fade's.
+    BreezeGrow,
+}
+
 /// A radio button.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -456,6 +482,11 @@ pub struct RadioWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
+    /// How the dot comes and goes as the button is checked and unchecked;
+    /// `None` where no source states it (the toolkit's own). A connector
+    /// draws the dot by the stated rule whatever the dot's look and the
+    /// indicator's fade, and not where it is `None`.
+    pub dot_reveal: Option<DotReveal>,
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
     pub(crate) label: TextRules,
@@ -498,6 +529,7 @@ impl RadioWidget {
             disabled_opacity,
             checked_fill_alpha: None,
             hover_line_over: None,
+            dot_reveal: None,
             indicator,
             dot,
             label,

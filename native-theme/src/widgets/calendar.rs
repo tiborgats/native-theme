@@ -140,8 +140,30 @@ pub enum DateTablePlacement {
     /// #202326 under bold #232629 / #fcfcfc, the line #232629 / #fcfcfc,
     /// days on #ffffff / #141618, today #9b59b6, other months #aaabac /
     /// #606263, Breeze's Window, View, LinkVisited and disabled text
-    /// colours). A connector draws a date table so only where this
-    /// placement is stated.
+    /// colours). The weekday names and today are bold, and the line under
+    /// the names is a pen of 1 centred 1 above the names' row's foot, from
+    /// 22.5 to 23.5 in a row 24 high, so two device pixels thick at 1.25,
+    /// 1.5 and 2 (K187, K242 (2)).
+    ///
+    /// **The picker round the table** (K187, K242, K272, at Noto Sans 10
+    /// pt, the same in logical pixels at 1, 1.25, 1.5 and 2): above the
+    /// table a row 37 high of six auto-raised tool buttons that take no focus
+    /// from a press, from the left the previous year's and the previous
+    /// month's arrows (28 × 28, 16 px icons `arrow-left-double` and
+    /// `arrow-left`), the month's name (105 × 37) and the year's (55 × 33,
+    /// checkable, opening the year's field,
+    /// [`CalendarWidget::year_popup`]), the next month's and the next year's
+    /// arrows (`arrow-right`, `arrow-right-double`), the names at 1 pt
+    /// above the body's size and no icon; 6 between the groups; below the
+    /// table a row 32 high, edge to edge: a framed tool button 32 × 32 with
+    /// `go-jump-today`, a line field for the typed date and a week's combo
+    /// box 91 wide. Right to left the whole picker is mirrored (K235).
+    ///
+    /// Not measured: whether the table always shows six week rows, a month
+    /// that starts on the first column starting in the second.
+    ///
+    /// A connector draws a date table so only where this placement is
+    /// stated.
     KDateTable,
 }
 

@@ -67,6 +67,20 @@ pub struct Typography {
     /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`). It
     /// states when the line shows, not where or how thick it is drawn, which
     /// [`mnemonic_line`](Self::mnemonic_line) states.
+    ///
+    /// Where it states a mode, [`MnemonicUnderline::Never`] too, the labels'
+    /// mnemonics take Qt's keys (kde-more.md K616 to K679): Alt and a
+    /// label's letter clicks its control or gives it the focus, as each kind
+    /// of control does; controls that share a letter take it in turns, in
+    /// the order they were made, going round, each turn giving the focus
+    /// alone; the menu bar's titles and an open menu's entries answer as
+    /// their own rows read.
+    /// [`mnemonic_keys_active`](crate::fonts::mnemonic_keys_active) says
+    /// where they apply, and
+    /// [`mnemonic_in_window`](crate::fonts::mnemonic_in_window),
+    /// [`mnemonic_on_closed_bar`](crate::fonts::mnemonic_on_closed_bar) and
+    /// [`mnemonic_in_open_menu`](crate::fonts::mnemonic_in_open_menu) give
+    /// each key's effect.
     pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
     /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's

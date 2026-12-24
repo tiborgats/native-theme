@@ -50,8 +50,8 @@ use super::widgets::{
     SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
 use super::widgets::{
-    ButtonInteraction, CalendarInteraction, DialogInteraction, ScrollbarInteraction,
-    SliderInteraction, TabInteraction, TooltipDismissal,
+    ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
+    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1239,6 +1239,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             checked_fill_alpha: f32 => unit,
             hover_line_over: bool => none,
+            dot_reveal: DotReveal => none,
         }
     }
 }
@@ -1254,6 +1255,7 @@ widget_patch! {
             show_state_glyphs: bool => none,
             disabled_opacity: f32 => unit,
             thumb_inset: f32 => size,
+            slide_fill: SlideFill => none,
         }
     }
 }
@@ -1919,6 +1921,8 @@ finite_without_numbers!(
     TabInteraction,
     SliderInteraction,
     ScrollbarInteraction,
+    DotReveal,
+    SlideFill,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,

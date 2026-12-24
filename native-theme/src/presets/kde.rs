@@ -299,8 +299,8 @@ use crate::widgets::{
     MessageWidget, RichTextLayout, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
-    ButtonInteraction, CalendarInteraction, DialogInteraction, ScrollbarInteraction,
-    TabInteraction, TooltipDismissal,
+    ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
+    SlideFill, TabInteraction, TooltipDismissal,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -9300,6 +9300,11 @@ fn radio(
     // `radio.hover_line_over`: kde-more.md K211: as the check box's (breezehelper.cpp
     // `renderRadioButton` at breeze v6.8.4)
     radio.hover_line_over = Some(true);
+    // `radio.dot_reveal`: kde-more.md K179 (measured, light and dark, 1 and 2): both ways the dot
+    // drawn at radius 3c and opacity c with the fill's fade (its area c³ within 0.02 where c is
+    // 0.37 or more), the line leaving the checked colour in the first frame and taking it with the
+    // last; K53
+    radio.dot_reveal = Some(DotReveal::BreezeGrow);
     radio
 }
 
@@ -12364,6 +12369,11 @@ fn switch(
     // off and on, light and dark, both directions): the 18 x 18 handle flush with the 36 wide
     // indicator's ends, at x 0 off and x 18 on, right to left mirrored
     switch.thumb_inset = Some(SWITCH_THUMB_INSET);
+    // `switch.slide_fill`: kde-more.md K190: the checked fill a rectangle from the track's leading
+    // end to the thumb's far edge, so it follows the thumb, the lines changing at once
+    // (private/SwitchIndicator.qml at qqc2-desktop-style v6.33.0); K337 (measured, light, 1): the
+    // fill follows the thumb both ways, right to left mirrored
+    switch.slide_fill = Some(SlideFill::BreezeTrack);
     switch
 }
 

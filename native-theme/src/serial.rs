@@ -1375,12 +1375,12 @@ ruled_widget! {
         indicator, checkmark, label, container
     }
     RadioWidget {
-        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over, dot_reveal;
         indicator, dot, label, container
     }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity,
-        thumb_inset;
+        thumb_inset, slide_fill;
         track, thumb, label
     }
     SliderWidget {

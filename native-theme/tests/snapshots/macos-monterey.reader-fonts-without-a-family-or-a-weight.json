@@ -914,6 +914,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "dot_reveal": null,
     "indicator": {
       "base": {
         "fill": "#ffffff",
@@ -1058,6 +1059,7 @@
     "show_state_glyphs": null,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
+    "slide_fill": null,
     "track": {
       "base": {
         "fill": "#0000001a",
