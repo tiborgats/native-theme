@@ -1248,8 +1248,6 @@ base = "kde-breeze"
 [typography]
 composition_underline = { kind = "underline", thickness = 1.0 }
 mnemonic_underline = "always"
-text_metrics = "qt_font_metrics"
-mnemonic_line = "qt_band"
 
 [colors]
 spelling_error = "#00ff00"
@@ -1258,7 +1256,6 @@ spelling_error = "#00ff00"
 scroll_edge_fade = true
 scroll_chaining = false
 overscroll = true
-raster_rule = "qt_raster"
 
 [marks]
 check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
@@ -1302,7 +1299,6 @@ footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 header_footer_from_outer_edge = false
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
-title_placement = "rounded_half_up"
 exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 window_margin = 12.0
 width_from_content = false
@@ -1321,7 +1317,6 @@ refused_day_hover_fill = "#00ff00"
 year_popup = { fill = "#0000ff", padding = { top = 4.0, right = 5.0, bottom = 4.0, left = 5.0 } }
 year_bevel = { light = "#ff0000", mid = "#00ff00", dark = "#0000ff", line_width = 2.0, mid_width = 1.0 }
 year_field_chars = 12.0
-names_end = "centre_inside"
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
@@ -1356,7 +1351,6 @@ grid_color_disabled = "#ff0000"
 grid_line_after_last_column = false
 rows_end_at_last_column = false
 selected_edge_fills = [{ scale = 1.25, edge = "top", cover = 0.75, focused = "#ff0000", unfocused = "#00ff00" }]
-header_line_placement = "aliased_clipped"
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1582,23 +1576,129 @@ fn a_theme_file_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
-/// `calendar.names_end` read from a theme file over a base that states none; a file that states
-/// the calendar's holiday colour alone does not state it.
-#[test]
-fn a_theme_file_states_the_calendar_names_end() -> TestResult {
-    let file = "name = \"dates\"\nbase = \"adwaita\"\n\n[widgets.calendar]\nnames_end = \"centre_inside\"\n";
-    let resolved = Theme::from_toml(file)?.resolve_current();
-    assert_eq!(
-        resolved.calendar.names_end,
-        Some(crate::CalendarNamesEnd::CentreInside)
-    );
-    let base = Theme::preset(Preset::Adwaita).resolve_current();
-    assert_eq!(base.calendar.names_end, None);
-    let holiday =
-        "name = \"holiday\"\nbase = \"adwaita\"\n\n[widgets.calendar]\nholiday = \"#0000ff\"\n";
-    let resolved = Theme::from_toml(holiday)?.resolve_current();
-    assert_eq!(resolved.calendar.names_end, None);
-    Ok(())
+/// A test that a datum is read from a theme file's `$section` over a base that states none, and
+/// that a file stating `$other` alone in the same section does not state it.
+macro_rules! a_theme_file_states {
+    ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $section:literal, $key:literal; $other:literal) => {
+        $(#[$doc])*
+        #[test]
+        fn $name() -> TestResult {
+            let file = format!("name = \"stated\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $key);
+            let resolved = Theme::from_toml(&file)?.resolve_current();
+            assert_eq!(resolved.$($field).+, Some($value));
+            let base = Theme::preset(Preset::Adwaita).resolve_current();
+            assert_eq!(base.$($field).+, None);
+            let other = format!("name = \"other\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $other);
+            let resolved = Theme::from_toml(&other)?.resolve_current();
+            assert_eq!(resolved.$($field).+, None);
+            Ok(())
+        }
+    };
+}
+
+a_theme_file_states! {
+    /// `list.interaction`; the stripes alone state none.
+    a_theme_file_states_the_list_interaction:
+    list.interaction = crate::ListInteraction::QtItemView;
+    "widgets.list", "interaction = \"qt_item_view\""; "alternate_rows = true"
+}
+
+a_theme_file_states! {
+    /// `sidebar.interaction`; the width alone states none.
+    a_theme_file_states_the_sidebar_interaction:
+    sidebar.interaction = crate::SidebarInteraction::KPageView;
+    "widgets.sidebar", "interaction = \"k_page_view\""; "width = 200.0"
+}
+
+a_theme_file_states! {
+    /// `menu.interaction`; a label inset alone states none.
+    a_theme_file_states_the_menu_interaction:
+    menu.interaction = crate::MenuInteraction::QMenu;
+    "widgets.menu", "interaction = \"q_menu\""; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `combo_box.interaction`; a row limit alone states none.
+    a_theme_file_states_the_combo_box_interaction:
+    combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
+    "widgets.combo_box", "interaction = \"q_combo_box\""; "max_rows = 5"
+}
+
+a_theme_file_states! {
+    /// `input.interaction`; the wheel alone states none.
+    a_theme_file_states_the_input_interaction:
+    input.interaction = crate::InputInteraction::QLineEdit;
+    "widgets.input", "interaction = \"q_line_edit\""; "wheel_steps = true"
+}
+
+a_theme_file_states! {
+    /// `timings.row_reveal_extra_ms`; a spin repeat alone states none.
+    a_theme_file_states_the_row_reveal_extra:
+    timings.row_reveal_extra_ms = 100;
+    "timings", "row_reveal_extra_ms = 100"; "spin_repeat_delay_ms = 300"
+}
+
+a_theme_file_states! {
+    /// `toolbar.item_centring`; the items' gap alone states none.
+    a_theme_file_states_the_toolbar_item_centring:
+    toolbar.item_centring = crate::WholePixelCentring::OddPixelBelow;
+    "widgets.toolbar", "item_centring = \"odd_pixel_below\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `menu.label_centring`; a label inset alone states none.
+    a_theme_file_states_the_menu_label_centring:
+    menu.label_centring = crate::WholePixelCentring::OddPixelBelow;
+    "widgets.menu", "label_centring = \"odd_pixel_below\""; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `badge.icon_text_gap`; the message's gap alone states none.
+    a_theme_file_states_the_badge_icon_text_gap:
+    badge.icon_text_gap = 4.0;
+    "widgets.badge", "icon_text_gap = 4.0"; "[widgets.message]\nicon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `progress_bar.label_layout`; the label's gap alone states none.
+    a_theme_file_states_the_progress_label_layout:
+    progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
+    "widgets.progress_bar", "label_layout = \"q_progress_bar\""; "label_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `checkbox.check_reveal`; the hover line alone states none.
+    a_theme_file_states_the_check_reveal:
+    checkbox.check_reveal = crate::MarkReveal::DrawnAlong;
+    "widgets.checkbox", "check_reveal = \"drawn_along\""; "hover_line_over = true"
+}
+
+a_theme_file_states! {
+    /// `tag.remove_gap`; the message's gap alone states none.
+    a_theme_file_states_the_tag_remove_gap:
+    tag.remove_gap = 4.0;
+    "widgets.tag", "remove_gap = 4.0"; "[widgets.message]\nicon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `message.icon_centred_up_to`; the message's gap alone states none.
+    a_theme_file_states_the_message_icon_centred_up_to:
+    message.icon_centred_up_to = 37.0;
+    "widgets.message", "icon_centred_up_to = 37.0"; "icon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `timings.long_press_clicks`; the row reveal's extra alone states none.
+    a_theme_file_states_the_long_press_clicks:
+    timings.long_press_clicks = true;
+    "timings", "long_press_clicks = true"; "row_reveal_extra_ms = 100"
+}
+
+a_theme_file_states! {
+    /// `calendar.table_placement`; the holiday colour alone states none.
+    a_theme_file_states_the_calendar_table_placement:
+    calendar.table_placement = crate::DateTablePlacement::KDateTable;
+    "widgets.calendar", "table_placement = \"k_date_table\""; "holiday = \"#0000ff\""
 }
 
 /// `typography.mnemonic_line` read from a theme file over a base that states none; a file that
@@ -1654,18 +1754,6 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
     assert_eq!(resolved.layout.scroll_chaining, Some(false));
     assert_eq!(resolved.layout.overscroll, Some(true));
-    assert_eq!(
-        resolved.typography.mnemonic_line,
-        Some(crate::MnemonicLinePlacement::QtBand)
-    );
-    assert_eq!(
-        resolved.typography.text_metrics,
-        Some(crate::TextMetrics::QtFontMetrics)
-    );
-    assert_eq!(
-        resolved.layout.raster_rule,
-        Some(crate::RasterRule::QtRaster)
-    );
     assert_eq!(
         resolved.marks.check,
         Some(MarkShape::Lines {
@@ -1742,10 +1830,6 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.close_button, Some(false));
-    assert_eq!(
-        dialog.title_placement,
-        Some(crate::DialogTitlePlacement::RoundedHalfUp)
-    );
     assert_eq!(dialog.header_footer_from_outer_edge, Some(false));
     let quart = Some(Transition {
         duration_ms: 300,
@@ -1784,10 +1868,6 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(BevelFrame::new(RED, GREEN, BLUE, 2.0, 1.0))
     );
     assert_eq!(calendar.year_field_chars, Some(12.0));
-    assert_eq!(
-        calendar.names_end,
-        Some(crate::CalendarNamesEnd::CentreInside)
-    );
     assert_eq!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         Edges::new(1.0, 2.0, 3.0, 4.0)
@@ -1845,10 +1925,6 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
-    assert_eq!(
-        resolved.list.header_line_placement,
-        Some(crate::HeaderLinePlacement::AliasedClipped)
-    );
     assert_eq!(
         resolved.list.selected_edge_fills.as_deref(),
         Some(

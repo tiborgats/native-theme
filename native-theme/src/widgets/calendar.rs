@@ -60,9 +60,8 @@ impl BevelFrame {
     }
 }
 
-/// Where a date table's weekday names' ground and the line under it end on
-/// device pixels at the table's right
-/// ([`CalendarWidget::names_end`]).
+/// How a date table lays its weekday names' row and its rows on device
+/// pixels ([`CalendarWidget::table_placement`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -71,15 +70,25 @@ impl BevelFrame {
     derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case")
 )]
-pub enum CalendarNamesEnd {
-    /// `KDatePicker`'s `KDateTable` under Qt: at scale `s` of 1 and above,
+pub enum DateTablePlacement {
+    /// `KDatePicker`'s `KDateTable` under Qt:
+    ///
+    /// **The rows.** Seven rows of `H / 7` logical pixels, row `r` (0 the
+    /// names' row, 1 to 6 the weeks) at the table's `y + r × H / 7`,
+    /// fractional where `H` is no multiple of 7, `s` times those on device
+    /// pixels; `H` is the table's height hint plus what the window has over
+    /// or under its own hint (kde-more.md K484, K485, K487: 264 of 264 runs;
+    /// K486: the window's logical height after it is shown).
+    ///
+    /// **The names' ground and line at scale 1 and above.** At scale `s`
     /// device column `j` is painted where `j + 0.5 <= s × E`, the columns
     /// whose centre lies at or before `s × E`, with `E = x0 + S + c − 0.5`,
     /// `x0` the table's logical left, `c = W / 7` a cell's width in a table
     /// `W` wide, and `S` the last cell's logical x, `c` added six times in
-    /// floating point from left to right and `6 × c` from right to left; so
-    /// the ground and the line can end one device column short of the
-    /// table's last. Both directions, the ground and the line alike
+    /// double precision (`f64`, as Qt sums them, K365) from left
+    /// to right and `6 × c` from right to left; so the ground and the line
+    /// can end one device column short of the table's last. Both
+    /// directions, the ground and the line alike
     /// (kde-more.md K269 (1): thirteen tables 284 to 300 wide at `x0` 0 to
     /// 240, at scale 1, light; K334 (1): 77 of 78 readings at scales 1 to
     /// 3, dark at 1 too, the miss K269 (2)'s at 3 left to right, W 284,
@@ -89,13 +98,24 @@ pub enum CalendarNamesEnd {
     /// and 1.5, light and dark, both directions, the ends on device columns
     /// 353 and 424).
     ///
-    /// Below scale 1 the rule does not give the end (K356): there the last
-    /// column is `floor(fma(s, c − 1, s × (x0 + S)))` (K383: 885 of 885
-    /// readings at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, both directions; not
-    /// verified that every Qt build computes it with a fused multiply-add),
-    /// and below 0.5 KDE ends one column short of that in some cases
-    /// (K400).
-    CentreInside,
+    /// **The names' cells below scale 1.** The rule above does not give the
+    /// end there (K356). Each names' cell is drawn as `drawRect(0, 0, c − 1,
+    /// h − 1)` with a pen of 1 and the ground's brush, aliased, under the
+    /// transform `(s, 0, 0, s, dx, dy)`, `dx = s × (x0 + X)`, `X` the cell's
+    /// logical x (`c` added cell by cell from left to right; from right to
+    /// left `6 × c` less `c` once per cell leftward) (K384: 4 060 of 4 060
+    /// cells; K385: the commands replayed under their clips, every pixel of
+    /// 580 cases), its device columns as
+    /// [`RasterRule::QtRaster`](crate::RasterRule::QtRaster)'s aliased
+    /// rectangle lays them, ties not exact (K386: 1 227 of 1 273 tie-decided
+    /// columns of P18; K387); so the last column is `floor(fma(s, c − 1, s ×
+    /// (x0 + S)))` (K383: 885 of 885 readings at 0.9, 0.8, 0.75, 0.7, 0.6
+    /// and 0.5, both directions; not verified that every Qt build computes
+    /// it with a fused multiply-add), and below 0.5 KDE ends one column
+    /// short of that in some cases (K400). The line under the names lies at
+    /// `y = H / 7 − 1` in the cell's frame, on the device row `floor(s ×
+    /// (top + H / 7 − 1))` (K424, K425: 72 readings at 0.4, 0.3 and 0.2).
+    KDateTable,
 }
 
 /// A date picker's month view: the month and the year above a grid of the
@@ -158,11 +178,11 @@ pub struct CalendarWidget {
     /// The width of the year entry's text, in advances of the body font's
     /// "x"; `None` where no source states it.
     pub year_field_chars: Option<f32>,
-    /// Where the weekday names' ground and the line under it end on device
-    /// pixels at the table's right; `None` where no source states it (the
-    /// toolkit's own end). A connector ends them by its rule where it is
+    /// How the date table lays its rows, and its weekday names' ground and
+    /// the line under it, on device pixels; `None` where no source states it
+    /// (the toolkit's own). A connector lays them by its rule where it is
     /// stated, whatever the calendar's colours, and not where it is `None`.
-    pub names_end: Option<CalendarNamesEnd>,
+    pub table_placement: Option<DateTablePlacement>,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
@@ -194,7 +214,7 @@ impl CalendarWidget {
             year_popup: PartStyle::default(),
             year_bevel: None,
             year_field_chars: None,
-            names_end: None,
+            table_placement: None,
             cell_height_from_font: false,
         }
     }

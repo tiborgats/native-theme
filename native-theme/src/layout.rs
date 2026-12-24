@@ -78,35 +78,61 @@ pub enum RasterRule {
     ///   ([`qt_pen_path`](crate::qt_pen_path)), the thin drawer where its
     ///   width times `s` is at most 1 and the wide pen's outline above
     ///   (kde-more.md K215: the fill to the centre line 0 steps of 255 from
-    ///   Breeze's own call in 73 cases of 25 parts, light and dark, at
-    ///   scales 1 and 2; K448: the scroll bar's thumb, the fill to the
-    ///   centre line, 22 of 22 rows within 2 steps at 2 to 0.2, light and
-    ///   dark).
+    ///   Breeze's own call in 73 cases measured, light and dark, at scales 1
+    ///   and 2, and three parts by source alone; K448: the scroll bar's
+    ///   thumb, a pen of 1.001, the fill to the centre line, 22 of 22 rows
+    ///   within 2 steps at 2 to 0.2, light and dark).
+    /// * **An aliased rectangle's fill** (`fillRect`, an aliased `drawRect`'s
+    ///   brush) covers the device columns `floor(l + 0.5)` to `floor(r −
+    ///   0.5)` of its device edges `l = s × x + dx` and `r = fma(s, w, l)`,
+    ///   and its pens the columns `floor(l)` and `floor(r)`; on each axis
+    ///   alike, so each device row goes to the rectangle holding its centre,
+    ///   and a centre on an edge to the upper one (K386: every untied column
+    ///   of P18 and P21a, and 1 227 of 1 273 and 711 of 714 columns decided
+    ///   by a tie, the misses within one ulp of a tie; K508: a table's rows,
+    ///   10 of 10 edges at 0.75 and 0.6).
+    /// * **Marks stroked by Qt's pen** ([`MarkShape`](crate::MarkShape)'s
+    ///   lines): square ends and a mitre join cut at twice the pen's width,
+    ///   `QPen`'s default ([`QtPenJoin::Miter`](crate::QtPenJoin::Miter) of
+    ///   2, [`qt_wide_pen_path`](crate::qt_wide_pen_path); K36: the check
+    ///   mark, square ends, mitred; K42: Breeze's arrows, square ends and a
+    ///   mitred corner; K160). Breeze's check mark and arrow meet at right
+    ///   angles, a mitre of `1 / sin 45°` ≈ 1.41 widths, which the limit does
+    ///   not cut.
     /// * **Below scale 1, the thin pen.** An aliased pen of one logical pixel
     ///   lays one device pixel on `floor(s × c)`, at `s` of its alpha (K389:
     ///   within 0.3 to 1.5 steps at every offset, at 0.9 to 0.2; the tab's
-    ///   underline K252 and K164, 32 of 32 at 0.9 to 0.3 and 8 of 8 at 0.9
-    ///   to 0.2, K393, K396; its ends `floor(s × L)` to `floor(s × R)`, K394;
-    ///   the slider's tick marks, 96 of 96 at 0.9 to 0.4, K395; the tool
-    ///   bar's separator K239, both directions at 0.9 to 0.2, K397; the
-    ///   expander's focus line and the table's grid K152, K398; the tree
-    ///   header's lines at 0.5, K404). An antialiased pen of one logical
-    ///   pixel is a box one device pixel wide at `s` of its alpha centred on
-    ///   `s × c`, each device pixel taking the box's share of it (K388: within
-    ///   1.0 to 1.8 steps at 0.9 to 0.2, 16 offsets each); a frame's pen lies
-    ///   half a pixel inside its edge (K390). Each is drawn inside its
-    ///   widget's device span, `r(s × x)` to `r(s × (x + w)) − 1` for a
-    ///   widget at `x`, `w` wide, `r(v)` being `floor(v + 0.5)` (K409, 894 of
-    ///   896), so a line on a device row outside it is not drawn (K416,
-    ///   K417).
+    ///   underline K252 and K164, its row 32 of 32 at 0.9 to 0.3 and 28 of 28
+    ///   at 0.2, its alpha within 3 steps 32 of 32 at 0.9 to 0.5 but 28 of 32
+    ///   at 0.4 and 0.3 and 24 of 28 at 0.2, the misses at 13.5 and 14 pt 4 to
+    ///   8 steps darker, K393, K396; its ends `floor(s × L)` to `floor(s ×
+    ///   R)`, `L` its first column and `R` its last column + 1 at scale 1,
+    ///   K394, but where its box reaches the tab's right edge right to left
+    ///   one column short, 4 of K341's 40; the slider's tick marks, 96 of 96
+    ///   at 0.9 to 0.4, K395; the tool bar's separator K239, both directions
+    ///   at 0.9 to 0.2, K397; the expander's focus line and the table's grid
+    ///   K152, K398; the tree header's lines at 0.5, K404). An antialiased pen
+    ///   of one logical pixel is a box one device pixel wide at `s` of its
+    ///   alpha centred on `s × c`, each device pixel taking the box's share of
+    ///   it (K388: within 1.0 to 1.8 steps at 0.9 to 0.2, 16 offsets each); a
+    ///   frame's pen lies half a pixel inside its edge (K390).
+    /// * **Below scale 1, inside the widget.** Every part's fill and pen are
+    ///   drawn only inside its widget's device span, `r(s × x)` to
+    ///   `r(s × (x + w)) − 1` for a widget at `x`, `w` wide, `r(v)` being
+    ///   `floor(v + 0.5)` (K409: 894 of 896, exact halves up in 252 of 254, the misses a
+    ///   tie at 0.7 not settled; K413: every drawn row of a combo box inside
+    ///   it), so a line on a device row outside it is not drawn (K416, K417).
     /// * **At scale 1 and above**, an aliased pen of one logical pixel on the
     ///   logical row `Y`, from column `x0` to column `x1`, covers the device
-    ///   pixels whose centre lies inside `[x0 − 1/2, x1 + 1/2] × [Y − 1/2,
-    ///   Y + 1/2]` times `s`, square ends, no antialiasing (K252: the tab's
-    ///   underline, 128 of 128 at 1, 1.25, 1.5 and 2, light and dark).
+    ///   pixels whose centre lies inside the half-open box `(s (x0 − 1/2),
+    ///   s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]`, square ends, no
+    ///   antialiasing: at scale 1 the row `Y` and the columns `x0` to `x1`
+    ///   alone (K252: the tab's underline, 128 of 128 at 1, 1.25, 1.5 and 2,
+    ///   light and dark, at 10 pt tab 0's row 26, columns 114 to 141 at 1;
+    ///   K164: device rows 51 and 52, columns 227 to 282 at 2).
     ///
     /// Not measured: scales between those read, a pen of another width than
-    /// 1 and Breeze's 1.001 logical pixels, and a stroke of Qt Quick's.
+    /// 1 and 1.001, and a stroke of Qt Quick's.
     QtRaster,
 }
 
@@ -458,6 +484,26 @@ pub enum TitleAlign {
     Center,
     /// At the trailing edge.
     End,
+}
+
+/// How a piece lower than the room it is centred in is put on whole logical
+/// pixels where the spare room is odd: a tool bar's item in its row
+/// ([`ToolbarWidget::item_centring`](crate::ToolbarWidget::item_centring)), a
+/// menu item's label in the item
+/// ([`MenuWidget::label_centring`](crate::MenuWidget::label_centring)). The
+/// field's doc names what it was measured on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum WholePixelCentring {
+    /// A piece `h` high in a room `H` high stands at the room's top plus
+    /// `floor((H − h) / 2)`, the odd spare pixel below it.
+    OddPixelBelow,
 }
 
 /// What a checkable menu item shows for its state.

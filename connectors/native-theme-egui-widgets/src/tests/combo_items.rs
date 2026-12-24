@@ -669,6 +669,72 @@ fn the_arrow_of_an_editable_drop_down_has_its_own_states() -> TestResult {
     Ok(())
 }
 
+/// Qt's measure of a drop-down's rows is the theme's `typography.text_metrics`, not its
+/// `combo_box.text_end_room` alone: adwaita with the room stated (200, by a patch, so that no
+/// width is egui's least) and no metrics
+/// sizes a row "H" by its advance and a drop-down without a row as egui does, as wide as
+/// adwaita's own without the room; with `qt_font_metrics` stated too, "H" by its bounding width
+/// (K251) and the empty one by seven advances of an "x" in whole pixels (K250, K762), each in
+/// the same room round its text.
+#[test]
+fn a_drop_downs_rows_are_measured_as_qt_measures_them_where_the_theme_states_it() -> TestResult {
+    let widths = |toml: &str| -> Result<(f32, f32, egui::Context), String> {
+        let ctx = installed(&patched_theme(Preset::Adwaita, toml));
+        let mut shown = (0.0, 0.0);
+        for _ in 0..3 {
+            let _ = pass(&ctx, idle(), |ui| {
+                let mut none = 0;
+                let empty = ComboBox::from_id_salt("empty".to_owned()).show_index(
+                    ui,
+                    &mut none,
+                    0,
+                    |_| "H",
+                );
+                let letter = ComboBox::from_id_salt("letter".to_owned()).show_index(
+                    ui,
+                    &mut none,
+                    1,
+                    |_| "H",
+                );
+                shown = (empty.rect.width(), letter.rect.width());
+            });
+        }
+        Ok((shown.0, shown.1, ctx))
+    };
+    let room = "[widgets.combo_box]\ntext_end_room = 200\n";
+    let metrics = "[typography]\ntext_metrics = \"qt_font_metrics\"\n";
+    let (own_empty, _, _) = widths("")?;
+    let (empty, letter, ctx) = widths(room)?;
+    let (qt_empty, qt_letter, qt_ctx) = widths(&format!("{room}{metrics}"))?;
+    let font = |ctx: &egui::Context| crate::text::button_font(&ctx.style_of(egui::Theme::Light));
+    let laid = |ctx: &egui::Context, words: &str| {
+        let font = font(ctx);
+        ctx.fonts_mut(|f| f.layout_no_wrap(words.to_owned(), font, egui::Color32::BLACK))
+    };
+    let qt_font = font(&qt_ctx);
+    let bounding = qt_ctx
+        .fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), &qt_font, "H", 1.0))
+        .ok_or("the core reaches the face")?;
+    let advance = laid(&ctx, "H").size().x;
+    assert!((advance - bounding).abs() > 0.5, "else this proves nothing");
+    assert!(
+        (empty - own_empty).abs() < 0.1,
+        "{empty}: egui's own, {own_empty}"
+    );
+    let chrome = letter - advance;
+    let qt_chrome = qt_letter - bounding;
+    assert!(
+        (chrome - qt_chrome).abs() < 0.1,
+        "{chrome} {qt_chrome}: the same room"
+    );
+    let none = 7.0 * laid(&qt_ctx, "x").size().x.round();
+    assert!(
+        (qt_empty - none - qt_chrome).abs() < 0.1,
+        "{qt_empty} without a row"
+    );
+    Ok(())
+}
+
 /// kde-more.md K250 (and U79): a drop-down is as wide as its leading line and padding, its widest
 /// row and `combo_box.text_end_room`, the plain one and the one of colours by their own padding,
 /// so their text + 36, the editable one by the text field's, so its text + 38, under a theme

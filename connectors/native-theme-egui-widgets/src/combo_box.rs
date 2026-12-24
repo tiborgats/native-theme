@@ -789,10 +789,11 @@ const EMPTY_TEXT: f32 = 7.0;
 /// `native_theme_egui::fonts::bounding_width`, K251, where the theme states
 /// `typography.text_metrics`; by its advance where it states none or that rule does not reach the
 /// text's face, as a character the face lacks) and takes [`EMPTY_TEXT`] advances of an
-/// "x" in whole pixels without a row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250);
-/// else as egui lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in
-/// the theme's left padding on both sides and the arrow's box after it. No wider than `ui`;
-/// `None` without rows where the theme states no `text_end_room`.
+/// "x" in whole pixels without a row where it states that metrics
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, K762); else as egui lays it
+/// (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in the theme's left
+/// padding on both sides and the arrow's box after it. No wider than `ui`; `None` without rows
+/// where the theme states no `text_end_room` or no Qt metrics.
 fn rows_width(
     ui: &egui::Ui,
     style: &egui::Style,
@@ -813,7 +814,8 @@ fn rows_width(
         .reduce(f32::max);
     let words = match (widest, end) {
         (Some(words), _) => words,
-        (None, Some(_)) => EMPTY_TEXT * laid("x").size().x.round(),
+        (None, Some(_)) if text::qt_metrics(ui.ctx()) => EMPTY_TEXT * laid("x").size().x.round(),
+        (None, Some(_)) => return None,
         (None, None) => return None,
     };
     let look = style.visuals.widgets.inactive;

@@ -1434,9 +1434,9 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
     Ok(())
 }
 
-/// KDE's end of the names' ground and line is the theme's `calendar.names_end`, not a KDE
+/// KDE's end of the names' ground and line is the theme's `calendar.table_placement`, not a KDE
 /// theme's alone: adwaita, whose calendar states none, ends both at the table's right edge at
-/// every scale, egui's own; adwaita with `centre_inside` stated by a patch ends them on KDE's
+/// every scale, egui's own; adwaita with `k_date_table` stated by a patch ends them on KDE's
 /// last column from 1 up ([`names_last_from_one`]), which at some widths falls one device column
 /// short of the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule
 /// picks is the kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts
@@ -1445,7 +1445,7 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
 fn the_names_end_where_the_theme_states_it() -> TestResult {
     let theme = |extra: f32, stated: bool| {
         let end = if stated {
-            "names_end = \"centre_inside\"\n"
+            "table_placement = \"k_date_table\"\n"
         } else {
             ""
         };
@@ -1488,6 +1488,41 @@ fn the_names_end_where_the_theme_states_it() -> TestResult {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(short > 0, "the stated rule ends some tables short");
+    Ok(())
+}
+
+/// KDE's rows below 1 are the theme's `calendar.table_placement` too: adwaita with its rows'
+/// height stated (`cell_min_height` 24, by a patch) lays each week 24 below the one before at
+/// every scale below 1, egui's own; with `k_date_table` stated as well, the rows are a seventh of
+/// what the window holds ([`row_height`]), which at some scales is not 24.
+#[test]
+fn below_one_the_rows_are_kdes_where_the_theme_states_it() -> TestResult {
+    let mut unlike = 0;
+    for stated in [false, true] {
+        let placement = if stated {
+            "table_placement = \"k_date_table\"\n"
+        } else {
+            ""
+        };
+        let theme = patched_theme(
+            Preset::Adwaita,
+            &format!("[widgets.calendar]\ncell_min_height = 24\n{placement}"),
+        );
+        for ppp in [0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+            let ctx = installed_still(&theme);
+            ctx.set_pixels_per_point(ppp);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let (first, _) = picker.day(date(2026, 11, 30))?;
+            let (next, _) = picker.day(date(2026, 12, 7))?;
+            let step = next.top() - first.top();
+            if stated {
+                unlike += usize::from((step - 24.0).abs() > 0.001);
+            } else {
+                assert!((step - 24.0).abs() < 0.001, "at {ppp}: a week {step} below");
+            }
+        }
+    }
+    assert!(unlike > 0, "KDE's rows are not 24 at some scale");
     Ok(())
 }
 

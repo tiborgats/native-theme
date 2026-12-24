@@ -6,7 +6,7 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    CalendarNamesEnd, DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated,
+    DateTablePlacement, DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated,
     TextStyle, WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::pixels::{device_scale, device_span_at};
@@ -395,10 +395,11 @@ pub(super) struct Look {
     /// ([`row_height`]).
     stated_row: bool,
     extra: Option<f32>,
-    /// Whether the theme states KDE's end of the names' ground and line
-    /// (`calendar.names_end`, [`names_last_from_one`], [`names_below_one`]); else both span the
-    /// row.
-    names_end: bool,
+    /// Whether the theme states `KDateTable`'s placement (`calendar.table_placement`): the rows
+    /// of a seventh of the window's height below 1 ([`row_height`]) and the end of the names'
+    /// ground and line ([`names_last_from_one`], [`names_below_one`]); else the rows are their
+    /// own height and both span the row.
+    kdate_table: bool,
     rtl: bool,
 }
 
@@ -521,8 +522,9 @@ impl Look {
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
-            names_end: r
-                .is_some_and(|r| r.calendar.names_end == Some(CalendarNamesEnd::CentreInside)),
+            kdate_table: r.is_some_and(|r| {
+                r.calendar.table_placement == Some(DateTablePlacement::KDateTable)
+            }),
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
             day,
         }
@@ -548,10 +550,10 @@ impl Look {
     }
 
     /// The height of each row at `pixels_per_point` in a popup `window` high where the grid is
-    /// at its own height: where the theme states the rows' height, Qt's ([`row_height`]);
-    /// else, or before the popup's height is known, the rows' own.
+    /// at its own height: where the theme states the rows' height and `KDateTable`'s placement,
+    /// Qt's ([`row_height`]); else, or before the popup's height is known, the rows' own.
     fn row_height(&self, pixels_per_point: f32, window: Option<f32>) -> f64 {
-        match window.filter(|_| self.stated_row) {
+        match window.filter(|_| self.stated_row && self.kdate_table) {
             Some(window) => row_height(device_scale(pixels_per_point), self.row, f64::from(window)),
             None => f64::from(self.row),
         }
@@ -595,7 +597,7 @@ impl Look {
         let left = f64::from(rect.left().round() - panel.x.round());
         let to_points = |device: f64| (device / scale) as f32;
         let mut line = None;
-        if self.names_end && scale < 1.0 {
+        if self.kdate_table && scale < 1.0 {
             let top = f64::from(rect.top().round() - panel.y.round());
             for layer in names_below_one(scale, width, left, top, height, self.rtl) {
                 let place = egui::Rect::from_min_max(
@@ -621,7 +623,7 @@ impl Look {
             // where the theme states it the ground and the line end on KDE's last column
             // ([`names_last_from_one`]), never short of the table's left edge, else at the row's
             // right edge
-            let right = if self.names_end {
+            let right = if self.kdate_table {
                 let last = names_last_from_one(scale, width, left, self.rtl);
                 to_points(origin.0 + last + 1.0).max(rect.left())
             } else {

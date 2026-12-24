@@ -240,7 +240,7 @@ use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
     LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign,
+    TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -295,7 +295,7 @@ use crate::typography::{
     FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
 };
 use crate::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
     MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
@@ -309,6 +309,10 @@ use crate::widgets::{
 use crate::widgets::{
     ColorSwatch, MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
     ToolbarWidget,
+};
+use crate::widgets::{
+    ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal, MenuInteraction,
+    ProgressLabelLayout, SidebarInteraction,
 };
 use crate::widgets::{
     InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
@@ -2400,6 +2404,14 @@ const SPIN_REPEAT_DELAY_MS: u32 = 500;
 // breeze v6.8.4)
 const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
 
+/// What a list or a table view waits beyond the double-click interval before
+/// it scrolls a pressed, partly shown row whole, in milliseconds.
+// `timings.row_reveal_extra_ms`: kde-more.md K503 (probe Q6, real input, measured): the scroll
+// comes on a coarse Qt timer of the interval + 100 ms started at the press, at the intervals 250,
+// 400 and 900 (333 to 371, 475 to 527 and 950 to 1052 ms after the press); K362 (counted from the
+// press)
+const ROW_REVEAL_EXTRA_MS: u32 = 100;
+
 /// When a mnemonic's line shows where `breezerc` states no `[Style]
 /// MnemonicsMode` the reader reads.
 // `typography.mnemonic_underline`: kde-more.md K593 (probe M, measured): with breezerc absent,
@@ -4444,6 +4456,19 @@ const MESSAGE_ICON_TEXT_GAP: f32 = 8.0;
 // inside the container of radius 5; InlineMessage.qml at kirigami v6.33.0)
 const MESSAGE_FILL_RADIUS: f32 = 3.0;
 
+/// The tallest text beside which a message's icon is centred.
+// `message.icon_centred_up_to`: kde-more.md K757 (probe Q34, measured): Kirigami's
+// `InlineMessage` centres its icon beside every text up to 37 px high and places it at the
+// content's top + 4 beside every text from 38 up, whatever the line count, light and dark, scales
+// 1 and 2; read at whole heights only, so 37 is the tallest height read centred
+const MESSAGE_ICON_CENTRED_UP_TO: f32 = 37.0;
+
+/// The space between the box a closable tag's text is laid in and its remove button.
+// `tag.remove_gap`: kde-more.md K756 (probe Q34, measured): Kirigami's `Chip` starts the remove
+// button's box 4 after the text's box, the advance rounded up to a whole logical px, 40 of 40
+// closable readings, light and dark, scales 1 and 2 (its `spacing` 4)
+const TAG_REMOVE_GAP: f32 = 4.0;
+
 /// A tag's padding, from the line's inner edge.
 // kde-more.md K122, settled 2026-12-15: top 4, right 7, bottom 4, left 7 for a tag with no icon
 // and no remove button (controls/Chip.qml at kirigami v6.33.0); measured (`quick_light.png`)
@@ -4470,6 +4495,11 @@ const BADGE_TEXT_BALANCE: f64 = 0.17;
 /// A badge's text weight.
 // kde-more.md K123: bold (controls/Badge.qml at kirigami v6.33.0)
 const BADGE_TEXT_WEIGHT: u16 = 700;
+
+/// The space between a badge's icon and its text.
+// kde-more.md K123: "Icon at the label's size, 4 to the text" (controls/Badge.qml,
+// templates/Badge.qml at kirigami v6.33.0)
+const BADGE_ICON_TEXT_GAP: f32 = 4.0;
 
 /// A breadcrumb bar's least width and height.
 // kde-more.md K125, K126, settled 2026-12-15 (design): `setMinimumWidth(100)`, and the height
@@ -6701,9 +6731,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overlay_dialog_placement: Some(OverlayDialogPlacement::RoundedHalfUp),
         // kde-more.md K215, K448 (measured: the brush filled to the pen's centre line, scales 1
         // and 2 and 2 to 0.2), K389, K388, K393 to K398 (measured: below 1 Qt's thin pen, one
-        // device pixel on floor(s × c) at alpha s aliased, at 0.9 to 0.2), K252 (measured: an
-        // aliased pen at 1, 1.25, 1.5 and 2), K409 (the widget's device span below 1): Qt's
-        // raster paint engine under Breeze
+        // device pixel on floor(s × c) at alpha s aliased, at 0.9 to 0.2), K252, K164 (measured:
+        // an aliased pen at 1, 1.25, 1.5 and 2 on the device pixels whose centre lies in the
+        // half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K386, K508
+        // (measured: an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5)), K409, K413
+        // (the widget's device span below 1, fills and pens), K36, K42 (marks: square ends, the
+        // mitre cut at 2): Qt's raster paint engine under Breeze
         raster_rule: Some(RasterRule::QtRaster),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
@@ -6788,6 +6821,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
             spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
+            row_reveal_extra_ms: Some(ROW_REVEAL_EXTRA_MS),
+            // kde-more.md K759 (probe Q34, real X input, measured): a press held 0.1 to 10 s and
+            // released inside clicks once, 96 of 96 holds of a push button, a tool button and a
+            // check box
+            long_press_clicks: Some(true),
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -8703,6 +8741,11 @@ fn checkbox(
     // `checkbox.hover_line_over`: kde-more.md K211: the hover line is a stroke of its own over the
     // line (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     checkbox.hover_line_over = Some(true);
+    // `checkbox.check_reveal`: kde-more.md K178 (measured): from unchecked to checked the mark is
+    // drawn along its lines and fades in with the fill (coverage 0.10 at 32 ms to 1.00 from 117
+    // ms), from partly checked to checked at once, from unchecked to partly checked only at the
+    // end; K52
+    checkbox.check_reveal = Some(MarkReveal::DrawnAlong);
     checkbox
 }
 
@@ -9162,11 +9205,18 @@ fn list(
     };
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
     // that draw one.
+    // The list's highlight clipped to its box as whole device pixels: kde-more.md K451 (probe G9:
+    // the painter's clip the row less its margin, logical (1, 73, 194, 22) of the viewport,
+    // K765), K764 (recomputed from K451's 16 recordings at 0.5 to 2, light and dark:
+    // `qt_clip_rect`'s one rounding, halves away from zero, gives all 64 box edges)
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
-        .base([PartProp::Margin(Edges::symmetric(
-            LIST_ROW_MARGIN_VERTICAL,
-            LIST_ROW_MARGIN_HORIZONTAL,
-        ))])
+        .base([
+            PartProp::Margin(Edges::symmetric(
+                LIST_ROW_MARGIN_VERTICAL,
+                LIST_ROW_MARGIN_HORIZONTAL,
+            )),
+            PartProp::Clip(PartClip::DevicePixelBox),
+        ])
         // A table's highlight covers the whole cell with square corners: Breeze insets a
         // `QListView`'s and a `QTreeView`'s by `itemViewItemMargins` and a `QTableView`'s by none
         // (spec §5, the list's `row` and `highlight`; breezestyle.cpp at breeze f0b1d75); measured,
@@ -9449,6 +9499,11 @@ fn list(
     // 0.5), K429 and K458 (measured, probes F5 and H2: below 1 floor(s × c), the separators
     // clipped to their section, the empty rest's line unclipped)
     list.header_line_placement = Some(HeaderLinePlacement::AliasedClipped);
+    // `list.interaction`: kde-more.md K267, K271 to K277, K279, K285 to K298, K300 to K303, K348,
+    // K349, K354, K361 to K364, K444, K466 to K469, K474, K500 to K502, K504 to K508, K537 to
+    // K554, K569 (measured): the current item, its keys and the pairing of presses of a Qt item
+    // view that selects one item
+    list.interaction = Some(ListInteraction::QtItemView);
     list
 }
 
@@ -9964,6 +10019,10 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
     input.wheel_steps = Some(true);
+    // `input.interaction`: kde-more.md K264, K270 (measured: Escape ignored by the line edit, the
+    // text edits and the spin box), K243 (measured: the spin box's keys, ends and selection),
+    // K246 (measured: the text at the side of its own direction)
+    input.interaction = Some(InputInteraction::QLineEdit);
     input
 }
 
@@ -10412,6 +10471,10 @@ fn progress_bar(
         .build();
     bar.label_gap = Some(PROGRESS_LABEL_GAP);
     bar.label_end_inset = Some(PROGRESS_LABEL_END_INSET);
+    // `progress_bar.label_layout`: kde-more.md K237 (measured): the value's box as wide as the
+    // wider of the text and "100%", the text centred in it, mirrored right to left, the room kept
+    // empty without a value
+    bar.label_layout = Some(ProgressLabelLayout::QProgressBar);
     bar
 }
 
@@ -10705,6 +10768,13 @@ fn menu(
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
     menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
+    // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
+    // `QMenuBar` it opens from, their keys, focus, letters and titles
+    menu.interaction = Some(MenuInteraction::QMenu);
+    // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
+    // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it
+    // (breezestyle.cpp `drawMenuItemControl`, breezestyle.h `centerRect` at breeze v6.8.4)
+    menu.label_centring = Some(WholePixelCentring::OddPixelBelow);
     let mut section_label = label(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
@@ -11206,6 +11276,10 @@ fn toolbar(
     // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
     toolbar.button_takes_focus = Some(false);
     toolbar.button_label_spaces = Some(TOOLBAR_BUTTON_LABEL_SPACES);
+    // `toolbar.item_centring`: kde-more.md K266 (measured, scales 1 and 2): a lower item centred
+    // in its row, the odd spare pixel below it (29 at y 8 in the row of 34 from y 6; 33 at y 6;
+    // the icon button at y 7 in the row of 37)
+    toolbar.item_centring = Some(WholePixelCentring::OddPixelBelow);
     toolbar
 }
 
@@ -11448,6 +11522,10 @@ fn sidebar(
     // leading line at the cell + 24 past the 16 px icon in the `FlatList` face; the rules of
     // `item_focus`, the list's
     sidebar.item_focus = item_focus(as_read, layout).build();
+    // `sidebar.interaction`: kde-more.md K278, K301, K360, the page list in K537 and K549
+    // (measured): KPageView's page list, the item view's rules and its own on a current,
+    // unselected item
+    sidebar.interaction = Some(SidebarInteraction::KPageView);
     sidebar
 }
 
@@ -11768,9 +11846,11 @@ fn dialog(
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
-    // kde-more.md K269 (4), K334 (4), K405 (measured): the title beside the close button's box 34
-    // high stands `ceil((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
-    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes, 18 to 35 high, at 1)
+    // kde-more.md K269 (4), K334 (4), K405, K753, K754 (measured): the title `h` high beside the
+    // close button's box 34 high stands `r((34 − h) / 2)` below its top, `ceil((34 − ceil(h)) /
+    // 2)` alike, a whole logical pixel, the odd one above (25 high: y 13, 5 above and 4 below, at
+    // scales 1 and 2; seven title sizes, 18 to 35 high, at 1; whole heights 18 to 33 at 1, 1.25
+    // and 1.5, 216 of 216, and fractional ones 24.2 to 30.7, 432 of 432, light and dark)
     dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
     dialog
 }
@@ -12062,6 +12142,9 @@ fn combo_box(
     // row and closed the list reaches the parent (qcombobox.cpp
     // `QComboBoxPrivateContainer::eventFilter`, `QComboBox::keyPressEvent` at qtbase v6.12.1)
     combo_box.list_enter_reaches_parent = Some(true);
+    // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
+    // editable), K132 (measured: the open list's hovered and current row the same)
+    combo_box.interaction = Some(ComboBoxInteraction::QComboBox);
     combo_box
 }
 
@@ -12511,11 +12594,13 @@ fn calendar(
         mid_width,
     ));
     calendar.year_field_chars = Some(CALENDAR_YEAR_FIELD_CHARS);
-    // `calendar.names_end`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and above
-    // the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S + c −
-    // 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 (measured: below 1 floor(fma(s, c − 1, s × (x0
-    // + S))), at 0.9 to 0.5)
-    calendar.names_end = Some(CalendarNamesEnd::CentreInside);
+    // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
+    // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +
+    // c − 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 to K387 (measured: below 1 each names' cell
+    // an aliased drawRect under the scale's transform, the last column floor(fma(s, c − 1, s × (x0
+    // + S))), at 0.9 to 0.5), K424, K425 (the line under the names below 0.5), K484 to K487
+    // (measured: 7 rows of H / 7)
+    calendar.table_placement = Some(DateTablePlacement::KDateTable);
     calendar
 }
 
@@ -12737,6 +12822,7 @@ fn message(
         Some(MESSAGE_ICON_TEXT_GAP),
     );
     message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
+    message.icon_centred_up_to = Some(MESSAGE_ICON_CENTRED_UP_TO);
     message
 }
 
@@ -12815,7 +12901,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
             WidgetState::PRESSED,
         ],
     );
-    TagWidget::new(
+    let mut tag = TagWidget::new(
         WidgetOrigin::Native,
         container,
         RuleBuilder::new(text)
@@ -12825,7 +12911,9 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
                 [TextProp::Color(c.disabled_text)],
             )
             .build(),
-    )
+    );
+    tag.remove_gap = Some(TAG_REMOVE_GAP);
+    tag
 }
 
 /// Kirigami's `Badge`: a pill (radius half the height, for one line) in the message's line and fill
@@ -12913,7 +13001,9 @@ fn badge(
             }
         })
         .build();
-    BadgeWidget::new(WidgetOrigin::Native, container, label)
+    let mut badge = BadgeWidget::new(WidgetOrigin::Native, container, label);
+    badge.icon_text_gap = Some(BADGE_ICON_TEXT_GAP);
+    badge
 }
 
 /// A badge's text colour on the window `window` for the status colour `status`: `text` moved

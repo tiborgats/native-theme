@@ -6,6 +6,33 @@ use super::{
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// How a sidebar's list of pages answers the keyboard and the pointer
+/// ([`SidebarWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum SidebarInteraction {
+    /// KDE's `KPageView` page list (`KPageListView`, in its `FlatList` and
+    /// `List` faces; Qt 6.12.1, Breeze 6.8.4): the current item, its keys and
+    /// the pairing of presses of
+    /// [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView)
+    /// (kde-more.md K278; the page list in K537 and K549), and besides:
+    /// on a current, unselected item, Enter and Return activate it at each
+    /// press and leave it unselected, the page unchanged, and Space selects
+    /// it again, a second Space changing nothing (K360); a key that cannot
+    /// move leaves the current, unselected item so, its frame kept, and does
+    /// not select it again (K301).
+    ///
+    /// Not measured: other scales than 1, the `Tree` and `Tabbed` faces, and
+    /// a `KPageDialog`.
+    KPageView,
+}
+
 /// A sidebar: its panel, its items and the headers of its sections. The
 /// selected item is the one queried with `SELECTED`.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +58,12 @@ pub struct SidebarWidget {
     /// line and the icon, plus this, and the item's padding comes on top;
     /// `None` where no source states it (the larger of the two alone).
     pub icon_room: Option<f32>,
+    /// How the list of pages answers the keyboard and the pointer; `None`
+    /// where no source states it (the toolkit's own). A connector runs the
+    /// stated model whatever the sidebar's look, and where it is `None`
+    /// leaves the keys to its toolkit's own sidebar, or, where the toolkit
+    /// has none, binds no platform key, timer or pairing rule.
+    pub interaction: Option<SidebarInteraction>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -73,6 +106,7 @@ impl SidebarWidget {
             icon_inset: None,
             icon_text_gap: None,
             icon_room: None,
+            interaction: None,
             container,
             item,
             item_label,

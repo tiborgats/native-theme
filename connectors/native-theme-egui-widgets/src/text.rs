@@ -207,6 +207,15 @@ struct Measured {
     last: std::collections::HashMap<egui::Id, Option<f32>>,
 }
 
+/// Whether the theme installed in `ctx` states that texts are measured as Qt measures them
+/// (`typography.text_metrics` `TextMetrics::QtFontMetrics`).
+pub(crate) fn qt_metrics(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx)
+        .and_then(|atlas| atlas.resolved(ctx).map(|r| r.typography.text_metrics))
+        .flatten()
+        == Some(TextMetrics::QtFontMetrics)
+}
+
 /// `text` in `font` as Qt measures it by `rule` at the scale it is drawn at, `ctx`'s pixels per
 /// point, kept from pass to pass while it is asked for, where the installed theme states
 /// `typography.text_metrics` `TextMetrics::QtFontMetrics`; `None` where it states none, the
@@ -218,9 +227,7 @@ pub(crate) fn qt_width(
     text: &str,
     rule: QtWidth,
 ) -> Option<f32> {
-    let atlas = ThemeAtlas::from_ctx(ctx)?;
-    let stated = atlas.resolved(ctx)?.typography.text_metrics;
-    if stated != Some(TextMetrics::QtFontMetrics) {
+    if !qt_metrics(ctx) {
         return None;
     }
     // the face by its name and its data, which an application may replace under the same name

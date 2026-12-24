@@ -264,7 +264,9 @@
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null,
     "spin_repeat_delay_ms": 500,
-    "spin_repeat_interval_ms": 150
+    "spin_repeat_interval_ms": 150,
+    "row_reveal_extra_ms": 100,
+    "long_press_clicks": true
   },
   "motion_tokens": {
     "fast": {
@@ -992,6 +994,7 @@
     ],
     "text_box_height": 18.0,
     "wheel_steps": true,
+    "interaction": "q_line_edit",
     "field": {
       "exclusive": [
         [
@@ -1264,6 +1267,7 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
+    "interaction": null,
     "field": {
       "exclusive": [
         [
@@ -1480,6 +1484,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": 0.3,
     "hover_line_over": true,
+    "check_reveal": "drawn_along",
     "indicator": {
       "exclusive": [
         [
@@ -2627,6 +2632,7 @@
     "indeterminate_reversed": false,
     "label_gap": 4.0,
     "label_end_inset": 2.0,
+    "label_layout": "q_progress_bar",
     "track": {
       "base": {
         "fill": "#4b5055",
@@ -3402,6 +3408,8 @@
       "delay_ms": 0,
       "timing": "quart_out"
     },
+    "interaction": "q_menu",
+    "label_centring": "odd_pixel_below",
     "panel": {
       "base": {
         "fill": "#1c1f22",
@@ -3964,6 +3972,7 @@
       }
     ],
     "header_line_placement": "aliased_clipped",
+    "interaction": "qt_item_view",
     "container": {
       "exclusive": [
         [
@@ -4122,6 +4131,7 @@
     "highlight": {
       "base": {
         "stroke_inset": 0.5005,
+        "clip": "device_pixel_box",
         "margin": {
           "top": 1.0,
           "right": 1.0,
@@ -4992,6 +5002,7 @@
     "icon_inset": 4.0,
     "icon_text_gap": 7.0,
     "icon_room": 2.0,
+    "interaction": "k_page_view",
     "container": {
       "base": {
         "fill": "#141618",
@@ -5477,6 +5488,7 @@
     "item_gap": 0.0,
     "button_takes_focus": false,
     "button_label_spaces": 2.0,
+    "item_centring": "odd_pixel_below",
     "bar": {
       "base": {
         "fill": "#31363b",
@@ -5840,6 +5852,7 @@
       "timing": "quart_out"
     },
     "list_enter_reaches_parent": true,
+    "interaction": "q_combo_box",
     "field": {
       "exclusive": [
         [
@@ -7205,6 +7218,7 @@
     "origin": "native",
     "icon_text_gap": 8.0,
     "fill_corners": 3.0,
+    "icon_centred_up_to": 37.0,
     "container": {
       "base": {
         "corners": 5.0,
@@ -7363,6 +7377,7 @@
   },
   "tag": {
     "origin": "native",
+    "remove_gap": 4.0,
     "container": {
       "base": {
         "fill": "#31363b",
@@ -7512,6 +7527,7 @@
   },
   "badge": {
     "origin": "native",
+    "icon_text_gap": 4.0,
     "container": {
       "base": {
         "corners": "pill",
@@ -7925,7 +7941,7 @@
       "mid_width": 2.0
     },
     "year_field_chars": 17.0,
-    "names_end": "centre_inside"
+    "table_placement": "k_date_table"
   },
   "rich_text": {
     "origin": "native",

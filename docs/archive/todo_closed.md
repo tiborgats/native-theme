@@ -2104,6 +2104,44 @@ and many have since drifted, as the archive's [README](README.md) warns.
       measure. The test: adwaita, its Qt widths `None` and a text-only tab egui's laid width in its padding, and
       adwaita with the metrics stated by a patch, the core's widths and the label's natural width, at 1 and 1.25;
       seen failing first: Qt's widths under adwaita. The docs of the three sites and the README.
+- [x] [error 0.8.3] (KDE K251) The egui connectors size text by Qt's `QFontMetrics` rules without a datum that names
+      them (core round 55's review, M1): egui-widgets `tab.rs` `label` and `least_width` take K257's natural width
+      (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
+      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of` and
+      `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated, and `rows_width` and
+      `EMPTY_TEXT` an empty box's width by K762's rule (W3); `button.rs` `spaced_width` takes K257 and K258 wherever
+      `toolbar.button_label_spaces` is stated. Gate them on `typography.text_metrics` being
+      `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round 56), the toolkit's own measure where it
+      is `None`. Crate: egui, egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, after core round 57's widening W3; tests
+      `a_text_is_measured_as_qt_measures_it_where_the_theme_states_it`,
+      `a_drop_downs_rows_are_measured_as_qt_measures_them_where_the_theme_states_it`):* `text::qt_metrics` reads
+      `typography.text_metrics`; `text::qt_width` (the tab's natural width, the drop-down's bounding width, the
+      tool button's spaces) gives `None` and `rows_width` takes no `EMPTY_TEXT` width without `QtFontMetrics`, each
+      site then egui's own measure. The second test (adwaita with `text_end_room` 200, with and without the
+      metrics) was not run with the gate taken away; its stated case shows the width the ungated rule gives.
+- [x] [error 0.8.3] (KDE K334) The egui date picker lays the names' ground and line, and its rows, by the same rules
+      under every preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs`
+      `names_last_from_one`, `names_below_one`, and `row_height` through `Grid::row_height`, the rows of `H / 7`,
+      K487), as the gpui entry above; gate them on `calendar.table_placement`. iced's calendar was not found to apply
+      the rules. Crate: egui-widgets; size S; checked: core round 57's field, the code read on `v0.8.3-egui` (core
+      rounds 55 and 57); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, after core round 57's rename and widening W2; tests
+      `the_names_end_where_the_theme_states_it`, `below_one_the_rows_are_kdes_where_the_theme_states_it`):* the
+      grid's `Look::kdate_table` reads `calendar.table_placement` `KDateTable`; `names_last_from_one`,
+      `names_below_one` and `row_height` (through `Look::row_height`) apply only there. The rows' test (adwaita
+      with `cell_min_height` 24, at 0.9 to 0.5) was not run with the gate taken away; its stated case shows rows
+      other than 24, which the ungated code gave.
+- [x] [error 0.8.3] (KDE K667) egui-widgets: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape
+      (core round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
+      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `menu/mnemonic.rs`
+      `underline` draws it wherever `typography.mnemonic_underline` shows the line (`line_shown`) and the core reads
+      the face, a behaviour datum the `windows-11` preset will state in 0.8.4. Crate: egui-widgets; size S; checked:
+      core round 56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, c17f5338b; test `the_mnemonic_line_is_qts_where_the_theme_states_it`):*
+      `Marked::underline` lays Qt's band only where `typography.mnemonic_line` is `QtBand`, elsewhere egui's own
+      underline (epaint's `add_row_hline`). Seen failing first: Qt's band under adwaita.
 
 
 
