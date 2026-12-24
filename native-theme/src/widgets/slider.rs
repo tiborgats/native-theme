@@ -27,7 +27,8 @@ pub enum SliderInteraction {
     ///   page keys, Home and End keep their sense.
     /// * **The wheel** (K919) acts over the slider without the focus and
     ///   gives it none. One notch (an angle of 120 eighths of a degree) is
-    ///   three single steps, the system's wheel lines (Qt's `angleDelta`:
+    ///   three single steps, measured where the system's wheel lines
+    ///   (`wheelScrollLines`) are 3, the only setting run (Qt's `angleDelta`:
     ///   +120 up raises the value, +120 sideways lowers it); with Ctrl or
     ///   Shift one notch is one page step. Parts of a notch add up, the value
     ///   moving by the whole steps of the sum. From right to left the same,
@@ -83,9 +84,11 @@ pub struct SliderWidget {
     /// wheel, the focus a press gives and a held thumb's look; `None` where
     /// no source states it (the toolkit's own). A connector runs the stated
     /// model whatever the slider's look, and where it is `None` leaves them
-    /// to its toolkit's own slider (iced's `slider` steps by Up and Down
-    /// only while the pointer is over it, steps by Ctrl and the wheel and
-    /// sets the default by Command and a press).
+    /// to the toolkit's own slider, whatever that toolkit does (of the
+    /// audited toolkits' sliders, iced's `slider` steps by Up and Down only
+    /// while the pointer is over it, steps by Ctrl and the wheel and sets
+    /// the default by Command and a press; egui's and gpui's were not
+    /// recorded).
     pub interaction: Option<SliderInteraction>,
     pub(crate) track: PartRules,
     pub(crate) active_track: PartRules,

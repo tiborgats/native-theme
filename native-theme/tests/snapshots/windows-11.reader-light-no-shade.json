@@ -2678,11 +2678,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#f3f3f3",
-      "stroke": {
-        "width": 1.0,
-        "color": "#0000000f"
-      }
+      "fill": "#f3f3f3"
     },
     "label": {
       "family": "Segoe UI",

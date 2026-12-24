@@ -1728,12 +1728,12 @@ fn a_patch_states_the_combo_box_edit_focus() {
     );
 }
 
-/// Under `None`, as adwaita leaves them, an editable combo box keeps what every combo box had
-/// before `combo_box.edit_focus` and `edit_list_as_plain`: `field`'s focus indicator and the
-/// list's margin counted from the editable field. A patch of `field`'s focus and of the list's
-/// margin leaves both datums unstated, so an editable box takes those.
+/// A patch of a combo box's `field` focus and of its list's margin states neither
+/// `combo_box.edit_focus` nor `edit_list_as_plain`: under adwaita, which leaves both `None`, the
+/// two datums stay unstated and the patched focus and margin stand on `field` and `list`, which
+/// an editable box takes under `None` (the datums' docs).
 #[test]
-fn an_editable_combo_box_under_none_keeps_the_field_s_focus() {
+fn a_patch_of_the_field_s_focus_and_the_list_s_margin_states_neither_edit_datum() {
     let ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(1.0, RED),

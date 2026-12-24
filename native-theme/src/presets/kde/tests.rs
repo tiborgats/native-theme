@@ -4589,6 +4589,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         (typography.body.line_height, None),
         None,
         CaretTyping::SolidUntilRelease,
+        PartProp::Focus(None),
         FULL_MOTION,
     );
     let stroke = |state| field.field(state).stroke;
@@ -12389,16 +12390,20 @@ fn a_progress_bar_s_value_is_body_text_beside_the_groove() {
     }
 }
 
-/// The review of the heights batch (kde-more.md K162): a focused single-line field, a text area
-/// and a spin box's field draw no ring; their focus is their line in DecorationFocus.
+/// A focused field's line turns DecorationFocus. A text area draws no ring (the review of the
+/// heights batch, kde-more.md K162); a single-line field, the spin box's field with it (`input`'s
+/// standard field), states the keyboard's ring K948 measured on a `QLineEdit`, which a widget's
+/// own grab does not hold (the `QFocusFrame` is its parent's child).
 #[test]
-fn a_focused_field_draws_no_ring_only_its_line() {
+fn a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read() {
     for theme in both_schemes() {
         for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
             for state in [WidgetState::NONE, WidgetState::FOCUSED] {
                 let part = field.field(state);
                 assert!(part.stated.contains(PartStated::FOCUS), "{name} {state:?}");
-                assert_eq!(part.focus, None, "{name} {state:?}");
+                let ring = part.focus.as_deref().map(|ring| ring.trigger);
+                let expected = (name == "input").then_some(Some(FocusTrigger::KeyboardOnly));
+                assert_eq!(ring, expected, "{name} {state:?}");
             }
             assert_ne!(
                 field.field(WidgetState::FOCUSED).stroke,
@@ -12406,13 +12411,11 @@ fn a_focused_field_draws_no_ring_only_its_line() {
                 "{name}"
             );
         }
-        // The spin box's field is `input`'s standard field: focused, it states its own focus, none.
         for state in [WidgetState::NONE, WidgetState::FOCUSED] {
             let spin_box = theme
                 .input
                 .field(StyleQuery::new(state).variant(InputVariant::Standard));
-            assert!(spin_box.stated.contains(PartStated::FOCUS), "{state:?}");
-            assert_eq!(spin_box.focus, None, "{state:?}");
+            assert_eq!(spin_box.focus, theme.input.field(state).focus, "{state:?}");
         }
     }
 }
@@ -15802,11 +15805,12 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
     }
 }
 
-/// An editable combo box's focus ring stands as K905 read it: a band 1 wide from the widget's
-/// edge, its inner edge rounded by 5.5, the plain ring's colour, no inner line; the plain box's
-/// ring is 2 wide with corners 5 (K904).
+/// An editable combo box's and a line edit's focus ring stand as K948 and K949 read them: the
+/// plain box's band, 2 wide, its inner edge rounded by 5, in the same place, so 1 inside the
+/// widget, the field the editable box and the line edit are, where the plain box's field stands
+/// 1 inside it; no inner line; shown for the keyboard alone.
 #[test]
-fn an_editable_combo_box_s_focus_ring_stands_as_k905_read() -> TestResult {
+fn an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read() -> TestResult {
     for theme in both_schemes() {
         let edit = theme
             .combo_box
@@ -15829,14 +15833,22 @@ fn an_editable_combo_box_s_focus_ring_stands_as_k905_read() -> TestResult {
         else {
             return Err("the plain band is not one stroke".into());
         };
-        assert_eq!((width, plain_width), (1.0, 2.0));
+        assert_eq!((width, plain_width), (2.0, 2.0));
         assert_eq!(color, plain_color);
         assert_eq!(edit.inner_stroke, Stroke::None);
-        assert_eq!(edit.offset, 0.0);
-        assert_eq!(edit.corners, Some(Corners::uniform(5.5)));
+        let plain_margin = theme.combo_box.field(WidgetState::NONE).margin;
+        assert_eq!(plain_margin, Edges::all(1.0));
+        assert_eq!((plain.offset, edit.offset), (0.0, -1.0));
+        assert_eq!(edit.corners, Some(Corners::uniform(5.0)));
         assert_eq!(plain.corners, Some(Corners::uniform(5.0)));
         assert_eq!(edit.kind, FocusKind::Ring);
-        assert_eq!(edit.trigger, None);
+        assert_eq!(edit.trigger, Some(FocusTrigger::KeyboardOnly));
+        let line_edit = theme
+            .input
+            .field(WidgetState::NONE)
+            .focus
+            .ok_or("no line edit ring")?;
+        assert_eq!(&*line_edit, edit);
     }
     Ok(())
 }

@@ -11,9 +11,9 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Adwaita).resolve(&ctx))
 }
 
-/// The tool bar states no corners (platform-facts.md §2.13: `.toolbar` sets no radius) and the
-/// status bar no line (gnome.md 3.22: `statusbar` draws no box), so a connector that draws what
-/// is stated draws neither.
+/// The tool bar states no corners (no black-box row gives it a radius; GN-51 states none) and the
+/// status bar no line (the GNOME black-box row GN-52: no line or separator), so a connector that
+/// draws what is stated draws neither.
 #[test]
 fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
     for theme in both_schemes() {
