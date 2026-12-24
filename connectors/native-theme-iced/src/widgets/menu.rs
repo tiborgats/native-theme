@@ -305,6 +305,9 @@ pub(crate) struct MenuLook {
     /// `layout.popup_placement`: how a menu, a window of its own, is put on
     /// the device grid ([`crate::scale::on_window`]).
     popup_placement: Option<native_theme::PopupPlacement>,
+    /// `layout.context_menu_dismissal`: what a press outside an open
+    /// context menu does ([`context`] alone reads it).
+    context_menu_dismissal: Option<native_theme::ContextMenuDismissal>,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -500,6 +503,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         rtl,
         mnemonic: r.typography.mnemonic_underline,
         popup_placement: r.layout.popup_placement,
+        context_menu_dismissal: r.layout.context_menu_dismissal,
     })
 }
 
@@ -4253,11 +4257,13 @@ where
 /// (kde-more.md K701 to K703): at the pointer, to its right and below it
 /// left to right, to its left right to left; sliding in along the window's
 /// edge on its own side and flipping to the pointer's other side at the
-/// opposite edge and at the bottom; and a press outside it, right or left,
-/// closes it and goes no further: it opens no menu again and reaches
-/// nothing under it (K705, K706). Under another theme `iced_aw` places it,
-/// its corner at the pointer, flipped to stay in the window, and a press
-/// outside closes it and goes on to what lies under it. Its rows are the
+/// opposite edge and at the bottom; under another theme `iced_aw` places
+/// it, its corner at the pointer, flipped to stay in the window. Where the
+/// theme states that a press outside the menu is used up
+/// (`layout.context_menu_dismissal` `OutsidePressConsumed`, kde-breeze's)
+/// a press outside it, right or left, closes it and goes no further: it
+/// opens no menu again and reaches nothing under it (K705, K706); else it
+/// closes it and goes on to what lies under it, as `iced_aw` has it. Its rows are the
 /// crate's
 /// ([`Entry`]) in one menu, its panel painted and laid as a bar's menu's
 /// ([`panel`]). Its keys are a bar's menu's (kde-more.md K573 to K578):
@@ -4638,8 +4644,8 @@ where
 
 /// A [`Context`]'s open menu: `iced_aw`'s overlay, under KDE's placement
 /// its panel placed at the pointer as KDE places a context menu
-/// ([`context_place`]) and a press outside it closing it and going no
-/// further, led by the keys and the release rule of a bar's menu. Each draw starts the menu's [`Record`] anew, its
+/// ([`context_place`]), where the theme states it a press outside it
+/// closing it and going no further, led by the keys and the release rule of a bar's menu. Each draw starts the menu's [`Record`] anew, its
 /// panel laid as a window from the rows' box, which the pointer is handed
 /// back into ([`Record::back`]).
 struct ContextLed<'b, Message, Renderer> {
@@ -4696,11 +4702,13 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
     }
 
     /// Whether a press outside the open menu only closes it, used up,
-    /// reaching no widget under it (K705, K706). Taken for now on the
-    /// placement datum ([`Self::kde`]), whose doc does not state it; core
-    /// is to state it in a datum of its own (review 42, S1).
+    /// reaching no widget under it, where the theme states so
+    /// (`layout.context_menu_dismissal` `OutsidePressConsumed`, kde-more.md
+    /// K705, K706); a context menu's alone, as the datum's doc leaves a
+    /// combo box's list and a bar's menu unmeasured.
     fn outside_press_only_closes(&self) -> bool {
-        self.kde()
+        self.look.context_menu_dismissal
+            == Some(native_theme::ContextMenuDismissal::OutsidePressConsumed)
     }
 
     /// The rows' box in the overlay laid out at `layout`: `iced_aw`'s
@@ -4961,8 +4969,8 @@ where
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
         }
-        // A press outside the menu closes it. Under KDE's placement it goes
-        // no further, right or left: it reopens no menu and reaches no
+        // A press outside the menu closes it. Where the theme states KDE's
+        // dismissal it goes no further, right or left: it reopens no menu and reaches no
         // widget under it (K705, K706); else as `iced_aw` has it, which
         // hands it on to what lies under the menu.
         let pressed = matches!(

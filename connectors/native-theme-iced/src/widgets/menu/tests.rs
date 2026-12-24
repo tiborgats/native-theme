@@ -5088,6 +5088,41 @@ fn a_press_outside_a_context_menu_only_closes_it() -> TestResult {
     Ok(())
 }
 
+/// The press outside follows `layout.context_menu_dismissal`, not the
+/// placement: kde-breeze with the dismissal unstated hands a left press
+/// outside on to the button under the menu; adwaita stating
+/// `OutsidePressConsumed` uses it up.
+#[test]
+fn the_outside_press_follows_the_dismissal_datum() -> TestResult {
+    let mut kde_unstated = kde();
+    kde_unstated.layout.context_menu_dismissal = None;
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.layout.context_menu_dismissal, None, "adwaita");
+    adwaita.layout.context_menu_dismissal =
+        Some(native_theme::ContextMenuDismissal::OutsidePressConsumed);
+    for (r, told, what) in [
+        (kde_unstated, 1, "kde unstated"),
+        (adwaita, 0, "adwaita stating"),
+    ] {
+        let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+        let underlay = iced_widget::button(iced_widget::Space::new())
+            .on_press(())
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let menu = context(&r, underlay, entries, Vec::new())?;
+        let mut window = Window::new(Element::from(menu), SIZE)?;
+        right_click(&mut window, Point::new(100.0, 80.0));
+        assert!(context_open(&mut window).is_some(), "{what}: open");
+        assert_eq!(
+            click(&mut window, Point::new(400.0, 300.0)),
+            told,
+            "{what}: the button under the menu"
+        );
+        assert!(context_open(&mut window).is_none(), "{what}: closed");
+    }
+    Ok(())
+}
+
 /// Under a theme that does not place popups as KDE (adwaita states no
 /// `layout.popup_placement`) `iced_aw` places the context menu, flipped to
 /// the pointer's left at the right edge, and a left press outside it goes

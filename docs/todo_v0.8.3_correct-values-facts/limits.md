@@ -643,14 +643,22 @@ The figures below are computed from each connector's formula with a whole panel 
 
 ## Probe Q27 and mnemonics slice 2 in iced (iced round 42, 2026-12-24)
 
-Under a theme whose `layout.popup_placement` is `GlobalRounded` (kde-breeze's; its doc states K701 to K703, where the menu opens, slides and flips; the press outside it, K705 and K706, waits for core to state it there or in a datum of its own, review 42, S1), `widgets::menu::context` places its menu as K701 to K703 (`context_place`; tests `a_context_menu_is_placed_as_kdes`
-and `a_context_menu_opens_at_the_pointer_by_the_direction`) and takes a press outside it as K705 and K706 (test
-`a_press_outside_a_context_menu_only_closes_it`); under another theme `iced_aw` places it and hands an outside press on (test `under_another_theme_iced_aw_places_the_context_menu`). K704 is a hit test of a Qt window at 1.25, not a menu's property.
+Under a theme whose `layout.popup_placement` is `GlobalRounded` (kde-breeze's; its doc states K701 to K703), `widgets::menu::context` places its menu as K701 to K703 (`context_place`, the pointer rounded on the screen where `window_scale_at` states the window's origin; tests `a_context_menu_is_placed_as_kdes`,
+`a_context_menu_opens_at_the_pointer_by_the_direction`, `a_context_menu_rounds_the_pointer_on_the_screen`); under another theme `iced_aw` places it (test `under_another_theme_iced_aw_places_the_context_menu`). Under a theme whose `layout.context_menu_dismissal` is `OutsidePressConsumed` (kde-breeze's; K705, K706, core round 49) it takes a press outside it as K705 and K706 (test
+`a_press_outside_a_context_menu_only_closes_it`); else it hands an outside press on, as `iced_aw` does (test `the_outside_press_follows_the_dismissal_datum`); a combo box's list and a bar's menu keep their own, the datum's doc leaving them unmeasured. K704 is a hit test of a Qt window at 1.25, not a menu's property.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced src/widgets/menu.rs, `context_place`; iced's overlay | A context menu slides and flips at the window's edges, not the screen's | U | KDE's context menu is a window of its own: it slides and flips at the screen's edges (K702, K703) and reaches past its window's. iced 0.14 draws an overlay inside its window: `UserInterface` lays it out with the window's size as its bounds (iced_runtime 0.14 `user_interface.rs`, the overlay's `layout`), and `iced_aw`'s `ContextMenu` is such an overlay. So the connector applies KQ-27's rule at the window's edges: a menu opened near the window's edge slides or flips there, where KDE's would stand partly outside the window. Tried: nothing in iced 0.14 opens a popup window of its own for a widget (its windows are top-level, `window::open`) | iced | - | NEW | K702, K703; iced_runtime 0.14 `user_interface.rs` read | - |
 | native-theme-iced src/widgets/mnemonic.rs, `dispatch`; `widgets::group_box`, `TabBar`, a label with a buddy; `Popover` | Alt and a letter reach push buttons, check boxes and radio buttons only, outside overlays | E | Design-mnemonics slice 2 (iced round 42) builds the window's dispatch (`native_theme::fonts::mnemonic_in_window`, the controls and the bar's titles as one window, the letter's last target kept, a stale one dropped and core asked again) and the opt-in `MnemonicLine` on `Button`, `Checkbox` and `Radio` (K616 to K618, K621, K622, K644). Not built: a group box's title (`FocusFirstChild`, K619, K657), a tab's title (`ShowTab`, `Nothing`, K624, K649, K678), a label with a buddy (`FocusBuddy`, K620, K658): their letters reach nothing. The window's operation goes through its widgets, not their overlays, so a control in a popover or in an `iced_aw` overlay takes no letter. Under an open `widgets::Dialog` the controls in its panel take the letters, and the window under it joins no tie (review 42, M1; test `a_dialogs_letter_is_its_own_over_a_base_sharing_it`). A tie's order is the order iced's operation meets the controls, the layout's, where core's is the order they were made (the two were the same in every probe's window, core's doc) | iced | M | NEW | design-mnemonics.md section 4, slice 2; tests in `widgets::mnemonic` and `a_bar_s_titles_and_the_window_s_buttons_share_a_letter` | 0.8.3 |
+
+## A right press on the window's last device pixel (core round 46, 2026-12-24)
+
+Not read from a comment: kde-more.md K704 (probe Q27) against the connectors' context menus.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' context menus (gpui's `NativeContextMenu`, egui's `Response::context_menu`, an iced application's on a view's right press), at scale 1.25 | A right press on the window's last device column or row opens the menu where the widget there takes the press | F | A deliberate difference, as gpui's date field right to left (K265): K704 measured Qt at 1.25 giving a right press on a full-window `QMainWindow`'s last device column 1599 or row 999 (logical 1279.2, 799.2) to the main window, not to its central widget, so no context menu opened; one device pixel in, and at scale 1 on the last column and row, the central widget took it and the menu opened. That is Qt's hit test of its window, not a menu's or a theme's property (K704: no core part, no connector part), so it is not copied. Whether each toolkit's own hit test gives that press to the widget there was not run | connectors | - | NEW | K704 (probe Q27: light, scales 1 and 1.25, both directions, Xvfb with no window manager, the two runs agreeing); other scales not measured | - |
 
 ## Counts
 
@@ -666,8 +674,8 @@ column.
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 38 | 35 | 0 | 0 | 0 |
 | D | 69 | 56 | 0 | 0 | 0 |
-| F | 39 | 17 | 0 | 1 | 0 |
-| all | 316 | 215 | 55 | 33 | 14 |
+| F | 40 | 18 | 0 | 1 | 0 |
+| all | 317 | 216 | 55 | 33 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

@@ -339,9 +339,10 @@ let controls: Column<'_, Message> = column![
   theme places popups as KDE, `layout.popup_placement` `GlobalRounded`,
   as KDE places it: to the pointer's right, or left right to left,
   sliding in at its own side's window edge and flipping at the other
-  and at the bottom, a press outside it only closing it, K701 to K706;
-  else as `iced_aw` places it; at the window's edges, not the screen's,
-  as iced draws it inside its window), its rows
+  and at the bottom, K701 to K703; else as `iced_aw` places it; at the
+  window's edges, not the screen's, as iced draws it inside its window;
+  a press outside it only closing it where the theme states
+  `layout.context_menu_dismissal` `OutsidePressConsumed`, K705, K706), its rows
   and panel a bar's menu's, its keys a bar's menu's and Escape closing
   it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
   has them, the window bar's titles passed as core asks, a letter no row

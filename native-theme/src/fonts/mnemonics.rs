@@ -2615,7 +2615,8 @@ mod tests {
                 Some(Control(0, Focus)),
             ]
         );
-        // the measured order, the shortcuts after the other controls, though passed first
+        // answered in the measured order, the shortcuts after the other controls, though passed
+        // first: not measured, every probe made its shortcuts last
         assert_eq!(
             turns(vec![shortcut, find], &[], 'f', 2),
             [

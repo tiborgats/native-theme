@@ -4774,6 +4774,37 @@ fn the_settled_values_are_kde_s() {
     }
 }
 
+/// The room the parity exceptions call unstated, as kde-breeze states it: the segmented control
+/// with no track (kde-more.md K18), its segments sharing one line (K19) and padded 5 inside it
+/// (K27); a menu-bar title padded 6 above and below and 10 at the sides (kde.md U63); a menu
+/// separator's line 4 inside the items' width with 2 above and below (K86, K87); the expander's
+/// arrow before the title, 9 from it, the content 20 in, no frame (U87 to U90).
+#[test]
+fn the_room_the_exceptions_call_unstated_is_kde_s() {
+    let rest = WidgetState::NONE;
+    for theme in both_schemes() {
+        let control = &theme.segmented_control;
+        let track = control.track(rest);
+        assert_eq!((track.fill, track.stroke), (Paint::None, Stroke::None));
+        assert_eq!(control.separator_width, 0.0);
+        assert_eq!(control.segment_gap, Some(-1.0));
+        assert_eq!(control.segment(rest).padding, Edges::all(5.0));
+        assert_eq!(
+            theme.menu_bar.item(rest).padding,
+            Edges::symmetric(6.0, 10.0)
+        );
+        assert_eq!(
+            theme.menu.separator(rest).margin,
+            Edges::new(2.0, 4.0, 2.0, 4.0)
+        );
+        let expander = &theme.expander;
+        assert_eq!(expander.arrow_side, Some(ArrowSide::Leading));
+        assert_eq!(expander.arrow_gap, Some(9.0));
+        assert_eq!(expander.content_indent, Some(20.0));
+        assert_eq!(expander.frame_enabled, Some(false));
+    }
+}
+
 const UNFOCUSED_SELECTED: WidgetState = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
 
 /// `L3`, a selected row under the pointer: Breeze fills it with
@@ -9748,6 +9779,11 @@ fn the_small_fields_are_kde_s() {
             theme.layout.popup_placement,
             Some(crate::layout::PopupPlacement::GlobalRounded)
         );
+        // kde-more.md K705, K706: a press outside an open context menu closes it, used up.
+        assert_eq!(
+            theme.layout.context_menu_dismissal,
+            Some(crate::layout::ContextMenuDismissal::OutsidePressConsumed)
+        );
         // kde-more.md K412, K269 (3): Kirigami's dialog centred in its window's overlay on whole
         // logical pixels, the half up.
         assert_eq!(
@@ -13273,10 +13309,20 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
     let (fill, line, align) = looks(&cell)?;
     let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
-    assert_eq!(width, 0.5);
-    for (covered, measured) in [(HALF, 0x8fd0f2), (255, 0x58b9ec)] {
+    let inset = cell.stroke_inset.ok_or("no inset")?;
+    // the stated band at an edge on a whole device pixel, the share of the edge's pixel it
+    // covers at each scale: K217's pixels at 1 and 2, its scale row's at 0.75 and 0.5 (s / 2)
+    for (scale, measured) in [
+        (1.0, 0x8fd0f2),
+        (2.0, 0x58b9ec),
+        (0.75, 0x9bd5f3),
+        (0.5, 0xa9dbf5),
+    ] {
+        let band = [scale * (inset - width / 2.0), scale * (inset + width / 2.0)];
+        let share = (band[1].min(1.0) - band[0].max(0.0)).max(0.0);
+        let covered = (share * 255.0).round() as u32;
         let pixel = edge8(base, fill, line, fill_coverage(align), covered).ok_or("no pixel")?;
-        assert_eq!(pixel, measured, "{covered}: {pixel:06x}");
+        assert_eq!(pixel, measured, "{scale}: {covered} {pixel:06x}");
     }
     Ok(())
 }

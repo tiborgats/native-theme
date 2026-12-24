@@ -236,9 +236,9 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -6533,6 +6533,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // kde-more.md K558, K559: Qt lays a popup at its global logical position times the scale,
         // rounded halves up, on X11 and on Wayland under KWin (probe Q13, scales 0.75 and 1.25)
         popup_placement: Some(PopupPlacement::GlobalRounded),
+        // kde-more.md K705, K706: a right or left press outside an open context menu closes it and
+        // is used up, reaching no widget (probe Q27, scales 1 and 1.25, both directions)
+        context_menu_dismissal: Some(ContextMenuDismissal::OutsidePressConsumed),
         // kde-more.md K412, K269 (3): Kirigami's dialog in its window's overlay, the overlay the
         // window's size as the window holds it, the dialog at r((overlay − dialog) / 2) on whole
         // logical pixels, its fill from ceil(s × (x + 1)) (48 of 48 each, scales 2 to 0.5, light;
@@ -8981,15 +8984,19 @@ fn list(
             hovered_cell(WidgetState::DISABLED),
             [cell_line(c.list_row_disabled_hover_frame)],
         )
-        // A selected cell's line in its fill's colour, as the list's row (`row_highlight`), half
-        // the pen: FP2 recorded the selected cell of a focused and of an unfocused view; the
-        // hovered and the disabled ones are clipped to the cell as every table cell is (K217).
+        // `list.highlight` in a table, selected: kde-more.md K217 and probe FP2: a selected cell's
+        // line in its fill's colour, as the list's row (`row_highlight`), half the pen: FP2
+        // recorded the selected cell of a focused and of an unfocused view; the hovered and the
+        // disabled ones are clipped to the cell as every table cell is (K217).
         .rules(
             selected_cell(WidgetState::SELECTED),
             [cell_line(roles.selection.background)],
         )
         .rules(
             pointer_cell(WidgetState::SELECTED),
+            // `list.highlight` in a table, selected and hovered: kde-more.md K217: the selected,
+            // hovered row's fill, `Highlight.lighter(110)` (`LIST_SELECTED_HOVER_LIGHTER`), its
+            // line half the pen
             [cell_line(lighter(
                 roles.selection.background,
                 LIST_SELECTED_HOVER_LIGHTER,

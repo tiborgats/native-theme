@@ -1014,6 +1014,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         cursor_size_px: None,
         cursor_theme: None,
         popup_placement: None,
+        context_menu_dismissal: None,
         overlay_dialog_placement: None,
     };
     ResolvedTheme {
