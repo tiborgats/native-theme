@@ -2099,7 +2099,7 @@ fn with_keys_the_current_row_moves_with_its_row() -> TestResult {
 /// K275 (7), K277: with keys, removing the current row makes the first row
 /// not disabled after it current and chooses it, chosen or not before;
 /// where no row follows, the new last row; where every row after it is
-/// disabled, the nearest before it (not measured); where the application
+/// disabled, the nearest enabled row before it (K777); where the application
 /// names a chosen row of its own, that one is current and nothing is sent.
 #[test]
 fn removing_the_current_row_chooses_the_next() -> TestResult {

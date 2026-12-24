@@ -201,7 +201,7 @@ enum Found {
 /// where its own row is removed, the first row not
 /// disabled after it is made current and chosen, and where no row follows
 /// it the new last row (K275 (7), K277; where every row after it is
-/// disabled, the nearest before it, not measured; several rows removed or
+/// disabled, the nearest enabled row before it, K777; several rows removed or
 /// inserted at once as one, K285), and where none of the rows is kept
 /// none is current, and none is made current while the view keeps the
 /// focus, until a key (K273 (5)). Without keys the current row keeps its
@@ -1020,8 +1020,8 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// can lie out of view above, by one row for one removed above the view,
     /// by n for n, and also where the current row lay below the view and at
     /// least as many rows were removed before it as the view shows whole
-    /// (where every row after it is disabled, the nearest before it, not
-    /// measured); in a disabled list too (K288);
+    /// (where every row after it is disabled, the nearest enabled row before
+    /// it, K777); in a disabled list too (K288);
     /// where none of the rows is kept, none is current until a key (K273
     /// (5)). Where a row has no key or two rows have one, the current row
     /// keeps its number. A side bar's

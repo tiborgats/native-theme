@@ -3047,7 +3047,7 @@ fn with_keys_the_current_cell_moves_with_its_row() -> TestResult {
 /// K275 (7), K277: with keys, removing the current row makes the first row
 /// not disabled after it current, in the same column, and chooses it;
 /// where no row follows, the new last row; where every row after it is
-/// disabled, the nearest before it (not measured).
+/// disabled, the nearest enabled row before it (K777).
 #[test]
 fn removing_the_current_row_chooses_the_next() -> TestResult {
     let r = kde();

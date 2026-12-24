@@ -1199,7 +1199,7 @@ where
     /// for one removed above the view, by n for n, and also where the
     /// current row lay below the view and at least as many rows were
     /// removed before it as the view shows whole (where every row after it
-    /// is disabled, the nearest before it, not measured); in a disabled
+    /// is disabled, the nearest enabled row before it, K777); in a disabled
     /// table too (K288); where
     /// none
     /// of the rows is kept, none is current until a key (K273 (5)), and the
