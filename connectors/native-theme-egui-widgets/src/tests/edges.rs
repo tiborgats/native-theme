@@ -170,17 +170,17 @@ fn assert_pixels(name: &str, got: &[egui::Color32], want: &[&str]) -> TestResult
 
 /// What Breeze and Kirigami draw at the edge of kde-breeze's parts with a see-through line, from
 /// the box inwards, as the one painter of this crate's parts draws them: a side bar's hovered row
-/// (K167), a pressed tag (K216) and a table's hovered cell at scale 2 (K217). The cell at scale 1,
-/// its half pen thinner than a device pixel, is limits.md's class E row "A table's hovered cell's
-/// half pen at scale 1": the model states the half the clip leaves, and the thin drawer laying
-/// that half is not Qt's laying the whole pen on the edge clipped to the cell.
+/// (K167), a pressed tag (K216) and a table's hovered cell (K217, its scale row), the cell's
+/// whole pen on its edge laid under its clip ([`crate::indicator::clip_box`]), the device pixel
+/// outside the edge left as the ground.
 #[test]
 fn see_through_lines_show_the_measured_edge_pixels() -> TestResult {
     use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let dark = theme.resolve(&ThemeContext::dark());
     let light = light(&theme);
-    let place = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(60.0, 24.0));
+    // on whole device pixels at every scale below
+    let place = egui::Rect::from_min_size(egui::pos2(4.0, 4.0), egui::vec2(60.0, 24.0));
     let away = S::HOVER | S::UNFOCUSED_VIEW;
     let cell = ListQuery::new(S::HOVER).variant(ListKind {
         variant: ListVariant::Table,
@@ -207,7 +207,10 @@ fn see_through_lines_show_the_measured_edge_pixels() -> TestResult {
             2.0,
             "#72c2eb",
         ),
+        ("cell", light.list.highlight(cell), base, 1.0, "#8fd0f2"),
         ("cell", light.list.highlight(cell), base, 2.0, "#58b9ec"),
+        ("cell", light.list.highlight(cell), base, 0.75, "#9bd5f3"),
+        ("cell", light.list.highlight(cell), base, 0.5, "#a9dbf5"),
     ];
     for (name, part, ground, scale, want) in cases {
         // the plugin lays a line thinner than a device pixel
@@ -218,19 +221,37 @@ fn see_through_lines_show_the_measured_edge_pixels() -> TestResult {
         let line = reads::stroke_color_of(&part).ok_or("a line's colour")?;
         assert!(line.a() < u8::MAX, "{name}: an opaque line proves nothing");
         let corners = reads::radius_of(&part).map_or(egui::CornerRadius::ZERO, Into::into);
+        let clip = crate::indicator::clip_box(&part, place, scale);
+        assert_eq!(clip.is_some(), name == "cell", "{name}: a clip stated");
         let mut add = |ui: &mut egui::Ui| {
             let line = egui::Stroke::new(width, line);
             let end = crate::indicator::under_line(&part);
             let outline = Outline::stated_box(place, &part, corners);
-            outline.paint(ui.painter(), Some(fill), line, end);
+            let painter = clip.map_or_else(|| ui.painter().clone(), |c| ui.painter_at(c));
+            let inset = crate::indicator::line_inset(&part);
+            outline.paint_at(&painter, Some(fill), line, (end, inset));
         };
         let _ = pass(&ctx, at(0.0), &mut add);
         let out = pass(&ctx, at(0.0), &mut add);
+        let outside = in_from(
+            &ctx,
+            out.clone(),
+            colour(ground)?,
+            (
+                place.center_top() - egui::vec2(0.0, 1.0 / scale),
+                egui::Vec2::DOWN,
+            ),
+            1,
+        );
         let pixels = if name == "tag" { scale as u8 } else { 1 };
         let top = (place.center_top(), egui::Vec2::DOWN);
         let drawn = in_from(&ctx, out, colour(ground)?, top, pixels);
         let want = vec![want; pixels.into()];
         assert_pixels(&format!("{name} at {scale} on {ground}"), &drawn, &want)?;
+        if clip.is_some() {
+            let name = format!("{name} at {scale}: outside the edge");
+            assert_pixels(&name, &outside, &[ground])?;
+        }
     }
     Ok(())
 }

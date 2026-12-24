@@ -52,6 +52,30 @@ pub(crate) fn line_centre(part: &PartStyle, width: f32) -> f32 {
     line_inset(part).unwrap_or(half)
 }
 
+/// Where the fill and the line of `part` laid in its box `rect` are cut, where it states a clip
+/// (`PartStyle::clip`): for `PartClip::DevicePixelBox`, the box on whole device pixels at
+/// `pixels_per_point`, each edge's device place rounded to the nearest pixel, halves away from
+/// zero, the pixels from the smaller rounded edge up to the larger drawn, each at the coverage
+/// the shapes give it, those outside not at all (Qt's `qt_clip_rect`, kde-more.md K217, K449);
+/// `None` where the part states no clip.
+#[cfg(any(feature = "tables", test))]
+pub(crate) fn clip_box(
+    part: &PartStyle,
+    rect: egui::Rect,
+    pixels_per_point: f32,
+) -> Option<egui::Rect> {
+    match part.clip? {
+        native_theme_egui::native_theme::PartClip::DevicePixelBox => {
+            let on_pixels = |v: f32| (v * pixels_per_point).round() / pixels_per_point;
+            Some(egui::Rect::from_min_max(
+                egui::pos2(on_pixels(rect.min.x), on_pixels(rect.min.y)),
+                egui::pos2(on_pixels(rect.max.x), on_pixels(rect.max.y)),
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// The parts of a logical pixel a length is taken to before it is compared or rounded: the
 /// frame-pen design sums a round layout to 1/1024 px before it rounds (its section 5).
 pub(crate) const GRID: f32 = 1024.0;

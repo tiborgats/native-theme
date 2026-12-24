@@ -31,7 +31,7 @@ use native_theme_egui::{
 };
 
 use crate::indicator::{
-    Outline, inset, item_focus_shapes, line_inset, under_line, under_side_line,
+    Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
 use crate::{layers, marks, motion, reads, scope, text, views};
 
@@ -2527,10 +2527,11 @@ struct Titled {
     sorted: Option<Sort>,
 }
 
-/// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
+/// A body row whose fills wait for the table's rectangle: its reserved shapes, its cells'
 /// rectangle as this pass laid them ([`laid_cells`]), the query of its parts, and whether it is
 /// striped, selected and hovered; its rectangles in the table's frame ([`body_shift`]).
 struct Pending {
+    /// The first of the [`ROW_PIECES`] shapes reserved one after the other for its fills.
     slot: egui::layers::ShapeIdx,
     /// The shape drawn just before the row's, and the next drawn after it: where the row has one,
     /// the line egui_extras draws in the gap above it, before it lays the row, and the one below
@@ -3353,8 +3354,13 @@ impl Look {
                 rect.min.x = rect.min.x.min(view.min);
                 rect.max.x = rect.max.x.max(view.max);
             }
-            let shapes = self.row_shapes(r, &row, rect.intersect(table));
-            painter.set(row.slot, egui::Shape::Vec(shapes));
+            let pieces = self.row_shapes(r, &row, rect.intersect(table));
+            let mut clips = Vec::with_capacity(ROW_PIECES);
+            for (at, (shapes, clip)) in (row.slot.0..row.end.0).zip(pieces) {
+                let at = egui::layers::ShapeIdx(at);
+                painter.set(at, egui::Shape::Vec(shapes));
+                clips.push((at, clip));
+            }
             // the gap above the row ends at its top; the one below begins at its bottom, which a
             // clipped cell taller than the row lays further down: as egui laid them
             let top = row.rect.top() + shift.y;
@@ -3363,8 +3369,15 @@ impl Look {
             let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
-                if let Some(view) = view {
-                    list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
+                for (at, clip) in clips {
+                    list.mutate_shape(at, |drawn| {
+                        if let Some(view) = view {
+                            widen(&mut drawn.clip_rect, view);
+                        }
+                        if let Some(clip) = clip {
+                            drawn.clip_rect = drawn.clip_rect.intersect(clip);
+                        }
+                    });
                 }
                 // the lines between two columns egui_extras draws in the row's cells, before
                 // their contents, where the column before is not resizable to them
@@ -3416,20 +3429,27 @@ impl Look {
         }
     }
 
-    /// The fills of the body row `row` across `rect`: `list.row`'s fill of its state where
-    /// stated, else the stripe; then `list.highlight` of its state with its margin, corners
-    /// and line, else egui's own hovered or selected row fill; over them, on the current item of
-    /// a focused view, `list.item_focus`'s.
-    fn row_shapes(&self, r: &ResolvedTheme, row: &Pending, rect: egui::Rect) -> Vec<egui::Shape> {
+    /// The fills of the body row `row` across `rect`, each piece in its own reserved shape
+    /// ([`ROW_PIECES`]) with where it is cut ([`clip_box`]; `None`: the row's own clip):
+    /// `list.row`'s fill of its state where stated, else the stripe; then `list.highlight` of its
+    /// state with its margin, corners and line, else egui's own hovered or selected row fill,
+    /// and the hovered cell's; over them, on the current item of a focused view,
+    /// `list.item_focus`'s.
+    fn row_shapes(
+        &self,
+        r: &ResolvedTheme,
+        row: &Pending,
+        rect: egui::Rect,
+    ) -> [Piece; ROW_PIECES] {
         let square = egui::CornerRadius::ZERO;
-        let mut shapes = Vec::new();
+        let mut fills = Vec::new();
         match reads::fill_of(&r.list.row(row.query), "list.row(NONE).fill")
             .ok()
             .flatten()
         {
-            Some(fill) => shapes.push(egui::Shape::rect_filled(rect, square, fill)),
+            Some(fill) => fills.push(egui::Shape::rect_filled(rect, square, fill)),
             None if row.striped => {
-                shapes.push(egui::Shape::rect_filled(rect, square, self.stripe));
+                fills.push(egui::Shape::rect_filled(rect, square, self.stripe));
             }
             None => {}
         }
@@ -3441,31 +3461,30 @@ impl Look {
         } else {
             None
         };
-        shapes.extend(self.highlight_shapes(r, row.query, rect, own));
-        if let Some((q, cell)) = row.hovered_cell {
+        let lit = self.highlight_shapes(r, row.query, rect, own);
+        let cell = row.hovered_cell.map_or_else(Piece::default, |(q, cell)| {
             let own = row.hovered.then_some(hover);
-            shapes.extend(self.highlight_shapes(r, q, cell.intersect(rect), own));
-        }
-        if let Some((q, cell)) = row.current {
-            shapes.extend(item_focus_shapes(
-                &self.measure,
-                &r.list.item_focus(q),
-                cell.intersect(rect),
-                "list.item_focus(FOCUSED).fill",
-            ));
-        }
-        shapes
+            self.highlight_shapes(r, q, cell.intersect(rect), own)
+        });
+        let focus = row.current.map_or_else(Piece::default, |(q, cell)| {
+            let part = r.list.item_focus(q);
+            let cell = cell.intersect(rect);
+            let clip = clip_box(&part, inset(cell, &part), self.measure.pixels_per_point());
+            let home = "list.item_focus(FOCUSED).fill";
+            (item_focus_shapes(&self.measure, &part, cell, home), clip)
+        });
+        [(fills, None), lit, cell, focus]
     }
 
     /// `list.highlight`'s fill and line asked with `q` in `rect` with its margin and corners,
-    /// where it states no fill `own`.
+    /// where it states no fill `own`, and where they are cut ([`clip_box`]).
     fn highlight_shapes(
         &self,
         r: &ResolvedTheme,
         q: ListQuery,
         rect: egui::Rect,
         own: Option<egui::Color32>,
-    ) -> Vec<egui::Shape> {
+    ) -> Piece {
         let square = egui::CornerRadius::ZERO;
         let highlight = r.list.highlight(q);
         let fill = reads::fill_of(&highlight, "list.highlight(HOVER).fill")
@@ -3482,11 +3501,18 @@ impl Look {
             (Some(width), Some(colour)) => egui::Stroke::new(width, colour),
             _ => egui::Stroke::NONE,
         };
+        let clip = clip_box(&highlight, lit, self.measure.pixels_per_point());
         let lit = Outline::Box(lit, corners);
         let bed = (under_line(&highlight), line_inset(&highlight));
-        lit.shapes_at(&self.measure, fill, line, bed)
+        (lit.shapes_at(&self.measure, fill, line, bed), clip)
     }
 }
+
+/// How many shapes a body row reserves for its fills ([`Look::row_shapes`]).
+const ROW_PIECES: usize = 4;
+
+/// The shapes of one piece of a body row's fills, and where they are cut ([`clip_box`]).
+type Piece = (Vec<egui::Shape>, Option<egui::Rect>);
 
 /// The room a sorted title's arrow takes before the trailing padding: its box and
 /// `list.sort_arrow_gap`; none without an arrow.
@@ -3720,6 +3746,9 @@ impl Rows<'_> {
         add: impl FnOnce(&mut TableRow<'_, '_>),
     ) -> egui::Response {
         let slot = self.painter.add(egui::Shape::Noop);
+        for _ in 1..ROW_PIECES {
+            let _ = self.painter.add(egui::Shape::Noop);
+        }
         // drawn in the body, not under the header; none where no line is drawn between rows,
         // where the shape before is the row before's own
         let above = slot

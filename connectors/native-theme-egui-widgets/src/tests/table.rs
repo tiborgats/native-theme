@@ -1263,6 +1263,63 @@ fn the_hover_at_scale_2_is_breezes() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K217, K449: a hovered table cell's highlight, whose pen lies on the cell's edge,
+/// is cut to the cell's box on whole device pixels (`PartStyle::clip`), so its outer half and
+/// the share of a pixel outside a fractional edge are not drawn: one shape of the row holds it,
+/// its clip narrower than the row, round the pointer, on whole device pixels.
+#[test]
+fn a_hovered_cells_highlight_is_cut_to_its_box_on_device_pixels() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for scale in [1.0, 0.75] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(scale);
+        let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let row = d.rows.get(1).ok_or("row 1")?.rect;
+        let at = egui::pos2(row.left() + 20.0, row.center().y);
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(at)],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = drawn_at(&ctx, hover.clone(), true, None);
+        let (out, _) = drawn_at(&ctx, hover, true, None);
+        // the cell's highlight: one of the row's pieces, a shape of shapes round the pointer
+        let narrow = |r: egui::Rect| r.contains(at) && r.width() < 0.75 * row.width();
+        let cut: Vec<egui::Rect> = out
+            .shapes
+            .iter()
+            .filter(|s| match &s.shape {
+                egui::Shape::Vec(v) => !v.is_empty() && narrow(s.shape.visual_bounding_rect()),
+                _ => false,
+            })
+            .map(|s| s.clip_rect)
+            .collect();
+        assert_eq!(
+            cut.len(),
+            1,
+            "{scale}: the hovered cell's highlight, {cut:?}"
+        );
+        for clip in cut {
+            assert!(
+                narrow(clip),
+                "{scale}: {clip:?}, the row's clip, not the cell's"
+            );
+            for v in [clip.min.x, clip.min.y, clip.max.x, clip.max.y] {
+                let device = v * scale;
+                assert!(
+                    (device - device.round()).abs() < 1e-3,
+                    "{scale}: {clip:?} off the device pixels"
+                );
+            }
+            assert!(
+                clip.height() <= row.height() + 1.0,
+                "{scale}: {clip:?} in {row:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The colour `text` is painted in.
 fn lettered(out: &egui::FullOutput, text: &str) -> Result<egui::Color32, String> {
     let t = painted_text(out, text)?;
