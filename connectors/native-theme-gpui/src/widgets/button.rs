@@ -1050,6 +1050,10 @@ impl Button {
         let labelled = self.label.is_some();
         // The line under the mark where the mark takes its key.
         let written = self.written.clone().filter(|_| !toolbar && menu.is_none());
+        // The button's rect, its margin in it, which cuts the line (K708).
+        let rect = written
+            .as_ref()
+            .map(|_| Rc::new(std::cell::Cell::new(None)));
         let base = self.base(&focus, no_focus);
         let Self {
             id,
@@ -1134,14 +1138,15 @@ impl Button {
             // A push button's box is even where the theme says so (K180).
             .child({
                 let even = !toolbar && r.button.even_label_box == Some(true);
-                match &written {
-                    Some(written) => super::mnemonic::lined(
+                match (&written, &rect) {
+                    (Some(written), Some(rect)) => super::mnemonic::lined(
                         written,
                         super::paragraph::laid(label, font.line_gap, even),
                         super::mnemonic::line_mode(cx),
+                        super::mnemonic::LabelOwner::PushButton(rect.clone()),
                     ),
-                    None if even => super::paragraph::even_paragraph(label, font.line_gap),
-                    None => super::paragraph::paragraph(label, font.line_gap),
+                    _ if even => super::paragraph::even_paragraph(label, font.line_gap),
+                    _ => super::paragraph::paragraph(label, font.line_gap),
                 }
             })
             .children(room)
@@ -1290,6 +1295,13 @@ impl Button {
                 move || format!("{id}")
             })
             .child(frame)
+            .when_some(rect, |base, rect| {
+                base.child(
+                    gpui::canvas(move |bounds, _, _| rect.set(Some(bounds)), |_, (), _, _| {})
+                        .absolute()
+                        .inset_0(),
+                )
+            })
             .refine_style(&style))
     }
 }

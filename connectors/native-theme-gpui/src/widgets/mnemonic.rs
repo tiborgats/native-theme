@@ -187,12 +187,38 @@ pub(super) fn line_mode(cx: &App) -> Option<Option<native_theme::MnemonicUnderli
     ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.typography.mnemonic_underline)
 }
 
+/// The control a label read with mnemonics belongs to, which says where its
+/// split label stands and where its line is cut (probe Q26, K707 to K710).
+#[cfg_attr(
+    not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )),
+    allow(dead_code, reason = "no line is drawn without the system's faces")
+)]
+pub(super) enum LabelOwner {
+    /// A push button, whose label is centred on the width drawn and whose
+    /// line is cut at its rect less 2 logical pixels on each side
+    /// (`QtMnemonicLine::cut_to_push_button`, K707, K708): the rect, the
+    /// button's box with its margin as Qt counts it in the widget (K149),
+    /// as the button records it while it is laid.
+    PushButton(Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>),
+    /// A check box or a radio button: the label keeps its start, and while
+    /// it is drawn wider than laid out its glyphs and line are clipped to
+    /// its start plus its laid-out width rounded up (K670, K709).
+    CheckBox,
+    /// A tab, whose split label keeps its start and whose line is cut as a
+    /// check box's: not measured (limits.md).
+    Tab,
+}
+
 /// A control's label `text`, the element that lays the shown text of
 /// `label` ([`shown`]) in `shaped` and centres it in its own box where
 /// `centred` (`paragraph::laid`), with the line under its mark as
 /// [`line_under`] draws a menu's (its host `MnemonicLineHost::Control`,
-/// K667 to K669, K674) under the theme's mode `mode` ([`line_mode`]);
-/// `text` alone in [`line_under`]'s cases of `None`.
+/// K667 to K669, K674) under the theme's mode `mode` ([`line_mode`]), placed
+/// and cut as its `owner`'s; `text` alone in [`line_under`]'s cases of
+/// `None`.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -201,10 +227,15 @@ pub(super) fn lined(
     label: &str,
     (text, shaped, centred): (AnyElement, TextLayout, bool),
     mode: Option<Option<MnemonicUnderline>>,
+    owner: LabelOwner,
 ) -> AnyElement {
     match Marked::of(label, mode) {
-        Some(marked) => Underlined::new(marked, MnemonicLineHost::Control, (shaped, text, centred))
-            .into_any_element(),
+        Some(marked) => {
+            let mut lined =
+                Underlined::new(marked, MnemonicLineHost::Control, (shaped, text, centred));
+            lined.owner = Some(owner);
+            lined.into_any_element()
+        }
         None => text,
     }
 }
@@ -219,6 +250,7 @@ pub(super) fn lined(
     _: &str,
     (text, _, _): (gpui::AnyElement, gpui::TextLayout, bool),
     _: Option<Option<native_theme::MnemonicUnderline>>,
+    _: LabelOwner,
 ) -> gpui::AnyElement {
     text
 }
@@ -284,6 +316,8 @@ struct Underlined {
     pieces: Vec<Range<usize>>,
     host: MnemonicLineHost,
     mode: Option<MnemonicUnderline>,
+    /// A control's label's owner; `None` for a menu's.
+    owner: Option<LabelOwner>,
 }
 
 #[cfg(all(
@@ -346,8 +380,26 @@ impl gpui::Element for Underlined {
         }
         match self.split(window) {
             Some(split) => {
-                if split.paint(window, cx) {
-                    self.paint_line(Some(&split), window);
+                // A check box's or a radio button's label drawn wider than
+                // laid out is clipped to its rect (K709).
+                let clip =
+                    matches!(self.owner, Some(LabelOwner::CheckBox)) && split.drawn > split.unsplit;
+                let mut draw = |window: &mut Window| {
+                    if split.paint(window, cx) {
+                        self.paint_line(Some(&split), window);
+                    }
+                };
+                if clip {
+                    let rect = Bounds::from_corners(
+                        point(px(split.left), px(0.0)),
+                        point(
+                            px(split.left + split.unsplit.ceil()),
+                            window.viewport_size().height,
+                        ),
+                    );
+                    window.with_content_mask(Some(gpui::ContentMask { bounds: rect }), draw);
+                } else {
+                    draw(window);
                 }
             }
             None => {
@@ -370,6 +422,8 @@ struct Split {
     pieces: Vec<(f32, gpui::ShapedLine)>,
     /// The index in `pieces` of the marked character's.
     mark: usize,
+    /// Where the unsplit text starts, from the window's left edge.
+    left: f32,
     /// The top of the line box the pieces are painted in, and its height.
     top: f32,
     line_height: Pixels,
@@ -429,6 +483,7 @@ impl Underlined {
             pieces,
             host,
             mode,
+            owner: None,
         }
     }
 
@@ -458,9 +513,12 @@ impl Underlined {
     /// its pieces (`fonts::qt_mnemonic_pieces`) shaped apart in the text's
     /// style, laid one after another from where the unsplit text starts,
     /// the unsplit text's laid-out width unchanged (K638); a menu bar's
-    /// title, which Qt centres in its rect, centred on the width drawn, so
-    /// moved left by half what the split adds, a label laid from its start
-    /// keeping it (K638). `None` where the label is one piece, and where
+    /// title and a push button's label, which Qt centres in its rect,
+    /// centred on the width drawn, so moved left by half what the split adds
+    /// (K638, K707: `fonts::qt_centred_pen_x`'s halving toward zero at 1/64
+    /// px draws the same pixels as the half not cut, its doc says), a label
+    /// laid from its start keeping it (K638, K709). `None` where the label
+    /// is one piece, and where
     /// gpui does not lay its glyphs from left to right in the text's order:
     /// a right-to-left or mixed label, whose pieces bidi places and whose
     /// joined letters Qt keeps across the split (K640), which shaping the
@@ -500,9 +558,12 @@ impl Underlined {
         let (left, top) = self.origin(laid, window);
         let unsplit = f32::from(laid.width);
         let drawn: f32 = shaped.iter().map(|piece| f32::from(piece.width())).sum();
-        let start = match self.host {
-            MnemonicLineHost::MenuBarTitle => left - (drawn - unsplit) / 2.0,
-            _ => left,
+        let centred = matches!(self.host, MnemonicLineHost::MenuBarTitle)
+            || matches!(self.owner, Some(LabelOwner::PushButton(_)));
+        let start = if centred {
+            left - (drawn - unsplit) / 2.0
+        } else {
+            left
         };
         let mut pen = start;
         let pieces = shaped
@@ -516,6 +577,7 @@ impl Underlined {
         Some(Split {
             pieces,
             mark,
+            left,
             top,
             line_height: self.shaped.line_height(),
             unsplit,
@@ -537,8 +599,10 @@ impl Underlined {
     /// `QtMnemonicLine::cut_to_label`, K670), a title's from its left edge,
     /// an entry's or a control's to its left edge plus its width rounded up
     /// to a whole pixel, and not cut where no rule says whether it kerns (a
-    /// label drawn whole); antialiased row by row by its cover, or solid on
-    /// its rows and columns.
+    /// label drawn whole); a push button's, kerning or not, at its rect less
+    /// 2 logical pixels on each side (`QtMnemonicLine::cut_to_push_button`,
+    /// K708), none drawn before the button has recorded its rect;
+    /// antialiased row by row by its cover, or solid on its rows and columns.
     ///
     /// Nothing where a face is not known or the core cannot follow the rule
     /// for it, the size or the scale, a fallback face among them (gpui names
@@ -598,7 +662,13 @@ impl Underlined {
         else {
             return;
         };
-        let line = if !kerns {
+        let line = if let Some(LabelOwner::PushButton(rect)) = &self.owner {
+            let rect = rect.get();
+            rect.and_then(|rect| {
+                let [l, r] = [rect.left(), rect.right()].map(|v| f32::from(v) * scale);
+                line.cut_to_push_button(l, r, scale)
+            })
+        } else if !kerns {
             Some(line)
         } else if line.antialiased {
             line.cut_to_label(left * scale, f32::INFINITY)

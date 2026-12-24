@@ -1560,6 +1560,7 @@ impl RenderOnce for TabBar {
                                     &written,
                                     (text.into_any_element(), shaped, false),
                                     line_mode,
+                                    super::mnemonic::LabelOwner::Tab,
                                 ))
                             }
                             (Some(below_top), None) => {
@@ -1572,6 +1573,7 @@ impl RenderOnce for TabBar {
                                     &written,
                                     (text.into_any_element(), shaped, false),
                                     line_mode,
+                                    super::mnemonic::LabelOwner::Tab,
                                 ))
                             }
                             (None, None) => label.child(tab.label),

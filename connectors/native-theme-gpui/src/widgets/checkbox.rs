@@ -547,6 +547,7 @@ impl Parts {
                 written,
                 super::paragraph::laid(label, line_gap, false),
                 super::mnemonic::line_mode(cx),
+                super::mnemonic::LabelOwner::CheckBox,
             ),
             None => super::paragraph::paragraph(label, line_gap),
         }

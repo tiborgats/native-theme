@@ -872,6 +872,189 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
     }
 }
 
+/// A control `make` makes, at `scale`, under a text system that kerns `AV`
+/// by `kern`, with Alt held: the line quads painted only then under the
+/// label `label` (as wide again on each side as the kern), their content
+/// masks' right edges, the label's box and the box of `rect`.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn control_line(
+    base: &TestAppContext,
+    scale: f32,
+    kern: f32,
+    (label, rect): (&'static str, &'static str),
+    make: fn() -> AnyElement,
+) -> (Vec<Band>, Vec<f32>, [Bounds<Pixels>; 2]) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
+    );
+    let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    let text = bounds(cx, label);
+    let wider = Bounds {
+        origin: point(text.origin.x - px(kern), text.origin.y),
+        size: gpui::size(text.size.width + px(kern + kern), text.size.height),
+    };
+    let (rows, _) = line_rows(cx, wider);
+    cx.simulate_modifiers_change(Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    });
+    redraw(cx);
+    let masks = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                rows.iter().any(|([l, t, r, b], _)| {
+                    let at = q.bounds;
+                    [at.left().0, at.top().0, at.right().0, at.bottom().0] == [*l, *t, *r, *b]
+                })
+            })
+            .map(|q| q.content_mask.bounds.right().0)
+            .collect()
+    });
+    let rect = bounds(cx, rect);
+    (rows, masks, [text, rect])
+}
+
+/// K707, K708 (probe Q26): a push button's label, drawn in pieces while the
+/// line shows, is centred on the width drawn: under a text system that
+/// kerns `AV` by 3 px, `A&V`'s line under the `V` lies where it does without
+/// the kern (the box 3 px narrower, centred, the pieces 3 px wider than
+/// it, centred again), not cut at the label's rect where the mark kerns; in
+/// a button too narrow for it the line is cut 2 logical pixels inside the
+/// button's edge. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
+/// is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_push_button_centres_its_split_label_and_cuts_its_line_inside_its_edge(
+    base: &mut TestAppContext,
+) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    const KERN: f32 = 3.0;
+    let natural: fn() -> AnyElement = || {
+        Button::new("go")
+            .label("A&V")
+            .mnemonics()
+            .into_any_element()
+    };
+    let column = |rows: &[Band], what: &str| -> [f32; 2] {
+        match rows {
+            [([l, _, r, _], _)] => [*l, *r],
+            _ => panic!("{what}: the line is not one quad: {rows:?}"),
+        }
+    };
+    for scale in [1.0_f32, 2.0] {
+        let names = ("go-label", "go");
+        let (plain, _, [plain_text, _]) = control_line(base, scale, 0.0, names, natural);
+        let (kerned, _, [text, _]) = control_line(base, scale, KERN, names, natural);
+        // The box's edges on device pixels: the kern give or take one.
+        let narrower = f32::from(plain_text.size.width) - f32::from(text.size.width);
+        assert!(
+            (narrower - KERN).abs() <= 1.0,
+            "{scale}: the kerned label's box {narrower} narrower"
+        );
+        let [plain_l, plain_r] = column(&plain, &format!("{scale}: plain"));
+        let [l, r] = column(&kerned, &format!("{scale}: kerned"));
+        assert!(
+            (l - plain_l).abs() <= 1.0 && (r - plain_r).abs() <= 1.0,
+            "{scale}: K707: the V's line moved with the kern: {l}..{r} against {plain_l}..{plain_r}"
+        );
+        // Two logical pixels wider than its label, the button's rect ends
+        // 1 px past the V, its line 1 px short of it.
+        let width = f32::from(plain_text.size.width);
+        let tight: fn() -> AnyElement = || {
+            TIGHT.with(|w| {
+                Button::new("go")
+                    .label("A&V")
+                    .mnemonics()
+                    .w(px(w.get()))
+                    .min_w(px(0.))
+                    .into_any_element()
+            })
+        };
+        TIGHT.with(|w| w.set(width + 2.0));
+        let (cut, _, [_, rect]) = control_line(base, scale, 0.0, names, tight);
+        let [l, r] = column(&cut, &format!("{scale}: tight"));
+        let edge = (f32::from(rect.right()) - 2.0) * scale;
+        assert!(l < r, "{scale}: K708: nothing of the line is left");
+        assert_eq!(r, edge, "{scale}: K708: not cut 2 inside the button's edge");
+    }
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+thread_local! {
+    /// The width of the tight button of
+    /// [`a_push_button_centres_its_split_label_and_cuts_its_line_inside_its_edge`].
+    static TIGHT: Cell<f32> = const { Cell::new(0.0) };
+}
+
+/// K709 (probe Q26), K670: a check box's or a radio button's label drawn in
+/// pieces wider than it is laid out keeps its start, and its glyphs and
+/// line are clipped to its start plus its laid-out width rounded up: under
+/// a text system that kerns `AV` by 3 px, `A&V`'s line is painted under a
+/// content mask ending there. Skipped as
+/// [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_check_boxs_split_label_is_clipped_to_its_rect(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    let controls: [(&str, fn() -> AnyElement); 2] = [
+        ("check box", || {
+            Checkbox::new("wrap")
+                .label("A&V")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("radio button", || {
+            Radio::new("red")
+                .label("A&V")
+                .mnemonics()
+                .into_any_element()
+        }),
+    ];
+    for scale in [1.0_f32, 2.0] {
+        for (name, make) in controls {
+            let names = ("native-checkbox-label", "native-checkbox-label");
+            let (_, plain_masks, [plain, _]) = control_line(base, scale, 0.0, names, make);
+            let (rows, masks, [text, _]) = control_line(base, scale, 3.0, names, make);
+            assert_eq!(plain.left(), text.left(), "{scale} {name}: the start moved");
+            let end = (f32::from(text.left()) + f32::from(text.size.width).ceil()) * scale;
+            assert!(!rows.is_empty(), "{scale} {name}: no line");
+            assert!(
+                masks.iter().all(|right| (right - end).abs() < 1e-3),
+                "{scale} {name}: K709: not clipped at {end}: {masks:?}"
+            );
+            assert!(
+                plain_masks.iter().all(|right| *right > end + 1.0),
+                "{scale} {name}: clipped though not drawn wider: {plain_masks:?}"
+            );
+        }
+    }
+}
+
 gpui::actions!(native_mnemonic_test, [Shortcut]);
 
 /// K696 (probe Q28, core's ed7e26705; the review of gpui round 24, S3): a
