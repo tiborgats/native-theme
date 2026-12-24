@@ -5162,6 +5162,46 @@ fn the_outside_press_follows_the_dismissal_datum() -> TestResult {
     Ok(())
 }
 
+/// Review 43, minor 1: the dismissal datum speaks of the mouse's buttons
+/// alone and no reading measured a finger, so under kde-breeze's
+/// `OutsidePressConsumed` a finger's press outside the open menu is
+/// `iced_aw`'s: it closes the menu and goes on to the button under it,
+/// which a tap there then clicks, where a left click is used up.
+#[test]
+fn a_fingers_press_outside_is_iced_aws() -> TestResult {
+    let r = kde();
+    assert_eq!(
+        r.layout.context_menu_dismissal,
+        Some(native_theme::ContextMenuDismissal::OutsidePressConsumed)
+    );
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let underlay = iced_widget::button(iced_widget::Space::new())
+        .on_press(())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    right_click(&mut window, Point::new(100.0, 80.0));
+    assert!(context_open(&mut window).is_some(), "open");
+    let away = Point::new(400.0, 300.0);
+    let finger = Event::Touch(touch::Event::FingerPressed {
+        id: touch::Finger(0),
+        position: away,
+    });
+    let (_, pressed) = send_told(&mut window, finger, at(away));
+    let lifted = Event::Touch(touch::Event::FingerLifted {
+        id: touch::Finger(0),
+        position: away,
+    });
+    let (_, lifted) = send_told(&mut window, lifted, at(away));
+    assert_eq!(pressed + lifted, 1, "the button under the menu");
+    assert!(context_open(&mut window).is_none(), "closed");
+    right_click(&mut window, Point::new(100.0, 80.0));
+    assert!(context_open(&mut window).is_some(), "open again");
+    assert_eq!(click(&mut window, away), 0, "a left click used up");
+    Ok(())
+}
+
 /// Under a theme that does not place popups as KDE (adwaita states no
 /// `layout.popup_placement`) `iced_aw` places the context menu, flipped to
 /// the pointer's left at the right edge, and a left press outside it goes

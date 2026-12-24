@@ -4263,8 +4263,9 @@ where
 /// theme states that a press outside the menu is used up
 /// (`layout.context_menu_dismissal` `OutsidePressConsumed`, kde-breeze's)
 /// a press outside it, right or left, closes it and goes no further: it
-/// opens no menu again and reaches nothing under it (K705, K706); else it
-/// closes it and goes on to what lies under it, as `iced_aw` has it. Its rows are the
+/// opens no menu again and reaches nothing under it (K705, K706); else, and
+/// for a finger's press, which the datum does not cover, it closes it and
+/// goes on to what lies under it, as `iced_aw` has it. Its rows are the
 /// crate's
 /// ([`Entry`]) in one menu, its panel painted and laid as a bar's menu's
 /// ([`panel`]). Its keys are a bar's menu's (kde-more.md K573 to K578):
@@ -4971,21 +4972,24 @@ where
             return;
         }
         // A press outside the menu closes it. Where the theme states KDE's
-        // dismissal it goes no further, right or left: it reopens no menu and reaches no
-        // widget under it (K705, K706); else as `iced_aw` has it, which
-        // hands it on to what lies under the menu.
-        let pressed = matches!(
+        // dismissal a press of the right or the left button goes no
+        // further: it reopens no menu and reaches no widget under it (K705,
+        // K706); else, and for a finger, which the datum does not cover and
+        // no reading measured, as `iced_aw` has it, which hands it on to what
+        // lies under the menu.
+        let button = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonPressed(
                 mouse::Button::Left | mouse::Button::Right
-            )) | Event::Touch(touch::Event::FingerPressed { .. })
+            ))
         );
+        let finger = matches!(event, Event::Touch(touch::Event::FingerPressed { .. }));
         let inside = layout
             .children()
             .next()
             .is_some_and(|content| cursor.is_over(content.bounds()));
-        if pressed && !inside {
-            if self.outside_press_only_closes() {
+        if (button || finger) && !inside {
+            if button && self.outside_press_only_closes() {
                 self.close_all(layout, cursor, renderer, clipboard, shell);
             } else {
                 self.inner

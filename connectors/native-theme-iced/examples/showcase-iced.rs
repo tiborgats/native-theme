@@ -13681,7 +13681,10 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     // The panel through the connector's part painter, `dialog.panel` in
     // `dialog.body`'s colour as `widgets::dialog` draws it, the padding the
     // showcase's own; where the connector maps no part box for the theme,
-    // the container in `styles::dialog`.
+    // the container in `styles::dialog`. `paints` asks first with an empty
+    // content, as `part_box` takes the panel and gives none back where it
+    // fails; the second call maps the same part, so its text is drawn only
+    // where the mapping would answer two calls apart.
     if !paints(&r.dialog.panel) {
         return panel
             .themed_style(native_theme_iced::styles::dialog(r), |panel, style| {

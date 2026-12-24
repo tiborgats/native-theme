@@ -293,10 +293,12 @@ pub(crate) fn dispatch(event: &Event, mut operate: impl FnMut(&mut dyn Operation
         None => ask(None),
     };
     // A press to a letter one control or title marks alone is no tie's
-    // turn: the turns start again from the first once several share it,
-    // as after presses made while the bar was hidden or disabled, whose
-    // titles then took no letter (K692, K693; core's doc of
-    // `mnemonic_in_window`).
+    // turn: the turns start again from the first once several share it.
+    // Measured only for presses made while the bar was hidden or disabled,
+    // whose titles then took no letter (K692, K693; core's doc of
+    // `mnemonic_in_window`); for a control disabled and enabled again, or
+    // hidden and shown, forgetting the turn is not measured, and keeping it
+    // was not either.
     if let Some(target) = action.and_then(MnemonicAction::target) {
         if owners(&collect.controls, &titles, letter) > 1 {
             set_last(letter, target);
