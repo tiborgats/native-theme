@@ -254,7 +254,8 @@
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null,
     "spin_repeat_delay_ms": null,
-    "spin_repeat_interval_ms": null
+    "spin_repeat_interval_ms": null,
+    "row_reveal_extra_ms": null
   },
   "motion_tokens": {
     "fast": null,
@@ -728,6 +729,7 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
+    "interaction": null,
     "field": {
       "base": {
         "fill": "#ffffffb3",
@@ -936,6 +938,7 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
+    "interaction": null,
     "field": {
       "base": {
         "fill": "#ffffffb3",
@@ -1140,6 +1143,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "check_reveal": null,
     "indicator": {
       "base": {
         "fill": "#00000006",
@@ -1893,6 +1897,7 @@
     "indeterminate_reversed": null,
     "label_gap": null,
     "label_end_inset": null,
+    "label_layout": null,
     "track": {
       "base": {
         "fill": "#00000072",
@@ -2126,6 +2131,8 @@
     "arrow_column": null,
     "label_inset": null,
     "exit_transition": null,
+    "interaction": null,
+    "label_centring": null,
     "panel": {
       "base": {
         "fill": "#f9f9f9"
@@ -2230,6 +2237,7 @@
     "rows_end_at_last_column": null,
     "selected_edge_fills": null,
     "header_line_placement": null,
+    "interaction": null,
     "container": {
       "base": {
         "fill": "#f3f3f3",
@@ -2383,6 +2391,7 @@
     "icon_inset": null,
     "icon_text_gap": null,
     "icon_room": null,
+    "interaction": null,
     "container": {
       "base": {
         "fill": "#f3f3f300",
@@ -2478,6 +2487,7 @@
     "item_gap": 0.0,
     "button_takes_focus": null,
     "button_label_spaces": null,
+    "item_centring": null,
     "bar": {
       "base": {
         "fill": "#f3f3f3",
@@ -2680,6 +2690,7 @@
     "swatch": null,
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
+    "interaction": null,
     "field": {
       "base": {
         "fill": "#ffffffb3",
@@ -3356,6 +3367,7 @@
   },
   "badge": {
     "origin": "native",
+    "icon_text_gap": null,
     "container": {
       "base": {}
     },

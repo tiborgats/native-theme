@@ -460,6 +460,26 @@ pub enum TitleAlign {
     End,
 }
 
+/// How a piece lower than the room it is centred in is put on whole logical
+/// pixels where the spare room is odd: a tool bar's item in its row
+/// ([`ToolbarWidget::item_centring`](crate::ToolbarWidget::item_centring)), a
+/// menu item's label in the item
+/// ([`MenuWidget::label_centring`](crate::MenuWidget::label_centring)). The
+/// field's doc names what it was measured on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum WholePixelCentring {
+    /// A piece `h` high in a room `H` high stands at the room's top plus
+    /// `floor((H − h) / 2)`, the odd spare pixel below it.
+    OddPixelBelow,
+}
+
 /// What a checkable menu item shows for its state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

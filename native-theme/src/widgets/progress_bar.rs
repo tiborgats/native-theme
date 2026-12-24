@@ -39,6 +39,31 @@ impl ProgressStripes {
     }
 }
 
+/// How a progress bar lays the box of its value's text
+/// ([`ProgressBarWidget::label_layout`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ProgressLabelLayout {
+    /// Qt's `QProgressBar` under Breeze (kde-more.md K237): the value's text
+    /// in the format `%p%` stands in a box beside the groove, as wide as the
+    /// wider of the text and "100%", the text centred in it, the box
+    /// [`label_gap`](ProgressBarWidget::label_gap) after the groove and
+    /// [`label_end_inset`](ProgressBarWidget::label_end_inset) before the
+    /// bar's edge (4 and 2: a bar 280 wide has a groove of 240 and the box
+    /// at x 244); right to left mirrored, the groove at the end; a bar
+    /// without a value keeps the box's room empty; a busy bar and a vertical
+    /// one have no box, the groove the whole length.
+    ///
+    /// Not stated: how the percent is rounded to a whole number.
+    QProgressBar,
+}
+
 /// A progress bar. The track's height is exact: `track.min_size[1]` equals
 /// `max_size[1]` on a horizontal bar.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +99,12 @@ pub struct ProgressBarWidget {
     /// bar's own edge at that end, in logical pixels; `None` where no source
     /// states it. Read only where the application shows the text.
     pub label_end_inset: Option<f32>,
+    /// How the bar lays the box of its value's text; `None` where no source
+    /// states it (the toolkit's own). A connector lays the box by the stated
+    /// rule, with [`label_gap`](Self::label_gap) and
+    /// [`label_end_inset`](Self::label_end_inset) its distances, and not
+    /// where it is `None`. Read only where the application shows the text.
+    pub label_layout: Option<ProgressLabelLayout>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
     pub(crate) label: TextRules,
@@ -107,6 +138,7 @@ impl ProgressBarWidget {
             indeterminate_reversed: None,
             label_gap: None,
             label_end_inset: None,
+            label_layout: None,
             track,
             fill,
             label: unstated_text(),

@@ -240,7 +240,7 @@ use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
     LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign,
+    TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -309,6 +309,10 @@ use crate::widgets::{
 use crate::widgets::{
     ColorSwatch, MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
     ToolbarWidget,
+};
+use crate::widgets::{
+    ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal, MenuInteraction,
+    ProgressLabelLayout, SidebarInteraction,
 };
 use crate::widgets::{
     InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
@@ -2400,6 +2404,14 @@ const SPIN_REPEAT_DELAY_MS: u32 = 500;
 // breeze v6.8.4)
 const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
 
+/// What a list or a table view waits beyond the double-click interval before
+/// it scrolls a pressed, partly shown row whole, in milliseconds.
+// `timings.row_reveal_extra_ms`: kde-more.md K503 (probe Q6, real input, measured): the scroll
+// comes on a coarse Qt timer of the interval + 100 ms started at the press, at the intervals 250,
+// 400 and 900 (333 to 371, 475 to 527 and 950 to 1052 ms after the press); K362 (counted from the
+// press)
+const ROW_REVEAL_EXTRA_MS: u32 = 100;
+
 /// When a mnemonic's line shows where `breezerc` states no `[Style]
 /// MnemonicsMode` the reader reads.
 // `typography.mnemonic_underline`: kde-more.md K593 (probe M, measured): with breezerc absent,
@@ -4470,6 +4482,11 @@ const BADGE_TEXT_BALANCE: f64 = 0.17;
 /// A badge's text weight.
 // kde-more.md K123: bold (controls/Badge.qml at kirigami v6.33.0)
 const BADGE_TEXT_WEIGHT: u16 = 700;
+
+/// The space between a badge's icon and its text.
+// kde-more.md K123: "Icon at the label's size, 4 to the text" (controls/Badge.qml,
+// templates/Badge.qml at kirigami v6.33.0)
+const BADGE_ICON_TEXT_GAP: f32 = 4.0;
 
 /// A breadcrumb bar's least width and height.
 // kde-more.md K125, K126, settled 2026-12-15 (design): `setMinimumWidth(100)`, and the height
@@ -6788,6 +6805,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
             spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
+            row_reveal_extra_ms: Some(ROW_REVEAL_EXTRA_MS),
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -8703,6 +8721,11 @@ fn checkbox(
     // `checkbox.hover_line_over`: kde-more.md K211: the hover line is a stroke of its own over the
     // line (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     checkbox.hover_line_over = Some(true);
+    // `checkbox.check_reveal`: kde-more.md K178 (measured): from unchecked to checked the mark is
+    // drawn along its lines and fades in with the fill (coverage 0.10 at 32 ms to 1.00 from 117
+    // ms), from partly checked to checked at once, from unchecked to partly checked only at the
+    // end; K52
+    checkbox.check_reveal = Some(MarkReveal::DrawnAlong);
     checkbox
 }
 
@@ -9449,6 +9472,11 @@ fn list(
     // 0.5), K429 and K458 (measured, probes F5 and H2: below 1 floor(s × c), the separators
     // clipped to their section, the empty rest's line unclipped)
     list.header_line_placement = Some(HeaderLinePlacement::AliasedClipped);
+    // `list.interaction`: kde-more.md K267, K271 to K277, K279, K285 to K298, K300 to K303, K348,
+    // K349, K354, K361 to K364, K444, K466 to K469, K474, K500 to K502, K504 to K508, K537 to
+    // K554, K569 (measured): the current item, its keys and the pairing of presses of a Qt item
+    // view that selects one item
+    list.interaction = Some(ListInteraction::QtItemView);
     list
 }
 
@@ -9964,6 +9992,10 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
     input.wheel_steps = Some(true);
+    // `input.interaction`: kde-more.md K264, K270 (measured: Escape ignored by the line edit, the
+    // text edits and the spin box), K243 (measured: the spin box's keys, ends and selection),
+    // K246 (measured: the text at the side of its own direction)
+    input.interaction = Some(InputInteraction::QLineEdit);
     input
 }
 
@@ -10412,6 +10444,10 @@ fn progress_bar(
         .build();
     bar.label_gap = Some(PROGRESS_LABEL_GAP);
     bar.label_end_inset = Some(PROGRESS_LABEL_END_INSET);
+    // `progress_bar.label_layout`: kde-more.md K237 (measured): the value's box as wide as the
+    // wider of the text and "100%", the text centred in it, mirrored right to left, the room kept
+    // empty without a value
+    bar.label_layout = Some(ProgressLabelLayout::QProgressBar);
     bar
 }
 
@@ -10705,6 +10741,13 @@ fn menu(
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
     menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
+    // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
+    // `QMenuBar` it opens from, their keys, focus, letters and titles
+    menu.interaction = Some(MenuInteraction::QMenu);
+    // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
+    // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it
+    // (breezestyle.cpp `drawMenuItemControl`, breezestyle.h `centerRect` at breeze v6.8.4)
+    menu.label_centring = Some(WholePixelCentring::OddPixelBelow);
     let mut section_label = label(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
@@ -11206,6 +11249,10 @@ fn toolbar(
     // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
     toolbar.button_takes_focus = Some(false);
     toolbar.button_label_spaces = Some(TOOLBAR_BUTTON_LABEL_SPACES);
+    // `toolbar.item_centring`: kde-more.md K266 (measured, scales 1 and 2): a lower item centred
+    // in its row, the odd spare pixel below it (29 at y 8 in the row of 34 from y 6; 33 at y 6;
+    // the icon button at y 7 in the row of 37)
+    toolbar.item_centring = Some(WholePixelCentring::OddPixelBelow);
     toolbar
 }
 
@@ -11448,6 +11495,10 @@ fn sidebar(
     // leading line at the cell + 24 past the 16 px icon in the `FlatList` face; the rules of
     // `item_focus`, the list's
     sidebar.item_focus = item_focus(as_read, layout).build();
+    // `sidebar.interaction`: kde-more.md K278, K301, K360, the page list in K537 and K549
+    // (measured): KPageView's page list, the item view's rules and its own on a current,
+    // unselected item
+    sidebar.interaction = Some(SidebarInteraction::KPageView);
     sidebar
 }
 
@@ -12062,6 +12113,9 @@ fn combo_box(
     // row and closed the list reaches the parent (qcombobox.cpp
     // `QComboBoxPrivateContainer::eventFilter`, `QComboBox::keyPressEvent` at qtbase v6.12.1)
     combo_box.list_enter_reaches_parent = Some(true);
+    // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
+    // editable), K132 (measured: the open list's hovered and current row the same)
+    combo_box.interaction = Some(ComboBoxInteraction::QComboBox);
     combo_box
 }
 
@@ -12913,7 +12967,9 @@ fn badge(
             }
         })
         .build();
-    BadgeWidget::new(WidgetOrigin::Native, container, label)
+    let mut badge = BadgeWidget::new(WidgetOrigin::Native, container, label);
+    badge.icon_text_gap = Some(BADGE_ICON_TEXT_GAP);
+    badge
 }
 
 /// A badge's text colour on the window `window` for the status colour `status`: `text` moved

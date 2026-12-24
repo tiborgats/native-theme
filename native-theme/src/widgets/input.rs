@@ -6,16 +6,46 @@ use super::{
 use crate::query::{InputQuery, InputVariant};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// How a text field, a text area and a number field answer the keyboard,
+/// the wheel and the direction of their text ([`InputWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum InputInteraction {
+    /// Qt's `QLineEdit`, its text edits (`QPlainTextEdit`, `QTextEdit`) and
+    /// its spin box (`QSpinBox`, `QDoubleSpinBox`), as KDE runs them (Qt
+    /// 6.12.1, Breeze 6.8.4):
+    ///
+    /// * **Escape**: the field, a text area and a spin box ignore it alike,
+    ///   the key going on to the parent, the text, the cursor, the selection
+    ///   and a changed value kept (kde-more.md K264, K270).
+    /// * **The spin box's keys, ends and selection** (K243): Up and Down one
+    ///   step, Page Up and Page Down ten, Ctrl with Up or Down ten, nothing
+    ///   stepped past the range's end, the text selected after a step. A held
+    ///   arrow's timings are
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms)'s
+    ///   and its interval's, the wheel [`InputWidget::wheel_steps`]'.
+    /// * **The text's side**: the text stands at the side of its own
+    ///   direction whatever
+    ///   [`ThemeContext::direction`](crate::ThemeContext::direction) is:
+    ///   Latin text and its placeholder at the left, Hebrew text and its
+    ///   placeholder at the right, the caret of an empty field at the left;
+    ///   only the parts around it are mirrored (K246; a text area, a number
+    ///   field and an editable combo box alike).
+    ///
+    /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
+    /// Not measured: Escape at other scales than 1.
+    QLineEdit,
+}
+
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
 /// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`). A
 /// number field (a spin box) is a single-line field with step buttons.
-///
-/// The text stands at the side of its own direction whatever
-/// [`ThemeContext::direction`](crate::ThemeContext::direction) is: Latin text
-/// and its placeholder at the left, Hebrew text and its placeholder at the
-/// right, the caret of an empty field at the left; only the parts around it
-/// are mirrored (measured on KDE, kde-more.md K246; a text area, a number
-/// field and an editable combo box alike).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputWidget {
@@ -70,6 +100,14 @@ pub struct InputWidget {
     /// notches are several steps, and a notch sideways is none. `None` where
     /// no source states it: the field takes no wheel.
     pub wheel_steps: Option<bool>,
+    /// How the field answers the keyboard, the wheel and the direction of
+    /// its text; `None` where no source states it (the toolkit's own). A
+    /// connector runs the stated model whatever the field's look, and where
+    /// it is `None` leaves the keys to its toolkit's own field, or, where the
+    /// toolkit has none, binds no platform key; a number field then holds
+    /// the range and step the application gives and parses its text by its
+    /// documented Rust parse, no platform's rule.
+    pub interaction: Option<InputInteraction>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
@@ -109,6 +147,7 @@ impl InputWidget {
             step_column: None,
             text_box_height: None,
             wheel_steps: None,
+            interaction: None,
             field,
             text,
             placeholder,

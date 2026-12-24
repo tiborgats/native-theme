@@ -83,21 +83,21 @@ pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use calendar::{BevelFrame, CalendarNamesEnd, CalendarWidget};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
 pub use dialog::{DialogButtonPlaces, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
-pub use input::{InputParts, InputWidget};
+pub use input::{InputInteraction, InputParts, InputWidget};
 pub use link::{LinkParts, LinkWidget};
-pub use menu::{MenuParts, MenuSection, MenuWidget};
+pub use menu::{MenuInteraction, MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
-pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
+pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressStripes};
 pub use rich_text::RichTextWidget;
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
-pub use sidebar::{SidebarParts, SidebarWidget};
+pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget};
 pub use slider::{SliderParts, SliderWidget};
 pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
@@ -227,6 +227,33 @@ impl ButtonWidget {
 // checkbox
 // ---------------------------------------------------------------------------
 
+/// How a check box's check mark comes as the box is checked
+/// ([`CheckboxWidget::check_reveal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum MarkReveal {
+    /// Breeze's, under Qt (kde-more.md K178, light, scale 1; K52): from
+    /// unchecked to checked the mark is drawn along its lines from its first
+    /// end at the fade's progress and fades in with the fill at the same
+    /// time, the drawn part ahead of the opacity (coverage over the settled
+    /// mark's 0.10 on the left arm at 32 ms, 0.50 on the whole mark at 67
+    /// ms, 1.00 from 117 ms by `setCheckState` and 132 ms by Space); from
+    /// partly checked to checked the mark is there at once, whole; from
+    /// unchecked to partly checked the partial mark shows only at the end.
+    /// How the fill's fade runs is the indicator's fade's
+    /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
+    ///
+    /// Not measured: dark and scale 2 for the drawing along (K318 reads the
+    /// unchecking).
+    DrawnAlong,
+}
+
 /// A check box.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -250,6 +277,11 @@ pub struct CheckboxWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
+    /// How the check mark comes as the box is checked; `None` where no source
+    /// states it (the toolkit's own). A connector draws the mark by the
+    /// stated rule whatever the mark's shape and the indicator's fade, and
+    /// not where it is `None`.
+    pub check_reveal: Option<MarkReveal>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -275,8 +307,9 @@ pub struct CheckboxParts {
 
 impl CheckboxWidget {
     /// A check box of these rule sets and metrics, its
-    /// [`checked_fill_alpha`](Self::checked_fill_alpha) and
-    /// [`hover_line_over`](Self::hover_line_over) unstated.
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha),
+    /// [`hover_line_over`](Self::hover_line_over) and
+    /// [`check_reveal`](Self::check_reveal) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
@@ -292,6 +325,7 @@ impl CheckboxWidget {
             disabled_opacity,
             checked_fill_alpha: None,
             hover_line_over: None,
+            check_reveal: None,
             indicator,
             checkmark,
             label,
@@ -622,6 +656,42 @@ pub(crate) fn hundredths(share: f32) -> f32 {
     (share * 100.0).round()
 }
 
+/// How a list or table view answers the keyboard and the pointer
+/// ([`ListWidget::interaction`]): one toolkit's whole model of the view's
+/// current item, its keys and its pairing of presses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ListInteraction {
+    /// A Qt item view that selects one item (`QListWidget`, `QTableWidget`,
+    /// and a `QListView` or `QTableView` over a model, which act the same,
+    /// kde-more.md K279), as KDE runs it (Qt 6.12.1, Breeze 6.8.4):
+    ///
+    /// * **The current item and its keys**: the item the focus gives the
+    ///   view, a press on no item, the chosen item, the keys that move the
+    ///   current item and select it, disabled rows skipped, the page a
+    ///   Page key moves, Space, Control turning a row's selection over, Tab
+    ///   in a table, rows inserted or removed and a sort (K267, K271 to
+    ///   K277, K285 to K298, K300 to K303, K348, K349, K354, K361 to K364,
+    ///   K444, K466 to K469, K474).
+    /// * **Pairing presses** at Qt's two levels: the platform makes the
+    ///   second of two presses within the double-click interval and distance
+    ///   a double click, and the view takes one whose second press falls on
+    ///   another row as a press there, and one on a disabled row as nothing
+    ///   (K549, K550); a third press is never a double click (K537), and
+    ///   further pairs as K500 to K502, K504 to K508 and K538 to K554 read.
+    /// * **A row taller than the view** reached by Ctrl+End is shown at its
+    ///   top in the first frame after the key (K569).
+    ///
+    /// Not measured: a view that selects more than one item, and a tree.
+    QtItemView,
+}
+
 /// A list or table view. A row's and a header's least heights are
 /// `row.min_size[1]` and `header.min_size[1]`.
 ///
@@ -724,6 +794,13 @@ pub struct ListWidget {
     /// A connector draws the lines by its rule where it is stated, whatever
     /// the header's line colours, and not where it is `None`.
     pub header_line_placement: Option<HeaderLinePlacement>,
+    /// How the view answers the keyboard and the pointer: its current item,
+    /// its keys and its pairing of presses; `None` where no source states it
+    /// (the toolkit's own). A connector runs the stated model whatever the
+    /// view's look, and where it is `None` leaves the keys to its toolkit's
+    /// own view, or, where the toolkit has none, binds no platform key,
+    /// timer or pairing rule.
+    pub interaction: Option<ListInteraction>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -799,6 +876,7 @@ impl ListWidget {
             rows_end_at_last_column: None,
             selected_edge_fills: None,
             header_line_placement: None,
+            interaction: None,
             container,
             row,
             highlight,

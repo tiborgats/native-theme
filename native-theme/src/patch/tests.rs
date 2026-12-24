@@ -1455,6 +1455,145 @@ fn a_patch_states_the_dialog_title_placement() {
     );
 }
 
+/// A test that a datum kde-breeze alone states is stated by kde-breeze, by no other preset, by a
+/// patch over a preset that states none, and not by an empty patch or by `$other`, a neighbouring
+/// field alone.
+macro_rules! a_patch_states {
+    ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr) => {
+        $(#[$doc])*
+        #[test]
+        fn $name() {
+            assert_eq!(patched([]).$($field).+, Some($value));
+            for &preset in Preset::ALL {
+                if preset != Preset::KdeBreeze {
+                    let theme = Theme::preset(preset).resolve_current();
+                    assert_eq!(theme.$($field).+, None, "{preset:?}");
+                }
+            }
+            let adwaita = |patch: ThemePatch| {
+                Theme::preset(Preset::Adwaita)
+                    .with_patch(patch)
+                    .resolve_current()
+                    .$($field).+
+            };
+            assert_eq!(adwaita(ThemePatch::new()), None);
+            assert_eq!(adwaita($other), None);
+            assert_eq!(adwaita($stating), Some($value));
+        }
+    };
+}
+
+/// The widgets' patches of a test below: `ThemePatch::new().widget_rules(..)`.
+fn widgets(map: WidgetPatchMap) -> ThemePatch {
+    ThemePatch::new().widget_rules(map)
+}
+
+a_patch_states! {
+    /// `list.interaction` (K267 to K569): a view's stripes alone state no model.
+    a_patch_states_the_list_interaction:
+    list.interaction = crate::ListInteraction::QtItemView;
+    widgets(WidgetPatchMap::new().list(ListPatch::new().alternate_rows(true)));
+    widgets(WidgetPatchMap::new().list(
+        ListPatch::new().interaction(crate::ListInteraction::QtItemView),
+    ))
+}
+
+a_patch_states! {
+    /// `sidebar.interaction` (K278, K301, K360): a sidebar's width alone states no model.
+    a_patch_states_the_sidebar_interaction:
+    sidebar.interaction = crate::SidebarInteraction::KPageView;
+    widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(200.0)));
+    widgets(WidgetPatchMap::new().sidebar(
+        SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
+    ))
+}
+
+a_patch_states! {
+    /// `menu.interaction` (K555 to K578, K629 to K636, K642): a label inset alone states no
+    /// model.
+    a_patch_states_the_menu_interaction:
+    menu.interaction = crate::MenuInteraction::QMenu;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)))
+}
+
+a_patch_states! {
+    /// `combo_box.interaction` (K185, K132): a row limit alone states no model.
+    a_patch_states_the_combo_box_interaction:
+    combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
+    widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().max_rows(5)));
+    widgets(WidgetPatchMap::new().combo_box(
+        ComboBoxPatch::new().interaction(crate::ComboBoxInteraction::QComboBox),
+    ))
+}
+
+a_patch_states! {
+    /// `input.interaction` (K264, K270, K243, K246): a number field's wheel alone states no
+    /// model.
+    a_patch_states_the_input_interaction:
+    input.interaction = crate::InputInteraction::QLineEdit;
+    widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
+    widgets(WidgetPatchMap::new().input(
+        InputPatch::new().interaction(crate::InputInteraction::QLineEdit),
+    ))
+}
+
+a_patch_states! {
+    /// `timings.row_reveal_extra_ms` (K503): a number field's repeat alone states no extra.
+    a_patch_states_the_row_reveal_extra:
+    timings.row_reveal_extra_ms = 100;
+    ThemePatch::new().timings(TimingsPatch::new().spin_repeat_delay_ms(300));
+    ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100))
+}
+
+a_patch_states! {
+    /// `toolbar.item_centring` (K266): the items' gap alone states no centring.
+    a_patch_states_the_toolbar_item_centring:
+    toolbar.item_centring = crate::WholePixelCentring::OddPixelBelow;
+    widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().toolbar(
+        ToolbarPatch::new().item_centring(crate::WholePixelCentring::OddPixelBelow),
+    ))
+}
+
+a_patch_states! {
+    /// `menu.label_centring` (K181): a label inset alone states no centring.
+    a_patch_states_the_menu_label_centring:
+    menu.label_centring = crate::WholePixelCentring::OddPixelBelow;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
+    widgets(WidgetPatchMap::new().menu(
+        MenuPatch::new().label_centring(crate::WholePixelCentring::OddPixelBelow),
+    ))
+}
+
+a_patch_states! {
+    /// `badge.icon_text_gap` (K123): a message's gap alone states no badge's.
+    a_patch_states_the_badge_icon_text_gap:
+    badge.icon_text_gap = 4.0;
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(6.0)));
+    widgets(WidgetPatchMap::new().badge(BadgePatch::new().icon_text_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `progress_bar.label_layout` (K237): the label's gap alone states no layout.
+    a_patch_states_the_progress_label_layout:
+    progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
+    widgets(WidgetPatchMap::new().progress_bar(ProgressBarPatch::new().label_gap(4.0)));
+    widgets(WidgetPatchMap::new().progress_bar(
+        ProgressBarPatch::new().label_layout(crate::ProgressLabelLayout::QProgressBar),
+    ))
+}
+
+a_patch_states! {
+    /// `checkbox.check_reveal` (K178, K52): the hover line alone states no reveal.
+    a_patch_states_the_check_reveal:
+    checkbox.check_reveal = crate::MarkReveal::DrawnAlong;
+    widgets(WidgetPatchMap::new().checkbox(CheckboxPatch::new().hover_line_over(true)));
+    widgets(WidgetPatchMap::new().checkbox(
+        CheckboxPatch::new().check_reveal(crate::MarkReveal::DrawnAlong),
+    ))
+}
+
 /// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
 /// preset states none, a preset that states none takes it from a patch, and a patch that states
 /// nothing leaves it; a patch that states a header separator's fill alone does not state it.

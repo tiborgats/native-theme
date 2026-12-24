@@ -299,7 +299,7 @@ pub use layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
     LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign,
+    TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -386,6 +386,10 @@ pub use widgets::{
     CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogButtonPlaces,
     DialogWidget, ExpanderParts, ExpanderWidget, PopoverWidget, SegmentedControlParts,
     SegmentedControlWidget, SwitchParts, SwitchWidget,
+};
+pub use widgets::{
+    ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal, MenuInteraction,
+    ProgressLabelLayout, SidebarInteraction,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,

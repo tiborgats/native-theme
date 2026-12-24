@@ -4,7 +4,7 @@ use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
 use crate::geometry::Edges;
-use crate::layout::MenuCheckStyle;
+use crate::layout::{MenuCheckStyle, WholePixelCentring};
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -39,6 +39,38 @@ impl MenuSection {
             gap,
         }
     }
+}
+
+/// How a menu and the menu bar it opens from answer the keyboard and the
+/// pointer ([`MenuWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum MenuInteraction {
+    /// Qt's `QMenu` and the `QMenuBar` it opens from, as KDE runs them (Qt
+    /// 6.12.1, Breeze 6.8.4, non-native bar, X11): the keys, the focus, the
+    /// mnemonic letters, Left and Right across the titles and an empty
+    /// title (kde-more.md K555 to K578, K629 to K636, K642). A click on a
+    /// title opens its menu with no entry active; Left and Right open the
+    /// previous or next title's menu with its first entry active, wrapping
+    /// at the ends, and an empty title is lit with no popup (K629); right to
+    /// left the arrows follow the screen, not the titles' order (K630); a
+    /// submenu entry's letter opens its submenu with its first entry
+    /// active, Left closes a submenu, and a letter steps through the entries
+    /// it marks, Return triggering the active one (K642).
+    ///
+    /// The context menu's place and its dismissal are
+    /// [`LayoutMetrics::popup_placement`](crate::LayoutMetrics::popup_placement)'s
+    /// and
+    /// [`LayoutMetrics::context_menu_dismissal`](crate::LayoutMetrics::context_menu_dismissal)'s.
+    ///
+    /// Not measured: a native menu bar.
+    QMenu,
 }
 
 /// A popup menu. An item's height is `item.min_size[1]`, with `max_size[1]`
@@ -85,6 +117,23 @@ pub struct MenuWidget {
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How the menu and the menu bar it opens from answer the keyboard and
+    /// the pointer; `None` where no source states it (the toolkit's own). A
+    /// connector runs the stated model whatever the menu's look, and where
+    /// it is `None` leaves the keys to its toolkit's own menu, or, where the
+    /// toolkit has none, binds no platform key, timer or pairing rule.
+    pub interaction: Option<MenuInteraction>,
+    /// How an item's label is put on whole logical pixels in the item less
+    /// its padding where the spare room is odd; `None` where no source
+    /// states it (the toolkit's own). The baseline inside the label's line
+    /// box stays its [`centre_baseline`](TextStyle::centre_baseline)'s.
+    /// Under KDE (`OddPixelBelow`): Breeze centres each piece of an item by
+    /// whole-number division, so the odd pixel stays under the piece; the
+    /// item is `max(L, 20) + 1` high inside its padding of 4 above and
+    /// below, `L` the text's line, and the line's top is `4 +
+    /// floor((max(L, 20) + 1 − L) / 2)` below the item's (kde-more.md K181:
+    /// twelve fonts of twelve, scale 1). Not measured: fractional scales.
+    pub label_centring: Option<WholePixelCentring>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -142,6 +191,8 @@ impl MenuWidget {
             arrow_column: None,
             label_inset: None,
             exit_transition: None,
+            interaction: None,
+            label_centring: None,
             panel,
             item,
             item_label,

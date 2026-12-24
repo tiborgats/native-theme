@@ -1165,6 +1165,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: None,
             spin_repeat_interval_ms: None,
+            row_reveal_extra_ms: None,
         },
         motion_tokens: MotionTokens {
             fast: None,
@@ -2544,8 +2545,8 @@ mod tests {
     }
 
     /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
-    /// interval is: of the bundled presets only kde-breeze states the interval, 400 ms (K83),
-    /// and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
+    /// interval and the extra are: of the bundled presets only kde-breeze states them, 400 ms
+    /// (K83) and 100 ms, and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
     /// carry, so KDE's rule reaches no other platform's theme.
     #[test]
     fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {

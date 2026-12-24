@@ -1582,6 +1582,103 @@ fn a_theme_file_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
+/// A test that a datum is read from a theme file's `$section` over a base that states none, and
+/// that a file stating `$other` alone in the same section does not state it.
+macro_rules! a_theme_file_states {
+    ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $section:literal, $key:literal; $other:literal) => {
+        $(#[$doc])*
+        #[test]
+        fn $name() -> TestResult {
+            let file = format!("name = \"stated\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $key);
+            let resolved = Theme::from_toml(&file)?.resolve_current();
+            assert_eq!(resolved.$($field).+, Some($value));
+            let base = Theme::preset(Preset::Adwaita).resolve_current();
+            assert_eq!(base.$($field).+, None);
+            let other = format!("name = \"other\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $other);
+            let resolved = Theme::from_toml(&other)?.resolve_current();
+            assert_eq!(resolved.$($field).+, None);
+            Ok(())
+        }
+    };
+}
+
+a_theme_file_states! {
+    /// `list.interaction`; the stripes alone state none.
+    a_theme_file_states_the_list_interaction:
+    list.interaction = crate::ListInteraction::QtItemView;
+    "widgets.list", "interaction = \"qt_item_view\""; "alternate_rows = true"
+}
+
+a_theme_file_states! {
+    /// `sidebar.interaction`; the width alone states none.
+    a_theme_file_states_the_sidebar_interaction:
+    sidebar.interaction = crate::SidebarInteraction::KPageView;
+    "widgets.sidebar", "interaction = \"k_page_view\""; "width = 200.0"
+}
+
+a_theme_file_states! {
+    /// `menu.interaction`; a label inset alone states none.
+    a_theme_file_states_the_menu_interaction:
+    menu.interaction = crate::MenuInteraction::QMenu;
+    "widgets.menu", "interaction = \"q_menu\""; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `combo_box.interaction`; a row limit alone states none.
+    a_theme_file_states_the_combo_box_interaction:
+    combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
+    "widgets.combo_box", "interaction = \"q_combo_box\""; "max_rows = 5"
+}
+
+a_theme_file_states! {
+    /// `input.interaction`; the wheel alone states none.
+    a_theme_file_states_the_input_interaction:
+    input.interaction = crate::InputInteraction::QLineEdit;
+    "widgets.input", "interaction = \"q_line_edit\""; "wheel_steps = true"
+}
+
+a_theme_file_states! {
+    /// `timings.row_reveal_extra_ms`; a spin repeat alone states none.
+    a_theme_file_states_the_row_reveal_extra:
+    timings.row_reveal_extra_ms = 100;
+    "timings", "row_reveal_extra_ms = 100"; "spin_repeat_delay_ms = 300"
+}
+
+a_theme_file_states! {
+    /// `toolbar.item_centring`; the items' gap alone states none.
+    a_theme_file_states_the_toolbar_item_centring:
+    toolbar.item_centring = crate::WholePixelCentring::OddPixelBelow;
+    "widgets.toolbar", "item_centring = \"odd_pixel_below\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `menu.label_centring`; a label inset alone states none.
+    a_theme_file_states_the_menu_label_centring:
+    menu.label_centring = crate::WholePixelCentring::OddPixelBelow;
+    "widgets.menu", "label_centring = \"odd_pixel_below\""; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `badge.icon_text_gap`; the message's gap alone states none.
+    a_theme_file_states_the_badge_icon_text_gap:
+    badge.icon_text_gap = 4.0;
+    "widgets.badge", "icon_text_gap = 4.0"; "[widgets.message]\nicon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `progress_bar.label_layout`; the label's gap alone states none.
+    a_theme_file_states_the_progress_label_layout:
+    progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
+    "widgets.progress_bar", "label_layout = \"q_progress_bar\""; "label_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `checkbox.check_reveal`; the hover line alone states none.
+    a_theme_file_states_the_check_reveal:
+    checkbox.check_reveal = crate::MarkReveal::DrawnAlong;
+    "widgets.checkbox", "check_reveal = \"drawn_along\""; "hover_line_over = true"
+}
+
 /// `calendar.names_end` read from a theme file over a base that states none; a file that states
 /// the calendar's holiday colour alone does not state it.
 #[test]

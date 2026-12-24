@@ -15193,6 +15193,55 @@ fn k215_paths_are_the_recorded_ones() {
     assert!(misses.is_empty(), "{misses:#?}");
 }
 
+/// `WholePixelCentring::OddPixelBelow`'s rule as its doc states it, `top + floor((H − h) / 2)`,
+/// gives kde-more.md K266's three odd cases: at 9 pt the text buttons, 29 high, at y 8 in the row
+/// of 34 from y 6; at 11 pt, 33, at y 6; at 13.5 pt the icon button, 34, at y 7 in the row of 37.
+#[test]
+fn a_tool_bar_s_lower_item_stands_as_k266_read() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(
+        theme.toolbar.item_centring,
+        Some(crate::WholePixelCentring::OddPixelBelow)
+    );
+    let place = |top: u32, room: u32, h: u32| top + (room - h) / 2;
+    for (room, h, y) in [(34, 29, 8), (34, 33, 6), (37, 34, 7)] {
+        assert_eq!(place(6, room, h), y, "{h} in {room}");
+    }
+}
+
+/// `menu.label_centring`'s rule as its doc states it, the line's top `4 + floor((max(L, 20) + 1 −
+/// L) / 2)` in the item, gives kde-more.md K181's twelve fonts: the item's height, the line's top
+/// and the room below it.
+#[test]
+fn a_menu_item_s_label_stands_as_k181_read() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(
+        theme.menu.label_centring,
+        Some(crate::WholePixelCentring::OddPixelBelow)
+    );
+    // (the text line L, the item's height, the line's top in the item, the room below it)
+    for (line, item, top, below) in [
+        (17, 29, 6, 6),
+        (18, 29, 5, 6),
+        (20, 29, 4, 5),
+        (21, 30, 4, 5),
+        (22, 31, 4, 5),
+        (25, 34, 4, 5),
+        (26, 35, 4, 5),
+        (16, 29, 6, 7),
+        (13, 29, 8, 8),
+        (14, 29, 7, 8),
+        (19, 29, 5, 5),
+        (15, 29, 7, 7),
+    ] {
+        let room: u32 = line.max(20) + 1;
+        assert_eq!(room + 4 + 4, item, "L {line}");
+        let placed = 4 + (room - line) / 2;
+        assert_eq!(placed, top, "L {line}");
+        assert_eq!(item - placed - line, below, "L {line}");
+    }
+}
+
 /// `CalendarNamesEnd::CentreInside`'s rule as its doc states it gives the last device column
 /// kde-more.md K269 (1) read at scale 1 for thirteen tables, and K269 (2)'s at scale 3 right to
 /// left; left to right at 3 it gives the one miss K334 (1) names, 849 where KDE paints 850.
