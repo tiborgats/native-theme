@@ -684,7 +684,8 @@ where
         // titles marking it, in its widgets and then in its overlays, as one
         // window asks core; once, where a `window_scale` round this one has
         // asked (review 42, S3).
-        let deferred = key && crate::widgets::deferred();
+        let window = std::ptr::from_ref::<Tree>(tree).addr();
+        let deferred = key && crate::widgets::deferred(event, window);
         let size = viewport.size();
         let dispatched = if crate::widgets::dispatched().is_some() {
             crate::widgets::Dispatch::On
@@ -700,7 +701,7 @@ where
                     viewport,
                     Vector::ZERO,
                 ) {
-                    let mut overlay = overlay::Nested::new(scaled(scale, overlay));
+                    let mut overlay = overlay::Nested::new(scaled(scale, window, overlay));
                     let node = overlay.layout(renderer, size);
                     overlay.operate(Layout::new(&node), renderer, operation);
                 }
@@ -732,7 +733,7 @@ where
                     .as_widget_mut()
                     .overlay(tree, layout, renderer, viewport, Vector::ZERO)
             {
-                let mut overlay = overlay::Nested::new(scaled(scale, overlay));
+                let mut overlay = overlay::Nested::new(scaled(scale, window, overlay));
                 let node = overlay.layout(renderer, size);
                 overlay.update(
                     event,
@@ -791,28 +792,38 @@ where
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let scale = self.scale;
+        let window = std::ptr::from_ref::<Tree>(tree).addr();
         self.content
             .as_widget_mut()
             .overlay(tree, layout, renderer, viewport, translation)
-            .map(|content| scaled(scale, content))
+            .map(|content| scaled(scale, window, content))
     }
 }
 
-/// `content`, an overlay, drawn with `scale` stated.
+/// `content`, an overlay of the window whose tree lies at `window`, drawn
+/// with `scale` stated.
 fn scaled<'a, Message, Renderer>(
     scale: Stated,
+    window: usize,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 ) -> overlay::Element<'a, Message, Theme, Renderer>
 where
     Renderer: iced_core::Renderer + 'a,
     Message: 'a,
 {
-    overlay::Element::new(Box::new(ScaledOverlay { scale, content }))
+    overlay::Element::new(Box::new(ScaledOverlay {
+        scale,
+        window,
+        content,
+    }))
 }
 
 /// An overlay of [`window_scale`]'s content.
 struct ScaledOverlay<'a, Message, Renderer> {
     scale: Stated,
+    /// The address of the window's tree, which the overlay's held presses
+    /// are kept under (`widgets::defers`).
+    window: usize,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 }
 
@@ -861,7 +872,7 @@ where
     ) {
         // Alt and a letter a control in the overlay marks: the window under
         // it asks first, with the overlay's controls, and hands it the press.
-        if crate::widgets::defers(event, |operation| {
+        if crate::widgets::defers(event, self.window, |operation| {
             self.content
                 .as_overlay_mut()
                 .operate(layout, renderer, operation);
@@ -906,11 +917,11 @@ where
         layout: Layout<'b>,
         renderer: &Renderer,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let scale = self.scale;
+        let (scale, window) = (self.scale, self.window);
         self.content
             .as_overlay_mut()
             .overlay(layout, renderer)
-            .map(|content| scaled(scale, content))
+            .map(|content| scaled(scale, window, content))
     }
 
     fn index(&self) -> f32 {

@@ -570,3 +570,97 @@ fn a_control_in_an_overlay_takes_its_letter() -> TestResult {
     );
     Ok(())
 }
+
+/// `events` handed to `window` in one batch, as iced_runtime 0.14's
+/// `UserInterface::update` hands them: each to the overlay first, then each
+/// the overlay did not capture to the window's widgets, the same events in
+/// both passes. The messages published.
+#[cfg(feature = "iced_aw")]
+fn batch(window: &mut Window<'_>, events: &[Event]) -> usize {
+    use iced_core::clipboard;
+
+    let viewport = Rectangle::with_size(window.size);
+    let cursor = mouse::Cursor::Unavailable;
+    let mut messages: Vec<()> = Vec::new();
+    let mut captured = Vec::new();
+    if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay
+            .as_overlay_mut()
+            .layout(&window.renderer, window.size);
+        for event in events {
+            let mut shell = Shell::new(&mut messages);
+            overlay.as_overlay_mut().update(
+                event,
+                Layout::new(&node),
+                cursor,
+                &window.renderer,
+                &mut clipboard::Null,
+                &mut shell,
+            );
+            captured.push(shell.is_event_captured());
+        }
+    }
+    for (nth, event) in events.iter().enumerate() {
+        if captured.get(nth).copied().unwrap_or(false) {
+            continue;
+        }
+        let mut shell = Shell::new(&mut messages);
+        window.element.as_widget_mut().update(
+            &mut window.tree,
+            event,
+            Layout::new(&window.node),
+            cursor,
+            &window.renderer,
+            &mut clipboard::Null,
+            &mut shell,
+            &viewport,
+        );
+    }
+    messages.len()
+}
+
+/// Review 44, M1: two Alt+C presses in one batch, the overlay's `&Copy`
+/// marking the letter, click it once each, and the Down after them clicks
+/// nothing: no press held back is lost, and no mark outlives its press.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn two_held_presses_in_one_batch_click_once_each() -> TestResult {
+    let r = kde();
+    let theme = r.clone();
+    let underlay = iced_widget::container(iced_widget::Space::new())
+        .width(200.0)
+        .height(100.0);
+    let menu = iced_aw::widget::ContextMenu::new(underlay, move || {
+        button(&theme, "&Copy", "inside", true)
+            .unwrap_or_else(|_| iced_widget::text("unmapped").into())
+    });
+    let mut window = window(vec![button(&r, "Save", "base", true)?, menu.into()])?;
+    let point = Point::new(100.0, 80.0);
+    let at = mouse::Cursor::Available(point);
+    for event in [
+        mouse::Event::CursorMoved { position: point },
+        mouse::Event::ButtonPressed(mouse::Button::Right),
+        mouse::Event::ButtonReleased(mouse::Button::Right),
+    ] {
+        let _ = crate::widgets::drop_down::tests::send_told(&mut window, Event::Mouse(event), at);
+    }
+    assert_eq!(
+        batch(&mut window, &[alt("c"), alt("c")]),
+        2,
+        "Copy clicked twice"
+    );
+    let down = crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(keyboard::key::Named::ArrowDown),
+        None,
+        false,
+        Modifiers::empty(),
+    );
+    assert_eq!(batch(&mut window, &[down]), 0, "Down clicks nothing");
+    Ok(())
+}

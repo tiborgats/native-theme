@@ -106,21 +106,27 @@ thread_local! {
     /// handed to its widgets: `Some(action)` where it asked core, `None`
     /// where it did not (no control marks a letter in the window).
     static DISPATCHED: Cell<Option<Option<MnemonicAction>>> = const { Cell::new(None) };
-    /// Where the key press being handled stands with the window's overlays
-    /// ([`defers`]).
-    static HELD: Cell<Held> = const { Cell::new(Held::No) };
+    /// The key presses the windows' overlays hold back for their windows'
+    /// dispatch ([`defers`]), in the order held: iced hands a batch of
+    /// events to the overlays one after another, then the same ones to the
+    /// windows' widgets, so each window takes back, one for one, the
+    /// presses its own overlays held (review 44, M1).
+    static HELD: RefCell<Vec<Held>> = const { RefCell::new(Vec::new()) };
+    /// Whether a window hands a press its overlays held back to them
+    /// ([`forwarding`]).
+    static FORWARDING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Where the key press being handled stands with the window's overlays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Held {
-    /// No overlay held it back.
-    No,
-    /// An overlay held it back for the window's dispatch ([`defers`]).
-    Deferred,
-    /// The window hands it to its overlays after its dispatch
-    /// ([`forwarding`]).
-    Forwarding,
+/// A key press an overlay holds back.
+struct Held {
+    /// The event's address, the same in the overlays' pass and the
+    /// widgets' where iced hands both the one batch.
+    press: usize,
+    /// The address of the tree of the [`super::window_scale`] whose overlay
+    /// held it.
+    window: usize,
+    /// The event, which tells the press where it was handed on as a copy.
+    event: Event,
 }
 
 /// Whether an overlay of a [`super::window_scale`] holds `event` back, so
@@ -129,11 +135,15 @@ enum Held {
 /// ([`forwarding`]): iced hands an overlay each event before the window's
 /// widgets, so that a control in it, marked after, would not act on the
 /// press. Alt and a letter, where `operate`, the overlay's operation, meets a
-/// control that marks a letter and no open menu, or another of the window's
-/// overlays held the press back; never while the window hands it on.
-pub(crate) fn defers(event: &Event, operate: impl FnOnce(&mut dyn Operation)) -> bool {
-    let held = HELD.with(Cell::get);
-    if held == Held::Forwarding || dispatched().is_some() {
+/// control that marks a letter and no open menu, or another overlay held
+/// this press back; never while a window hands it on. `window` is the
+/// address of the window's tree, which [`deferred`] is asked with.
+pub(crate) fn defers(
+    event: &Event,
+    window: usize,
+    operate: impl FnOnce(&mut dyn Operation),
+) -> bool {
+    if FORWARDING.with(Cell::get) || dispatched().is_some() {
         return false;
     }
     let Event::Keyboard(keyboard::Event::KeyPressed {
@@ -149,22 +159,55 @@ pub(crate) fn defers(event: &Event, operate: impl FnOnce(&mut dyn Operation)) ->
     else {
         return false;
     };
-    if held == Held::Deferred {
-        return true;
+    let press = std::ptr::from_ref(event).addr();
+    let already = HELD.with(|held| {
+        held.try_borrow()
+            .is_ok_and(|held| held.iter().any(|each| each.press == press))
+    });
+    if !already {
+        let mut collect = Collect::default();
+        operate(&mut collect);
+        if collect.controls.is_empty() || collect.open {
+            return false;
+        }
     }
-    let mut collect = Collect::default();
-    operate(&mut collect);
-    let defers = !collect.controls.is_empty() && !collect.open;
-    if defers {
-        HELD.with(|cell| cell.set(Held::Deferred));
-    }
-    defers
+    // Held only where the window can be told, so that a press is never
+    // held and then lost.
+    HELD.with(|held| {
+        held.try_borrow_mut().is_ok_and(|mut held| {
+            if !held
+                .iter()
+                .any(|each| each.press == press && each.window == window)
+            {
+                held.push(Held {
+                    press,
+                    window,
+                    event: event.clone(),
+                });
+            }
+            true
+        })
+    })
 }
 
-/// Whether an overlay held the key press being handled back ([`defers`]),
-/// forgotten once asked.
-pub(crate) fn deferred() -> bool {
-    HELD.with(|cell| cell.replace(Held::No)) == Held::Deferred
+/// Whether an overlay of the window whose tree lies at `window` held
+/// `event` back ([`defers`]), forgotten once asked: the press held at the
+/// event's address, else the first held of an equal event, where the
+/// event reaches the window as a copy.
+pub(crate) fn deferred(event: &Event, window: usize) -> bool {
+    let press = std::ptr::from_ref(event).addr();
+    HELD.with(|held| {
+        held.try_borrow_mut().is_ok_and(|mut held| {
+            let at = held
+                .iter()
+                .position(|each| each.window == window && each.press == press)
+                .or_else(|| {
+                    held.iter()
+                        .position(|each| each.window == window && each.event == *event)
+                });
+            at.map(|at| held.remove(at)).is_some()
+        })
+    })
 }
 
 /// The window handing a press its overlays held back to them
@@ -173,7 +216,7 @@ pub(crate) struct Forwarding;
 
 impl Drop for Forwarding {
     fn drop(&mut self) {
-        let _ = HELD.try_with(|cell| cell.set(Held::No));
+        let _ = FORWARDING.try_with(|cell| cell.set(false));
     }
 }
 
@@ -181,7 +224,7 @@ impl Drop for Forwarding {
 /// ([`defers`]) while what this returns is kept.
 #[must_use = "the overlays take the press only while what this returns is kept"]
 pub(crate) fn forwarding() -> Forwarding {
-    HELD.with(|cell| cell.set(Held::Forwarding));
+    FORWARDING.with(|cell| cell.set(true));
     Forwarding
 }
 
