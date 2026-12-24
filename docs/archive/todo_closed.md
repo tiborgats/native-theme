@@ -4566,6 +4566,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       limits.md's two rows of 2026-12-23, class U, each with its `[toolkit]` entry. The row is class D. What is
       left, the other desktops' line, stands in docs/todo.md as `[measure 0.8.4] (limits L97)`.
 
+### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below 1 the names' cells and line are laid in the row as gpui lays
+      it) gpui, `widgets::DateField`, the names' row below 1, its height: below 1 the names' cells and line are
+      laid in the row as gpui lays it, which may be a device row off KDE's popup. KDE's table height below 1 is
+      its hint plus the rounding of the window it sits in (K488): the probes' host window (Wh 291) gives 167 at
+      0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, the picker alone (Wh 237) other heights; the popup's
+      own height under KWin (X11, Wayland) was not measured. The connector's rule is checked against the
+      probes' readings in rows of their window's table (`below_scale_one_the_names_row_ends_and_lies_where_kdes_does`).
+      Crate: gpui; size S; checked: review 20 of the gpui lane (M1), K488; release in the sorting: 0.8.3.
+      Entered for 0.8.3, the KDE release: what a measurement must settle is settled before its release (the
+      rationale's C14).
+  *Closed 2026-12-24, measured:* probe Q29 (KQ-29.16) measured KDE's popup under KWin's Xwayland, Xvfb and
+      offscreen: its table keeps rows of 24 (168) at every scale from 0.2 to 1, the host window's rounding
+      (K488) not applying to the popup. gpui's calendar lays its rows of 24 on whole device pixels, so they are
+      KDE's at 0.25, 0.5, 0.75 and 1 and a part of a device pixel off elsewhere (25 at 0.2): the row
+      'gpui, every widget below scale 1''s, whose `[toolkit]` entry now names it; test
+      `in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels` (`widgets/tests/date_field.rs`).
+      limits.md's row is class U, its `already in` that row. Not measured: native Wayland's popup, a KWin X11
+      session.
+
 ### Closed items from Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [x] [measure 0.8.3] (limits L151) native-theme README, Platform readers: KDE's colours apply to the scheme

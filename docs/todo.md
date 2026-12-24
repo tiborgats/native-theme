@@ -5137,16 +5137,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
       `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
       release: what a measurement must settle is settled before its release (the rationale's C14).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below 1 the names' cells and line are laid in the row as gpui lays
-      it) gpui, `widgets::DateField`, the names' row below 1, its height: below 1 the names' cells and line are
-      laid in the row as gpui lays it, which may be a device row off KDE's popup. KDE's table height below 1 is
-      its hint plus the rounding of the window it sits in (K488): the probes' host window (Wh 291) gives 167 at
-      0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, the picker alone (Wh 237) other heights; the popup's
-      own height under KWin (X11, Wayland) was not measured. The connector's rule is checked against the
-      probes' readings in rows of their window's table (`below_scale_one_the_names_row_ends_and_lies_where_kdes_does`).
-      Crate: gpui; size S; checked: review 20 of the gpui lane (M1), K488; release in the sorting: 0.8.3.
-      Entered for 0.8.3, the KDE release: what a measurement must settle is settled before its release (the
-      rationale's C14).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by
@@ -5739,6 +5729,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       pixels where KDE's 5, one 23 high at 0.5 has 11 where 12, three 6 wide in a row at 0.75 end on 12 where
       14. No stated length mends it, since gpui asks for the lengths before it gives the places. Crate: gpui;
       size -; checked: gpui 0.3.0 `taffy.rs`; the test `below_one_gpui_lays_each_length_on_a_device_pixel`;
+      the date field's calendar too, whose rows of 24 are 25 at 0.2 where KDE's popup keeps 24 at every
+      scale (KQ-29.16; test `in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels`);
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: The tint of the device row holding a selected row's edge below 1
