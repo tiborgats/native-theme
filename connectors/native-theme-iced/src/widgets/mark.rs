@@ -223,7 +223,7 @@ impl Written {
     /// The mark as it stands `progress` of the way to being drawn, as Qt
     /// draws Breeze's check mark (K178): its lines along
     /// `min(1, progress · w)` of their length, `w` their width in logical
-    /// pixels, as a dash pattern counts in widths of the pen (`qpen.cpp`);
+    /// pixels, as a dash pattern counts in widths of the pen (K178);
     /// boxes whole.
     pub(crate) fn drawn_along(&self, progress: f32) -> Self {
         let whole = self.clone();

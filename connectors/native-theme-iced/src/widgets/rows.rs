@@ -1114,7 +1114,7 @@ pub(crate) enum Keys {
     /// Ctrl+Space select and unselect the chosen row ([`State::deselected`]).
     SideBar,
     /// Up, Down, Home, End, Page Up and Page Down; [`key_move`] makes the
-    /// first row current where none is (qtableview.cpp `moveCursor`, K271).
+    /// first row current where none is (K271 (6)).
     List,
     /// A table's that selects rows, as `QTableView::moveCursor` moves its
     /// current cell: Up, Down, Page Up and Page Down move the row; Control
@@ -1421,8 +1421,9 @@ pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 /// table the row that holds the point
 /// one view's height above the selected row's last pixel row, its visual
 /// rectangle less the grid line, or below its top, else the first or the
-/// last (qtableview.cpp `moveCursor`, `MovePageUp`, `MovePageDown` and
-/// `visualRect` at qtbase v6.12.1; K274 (1), K275 (2)); with no row chosen,
+/// last (K296, K472; K274 (1), K275 (2); that the grid line is left out
+/// of the rectangle was read in Qt's code, not measured: the
+/// `[measure 0.8.3]` entry of claims read in Qt's code); with no row chosen,
 /// the first for the keys [`Keys`] says.
 pub(crate) fn key_target(
     (key, control): (keyboard::key::Named, bool),

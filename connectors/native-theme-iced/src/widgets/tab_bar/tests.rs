@@ -642,7 +642,9 @@ fn a_disabled_bar_asks_every_part_so() -> TestResult {
 
 /// The arrow keys choose the selected tab's neighbour on every press,
 /// repeats too, stopping at the ends, and from right to left Left and
-/// Right change places (`QTabBar::keyPressEvent`, qtbase v6.12.1); Space
+/// Right change places (K231; a repeat taken as a press was read in Qt's
+/// code, not measured: the `[measure 0.8.3]` entry of claims read in Qt's
+/// code); Space
 /// and Enter are not taken.
 #[test]
 fn arrows_move_the_selection() -> TestResult {

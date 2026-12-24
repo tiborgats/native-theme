@@ -1762,9 +1762,8 @@ fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
 
 /// docs/platform-facts.md §2.21: qqc2-desktop-style's handle is the 18 of
 /// the indicator on a 12-tall track, so `switch` overhangs the track by 3
-/// above and below with it and seats it flush with the track's ends
-/// (`SwitchIndicator.qml:41-48`, `:65-76`, `:68`); laid out headlessly
-/// (iced's null renderer, `()`).
+/// above and below with it and seats it flush with the track's ends; laid
+/// out headlessly (iced's null renderer, `()`).
 #[cfg(feature = "widgets")]
 #[test]
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {

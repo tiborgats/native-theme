@@ -48211,8 +48211,7 @@ mod tests {
     /// Qt's rounding of a font's pixel size, which a theme stating
     /// `typography.font_whole_pixels` applies to each scaled size: to
     /// hundredths, then to a whole number, halves up (the KDE preset's
-    /// `qt_whole_px`; `QFontDatabasePrivate::load`, qtbase v6.12.0
-    /// qfontdatabase.cpp).
+    /// `qt_whole_px`; K251).
     fn qt_whole_px(px: f32) -> f32 {
         ((px * 100.0).round() / 100.0).round()
     }

@@ -1,7 +1,8 @@
 //! The numbers a [`NumberField`](super::NumberField) goes through: its
 //! range, its step, and how a number is written and read, typed text
-//! judged as Qt's spin boxes judge it (qtbase v6.12.1
-//! `src/widgets/widgets/qspinbox.cpp`, `validateAndInterpret`).
+//! judged as Qt's spin boxes were read to judge it: K336 measured a letter
+//! after a number refused ("4x" keeps "4"); the rest of the rule is not
+//! measured (the `[measure 0.8.3]` entry of claims read in Qt's code).
 
 use std::fmt::Display;
 use std::str::FromStr;
@@ -32,9 +33,8 @@ pub trait Counted: Copy + PartialOrd + Display + FromStr {
 }
 
 /// How far from zero a range reaches where Qt's spin box reads typed text
-/// with group separators in it (`QSpinBoxPrivate::validateAndInterpret`,
-/// `QDoubleSpinBoxPrivate::validateAndInterpret`, qtbase v6.12.1, read for
-/// behaviour alone).
+/// with group separators in it, as Qt was read to; not measured (the
+/// `[measure 0.8.3]` entry of claims read in Qt's code).
 pub(super) const GROUPED_FROM: i16 = 1000;
 
 macro_rules! integers {

@@ -889,8 +889,9 @@ fn a_row_acts_while_another_submenu_stays() -> TestResult {
 }
 
 /// The row under the pointer is drawn pressed while the button is down
-/// (`QMenu::initStyleOption`, qtbase v6.12.1: the current row, whichever the
-/// press went down on), from the press on and no longer than to the release:
+/// (as `QMenu` was read to draw its current row, whichever the press went
+/// down on; not measured: the `[measure 0.8.3]` entry of claims read in
+/// Qt's code), from the press on and no longer than to the release:
 /// a row pressed while another's submenu waits to close, a row the pointer
 /// was dragged to and a row that opens a submenu, whose arrow kde-breeze
 /// states a colour for (K43).
@@ -2008,8 +2009,9 @@ fn a_click_on_a_row_closes_the_menu() -> TestResult {
 }
 
 /// A press of any button or of a finger outside every open menu and the bar
-/// closes the menus at the press, as `QMenu::mousePressEvent` hides them up
-/// to the bar (qtbase v6.12.1 `hideUpToMenuBar`).
+/// closes the menus at the press up to the bar, as `QMenu` was read to;
+/// not measured for a bar's menus (K705 and K706 measured a context
+/// menu's; the `[measure 0.8.3]` entry of claims read in Qt's code).
 #[test]
 fn a_press_outside_the_menus_closes_them() -> TestResult {
     let r = kde();
@@ -2036,8 +2038,9 @@ fn a_press_outside_the_menus_closes_them() -> TestResult {
 }
 
 /// A click in an open menu on none of its items closes the menus without
-/// acting, as `QMenu::mouseReleaseEvent` (qtbase v6.12.1) does on a release
-/// over no action: in the panel's side padding beside a disabled row, a
+/// acting, as `QMenu` was read to on a release over no action (not
+/// measured: the `[measure 0.8.3]` entry of claims read in Qt's code): in
+/// the panel's side padding beside a disabled row, a
 /// separator, a row that publishes and a submenu's row, in the panel's top
 /// padding, and above a submenu's first row; a click on a separator or a
 /// disabled row keeps them open, as Qt's over such an action.
@@ -2135,8 +2138,8 @@ fn drag(window: &mut Window<'_>, down: Point, up: Point) -> usize {
     .1
 }
 
-/// A press released elsewhere does as `QMenu::mouseReleaseEvent` and
-/// `QMenuPrivate::mouseEventTaken` (qtbase v6.12.1) do: in the press's
+/// A press released elsewhere does as `QMenu` was read to (not measured:
+/// the `[measure 0.8.3]` entry of claims read in Qt's code): in the press's
 /// menu over another row that publishes, that row acts and the menus
 /// close; over a separator or a disabled row nothing happens; from a
 /// submenu to its parent menu the menus close without acting; from the

@@ -28,27 +28,31 @@ mod numbers;
 mod tests;
 
 /// The steps of Page Up and Page Down, and of every other step while
-/// Control is held, as Qt counts them (qtbase v6.12.1
-/// `src/widgets/widgets/qabstractspinbox.cpp`).
+/// Control is held, as KDE's spin box takes them (K243: Page Up and Page
+/// Down 10 steps, Ctrl with Up, Down or the wheel 10).
 const LONG: u32 = 10;
 
 /// How many parts a wheel's notch has: what a wheel sends is summed in
 /// them until it makes a notch (`QWheelEvent::angleDelta`).
 const NOTCH: f32 = 120.0;
 
-/// How many logical pixels of a touchpad's scroll are one notch: Qt counts
-/// 12 of a notch's 120 parts for each (qtwayland v6.12.1
-/// `qwaylandinputdevice.cpp`).
+/// How many logical pixels of a touchpad's scroll are one notch: 12 of a
+/// notch's 120 parts for each, as Qt was read to count them under Wayland;
+/// not measured (the `[measure 0.8.3]` entry of claims read in Qt's code;
+/// K243 measured a high-resolution wheel's parts adding up, not a
+/// touchpad's pixels).
 const NOTCH_PIXELS: f32 = 10.0;
 
-/// The room between the widest number and the step column: 2 for the caret
-/// and the 2 a line edit keeps beside its text, what Qt's spin box asks for
-/// (qtbase v6.12.1 `qabstractspinbox.cpp`, `qlineedit.cpp`), which makes
-/// Breeze's 60 wide for 0 to 100 at 10 pt (kde-more.md K161).
+/// The room between the widest number and the step column, which makes
+/// Breeze's 60 wide for 0 to 100 at 10 pt (kde-more.md K161); its split, 2
+/// for the caret and 2 a line edit keeps beside its text, was read in Qt's
+/// code, not measured (the `[measure 0.8.3]` entry of claims read in Qt's
+/// code).
 const TEXT_ROOM: f32 = 4.0;
 
-/// How many characters of a range's ends the width is made for, Qt's
-/// (qtbase v6.12.1 `qspinbox.cpp`).
+/// How many characters of a range's ends the width is made for, as Qt was
+/// read to cut them; not measured (the `[measure 0.8.3]` entry of claims
+/// read in Qt's code).
 const WIDEST: usize = 18;
 
 /// A number field in the theme's look, KDE's spin box: a [`TextField`] of a

@@ -641,9 +641,9 @@ impl Record {
         laid.map_or(cursor, mouse::Cursor::Available)
     }
 
-    /// What `event` does as the release of the left button, as
-    /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
-    /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it, `pressed`
+    /// What `event` does as the release of the left button, as `QMenu` was
+    /// read to take it, not measured (the `[measure 0.8.3]` entry of claims
+    /// read in Qt's code), `pressed`
     /// the depth of the menu a press of it went down in, which a press
     /// sets and a release takes. The press went down in the deepest open
     /// menu under the pointer. The release goes to the deepest open menu,
@@ -1094,9 +1094,9 @@ impl<Message> EntryWidget<Message> {
     }
 
     /// Whether the row under the pointer is held pressed: in a bar's menu
-    /// while the button is down, whichever row it went down on, as
-    /// `QMenu::initStyleOption` (qtbase v6.12.1
-    /// `src/widgets/widgets/qmenu.cpp`) has the current row; alone, where
+    /// while the button is down, whichever row it went down on, as `QMenu`
+    /// was read to draw the current row, not measured (the
+    /// `[measure 0.8.3]` entry of claims read in Qt's code); alone, where
     /// the row itself was pressed.
     fn held(&self, state: &RowState) -> bool {
         let shared = self.shared.borrow();
@@ -1109,9 +1109,9 @@ impl<Message> EntryWidget<Message> {
     /// The state's index into [`STATES`]: hovered where the pointer `draw`
     /// gets is on the row (`over`), or was at the last redraw request and is
     /// not elsewhere now ([`Self::elsewhere`]): a menu has one highlighted
-    /// row, as `QMenu`'s one `currentAction` is (`QMenu::initStyleOption`,
-    /// qtbase v6.12.1), and the row of an open submenu is at rest while the
-    /// submenu waits to close.
+    /// row, as `QMenu` was read to keep one current row, not measured (the
+    /// `[measure 0.8.3]` entry of claims read in Qt's code), and the row of
+    /// an open submenu is at rest while the submenu waits to close.
     fn state(&self, state: &RowState, over: bool, elsewhere: bool) -> usize {
         if !self.enabled() {
             3
@@ -4140,9 +4140,10 @@ where
         }
         let release = self.release(event, cursor);
         // A press of any button, or of a finger, outside every open menu and
-        // the bar closes the menus, as `QMenu::mousePressEvent` hides them up to the bar
-        // (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`,
-        // `hideUpToMenuBar`); the press goes no further. A bar open with no
+        // the bar closes the menus up to the bar, as `QMenu` was read to,
+        // not measured for a bar's menus (K705 and K706 measured a context
+        // menu's; the `[measure 0.8.3]` entry of claims read in Qt's code);
+        // the press goes no further. A bar open with no
         // menu, its title one with no entries, stays open as KDE's (K555 to
         // K557; [`Titles`]).
         let pressed_outside = matches!(

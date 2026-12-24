@@ -2171,6 +2171,37 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
       Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 
+### iced: claims read in Qt's and KDE's code, not measured (2026-12-24)
+
+- [ ] [measure 0.8.3] (KDE K243) native-theme-iced: under rule D10 the connector cites no Qt, KDE or Kirigami
+      source; these claims of its code were read there and no K row states them, so each wants a probe (core to
+      batch them). (1) `NumberField`: a touchpad's scroll counts 12 of a notch's 120 parts for each logical pixel
+      (`NOTCH_PIXELS`, Wayland; K243 read a high-resolution wheel's parts adding up, not a touchpad); the room
+      of 4 beside the widest number is 2 for the caret and 2 a line edit keeps (`TEXT_ROOM`; K161 reads the 60
+      it makes at 0 to 100, not the split); the width is made for at most 18 characters of a range's ends
+      (`WIDEST`); typed text is judged as `QSpinBox` and `QDoubleSpinBox` judge it beyond K336's "4x" (the
+      signs, group separators and where they are taken, `GROUPED_FROM` 1000, the decimals, an intermediate
+      text). (2) `fade::mix`: `KColorUtils::mix` clamps each channel to 0 to 1 and gives a transparent colour
+      where the mixed alpha is not above 0 (K199 reads the mix premultiplied). (3) Qt's `QEasingCurve` follows
+      Penner's `easeInOutSine` and `easeInOutQuad`, and its `easeOutExpo` is 1.001 (1 - 2^(-10t)). (4) A
+      table's Page Up and Page Down measure from the selected row's rectangle less its grid line (`key_target`;
+      K296 and K472 read the pages, not a case where the line decides the row: rows 30 high in a view 299 high,
+      Page Up from row 20, row 10 with the grid, 11 without). (5) A bar's menus (`widgets::menu`): one
+      current row, drawn pressed while the button is down whichever row the press went down on; a release
+      over another row that acts acts and closes the menus, over a separator or a disabled row nothing, over
+      no row closes them without acting, from a submenu to its parent closes them, into an open submenu
+      nothing; a press of any button or a finger outside every open menu and the bar closes them up to the
+      bar and goes no further (K705 and K706 read a context menu's, not a bar's). (6) `TabBar`: a held arrow
+      key's repeats move as presses (K231 reads the presses). Crate: native-theme (facts), iced; size M;
+      checked: the coordinator's D10 grep at origin/v0.8.3-iced (19 sites) and the other `qtbase v` citations
+      of the crate, each replaced by its K row where one states the claim (K177, K178, K243, K251, K256,
+      K271, K296, K472, platform-facts.md §2.21) or softened to this entry (iced round 45). Run: a probe of
+      `QSpinBox` under a touchpad on Wayland and at range ends of 19 and more characters, typed text with
+      signs, separators and decimals; `KColorUtils::mix` at alpha 0 and with channels out of range; the
+      three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a bar's menu
+      pressed and released over each kind of row and pressed outside; a tab bar's held arrow key; release in
+      the sorting: 0.8.3.
+
 ### iced: a header's Qt lines gated on the data's shape (2026-12-24)
 
 - [ ] [error 0.8.3] (KDE K721) The iced connector draws a table header's lines by `QHeaderView`'s rules wherever the

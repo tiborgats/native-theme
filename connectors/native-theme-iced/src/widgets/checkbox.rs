@@ -831,9 +831,9 @@ struct State {
 }
 
 /// Whether `named` clicks a focused check box, radio button or switch:
-/// Space and Select, Qt's `ButtonPressKeys` (`QPlatformTheme::themeHint`,
-/// which plasma-integration does not override), on which
-/// `QAbstractButton` acts at the key's release. Enter is not one: it goes
+/// Space and Select, Qt's `ButtonPressKeys`, as KDE's platform theme
+/// gives them, on which `QAbstractButton` acts at the key's release
+/// (K177). Enter is not one: it goes
 /// on to the dialog's default button.
 pub(crate) fn is_click_key(named: keyboard::key::Named) -> bool {
     matches!(

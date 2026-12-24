@@ -954,12 +954,10 @@ where
 /// alone. Every second row is striped where
 /// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
 /// the columns leave free goes to the `Fill` columns; where there are none
-/// it is left free, as a `QTableView` leaves it (its header does not
-/// stretch its last section: qheaderview.cpp `stretchLastSection`, "The
-/// default value is false", which qtableview.cpp `QTableViewPrivate::init`
-/// keeps, where qtreeview.cpp `QTreeViewPrivate::initialize` sets it true,
-/// at qtbase v6.12.1) and iced's own table does; [`Table::stretch_last`]
-/// gives it to the last column. Each row then ends at the last column, the
+/// it is left free, as a `QTableView` leaves it (K256: a table's columns
+/// narrower than the view leave an empty part, where a tree's last column
+/// stretches to the viewport's edge as made) and iced's own table does;
+/// [`Table::stretch_last`] gives it to the last column. Each row then ends at the last column, the
 /// view beside it the frame's fill, as Breeze's (K256), where
 /// `list.rows_end_at_last_column` is unstated or `true`; where it is `false`
 /// each row runs on to the view's far edge, its stripe, its highlight and
