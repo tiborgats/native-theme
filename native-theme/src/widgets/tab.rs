@@ -48,7 +48,10 @@ pub struct TabWidget {
     /// the bottom side of its `bar`'s stroke, is one device pixel thick at
     /// every display scale whatever its stated width (`true`), or is as
     /// thick as stated, in logical pixels (`false`); `None` where no source
-    /// states it.
+    /// states it (the toolkit's own line). Where it is stated, the line, the
+    /// framed bar's too, lies under the tabs, in the bar's last row below
+    /// their height, not across the tabs' own last row: the bar is as high as
+    /// its tabs and the line, the tabs standing on it.
     pub document_line_one_device_pixel: Option<bool>,
     pub(crate) bar: PartRules<TabMatcher>,
     pub(crate) tab: PartRules<TabMatcher>,

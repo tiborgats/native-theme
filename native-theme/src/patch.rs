@@ -1326,6 +1326,7 @@ widget_patch! {
             interaction: MenuInteraction => none,
             label_centring: WholePixelCentring => none,
             shortcut_gap: f32 => size,
+            trailing_padding_without_shortcuts: f32 => size,
         }
     }
 }
@@ -2501,6 +2502,7 @@ impl Rescale {
         self.optional_gap(&mut theme.menu_bar.item_gap);
         self.optional_gap(&mut theme.status_bar.item_gap);
         self.optional_gap(&mut theme.menu.shortcut_gap);
+        self.optional_gap(&mut theme.menu.trailing_padding_without_shortcuts);
         self.optional_gap(&mut theme.dialog.title_close_gap);
         self.optional_gap(&mut theme.sidebar.item_gap);
         self.optional_gap(&mut theme.toolbar.item_gap);

@@ -151,10 +151,18 @@ pub struct MenuWidget {
     pub label_centring: Option<WholePixelCentring>,
     /// The least space between an item's label and its shortcut, in logical
     /// pixels: the labels stand in one column and the shortcuts in another,
-    /// each shortcut ending at the item's trailing padding, so the menu is
-    /// as wide as its widest label, this and its widest shortcut between the
-    /// item's paddings; `None` where no source states it.
+    /// each shortcut ending at the item's trailing padding; `None` where no
+    /// source states it (the toolkit's own space). The menu's width is not
+    /// stated: Breeze's menus are not their widest label, this and their
+    /// widest shortcut between the paddings in every case read (kde-more.md
+    /// K874).
     pub shortcut_gap: Option<f32>,
+    /// The item's trailing padding in a menu none of whose items has a
+    /// shortcut, in logical pixels, in place of [`item`](Self::item)'s; a
+    /// submenu's arrow takes no room of its own, it stands in this padding
+    /// in [`arrow_column`](Self::arrow_column). `None` where no source states
+    /// it (the item's trailing padding).
+    pub trailing_padding_without_shortcuts: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -215,6 +223,7 @@ impl MenuWidget {
             interaction: None,
             label_centring: None,
             shortcut_gap: None,
+            trailing_padding_without_shortcuts: None,
             panel,
             item,
             item_label,

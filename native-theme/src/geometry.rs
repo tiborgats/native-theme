@@ -113,13 +113,16 @@ impl Corners {
 
 /// The radii of a part's corners, in logical pixels.
 ///
-/// A radius longer than half a side of the box it rounds is cut to half that
-/// side on that axis alone, the corner then a quarter ellipse, as Qt's
-/// `drawRoundedRect` cuts it ([`QtPath::rounded_rect`](crate::QtPath::rounded_rect)),
-/// not scaled on both axes as CSS scales it. The box is the outline, or a
-/// path inside it ([`StrokeAlign`]), rounded at the radius less its
-/// distance from the outline and cut to half its own sides. A connector's
-/// path builder cuts it the same way.
+/// Where the theme's painter is Qt's ([`LayoutMetrics::raster_rule`](crate::LayoutMetrics::raster_rule)
+/// [`RasterRule::QtRaster`](crate::RasterRule::QtRaster)), a radius longer
+/// than half a side of the box it rounds is cut to half that side on that
+/// axis alone, the corner then a quarter ellipse, as Qt's `drawRoundedRect`
+/// cuts it ([`QtPath::rounded_rect`](crate::QtPath::rounded_rect)), not
+/// scaled on both axes as CSS scales it. The box is the outline, or a path
+/// inside it ([`StrokeAlign`]), rounded at the radius less its distance from
+/// the outline and cut to half its own sides. A connector's path builder
+/// cuts it the same way there; where `raster_rule` is `None`, it fits an
+/// over-long radius as its toolkit's own rounded box does.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum CornerRadius {

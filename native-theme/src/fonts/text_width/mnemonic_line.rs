@@ -46,7 +46,26 @@ pub struct QtMnemonicLine {
     pub antialiased: bool,
     /// Whether the face's line is thicker than 1 logical pixel (`QFontMetricsF::lineWidth`).
     wide: bool,
+    /// Whether the line's pixel size, scale and pen are among those probe Q38 read a wide line's
+    /// first column at (K856, K857): [`HALF_READ_PIXEL_SIZES`], [`HALF_READ_SCALES`] and a pen
+    /// of at most [`HALF_READ_LAST_PEN`].
+    half_read: bool,
 }
+
+/// The pixel sizes probe Q38 read a wide line starting on a device half at: kde-breeze's caption,
+/// body and fixed font, the calendar's title, the section heading and the dialog's title, 8, 10,
+/// 11, 12 and 13.5 pt at 96 dpi, `QFontInfo::pixelSize` 11, 13, 15, 16 and 18 (K856, K857).
+const HALF_READ_PIXEL_SIZES: [i64; 5] = [11, 13, 15, 16, 18];
+
+/// The scales probe Q38 read a wide line starting on a device half at (K857).
+const HALF_READ_SCALES: [f32; 3] = [1.25, 1.5, 1.75];
+
+/// The last whole logical pen probe Q38 read a wide line starting on a device half at (K857).
+const HALF_READ_LAST_PEN: f64 = 2047.0;
+
+/// The device x from which probe Q38 read a wide line's first column at an exact half never
+/// painted (K857); below it the column was painted in some lines and not in others (K858).
+const HALF_READ_FROM: f32 = 16.0;
 
 impl QtMnemonicLine {
     /// The device rows Qt paints a band that is not antialiased on: those whose centre lies
@@ -63,16 +82,22 @@ impl QtMnemonicLine {
     /// The device columns Qt paints a band that is not antialiased on: those whose centre lies
     /// right of its left edge and not right of its right edge, `left < k + 0.5 <= right` (K669).
     /// `None` for an antialiased band, and where the left edge lies exactly on a half pixel and
-    /// the line is thicker than 1 logical pixel: the first column was seen both painted and not
-    /// there (K669, at a scale of 1.25; with a line of 1 pixel it is never painted, as the rule
-    /// gives), and no rule was found for it (K785: painted or not by the face and the size, and
-    /// sometimes the pen's x; Qt's own line of widths 3, 5, 6 and 7 device pixels is painted
-    /// there or not by its length and its start's binary magnitude, of widths 1, 2 and 4 never
-    /// at 1.25).
+    /// the line is thicker than 1 logical pixel, but for the inputs probe Q38 read there: the
+    /// first column was seen both painted and not (K669, at a scale of 1.25; with a line of 1
+    /// pixel it is never painted, as the rule gives), and no rule was found for it (K785: painted
+    /// or not by the face and the size, and sometimes the pen's x; Qt's own line of widths 3, 5,
+    /// 6 and 7 device pixels is painted there or not by its length and its start's binary
+    /// magnitude, of widths 1, 2 and 4 never at 1.25). Q38 read 25 families at the pixel sizes
+    /// 11, 13, 15, 16 and 18 and the scales 1.25, 1.5 and 1.75 with whole pens up to 2047: from
+    /// a device x of 16 the first column was never painted (K857: 132155 lines), as the rule
+    /// gives, so the rule answers there; below it some lines painted it and others did not, with
+    /// no rule found (K858), and at 24 pt and above it was painted at 17.5 (K785), so it stays
+    /// `None` there and at sizes, scales and pens not read.
     #[must_use]
     pub fn aliased_columns(&self) -> Option<Range<i64>> {
         let on_half = (f64::from(self.left) - 0.5).fract() == 0.0;
-        if self.antialiased || (self.wide && on_half) {
+        let read = self.half_read && self.left >= HALF_READ_FROM;
+        if self.antialiased || (self.wide && on_half && !read) {
             return None;
         }
         centres_within(self.left, self.right)
@@ -473,6 +498,9 @@ fn line(
         at.line_width
     };
     let below = ceil_pixel(at.position)?.min(at.descent.checked_sub(thickness)?);
+    let half_read = HALF_READ_PIXEL_SIZES.contains(&px)
+        && HALF_READ_SCALES.contains(&scale)
+        && f64::from(piece.start).trunc() <= HALF_READ_LAST_PEN;
     let logical = |fixed: i64| fixed as f64 / PIXEL as f64;
     let scale = f64::from(scale);
     let device = |logical: f64| (scale * logical) as f32;
@@ -483,6 +511,7 @@ fn line(
         right: device(f64::from(piece.end).trunc()),
         antialiased,
         wide: at.line_width > PIXEL,
+        half_read,
     })
 }
 
@@ -1088,6 +1117,37 @@ mod tests {
         );
     }
 
+    /// K857, K858 (probe Q38): a wide line starting on an exact device half has its first column
+    /// unpainted from a device x of 16 at the pixel sizes, scales and pens Q38 read, so the rule
+    /// answers there; below 16, at a size, scale or pen Q38 did not read, it stays refused. The
+    /// figures are a face of 1000 units per em and a thickness of 100, a line of 1.5 px at 15 px,
+    /// wide.
+    #[test]
+    fn k857_a_wide_line_on_a_half_from_device_x_16_skips_its_first_column() {
+        const THICK: Underline = Underline {
+            units_per_em: 1000,
+            position: -100,
+            thickness: 100,
+            descent: 293,
+        };
+        let columns = |px, scale, piece: Range<f32>| {
+            line(THICK, px, scale, MnemonicLineHost::Control, 20.0, piece)
+                .and_then(|line| line.aliased_columns())
+        };
+        // 1.25 x 14 = 17.5 to 1.25 x 22 = 27.5; 1.5 x 11 = 16.5 to 1.5 x 19 = 28.5; 1.75 x 2046
+        // = 3580.5 to 1.75 x 2054 = 3594.5
+        assert_eq!(columns(15, 1.25, 14.0..22.0), Some(18..28));
+        assert_eq!(columns(15, 1.5, 11.0..19.0), Some(17..29));
+        assert_eq!(columns(18, 1.75, 2046.0..2054.0), Some(3581..3595));
+        // below device x 16 (1.25 x 10 = 12.5), at 17 px, at 2.5, past the pen 2047
+        assert_eq!(columns(15, 1.25, 10.0..18.0), None);
+        assert_eq!(columns(17, 1.25, 14.0..22.0), None);
+        assert_eq!(columns(15, 2.5, 7.0..15.0), None);
+        assert_eq!(columns(15, 1.5, 2049.0..2057.0), None);
+        // not on a half: the rule as before
+        assert_eq!(columns(15, 1.25, 12.0..20.0), Some(15..25));
+    }
+
     /// The pixels of a band that is not antialiased are those whose centre lies in
     /// `(top, bottom]`; a cut of a kind not measured, inputs out of range, refused.
     #[test]
@@ -1099,6 +1159,7 @@ mod tests {
             right: left + 8.0,
             antialiased,
             wide,
+            half_read: false,
         };
         assert_eq!(band(10.5, 2.0, false, false).aliased_rows(), Some(11..12));
         assert_eq!(band(10.25, 2.0, false, false).aliased_rows(), Some(10..11));
