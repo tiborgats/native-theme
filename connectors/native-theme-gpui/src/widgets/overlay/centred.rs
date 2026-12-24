@@ -134,7 +134,7 @@ impl gpui::Element for Centred {
         // between them is read back on them.
         let way = self.way;
         let place =
-            |centred: bool, axis: usize, start: Pixels, room: Pixels, at: Pixels, own: Pixels| {
+            |centred: bool, across: bool, start: Pixels, room: Pixels, at: Pixels, own: Pixels| {
                 let (start, at) = (f32::from(start), f32::from(at));
                 if !centred {
                     return 0.0;
@@ -145,8 +145,9 @@ impl gpui::Element for Centred {
                         let spare = ((room - own) * scale).round() / scale;
                         (spare / 2.0 + 0.5).floor()
                     }
-                    Centring::Overlay { line } => {
-                        overlay_start(overlay_place(room, own, scale), line[axis], scale) / scale
+                    Centring::Overlay { line: [left, top] } => {
+                        let line = if across { left } else { top };
+                        overlay_start(overlay_place(room, own, scale), line, scale) / scale
                     }
                     Centring::Half => (room - own) / 2.0,
                 };
@@ -154,7 +155,7 @@ impl gpui::Element for Centred {
             };
         let x = place(
             self.across,
-            0,
+            true,
             bounds.left(),
             bounds.size.width,
             laid.left(),
@@ -162,7 +163,7 @@ impl gpui::Element for Centred {
         );
         let y = place(
             self.down,
-            1,
+            false,
             bounds.top(),
             bounds.size.height,
             laid.top(),
