@@ -5,7 +5,7 @@ use crate::platform::vectors;
 use crate::preset::Theme;
 use crate::query::{
     ButtonKind, ButtonQuery, Contrast, InputVariant, ListQuery, MotionPreference, StatusQuery,
-    StyleQuery,
+    StyleQuery, TabQuery, TabVariant,
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
@@ -5213,8 +5213,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 /// check box's and radio button's container's padding (stated for a
 /// left-to-right layout), the vertical scroll bar's line
 /// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
-/// swatch (K133) and the segments' outer
-/// corners (K26), in every state; nothing else differs.
+/// swatch (K133), the segments' outer
+/// corners (K26) and the tab bar's padding (K814), in every state; nothing
+/// else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -5337,7 +5338,16 @@ fn right_to_left_is_left_to_right_mirrored() {
             "{scheme:?}"
         );
         assert_ne!(rtl.expander, ltr.expander, "{scheme:?}");
+        // kde-more.md K814: a framed tab bar's first tab 1 in from the leading edge.
+        for query in [
+            TabQuery::new(WidgetState::NONE),
+            TabQuery::new(WidgetState::NONE).variant(TabVariant::Document),
+        ] {
+            assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
+        }
+        assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.tab = rtl.tab.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -5610,18 +5620,19 @@ fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
-/// menu by 4 px, its top edge level with the item's; on X11 by 5 px, its first item level with
-/// the item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first
-/// item level with the item.
+/// menu by 4 px, its top edge level with the item's, from left to right; from right to left
+/// there no probe measured it, and none is stated; on X11 by 5 px, its first item level with the
+/// item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item
+/// level with the item.
 #[test]
 fn a_submenu_opens_where_the_session_places_it() {
     for (x11, direction, offset) in [
-        (None, Direction::Ltr, [-4.0, 0.0]),
-        (Some(false), Direction::Ltr, [-4.0, 0.0]),
-        (Some(true), Direction::Ltr, [-5.0, -4.0]),
-        (None, Direction::Rtl, [-4.0, 0.0]),
-        (Some(false), Direction::Rtl, [-4.0, 0.0]),
-        (Some(true), Direction::Rtl, [-4.0, -4.0]),
+        (None, Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(false), Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(true), Direction::Ltr, Some([-5.0, -4.0])),
+        (None, Direction::Rtl, None),
+        (Some(false), Direction::Rtl, None),
+        (Some(true), Direction::Rtl, Some([-4.0, -4.0])),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(Preset::KdeBreeze)
@@ -5630,11 +5641,7 @@ fn a_submenu_opens_where_the_session_places_it() {
                     ..SystemOverrides::default()
                 })
                 .resolve(&ctx.with_direction(direction));
-            assert_eq!(
-                theme.menu.submenu_offset,
-                Some(offset),
-                "{x11:?} {direction:?}"
-            );
+            assert_eq!(theme.menu.submenu_offset, offset, "{x11:?} {direction:?}");
         }
     }
 }
@@ -13202,7 +13209,7 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
 
 /// Probe Q35 (kde-more.md K792 to K795): kde-breeze states `QTextDocument`'s layout, and its
 /// rules give the measured places: a number right-aligned one space before its item's text at
-/// logical 44 (K792, Qt's whole advances), a bullet a third of the whole line height ending
+/// logical 44 (K792, Qt's whole advances), a bullet a third of the font height (K173) ending
 /// there (K793), a right-to-left number one space after the line's end, its start rounded
 /// halves up (K795); the stated bullet is the rule's at Noto Sans 10.
 #[test]
@@ -13225,7 +13232,7 @@ fn rich_text_s_markers_follow_q35_s_rules() {
     ] {
         assert_eq!(layout.number_start(44.0, space, advance), x0, "{advance}");
     }
-    // (whole line height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
+    // (the font height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
     for (height, side, space) in [
         (13.0, 4.0, 2.0),
         (15.0, 5.0, 3.0),
@@ -13259,7 +13266,9 @@ fn rich_text_s_markers_follow_q35_s_rules() {
 /// Probe Q36 (kde-more.md K797, K798): one block margin, floor(pixel size / 2), stands between
 /// two blocks: 5, 6, 8, 9, 10, 13 and 16 at Noto Sans 8, 10, 13, 14, 16, 20 and 24 pt (pixel size
 /// pt × 96 / 72, and Qt's whole pixel sizes 11, 13, 17, 19, 21, 27, 32 alike); kde-breeze states
-/// the body font's, 6, and no preset states a list's look without the spacing.
+/// the body font's, 6 at the preset's 13 px and 9 at a read UI font of 19 px (14 pt's), and no
+/// preset states a list's look (the bullet, the number, the indent, the gap, the layout) without
+/// the spacing.
 #[test]
 fn rich_text_s_blocks_stand_one_margin_apart() {
     let layout = RichTextLayout::QTextDocument;
@@ -13280,13 +13289,33 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         assert_eq!(theme.rich_text.block_spacing, Some(6.0));
     }
+    let read = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Px(19.0)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(read.typography.body.size_px, 19.0);
+    assert_eq!(read.rich_text.block_spacing, Some(9.0));
     for &preset in Preset::ALL {
         let r = Theme::preset(preset).resolve_current().rich_text;
-        let look = r.list_indent.is_some()
+        let look = r.bullet.stated != Default::default()
+            || r.bullet.min_size != [None, None]
+            || r.number.stated != Default::default()
+            || r.list_indent.is_some()
             || r.bullet_gap.is_some()
             || r.number_align.is_some()
             || r.layout.is_some();
         assert!(!look || r.block_spacing.is_some(), "{preset:?}");
+        assert_eq!(
+            look,
+            preset == Preset::KdeBreeze,
+            "{preset:?} states a list's look"
+        );
     }
 }
 
@@ -15635,12 +15664,13 @@ fn a_tool_bar_s_lower_item_stands_as_k266_read() {
     }
 }
 
-/// `menu.label_centring`'s rule as its doc states it, computed from the padding and the least
-/// height kde-breeze states for `menu.item`: the item `H = max(min_size[1], L + top + bottom)`
-/// high, the line's top `top + floor((H − 2 × top − L) / 2)` below the item's. It gives kde-more.md
-/// K181's twelve fonts, among them 8, 9, 10 and 12 pt (L 15, 17, 18, 22): the item's height, the
-/// line's top and the room below it. No crate code computes the rule, so the test holds the doc
-/// to the row and the preset to the variant and the values the rule reads.
+/// `menu.label_centring`'s rule as its doc states it, the line's top `top + floor((H − 2 × top −
+/// L) / 2)` below the item's in an item `H` high as laid, with the top padding kde-breeze states
+/// for `menu.item`, gives kde-more.md K181's twelve fonts as the row reads them (the text line,
+/// the item's height, the line's top in the item and the room below it, every figure the row's),
+/// and the place K181's sizing gives beside a 24 px icon (18 + 1 grown to 24 + 1, the item 33: the
+/// top at 7; not measured). No crate code computes the rule, so the test holds the doc to the row
+/// and the preset to the variant and the padding the rule reads.
 #[test]
 fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -15652,26 +15682,25 @@ fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
     let (top, bottom) = (item.padding.top, item.padding.bottom);
     let least = item.min_size[1].ok_or("menu.item states no least height")?;
     assert_eq!((top, bottom, least), (4.0, 5.0, 29.0));
-    // (the text line L, the item's height, the line's top in the item, the room below it)
+    // (the text line L, the item's height H, the line's top in the item, the room below it)
     for (line, height, placed, below) in [
-        (15.0_f32, 29.0, 7.0, 7.0),
-        (17.0, 29.0, 6.0, 6.0),
+        (17.0_f32, 29.0, 6.0, 6.0),
         (18.0, 29.0, 5.0, 6.0),
-        (22.0, 31.0, 4.0, 5.0),
         (20.0, 29.0, 4.0, 5.0),
         (21.0, 30.0, 4.0, 5.0),
+        (22.0, 31.0, 4.0, 5.0),
         (25.0, 34.0, 4.0, 5.0),
         (26.0, 35.0, 4.0, 5.0),
         (16.0, 29.0, 6.0, 7.0),
         (13.0, 29.0, 8.0, 8.0),
         (14.0, 29.0, 7.0, 8.0),
         (19.0, 29.0, 5.0, 5.0),
+        (15.0, 29.0, 7.0, 7.0),
+        (18.0, 33.0, 7.0, 8.0),
     ] {
-        let h = least.max(line + top + bottom);
-        assert_eq!(h, height, "L {line}");
-        let at = top + ((h - 2.0 * top - line) / 2.0).floor();
-        assert_eq!(at, placed, "L {line}");
-        assert_eq!(h - at - line, below, "L {line}");
+        let at = top + ((height - 2.0 * top - line) / 2.0).floor();
+        assert_eq!(at, placed, "L {line} in {height}");
+        assert_eq!(height - at - line, below, "L {line} in {height}");
     }
     Ok(())
 }
@@ -15777,4 +15806,55 @@ fn the_overlay_dialog_rule_gives_kirigami_s_readings() {
         (vec![229.0, 230.0], vec![181.0, 182.0, 185.0, 186.0])
     );
     assert_eq!(fills(0.5), (vec![153.0], vec![121.0, 122.0, 123.0, 124.0]));
+}
+
+/// Probe Q37's chrome (kde-more.md K809 to K833): the menu bar, its menus,
+/// the status bar, the tab bar's line and inset, the table's lines, the
+/// combo box's placeholder, the dialog, the segmented control, the switch,
+/// the key repeat and the Header set's background, in both schemes.
+#[test]
+fn probe_q37_s_chrome_is_stated() {
+    for (theme, [rest, header, placeholder]) in both_schemes().into_iter().zip([
+        [0x232629, 0xdee0e2, 0x707d8a],
+        [0xfcfcfc, 0x292c30, 0xa1a9b1],
+    ]) {
+        assert_eq!(theme.menu_bar.bar(WidgetState::NONE).padding, Edges::ZERO);
+        assert_eq!(theme.menu_bar.item_gap, Some(0.0));
+        assert_eq!(theme.menu_bar.menu_offset, Some([0.0, 0.0]));
+        assert_eq!(
+            theme.menu_bar.item_label(WidgetState::NONE).color,
+            hex(rest)
+        );
+        assert_eq!(theme.colors.header.background, Some(hex(header)));
+        assert_eq!(theme.menu.shortcut_gap, Some(4.0));
+        assert_eq!(theme.status_bar.item_gap, Some(6.0));
+        assert_eq!(
+            theme.tab.bar(WidgetState::NONE).padding,
+            Edges::new(0.0, 0.0, 0.0, 1.0)
+        );
+        assert_eq!(theme.tab.bar(TabVariant::Document).padding, Edges::ZERO);
+        assert_eq!(theme.tab.document_line_one_device_pixel, Some(true));
+        assert_eq!(theme.list.grid_width, Some(1.0));
+        assert_eq!(
+            theme.list.header_separator(WidgetState::NONE).min_size[0],
+            Some(1.0)
+        );
+        let arrow = theme.list.sort_arrow(WidgetState::NONE);
+        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.0)));
+        assert_eq!(
+            theme.combo_box.placeholder(WidgetState::NONE).color,
+            hex(placeholder)
+        );
+        assert_eq!(theme.dialog.title_close_gap, Some(4.0));
+        assert_eq!(theme.dialog.button_row_stacks, Some(false));
+        assert_eq!(theme.segmented_control.wraps, Some(false));
+        assert_eq!(theme.switch.thumb_inset, Some(0.0));
+        assert_eq!(theme.timings.key_repeat_interval_ms, Some(33));
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    assert_eq!(
+        rtl.tab.bar(WidgetState::NONE).padding,
+        Edges::new(0.0, 1.0, 0.0, 0.0)
+    );
 }

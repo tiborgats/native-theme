@@ -24,8 +24,12 @@ pub enum CaretTyping {
     /// probe Q36: no hide between presses 150 ms apart, 8 of 8 captures;
     /// the first hide 479 to 652 ms after a key's release over 52 keys, a key
     /// held 450 ms keeping the caret shown all along; light and dark, scales
-    /// 1 and 2). Not measured: a key held past the auto-repeat delay, and a
-    /// field holding a selection.
+    /// 1 and 2); its `QSpinBox` and `QDoubleSpinBox` the same (K828, probe
+    /// Q37: no hide between presses 150 ms apart, 16 of 16; the first hide
+    /// 478 to 563 ms after a key's release over 16 keys 150 ms apart, 478 to
+    /// 636 over 76 keys 600 ms apart, under a load that spread the timer).
+    /// Not measured: a key held past the auto-repeat
+    /// delay, and a field holding a selection.
     SolidUntilRelease,
     /// A key's press shows the caret, and the blink keeps its own phase: it
     /// hides at its next turn while keys come or a key is held. Qt's
@@ -141,7 +145,11 @@ pub struct InputWidget {
     /// documented Rust parse, no platform's rule.
     pub interaction: Option<InputInteraction>,
     /// What typing does to the caret's blink in this field; `None` where no
-    /// source states it (the toolkit's own).
+    /// source states it (the toolkit's own). In `input` the one value
+    /// stands for the text field and the number field alike, which the
+    /// model cannot tell apart here (kde-breeze's
+    /// [`CaretTyping::SolidUntilRelease`], read on a `QLineEdit`, K806, and
+    /// on a `QSpinBox` and a `QDoubleSpinBox`, K828).
     pub caret_typing: Option<CaretTyping>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
