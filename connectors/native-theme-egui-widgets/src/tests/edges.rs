@@ -125,8 +125,8 @@ fn colour(hex: &str) -> Result<egui::Color32, Box<dyn std::error::Error>> {
     Ok(egui::Color32::from_hex(hex).map_err(|e| format!("{hex}: {e:?}"))?)
 }
 
-/// The shapes of a pass over `ground` as pixels, the shadows left out, and its first `n` pixels
-/// in from the `edge` along `inwards`.
+/// The shapes of a pass over `ground` as pixels, the plugin's thin lines among them (meshes of
+/// no texture), and its first `n` pixels in from the `edge` along `inwards`.
 fn in_from(
     ctx: &egui::Context,
     out: egui::FullOutput,
@@ -137,7 +137,10 @@ fn in_from(
     let shapes = out
         .shapes
         .into_iter()
-        .filter(|s| !matches!(s.shape, egui::Shape::Mesh(_)))
+        .filter(|s| match &s.shape {
+            egui::Shape::Mesh(mesh) => mesh.texture_id == egui::TextureId::default(),
+            _ => true,
+        })
         .collect();
     let picture = Picture::of(ctx, shapes);
     let pixel = 1.0 / picture.pixels_per_point;
@@ -167,7 +170,10 @@ fn assert_pixels(name: &str, got: &[egui::Color32], want: &[&str]) -> TestResult
 
 /// What Breeze and Kirigami draw at the edge of kde-breeze's parts with a see-through line, from
 /// the box inwards, as the one painter of this crate's parts draws them: a side bar's hovered row
-/// (K167), a pressed tag (K216) and a table's hovered cell (K217).
+/// (K167), a pressed tag (K216) and a table's hovered cell at scale 2 (K217). The cell at scale 1,
+/// its half pen thinner than a device pixel, is limits.md's class E row "A table's hovered cell's
+/// half pen at scale 1": the model states the half the clip leaves, and the thin drawer laying
+/// that half is not Qt's laying the whole pen on the edge clipped to the cell.
 #[test]
 fn see_through_lines_show_the_measured_edge_pixels() -> TestResult {
     use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
@@ -201,11 +207,11 @@ fn see_through_lines_show_the_measured_edge_pixels() -> TestResult {
             2.0,
             "#72c2eb",
         ),
-        ("cell", light.list.highlight(cell), base, 1.0, "#8fd0f2"),
         ("cell", light.list.highlight(cell), base, 2.0, "#58b9ec"),
     ];
     for (name, part, ground, scale, want) in cases {
-        let ctx = bare();
+        // the plugin lays a line thinner than a device pixel
+        let ctx = installed(&theme);
         ctx.set_pixels_per_point(scale);
         let fill = reads::fill_of(&part, name)?.ok_or("a fill")?;
         let width = reads::stroke_width_of(&part).ok_or("a line's width")?;
@@ -286,10 +292,11 @@ fn a_scroll_bars_handle_shows_the_measured_edge_pixels() -> TestResult {
     Ok(())
 }
 
-/// A line narrower than a physical pixel is one pixel wide at its share of the alpha, the fill
-/// ending under the width stated.
+/// A line narrower than a physical pixel keeps its width and its colour, for the connector's
+/// install plugin to lay as Qt's thin drawer does (`an_outline_s_thin_line_is_the_core_s_passes`),
+/// the fill ending under the width stated.
 #[test]
-fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
+fn a_line_narrower_than_a_pixel_keeps_its_width() {
     let ctx = bare();
     let place = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(40.0, 20.0));
     let colour = egui::Color32::from_rgb(0, 0, 200);
@@ -307,7 +314,7 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
             (
                 place,
                 egui::Color32::TRANSPARENT,
-                egui::Stroke::new(1.0, colour.gamma_multiply(0.5))
+                egui::Stroke::new(0.5, colour)
             ),
         ]
     );
@@ -434,6 +441,74 @@ fn with_an_atlas_a_line_thinner_than_a_device_pixel_is_one_row() -> TestResult {
             .filter(|pixel| apart(*pixel, GROUND) > 1)
             .collect();
         assert_pixels(&format!("framed {framed} at {scale}"), &drawn, want)?;
+    }
+    Ok(())
+}
+
+/// The crate's own outlines (`Outline`, the frame of the indicators, the slider's and the
+/// progress bar's grooves, the table's frame, the row highlight) hand a line thinner than a
+/// device pixel to the connector at its width, which lays it as the thin drawer's passes: a
+/// box 20 points down (on a whole device pixel at 0.75 and 0.85, where `Outline` snaps it),
+/// its 1 point line's top side the core's two rows (review AD M3: the line was widened to one
+/// device pixel at w × s and never reached the passes; at 0.85 (1 / s) × s is 0.99999994 in
+/// `f32`).
+#[test]
+fn an_outline_s_thin_line_is_the_core_s_passes() -> TestResult {
+    use native_theme_egui::native_theme::{self as nt, DevicePixels, QtBoxPath};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ink = egui::Color32::BLACK;
+    let everywhere = DevicePixels::new(-100, -100, 1000, 1000);
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 20.0), egui::vec2(40.0, 12.0));
+    // the rows read, above the bottom side
+    let read = egui::Rect::from_min_max(egui::pos2(20.0, 0.0), egui::pos2(21.0, 24.0));
+    for scale in [0.75_f32, 0.85] {
+        let s = f64::from(scale);
+        // the box as `Outline` snaps it to the device grid, its line's centre half a point in
+        let bottom = (32.0 * s).round() / s;
+        let pen = nt::qt_thin_pen_box(
+            [0.5, 20.5, 39.0, bottom - 21.0],
+            [[0.0; 2]; 4],
+            QtBoxPath::TopClockwise,
+            s,
+            [0.0; 2],
+            1.0,
+            everywhere,
+            everywhere,
+        )
+        .ok_or("the core's passes")?;
+        // the device column the test reads, 20.5 points in
+        let column = (20.5 * s).floor() as i64;
+        let last = (24.0 * s).floor() as i64;
+        let rows: Vec<String> = (0..last)
+            .map(|y| pen.coverage(column, y))
+            .filter(|&c| c > 0)
+            .map(|c| {
+                let v = u8::MAX.saturating_sub(c);
+                format!("#{v:02x}{v:02x}{v:02x}")
+            })
+            .collect();
+        assert_eq!(rows.len(), 2, "at {scale}: the top side over two rows");
+        let want: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let ctx = installed(&theme);
+        ctx.set_pixels_per_point(scale);
+        let mut add = |ui: &mut egui::Ui| {
+            Outline::Box(rect, egui::CornerRadius::ZERO).paint(
+                ui.painter(),
+                None,
+                egui::Stroke::new(1.0, ink),
+                0.0,
+            );
+        };
+        let _ = pass(&ctx, at(0.0), &mut add);
+        let out = pass(&ctx, at(0.0), &mut add);
+        let picture = Picture::of(&ctx, out.shapes);
+        let drawn: Vec<egui::Color32> = picture
+            .centres(read)
+            .into_iter()
+            .map(|at| picture.at(GROUND, at))
+            .filter(|pixel| apart(*pixel, GROUND) > 1)
+            .collect();
+        assert_pixels(&format!("at {scale}"), &drawn, &want)?;
     }
     Ok(())
 }

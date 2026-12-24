@@ -1184,11 +1184,17 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 egui::pos2(table.right(), monday.top()),
             );
             let shapes = rects(&picker.out);
-            let panel = shapes
-                .iter()
-                .map(|shape| shape.rect)
-                .filter(|rect| rect.contains_rect(row.union(table)) && *rect != row.union(table))
-                .min_by(|a, b| a.area().total_cmp(&b.area()))
+            // the popup's panel as egui lays it: its area (a popup's frame has no outer margin),
+            // where the drawn box of a frame whose line the plugin lays apart lies on the device
+            // grid as epaint rounds it
+            let panel = picker
+                .ctx
+                .memory(|m| {
+                    m.layer_ids()
+                        .filter_map(|layer| m.area_rect(layer.id))
+                        .filter(|rect| rect.contains_rect(row.union(table)))
+                        .min_by(|a, b| a.area().total_cmp(&b.area()))
+                })
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
             // the popup's height with its rows at their own height, the window's that holds the

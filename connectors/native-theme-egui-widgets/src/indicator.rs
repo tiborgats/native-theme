@@ -224,9 +224,10 @@ impl Outline {
 
     /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
     /// shape of its own, which ends `under_line` of the line's width in from the edge
-    /// ([`under_line`]), its corners' radii less by as much. A line narrower than a physical
-    /// pixel is one pixel wide at that share of its alpha. An opaque line in the fill's colour is
-    /// one shape with it.
+    /// ([`under_line`]), its corners' radii less by as much. A line narrower than a device pixel
+    /// keeps its width: the connector's install plugin lays it as Qt's thin line drawer does
+    /// (`native_theme_egui::pixels`, `thin_strokes`), the one place thin lines are laid. An opaque
+    /// line in the fill's colour is one shape with it.
     ///
     /// The line's centre lies `inset` inside the edge where that is stated ([`line_inset`]; half
     /// the line's width where it is `None`), the fill ending as far from the line's centre as
@@ -254,16 +255,9 @@ impl Outline {
         if fill == Some(line.color) && line.color.is_opaque() && !line.is_empty() {
             return vec![outline.filled_at(0.0, line.color, path)];
         }
-        let pixels = line.width * painter.pixels_per_point();
-        let drawn = if pixels < 1.0 {
-            let width = 1.0 / painter.pixels_per_point();
-            egui::Stroke::new(width, line.color.gamma_multiply(pixels))
-        } else {
-            line
-        };
         let end = fill_end(line.width, under_line, at);
         let fill = fill.map(|fill| outline.filled_at(end, fill, path));
-        let line = (!line.is_empty()).then(|| outline.lined_at(drawn, at, path));
+        let line = (!line.is_empty()).then(|| outline.lined_at(line, at, path));
         fill.into_iter().chain(line).collect()
     }
 

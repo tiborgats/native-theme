@@ -427,8 +427,15 @@ fn as_rect(shape: &egui::Shape) -> Option<egui::epaint::RectShape> {
                 return None;
             };
             let width = p.stroke.width;
+            // the line's outer edge by its kind: a frame's fill whose thin line the plugin lays
+            // apart lies along it, its transparent line inside (`pixels::rect_fill`)
+            let reach = match p.stroke.kind {
+                egui::StrokeKind::Inside => 0.0,
+                egui::StrokeKind::Middle => 0.5 * width,
+                egui::StrokeKind::Outside => width,
+            };
             Some(egui::epaint::RectShape::new(
-                bounds.expand(0.5 * width),
+                bounds.expand(reach),
                 square,
                 p.fill,
                 egui::Stroke::new(width, color),

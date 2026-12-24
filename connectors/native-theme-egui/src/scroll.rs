@@ -529,7 +529,8 @@ fn groove_shape(
 
 /// `fill` and over it `line` in one shape: the line inside the edge of `rect`, the fill ending
 /// under it where `part` says ([`fill_insets_of`]), its corners' radii less by as much; a line
-/// narrower than a physical pixel one pixel wide at that share of its alpha.
+/// narrower than a device pixel at its width, which the install plugin lays as Qt's thin line
+/// drawer does ([`crate::pixels::thin_strokes`]).
 fn box_shape(
     painter: &egui::Painter,
     (rect, corners): (Rect, CornerRadius),
@@ -540,13 +541,7 @@ fn box_shape(
     use egui::emath::GuiRounding as _;
     let pixels_per_point = painter.pixels_per_point();
     let rect = rect.round_to_pixels(pixels_per_point);
-    let pixels = line.width * pixels_per_point;
-    let drawn = if pixels < 1.0 {
-        Stroke::new(1.0 / pixels_per_point, line.color.gamma_multiply(pixels))
-    } else {
-        line
-    };
-    if let Some(shape) = path_shape(painter, (rect, corners), fill, (line, drawn), part) {
+    if let Some(shape) = path_shape(painter, (rect, corners), fill, line, part) {
         return shape;
     }
     // epaint rounds a corner by half the shorter side at most, the fill's by what is left of it
@@ -571,24 +566,24 @@ fn box_shape(
         shapes.push(Shape::rect_stroke(
             rect,
             corners,
-            drawn,
+            line,
             egui::StrokeKind::Inside,
         ));
     }
     Shape::Vec(shapes)
 }
 
-/// [`box_shape`] on the path Qt draws the box on ([`crate::pixels::rounded_box`]): the line,
-/// `drawn` as `line` is drawn, centred on the path `part`'s stroke inset inside `rect` (half the
-/// line's width where none is stated), the fill ending where [`fill_insets_of`] ends it, moved
-/// by as much as that inset differs from half the line's width, every corner `part` states
-/// (else `corners`) cut to half the path's side on each axis. `None` where `part` states its
-/// corners in a way this does not read (concentric), or the path cannot be laid.
+/// [`box_shape`] on the path Qt draws the box on ([`crate::pixels::rounded_box`]): the line
+/// centred on the path `part`'s stroke inset inside `rect` (half the line's width where none is
+/// stated), the fill ending where [`fill_insets_of`] ends it, moved by as much as that inset
+/// differs from half the line's width, every corner `part` states (else `corners`) cut to half
+/// the path's side on each axis. `None` where `part` states its corners in a way this does not
+/// read (concentric), or the path cannot be laid.
 fn path_shape(
     painter: &egui::Painter,
     (rect, corners): (Rect, CornerRadius),
     fill: Color32,
-    (line, drawn): (Stroke, Stroke),
+    line: Stroke,
     part: &PartStyle,
 ) -> Option<Shape> {
     use crate::pixels::rounded_box;
@@ -610,7 +605,7 @@ fn path_shape(
     if !line.is_empty() {
         shapes.push(Shape::closed_line(
             rounded_box(rect, radii, inset, tolerance)?,
-            drawn,
+            line,
         ));
     }
     Some(Shape::Vec(shapes))

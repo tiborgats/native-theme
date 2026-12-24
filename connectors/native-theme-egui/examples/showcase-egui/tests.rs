@@ -1613,11 +1613,29 @@ fn toggle_frame_fills(harness: &Harness<'_, App>) -> Result<Vec<egui::Color32>, 
         .output()
         .shapes
         .iter()
-        .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(shape) if shape.rect == rect => Some(shape.fill),
-            _ => None,
-        })
+        .filter_map(|clipped| frame_fill_at(&clipped.shape, rect))
         .collect())
+}
+
+/// The fill of `shape` where it is a widget's frame at `rect`: a rectangle there, or the fill of
+/// one whose thin line the plugin lays apart, along the line's outer edge (`pixels::rect_fill`),
+/// its points' bounds within 1/32 point of the box (measured: the Basic page's 65 × 20 pill
+/// button at scale 1 ends 1/32 point inside its right edge, its arc's vertices those of
+/// epaint's `rounded_rectangle`).
+fn frame_fill_at(shape: &egui::Shape, rect: egui::Rect) -> Option<egui::Color32> {
+    match shape {
+        egui::Shape::Rect(r) if r.rect == rect => Some(r.fill),
+        egui::Shape::Path(_) => as_rect_shape(shape)
+            .filter(|(r, _)| {
+                let off = (r.rect.min - rect.min)
+                    .abs()
+                    .max_elem()
+                    .max((r.rect.max - rect.max).abs().max_elem());
+                off <= 1.0 / 32.0 && r.stroke.color.a() == 0
+            })
+            .map(|(r, _)| r.fill),
+        _ => None,
+    }
 }
 
 /// The open side panel's toggle under kde-breeze light, which states the flat button's checked
@@ -4183,10 +4201,7 @@ fn button_paint(
         .output()
         .shapes
         .iter()
-        .find_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(r) if r.rect == rect => Some(r.fill),
-            _ => None,
-        })
+        .find_map(|clipped| frame_fill_at(&clipped.shape, rect))
         .ok_or_else(|| format!("no frame painted at the {kind}'s place {rect:?}"))?;
     let label = painted_label_colour(harness, text, id)
         .ok_or_else(|| format!("no label {text:?} painted in {id}"))?;
@@ -9540,7 +9555,6 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             "{preset}: the frame's two lower corners after the rows"
         );
         if let Some(width) = stroke_width_of(&l.container(table_rest)) {
-            let width = drawn_width(&harness, width);
             let ppp = harness.ctx.pixels_per_point();
             let edge = egui::emath::GuiRounding::round_to_pixels(frame, ppp);
             // egui's rectangle, or Qt's path at the frame's stated inset (probe FP)
@@ -9548,9 +9562,11 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 after
                     .iter()
                     .filter_map(as_rect_shape)
-                    .any(|(r, _)| r.stroke.width == width
-                        && r.fill.a() == 0
-                        && near_rect(r.rect, edge)),
+                    .any(
+                        |(r, on_path)| drawn_line(&harness, (r.stroke, on_path), width)
+                            && r.fill.a() == 0
+                            && near_rect(r.rect, edge)
+                    ),
                 "{preset}: the frame's line once more over the corners"
             );
         }
@@ -9687,15 +9703,18 @@ fn past_an_arc(
     })
 }
 
-/// The box a closed path is drawn in: its points' bounds, grown by half its line's width (the
-/// line centred on the path, `native_theme_egui::pixels::rounded_box`).
+/// The box a closed path is drawn in: its points' bounds, grown to its line's outer edge by the
+/// line's kind (a line centred on the path, `native_theme_egui::pixels::rounded_box`, by half
+/// its width), a line the install plugin lays apart, made transparent at its width, too (a
+/// rectangle's fill along its line's outer edge, `pixels::rect_fill`, the line inside).
 fn path_outline(path: &egui::epaint::PathShape) -> egui::Rect {
     let bounds = egui::Rect::from_points(&path.points);
-    if path.stroke.is_empty() {
-        bounds
-    } else {
-        bounds.expand(0.5 * path.stroke.width)
-    }
+    let width = path.stroke.width.max(0.0);
+    bounds.expand(match path.stroke.kind {
+        egui::StrokeKind::Inside => 0.0,
+        egui::StrokeKind::Middle => 0.5 * width,
+        egui::StrokeKind::Outside => width,
+    })
 }
 
 /// A rectangle as it is, or a closed path in a solid colour as the box it is drawn in
@@ -10863,15 +10882,23 @@ fn the_data_tables_first_column_keeps_its_widest_text() -> Result<(), String> {
     Ok(())
 }
 
-/// How wide the widgets crate draws a line `width` points wide: no narrower than a pixel.
-fn drawn_width(harness: &Harness<'_, App>, width: f32) -> f32 {
-    width.max(1.0 / harness.ctx.pixels_per_point())
+/// Whether `stroke` is a line `width` points wide as the widgets crate hands it on: in its colour,
+/// or, thinner than a device pixel, made transparent at its width on a path (`on_path`), the
+/// install plugin laying it as a mesh of device pixels after its shape (`pixels::thin_strokes`,
+/// a rectangle's as `pixels::rect_fill`'s path).
+fn drawn_line(
+    harness: &Harness<'_, App>,
+    (stroke, on_path): (egui::Stroke, bool),
+    width: f32,
+) -> bool {
+    let thin = width * harness.ctx.pixels_per_point() < 1.0;
+    stroke.width == width && (stroke.color.a() > 0 || (thin && on_path))
 }
 
 /// The frame `table::Table` draws round the table the page records as `kind`, its first title
 /// recorded as `title`, in light: the smallest rectangle round that title stroked as wide as
 /// the frame's line, in any state's colour, and not filled, as the line is drawn after the
-/// table, a line narrower than a pixel one pixel wide; where the frame has no line, the
+/// table ([`drawn_line`]); where the frame has no line, the
 /// smallest round it filled in its fill.
 fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, String> {
     let title = if kind == "theme map" {
@@ -10902,20 +10929,23 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
     let inset = container.stroke_inset;
     flat_shapes(harness)
         .iter()
-        .filter_map(as_rect_shape)
-        .filter_map(|(s, on_path)| {
+        .filter_map(|shape| {
+            // a line centred on Qt's path, not a rectangle's fill whose line the plugin lays apart
+            let centred =
+                matches!(shape, egui::Shape::Path(p) if p.stroke.kind == egui::StrokeKind::Middle);
+            as_rect_shape(shape).map(|(s, on_path)| (s, on_path, centred))
+        })
+        .filter_map(|(s, on_path, centred)| {
             let half = 0.5 * s.stroke.width;
             let rect = match inset {
-                Some(inset) if on_path && !s.stroke.is_empty() => s.rect.expand(inset - half),
+                Some(inset) if centred && s.stroke.width > 0.0 => s.rect.expand(inset - half),
                 _ => s.rect,
             };
             (rect.expand(0.5).contains_rect(record)
                 && if frame.stroke.is_empty() {
                     s.fill == frame.fill
                 } else {
-                    s.stroke.width == drawn_width(harness, frame.stroke.width)
-                        && s.stroke.color.a() > 0
-                        && s.fill.a() == 0
+                    drawn_line(harness, (s.stroke, on_path), frame.stroke.width) && s.fill.a() == 0
                 })
             .then_some(rect)
         })
@@ -11155,8 +11185,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                     .filter(|(r, on_path)| {
                         // in the focused view's colour while the window has the focus
                         near_rect(r.rect, framed)
-                            && r.stroke.width == drawn_width(&harness, frame.stroke.width)
-                            && r.stroke.color.a() > 0
+                            && drawn_line(&harness, (r.stroke, *on_path), frame.stroke.width)
                             && r.fill.a() == 0
                             && (*on_path || r.corner_radius == frame.corner_radius)
                     })
@@ -23612,12 +23641,15 @@ fn element_rect(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, Stri
 /// (`pixels::thin_strokes`).
 fn thin_line_after(harness: &Harness<'_, App>, rect: egui::Rect, colour: egui::Color32) -> bool {
     let shapes = &harness.output().shapes;
+    // the frame's fill along its line's outer edge, the line made transparent at its width
+    // (`pixels::rect_fill`)
     let at = shapes.iter().position(|clipped| {
-        matches!(&clipped.shape, egui::Shape::Rect(shape)
-            if rect.expand(4.0).contains_rect(shape.rect)
+        as_rect_shape(&clipped.shape).is_some_and(|(shape, _)| {
+            rect.expand(4.0).contains_rect(shape.rect)
                 && shape.rect.contains_rect(rect.shrink(4.0))
                 && shape.stroke.color == egui::Color32::TRANSPARENT
-                && shape.stroke.width > 0.0)
+                && shape.stroke.width > 0.0
+        })
     });
     let Some(egui::Shape::Mesh(mesh)) = at
         .and_then(|at| shapes.get(at.saturating_add(1)))
@@ -23637,16 +23669,14 @@ fn frames_at(harness: &Harness<'_, App>, rect: egui::Rect) -> Vec<(egui::Color32
         .output()
         .shapes
         .iter()
-        .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(shape)
-                if shape.fill != egui::Color32::TRANSPARENT
-                    && shape.brush.is_none()
-                    && rect.expand(4.0).contains_rect(shape.rect)
-                    && shape.rect.contains_rect(rect.shrink(4.0)) =>
-            {
-                Some((shape.fill, shape.stroke))
-            }
-            _ => None,
+        .filter(|clipped| !matches!(&clipped.shape, egui::Shape::Rect(r) if r.brush.is_some()))
+        // a rectangle, or the fill of one whose thin line the plugin lays apart
+        .filter_map(|clipped| as_rect_shape(&clipped.shape))
+        .filter_map(|(shape, _)| {
+            (shape.fill != egui::Color32::TRANSPARENT
+                && rect.expand(4.0).contains_rect(shape.rect)
+                && shape.rect.contains_rect(rect.shrink(4.0)))
+            .then_some((shape.fill, shape.stroke))
         })
         .collect()
 }

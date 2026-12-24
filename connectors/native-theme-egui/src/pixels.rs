@@ -414,7 +414,7 @@ fn box_path(
 pub(crate) fn thin_strokes(
     shapes: &mut Vec<egui::epaint::ClippedShape>,
     pixels_per_point: f32,
-    window: Rect,
+    (window, round_rects): (Rect, bool),
 ) {
     let mut laid = Vec::with_capacity(shapes.len());
     for mut clipped in shapes.drain(..) {
@@ -422,11 +422,12 @@ pub(crate) fn thin_strokes(
             pixels_per_point,
             window,
             clip: clipped.clip_rect,
+            round_rects,
         };
         // a line laid on its own goes right after its shape, the shape kept where it was
         let line = qt_line(&clipped.shape, &on);
         if line.is_some() {
-            hide_line(&mut clipped.shape);
+            hide_line(&mut clipped.shape, &on);
         } else {
             thin_shape(&mut clipped.shape, &on);
         }
@@ -438,18 +439,20 @@ pub(crate) fn thin_strokes(
 }
 
 /// Where [`thin_strokes`] lays a shape: the pass's scale, the window and the shape's clip, in
-/// points.
+/// points, and whether epaint rounds a rectangle to the device grid
+/// (`TessellationOptions::round_rects_to_pixels`).
 struct Surface {
     pixels_per_point: f32,
     window: Rect,
     clip: Rect,
+    round_rects: bool,
 }
 
 /// [`thin_strokes`] of one shape, the shapes it holds included.
 fn thin_shape(shape: &mut egui::Shape, on: &Surface) {
     if let Some(line) = qt_line(shape, on) {
         let mut kept = std::mem::replace(shape, egui::Shape::Noop);
-        hide_line(&mut kept);
+        hide_line(&mut kept, on);
         *shape = egui::Shape::Vec(vec![kept, line]);
         return;
     }
@@ -488,7 +491,12 @@ fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
     use native_theme::QtPath;
     let (path, stroke) = match shape {
         egui::Shape::Rect(rect) => {
-            if rect.blur_width != 0.0 || rect.angle != 0.0 || rect.stroke.is_empty() {
+            if rect.blur_width != 0.0
+                || rect.angle != 0.0
+                || rect.brush.is_some()
+                || rect.stroke.is_empty()
+                || !thin(rect.stroke.width, on)
+            {
                 return None;
             }
             let half = 0.5 * rect.stroke.width;
@@ -503,7 +511,7 @@ fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
             )
         }
         egui::Shape::Circle(circle) => {
-            if circle.stroke.is_empty() {
+            if circle.stroke.is_empty() || !thin(circle.stroke.width, on) {
                 return None;
             }
             let r = f64::from(circle.radius) + 0.5 * f64::from(circle.stroke.width);
@@ -517,7 +525,10 @@ fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
             let egui::epaint::ColorMode::Solid(color) = laid.stroke.color else {
                 return None;
             };
-            if laid.stroke.is_empty() || laid.stroke.kind != egui::StrokeKind::Middle {
+            if laid.stroke.is_empty()
+                || laid.stroke.kind != egui::StrokeKind::Middle
+                || !thin(laid.stroke.width, on)
+            {
                 return None;
             }
             let point = |p: &egui::Pos2| [f64::from(p.x), f64::from(p.y)];
@@ -547,8 +558,7 @@ fn qt_thin_mesh(
     on: &Surface,
 ) -> Option<egui::Shape> {
     let ppp = on.pixels_per_point;
-    let product = stroke.width * ppp;
-    if !(product > 0.0 && product < 1.0) {
+    if !thin(stroke.width, on) {
         return None;
     }
     let s = device_scale(ppp);
@@ -584,6 +594,12 @@ fn qt_thin_mesh(
     Some(egui::Shape::mesh(mesh))
 }
 
+/// Whether a line `width` wide is thinner than a device pixel on `on` and draws something.
+fn thin(width: f32, on: &Surface) -> bool {
+    let product = width * on.pixels_per_point;
+    product > 0.0 && product < 1.0
+}
+
 /// A box of device pixels as the core's inclusive pixels: its first column and row and its
 /// last.
 fn device_pixels(b: DeviceBox) -> native_theme::DevicePixels {
@@ -591,11 +607,15 @@ fn device_pixels(b: DeviceBox) -> native_theme::DevicePixels {
     native_theme::DevicePixels::new(b.x.0 as i64, b.y.0 as i64, last(b.x.1), last(b.y.1))
 }
 
-/// The line of a shape [`qt_line`] lays made transparent, its width kept: epaint then lays the
-/// fill where it did, which it places by the line's width.
-fn hide_line(shape: &mut egui::Shape) {
+/// The line of a shape [`qt_line`] lays taken out, the fill left where epaint lays it under the
+/// line. A circle's and a path's line is made transparent, its width kept, which epaint takes
+/// out of the fill as the line takes it (epaint 0.38.0 `stroke_and_fill_path`: a transparent
+/// line's width subtracted from the path; a circle's line lies outside its radius). A rectangle
+/// becomes [`rect_fill`]: epaint turns a rectangle's transparent line into none and fills it to
+/// the line's outer edge.
+fn hide_line(shape: &mut egui::Shape, on: &Surface) {
     match shape {
-        egui::Shape::Rect(rect) => rect.stroke.color = egui::Color32::TRANSPARENT,
+        egui::Shape::Rect(rect) => *shape = rect_fill(rect, on),
         egui::Shape::Circle(circle) => circle.stroke.color = egui::Color32::TRANSPARENT,
         egui::Shape::Path(path) => {
             path.stroke.color = egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT);
@@ -603,6 +623,71 @@ fn hide_line(shape: &mut egui::Shape) {
         _ => {}
     }
 }
+
+/// The fill epaint lays under `rect`'s line, without the line: the path along the line's outer
+/// edge as epaint's `tessellate_rect` builds it (epaint 0.38.0 `src/tessellator.rs`: the
+/// rectangle rounded to the device grid by its stroke kind, a line thinner than a device pixel
+/// in the middle on the pixels' centres; grown to the line's outer edge; each rounded corner
+/// grown as much, by its `extra_cr_tweak` 0.4 and to at least the line's width and its
+/// `min_inside_cr` 0.1), closed, with the line transparent at its width laid inside it, which
+/// `stroke_and_fill_path` takes out of the fill. `on`'s `round_rects` is the context's
+/// `TessellationOptions::round_rects_to_pixels`, which the shape's own setting overrides.
+fn rect_fill(rect: &egui::epaint::RectShape, on: &Surface) -> egui::Shape {
+    use egui::emath::GuiRounding as _;
+    use egui::epaint::{CornerRadiusF32, PathShape, PathStroke, RoundedRect, StrokeKind};
+    let width = rect.stroke.width;
+    let ppp = on.pixels_per_point;
+    let mut outer = rect.rect;
+    if rect.round_to_pixels.unwrap_or(on.round_rects) {
+        outer = match rect.stroke_kind {
+            StrokeKind::Middle => outer.round_to_pixel_center(ppp),
+            StrokeKind::Inside | StrokeKind::Outside => outer.round_to_pixels(ppp),
+        };
+    }
+    let grown = match rect.stroke_kind {
+        StrokeKind::Inside => 0.0,
+        StrokeKind::Middle => 0.5 * width,
+        StrokeKind::Outside => width,
+    };
+    outer = outer.expand(grown);
+    let own = CornerRadiusF32::from(rect.corner_radius);
+    let corner = |radius: f32| {
+        if radius == 0.0 {
+            0.0
+        } else {
+            (radius + grown + EPAINT_CORNER_TWEAK).max(width + EPAINT_MIN_INSIDE_CORNER)
+        }
+    };
+    let corners = CornerRadiusF32 {
+        nw: corner(own.nw),
+        ne: corner(own.ne),
+        sw: corner(own.sw),
+        se: corner(own.se),
+    };
+    let mut points = Vec::new();
+    egui::epaint::tessellator::path::rounded_rectangle(
+        &mut points,
+        RoundedRect::new(outer, corners),
+    );
+    egui::Shape::Path(PathShape {
+        points,
+        closed: true,
+        fill: rect.fill,
+        stroke: PathStroke {
+            width,
+            color: egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT),
+            kind: StrokeKind::Inside,
+        },
+    })
+}
+
+/// epaint's `extra_cr_tweak` in `tessellate_rect` (epaint 0.38.0 `src/tessellator.rs`): what a
+/// rounded corner of a rectangle's outer edge grows by.
+const EPAINT_CORNER_TWEAK: f32 = 0.4;
+
+/// epaint's `min_inside_cr` in `tessellate_rect` (epaint 0.38.0 `src/tessellator.rs`): the least
+/// inner radius of a rounded corner under a line.
+const EPAINT_MIN_INSIDE_CORNER: f32 = 0.1;
 
 /// The width one device pixel is at `pixels_per_point`, and the share of the colour a stroke
 /// `width` wide keeps on it, Qt's whole pass ([`ThinPen::share`]), where `width` is thinner
@@ -892,7 +977,7 @@ mod tests {
             transform_after_tessellation: Default::default(),
         })
         .collect();
-        thin_strokes(&mut shapes, 0.75, rect);
+        thin_strokes(&mut shapes, 0.75, (rect, true));
         // Qt's whole pass at 0.75: ⌊255 × 192 / 256⌋ = 191 for a pen of 1
         let quarter = black.gamma_multiply(191.0 / 255.0);
         let segment = |shape: &egui::Shape| match shape {
@@ -914,14 +999,15 @@ mod tests {
             segment(&empty.shape),
             Some(egui::Stroke::new(1.0, egui::Color32::TRANSPARENT))
         );
-        let (egui::Shape::Rect(boxed), egui::Shape::Mesh(_)) = (&boxed.shape, &boxed_line.shape)
+        let (egui::Shape::Path(boxed), egui::Shape::Mesh(_)) = (&boxed.shape, &boxed_line.shape)
         else {
-            return Err("a rectangle and its line's mesh".into());
+            return Err("a rectangle's fill and its line's mesh".into());
         };
         assert_eq!(boxed_line.clip_rect, rect);
+        assert_eq!(boxed.stroke.width, 0.5);
         assert_eq!(
-            boxed.stroke,
-            egui::Stroke::new(0.5, egui::Color32::TRANSPARENT)
+            boxed.stroke.color,
+            egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT)
         );
         let egui::Shape::Path(path) = &path.shape else {
             panic!("a path");
@@ -931,6 +1017,74 @@ mod tests {
             panic!("a colour function");
         };
         assert_eq!(color(rect, rect.min), quarter);
+        Ok(())
+    }
+
+    /// A filled rectangle whose thin line the plugin lays keeps its fill where epaint lays it
+    /// under the line: the fill's opaque vertices span the same box as before the line was
+    /// taken out, for each stroke kind, square and rounded, at 0.75 (kde-breeze's 1.001 pen)
+    /// and 0.85 (review AD M2: a rectangle's transparent line was filled to its outer edge).
+    #[test]
+    fn a_rectangle_s_fill_stays_where_epaint_lays_it_under_its_thin_line() -> Result<(), String> {
+        let fill = egui::Color32::from_rgb(0xef, 0xf0, 0xf1);
+        let line = egui::Color32::from_rgb(0x3d, 0xae, 0xe9);
+        let window = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(100.0, 100.0));
+        let frame = Rect::from_min_size(egui::pos2(10.3, 12.6), egui::vec2(40.0, 21.0));
+        // the box the opaque fill's vertices span
+        let filled = |shape: egui::Shape, ppp: f32| -> Result<Rect, String> {
+            let mut tessellator = egui::epaint::Tessellator::new(
+                ppp,
+                egui::epaint::TessellationOptions::default(),
+                [1, 1],
+                Vec::new(),
+            );
+            let mut mesh = egui::Mesh::default();
+            tessellator.tessellate_shape(shape, &mut mesh);
+            let points: Vec<egui::Pos2> = mesh
+                .vertices
+                .iter()
+                .filter(|v| v.color == fill)
+                .map(|v| v.pos)
+                .collect();
+            (!points.is_empty())
+                .then(|| Rect::from_points(&points))
+                .ok_or_else(|| "no opaque fill".to_owned())
+        };
+        for ppp in [0.75, 0.85] {
+            for kind in [
+                egui::StrokeKind::Inside,
+                egui::StrokeKind::Middle,
+                egui::StrokeKind::Outside,
+            ] {
+                for radius in [0.0, 4.0] {
+                    let at = format!("{ppp} {kind:?} {radius}");
+                    let shape = egui::Shape::Rect(egui::epaint::RectShape::new(
+                        frame,
+                        radius,
+                        fill,
+                        (1.001, line),
+                        kind,
+                    ));
+                    let before = filled(shape.clone(), ppp).map_err(|e| format!("{at}: {e}"))?;
+                    let mut shapes = vec![egui::epaint::ClippedShape {
+                        clip_rect: window,
+                        shape,
+                        transform_after_tessellation: Default::default(),
+                    }];
+                    thin_strokes(&mut shapes, ppp, (window, true));
+                    let [kept, _] = &shapes[..] else {
+                        return Err(format!("{at}: the fill and the line"));
+                    };
+                    let after =
+                        filled(kept.shape.clone(), ppp).map_err(|e| format!("{at}: {e}"))?;
+                    let off = (before.min - after.min)
+                        .abs()
+                        .max_elem()
+                        .max((before.max - after.max).abs().max_elem());
+                    assert!(off < 1e-3, "{at}: {after:?}, before {before:?}");
+                }
+            }
+        }
         Ok(())
     }
 
@@ -950,7 +1104,7 @@ mod tests {
             shape: egui::Shape::rect_stroke(frame, 0.0, (1.0, white), egui::StrokeKind::Inside),
             transform_after_tessellation: Default::default(),
         }];
-        thin_strokes(&mut shapes, 0.8, window);
+        thin_strokes(&mut shapes, 0.8, (window, true));
         let [_, line] = &shapes[..] else {
             return Err("a rectangle and its line".into());
         };

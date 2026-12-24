@@ -1298,7 +1298,10 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             crate::pixels::thin_strokes(
                 &mut output.shapes,
                 output.pixels_per_point,
-                ctx.viewport_rect(),
+                (
+                    ctx.viewport_rect(),
+                    ctx.tessellation_options(|o| o.round_rects_to_pixels),
+                ),
             );
         }
         self.passes.pop();
