@@ -1937,6 +1937,86 @@ fn right_to_left_the_calendar_is_mirrored(cx: &mut TestAppContext) {
     assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
 }
 
+/// K357 (KQ-2.3): right to left at 1, 1.25, 1.5 and 2 every part of the
+/// calendar mirrors, at x' = W − x − w in the calendar W wide (logical),
+/// the arrows and the days among them; and the highlight of a day lies on
+/// the same device columns and rows in each physical cell both ways.
+#[gpui::test]
+fn right_to_left_every_calendar_part_mirrors_at_every_scale(cx: &mut TestAppContext) {
+    let r = kde();
+    let colours = [
+        highlight(&r, WidgetState::HOVER),
+        highlight(&r, WidgetState::SELECTED | WidgetState::HOVER),
+        highlight(&r, WidgetState::SELECTED),
+    ];
+    assert!(colours[0].is_some(), "kde-breeze fills the hovered day");
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let parts: Vec<&'static str> = [
+        "native-month-back",
+        "native-month-on",
+        "native-calendar-days",
+    ]
+    .into_iter()
+    .chain((14..=20).map(|day| -> &'static str { format!("native-day-2020-12-{day}").leak() }))
+    .collect();
+    let read = |cx: &mut VisualTestContext, scale: f32| {
+        let panel = bounds(cx, "date-calendar");
+        let laid: Vec<[f32; 2]> = parts
+            .iter()
+            .map(|part| {
+                let b = bounds(cx, part);
+                [f32::from(b.left() - panel.left()), f32::from(b.size.width)]
+            })
+            .collect();
+        let mut cells: Vec<(f32, [f32; 4])> = Vec::new();
+        for day in 14..=20 {
+            let name: &'static str = format!("native-day-2020-12-{day}").leak();
+            let cell = bounds(cx, name);
+            cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+            settle(cx);
+            let drawn = fills(cx)
+                .into_iter()
+                .filter(|(q, colour)| {
+                    colours.contains(&Some(*colour)) && cell.contains(&q.center())
+                })
+                .map(|(q, _)| q)
+                .next_back();
+            let Some(q) = drawn else {
+                panic!("{scale}: 2020-12-{day}: no highlight in {cell:?}");
+            };
+            let device =
+                [q.left(), q.top(), q.right(), q.bottom()].map(|v| (f32::from(v) * scale).round());
+            cells.push((f32::from(cell.left()), device));
+        }
+        cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (
+            f32::from(panel.size.width),
+            laid,
+            cells.into_iter().map(|(_, d)| d).collect::<Vec<_>>(),
+        )
+    };
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let (width, ltr, ltr_cells) = read(cx, scale);
+        cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        redraw(cx);
+        let (rtl_width, rtl, rtl_cells) = read(cx, scale);
+        assert_eq!(rtl_width, width, "{scale}: the calendar's width");
+        for ((part, [x, w]), [x_rtl, w_rtl]) in parts.iter().zip(&ltr).zip(&rtl) {
+            assert!(
+                (w_rtl - w).abs() < 1e-3 && (x_rtl - (width - x - w)).abs() < 1e-3,
+                "{scale}: K357: {part} at {x_rtl} ({w_rtl} wide) right to left, {x} ({w}) left to right in {width}"
+            );
+        }
+        assert_eq!(
+            rtl_cells, ltr_cells,
+            "{scale}: K357: the highlight per physical cell"
+        );
+    }
+}
+
 /// The closed field's keys (kde-more.md K187, KDateComboBox).
 #[gpui::test]
 fn the_closed_fields_keys_step_the_date(cx: &mut TestAppContext) {
