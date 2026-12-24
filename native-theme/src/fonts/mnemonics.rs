@@ -1,6 +1,6 @@
 //! What a key does to a window's controls, its menu bar and its menus whose labels carry
 //! mnemonics, and whether a mnemonic's line shows, as KDE's Qt Widgets under Breeze do it
-//! (kde-more.md K171, K580, K588 to K666, K675 to K695). Pure functions over each label's
+//! (kde-more.md K171, K580, K588 to K666, K675 to K700). Pure functions over each label's
 //! marked character ([`qt_mnemonic`](crate::fonts::qt_mnemonic) reads it with Qt's rule), for
 //! every connector alike: a connector asks these functions what a key does, and does it with its
 //! toolkit.
@@ -96,9 +96,11 @@ pub enum MnemonicControlKind {
         current: bool,
     },
     /// A window's own shortcut on Alt and a letter (Qt's `QShortcut` of the window), its letter
-    /// the control's mark: it shares the letter as a control does (K691). The connector passes it
-    /// shown (`shown: true`) and `enabled` as the shortcut's own enabled state; a shortcut passed
-    /// disabled or not shown is answered `None` (not measured).
+    /// the control's mark: it shares the letter as a control does, its turn after the other
+    /// controls' and before the titles' (K691, K696 to K699). The connector passes it shown
+    /// (`shown: true`) and `enabled` as the shortcut's own enabled state; a disabled one beside one
+    /// other control marking its letter leaves that control alone (K700); otherwise a shortcut
+    /// passed disabled or not shown is answered `None` (not measured).
     Shortcut,
 }
 
@@ -161,7 +163,7 @@ pub enum MnemonicEffect {
     CheckAndFocus,
     /// The control takes the focus and nothing else: a checked radio button (K618), a push
     /// button, a check box or a radio button, checked or not, sharing its letter (K621, K622,
-    /// K644, K647, K651, K662, K664, K677).
+    /// K644, K647, K651, K662, K664, K677, K696 to K698).
     Focus,
     /// A group box that cannot be checked gives the focus to its first child, in the order the
     /// children were made, that is shown and takes the focus (K619, K657): a hidden child or one
@@ -187,7 +189,8 @@ pub enum MnemonicEffect {
     /// stays where it was (K688, K690).
     Activate,
     /// A window's shortcut, on its turn where it shares its letter, is told the key is ambiguous
-    /// (Qt's `activatedAmbiguously`), not activated (K691).
+    /// (Qt's `activatedAmbiguously`), not activated; the focus stays where it was (K691, K696 to
+    /// K699).
     ActivateAmbiguously,
 }
 
@@ -316,9 +319,9 @@ fn effect(kind: MnemonicControlKind) -> MnemonicEffect {
 }
 
 /// The effect a control of `kind` has on its turn where it shares its letter (K621, K647 to
-/// K652, K660, K662, K664, K677, K691): a push button, a check box, checked or not, and a radio
-/// button, checked or not, take the focus alone, a window's shortcut is told the key is
-/// ambiguous, the others do what they do alone.
+/// K652, K660, K662, K664, K677, K691, K696 to K699): a push button, a check box, checked or
+/// not, and a radio button, checked or not, take the focus alone, a window's shortcut is told
+/// the key is ambiguous, the others do what they do alone.
 fn turn_effect(kind: MnemonicControlKind) -> MnemonicEffect {
     match kind {
         MnemonicControlKind::Button
@@ -360,7 +363,9 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 /// after Alt+F clicked the button and Alt+E activated a window's shortcut once each with the bar
 /// disabled, the bar enabled). Whether a tie's turn taken before the bar was hidden or disabled
 /// survives the hide or the disable was not measured. A window's own shortcut on Alt and a letter
-/// is a control of the kind [`MnemonicControlKind::Shortcut`] in the order made (K691).
+/// is a control of the kind [`MnemonicControlKind::Shortcut`]; in a tie the shortcuts take their
+/// turns after the other controls', in the order made, and before the titles' (K691, K696 to
+/// K699).
 ///
 /// - Alt alone: nothing (K171; K593: only the line shows while held).
 /// - A letter without Alt, or Alt and Shift with a letter: no mnemonic, the key goes on
@@ -385,7 +390,10 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 ///   it; K647, K662, K664; radio buttons of different exclusive groups or parents too, K677), a
 ///   label its buddy's focus, a group box its first child's focus, a checkable group box toggled
 ///   and focused, a tab made current, the current tab nothing (K647 to K652, K660; tabs of
-///   different tab widgets too, each made current in its own, K678).
+///   different tab widgets too, each made current in its own, K678); a window's shortcut, after
+///   the other controls, in the order the shortcuts were made, is told the key is ambiguous, the
+///   focus kept ([`MnemonicEffect::ActivateAmbiguously`]; K696: a push button and a shortcut;
+///   K698: two push buttons and a shortcut; K699: two shortcuts, neither ever activated).
 /// - Alt and a letter several titles mark, enabled or disabled, and no control: the next of them
 ///   after `last` takes its turn, in the bar's order, wrapping, the first at the first press: its
 ///   menu opens, or it is lit where its menu holds no entries, or, disabled, it takes the press
@@ -393,9 +401,10 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 /// - Alt and a letter one or more controls and one or more titles mark: the controls take their
 ///   turns first, in the order they were made, then the titles theirs in the bar's order, each
 ///   title's turn as above, whether the bar was made before the controls or after (K622, K651,
-///   K654, K661, K663, K666, K675, K676, K679, K681); a window's shortcut, the one control
-///   marking the letter, on its turn is told the key is ambiguous, the focus kept
-///   ([`MnemonicEffect::ActivateAmbiguously`], K691); while a menu is open a press of the letter
+///   K654, K661, K663, K666, K675, K676, K679, K681); a window's shortcut on its turn, after the
+///   other controls' and before the titles', is told the key is ambiguous, the focus kept
+///   ([`MnemonicEffect::ActivateAmbiguously`], K691; K697: a push button, a shortcut and a title,
+///   the title last though the bar was made first); while a menu is open a press of the letter
 ///   goes on past it, no title, control or window's shortcut taking it (K694: the shortcut not
 ///   activated, nor told the key is ambiguous), and moves no turn ([`mnemonic_in_open_menu`],
 ///   K654, K675, K695); after the last title's turn, its
@@ -403,12 +412,22 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 ///   K665, K675).
 /// - Alt and a letter no enabled, shown control and no title marks: the key goes on; a disabled
 ///   control or one on a tab not shown neither reacts nor counts in a tie (K623, K624, K626, K588).
+/// - Alt and a letter a disabled window's shortcut and one other control mark, no title: the
+///   shortcut leaves the tie, the control takes its effect alone (K700: a push button clicked on
+///   every press, the focus kept).
 /// - Answered as the cases above, though not measured apart from them: whether a tie among
 ///   controls follows the order they were made or their layout's (the two were the same in every
-///   probe's window); a tristate check box (answered as a check box).
+///   probe's window); a tristate check box (answered as a check box); whether the shortcuts' turns
+///   come after the other controls' because they are shortcuts or because they were made after
+///   them (every probe made them after; the order of the making was not varied, K696 to K699); a
+///   shortcut beside controls of kinds other than a push button, or in ties larger than K697's
+///   and K698's; a disabled shortcut beside one control of another kind than a push button; a
+///   shortcut beside a disabled or hidden control marking its letter (answered as the shortcut
+///   alone, the control not counting).
 /// - `None`, not measured: a disabled title whose menu holds no entries marking the letter; a tie
-///   whose `last` is not among the sharers; a window's shortcut marking the letter beside another
-///   control marking it, or disabled or not shown.
+///   whose `last` is not among the sharers; a window's shortcut marking the letter that is not
+///   shown; a disabled one alone, beside a title alone, beside another shortcut, or beside two or
+///   more owners, or two disabled ones.
 #[must_use]
 pub fn mnemonic_in_window(
     controls: &[MnemonicControl],
@@ -439,23 +458,44 @@ pub fn mnemonic_in_window(
     if unmeasured {
         return None;
     }
-    let owners: Vec<MnemonicTarget> = controls
-        .iter()
-        .enumerate()
-        .filter(|(_, control)| control.enabled && control.shown && marks(control.mark, ch))
-        .map(|(index, _)| MnemonicTarget::Control(index))
+    let owning = |shortcuts: bool| {
+        controls
+            .iter()
+            .enumerate()
+            .filter(move |(_, control)| {
+                (control.kind == MnemonicControlKind::Shortcut) == shortcuts
+                    && control.enabled
+                    && control.shown
+                    && marks(control.mark, ch)
+            })
+            .map(|(index, _)| MnemonicTarget::Control(index))
+    };
+    let owners: Vec<MnemonicTarget> = owning(false)
+        .chain(owning(true))
         .chain(marked_titles.into_iter().map(MnemonicTarget::Title))
         .collect();
-    let marking_controls = owners
+    let shortcut_marking = |control: &&MnemonicControl| {
+        control.kind == MnemonicControlKind::Shortcut && marks(control.mark, ch)
+    };
+    if controls
         .iter()
-        .filter(|owner| matches!(owner, MnemonicTarget::Control(_)))
+        .filter(shortcut_marking)
+        .any(|control| !control.shown)
+    {
+        return None;
+    }
+    let disabled_shortcuts = controls
+        .iter()
+        .filter(shortcut_marking)
+        .filter(|control| !control.enabled)
         .count();
-    let unmeasured_shortcut = controls.iter().any(|control| {
-        control.kind == MnemonicControlKind::Shortcut
-            && marks(control.mark, ch)
-            && (marking_controls > 1 || !(control.enabled && control.shown))
-    });
-    if unmeasured_shortcut {
+    let beside_one_control = match owners.as_slice() {
+        [MnemonicTarget::Control(index)] => controls
+            .get(*index)
+            .is_some_and(|control| control.kind != MnemonicControlKind::Shortcut),
+        _ => false,
+    };
+    if disabled_shortcuts > 1 || (disabled_shortcuts == 1 && !beside_one_control) {
         return None;
     }
     let (target, alone) = match owners.as_slice() {
@@ -2378,12 +2418,7 @@ mod tests {
             ),
             Some(OpenTitle(0))
         );
-        // not measured: a shortcut sharing its letter with another control, a disabled one
-        let beside = [
-            control('F', MnemonicControlKind::Button),
-            control('F', MnemonicControlKind::Shortcut),
-        ];
-        assert_eq!(mnemonic_in_window(&beside, &[], alt('f'), None), None);
+        // not measured: a disabled shortcut beside a title alone (K700 measured it beside a button)
         let off = [MnemonicControl::new(
             Some('E'),
             false,
@@ -2503,6 +2538,107 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// K696 to K700, probe Q28: window shortcuts on Alt+F, made after the push buttons `&Find`
+    /// and `&Fix`, under a bar `&Edit`, `&Help` or no bar, or under `&File` [New, Open], `&Edit`,
+    /// `&Help`: the buttons' turns first (the focus alone), then the shortcuts' (told the key is
+    /// ambiguous), then the title's, wrapping; a disabled shortcut beside one button leaves the
+    /// tie, the button clicked on every press.
+    #[test]
+    fn a_window_s_shortcuts_take_their_turns_after_the_controls() {
+        use MnemonicAction::{Control, OpenTitle};
+        use MnemonicControlKind::{Button, Shortcut};
+        use MnemonicEffect::{ActivateAmbiguously, Click, Focus};
+        let find = control('F', Button);
+        let shortcut = control('F', Shortcut);
+        let off = MnemonicControl::new(Some('F'), false, true, Shortcut);
+        let no_f: [MnemonicItem; 2] = [title('E'), title('H')];
+        for bar in [&no_f[..], &[]] {
+            // K696
+            assert_eq!(
+                turns(vec![find, shortcut], bar, 'f', 4),
+                [
+                    Some(Control(0, Focus)),
+                    Some(Control(1, ActivateAmbiguously)),
+                    Some(Control(0, Focus)),
+                    Some(Control(1, ActivateAmbiguously)),
+                ]
+            );
+            // K698
+            assert_eq!(
+                turns(vec![find, find, shortcut], bar, 'f', 4),
+                [
+                    Some(Control(0, Focus)),
+                    Some(Control(1, Focus)),
+                    Some(Control(2, ActivateAmbiguously)),
+                    Some(Control(0, Focus)),
+                ]
+            );
+            // K699
+            assert_eq!(
+                turns(vec![shortcut, shortcut], bar, 'f', 4),
+                [
+                    Some(Control(0, ActivateAmbiguously)),
+                    Some(Control(1, ActivateAmbiguously)),
+                    Some(Control(0, ActivateAmbiguously)),
+                    Some(Control(1, ActivateAmbiguously)),
+                ]
+            );
+            // K700
+            assert_eq!(
+                turns(vec![find, off], bar, 'f', 4),
+                [Some(Control(0, Click)); 4]
+            );
+        }
+        // K697: File's menu opens on the third press, Escape closes it, Find's turn comes again
+        let ent = [title('F'), title('E'), title('H')];
+        let ent_menus = vec![
+            vec![entry('N'), entry('O')],
+            vec![entry('U')],
+            vec![entry('A')],
+        ];
+        let steps = [
+            Step::Press,
+            Step::Press,
+            Step::Press,
+            Step::Escape,
+            Step::Press,
+        ];
+        assert_eq!(
+            session(&[find, shortcut], &ent, &ent_menus, 'f', &steps),
+            [
+                Some(Control(0, Focus)),
+                Some(Control(1, ActivateAmbiguously)),
+                Some(OpenTitle(0)),
+                Some(Control(0, Focus)),
+            ]
+        );
+        // the measured order, the shortcuts after the other controls, though passed first
+        assert_eq!(
+            turns(vec![shortcut, find], &[], 'f', 2),
+            [
+                Some(Control(1, Focus)),
+                Some(Control(0, ActivateAmbiguously)),
+            ]
+        );
+        // not measured: a shortcut not shown; a disabled one alone, beside a title alone, beside
+        // two owners, or beside another shortcut
+        let hidden = MnemonicControl::new(Some('F'), true, false, Shortcut);
+        for (window, bar) in [
+            (vec![find, hidden], &[][..]),
+            (vec![off], &[][..]),
+            (vec![off], &ent[..]),
+            (vec![find, off], &ent[..]),
+            (vec![find, find, off], &[][..]),
+            (vec![shortcut, off], &[][..]),
+        ] {
+            assert_eq!(
+                mnemonic_in_window(&window, bar, alt('f'), None),
+                None,
+                "{window:?} {bar:?}"
+            );
         }
     }
 

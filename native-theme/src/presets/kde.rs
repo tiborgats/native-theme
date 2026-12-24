@@ -237,8 +237,8 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, PopupPlacement, TabIndicatorSide,
-    TitleAlign,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -6533,6 +6533,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // kde-more.md K558, K559: Qt lays a popup at its global logical position times the scale,
         // rounded halves up, on X11 and on Wayland under KWin (probe Q13, scales 0.75 and 1.25)
         popup_placement: Some(PopupPlacement::GlobalRounded),
+        // kde-more.md K412, K269 (3): Kirigami's dialog in its window's overlay, the overlay the
+        // window's size as the window holds it, the dialog at r((overlay − dialog) / 2) on whole
+        // logical pixels, its fill from ceil(s × (x + 1)) (48 of 48 each, scales 2 to 0.5, light;
+        // the place in dark at 1 and 2, K334)
+        overlay_dialog_placement: Some(OverlayDialogPlacement::RoundedHalfUp),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
     // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme); in
