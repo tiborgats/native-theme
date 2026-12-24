@@ -2608,6 +2608,23 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       and text (the gap), a `QLabel` in the View set's inactive text, the combo list's place against the field's
       frame, a `QProgressBar`'s and a `QSlider`'s groove fill against its line at 1 and 2, a qqc2-desktop-style
       `Switch` with text in both directions; light and dark; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K246) presets/kde.rs and widgets/combo_box.rs, an editable combo box's text room: K246's
+      table reads an editable `QComboBox`'s Latin text 9 columns from the left edge, a line edit's 8 and a plain
+      combo box's 8, by ink, the texts not named, so whether the 1 px is room or a glyph's bearing is not known
+      (letters start 1 to 2 px inside their box, the table's note); the model states no editable field's text room,
+      and iced lays it with `input.field`'s padding (the work folder's `reviews/sweep-unsourced-iced.md`, K6), where
+      `combo_box.field` states 4.999 (core round 63, item 4: not built, the 1 px not shown). Crate: native-theme;
+      size S; checked: K246, K240, K254. Run: probe Q40: an editable and a plain `QComboBox` and a `QLineEdit` of
+      one text, the editor's `lineEdit().geometry()`, `textMargins()` and the start caret's `cursorRect()`, light, at
+      1 and 2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
+      corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
+      it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).
+      Core states both for Qt alone (core round 63, item 5): `CornerRadius`'s cut where `layout.raster_rule` is
+      `QtRaster`, the toolkit's own rounded box under `None`; the premultiplied mix for a part's fades
+      (`FlagFade`, kde-breeze's alone, K199), a transition alone mixed as the toolkit animates. Crate: gpui; size
+      S; checked: `CornerRadius`'s and `PartStyle::transition`'s docs, K199. Run: none, a code change; release in
+      the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
       Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
       property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
