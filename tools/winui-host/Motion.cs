@@ -98,13 +98,14 @@ public partial class App
     }
 
     // The element's rectangle on the screen, in physical pixels, grown by
-    // `margin` effective pixels on each side.
+    // `margin` effective pixels on each side. Relative to the window's root
+    // visual, which a right-to-left root does not mirror.
     private RectInt32 ScreenRect(FrameworkElement element, double margin = 0)
     {
         IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         Native.POINT origin = new();
         Native.ClientToScreen(hwnd, ref origin);
-        Rect bounds = element.TransformToVisual(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+        Rect bounds = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
         double scale = root!.XamlRoot.RasterizationScale;
         int x = origin.X + (int)Math.Round((bounds.X - margin) * scale);
         int y = origin.Y + (int)Math.Round((bounds.Y - margin) * scale);

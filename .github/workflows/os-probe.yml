@@ -875,9 +875,13 @@ jobs:
 
   # The WinUI host (D4, spike W): tools/winui-host, a C# WinUI 3 app on the
   # release set's Windows App SDK (2.5.1, unpackaged and self-contained), built
-  # with the pinned .NET SDK and run twice by tools/winui-host/run.ps1: the
-  # window's, a Button's, a MenuFlyout's and a ToolTip's frames (frames.toml)
-  # and PNGs. Its steps run on the Windows images only.
+  # with the pinned .NET SDK and run by tools/winui-host/run.ps1 twice under
+  # each settings set (light, dark, both without transparency, animations
+  # off, right-to-left, and the high-contrast and accent feasibility sets),
+  # then once with the text at 150 %: the window's, a Button's, a
+  # MenuFlyout's and a ToolTip's frames, the measurement passes and the probe
+  # passes PW1 to PW6 (frames.toml per run) and PNGs. Its steps run on the
+  # Windows images only.
   winui-host:
     name: WinUI host (${{ matrix.os }})
     if: inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',winui-host,')

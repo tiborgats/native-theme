@@ -19,8 +19,13 @@
 // Then the measurement passes of Reads.cs (WP-reads, WH-defaults and the
 // gesture recognizer's defaults) and Motion.cs (WH-motion, WH-captures and the
 // all-hosts passes), with their own tables in frames.toml and text-<pass>.png,
-// screen-dialog.png, screen-app_bar-<pass>.png, motion-<name>.png/.csv; with
-// --text-scale-only, the text pass alone (run.ps1's text-scale run).
+// screen-dialog.png, screen-app_bar-<pass>.png, motion-<name>.png/.csv; then
+// the probe passes PW1 to PW6 (Probes.cs and the files it names), with their
+// [<pass>.<set>.<case>] tables and <pass>-<set>-<case>.png; with
+// --text-scale-only, the text pass alone (run.ps1's text-scale run). The
+// settings set run.ps1 made is named by --set, and the host's own part of it
+// by --rtl, --animations-off, --require-accent and --require-high-contrast
+// (Probes.cs); [settings] records what the host reads back.
 // XAML coordinates are in effective pixels relative to the window's content;
 // HWND rectangles and the screen captures are in physical pixels.
 using System.Diagnostics;
@@ -47,6 +52,8 @@ public partial class App : Application
 {
     private const int SettleMilliseconds = 1500;
     private const int EventTimeoutMilliseconds = 8000;
+    // run.ps1 waits 1000 s for one host run.
+    private const int WatchdogSeconds = 900;
     // Off the anchor's centre, so a tooltip placed at the pointer and one
     // placed at the anchor land apart.
     private const double HoverInset = 8;
@@ -87,6 +94,7 @@ public partial class App : Application
             }
         }
         textScaleOnly = argv.Contains("--text-scale-only");
+        ParseSettings(argv);
         Directory.CreateDirectory(outDir);
         result = toml.Add("[result]");
 
@@ -103,6 +111,10 @@ public partial class App : Application
             pageBackground = true;
         }
         root.Children.Add(anchor);
+        if (rightToLeft)
+        {
+            root.FlowDirection = FlowDirection.RightToLeft;
+        }
         root.Loaded += async (_, _) =>
         {
             if (started)
@@ -121,11 +133,11 @@ public partial class App : Application
         }
 
         watchdog = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        watchdog.Interval = TimeSpan.FromSeconds(360);
+        watchdog.Interval = TimeSpan.FromSeconds(WatchdogSeconds);
         watchdog.IsRepeating = false;
         watchdog.Tick += (_, _) =>
         {
-            errors.Add("watchdog: the passes did not finish within 360 s");
+            errors.Add($"watchdog: the passes did not finish within {WatchdogSeconds} s");
             Finish(2);
         };
         watchdog.Start();
@@ -141,6 +153,13 @@ public partial class App : Application
         {
             await Task.Delay(SettleMilliseconds);
             RecordHost();
+            if (!RecordSettings())
+            {
+                // A feasibility set the image did not take: recorded, and no
+                // pass runs under settings that are not the set's.
+                Finish(errors.Count == 0 ? 0 : 1);
+                return;
+            }
             if (textScaleOnly)
             {
                 // run.ps1's text-scale run: the text pass alone, under the
@@ -169,6 +188,7 @@ public partial class App : Application
             await ToolTipPass("tooltip_hover", true);
             await ReadPasses();
             await MotionPasses();
+            await ProbePasses();
         }
         catch (Exception e)
         {
@@ -336,7 +356,7 @@ public partial class App : Application
             IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
             Native.POINT origin = new();
             Native.ClientToScreen(hwnd, ref origin);
-            Rect bounds = anchor!.TransformToVisual(root).TransformBounds(new Rect(0, 0, anchor.ActualWidth, anchor.ActualHeight));
+            Rect bounds = anchor!.TransformToVisual(null).TransformBounds(new Rect(0, 0, anchor.ActualWidth, anchor.ActualHeight));
             double scale = root!.XamlRoot.RasterizationScale;
             int x = origin.X + (int)Math.Round((bounds.X + HoverInset) * scale);
             int y = origin.Y + (int)Math.Round((bounds.Y + bounds.Height / 2) * scale);
@@ -586,6 +606,7 @@ public partial class App : Application
         }
         finished = true;
         watchdog?.Stop();
+        RestoreSettings();
         try
         {
             result?.Str("status", code == 0 ? "ok" : "failed");
@@ -697,7 +718,7 @@ internal sealed class Toml
         public void Rect(string key, Native.RECT rect) =>
             Lines.Add($"{key} = {{ x = {rect.Left}, y = {rect.Top}, width = {rect.Right - rect.Left}, height = {rect.Bottom - rect.Top} }}");
 
-        private static string Number(double value)
+        public static string Number(double value)
         {
             if (double.IsNaN(value))
             {

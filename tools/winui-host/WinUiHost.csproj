@@ -28,6 +28,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(HostWindowsAppSDKVersion)" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.14" />
+    <!-- PW2's segmented control (MIT), the Toolkit release v8.2.251219 the preset cites. -->
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.2.251219" />
   </ItemGroup>
 
   <ItemGroup>

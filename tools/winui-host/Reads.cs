@@ -213,7 +213,7 @@ public partial class App
             IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
             Native.POINT origin = new();
             Native.ClientToScreen(hwnd, ref origin);
-            Rect bounds = element.TransformToVisual(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            Rect bounds = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
             double scale = root!.XamlRoot.RasterizationScale;
             int x = origin.X + (int)Math.Round(bounds.X * scale);
             int y = origin.Y + (int)Math.Round(bounds.Y * scale);
@@ -494,7 +494,7 @@ internal static class NativeReads
 // parameters and its system font fallback. The text analysis source the
 // fallback reads is a small native object whose methods are this class's
 // UnmanagedCallersOnly functions; it serves one text and one locale at a time.
-internal static unsafe class DWrite
+internal static unsafe partial class DWrite
 {
     private const int S_OK = 0;
     private const int E_NOINTERFACE = unchecked((int)0x80004002);
