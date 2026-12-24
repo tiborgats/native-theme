@@ -2007,20 +2007,38 @@ fn navigation_buttons(icons: bool) -> TestResult {
                 assert!(!svg.contains("currentColor"), "{name}: {svg}");
                 assert!(svg.contains("#ffffff"), "{name}: {svg}");
             }
-            // K272: the six stand-alone tool buttons' icons are 16 by 16, not a tool bar's 22
-            let size = 16.0;
-            let sizes: Vec<egui::Vec2> = flat(&picker.out.shapes)
-                .into_iter()
-                .filter_map(|shape| match shape {
-                    egui::Shape::Rect(s)
-                        if s.brush.is_some() && place.expand(1.0).contains_rect(s.rect) =>
-                    {
-                        Some(s.rect.size())
-                    }
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(sizes, [egui::Vec2::splat(size)], "{name}: the icon's size");
+            // K272: the six stand-alone tool buttons' icons are `icons.sizes.small`, 16 by 16,
+            // not a tool bar's 22
+            let size = r.icons.sizes.small;
+            assert_eq!(size, Some(16.0), "K272, K812");
+            let images = |picker: &Picker, place: egui::Rect| -> Vec<egui::Vec2> {
+                flat(&picker.out.shapes)
+                    .into_iter()
+                    .filter_map(|shape| match shape {
+                        egui::Shape::Rect(s)
+                            if s.brush.is_some() && place.expand(1.0).contains_rect(s.rect) =>
+                        {
+                            Some(s.rect.size())
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let sizes = images(&picker, place);
+            assert_eq!(
+                sizes,
+                [egui::Vec2::splat(size.unwrap_or_default())],
+                "{name}: the icon's size"
+            );
+            // patched, the icon follows `icons.sizes.small`, not `button.icon`'s 16
+            let patched = breeze().with_transform(|r| r.icons.sizes.small = Some(20.0));
+            let ctx = installed_still(&patched);
+            ctx.set_theme(egui::Theme::Light);
+            ctx.add_image_loader(std::sync::Arc::new(Blank));
+            let bigger = Picker::of(ctx, TODAY, |picker| picker);
+            let at = bigger.named(name)?;
+            let sizes = images(&bigger, at);
+            assert_eq!(sizes, [egui::Vec2::splat(20.0)], "{name}: patched");
         }
         let text = |picker: &Picker| -> Result<Option<egui::Color32>, String> {
             (!arrow)

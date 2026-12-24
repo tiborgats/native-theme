@@ -7486,7 +7486,8 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, fixed (egui round AI, from core round 62's datum; test `the_sort_arrow_takes_its_own_size`:
       patched to 16 the arrow's ink grows by more than 4 against kde-breeze's, which stays under 14):* the sort arrow is drawn in
       `list.sort_arrow`'s size and pen (`table.rs`, `Themed::of`), egui's `icon_width` and the scope's pen where
-      unstated; kde-breeze states 10 and 1.0 (kde-more.md K817), not the combo box chevron's 10 and 1.001.
+      unstated; kde-breeze states 10 and, after core round 63's S1, `ARROW_STROKE_WIDTH` 1.001 (kde-more.md K42,
+      K817), the chevron's values now read from the arrow's own part.
 
 - [x] [error 0.8.3] (egui sweep 2) native-theme-egui draws a table's header, column, row and resize lines
       `separator.thickness` wide (`style::roles::list`), the separator widget's width, as no datum states a grid

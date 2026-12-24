@@ -86,7 +86,7 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 /// - *The popup* is a menu's (`Role::Menu`): its panel, and its way in and out. Above the days
 ///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
 ///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
-///   `button.icon`'s size); an icon set without those names leaves `marks.arrow` on the month's
+///   `icons.sizes.small`, a stand-alone tool button's); an icon set without those names leaves `marks.arrow` on the month's
 ///   buttons and no year's. The month opens a menu of the months, the year a field in a menu's
 ///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
 ///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
@@ -557,9 +557,10 @@ impl Parts<'_, '_> {
             .inner
     }
 
-    /// The icon `name` of the atlas's set, at the size of a button's, `button.icon` (K272 read the
-    /// steps' icons 16 square, stand-alone tool buttons outside any tool bar, which kde-breeze's
-    /// `button.icon` states; `toolbar.button_icon` is a tool bar's, 22), and whether its button
+    /// The icon `name` of the atlas's set, at the size of a stand-alone tool button's,
+    /// `icons.sizes.small` (K272 and K812 read the steps' icons 16 square, tool buttons outside
+    /// any tool bar; a tool bar's take `icons.sizes.toolbar`, 22), egui's `icon_width` where
+    /// unstated, and whether its button
     /// tints it ([`Button::image_tint_follows_icon_color`]): an icon drawn in one colour loaded
     /// white for the tint, a freedesktop icon whose own stylesheet sets its colour (Breeze's
     /// `current-color-scheme`) too (`icons::custom_icon_to_image_in`); another in its own
@@ -568,7 +569,11 @@ impl Parts<'_, '_> {
         use native_theme_egui::icons::custom_icon_to_image_in;
         let (atlas, r) = self.themed?;
         let icon = r.button.icon(WidgetState::NONE);
-        let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
+        let small = native_theme_egui::icon_size(r, native_theme_egui::icons::IconContext::Small);
+        let size = small
+            .ok()
+            .and_then(scope::length)
+            .unwrap_or(ui.spacing().icon_width);
         let ctx = ui.ctx();
         let mut key = IconKey::name(name, atlas.icon_set()).size(size);
         if let Some(theme) = atlas.icon_theme(ctx.theme()) {

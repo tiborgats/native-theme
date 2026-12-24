@@ -4987,6 +4987,8 @@ fn spliced(
         "calendar.refused_day_hover_fill" => r.calendar.refused_day_hover_fill = Some(colour),
         "calendar.title.color" => text(&mut r.calendar.title),
         "calendar.year_popup.fill" => fill(&mut r.calendar.year_popup),
+        "calendar.popup.fill" => fill(&mut r.calendar.popup),
+        "calendar.popup.stroke.color" => stroke(&mut r.calendar.popup),
         "calendar.year_bevel.light" | "calendar.year_bevel.mid" | "calendar.year_bevel.dark" => {
             // a preset without the box draws none
             if let Some(bevel) = &mut r.calendar.year_bevel {

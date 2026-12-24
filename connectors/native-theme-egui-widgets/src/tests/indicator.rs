@@ -932,10 +932,18 @@ fn reduced_motion_shows_the_end_first() {
 /// CornerRadius`, Qt's `drawRoundedRect`): a box 8 by 40 with corners of 5 and a line 1 wide
 /// half its width in runs its left side from 5 down, the corner 3.5 across and 4.5 along, not
 /// from egui's circle's 4; the same line on an inset of 0.75 lies on that path, its corners cut
-/// alike; a square box whose corners fit keeps egui's own rectangle.
+/// alike; a square box whose corners fit keeps egui's own rectangle. That is where the theme
+/// states `layout.raster_rule` `QtRaster`, as kde-breeze does (core round 63); with no theme
+/// the box is egui's own, and its line on the inset of 0.75 lies on a path whose corners epaint
+/// cuts to half the shorter side, 4, on both axes.
 #[test]
 fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> TestResult {
-    let ctx = egui::Context::default();
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&theme).layout.raster_rule,
+        Some(native_theme_egui::native_theme::RasterRule::QtRaster)
+    );
+    let ctx = installed(&theme);
     let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::EVERYTHING);
     let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(8.0, 40.0));
     let line = egui::Stroke::new(1.0, egui::Color32::RED);
@@ -966,5 +974,23 @@ fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> Tes
     let square = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(16.0, 16.0));
     let own = Outline::Box(square, corners).shapes_at(&painter, None, line, (0.0, None));
     assert!(matches!(own.as_slice(), [egui::Shape::Rect(_)]), "{own:?}");
+    // no theme: egui's own box, and on the inset epaint's cut
+    let ctx = egui::Context::default();
+    let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::EVERYTHING);
+    let own = Outline::Box(rect, corners).shapes_at(&painter, None, line, (0.0, None));
+    assert!(matches!(own.as_slice(), [egui::Shape::Rect(_)]), "{own:?}");
+    let side = 0.75;
+    let points =
+        path_of(Outline::Box(rect, corners).shapes_at(&painter, None, line, (0.0, Some(side))))?;
+    let top = points
+        .iter()
+        .filter(|p| (p.x - side).abs() < 1e-4)
+        .map(|p| p.y)
+        .fold(f32::INFINITY, f32::min);
+    let along = 0.5 * rect.width() - side;
+    assert!(
+        (top - (side + along)).abs() < 1e-4,
+        "unstated: {top}, {points:?}"
+    );
     Ok(())
 }

@@ -1263,6 +1263,12 @@ fn menu_has_icon(ui: &egui::Ui, icon: bool) -> bool {
     menu_has(ui, "native_theme_egui_widgets::menu::icon", icon)
 }
 
+/// Whether the menu of `ui` has an item with a shortcut, recording that this item has one where
+/// `shortcut`.
+fn menu_has_shortcut(ui: &egui::Ui, shortcut: bool) -> bool {
+    menu_has(ui, "native_theme_egui_widgets::menu::shortcut", shortcut)
+}
+
 /// Whether the menu of `ui` had an item of the kind `kind` names in its last pass or has one in
 /// this pass so far, recording that this item is one where `this`.
 fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
@@ -1481,6 +1487,20 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             right = inset;
         } else {
             left = inset;
+        }
+    }
+    // a menu none of whose items has a shortcut ends its items in
+    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it; the
+    // item's trailing padding where unstated
+    if let Some(room) = menu
+        .trailing_padding_without_shortcuts
+        .filter(|_| !menu_has_shortcut(ui, shortcut.is_some()))
+        .and_then(scope::length)
+    {
+        if rtl {
+            left = room;
+        } else {
+            right = room;
         }
     }
     if let Some((_, room)) = column {

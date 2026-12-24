@@ -305,6 +305,18 @@ fn current_tab_path(
 /// as half the box's shorter side, circular, not cut per axis.
 const PILL: f32 = 255.0;
 
+/// `radii` cut as epaint cuts a box's corners, each to half the shorter side of `rect` on both
+/// axes (epaint-0.38.0 `src/rounded_rect.rs`, `RoundedRect::new`): the corners
+/// [`rounded_box`] lays where the theme states no `layout.raster_rule` `QtRaster`, which alone
+/// cuts an over-long radius per axis (`native_theme::CornerRadius`).
+#[must_use]
+pub fn epaint_cut(
+    rect: Rect,
+    radii: egui::epaint::CornerRadiusF32,
+) -> egui::epaint::CornerRadiusF32 {
+    radii.at_most(0.5 * rect.size().min_elem())
+}
+
 /// The path a frame is drawn on, as points for egui's closed path (`PathShape`): `inset` inside
 /// `rect`, each corner (`radii`, the outline's, in logical pixels) less `inset`, cut to half the
 /// path's side on each axis alone, a quarter

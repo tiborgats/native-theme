@@ -2314,7 +2314,8 @@ struct Themed {
     /// `spacing.icon_width` (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's
     /// collapsing and combo box arrows are drawn in).
     icon_width: f32,
-    /// A line's pen where the sort arrow states none (K817: 1.0 where stated): the scope's own.
+    /// A line's pen where the sort arrow states none (K42, K817: 1.001 where stated): the
+    /// scope's own.
     pen: f32,
     /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
     /// lays below the titles' cells.
