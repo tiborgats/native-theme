@@ -24984,22 +24984,22 @@ value = "#fcfcfc"
 source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
 
 [[entry]]
-row = "KDE K865"
+row = "KDE K882"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "colors.header.foreground_muted"
-value = "#707d8a"
-source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
+value = "unstated"
+source = "kde-more.md K882 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme` has no inactive or muted text property; K865's disabledTextColor is the disabled text's) (core round 63)"
 
 [[entry]]
-row = "KDE K865"
+row = "KDE K882"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "colors.header.foreground_muted"
-value = "#a1a9b1"
-source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
+value = "unstated"
+source = "kde-more.md K882 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme` has no inactive or muted text property; K865's disabledTextColor is the disabled text's) (core round 63)"
 
 [[entry]]
 row = "KDE K866"
@@ -25072,3 +25072,705 @@ scheme = "dark"
 at = "tab.active_outward_corner_radius"
 value = "unstated"
 source = "kde-more.md K868 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the selected tab's side lines straight down to the bar's bottom row, no outward curve; the field's `None`) (core round 63)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.body(NONE).corners"
+value = 5.0015
+source = "kde.md B11: the outline's radius is probe FP's path radius plus the stated stroke_inset; the push button's, the tool buttons' and the combo field's 5.0015 (4.5 + 0.5015) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.body(NONE).corners"
+value = 5.0015
+source = "kde.md B11: the outline's radius is probe FP's path radius plus the stated stroke_inset; the push button's, the tool buttons' and the combo field's 5.0015 (4.5 + 0.5015) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.field(NONE).corners"
+value = 5.0015
+source = "kde.md B11: the outline's radius is probe FP's path radius plus the stated stroke_inset; the push button's, the tool buttons' and the combo field's 5.0015 (4.5 + 0.5015) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.field(NONE).corners"
+value = 5.0015
+source = "kde.md B11: the outline's radius is probe FP's path radius plus the stated stroke_inset; the push button's, the tool buttons' and the combo field's 5.0015 (4.5 + 0.5015) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.button(NONE).corners"
+value = 5.0015
+source = "kde.md B11: the outline's radius is probe FP's path radius plus the stated stroke_inset; the push button's, the tool buttons' and the combo field's 5.0015 (4.5 + 0.5015) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.button(NONE).corners"
+value = 5.0015
+source = "kde.md B11: the outline's radius is probe FP's path radius plus the stated stroke_inset; the push button's, the tool buttons' and the combo field's 5.0015 (4.5 + 0.5015) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.field(NONE).corners"
+value = 5.0005
+source = "kde.md B11: the recorded 1.0 frames' 5.0005 (4.5 + 0.5005); the line edit, the text area and the tooltip are among the 1.0 frames probe FP recorded (kde.md U27) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).corners"
+value = 5.0005
+source = "kde.md B11: the recorded 1.0 frames' 5.0005 (4.5 + 0.5005); the line edit, the text area and the tooltip are among the 1.0 frames probe FP recorded (kde.md U27) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.field(NONE).corners"
+value = 5.0005
+source = "kde.md B11: the recorded 1.0 frames' 5.0005 (4.5 + 0.5005); the line edit, the text area and the tooltip are among the 1.0 frames probe FP recorded (kde.md U27) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.field(NONE).corners"
+value = 5.0005
+source = "kde.md B11: the recorded 1.0 frames' 5.0005 (4.5 + 0.5005); the line edit, the text area and the tooltip are among the 1.0 frames probe FP recorded (kde.md U27) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tooltip.panel.corners"
+value = 5.0005
+source = "kde.md B11: the recorded 1.0 frames' 5.0005 (4.5 + 0.5005); the line edit, the text area and the tooltip are among the 1.0 frames probe FP recorded (kde.md U27) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tooltip.panel.corners"
+value = 5.0005
+source = "kde.md B11: the recorded 1.0 frames' 5.0005 (4.5 + 0.5005); the line edit, the text area and the tooltip are among the 1.0 frames probe FP recorded (kde.md U27) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the combo box field, the check box and the radio button; the 1.001 parts state their own pen (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the combo box field, the check box and the radio button; the 1.001 parts state their own pen (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the combo box field, the check box and the radio button; the 1.001 parts state their own pen (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the combo box field, the check box and the radio button; the 1.001 parts state their own pen (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the combo box field, the check box and the radio button; the 1.001 parts state their own pen (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the combo box field, the check box and the radio button; the 1.001 parts state their own pen (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K139"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "colors.focus_ring"
+value = "#3cace84d"
+source = "kde-more.md K139: the focus band filled with Highlight #3daee9 at Blend_Value 0.3 (alpha 77), as Qt's raster holds it, premultiplied (18, 52, 70) at 77, which reads #3cace84d straight (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K139"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.focus_ring"
+value = "#3cace84d"
+source = "kde-more.md K139: the focus band filled with Highlight #3daee9 at Blend_Value 0.3 (alpha 77), as Qt's raster holds it, premultiplied (18, 52, 70) at 77, which reads #3cace84d straight (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K139"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "slider.thumb(NONE).focus.corners"
+value = 8.4995
+source = "kde-more.md K139: the slider handle's band round an inner circle of 16.999, radius 8.4995, offset -0.5005, width 2 (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K139"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.corners"
+value = 8.4995
+source = "kde-more.md K139: the slider handle's band round an inner circle of 16.999, radius 8.4995, offset -0.5005, width 2 (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U14"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.tooltip.background"
+value = "#292c30"
+source = "kde.md U14 (Tooltip BackgroundNormal), its measurement M1 (kde.md 'M1, dark': the tooltip's middle #292c30) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U4"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.view.background"
+value = "#141618"
+source = "kde.md U4 (View BackgroundNormal, Base), its measurement M1 (kde.md 'M1, dark': the line edit's and the framed view's middle #141618) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U4"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.field(NONE).fill"
+value = "#141618"
+source = "kde.md U4 (View BackgroundNormal, Base), its measurement M1 (kde.md 'M1, dark': the line edit's and the framed view's middle #141618) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U4"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.field(NONE).fill"
+value = "#141618"
+source = "kde.md U4 (View BackgroundNormal, Base), its measurement M1 (kde.md 'M1, dark': the line edit's and the framed view's middle #141618) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U47"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "link.container(NONE).fill"
+value = "#00000000"
+source = "kde.md U47: transparent, none drawn (a Label without a background) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE U47"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "link.container(NONE).fill"
+value = "#00000000"
+source = "kde.md U47: transparent, none drawn (a Label without a background) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K49"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.container(NONE).transition.delay_ms"
+value = 0
+source = "kde-more.md K49: the fade starts at the change (100 ms, 10 steps; K207: up to one 16 ms tick ahead, never late) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K49"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.container(NONE).transition.delay_ms"
+value = 0
+source = "kde-more.md K49: the fade starts at the change (100 ms, 10 steps; K207: up to one 16 ms tick ahead, never late) (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_focus(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_focus(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.item_focus(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.item_focus(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.item(NONE).transition.delay_ms"
+value = 0
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.item(NONE).transition.delay_ms"
+value = 0
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.item(NONE).transition.duration_ms"
+value = 0
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.item(NONE).transition.duration_ms"
+value = 0
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.item(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K51"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.item(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K51: list rows and the focus ring change at once, no animation engine; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K54"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.track(NONE).transition.delay_ms"
+value = 0
+source = "kde-more.md K54: the switch's line and track colours change at once; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K54"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.track(NONE).transition.delay_ms"
+value = 0
+source = "kde-more.md K54: the switch's line and track colours change at once; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K54"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.track(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K54: the switch's line and track colours change at once; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K54"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.track(NONE).transition.timing"
+value = "linear"
+source = "kde-more.md K54: the switch's line and track colours change at once; a change of no duration, the timing has no effect (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K745"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.quote.fill"
+value = "none"
+source = "kde-more.md K745: the block quote has no line and no fill; its text Noto Sans 10, regular, not italic (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K745"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.quote.fill"
+value = "none"
+source = "kde-more.md K745: the block quote has no line and no fill; its text Noto Sans 10, regular, not italic (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K745"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.quote.stroke"
+value = "none"
+source = "kde-more.md K745: the block quote has no line and no fill; its text Noto Sans 10, regular, not italic (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K745"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.quote.stroke"
+value = "none"
+source = "kde-more.md K745: the block quote has no line and no fill; its text Noto Sans 10, regular, not italic (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K745"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.quote_label.style"
+value = "normal"
+source = "kde-more.md K745: the block quote has no line and no fill; its text Noto Sans 10, regular, not italic (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K745"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.quote_label.style"
+value = "normal"
+source = "kde-more.md K745: the block quote has no line and no fill; its text Noto Sans 10, regular, not italic (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K28"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "segmented_control.segment_at_least_square"
+value = true
+source = "kde-more.md K28: a segment's width the content + 12, at least the height (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K28"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "segmented_control.segment_at_least_square"
+value = true
+source = "kde-more.md K28: a segment's width the content + 12, at least the height (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K19"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "segmented_control.separator(NONE).stroke"
+value = "none"
+source = "kde-more.md K19: neighbours overlap by one pixel and share one line, their own; no separator line (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K19"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "segmented_control.separator(NONE).stroke"
+value = "none"
+source = "kde-more.md K19: neighbours overlap by one pixel and share one line, their own; no separator line (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K106"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.tiled.keeps_shadows"
+value = true
+source = "kde-more.md K106: tiled to an edge, corners 0, all four; the shadow stays (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K106"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.tiled.keeps_shadows"
+value = true
+source = "kde-more.md K106: tiled to an edge, corners 0, all four; the shadow stays (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K106"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.tiled.squares_every_corner"
+value = true
+source = "kde-more.md K106: tiled to an edge, corners 0, all four; the shadow stays (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K106"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.tiled.squares_every_corner"
+value = true
+source = "kde-more.md K106: tiled to an edge, corners 0, all four; the shadow stays (core round 63, item 3: round 62 left the leaf out, its cited row not holding the value)"
+
+[[entry]]
+row = "KDE K873"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.trailing_padding_without_shortcuts"
+value = 15.0
+source = "kde-more.md K873 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light: the widest label's last ink 15 logical px from the row's edge in a menu without shortcuts, at 1 and 2) (core round 63)"
+
+[[entry]]
+row = "KDE K873"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.trailing_padding_without_shortcuts"
+value = 15.0
+source = "kde-more.md K873 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light: the widest label's last ink 15 logical px from the row's edge in a menu without shortcuts, at 1 and 2) (core round 63)"
+
+[[entry]]
+row = "KDE K877"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.item(PRESSED).fill"
+value = "#3daee9"
+source = "kde-more.md K877 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the title with the button held pixel-identical to the open one, #3daee9 over its rect) (core round 63)"
+
+[[entry]]
+row = "KDE K877"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.item(PRESSED).fill"
+value = "#3daee9"
+source = "kde-more.md K877 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the title with the button held pixel-identical to the open one, #3daee9 over its rect) (core round 63)"
+
+[[entry]]
+row = "KDE K877"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.item_label(PRESSED).color"
+value = "#ffffff"
+source = "kde-more.md K877 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the title's text with the button held) (core round 63)"
+
+[[entry]]
+row = "KDE K877"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.item_label(PRESSED).color"
+value = "#fcfcfc"
+source = "kde-more.md K877 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the title's text with the button held) (core round 63)"
+
+[[entry]]
+row = "KDE K896"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.placeholder(DISABLED).color"
+value = "#c2c8ce"
+source = "kde-more.md K896 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: a disabled editable QComboBox's placeholder, as a disabled QLineEdit's) (core round 63)"
+
+[[entry]]
+row = "KDE K896"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.placeholder(DISABLED).color"
+value = "#42464a"
+source = "kde-more.md K896 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: a disabled editable QComboBox's placeholder, as a disabled QLineEdit's) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.padding.top"
+value = 3.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the popup a QMenu, PM_MenuVMargin 4, the picker at the popup's y 4, the line 1 inside it) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.padding.top"
+value = 3.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the popup a QMenu, PM_MenuVMargin 4, the picker at the popup's y 4, the line 1 inside it) (core round 63)"
+
+[[entry]]
+row = "KDE K878"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.padding.right"
+value = 3.0
+source = "kde-more.md K878 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the date table 4 logical px from the popup's edges, the line 1 and 3 px of the popup's fill) (core round 63)"
+
+[[entry]]
+row = "KDE K878"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.padding.right"
+value = 3.0
+source = "kde-more.md K878 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the date table 4 logical px from the popup's edges, the line 1 and 3 px of the popup's fill) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.padding.bottom"
+value = 3.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the popup a QMenu, PM_MenuVMargin 4, the picker at the popup's y 4, the line 1 inside it) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.padding.bottom"
+value = 3.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the popup a QMenu, PM_MenuVMargin 4, the picker at the popup's y 4, the line 1 inside it) (core round 63)"
+
+[[entry]]
+row = "KDE K878"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.padding.left"
+value = 3.0
+source = "kde-more.md K878 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the date table 4 logical px from the popup's edges, the line 1 and 3 px of the popup's fill) (core round 63)"
+
+[[entry]]
+row = "KDE K878"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.padding.left"
+value = 3.0
+source = "kde-more.md K878 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark: the date table 4 logical px from the popup's edges, the line 1 and 3 px of the popup's fill) (core round 63)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.field(NONE).stroke_inset"
+value = 0.5005
+source = "kde.md B11: the recorded 1.0 frames' outline radius 4.5 + 0.5005, the path 0.5005 inside the box; the text area among them (kde.md U27) (core round 63, item 3: one of round 62's P* leaves, which cited no row)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.thumb(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the scroll bar's thumb (core round 63, item 3: one of round 62's P* leaves, which cited no row)"
+
+[[entry]]
+row = "KDE B11"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.field(NONE).stroke_inset"
+value = 0.5005
+source = "kde.md B11: the recorded 1.0 frames' outline radius 4.5 + 0.5005, the path 0.5005 inside the box; the text area among them (kde.md U27) (core round 63, item 3: one of round 62's P* leaves, which cited no row)"
+
+[[entry]]
+row = "KDE U27"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).stroke.width"
+value = 1.001
+source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the scroll bar's thumb (core round 63, item 3: one of round 62's P* leaves, which cited no row)"

@@ -6734,3 +6734,45 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, measured (core round 63; kde-more.md K866):* a `QFrame` HLine's line runs over the whole
       width with 1 logical px of the window's ground above and below it inside its 3 px frame, so kde-breeze states
       `separator.inset` 0 and `separator.margin` 1. Test `probe_q38_s_chrome_is_stated`.
+- [x] [measure 0.8.3] (KDE K816) presets/kde.rs, `menu`: a menu without any shortcut keeps 15 after its widest label
+      (computed from K816's widths: 39 less the frame's 4 a side and the label inset 16), where kde-breeze's
+      `menu.item` states the trailing padding 27 (U61) for every menu, the room a shortcut's menu keeps; a menu with a
+      submenu row and no shortcut was not read, so which room stands where is open. Crate: native-theme; size S;
+      checked: K816, U61. Run: Q37's `q37_chrome.py` menu case with menus of no shortcut and no submenu, a submenu row
+      alone, a shortcut alone and both, their `sizeHint` widths and the rows' text ends, light and dark, at 1 and 2;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 63; kde-more.md K873 to K876):* probe Q39 read menus without a key, with a
+      key, with a submenu row and with both: the widest label's ink 15 from the row's edge without a key, the key's
+      27 in every menu with one, 4 from the key row's label where it is the widest, and a submenu row adds no width
+      (its arrow in the trailing room). kde-breeze states `menu.item`'s trailing padding 27 and the new datum
+      `menu.trailing_padding_without_shortcuts` 15; `menu.shortcut_gap`'s doc no longer states the width sum, which
+      misses two of Q39's menus (the entry [measure 0.8.3] (KDE K874)). Test `probe_q39_s_chrome_is_stated`.
+- [x] [measure 0.8.3] (KDE K813) presets/kde.rs, `tab.bar`: the line under a disabled `QTabWidget`'s tabs; K813 read
+      it enabled alone, and kde-breeze states the enabled colour in every state. Crate: native-theme; size S; checked:
+      K813, K222. Run: Q37's tab case with the widget disabled, light and dark, at 1 and 2; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, measured (core round 63; kde-more.md K879 to K881):* a disabled `QTabWidget`'s line under
+      the tabs is #d6d7d9 / #2d3033, the Disabled group's frame line, which kde-breeze's `tab.bar` DISABLED states;
+      one disabled tab leaves it as it is (K879), and Qt never selects a disabled tab (K880). The framed widget's
+      selected tab (#e8e9ea / #1b1e20 in #d9dbdc / #2a2d2f, K881) is U18's framed fill, which U18's choice (a)
+      leaves out. Test `probe_q39_s_chrome_is_stated`.
+- [x] [measure 0.8.3] (KDE K820) presets/kde.rs, `combo_box.placeholder` DISABLED: K820 read an editable
+      `QComboBox`'s placeholder enabled alone (#707d8a / #a1a9b1, a `QLineEdit`'s PlaceholderText), "a disabled
+      one's not read"; kde-breeze states the colour for every state but DISABLED, where it states none (core round
+      63, the review of round 62, M3), as the line edit's disabled placeholder (K223's `placeholder_disabled`) is
+      not shown to carry over. Crate: native-theme; size S; checked: K820, K223. Run: probe Q39: an editable
+      `QComboBox` with `setPlaceholderText` and no item, disabled, beside a disabled `QLineEdit` with the same
+      placeholder, the text's ink colour, light and dark, at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 63; kde-more.md K896):* a disabled editable `QComboBox`'s placeholder is
+      #c2c8ce / #42464a, a disabled `QLineEdit`'s (K223), which kde-breeze states. Tests
+      `probe_q37_s_chrome_is_stated`, `probe_q39_s_chrome_is_stated`.
+- [x] [measure 0.8.3] (KDE K171) presets/kde.rs, `menu_bar.item_label` PRESSED: a menu bar title's text with the
+      mouse button held on it; K809 read it at rest (#232629 / #fcfcfc), K171 under the pointer and with its menu open
+      (#ffffff / #fcfcfc, the two grabs pixel-identical), K222 disabled, and no row reads the press apart from these,
+      so PRESSED alone takes the rest colour, which no row measured for it (the review of round 62, S3);
+      probe Q38 did not run it. Crate: native-theme; size S; checked: K171, K222, K809. Run: probe
+      Q39: a `QMenuBar` title pressed and held by QTest (`mousePress` without the release), grabbed before the
+      release, light and dark, at 1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 63; kde-more.md K877):* a title with the button held is pixel-identical
+      to the hovered and the open one (#3daee9, the text #ffffff / #fcfcfc), so kde-breeze states PRESSED as OPEN for
+      `menu_bar.item` and `menu_bar.item_label`. Test `probe_q39_s_chrome_is_stated`.

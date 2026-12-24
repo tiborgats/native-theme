@@ -15958,17 +15958,18 @@ fn probe_q37_s_chrome_is_stated() {
             theme.combo_box.placeholder(WidgetState::NONE).color,
             hex(placeholder)
         );
-        // K820: a disabled box's placeholder not read, so no colour is stated for it
+        // K896: a disabled box's placeholder the Disabled group's PlaceholderText, a line edit's
+        let disabled_placeholder = match theme.context.scheme {
+            Scheme::Dark => 0x42464a,
+            _ => 0xc2c8ce,
+        };
         for state in [
             WidgetState::DISABLED,
             WidgetState::DISABLED | WidgetState::HOVER,
         ] {
-            assert!(
-                !theme
-                    .combo_box
-                    .placeholder(state)
-                    .stated
-                    .contains(crate::style::TextStated::COLOR),
+            assert_eq!(
+                theme.combo_box.placeholder(state).color,
+                hex(disabled_placeholder),
                 "{state:?}"
             );
         }
@@ -15993,9 +15994,9 @@ fn probe_q37_s_chrome_is_stated() {
 /// (K867) and a selected tab that does not curve out (K868).
 #[test]
 fn probe_q38_s_chrome_is_stated() -> TestResult {
-    for (theme, [popup, line, row, text, muted]) in both_schemes().into_iter().zip([
-        [0xf4f5f5, 0xc6c8c9, 0xbcdff1, 0x232629, 0x707d8a],
-        [0x1c1f22, 0x4c4e51, 0x264a5e, 0xfcfcfc, 0xa1a9b1],
+    for (theme, [popup, line, row, text]) in both_schemes().into_iter().zip([
+        [0xf4f5f5, 0xc6c8c9, 0xbcdff1, 0x232629],
+        [0x1c1f22, 0x4c4e51, 0x264a5e, 0xfcfcfc],
     ]) {
         let scheme = theme.context.scheme;
         let date = &theme.calendar.popup;
@@ -16054,15 +16055,71 @@ fn probe_q38_s_chrome_is_stated() -> TestResult {
             Some(hex(text)),
             "{scheme:?}"
         );
-        assert_eq!(
-            theme.colors.header.foreground_muted,
-            Some(hex(muted)),
-            "{scheme:?}"
-        );
+        // K882: Kirigami's `Theme` has no muted text property
+        assert_eq!(theme.colors.header.foreground_muted, None, "{scheme:?}");
         assert_eq!(theme.separator.inset, Some(0.0), "{scheme:?}");
         assert_eq!(theme.separator.margin, Some(1.0), "{scheme:?}");
         assert_eq!(theme.switch.show_state_glyphs, Some(false), "{scheme:?}");
         assert_eq!(theme.tab.active_outward_corner_radius, None, "{scheme:?}");
     }
     Ok(())
+}
+
+/// Probe Q39 (kde-more.md K873 to K896): a menu without shortcuts ends 15 after its widest label
+/// (K873) where a shortcut's ends 27 from the row's edge (K874); a menu bar title with the button
+/// held is the open one (K877); a disabled tab widget's line (K881); a disabled editable combo
+/// box's placeholder (K896).
+#[test]
+fn probe_q39_s_chrome_is_stated() {
+    for (theme, [line, text, placeholder]) in both_schemes().into_iter().zip([
+        [0xd6d7d9, 0xffffff, 0xc2c8ce],
+        [0x2d3033, 0xfcfcfc, 0x42464a],
+    ]) {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.menu.item(WidgetState::NONE).padding.right,
+            27.0,
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.menu.trailing_padding_without_shortcuts,
+            Some(15.0),
+            "{scheme:?}"
+        );
+        for state in [
+            WidgetState::PRESSED,
+            WidgetState::PRESSED | WidgetState::HOVER,
+            WidgetState::OPEN,
+        ] {
+            assert_eq!(
+                theme.menu_bar.item(state).fill,
+                Paint::Solid(hex(0x3daee9)),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                theme.menu_bar.item_label(state).color,
+                hex(text),
+                "{scheme:?} {state:?}"
+            );
+        }
+        assert_eq!(
+            theme.tab.bar(WidgetState::DISABLED).stroke,
+            Stroke::sides(
+                StrokeSide::default(),
+                StrokeSide::default(),
+                StrokeSide {
+                    width: 1.0,
+                    paint: Paint::Solid(hex(line)),
+                },
+                StrokeSide::default(),
+                StrokeAlign::Inside,
+            ),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.combo_box.placeholder(WidgetState::DISABLED).color,
+            hex(placeholder),
+            "{scheme:?}"
+        );
+    }
 }

@@ -2546,7 +2546,7 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       to 4, K818, K824, K825; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K817) egui-widgets borrows values probe Q37 states (core round 62): the line between column
       titles from `list.header_separator(NONE).min_size[0]` (the egui-widgets sweep's 1; K818); the sort arrow's size
-      and pen from `list.sort_arrow` (2; K817: 10, pen 1.0), not the combo box chevron's; the date table's colours as
+      and pen from `list.sort_arrow` (2; K817: 10; K42: pen 1.001), not the combo box chevron's; the date table's colours as
       `DateTablePlacement::KDateTable`'s doc names them, only where that placement is stated (4; K133, K187); the room
       between a dialog's title and its close button from `dialog.title_close_gap` (6; K833: 4, the title cut there);
       no stacked button column where `dialog.button_row_stacks` is false (7; K833: KDE never stacks, so no stacked gap
@@ -2583,40 +2583,43 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `InputInteraction::QtLineEdit`'s doc states neither of (the gpui sweep's F11, F12). Each an additive datum with
       kde-breeze's value from its row. Crate: native-theme; size L; checked: K815, K821 to K823, K826, K827, K834 to
       K838; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K816) presets/kde.rs, `menu`: a menu without any shortcut keeps 15 after its widest label
-      (computed from K816's widths: 39 less the frame's 4 a side and the label inset 16), where kde-breeze's
-      `menu.item` states the trailing padding 27 (U61) for every menu, the room a shortcut's menu keeps; a menu with a
-      submenu row and no shortcut was not read, so which room stands where is open. Crate: native-theme; size S;
-      checked: K816, U61. Run: Q37's `q37_chrome.py` menu case with menus of no shortcut and no submenu, a submenu row
-      alone, a shortcut alone and both, their `sizeHint` widths and the rows' text ends, light and dark, at 1 and 2;
-      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K848) presets/kde.rs, `window.title_bar`: whether KWin's Breeze decoration draws a line at
       the title bar's bottom, and its colour and width; no probe here draws the decoration (K848), so kde-breeze
       states the fill alone. Crate: native-theme; size S; checked: K848, D33. Run: the asset run on the desktop (the
       work folder's `probe-passes.md` P1); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K813) presets/kde.rs, `tab.bar`: the line under a disabled `QTabWidget`'s tabs; K813 read
-      it enabled alone, and kde-breeze states the enabled colour in every state. Crate: native-theme; size S; checked:
-      K813, K222. Run: Q37's tab case with the widget disabled, light and dark, at 1 and 2; release in the sorting:
-      0.8.3.
 - [ ] [measure 0.8.3] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
       reads its own rate, 30 a second, not the rate a KWin session sends its clients. Crate: native-theme; size S; checked: K823. Run: the
       asset run (the work folder's `probe-passes.md` P4): a held key in a `QLineEdit` under KWin, the time to the
       first repeat and between repeats; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K171) presets/kde.rs, `menu_bar.item_label` PRESSED: a menu bar title's text with the
-      mouse button held on it; K809 read it at rest (#232629 / #fcfcfc), K171 under the pointer and with its menu open
-      (#ffffff / #fcfcfc, the two grabs pixel-identical), K222 disabled, and no row reads the press apart from these,
-      so PRESSED alone takes the rest colour, which no row measured for it (the review of round 62, S3);
-      probe Q38 did not run it. Crate: native-theme; size S; checked: K171, K222, K809. Run: probe
-      Q39: a `QMenuBar` title pressed and held by QTest (`mousePress` without the release), grabbed before the
-      release, light and dark, at 1 and 2; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K865) presets/kde.rs, `colors.header.foreground_muted` under read colours: probe Q38
-      read Kirigami's Header set under Breeze's own colours (K865: text #232629 / #fcfcfc, disabled text #707d8a /
-      #a1a9b1), which kde-breeze states (core round 63); there the Header and the Window set's ForegroundInactive
-      are one colour, so which key the Header's muted text follows under a read kdeglobals is not known, and
-      kde-breeze states none there. Crate: native-theme; size S; checked: K865, B16, D35. Run: probe Q39: the same
-      Kirigami `Rectangle` under a kdeglobals whose `[Colors:Header]` and `[Colors:Window]` ForegroundInactive
-      differ, and one whose Header set has none, light, at 1; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (kde-breeze, trace 699) presets/kde.rs, values no row holds: kde-breeze states these from a
+      source read or the platform-facts sections alone, and no K, U, D or B row holds them (core round 63, item 3,
+      after the review of round 62, M1): `button.body(NONE).focus` corners 5 and no inner line, and
+      `combo_box.field(NONE).focus` corners 5, no inner line and offset 0 (K139 reads the check box, the radio button
+      and the slider; K825 the push button's ring outside, not its radius); `window.title_bar(maximized).fill` and
+      `window.frame(maximized).fill` (K105 reads the corners, line and shadow, D33 the active title bar);
+      `button.icon_text_gap` 4; `colors.view.foreground_muted` #707d8a / #a1a9b1; `combo_box.list` margin left and
+      right -1 and top 0 (the measurement of 2026-12-15, no row); `icons.set` freedesktop;
+      `progress_bar.fill.stroke_inset` and `slider.active_track.stroke_inset` 0.5; `switch.label_gap` 4,
+      `label_gap_stretches` false and `label_side` trailing. Each is an error until a row holds it or the value
+      changes. Crate: native-theme; size M; checked: the work folder's `platform-measure/kde/trace-699.md`, K105,
+      K132, K139, K825, D33. Run: probe Q40: a `QPushButton` and a `QComboBox` focused by Tab (the ring's corners and
+      inner edge), a maximized window's title bar and frame under KWin (the asset run), a `QPushButton` with an icon
+      and text (the gap), a `QLabel` in the View set's inactive text, the combo list's place against the field's
+      frame, a `QProgressBar`'s and a `QSlider`'s groove fill against its line at 1 and 2, a qqc2-desktop-style
+      `Switch` with text in both directions; light and dark; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
+      Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
+      property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
+      activated left the main window active, offscreen and on Xvfb without a window manager (K884). Crate:
+      native-theme; size S; checked: K865, K882 to K884, D35. Run: the asset run (a desktop): the same Kirigami
+      `Rectangle` with another window holding the focus, light and dark, at 1; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K874) presets/kde.rs, widgets/menu.rs, the menu's width: K816's widest label + widest
+      shortcut + 55 fits Q37's three menus but misses Q39's (b) by 2 to 16 and (f) by 1 (K874), so no width rule is
+      stated (`MenuWidget::shortcut_gap`'s doc says so); a connector lays its toolkit's own width round the stated
+      paddings and gap. Crate: native-theme; size S; checked: K816, K873 to K876. Run: probe Q40: menus of one and
+      of several key rows, the key rows' labels and the plain rows' each the widest in turn, `sizeHint` against the
+      label and key advances in 1/64 px, light, at 1 and 2; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
@@ -2663,11 +2666,12 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       Read but not stated: the grid's edge rows (K769), a hovered selected row's lighter cell and its edges (K772), a
       disabled view's edges (K773), the tables under a custom Highlight (K774), 0.95's and 0.35's cover 0.75, the
       ties at an odd row's bottom and 0.3's odd top tie, 1.4's even rows in the light unfocused table (K850: the
-      model states alternate rows alone), the rows a step off the fill (K752, K855). Not read: the scales between
-      those read, the keyboard focus's look, a dragged row or a drop target, another font (K869: probe Q38 ran the
-      scales alone). Crate: native-theme; size S; checked: K747 to K752, K766 to K774, K849 to K855, K869, the test
-      `a_selected_alternate_row_s_edge_reads_q32_s_tints`. Run: Q35's `rows/q35_rows.py` at the states not read, by
-      Tab for the focus, with a drag, at 8 and 14 pt; release in the sorting: 0.8.3.
+      model states alternate rows alone), the rows a step off the fill (K752, K855), a drop target's outline over the shared edge (K888), the grid line's
+      device rows (K890), a hovered selected row's table (K891) and a disabled view's (K892). Probe Q39 confirmed
+      the map under a focus by Tab (K886), during a drag (K887) and at 8 and 14 pt (K889). Not read: the scales
+      between those read, a drag started by the pointer. Crate: native-theme; size S; checked: K747 to K752, K766 to K774, K849 to K855, K869, K886 to K892, the test
+      `a_selected_alternate_row_s_edge_reads_q32_s_tints`. Run: Q35's `rows/q35_rows.py` at the scales not read and a
+      drag by the pointer; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K861) presets/kde.rs and widgets/combo_box.rs, the open list's first row: a
       `QComboBox`'s popup gives its first row 31 and every other row 30 at 1, 1.25, 1.5 and 2 (K132, K861), and
       kde-breeze states one `combo_box.row_padding` for every row (6 and 6 around the line 18), so a connector
@@ -6042,8 +6046,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Probe Q38 settled part of the first column at an exact half (K856 to K858; core round 63): at 11, 13, 15,
       16 and 18 px, scales 1.25, 1.5 and 1.75 and pens to 2047, from device x 16 the column is never painted, and
       `aliased_columns` answers there; below device x 16 no rule was found (K858), and other sizes and scales are
-      still refused; the descent under hinting, a pen left of the window, disabled labels and other controls were
-      not run (K870).
+      still refused; the descent under hinting and a pen left of the window were not run (K870). Probe Q39 read
+      disabled labels (K893: the line in its place, in the control's disabled text colour) and the line's
+      rows and columns on seven controls (K894), not yet checked against `qt_mnemonic_line`.
       The seven faces' tables are read from the files QU measured (probe Q23 identified them) in the
       replay of all 10160 lines through `qt_mnemonic_line` and `qt_line_ascent`, skipped where the
       system's face is not that file. Crate:
@@ -6780,7 +6785,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       widths and scales 1, 1.25 and 2 (K841), again with no rule, and settled five levels (K839), a quote holding
       lists (K840), Arabic (K842) and a left-to-right bullet's height (K843), which `RichTextLayout::QTextDocument`'s
       doc states (core round 62). Crate: native-theme; size S; checked: K792 to K796, K839 to K843, the test
-      `rich_text_s_markers_follow_q35_s_rules`. Run: a later probe: K841's items with each text's advance in 1/64 px
+      `rich_text_s_markers_follow_q35_s_rules`. Probe Q39 tabulated the disc's first column
+      against the start cursor at Noto Sans 10, 11 and 13.5 pt and scales 1, 1.25 and 1.5 (K885), which
+      `RichTextLayout::QTextDocument`'s doc holds as data, no rule fitted (core round 63). Run: a later probe: K841's items with each text's advance in 1/64 px
       beside the disc's first device column, at the fonts K793 read, to fit the column's rule; release in the sorting:
       0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and

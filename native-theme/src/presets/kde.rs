@@ -457,10 +457,6 @@ struct SchemeColors {
     window_decoration_hover: Color,
     /// `[Colors:Header]` ForegroundNormal, the tools area's text.
     header_foreground: Color,
-    /// The Header set's muted text, Kirigami's `disabledTextColor` under
-    /// `colorSet: Header` (kde-more.md K865); `None` where the system's
-    /// colours are read, as no probe read which key it follows there.
-    header_foreground_muted: Option<Color>,
     placeholder: Color,
     view_disabled_background: Color,
     link_pressed: Color,
@@ -1054,9 +1050,6 @@ const LIGHT: SchemeColors = SchemeColors {
     // the tools area's text: [Colors:Header] ForegroundNormal 35,38,41 (BreezeLight.colors
     // `[Colors:Header]` at breeze v6.8.4)
     header_foreground: srgb8(0x2326_29ff),
-    // `colors.header.foreground_muted`: kde-more.md K865 (measured, probe Q38, a Kirigami
-    // `Rectangle` with `Theme.colorSet: Header`, `inherit: false`): `disabledTextColor` #707d8a
-    header_foreground_muted: Some(srgb8(0x707d_8aff)),
     // `input.placeholder_color`: platform-facts.md (§2.4): [Colors:View] ForegroundInactive
     // 112,125,138 (BreezeLight.colors:119, breeze v6.7.5)
     placeholder: srgb8(0x707d_8aff),
@@ -1788,9 +1781,6 @@ const DARK: SchemeColors = SchemeColors {
     // the tools area's text: [Colors:Header] ForegroundNormal 252,252,252 (BreezeDark.colors
     // `[Colors:Header]` at breeze v6.8.4)
     header_foreground: srgb8(0xfcfc_fcff),
-    // `colors.header.foreground_muted`: kde-more.md K865 (measured, probe Q38): `disabledTextColor`
-    // #a1a9b1
-    header_foreground_muted: Some(srgb8(0xa1a9_b1ff)),
     // `input.placeholder_color`: platform-facts.md (§2.4): [Colors:View] ForegroundInactive
     // 161,169,177 (BreezeDark.colors:120, breeze v6.7.5)
     placeholder: srgb8(0xa1a9_b1ff),
@@ -3937,10 +3927,19 @@ const MENU_ARROW_COLUMN: [f32; 2] = [4.0, 20.0];
 const MENU_LABEL_INSET: f32 = 16.0;
 
 /// The least space between a menu item's label and its shortcut.
-// `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37): the menu is the widest label + the
-// widest shortcut + 55 wide (127 = 33 + 39 + 55, 288 = 194 + 39 + 55, 186 = 33 + 98 + 55), the
-// frame's 4, the label inset 16 and the trailing padding 27 at the two ends, 4 between
+// `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37): the widest label + the widest
+// shortcut + 55 fitted Q37's three menus, 4 between them; K874 (measured, probe Q39): the 4 from
+// the key row's own label ink to the key's where that label is the widest (4.5 at 2), 7 where a
+// plain row's is; the sum misses two of Q39's menus by 1 to 2 px, so the menu's width is no rule
 const MENU_SHORTCUT_GAP: f32 = 4.0;
+
+/// The trailing padding of a menu item in a menu without shortcuts.
+// `menu.trailing_padding_without_shortcuts`: kde-more.md K873 (measured, probe Q39, `QMenu`s of
+// three labels without shortcuts, light, 1 and 2, both directions): the widest label's last ink
+// 19 logical px from the panel's trailing edge, 15 from the row's, K816's 15; K875, K876: a
+// submenu row adds no width, its arrow's ink ends 14 from the panel's edge, over a widest
+// label's last glyph by 2 device px at 1
+const MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS: f32 = 15.0;
 
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
@@ -5300,12 +5299,6 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     );
     replace(&mut c.toolbar_background, header_bg);
     replace(&mut c.header_foreground, header_fg);
-    // kde-more.md K865 read Breeze's own colours alone, where the Header and the Window set's
-    // ForegroundInactive are one colour, so which key Kirigami's Header text follows under read
-    // colours is not known
-    if os.surfaces.is_some() {
-        c.header_foreground_muted = None;
-    }
     replace(&mut c.window_alternate, os.kde_window_alternate_background);
     replace(
         &mut c.window_decoration_focus,
@@ -5830,9 +5823,6 @@ fn lay_inactive_effects_over(
     for slot in [&mut c.view_foreground_muted, &mut c.link_visited] {
         *slot = slot.map(|own| inactive(own, view, foreground));
     }
-    c.header_foreground_muted = c
-        .header_foreground_muted
-        .map(|own| inactive(own, header, foreground));
     if title_bar_from_wm {
         c.title_bar_inactive_background = raw.title_bar_inactive_background;
         c.title_bar_inactive_foreground = raw.title_bar_inactive_foreground;
@@ -7547,13 +7537,15 @@ fn roles(
         // `colors.header.background`: kde.md D33, B16, B17: [Colors:Header] BackgroundNormal
         // #dee0e2 / #292c30, the tools area's and the title bar's (BreezeLight.colors,
         // BreezeDark.colors `[Colors:Header]` at breeze v6.8.4); kde-more.md K865 (measured,
-        // probe Q38): the same background, the text #232629 / #fcfcfc, `header_foreground`, and
-        // the muted text #707d8a / #a1a9b1
+        // probe Q38), K882 (measured, probe Q39, in an active window): the same background, the
+        // text #232629 / #fcfcfc, `header_foreground`. No muted text: Kirigami's `Theme` has no
+        // inactive or muted text property (K882: its `disabledTextColor` is the disabled text's);
+        // the Header set in an inactive window was not read (K884)
         header: palette.map_or(
             SurfaceColors::new(
                 Some(c.toolbar_background),
                 Some(c.header_foreground),
-                c.header_foreground_muted,
+                None,
                 None,
                 None,
             ),
@@ -11245,9 +11237,11 @@ fn menu(
     menu.label_inset = Some(MENU_LABEL_INSET);
     // `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37, `QMenu`s of short and long labels
     // and shortcuts, light and dark, 1, 1.25 and 2, both directions): the shortcuts right-aligned
-    // in a column ending 27 from the row's right edge (`menu.item`'s trailing padding), 4 between
-    // the widest label's advance and the widest shortcut's
+    // in a column ending 27 from the row's right edge (`menu.item`'s trailing padding; K874: the
+    // key's ink 27 from the row's edge in every menu with a key, at 1 and 2), 4 between the key
+    // row's label and its key (K874)
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
+    menu.trailing_padding_without_shortcuts = Some(MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS);
     menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
@@ -11293,7 +11287,7 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Color {
 }
 
 /// The menu bar's titles: Breeze's margins; a hovered title filled in
-/// DecorationHover and an open one in DecorationFocus, both lettered in the
+/// DecorationHover and an open or pressed one in DecorationFocus, all lettered in the
 /// accent's text (spec §8, *Text on a fill*), rounded by
 /// [`MENU_BAR_ITEM_RADIUS`] and changed at once (kde-more.md K51). The
 /// bar's fill is the toolbar's (spec §5, `toolbar.background_color`), in an
@@ -11324,7 +11318,17 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             RuleSelector::on(WidgetState::HOVER),
             [fill(c.decoration_hover)],
         )
-        .rule(RuleSelector::on(WidgetState::OPEN), [fill(c.accent)])
+        // `menu_bar.item` OPEN and PRESSED: kde-more.md K877 (measured, probe Q39, a `QMainWindow`'s
+        // `QMenuBar`, light and dark, 1 and 2): the title under the pointer, with the button held
+        // (the menu open), after the release and opened by a click or by Alt+F pixel-identical,
+        // #3daee9 over the title's rect
+        .rules(
+            [
+                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::OPEN),
+            ],
+            [fill(c.accent)],
+        )
         // `menu_bar.item` DISABLED: kde-more.md K222 (measured): nothing behind the title, under the
         // pointer either (breezestyle.cpp `drawMenuBarItemControl` at breeze v6.8.4)
         .rule(
@@ -11340,13 +11344,13 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
                 RuleSelector::on(WidgetState::OPEN),
             ],
             // `menu.bar_hover_text_color`: platform-facts.md (§2.6), HighlightedText on the
             // hovered and the open title; kde-more.md K171 (measured: #ffffff / #fcfcfc under the
-            // pointer and with the menu open, the two grabs pixel-identical). A title with the
-            // button held is not measured apart from these (no row), so PRESSED alone takes the
-            // rest colour, which no row measured for it (a `[measure 0.8.3]` entry, probe Q39)
+            // pointer and with the menu open, the two grabs pixel-identical); K877 (measured,
+            // probe Q39): the title with the button held the same, pixel for pixel
             [TextProp::Color(roles.accent.foreground)],
         )
         // `menu_bar.item_label` DISABLED: kde-more.md K222 (measured): the Header set's Disabled
@@ -11429,6 +11433,13 @@ fn tab(
         .rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(TabVariant::Document)),
             [PartProp::Padding(Edges::ZERO)],
+        )
+        // `tab.bar` DISABLED: kde-more.md K881 (measured, probe Q39, a `QTabWidget` disabled as a
+        // whole, light and dark, 1 and 2): the line under the tabs #d6d7d9 / #2d3033, the Disabled
+        // group's frame line; K879: one disabled tab leaves the line as it is
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [bottom_line(TAB_BAR_LINE_WIDTH, c.disabled_frame)],
         )
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
@@ -12698,12 +12709,14 @@ fn combo_box(
     combo_box.interaction = Some(ComboBoxInteraction::QComboBox);
     // `combo_box.placeholder`: kde-more.md K820 (measured, probe Q37, `setPlaceholderText` on a
     // plain and an editable `QComboBox`, light and dark): #707d8a / #a1a9b1, the palette's
-    // PlaceholderText, a line edit's (`input.placeholder`); a disabled one's not read, so a
-    // DISABLED query states no colour (the toolkit's own) until probe Q39 reads it
+    // PlaceholderText, a line edit's (`input.placeholder`); DISABLED: kde-more.md K896 (measured,
+    // probe Q39, an editable `QComboBox` and a `QLineEdit` with one placeholder, light and dark):
+    // #c2c8ce / #42464a in both, the Disabled group's PlaceholderText, K223's
     combo_box.placeholder = RuleBuilder::new(TextStyle::default())
+        .base([TextProp::Color(c.placeholder)])
         .rule(
-            RuleSelector::on(WidgetState::NONE).except(WidgetState::DISABLED),
-            [TextProp::Color(c.placeholder)],
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.placeholder_disabled)],
         )
         .build();
     combo_box
@@ -13164,7 +13177,9 @@ fn calendar(
     // `QMenu`, drawn as Breeze's menu panel, its four 8 x 8 device corners ARGB-equal to a plain
     // `QMenu`'s in 16 of 16 cases (line #c6c8c9 / #4c4e51, fill #f4f5f5 / #1c1f22), the picker 4
     // from the panel's outer edge (`PM_MenuHMargin`, `PM_MenuVMargin` 4); K860: square without
-    // compositing, as a menu's. Its shadow and fade under KWin were not read
+    // compositing, as a menu's; K878 (measured, probe Q39): the date table 4 logical px from the
+    // popup's left and right edges, the line 1 and 3 of the popup's fill, the padding 3 inside
+    // the line. Its shadow and fade under KWin were not read
     for prop in menu_panel_frame(c, layout) {
         calendar.popup.apply(&prop);
     }
