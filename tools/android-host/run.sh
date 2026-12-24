@@ -130,9 +130,19 @@ df -h / | tee -a "$log"
 
 cd "$host" || fail "no $host"
 ./gradlew --no-daemon --version >"$out/gradle-version.txt" 2>&1
-./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest >"$out/build.txt" 2>&1
-status=$?
-note "gradlew assembleDebug assembleDebugAndroidTest: exit $status"
+# A repository that does not answer fails the build before it compiles
+# anything; such a build is tried again, up to three times in all, each
+# attempt's output kept in build.txt.
+: >"$out/build.txt"
+for attempt in 1 2 3; do
+  echo "== attempt $attempt" >>"$out/build.txt"
+  ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest >>"$out/build.txt" 2>&1
+  status=$?
+  note "gradlew assembleDebug assembleDebugAndroidTest, attempt $attempt: exit $status"
+  [ $status -eq 0 ] && break
+  sed -n "/^== attempt $attempt\$/,\$p" "$out/build.txt" | grep -qiE 'could not resolve|could not get|could not head|read timed out|connect timed out' || break
+  sleep 60
+done
 [ $status -eq 0 ] || { grep -E '^(e|w): ' "$out/build.txt" | grep -v '^w: .*deprecated' | head -n 300; tail -n 60 "$out/build.txt"; fail "build failed"; }
 for configuration in debugRuntimeClasspath debugAndroidTestRuntimeClasspath; do
   ./gradlew --no-daemon :app:dependencies --configuration "$configuration" >>"$out/dependencies.txt" 2>&1
