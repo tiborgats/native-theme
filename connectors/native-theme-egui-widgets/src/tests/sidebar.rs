@@ -342,8 +342,8 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
 /// side bar is press-only: Down on the focused side bar chooses nothing; a right press chooses
 /// nothing and a left press chooses its item, neither taking the focus; a double click is
 /// egui's, told at the second click's release and not at its press; a Ctrl+press on the
-/// selected item chooses it, deselecting nothing; a middle press chooses nothing; a click
-/// outside the side bar and one on an item at once are no double click.
+/// selected item chooses it, deselecting nothing; a middle press chooses nothing; a press
+/// outside the side bar counts toward no pairing.
 #[test]
 fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult {
     let adwaita = NtTheme::preset(Preset::Adwaita);
@@ -366,9 +366,16 @@ fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult
         let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
         let text = painted_text(&out, "Display")?;
         let at = text.pos + 0.5 * text.galley.size();
+        // each case checked, the ones that miss told together
+        let mut wrong = Vec::new();
+        let mut check = |what: &str, ok: bool| {
+            if !ok {
+                wrong.push(what.to_owned());
+            }
+        };
         let secondary = egui::PointerButton::Secondary;
         let (_, shown, _, _) = bar(&ctx, press_of(secondary, at, true), Some(0), true);
-        assert_eq!(shown.chosen, None, "{name}: a right press");
+        check("a right press", shown.chosen.is_none());
         let _ = bar(&ctx, press_of(secondary, at, false), Some(0), true);
         // a second past the right click, which egui would pair the left ones with
         for _ in 0..60 {
@@ -376,16 +383,15 @@ fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult
         }
         let primary = egui::PointerButton::Primary;
         let (_, shown, _, _) = bar(&ctx, press_of(primary, at, true), Some(0), true);
-        assert_eq!(shown.chosen, Some(2), "{name}: a left press");
+        check("a left press", shown.chosen == Some(2));
         let (_, shown, _, _) = bar(&ctx, press_of(primary, at, false), Some(2), true);
-        assert!(!shown.response.has_focus(), "{name}: no focus taken");
+        check("no focus taken", !shown.response.has_focus());
         let (_, shown, _, _) = bar(&ctx, press_of(primary, at, true), Some(2), true);
-        assert_eq!(shown.double_clicked, None, "{name}: nothing at the press");
+        check("nothing at the press", shown.double_clicked.is_none());
         let (_, shown, _, _) = bar(&ctx, press_of(primary, at, false), Some(2), true);
-        assert_eq!(
-            shown.double_clicked,
-            Some((2, primary)),
-            "{name}: egui's double click at its release"
+        check(
+            "egui's double click at its release",
+            shown.double_clicked == Some((2, primary)),
         );
         let rest = |ctx: &egui::Context| {
             for _ in 0..60 {
@@ -404,7 +410,7 @@ fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult
         ctrl.events
             .insert(0, egui::Event::ModifiersChanged(egui::Modifiers::CTRL));
         let (_, shown, _, _) = bar(&ctx, ctrl, Some(2), true);
-        assert_eq!(shown.chosen, Some(2), "{name}: a Ctrl+press");
+        check("a Ctrl+press", shown.chosen == Some(2));
         let mut up = press_of(primary, at, false);
         up.events
             .push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
@@ -413,16 +419,47 @@ fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult
         rest(&ctx);
         let middle = egui::PointerButton::Middle;
         let (_, shown, _, _) = bar(&ctx, press_of(middle, at, true), Some(0), true);
-        assert_eq!(shown.chosen, None, "{name}: a middle press");
+        check("a middle press", shown.chosen.is_none());
         let _ = bar(&ctx, press_of(middle, at, false), Some(0), true);
-        // a click outside the side bar and one on an item at once are no double click
-        rest(&ctx);
-        let outside = egui::pos2(600.0, 600.0);
-        let _ = bar(&ctx, press_of(primary, outside, true), Some(2), true);
-        let _ = bar(&ctx, press_of(primary, outside, false), Some(2), true);
-        let _ = bar(&ctx, press_of(primary, at, true), Some(2), true);
-        let (_, shown, _, _) = bar(&ctx, press_of(primary, at, false), Some(2), true);
-        assert_eq!(shown.double_clicked, None, "{name}: a click outside");
+        // a press just outside the side bar, dragged away (no click), then a double click on the
+        // item beside it: egui counts clicks alone, and tells the double click (KPageView pairs
+        // the first press on the item with the one outside, and tells none, K549, K550); without
+        // an atlas the side bar is egui's own selectable labels (`Sidebar::stock`), its items as
+        // wide as their text, and egui's pairing theirs
+        if name == "adwaita" {
+            rest(&ctx);
+            let (_, shown, _, button) = bar(&ctx, idle(), Some(2), true);
+            let side = shown.response.rect;
+            // the press beyond egui's interact radius of the item, so on no item, and within
+            // egui's click distance of the item's presses
+            let radius = ctx.global_style().interaction.interact_radius;
+            let outside = egui::pos2(side.right() + radius + 0.5, at.y);
+            let on = egui::pos2(side.right() - 0.4, at.y);
+            assert!(
+                outside.distance(on) < ctx.options(|o| o.input_options.max_click_dist),
+                "{name}: {outside:?} {on:?}"
+            );
+            assert!(
+                !side.contains(outside) && !button.rect.contains(outside) && side.contains(on),
+                "{name}: {side:?}"
+            );
+            let away = outside + egui::vec2(60.0, 0.0);
+            let _ = bar(&ctx, press_of(primary, outside, true), Some(2), true);
+            let moved = egui::RawInput {
+                events: vec![egui::Event::PointerMoved(away)],
+                focused: true,
+                ..Default::default()
+            };
+            let _ = bar(&ctx, moved, Some(2), true);
+            let _ = bar(&ctx, press_of(primary, away, false), Some(2), true);
+            let mut told = None;
+            for pressed in [true, false, true, false] {
+                let (_, shown, _, _) = bar(&ctx, press_of(primary, on, pressed), Some(2), true);
+                told = told.or(shown.double_clicked);
+            }
+            check("a press outside", told == Some((2, primary)));
+        }
+        assert!(wrong.is_empty(), "{name}: {wrong:?}");
     }
     Ok(())
 }

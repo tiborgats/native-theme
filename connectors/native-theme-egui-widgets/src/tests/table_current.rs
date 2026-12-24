@@ -3978,8 +3978,8 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
 /// its row, Down chooses nothing, and a double click is egui's, told at the second click's
 /// release; with `QtItemView` stated by a patch, Down chooses the next row and the double click
 /// is told at the second press, as Qt pairs presses (K549, K552). Under Qt alone a Ctrl+click
-/// on the chosen row turns it over and a right or a middle press chooses a row; under egui's
-/// rule a press outside the view and one on a row at once are no double click.
+/// on the chosen row turns it over, a right or a middle press chooses a row, and a press outside
+/// the view counts toward pairing.
 #[test]
 fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() -> TestResult {
     let own = NtTheme::preset(Preset::Adwaita);
@@ -4006,11 +4006,16 @@ fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() ->
         window.pass(pointer(at, false));
         let at_release = window.doubled.borrow().clone();
         let one = vec![(0, egui::PointerButton::Primary)];
-        if stated {
-            assert_eq!(at_press, one, "Qt's pairing, at the second press");
-        } else {
-            assert_eq!(at_press, Vec::new(), "nothing at the second press");
-            assert_eq!(at_release, one, "egui's double click, at its release");
+        // the pairing and Qt's three press rules, each checked and the cases that miss told
+        // together
+        let mut wrong = Vec::new();
+        if stated && at_press != one {
+            wrong.push(format!("Qt's pairing, at the second press: {at_press:?}"));
+        }
+        if !stated && (!at_press.is_empty() || at_release != one) {
+            wrong.push(format!(
+                "egui's double click, at its release: {at_press:?} {at_release:?}"
+            ));
         }
         // a Ctrl+click on the chosen row turns its selection over under Qt alone (K447)
         window.rest();
@@ -4018,11 +4023,9 @@ fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() ->
         window.rest();
         window.click_cell(1, 0, true)?;
         let ctrl = if stated { None } else { Some(1) };
-        assert_eq!(
-            window.selected(),
-            ctrl,
-            "{stated}: a Ctrl+click on the chosen row"
-        );
+        if window.selected() != ctrl {
+            wrong.push(format!("a Ctrl+click: {:?}", window.selected()));
+        }
         // a right and a middle press choose a row under Qt alone (K300, K564)
         let none = egui::Modifiers::NONE;
         for (button, row) in [
@@ -4035,30 +4038,41 @@ fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() ->
             tap(&mut window, button, at, none);
             window.settle(idle());
             let after = if stated { Some(row) } else { before };
-            assert_eq!(window.selected(), after, "{stated}: {button:?}");
+            if window.selected() != after {
+                wrong.push(format!("{button:?}: {:?}", window.selected()));
+            }
         }
-        // a press outside the view and one on a row at once make no double click under egui's
-        // own rule, which pairs presses on the same place alone
-        if !stated {
-            window.rest();
-            window.doubled.borrow_mut().clear();
-            let outside = window
-                .buttons
-                .borrow()
-                .get(1)
-                .ok_or("no button")?
-                .rect
-                .center();
-            tap(&mut window, egui::PointerButton::Primary, outside, none);
-            let on = window.cell(2, 0)?.center();
-            tap(&mut window, egui::PointerButton::Primary, on, none);
-            window.settle(idle());
-            assert_eq!(
-                window.doubled.borrow().clone(),
-                Vec::new(),
-                "a press outside"
-            );
+        // a press on the header, just outside the view, dragged away (no click), then a double
+        // click on the first row below it: Qt pairs the first press on the row with the one
+        // outside, so the second pairs with none and no double click is told (K549, K550);
+        // egui counts clicks alone, and tells the double click
+        window.rest();
+        window.doubled.borrow_mut().clear();
+        let view = *window.view.borrow();
+        let cell = window.cell(0, 0)?;
+        let on = egui::pos2(cell.center().x, cell.top() + 2.0);
+        let outside = on - egui::vec2(0.0, 5.0);
+        assert!(
+            !view.contains(outside) && cell.contains(on),
+            "{view:?} {cell:?}"
+        );
+        let away = outside + egui::vec2(60.0, 0.0);
+        window.pass(pointer(outside, true));
+        window.pass(egui::RawInput {
+            events: vec![egui::Event::PointerMoved(away)],
+            focused: true,
+            ..Default::default()
+        });
+        window.pass(pointer(away, false));
+        tap(&mut window, egui::PointerButton::Primary, on, none);
+        tap(&mut window, egui::PointerButton::Primary, on, none);
+        window.settle(idle());
+        assert_eq!(window.selected(), Some(0), "{stated}: the row's clicks");
+        let told = if stated { Vec::new() } else { one };
+        if doubled(&window) != told {
+            wrong.push(format!("a press outside: {:?}", doubled(&window)));
         }
+        assert!(wrong.is_empty(), "{stated}: {wrong:?}");
     }
     Ok(())
 }
