@@ -20,6 +20,8 @@
 mod controls;
 mod events;
 mod extras;
+mod focus_rings;
+mod interaction;
 mod motion;
 mod timeline;
 mod transition;
@@ -220,6 +222,13 @@ pub(crate) enum Mode {
     /// No button sheet: the other controls hovered and pressed by posted
     /// mouse events, each state over every backdrop ([`controls`]).
     Controls,
+    /// No sheet: each control of a window reached by Tab and by a click,
+    /// its focus ring captured ([`focus_rings`]).
+    FocusRings,
+    /// No sheet: posted keys and clicks on text fields, tables, a pop-up, a
+    /// combo box, a menu, buttons, a scroll view and a slider, and what each
+    /// did ([`interaction`]).
+    Interaction,
 }
 
 impl Mode {
@@ -235,6 +244,8 @@ impl Mode {
             Mode::Motion => "motion",
             Mode::Events => "events",
             Mode::Controls => "controls",
+            Mode::FocusRings => "focus_rings",
+            Mode::Interaction => "interaction",
         }
     }
 
@@ -269,6 +280,12 @@ impl Mode {
             }
             Mode::Controls => {
                 "no button sheet is captured; one sheet of other controls (controls), its window made key and main, the application active; normal, each control hovered and each control pressed, every state over every backdrop"
+            }
+            Mode::FocusRings => {
+                "no sheet is captured; a window of its own made key, the application active, each of its controls reached by Tab from the one before and then clicked, the window captured over its own background after each, with keyboard navigation as the workflow sets it (focus_rings)"
+            }
+            Mode::Interaction => {
+                "no sheet is captured; windows of its own made key, the application active, and posted keys and clicks whose effect on each control is read after each (interaction)"
             }
         }
     }
@@ -1025,12 +1042,22 @@ pub(super) fn button_pass_table(
 
     if matches!(
         mode,
-        Mode::FocusTransition | Mode::Motion | Mode::Events | Mode::Controls
+        Mode::FocusTransition
+            | Mode::Motion
+            | Mode::Events
+            | Mode::Controls
+            | Mode::FocusRings
+            | Mode::Interaction
     ) {
         let (key, table) = match mode {
             Mode::Motion => ("motion", motion::motion_table(&pass, version)),
             Mode::Events => ("events", events::events_table(&pass)),
             Mode::Controls => ("controls", controls::controls_table(&pass)),
+            Mode::FocusRings => ("focus_rings", focus_rings::focus_rings_table(&pass)),
+            Mode::Interaction => (
+                "interaction",
+                interaction::interaction_table(&pass, version),
+            ),
             _ => (
                 "focus_transition",
                 transition::transition_table(&pass, version),
@@ -1294,7 +1321,9 @@ impl Pass<'_> {
             | Mode::FocusTransition
             | Mode::Motion
             | Mode::Events
-            | Mode::Controls => None,
+            | Mode::Controls
+            | Mode::FocusRings
+            | Mode::Interaction => None,
         };
         out::put(&mut *t, "isKeyWindow", out::boolean(window.isKeyWindow()));
         out::put(&mut *t, "isMainWindow", out::boolean(window.isMainWindow()));

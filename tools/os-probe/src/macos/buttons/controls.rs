@@ -266,6 +266,12 @@ const TITLED_TARGETS: [&str; 9] = [
     "radio_disabled_on",
 ];
 const DISCLOSURE_TITLE: &str = "Details";
+
+/// The link's text and address, and the untitled disclosure triangle's
+/// left edge (row 4, right of the scroll views, above the tab view).
+const LINK_TEXT: &str = "Link";
+const LINK_URL: &str = "https://example.com";
+const TRIANGLE_X: f64 = 460.0;
 const FIELD_TEXT: &str = "Text";
 const POPUP_ITEMS: [&str; 2] = ["Option", "Other"];
 const ROW_TEXT: &str = "Row";
@@ -439,6 +445,7 @@ pub(super) fn controls_table(pass: &Pass<'_>) -> Table {
         "toolbar_states_sheet",
         toolbar_states_sheet_table(pass),
     );
+    out::put_table(&mut t, "controls_more", more_sheet_table(pass));
     t
 }
 
@@ -2260,6 +2267,92 @@ fn build(pass: &Pass<'_>) -> Result<(Sheet, Vec<Pending>, Keep), String> {
         });
     }
 
+    // Row 2's last column: the switch on; row 3's: a link (a selectable
+    // label whose text carries NSLinkAttributeName, Apple's QA1487; hovered
+    // only, a press would open it); row 4, right of the scroll views: the
+    // disclosure triangle without a title.
+    let switch_on = NSSwitch::new(mtm);
+    switch_on.setState(state_value(true));
+    control_common(&switch_on, size);
+    place(&switch_on, c4, 2.0);
+    let reset_switch_on = switch_on.retain();
+    targets.push(Pending {
+        name: "switch_on",
+        view: view(&switch_on),
+        part: Part::Bounds,
+        hover: true,
+        press: true,
+        escape: false,
+        reset: Box::new(move |_| reset_switch_on.setState(state_value(true))),
+    });
+    let link = NSTextField::labelWithString(&ns(LINK_TEXT), mtm);
+    if let Some(url) = objc2_foundation::NSURL::URLWithString(&ns(LINK_URL)) {
+        link.setAllowsEditingTextAttributes(true);
+        link.setSelectable(true);
+        link.setAttributedStringValue(&ffi::link_string(&ns(LINK_TEXT), &url));
+    }
+    control_common(&link, size);
+    place(&link, c4, 3.0);
+    targets.push(Pending {
+        name: "link",
+        view: view(&link),
+        part: Part::Bounds,
+        hover: true,
+        press: false,
+        escape: false,
+        reset: Box::new(|_| {}),
+    });
+    let triangle = NSButton::new(mtm);
+    triangle.setButtonType(NSButtonType::PushOnPushOff);
+    triangle.setBezelStyle(NSBezelStyle::Disclosure);
+    triangle.setTitle(&ns(""));
+    triangle.setState(state_value(false));
+    control_common(&triangle, size);
+    place(&triangle, TRIANGLE_X, 4.0);
+    let reset_triangle = triangle.retain();
+    targets.push(Pending {
+        name: "disclosure_triangle",
+        view: view(&triangle),
+        part: Part::Bounds,
+        hover: true,
+        press: true,
+        escape: false,
+        reset: Box::new(move |_| reset_triangle.setState(state_value(false))),
+    });
+    cases.push(Case {
+        name: "disclosure_triangle".to_owned(),
+        size,
+        kind: "disclosure",
+        setup: "NSButton, NSButtonTypePushOnPushOff, NSBezelStyleDisclosure, empty title, state off",
+        control: Retained::into_super(triangle.retain()),
+        button: Some(triangle.retain()),
+        clickable: false,
+        focus: false,
+    });
+    for (name, setup, control) in [
+        (
+            "switch_on",
+            "NSSwitch, state on",
+            Retained::into_super(switch_on.retain()),
+        ),
+        (
+            "link",
+            "NSTextField labelWithString:, selectable, allowsEditingTextAttributes, attributedStringValue with NSLinkAttributeName over all of it",
+            Retained::into_super(link.retain()),
+        ),
+    ] {
+        cases.push(Case {
+            name: name.to_owned(),
+            size,
+            kind: name,
+            setup,
+            control,
+            button: None,
+            clickable: false,
+            focus: false,
+        });
+    }
+
     // The scroll views: a vertical scroller in each style, its knob in the
     // middle of its track.
     let mut scrolls = Vec::new();
@@ -2827,7 +2920,7 @@ fn scroll_to_middle(scroll: &NSScrollView) {
 
 /// A view-based table of `TABLE_ROWS` rows of one column, each cell a label,
 /// no header, no row selected, in a scroll view at `frame`.
-fn table_in(
+pub(super) fn table_in(
     mtm: objc2::MainThreadMarker,
     frame: NSRect,
     style: Option<NSTableViewStyle>,
@@ -2949,9 +3042,758 @@ fn tabs_table(tabs: &Tabs, frame: NSSize) -> Table {
     t
 }
 
+/// The second sheet's window: its content frame on the screen.
+const MORE_ORIGIN: NSPoint = NSPoint::new(40.0, 40.0);
+const MORE_CONTENT: NSSize = NSSize::new(900.0, 600.0);
+
+/// The second sheet's views below its rows (content view, bottom-left
+/// origin; the graphical date picker is sized to fit at its origin).
+const MORE_CALENDAR_ORIGIN: NSPoint = NSPoint::new(20.0, 20.0);
+const MORE_OVERLAY_FRAME: NSRect =
+    NSRect::new(NSPoint::new(20.0, 200.0), NSSize::new(160.0, 100.0));
+const MORE_TABLE_FRAME: NSRect = NSRect::new(NSPoint::new(200.0, 20.0), NSSize::new(300.0, 200.0));
+const MORE_OUTLINE_FRAME: NSRect =
+    NSRect::new(NSPoint::new(520.0, 20.0), NSSize::new(180.0, 200.0));
+const MORE_DARK_FRAME: NSRect = NSRect::new(NSPoint::new(720.0, 20.0), NSSize::new(70.0, 200.0));
+const MORE_LIGHT_FRAME: NSRect = NSRect::new(NSPoint::new(810.0, 20.0), NSSize::new(70.0, 200.0));
+const MORE_BOX_FRAME: NSRect = NSRect::new(NSPoint::new(520.0, 240.0), NSSize::new(360.0, 110.0));
+
+/// The widths the second sheet's wide controls are given.
+const MORE_WIDE: f64 = 150.0;
+const MORE_STEPPER_FIELD_WIDTH: f64 = 60.0;
+
+/// The legacy scrollers' document height (the least knob length).
+const LONG_DOCUMENT: f64 = 100_000.0;
+
+/// The table's columns and rows, the row selected, the sorted column.
+const MORE_COLUMNS: [&str; 3] = ["Name", "Kind", "Size"];
+const MORE_ROWS: usize = 6;
+const MORE_SELECTED_ROW: usize = 1;
+const MORE_SORTED_COLUMN: usize = 1;
+
+/// The date the pickers show: 2026-01-01 00:00 UTC, in seconds since 1970.
+const MORE_DATE: f64 = 1_767_225_600.0;
+
+/// The indeterminate bar's frames, and the overlay scroller's trial.
+const BAR_FRAMES: u32 = 20;
+const BAR_STEP: std::time::Duration = std::time::Duration::from_millis(50);
+const KNOB_STEP: std::time::Duration = std::time::Duration::from_millis(50);
+const KNOB_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+const KNOB_LINES: i32 = -3;
+
+/// What the second sheet's views need alive, and the views its per
+/// appearance reads use.
+struct MoreKeep {
+    _sources: Vec<Retained<ffi::TableSource>>,
+    _outline_source: Retained<ffi::OutlineSource>,
+    outline: Retained<objc2_app_kit::NSOutlineView>,
+    tables: Vec<Retained<NSTableView>>,
+    bar: Retained<objc2_app_kit::NSProgressIndicator>,
+    overlay: Retained<NSScrollView>,
+    views: Vec<(&'static str, Retained<NSView>)>,
+}
+
+/// The second controls sheet (`controls_more`): the controls the first
+/// lacks, captured as the first is, and per appearance the indeterminate
+/// bar's frames and the overlay scroller's knob after a scroll.
+fn more_sheet_table(pass: &Pass<'_>) -> Table {
+    let mut t = Table::new();
+    out::put(&mut t, "method", out::text(more_method_text()));
+    let (sheet, keep) = match build_more_sheet(pass) {
+        Ok(built) => built,
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    let window = &sheet.window;
+    let other = pass.present(window, &mut t);
+    pass.settle(window, SETTLE_STEPS);
+    sheet_reads(&mut t, &sheet);
+    let frame_size = window.frame().size;
+    let mut views = Table::new();
+    for (name, view) in &keep.views {
+        let mut v = Table::new();
+        out::put(
+            &mut v,
+            "class",
+            out::text(view.class().name().to_string_lossy()),
+        );
+        out::put(
+            &mut v,
+            "frame_from_top_left_xywh",
+            rect(from_top_left(view, frame_size)),
+        );
+        out::put(
+            &mut v,
+            "intrinsicContentSize_wh",
+            crate::macos::size(view.intrinsicContentSize()),
+        );
+        if let Some(scroll) = view.downcast_ref::<NSScrollView>()
+            && let Some(scroller) = scroll.verticalScroller()
+        {
+            out::put(
+                &mut v,
+                "scrollerKnobStyle_raw",
+                out::int_isize(scroll.scrollerKnobStyle().0),
+            );
+            out::put(
+                &mut v,
+                "knob_rect_xywh",
+                rect(scroller.rectForPart(NSScrollerPart::Knob)),
+            );
+            out::put(
+                &mut v,
+                "knob_slot_rect_xywh",
+                rect(scroller.rectForPart(NSScrollerPart::KnobSlot)),
+            );
+            out::put(&mut v, "scroller_frame_xywh", rect(scroller.frame()));
+        }
+        if let Some(table) = view.downcast_ref::<NSTableView>() {
+            out::put(&mut v, "rowHeight", out::float(table.rowHeight()));
+            out::put(
+                &mut v,
+                "intercellSpacing_wh",
+                crate::macos::size(table.intercellSpacing()),
+            );
+            out::put(&mut v, "selectedRow", out::int_isize(table.selectedRow()));
+            out::put(
+                &mut v,
+                "gridStyleMask_raw",
+                out::int(i64::try_from(table.gridStyleMask().0).unwrap_or(i64::MAX)),
+            );
+            if let Some(header) = table.headerView() {
+                out::put(
+                    &mut v,
+                    "header_frame_from_top_left_xywh",
+                    rect(from_top_left(&header, frame_size)),
+                );
+            }
+            let rows: Vec<Value> = (0..table.numberOfRows())
+                .map(|r| rect(from_top_left_rect(table, table.rectOfRow(r), frame_size)))
+                .collect();
+            out::put(&mut v, "rows_from_top_left_xywh", out::array(rows));
+        }
+        out::put_table(&mut views, name, v);
+    }
+    out::put_table(&mut t, "views", views);
+    let reads = |row: &mut Table| {
+        out::put_table(row, "indeterminate_bar", bar_frames(pass, &keep.bar, row));
+        out::put_table(
+            row,
+            "overlay_scroll",
+            overlay_knob(pass, window, &keep.overlay),
+        );
+    };
+    appearances(pass, &sheet, &[], &reads, &mut t);
+    close(window, other);
+    for table in &keep.tables {
+        ffi::set_table_source(table, None);
+    }
+    ffi::set_outline_source(&keep.outline, None);
+    drop(keep);
+    t
+}
+
+/// `r` (in `view`'s coordinates) in its window's points from the window
+/// frame's top left.
+fn from_top_left_rect(view: &NSView, r: NSRect, frame: NSSize) -> NSRect {
+    let w = view.convertRect_toView(r, None);
+    NSRect::new(
+        NSPoint::new(w.origin.x, frame.height - w.origin.y - w.size.height),
+        w.size,
+    )
+}
+
+/// The indeterminate bar's screen region grabbed `BAR_FRAMES` times
+/// `BAR_STEP` apart (`CGWindowListCreateImage`), written under the
+/// appearance's folder; `row` names the appearance's files.
+fn bar_frames(pass: &Pass<'_>, bar: &objc2_app_kit::NSProgressIndicator, _row: &Table) -> Table {
+    let mut t = Table::new();
+    let Some(window) = bar.window() else {
+        out::put(&mut t, "error", out::unavailable(NO_WINDOW));
+        return t;
+    };
+    let appearance = window
+        .appearance()
+        .map(|a| a.name().to_string())
+        .unwrap_or_default();
+    let key = APPEARANCES
+        .iter()
+        .find(|(_, name)| *name == appearance)
+        .map_or("unknown", |(k, _)| *k);
+    let dir = pass.out_dir.join(key).join("controls_more");
+    let rel = format!("{key}/controls_more");
+    let region = crate::macos::shots::quartz_rect(
+        pass.primary_height,
+        crate::macos::shots::grown(crate::macos::shots::screen_frame(bar), 4.0),
+    );
+    out::put(&mut t, "region_quartz_xywh", rect(region));
+    let start = std::time::Instant::now();
+    let mut frames = Vec::new();
+    for n in 0..BAR_FRAMES {
+        let due = BAR_STEP.saturating_mul(n);
+        while start.elapsed() < due {
+            pass.settle(&window, 1);
+        }
+        let at = start.elapsed();
+        let file = match crate::macos::shots::screen_rep(region) {
+            Ok(rep) => crate::macos::shots::write_rep(
+                &rep,
+                &dir,
+                &rel,
+                &format!("bar-indeterminate-{n:02}.png"),
+            ),
+            Err(reason) => out::unavailable(reason),
+        };
+        let mut f = Table::new();
+        out::put(&mut f, "ms", out::float(at.as_secs_f64() * 1000.0));
+        out::put(&mut f, "file", file);
+        frames.push(Value::Table(f));
+    }
+    out::put(&mut t, "frames", out::array(frames));
+    t
+}
+
+/// The overlay scroll view's knob: its scroller strip grabbed at rest, then
+/// a line scroll posted with the cursor over the content (not the bar) and
+/// the strip grabbed every `KNOB_STEP` until it is the rest grab's again,
+/// for at most `KNOB_LIMIT`.
+fn overlay_knob(pass: &Pass<'_>, window: &NSWindow, scroll: &NSScrollView) -> Table {
+    let mut t = Table::new();
+    let appearance = window
+        .appearance()
+        .map(|a| a.name().to_string())
+        .unwrap_or_default();
+    let key = APPEARANCES
+        .iter()
+        .find(|(_, name)| *name == appearance)
+        .map_or("unknown", |(k, _)| *k);
+    let dir = pass.out_dir.join(key).join("controls_more");
+    let rel = format!("{key}/controls_more");
+    scroll_to_middle(scroll);
+    pass.settle(window, SETTLE_STEPS);
+    let f = crate::macos::shots::screen_frame(scroll);
+    let Some(scroller) = scroll.verticalScroller() else {
+        out::put(&mut t, "error", out::unavailable("no vertical scroller"));
+        return t;
+    };
+    let width = scroller.frame().size.width;
+    out::put(
+        &mut t,
+        "scrollerStyle",
+        out::text(scroller_style_name(scroll.scrollerStyle())),
+    );
+    let strip = NSRect::new(
+        NSPoint::new(f.origin.x + f.size.width - width, f.origin.y),
+        NSSize::new(width, f.size.height),
+    );
+    let region = crate::macos::shots::quartz_rect(pass.primary_height, strip);
+    out::put(&mut t, "strip_quartz_xywh", rect(region));
+    let over = pass.quartz(NSPoint::new(
+        f.origin.x + 20.0,
+        f.origin.y + f.size.height / 2.0,
+    ));
+    out::put(&mut t, "cursor_quartz_xy", out::floats(&[over.x, over.y]));
+    if let Some(reason) = pass.posts_error(window, &[over], false) {
+        out::put(&mut t, "error", out::unavailable(reason));
+        return t;
+    }
+    let grab = || {
+        crate::macos::shots::screen_rep(region)
+            .and_then(|rep| Rgba::from_rep(&rep).map(|rgba| (rep, rgba)))
+    };
+    let rest = match grab() {
+        Ok((rep, rgba)) => {
+            out::put(
+                &mut t,
+                "rest",
+                crate::macos::shots::write_rep(&rep, &dir, &rel, "knob-rest.png"),
+            );
+            rgba
+        }
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    let _ = crate::macos::shots::post_mouse(
+        objc2_core_graphics::CGEventType::MouseMoved,
+        over,
+        objc2_core_graphics::CGMouseButton::Left,
+        1,
+    );
+    let _ = objc2_core_graphics::CGWarpMouseCursorPosition(over);
+    pass.settle(window, 4);
+    let event =
+        CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, KNOB_LINES, 0, 0);
+    let Some(event) = event else {
+        out::put(
+            &mut t,
+            "error",
+            out::unavailable("the scroll-wheel CGEvent is NULL"),
+        );
+        return t;
+    };
+    let start = std::time::Instant::now();
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    let mut frames = Vec::new();
+    let mut seen = false;
+    let mut back = None;
+    let mut n = 0u32;
+    while start.elapsed() < KNOB_LIMIT {
+        let due = KNOB_STEP.saturating_mul(n);
+        while start.elapsed() < due {
+            pass.settle(window, 1);
+        }
+        let at = start.elapsed();
+        let mut fr = Table::new();
+        out::put(&mut fr, "ms", out::float(at.as_secs_f64() * 1000.0));
+        match grab() {
+            Ok((rep, rgba)) => {
+                let same = rgba.width == rest.width
+                    && rgba.height == rest.height
+                    && (0..rgba.height)
+                        .all(|y| (0..rgba.width).all(|x| rgba.pixel(x, y) == rest.pixel(x, y)));
+                out::put(&mut fr, "same_as_rest", out::boolean(same));
+                out::put(
+                    &mut fr,
+                    "file",
+                    crate::macos::shots::write_rep(&rep, &dir, &rel, &format!("knob-{n:03}.png")),
+                );
+                if !same {
+                    seen = true;
+                } else if seen {
+                    back = Some(at);
+                }
+            }
+            Err(reason) => out::put(&mut fr, "error", out::unavailable(reason)),
+        }
+        frames.push(Value::Table(fr));
+        n = n.saturating_add(1);
+        if back.is_some() {
+            break;
+        }
+    }
+    out::put(&mut t, "knob_shown", out::boolean(seen));
+    out::put(
+        &mut t,
+        "strip_back_to_rest_after_ms",
+        back.map_or_else(
+            || {
+                out::unavailable(format!(
+                    "the strip was not its rest grab again within {} ms",
+                    KNOB_LIMIT.as_millis()
+                ))
+            },
+            |d| out::float(d.as_secs_f64() * 1000.0),
+        ),
+    );
+    out::put(&mut t, "frames", out::array(frames));
+    let _ = pass.park(window, Parking::Controls);
+    scroll_to_middle(scroll);
+    t
+}
+
+fn build_more_sheet(pass: &Pass<'_>) -> Result<(Sheet, MoreKeep), String> {
+    use objc2_app_kit::{
+        NSDatePicker, NSDatePickerElementFlags, NSDatePickerStyle, NSOutlineView, NSPathControl,
+        NSPathControlItem, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollerKnobStyle,
+        NSSearchField, NSSecureTextField, NSStepper, NSTableViewGridLineStyle, NSTokenField,
+    };
+    let mtm = pass.mtm;
+    let (window, content, backdrop) = sheet_window(mtm, MORE_ORIGIN, MORE_CONTENT, false)?;
+    let height = MORE_CONTENT.height;
+    let size = NSControlSize::Regular;
+    let place = |control: &NSControl, x: f64, row: f64| {
+        super::place(control, &content, x, row, height);
+    };
+    let [c0, c1, c2, c3, c4] = COLUMN_X;
+    let mut cases: Vec<Case> = Vec::new();
+    let mut views: Vec<(&'static str, Retained<NSView>)> = Vec::new();
+    let mut add_case = |name: &'static str, setup: &'static str, control: &NSControl| {
+        cases.push(Case {
+            name: name.to_owned(),
+            size,
+            kind: name,
+            setup,
+            control: control.retain(),
+            button: None,
+            clickable: false,
+            focus: false,
+        });
+    };
+
+    // Row 0: the disabled pop-up and field, the stepper beside its field,
+    // the secure and the search field.
+    let popup = NSPopUpButton::new(mtm);
+    for item in POPUP_ITEMS {
+        popup.addItemWithTitle(&ns(item));
+    }
+    popup.selectItemAtIndex(0);
+    popup.setEnabled(false);
+    control_common(&popup, size);
+    place(&popup, c0, 0.0);
+    add_case(
+        "popup_disabled",
+        "NSPopUpButton, two items, the first selected, disabled",
+        &popup,
+    );
+    let field = |text: &str| {
+        let f = NSTextField::new(mtm);
+        f.setBezeled(true);
+        f.setEditable(true);
+        f.setStringValue(&ns(text));
+        control_common(&f, size);
+        f
+    };
+    let disabled_field = field(FIELD_TEXT);
+    disabled_field.setEnabled(false);
+    place(&disabled_field, c1, 0.0);
+    add_case(
+        "text_field_disabled",
+        "NSTextField, bezeled, editable, disabled",
+        &disabled_field,
+    );
+    let stepper_field = field("5");
+    place(&stepper_field, c2, 0.0);
+    stepper_field.setFrameSize(NSSize::new(
+        MORE_STEPPER_FIELD_WIDTH,
+        stepper_field.frame().size.height,
+    ));
+    let stepper = NSStepper::new(mtm);
+    stepper.setMinValue(0.0);
+    stepper.setMaxValue(10.0);
+    stepper.setIncrement(1.0);
+    stepper.setDoubleValue(5.0);
+    control_common(&stepper, size);
+    place(&stepper, c2 + MORE_STEPPER_FIELD_WIDTH + 4.0, 0.0);
+    add_case(
+        "stepper_field",
+        "NSTextField, bezeled, editable, \"5\", 60 pt wide, beside the stepper",
+        &stepper_field,
+    );
+    add_case(
+        "stepper",
+        "NSStepper, 0 to 10 by 1 at 5, 4 pt right of its field",
+        &stepper,
+    );
+    let secure = NSSecureTextField::new(mtm);
+    secure.setStringValue(&ns("secret"));
+    control_common(&secure, size);
+    place(&secure, c3, 0.0);
+    secure.setFrameSize(NSSize::new(MORE_WIDE, secure.frame().size.height));
+    add_case(
+        "secure_field",
+        "NSSecureTextField, stringValue \"secret\", 150 pt wide",
+        &secure,
+    );
+    let search = NSSearchField::new(mtm);
+    search.setStringValue(&ns("Search text"));
+    control_common(&search, size);
+    place(&search, c4, 0.0);
+    search.setFrameSize(NSSize::new(MORE_WIDE, search.frame().size.height));
+    add_case(
+        "search_field",
+        "NSSearchField, stringValue \"Search text\", 150 pt wide",
+        &search,
+    );
+
+    // Row 1: the read-only selectable field, the token field, the path
+    // control, the textual date picker and the indeterminate bar.
+    let read_only = field(FIELD_TEXT);
+    read_only.setEditable(false);
+    read_only.setSelectable(true);
+    place(&read_only, c0, 1.0);
+    add_case(
+        "text_field_read_only",
+        "NSTextField, bezeled, not editable, selectable",
+        &read_only,
+    );
+    let tokens = NSTokenField::new(mtm);
+    let names = [ns("alpha"), ns("beta")];
+    ffi::set_tokens(
+        &tokens,
+        &objc2_foundation::NSArray::from_retained_slice(&names),
+    );
+    control_common(&tokens, size);
+    place(&tokens, c1, 1.0);
+    tokens.setFrameSize(NSSize::new(MORE_WIDE, tokens.frame().size.height));
+    add_case(
+        "token_field",
+        "NSTokenField, objectValue [\"alpha\", \"beta\"], 150 pt wide",
+        &tokens,
+    );
+    let path = NSPathControl::new(mtm);
+    let items: Vec<Retained<NSPathControlItem>> = ["Folder", "Subfolder", "File"]
+        .iter()
+        .map(|title| {
+            let item = NSPathControlItem::new();
+            item.setTitle(&ns(title));
+            item
+        })
+        .collect();
+    path.setPathItems(&objc2_foundation::NSArray::from_retained_slice(&items));
+    control_common(&path, size);
+    place(&path, c2, 1.0);
+    path.setFrameSize(NSSize::new(MORE_WIDE, path.frame().size.height));
+    add_case(
+        "path_control",
+        "NSPathControl, pathItems Folder, Subfolder, File (NSPathControlItem titles), 150 pt wide",
+        &path,
+    );
+    let date = |style: NSDatePickerStyle| {
+        let d = NSDatePicker::new(mtm);
+        d.setDatePickerStyle(style);
+        d.setDatePickerElements(NSDatePickerElementFlags::YearMonthDay);
+        d.setTimeZone(Some(
+            &objc2_foundation::NSTimeZone::timeZoneForSecondsFromGMT(0),
+        ));
+        d.setDateValue(&objc2_foundation::NSDate::dateWithTimeIntervalSince1970(
+            MORE_DATE,
+        ));
+        control_common(&d, size);
+        d
+    };
+    let date_text = date(NSDatePickerStyle::TextFieldAndStepper);
+    place(&date_text, c3, 1.0);
+    add_case(
+        "date_picker_textual",
+        "NSDatePicker, textFieldAndStepper, yearMonthDay, 2026-01-01 UTC",
+        &date_text,
+    );
+    let date_calendar = date(NSDatePickerStyle::ClockAndCalendar);
+    date_calendar.sizeToFit();
+    date_calendar.setFrameOrigin(MORE_CALENDAR_ORIGIN);
+    content.addSubview(&date_calendar);
+    add_case(
+        "date_picker_graphical",
+        "NSDatePicker, clockAndCalendar, yearMonthDay, 2026-01-01 UTC",
+        &date_calendar,
+    );
+
+    let bar = |indeterminate: bool, value: f64| {
+        let b = NSProgressIndicator::new(mtm);
+        b.setStyle(NSProgressIndicatorStyle::Bar);
+        b.setIndeterminate(indeterminate);
+        b.setMinValue(0.0);
+        b.setMaxValue(100.0);
+        b.setDoubleValue(value);
+        b.setControlSize(size);
+        b.sizeToFit();
+        b.setFrameSize(NSSize::new(MORE_WIDE, b.frame().size.height));
+        content.addSubview(&b);
+        b
+    };
+    let row_mid = |row: f64, h: f64| {
+        let bottom = height - super::BUTTON_MARGIN - (row + 1.0) * ROW_STEP;
+        (bottom + (ROW_STEP - h) / 2.0).floor()
+    };
+    let indeterminate = bar(true, 0.0);
+    indeterminate.setFrameOrigin(NSPoint::new(
+        c4,
+        row_mid(1.0, indeterminate.frame().size.height),
+    ));
+    ffi::start_animation(&indeterminate);
+    views.push((
+        "bar_indeterminate",
+        Retained::into_super(indeterminate.retain()),
+    ));
+    for ((name, value), x) in [("bar_0", 0.0), ("bar_50", 50.0), ("bar_100", 100.0)]
+        .into_iter()
+        .zip([c0, c1, c2])
+    {
+        let b = bar(false, value);
+        b.setFrameOrigin(NSPoint::new(x, row_mid(2.0, b.frame().size.height)));
+        views.push((name, Retained::into_super(b)));
+    }
+
+    // The titled box, the table with its header, the outline view, the
+    // overlay scroll view and the two legacy scrollers' knob styles.
+    let card = NSBox::initWithFrame(NSBox::alloc(mtm), MORE_BOX_FRAME);
+    card.setBoxType(NSBoxType::Primary);
+    card.setTitle(&ns("Group"));
+    card.setTitlePosition(NSTitlePosition::AtTop);
+    content.addSubview(&card);
+    views.push(("box_titled", Retained::into_super(card)));
+
+    let mut sources = Vec::new();
+    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), MORE_TABLE_FRAME);
+    scroll.setHasVerticalScroller(true);
+    let table = NSTableView::new(mtm);
+    let ids: Vec<Retained<NSString>> = MORE_COLUMNS.iter().map(|c| ns(c)).collect();
+    let mut columns = Vec::new();
+    for (id, title) in ids.iter().zip(MORE_COLUMNS) {
+        let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), id);
+        column.setTitle(&ns(title));
+        column.setWidth((MORE_TABLE_FRAME.size.width - 30.0) / 3.0);
+        table.addTableColumn(&column);
+        columns.push(column);
+    }
+    let rows: Vec<Vec<Retained<NSView>>> = (0..MORE_ROWS)
+        .map(|r| {
+            MORE_COLUMNS
+                .iter()
+                .map(|c| {
+                    Retained::into_super(Retained::into_super(NSTextField::labelWithString(
+                        &ns(&format!("{c} {}", r.saturating_add(1))),
+                        mtm,
+                    )))
+                })
+                .collect()
+        })
+        .collect();
+    let source = ffi::TableSource::new(mtm, ids, rows);
+    ffi::set_table_source(&table, Some(&source));
+    sources.push(source);
+    table.setGridStyleMask(
+        NSTableViewGridLineStyle::SolidVerticalGridLineMask
+            | NSTableViewGridLineStyle::SolidHorizontalGridLineMask,
+    );
+    table.setUsesAlternatingRowBackgroundColors(true);
+    if let Some(column) = columns.get(MORE_SORTED_COLUMN) {
+        let arrow = objc2_app_kit::NSImage::imageNamed(&ns("NSAscendingSortIndicator"));
+        table.setIndicatorImage_inTableColumn(arrow.as_deref(), column);
+        table.setHighlightedTableColumn(Some(column));
+    }
+    scroll.setDocumentView(Some(&table));
+    content.addSubview(&scroll);
+    table.reloadData();
+    table.selectRowIndexes_byExtendingSelection(
+        &NSIndexSet::indexSetWithIndex(MORE_SELECTED_ROW),
+        false,
+    );
+    scroll.tile();
+    table.tile();
+    views.push((
+        "table",
+        Retained::into_super(Retained::into_super(table.retain())),
+    ));
+
+    let outline_scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), MORE_OUTLINE_FRAME);
+    let outline = NSOutlineView::new(mtm);
+    let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &ns("outline"));
+    column.setWidth(MORE_OUTLINE_FRAME.size.width - 20.0);
+    outline.addTableColumn(&column);
+    ffi::set_outline_column(&outline, &column);
+    outline.setHeaderView(None);
+    let label = |text: &str| -> Retained<NSView> {
+        let cell = NSTableCellView::initWithFrame(
+            NSTableCellView::alloc(mtm),
+            NSRect::new(
+                NSPoint::new(0.0, 0.0),
+                NSSize::new(MORE_OUTLINE_FRAME.size.width - 20.0, 17.0),
+            ),
+        );
+        let l = NSTextField::labelWithString(&ns(text), mtm);
+        l.sizeToFit();
+        cell.addSubview(&l);
+        ffi::set_text_field(&cell, &l);
+        Retained::into_super(cell)
+    };
+    let node = |title: &str, group: bool, children: Vec<usize>| ffi::OutlineNode {
+        item: ns(title),
+        view: label(title),
+        group,
+        children,
+    };
+    let nodes = vec![
+        node("Group", true, vec![1, 2]),
+        node("Parent", false, vec![3]),
+        node("Item", false, vec![]),
+        node("Child", false, vec![]),
+    ];
+    let outline_source = ffi::OutlineSource::new(mtm, nodes, vec![0]);
+    ffi::set_outline_source(&outline, Some(&outline_source));
+    outline_scroll.setDocumentView(Some(&outline));
+    content.addSubview(&outline_scroll);
+    outline.reloadData();
+    ffi::expand_all(&outline);
+    outline_scroll.tile();
+    views.push((
+        "outline",
+        Retained::into_super(Retained::into_super(Retained::into_super(outline.retain()))),
+    ));
+
+    let overlay = scroll_in(mtm, MORE_OVERLAY_FRAME, NSScrollerStyle::Overlay);
+    content.addSubview(&overlay);
+    overlay.tile();
+    scroll_to_middle(&overlay);
+    views.push(("overlay_scroll", Retained::into_super(overlay.retain())));
+    for (name, frame, style) in [
+        (
+            "legacy_knob_dark",
+            MORE_DARK_FRAME,
+            NSScrollerKnobStyle::Dark,
+        ),
+        (
+            "legacy_knob_light",
+            MORE_LIGHT_FRAME,
+            NSScrollerKnobStyle::Light,
+        ),
+    ] {
+        let s = scroll_in(mtm, frame, NSScrollerStyle::Legacy);
+        if let Some(document) = s.documentView() {
+            document.setFrameSize(NSSize::new(frame.size.width, LONG_DOCUMENT));
+        }
+        s.setScrollerKnobStyle(style);
+        content.addSubview(&s);
+        s.tile();
+        scroll_to_middle(&s);
+        views.push((name, Retained::into_super(s)));
+    }
+
+    let mut notes = Table::new();
+    out::put(
+        &mut notes,
+        "content_size_wh",
+        out::floats(&[MORE_CONTENT.width, MORE_CONTENT.height]),
+    );
+    let sheet = Sheet {
+        name: "controls_more",
+        window,
+        content,
+        backdrop,
+        cases,
+        pointer_states: false,
+        settled: false,
+        notes,
+    };
+    Ok((
+        sheet,
+        MoreKeep {
+            _sources: sources,
+            _outline_source: outline_source,
+            outline: outline.retain(),
+            tables: vec![table],
+            bar: indeterminate,
+            overlay,
+            views,
+        },
+    ))
+}
+
+fn more_method_text() -> String {
+    format!(
+        "a second sheet (controls_more), its window (content {} from {}) made key as the first's, captured per appearance as the first is (normal over every backdrop, highlighted; no target is hovered or pressed); row 0: an NSPopUpButton (Option, Other) disabled, a bezeled editable NSTextField disabled, a {MORE_STEPPER_FIELD_WIDTH} pt field \"5\" with an NSStepper (0 to 10 by 1 at 5) 4 pt right of it, an NSSecureTextField \"secret\" and an NSSearchField \"Search text\" each {MORE_WIDE} pt wide; row 1: a bezeled NSTextField not editable but selectable, an NSTokenField of the tokens alpha and beta, an NSPathControl of three NSPathControlItems (Folder, Subfolder, File), an NSDatePicker textFieldAndStepper and an indeterminate NSProgressIndicator bar (startAnimation:), each wide one {MORE_WIDE} pt; row 2: determinate bars at 0, 50 and 100 of 0 to 100; columns at x {COLUMN_X:?}; below: an NSDatePicker clockAndCalendar at {}, both pickers yearMonthDay of 2026-01-01 UTC; an NSScrollView overlay scroller {} over a document three times its height; a view-based NSTableView {} with its header, columns {MORE_COLUMNS:?}, {MORE_ROWS} rows of labels, the ascending sort indicator (imageNamed: NSAscendingSortIndicator) and highlightedTableColumn on column {MORE_SORTED_COLUMN} (0-based), gridStyleMask solid vertical and horizontal, usesAlternatingRowBackgroundColors, row {MORE_SELECTED_ROW} (0-based) selected; an NSOutlineView {} without a header, a group row Group (outlineView:isGroupItem: YES) holding Parent (holding Child) and Item, all expanded; two legacy scrollers {} and {} over documents {LONG_DOCUMENT} pt tall, scrollerKnobStyle dark and light; an NSBox primary titled Group {}; reads: each view's class, frame from the window frame's top left, intrinsicContentSize, a scroll view's knob style and its vertical scroller's knob and slot rects, the table's rowHeight, intercellSpacing, selectedRow, gridStyleMask, header frame and rows; per appearance: indeterminate_bar, the bar's screen frame grown by 4 pt grabbed with CGWindowListCreateImage {BAR_FRAMES} times {} ms apart (<appearance>/controls_more/bar-indeterminate-NN.png); overlay_scroll, the overlay scroll view's scroller strip grabbed at rest (knob-rest.png), the cursor warped and moved 20 pt in from the scroll view's left edge at half its height (over the content, not the bar), one scroll-wheel event of {KNOB_LINES} lines posted, the strip grabbed every {} ms (knob-NNN.png, same_as_rest) until it is the rest grab again after differing, at most {} ms",
+        rect_text(NSRect::new(NSPoint::new(0.0, 0.0), MORE_CONTENT)),
+        point_text(MORE_ORIGIN),
+        point_text(MORE_CALENDAR_ORIGIN),
+        rect_text(MORE_OVERLAY_FRAME),
+        rect_text(MORE_TABLE_FRAME),
+        rect_text(MORE_OUTLINE_FRAME),
+        rect_text(MORE_DARK_FRAME),
+        rect_text(MORE_LIGHT_FRAME),
+        rect_text(MORE_BOX_FRAME),
+        BAR_STEP.as_millis(),
+        KNOB_STEP.as_millis(),
+        KNOB_LIMIT.as_millis(),
+    )
+}
+
 fn method_text() -> String {
     format!(
-        "one titled NSWindow ({} x {} pt content from {}, empty title) holding the button pass's backdrop box and, at the regular control size with systemFontOfSize: of systemFontSizeForControlSize:, sized to fit and centred in rows {ROW_STEP} pt apart from the content's top: row 0 a check box off and one on (title \"{CHECK_TITLE}\"), a disclosure button (titled \"{DISCLOSURE_TITLE}\", sized to fit, then widened to {DISCLOSURE_WIDTH} pt; its title is drawn in the cell's titleRectForBounds:, clipped to it where the title is wider; targets.disclosure: title_rect_xywh, that rect, title_size_wh, the attributed title's size) and a push disclosure button, both push-on-push-off and off, and a push button (\"{TITLE}\"); row 1 a pop-up button ({POPUP_ITEMS:?}, the first selected), an editable bezeled text field (\"{FIELD_TEXT}\"), a segmented control ({SEGMENTS:?}, each {SEGMENT_WIDTH} pt wide, segment 0 selected) and, in the fifth column, a switch, off; row 2 a horizontal slider, 0 to {} at {SLIDER_VALUE}, {SLIDER_WIDTH} pt wide, and in the third and fourth columns a radio button off and one on (\"{RADIO_TITLE}\", NSButtonTypeRadio, no action, so the two form no group; set back to off and on after each press); row 3 a check box off and one on and a radio button off and one on, each disabled (setEnabled: NO; neither hovered nor pressed: their states are the sheet's normal and highlighted ones; targets.<name>: the indicator's rect and title_rect_xywh as the disclosure button's, for every check box and radio button); under it two scroll views at {scroll} and {overlay} (x, y), each {} x {} pt with a vertical scroller (autohidesScrollers NO), the first set to NSScrollerStyleLegacy, the second to NSScrollerStyleOverlay, each document view an empty NSView {SCROLL_DOCUMENT_FACTOR} times the scroll view's height, scrolled to its middle, and neither the scroll view nor its clip view drawing a background (drawsBackground NO on both), so the backdrop shows behind the scroller; once the window is shown and settled each scroll view's style read (scroll_views.scrollerStyle_when_shown), set again and the scroll view tiled and scrolled to its middle again (scroll_views: the styles read back after that, drawsBackground and contentView_drawsBackground, each vertical scroller's isHidden, alphaValue, knobProportion and doubleValue, and NSScroller's preferredScrollerStyle), and so again once each appearance is set (<appearance>.scroll_views: scrollerStyle_read, then scrollerStyle_after_set); below them two view-based tables of {TABLE_ROWS} rows (one column {TABLE_COLUMN_WIDTH} pt, no header, each cell a label \"{ROW_TEXT}\", no row selected) in scroll views at {} (default style) and {} (NSTableViewStyleSourceList), an NSTabView at {} with tabs {TABS:?} (the first selected, its items without views), a vertical NSSplitView at {} with two empty panes, and an NSBox (NSBoxPrimary, no title) at {}; the window's NSToolbar holds one item whose view is an NSButton (NSBezelStyleToolbar, \"{TITLE}\"); the window made key as a button sheet's; per appearance: normal (the cursor parked {park}; so again after the hovered and the pressed states, cursor_parked), highlighted (highlight: YES on every NSButton, the pop-up button among them: each cell highlighted and the control redrawn, the pop-up's menu not opened), then per target the cursor moved to the centre of the target's part as the button pass's hovered state moves it, captured over every backdrop (hovered-<target>), and per pressed target, per backdrop, the cursor moved there and a real mouse-down captured during the press as the button pass's clicked state takes it (clicked-<target>[-over-<backdrop>].png; the mouse-up posted once the capture is done, on the main thread by a timer in the run loop's common modes, which fires in the control's tracking loop, where windowNumberAtPoint: at the press point, read just before it, gives the probe's window or another window its process owns (kCGWindowOwnerPID; the pop-up's menu), else to the probe's process alone (CGEventPostToPid) with the press's error (mouseUp_window_under, mouseUp_window_is_ours, mouseUp_posted_to); the pop-up's mouse-up followed {delay} s later by an Escape down and up, to the HID event tap where the probe's application is active, else to its process alone with the error (escape_NSApp_isActive, escape_posted_to); where the timer has posted no release {wait_steps} pump steps after the capture, the capture thread posts it to the probe's process alone (release_by_watchdog, the press's error); firstResponder_class_after_press, the class of the window's first responder read after the mouse-up, before the control is set back: the text field's press makes its field editor the first responder), the control set back after each press (the text field: makeFirstResponder: nil, the first responder's class read back (firstResponder_class_after_reset), and its text set again; the tables: the selection cleared and makeFirstResponder: nil, read back as the text field's; the split view: setPosition:ofDividerAtIndex: 0 to the first pane's right edge read when it was built; the scroll views: scrolled to their middle again); a press is posted only where windowNumberAtPoint: at the press point gives the probe's window (window_at_press_is_ours), else it is skipped and its error recorded; for the scroller knobs the hovered state is taken per backdrop as the press is, and before each hovered and pressed capture, once the cursor is over the knob, the scrollers are shown (an overlay scroller's knob is drawn only while shown; reveal): a scroll-wheel CGEvent of {REVEAL_LINES} line (wheel1 {REVEAL_LINES}) and one of as many with wheel1 negated posted at the cursor (kCGScrollEventUnitLine), each where windowNumberAtPoint: at the cursor, read just before it, gives the probe's window (else that scroll is not posted and is the reveal's error), each followed by {REVEAL_STEPS} steps and the vertical scroller's doubleValue read (reveal.verticalScroller_doubleValue_before, reveal.scrolls), then the scroll view scrolled to its middle again and its flashScrollers; knob_drawn: in the capture over the window's background, the pixels of the knob's own rect (the vertical scroller's rectForPart: NSScrollerKnob read after the state's captures, the view scrolled to its middle as at them; knob_in_window_from_top_left_xywh) that differ from the scroll view's background read at the middle of its clip view (background_raw), where none does the state's error (the knob is not drawn) (targets: their parts' rects, each read once the window is shown and settled, the cases' reads too; a part whose view is in no window, or that is empty or does not lie within its view's bounds, is the target's error and the target is neither hovered nor pressed; a case whose control is in no window gets an error for its geometry and its layer's measures and is not highlighted; behind_part: what is drawn behind the part, a line per view (class, frame, isOpaque and, for a scroll view or clip view, drawsBackground; for a visual effect view, material, blendingMode and state; for a table, backgroundColor in sRGB, usesAlternatingRowBackgroundColors, style and effectiveStyle): the target's view, with a scroll view its clip view and, for a knob, its vertical scroller, then each view up to the content view and, under the next one up, its visible subviews that overlap the part, with theirs, and the content view's subviews under the target's that overlap it, the backdrop box left out; a table's enclosing_scroll_view_tree, its scroll view's every subview; over_backdrop: whether the part lies within the backdrop box and nothing behind it covers it (backdrop_covered_by: a scroll view or clip view that draws its background, a visual effect view, a table whose backgroundColor has alpha above 0 or no sRGB form, a legacy scroller's knob slot behind its knob), where not its layer is the composite over what lies behind it; per appearance, normal.backdrop_shows: per target the pixels of its part that differ between the normal captures over the black and the white backdrop, and the target's error where over_backdrop is true and none does (the flag checked by the data; a covering view may be translucent, so a covered part's differing pixels are no error); the table rows: rectOfRow: {TABLE_TARGET_ROW}; the segment: the middle third; the slider: knobRectFlipped:; the disclosure button: from its left edge to the end of the cell's titleRectForBounds:, the slot its title is drawn in; the tab: tab {TAB_TARGET}'s rect from the tabs table; the split divider: from the first pane's right edge, dividerThickness wide; the scroller knobs: the vertical scroller's rectForPart: NSScrollerKnob, in the scroll view's coordinates); each layer is solved from the black and white captures as the button pass's (layer_method); diff_from_normal compares a state's capture over the window's background with the normal one inside the target's view frame grown by {DIFF_MARGIN} pt; then the toolbar sheet (toolbar_sheet, its method), the toolbar items sheet (toolbar_items_sheet, its method) and the toolbar states sheet (toolbar_states_sheet, its method)",
+        "one titled NSWindow ({} x {} pt content from {}, empty title) holding the button pass's backdrop box and, at the regular control size with systemFontOfSize: of systemFontSizeForControlSize:, sized to fit and centred in rows {ROW_STEP} pt apart from the content's top: row 0 a check box off and one on (title \"{CHECK_TITLE}\"), a disclosure button (titled \"{DISCLOSURE_TITLE}\", sized to fit, then widened to {DISCLOSURE_WIDTH} pt; its title is drawn in the cell's titleRectForBounds:, clipped to it where the title is wider; targets.disclosure: title_rect_xywh, that rect, title_size_wh, the attributed title's size) and a push disclosure button, both push-on-push-off and off, and a push button (\"{TITLE}\"); row 1 a pop-up button ({POPUP_ITEMS:?}, the first selected), an editable bezeled text field (\"{FIELD_TEXT}\"), a segmented control ({SEGMENTS:?}, each {SEGMENT_WIDTH} pt wide, segment 0 selected) and, in the fifth column, a switch, off; row 2 a horizontal slider, 0 to {} at {SLIDER_VALUE}, {SLIDER_WIDTH} pt wide, and in the third and fourth columns a radio button off and one on (\"{RADIO_TITLE}\", NSButtonTypeRadio, no action, so the two form no group; set back to off and on after each press) and, in the fifth column, a switch, on (switch_on; set back to on after each press); row 3 a check box off and one on and a radio button off and one on, each disabled (setEnabled: NO; neither hovered nor pressed: their states are the sheet's normal and highlighted ones; targets.<name>: the indicator's rect and title_rect_xywh as the disclosure button's, for every check box and radio button), and in the fifth column a link: a label \"{LINK_TEXT}\" (labelWithString:, selectable, allowsEditingTextAttributes) whose attributed string carries NSLinkAttributeName {LINK_URL} over all of it (hovered only: a press would open the URL); row 4 at x {TRIANGLE_X} a disclosure triangle (NSButtonTypePushOnPushOff, NSBezelStyleDisclosure, empty title, off; disclosure_triangle; set back to off after each press); under it two scroll views at {scroll} and {overlay} (x, y), each {} x {} pt with a vertical scroller (autohidesScrollers NO), the first set to NSScrollerStyleLegacy, the second to NSScrollerStyleOverlay, each document view an empty NSView {SCROLL_DOCUMENT_FACTOR} times the scroll view's height, scrolled to its middle, and neither the scroll view nor its clip view drawing a background (drawsBackground NO on both), so the backdrop shows behind the scroller; once the window is shown and settled each scroll view's style read (scroll_views.scrollerStyle_when_shown), set again and the scroll view tiled and scrolled to its middle again (scroll_views: the styles read back after that, drawsBackground and contentView_drawsBackground, each vertical scroller's isHidden, alphaValue, knobProportion and doubleValue, and NSScroller's preferredScrollerStyle), and so again once each appearance is set (<appearance>.scroll_views: scrollerStyle_read, then scrollerStyle_after_set); below them two view-based tables of {TABLE_ROWS} rows (one column {TABLE_COLUMN_WIDTH} pt, no header, each cell a label \"{ROW_TEXT}\", no row selected) in scroll views at {} (default style) and {} (NSTableViewStyleSourceList), an NSTabView at {} with tabs {TABS:?} (the first selected, its items without views), a vertical NSSplitView at {} with two empty panes, and an NSBox (NSBoxPrimary, no title) at {}; the window's NSToolbar holds one item whose view is an NSButton (NSBezelStyleToolbar, \"{TITLE}\"); the window made key as a button sheet's; per appearance: normal (the cursor parked {park}; so again after the hovered and the pressed states, cursor_parked), highlighted (highlight: YES on every NSButton, the pop-up button among them: each cell highlighted and the control redrawn, the pop-up's menu not opened), then per target the cursor moved to the centre of the target's part as the button pass's hovered state moves it, captured over every backdrop (hovered-<target>), and per pressed target, per backdrop, the cursor moved there and a real mouse-down captured during the press as the button pass's clicked state takes it (clicked-<target>[-over-<backdrop>].png; the mouse-up posted once the capture is done, on the main thread by a timer in the run loop's common modes, which fires in the control's tracking loop, where windowNumberAtPoint: at the press point, read just before it, gives the probe's window or another window its process owns (kCGWindowOwnerPID; the pop-up's menu), else to the probe's process alone (CGEventPostToPid) with the press's error (mouseUp_window_under, mouseUp_window_is_ours, mouseUp_posted_to); the pop-up's mouse-up followed {delay} s later by an Escape down and up, to the HID event tap where the probe's application is active, else to its process alone with the error (escape_NSApp_isActive, escape_posted_to); where the timer has posted no release {wait_steps} pump steps after the capture, the capture thread posts it to the probe's process alone (release_by_watchdog, the press's error); firstResponder_class_after_press, the class of the window's first responder read after the mouse-up, before the control is set back: the text field's press makes its field editor the first responder), the control set back after each press (the text field: makeFirstResponder: nil, the first responder's class read back (firstResponder_class_after_reset), and its text set again; the tables: the selection cleared and makeFirstResponder: nil, read back as the text field's; the split view: setPosition:ofDividerAtIndex: 0 to the first pane's right edge read when it was built; the scroll views: scrolled to their middle again); a press is posted only where windowNumberAtPoint: at the press point gives the probe's window (window_at_press_is_ours), else it is skipped and its error recorded; for the scroller knobs the hovered state is taken per backdrop as the press is, and before each hovered and pressed capture, once the cursor is over the knob, the scrollers are shown (an overlay scroller's knob is drawn only while shown; reveal): a scroll-wheel CGEvent of {REVEAL_LINES} line (wheel1 {REVEAL_LINES}) and one of as many with wheel1 negated posted at the cursor (kCGScrollEventUnitLine), each where windowNumberAtPoint: at the cursor, read just before it, gives the probe's window (else that scroll is not posted and is the reveal's error), each followed by {REVEAL_STEPS} steps and the vertical scroller's doubleValue read (reveal.verticalScroller_doubleValue_before, reveal.scrolls), then the scroll view scrolled to its middle again and its flashScrollers; knob_drawn: in the capture over the window's background, the pixels of the knob's own rect (the vertical scroller's rectForPart: NSScrollerKnob read after the state's captures, the view scrolled to its middle as at them; knob_in_window_from_top_left_xywh) that differ from the scroll view's background read at the middle of its clip view (background_raw), where none does the state's error (the knob is not drawn) (targets: their parts' rects, each read once the window is shown and settled, the cases' reads too; a part whose view is in no window, or that is empty or does not lie within its view's bounds, is the target's error and the target is neither hovered nor pressed; a case whose control is in no window gets an error for its geometry and its layer's measures and is not highlighted; behind_part: what is drawn behind the part, a line per view (class, frame, isOpaque and, for a scroll view or clip view, drawsBackground; for a visual effect view, material, blendingMode and state; for a table, backgroundColor in sRGB, usesAlternatingRowBackgroundColors, style and effectiveStyle): the target's view, with a scroll view its clip view and, for a knob, its vertical scroller, then each view up to the content view and, under the next one up, its visible subviews that overlap the part, with theirs, and the content view's subviews under the target's that overlap it, the backdrop box left out; a table's enclosing_scroll_view_tree, its scroll view's every subview; over_backdrop: whether the part lies within the backdrop box and nothing behind it covers it (backdrop_covered_by: a scroll view or clip view that draws its background, a visual effect view, a table whose backgroundColor has alpha above 0 or no sRGB form, a legacy scroller's knob slot behind its knob), where not its layer is the composite over what lies behind it; per appearance, normal.backdrop_shows: per target the pixels of its part that differ between the normal captures over the black and the white backdrop, and the target's error where over_backdrop is true and none does (the flag checked by the data; a covering view may be translucent, so a covered part's differing pixels are no error); the table rows: rectOfRow: {TABLE_TARGET_ROW}; the segment: the middle third; the slider: knobRectFlipped:; the disclosure button: from its left edge to the end of the cell's titleRectForBounds:, the slot its title is drawn in; the tab: tab {TAB_TARGET}'s rect from the tabs table; the split divider: from the first pane's right edge, dividerThickness wide; the scroller knobs: the vertical scroller's rectForPart: NSScrollerKnob, in the scroll view's coordinates); each layer is solved from the black and white captures as the button pass's (layer_method); diff_from_normal compares a state's capture over the window's background with the normal one inside the target's view frame grown by {DIFF_MARGIN} pt; then the toolbar sheet (toolbar_sheet, its method), the toolbar items sheet (toolbar_items_sheet, its method), the toolbar states sheet (toolbar_states_sheet, its method) and the second controls sheet (controls_more, its method)",
         CONTROLS_CONTENT.width,
         CONTROLS_CONTENT.height,
         point_text(CONTROLS_ORIGIN),

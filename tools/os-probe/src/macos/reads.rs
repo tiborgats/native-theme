@@ -12,7 +12,10 @@
 //! mixed checkbox and checked radio per control size and appearance in a
 //! key window, read and drawn offscreen at 1 and 2 pixels a point; and
 //! directional symbols drawn under the process's languages (MP-text's
-//! mirroring, with `-AppleLanguages`).
+//! mirroring, with `-AppleLanguages`); the sidebar split view item AppKit
+//! makes, the animations `animationForKey:` gives a switch, a segmented
+//! control and a disclosure triangle, the double-click interval and a
+//! scroll view's elasticity.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -82,6 +85,184 @@ pub(super) fn reads_table(mtm: MainThreadMarker, app: &NSApplication, out_dir: &
     out::put_table(&mut t, "fallbacks", fallbacks_table());
     out::put_table(&mut t, "controls", controls_table(mtm, app, out_dir));
     out::put_table(&mut t, "mirroring", mirroring_table(mtm, app, out_dir));
+    out::put_table(&mut t, "sidebar", sidebar_table(mtm));
+    out::put_table(&mut t, "control_animations", control_animations_table(mtm));
+    out::put_table(&mut t, "misc", misc_table(mtm));
+    t
+}
+
+/// `+[NSSplitViewItem sidebarWithViewController:]`'s item as AppKit makes
+/// it, and the divider of a split view controller holding it and a content
+/// item.
+fn sidebar_table(mtm: MainThreadMarker) -> Table {
+    use objc2_app_kit::{NSSplitViewController, NSSplitViewItem, NSViewController};
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "method",
+        out::text(
+            "an NSSplitViewController (new) given +[NSSplitViewItem sidebarWithViewController:] of a new NSViewController (its view a 200 x 300 pt NSView) and +[NSSplitViewItem splitViewItemWithViewController:] of another (400 x 300 pt), read before any window shows it",
+        ),
+    );
+    let vc = |w: f64| {
+        let c = NSViewController::new(mtm);
+        c.setView(&NSView::initWithFrame(
+            NSView::alloc(mtm),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, 300.0)),
+        ));
+        c
+    };
+    let side = vc(200.0);
+    let main = vc(400.0);
+    let sidebar = NSSplitViewItem::sidebarWithViewController(&side);
+    let content = NSSplitViewItem::splitViewItemWithViewController(&main);
+    let controller = NSSplitViewController::new(mtm);
+    controller.addSplitViewItem(&sidebar);
+    controller.addSplitViewItem(&content);
+    let mut s = Table::new();
+    out::put(&mut s, "behavior_raw", out::int_isize(sidebar.behavior().0));
+    out::put(
+        &mut s,
+        "minimumThickness",
+        out::float(sidebar.minimumThickness()),
+    );
+    out::put(
+        &mut s,
+        "maximumThickness",
+        out::float(sidebar.maximumThickness()),
+    );
+    out::put(
+        &mut s,
+        "preferredThicknessFraction",
+        out::float(sidebar.preferredThicknessFraction()),
+    );
+    out::put(&mut s, "canCollapse", out::boolean(sidebar.canCollapse()));
+    out::put(
+        &mut s,
+        "canCollapseFromWindowResize",
+        out::boolean(sidebar.canCollapseFromWindowResize()),
+    );
+    out::put(
+        &mut s,
+        "holdingPriority",
+        out::float(f64::from(sidebar.holdingPriority())),
+    );
+    out::put(
+        &mut s,
+        "allowsFullHeightLayout",
+        out::boolean(sidebar.allowsFullHeightLayout()),
+    );
+    out::put_table(&mut t, "sidebar_item", s);
+    let split = controller.splitView();
+    out::put(
+        &mut t,
+        "dividerThickness",
+        out::float(split.dividerThickness()),
+    );
+    out::put(
+        &mut t,
+        "dividerStyle_raw",
+        out::int_isize(split.dividerStyle().0),
+    );
+    out::put(&mut t, "isVertical", out::boolean(split.isVertical()));
+    t
+}
+
+/// The keys whose animations are read off each control.
+const ANIMATION_KEYS: [&str; 7] = [
+    "state",
+    "doubleValue",
+    "selectedSegment",
+    "alphaValue",
+    "frameOrigin",
+    "frameSize",
+    "frameRotation",
+];
+
+/// For the switch, the segmented control and the disclosure triangle, the
+/// animation `animationForKey:` gives for each of `ANIMATION_KEYS`: its
+/// class, duration and timing function, `absent` where it gives none.
+fn control_animations_table(mtm: MainThreadMarker) -> Table {
+    use objc2_app_kit::{
+        NSAnimatablePropertyContainer, NSBezelStyle, NSButton, NSButtonType, NSSegmentedControl,
+        NSSwitch,
+    };
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "method",
+        out::text(format!(
+            "an NSSwitch, an NSSegmentedControl (three segments) and an NSButton (pushOnPushOff, bezel disclosure), each new and in no window; per control and key in {ANIMATION_KEYS:?} animationForKey: (NSAnimatablePropertyContainer): the animation's class (description), duration and timing function control points where it answers them, absent where it is nil"
+        )),
+    );
+    let switch = NSSwitch::new(mtm);
+    let segmented = NSSegmentedControl::new(mtm);
+    segmented.setSegmentCount(3);
+    let disclosure = NSButton::new(mtm);
+    disclosure.setButtonType(NSButtonType::PushOnPushOff);
+    disclosure.setBezelStyle(NSBezelStyle::Disclosure);
+    let views: [(&str, &NSView); 3] = [
+        ("switch", &switch),
+        ("segmented", &segmented),
+        ("disclosure", &disclosure),
+    ];
+    for (name, view) in views {
+        let mut c = Table::new();
+        for key in ANIMATION_KEYS {
+            let value = match view.animationForKey(&ns(key)) {
+                None => out::text("absent"),
+                Some(animation) => {
+                    let mut a = Table::new();
+                    out::put(&mut a, "description", out::text(ffi::describe(&animation)));
+                    let (duration, timing) = ffi::animation_parts(&animation);
+                    out::put(
+                        &mut a,
+                        "duration_s",
+                        duration.map_or_else(|| out::text("absent"), out::float),
+                    );
+                    out::put(
+                        &mut a,
+                        "timingFunction",
+                        timing.map_or_else(|| out::text("absent"), |f| points_value(&f)),
+                    );
+                    Value::Table(a)
+                }
+            };
+            out::put(&mut c, key, value);
+        }
+        out::put_table(&mut t, name, c);
+    }
+    t
+}
+
+/// `NSEvent.doubleClickInterval`, the double-click distance (no AppKit API
+/// states one), and a new `NSScrollView`'s scroll elasticity.
+fn misc_table(mtm: MainThreadMarker) -> Table {
+    use objc2_app_kit::{NSEvent, NSScrollView};
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "NSEvent_doubleClickInterval_s",
+        out::float(NSEvent::doubleClickInterval()),
+    );
+    out::put(
+        &mut t,
+        "double_click_distance",
+        out::text(
+            "absent: the probe knows no public AppKit or Quartz API that states the distance two clicks may lie apart, so none is called (the events and interaction passes measure it)",
+        ),
+    );
+    let scroll = NSScrollView::new(mtm);
+    out::put(
+        &mut t,
+        "NSScrollView_verticalScrollElasticity_raw",
+        out::int_isize(scroll.verticalScrollElasticity().0),
+    );
+    out::put(
+        &mut t,
+        "NSScrollView_horizontalScrollElasticity_raw",
+        out::int_isize(scroll.horizontalScrollElasticity().0),
+    );
     t
 }
 
@@ -222,7 +403,7 @@ fn controls_table(mtm: MainThreadMarker, app: &NSApplication, out_dir: &Path) ->
         &mut t,
         "method",
         out::text(format!(
-            "a titled window (empty title, content {} from {}) made key with makeKeyAndOrderFront: and the run loop pumped until isKeyWindow; per appearance (the window's appearance set, read inside performAsCurrentDrawingAppearance:) and control size (setControlSize: and the systemFontOfSize: of systemFontSizeForControlSize:) each case is made, sized to fit and put at {} in the content view, laid out and displayed, read, and drawn offscreen with cacheDisplayInRect:toBitmapImageRep: of its frame grown by {RENDER_MARGIN} pt into 8-bit RGBA bitmaps at 1 and 2 pixels a point (controls/<appearance>-<size>-<case>-<scale>.png), then removed; the cases: popup (NSPopUpButton initWithFrame:pullsDown: NO, items {ITEM_SHORT:?} and {ITEM_LONG:?}, the first selected), popup_long_selected (the same with the second selected), popup_wide (popup, then {POPUP_WIDER_BY} pt wider than fitted), popup_narrow (popup, then {POPUP_NARROW_WIDTH} pt wide), popup_empty_title (items \"\" and {ITEM_LONG:?}, the first selected), popup_image (popup with the first item's image the symbol \"star\"), pulldown (pullsDown: YES, the same items), combobox (NSComboBox, stringValue {ITEM_SHORT:?}), combobox_long (stringValue {ITEM_LONG:?}), checkbox_mixed (NSButton switch, setAllowsMixedState: YES, state mixed, title \"Checkbox\"), radio_on (NSButton radio, state on, title \"Radio\"); per case: intrinsicContentSize, frame, alignmentRectInsets, the cell's drawingRect, titleRect and imageRect for its bounds, a pop-up's altersStateOfSelectedItem, arrowPosition, indexOfSelectedItem and each item's state, and the subviews ([depth, class, frame in the control])",
+            "a titled window (empty title, content {} from {}) made key with makeKeyAndOrderFront: and the run loop pumped until isKeyWindow; per appearance (the window's appearance set, read inside performAsCurrentDrawingAppearance:) and control size (setControlSize: and the systemFontOfSize: of systemFontSizeForControlSize:) each case is made, sized to fit and put at {} in the content view, laid out and displayed, read, and drawn offscreen with cacheDisplayInRect:toBitmapImageRep: of its frame grown by {RENDER_MARGIN} pt into 8-bit RGBA bitmaps at 1 and 2 pixels a point (controls/<appearance>-<size>-<case>-<scale>.png), then removed; the cases: popup (NSPopUpButton initWithFrame:pullsDown: NO, items {ITEM_SHORT:?} and {ITEM_LONG:?}, the first selected), popup_long_selected (the same with the second selected), popup_wide (popup, then {POPUP_WIDER_BY} pt wider than fitted), popup_narrow (popup, then {POPUP_NARROW_WIDTH} pt wide), popup_empty_title (items \"\" and {ITEM_LONG:?}, the first selected), popup_image (popup with the first item's image the symbol \"star\"), pulldown (pullsDown: YES, the same items), combobox (NSComboBox, stringValue {ITEM_SHORT:?}), combobox_long (stringValue {ITEM_LONG:?}), checkbox_mixed (NSButton switch, setAllowsMixedState: YES, state mixed, title \"Checkbox\"), radio_on (NSButton radio, state on, title \"Radio\"), and the controls sheet's other controls: push (NSButton momentaryPushIn, bezel push, title \"Button\"), checkbox_off and checkbox_on (NSButton switch, title \"Checkbox\"), radio_off, disclosure and push_disclosure (NSButton pushOnPushOff, bezel disclosure or pushDisclosure, empty title, off), text_field (bezeled, editable, {ITEM_SHORT:?}), segmented (three segments One, Two, Six, segment 0 selected), switch_off (NSSwitch off), slider (NSSlider 0 to 100 at 50); per case: intrinsicContentSize, frame, alignmentRectInsets, the cell's drawingRect, titleRect and imageRect for its bounds, a pop-up's altersStateOfSelectedItem, arrowPosition, indexOfSelectedItem and each item's state, and the subviews ([depth, class, frame in the control])",
             super::rect_text(NSRect::new(NSPoint::new(0.0, 0.0), CONTROLS_FRAME.size)),
             super::point_text(CONTROLS_FRAME.origin),
             super::point_text(CONTROL_ORIGIN),
@@ -293,7 +474,7 @@ fn controls_table(mtm: MainThreadMarker, app: &NSApplication, out_dir: &Path) ->
 }
 
 /// The cases [`controls_table`] makes.
-const CASES: [&str; 11] = [
+const CASES: [&str; 21] = [
     "popup",
     "popup_long_selected",
     "popup_wide",
@@ -305,6 +486,16 @@ const CASES: [&str; 11] = [
     "combobox_long",
     "checkbox_mixed",
     "radio_on",
+    "push",
+    "checkbox_off",
+    "checkbox_on",
+    "radio_off",
+    "disclosure",
+    "push_disclosure",
+    "text_field",
+    "segmented",
+    "switch_off",
+    "slider",
 ];
 
 /// The render margin round a control, in points.
@@ -317,9 +508,67 @@ fn make_control(
     case: &str,
     size: objc2_app_kit::NSControlSize,
 ) -> objc2::rc::Retained<objc2_app_kit::NSControl> {
-    use objc2_app_kit::{NSButton, NSButtonType, NSComboBox, NSPopUpButton};
+    use objc2_app_kit::{
+        NSBezelStyle, NSButton, NSButtonType, NSComboBox, NSPopUpButton, NSSegmentedControl,
+        NSSlider, NSSwitch, NSTextField,
+    };
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(100.0, 24.0));
+    let button = |kind: NSButtonType, title: &str, on: bool| {
+        let b = NSButton::new(mtm);
+        b.setButtonType(kind);
+        b.setTitle(&ns(title));
+        b.setState(super::state_value(on));
+        b
+    };
     let control: objc2::rc::Retained<objc2_app_kit::NSControl> = match case {
+        "push" => {
+            let b = button(NSButtonType::MomentaryPushIn, "Button", false);
+            b.setBezelStyle(NSBezelStyle::Push);
+            objc2::rc::Retained::into_super(b)
+        }
+        "checkbox_off" | "checkbox_on" => objc2::rc::Retained::into_super(button(
+            NSButtonType::Switch,
+            "Checkbox",
+            case == "checkbox_on",
+        )),
+        "radio_off" => objc2::rc::Retained::into_super(button(NSButtonType::Radio, "Radio", false)),
+        "disclosure" | "push_disclosure" => {
+            let b = button(NSButtonType::PushOnPushOff, "", false);
+            b.setBezelStyle(if case == "disclosure" {
+                NSBezelStyle::Disclosure
+            } else {
+                NSBezelStyle::PushDisclosure
+            });
+            objc2::rc::Retained::into_super(b)
+        }
+        "text_field" => {
+            let f = NSTextField::new(mtm);
+            f.setBezeled(true);
+            f.setEditable(true);
+            f.setStringValue(&ns(ITEM_SHORT));
+            objc2::rc::Retained::into_super(f)
+        }
+        "segmented" => {
+            let s = NSSegmentedControl::new(mtm);
+            s.setSegmentCount(3);
+            for (i, label) in (0_isize..).zip(["One", "Two", "Six"]) {
+                s.setLabel_forSegment(&ns(label), i);
+            }
+            s.setSelectedSegment(0);
+            objc2::rc::Retained::into_super(s)
+        }
+        "switch_off" => {
+            let s = NSSwitch::new(mtm);
+            s.setState(super::state_value(false));
+            objc2::rc::Retained::into_super(s)
+        }
+        "slider" => {
+            let s = NSSlider::new(mtm);
+            s.setMinValue(0.0);
+            s.setMaxValue(100.0);
+            s.setDoubleValue(50.0);
+            objc2::rc::Retained::into_super(s)
+        }
         "combobox" | "combobox_long" => {
             let c = NSComboBox::new(mtm);
             c.setStringValue(&ns(if case == "combobox" {

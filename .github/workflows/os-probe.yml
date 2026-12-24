@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -86,7 +86,9 @@ jobs:
                    "probe-accent", "probe-contrast-accent", "button-focus-accent", "reads",
                    "reads-accent", "reads-rtl", "events", "motion", "motion-reduce-motion-off",
                    "colors", "colors-highlight-red", "probe-not-key", "app-bundle", "controls",
-                   "controls-accent"]
+                   "controls-accent", "menus", "dialogs", "text", "focus-rings", "window",
+                   "interaction", "menus-contrast", "dialogs-contrast", "text-contrast",
+                   "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -245,7 +247,7 @@ jobs:
       # [macos.environment.accessibility], and the controls step fails where
       # it is not false.
       - name: Turn Reduce Transparency off for the controls pass (macOS)
-        if: runner.os == 'macOS' && (matrix.pass == 'controls' || matrix.pass == 'controls-accent')
+        if: runner.os == 'macOS' && (matrix.pass == 'controls' || matrix.pass == 'controls-accent' || matrix.pass == 'controls-contrast')
         run: |
           set +e
           out="os-probe-out/button-pass-${{ matrix.pass }}"
@@ -288,6 +290,30 @@ jobs:
             echo "::error::AppleAccentColor reads back '$read_back', not 0"
             exit 1
           fi
+      # Increase Contrast on for the controls-contrast pass (P11), before the
+      # probe starts: the image's value, the write's exit status and the
+      # value read back appended to button-pass-controls-contrast/settings.txt;
+      # the step fails where the read-back is not 1. The step after the
+      # controls pass restores the image's value.
+      - name: Turn Increase Contrast on for the controls pass (macOS)
+        if: runner.os == 'macOS' && matrix.pass == 'controls-contrast'
+        run: |
+          set +e
+          out="os-probe-out/button-pass-${{ matrix.pass }}"
+          mkdir -p "$out"
+          defaults write com.apple.universalaccess increaseContrast -bool true
+          status=$?
+          read_back="$(defaults read com.apple.universalaccess increaseContrast 2>&1)"
+          {
+            echo "image's increaseContrast: $(cat "$RUNNER_TEMP/universalaccess/increaseContrast" 2>/dev/null || echo 'not recorded')"
+            echo "write increaseContrast true: exit $status"
+            echo "read back: $read_back"
+          } >> "$out/settings.txt" 2>&1
+          cat "$out/settings.txt"
+          if [ "$read_back" != "1" ]; then
+            echo "::error::increaseContrast reads back '$read_back', not 1"
+            exit 1
+          fi
       # The probe's unit tests on the image (the controls pass's pure
       # helpers among them, which need no window server), in the release
       # profile the probe is built in.
@@ -327,7 +353,7 @@ jobs:
       # 2026-10-26-run-40348854007, accent-red/probe.toml). The keys are the
       # only ones of those names in the pass's probe.toml.
       - name: Run the controls pass (macOS)
-        if: runner.os == 'macOS' && (matrix.pass == 'controls' || matrix.pass == 'controls-accent')
+        if: runner.os == 'macOS' && (matrix.pass == 'controls' || matrix.pass == 'controls-accent' || matrix.pass == 'controls-contrast')
         run: |
           set +e
           out="os-probe-out/button-pass-${{ matrix.pass }}"
@@ -369,6 +395,26 @@ jobs:
             done
           fi
           exit $status
+      # After the controls-contrast pass, whatever it did, the image's
+      # increaseContrast restored and read back (settings.txt).
+      - name: Restore Increase Contrast after the controls pass (macOS)
+        if: always() && runner.os == 'macOS' && matrix.pass == 'controls-contrast'
+        continue-on-error: true
+        run: |
+          set +e
+          out="os-probe-out/button-pass-${{ matrix.pass }}"
+          image="$(cat "$RUNNER_TEMP/universalaccess/increaseContrast" 2>/dev/null || echo 'not recorded')"
+          {
+            case "$image" in
+              1) defaults write com.apple.universalaccess increaseContrast -bool true ;;
+              0) defaults write com.apple.universalaccess increaseContrast -bool false ;;
+              absent) defaults delete com.apple.universalaccess increaseContrast ;;
+              *) false ;;
+            esac
+            echo "restore increaseContrast to the image's ($image): exit $?"
+            echo "read back: $(defaults read com.apple.universalaccess increaseContrast 2>&1)"
+          } >> "$out/settings.txt" 2>&1
+          tail -n 2 "$out/settings.txt"
       # The symbols pass (pass MP-symbols of the 0.8.0 measurement plan; U102,
       # U324, U613): the SF Symbol configuration and image size AppKit gives
       # each place (image view, buttons and segmented controls per control
@@ -614,6 +660,122 @@ jobs:
           mkdir -p "$out"
           echo "no setting changed" > "$out/settings.txt"
           cargo run -p native-theme-os-probe --release -- --out "$out" --button-pass --events
+      # The passes of the other platforms' measurement (probe-passes.md, runs
+      # 2 and 3): menus (--menus, P2), dialogs (--dialogs, P3), text (--text,
+      # P6), window (--window, P9), focus-rings (--button-pass --focus-rings,
+      # P7), interaction (--button-pass --interaction, P10) and the P11
+      # variants, each its pass with one setting changed: menus-contrast,
+      # dialogs-contrast and text-contrast (increaseContrast true),
+      # menus-reduce-motion-off and dialogs-reduce-motion-off (reduceMotion
+      # false). menus, dialogs and window, which capture materials, and their
+      # variants turn Reduce Transparency off first, as the controls pass
+      # does; focus-rings runs twice, with AppleKeyboardUIMode 2 (keyboard
+      # navigation on) into button-pass-focus-rings-kbd-2/ and 0 (off) into
+      # button-pass-focus-rings-kbd-0/, interaction into
+      # button-pass-interaction/, every other pass into <pass>/. Each
+      # folder's settings.txt records the image's Reduce Motion, Reduce
+      # Transparency, Increase Contrast and AppleKeyboardUIMode, each write,
+      # its exit status and the value read back, and, after the pass, each
+      # changed setting restored to the image's and read back; the step
+      # fails where a write does not read back. The passes post mouse and key
+      # events, so Accessibility and PostEvent access are granted to the built
+      # probe's path as for the controls pass; the step fails where the build
+      # fails, where the probe exits non-zero or where it wrote no probe.toml.
+      - name: Run the menus, dialogs, text, window, focus-rings and interaction passes (macOS)
+        if: >-
+          runner.os == 'macOS' && contains(fromJSON('["menus", "dialogs", "text", "window", "focus-rings",
+          "interaction", "menus-contrast", "dialogs-contrast", "text-contrast", "menus-reduce-motion-off",
+          "dialogs-reduce-motion-off"]'), matrix.pass)
+        run: |
+          set +e
+          pass="${{ matrix.pass }}"
+          probe="$PWD/target/release/native-theme-os-probe"
+          restore() {
+            image="$(cat "$RUNNER_TEMP/universalaccess/$2" 2>/dev/null || echo 'not recorded')"
+            case "$image" in
+              1) defaults write "$1" "$2" -bool true ;;
+              0) defaults write "$1" "$2" -bool false ;;
+              absent) defaults delete "$1" "$2" ;;
+              -[0-9]*|[0-9]*) defaults write "$1" "$2" -int "$image" ;;
+              *) false ;;
+            esac
+            echo "restore $2 to the image's ($image): exit $?"
+            echo "read back: $(defaults read "$1" "$2" 2>&1)"
+          }
+          # set_setting <domain> <key> <type> <value> <read-back>: write it,
+          # read it back, note it for restoring, and mark the run failed
+          # where the read-back differs.
+          set_setting() {
+            defaults write "$1" "$2" "$3" "$4"
+            echo "write $2 $4: exit $?"
+            read_back="$(defaults read "$1" "$2" 2>&1)"
+            echo "read back: $read_back"
+            changed="$changed $1:$2"
+            if [ "$read_back" != "$5" ]; then
+              echo "::error::$2 reads back '$read_back', not $5"
+              failed=1
+            fi
+          }
+          case "$pass" in
+            menus*) flags="--menus" ;;
+            dialogs*) flags="--dialogs" ;;
+            text*) flags="--text" ;;
+            window) flags="--window" ;;
+            focus-rings) flags="--button-pass --focus-rings" ;;
+            interaction) flags="--button-pass --interaction" ;;
+          esac
+          case "$pass" in
+            focus-rings) runs="focus-rings-kbd-2 focus-rings-kbd-0" ;;
+            *) runs="$pass" ;;
+          esac
+          cargo build -p native-theme-os-probe --release
+          status=$?
+          if [ $status -ne 0 ]; then echo "cargo build: exit $status"; exit $status; fi
+          worst=0
+          for run in $runs; do
+            case "$run" in
+              focus-rings*|interaction) out="os-probe-out/button-pass-$run" ;;
+              *) out="os-probe-out/$run" ;;
+            esac
+            mkdir -p "$out"
+            failed=0
+            changed=""
+            {
+              for key in reduceMotion reduceTransparency increaseContrast AppleKeyboardUIMode; do
+                echo "image's $key: $(cat "$RUNNER_TEMP/universalaccess/$key" 2>/dev/null || echo 'not recorded')"
+              done
+              case "$pass" in
+                menus*|dialogs*|window) set_setting com.apple.universalaccess reduceTransparency -bool false 0 ;;
+              esac
+              case "$pass" in
+                *-contrast) set_setting com.apple.universalaccess increaseContrast -bool true 1 ;;
+                *-reduce-motion-off) set_setting com.apple.universalaccess reduceMotion -bool false 0 ;;
+              esac
+              case "$run" in
+                *-kbd-2) set_setting -g AppleKeyboardUIMode -int 2 2 ;;
+                *-kbd-0) set_setting -g AppleKeyboardUIMode -int 0 0 ;;
+              esac
+              [ -n "$changed" ] || echo "no setting changed"
+              for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+                sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+                  "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version) \
+                   VALUES ('$service', '$probe', 1, 2, 4, 1);"
+                echo "grant $service to $probe: exit $?"
+              done
+            } > "$out/settings.txt" 2>&1
+            cat "$out/settings.txt"
+            if [ $failed -ne 0 ]; then worst=1; fi
+            "$probe" --out "$out" $flags
+            status=$?
+            echo "probe: exit $status"
+            if [ $status -ne 0 ]; then worst=$status; fi
+            if [ ! -s "$out/probe.toml" ]; then echo "::error::no $out/probe.toml"; worst=1; fi
+            for setting in $changed; do
+              restore "${setting%%:*}" "${setting#*:}"
+            done >> "$out/settings.txt" 2>&1
+            tail -n 6 "$out/settings.txt"
+          done
+          exit $worst
       - name: Cut the motion and events recordings into frames (macOS)
         if: runner.os == 'macOS' && (matrix.pass == 'motion' || matrix.pass == 'motion-reduce-motion-off' || matrix.pass == 'events')
         continue-on-error: true

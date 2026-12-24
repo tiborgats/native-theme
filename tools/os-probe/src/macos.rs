@@ -13,12 +13,17 @@
 
 mod buttons;
 mod colors;
+mod dialogs;
 mod ffi;
 mod layer;
+mod menus;
 mod reads;
 mod selection;
+mod shots;
 mod symbols;
 mod text;
+mod text_marks;
+mod window;
 
 pub(crate) use buttons::Mode as ButtonMode;
 
@@ -199,6 +204,38 @@ pub(crate) fn reads_probe(doc: &mut Table, out_dir: &Path) {
 pub(crate) fn colors_probe(doc: &mut Table, out_dir: &Path) {
     single_pass(doc, "colors", |mtm, app, _| {
         colors::colors_pass_table(mtm, app, out_dir)
+    });
+}
+
+/// `--menus`: fill `doc` with `[os]`, `[probe]`, the environment and the
+/// menus pass only; its captures go under `out_dir`.
+pub(crate) fn menus_probe(doc: &mut Table, out_dir: &Path) {
+    single_pass(doc, "menus", |mtm, app, version| {
+        shots::run(mtm, app, out_dir, version, menus::menus_table)
+    });
+}
+
+/// `--dialogs`: fill `doc` with `[os]`, `[probe]`, the environment and the
+/// dialogs pass only; its captures go under `out_dir`.
+pub(crate) fn dialogs_probe(doc: &mut Table, out_dir: &Path) {
+    single_pass(doc, "dialogs", |mtm, app, version| {
+        shots::run(mtm, app, out_dir, version, dialogs::dialogs_table)
+    });
+}
+
+/// `--text`: fill `doc` with `[os]`, `[probe]`, the environment and the
+/// text marks pass only; its captures go under `out_dir`.
+pub(crate) fn text_marks_probe(doc: &mut Table, out_dir: &Path) {
+    single_pass(doc, "text", |mtm, app, version| {
+        shots::run(mtm, app, out_dir, version, text_marks::text_marks_table)
+    });
+}
+
+/// `--window`: fill `doc` with `[os]`, `[probe]`, the environment and the
+/// window pass only; its captures go under `out_dir`.
+pub(crate) fn window_probe(doc: &mut Table, out_dir: &Path) {
+    single_pass(doc, "window", |mtm, app, version| {
+        shots::run(mtm, app, out_dir, version, window::window_table)
     });
 }
 

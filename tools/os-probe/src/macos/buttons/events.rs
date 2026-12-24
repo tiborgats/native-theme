@@ -6,7 +6,10 @@
 //! and dragged by stepped distances, whether a drag session started (the
 //! drag pasteboard's change count; U329's `drag_threshold` and
 //! `drag_min_delay`); the cursor brought onto a button with a tool tip and
-//! the tool tip's window watched for (U329's `hover_time`); and two screen
+//! the tool tip's window watched for (U329's `hover_time`), then the cursor
+//! moved on to a neighbour after its tip showed, brought back after stepped
+//! times away, rested on the tip, and each tip (short, long, two lines)
+//! captured over the black and white backdrops per appearance; and two screen
 //! recordings ([`timeline`]) per appearance: typing into a text view under
 //! the cursor, the cursor recorded (U320, U607, U329's
 //! `hide_pointer_delay` and `hide_pointer_fade`), and a drag of text over a
@@ -82,6 +85,44 @@ const DRAG_RELEASE_AFTER_MS: u64 = 300;
 const TIP_WAIT: Duration = Duration::from_secs(8);
 const TIP_TRIALS: [(&str, u64); 3] = [("cold", 1000), ("warm", 300), ("rested", 5000)];
 
+/// A button with a tool tip of its own: the title, the origin in the
+/// content view and the tip's text.
+type MoreTip = (&'static str, NSPoint, fn() -> String);
+
+/// The buttons beside Tip with tool tips of their own.
+const MORE_TIPS: [MoreTip; 3] = [
+    ("Next", NSPoint::new(330.0, 270.0), next_tip),
+    ("Long", NSPoint::new(400.0, 270.0), long_tip),
+    ("Lines", NSPoint::new(470.0, 270.0), lines_tip),
+];
+const LONG_TIP_CHARS: usize = 300;
+
+fn next_tip() -> String {
+    "Next".to_owned()
+}
+
+fn long_tip() -> String {
+    "The quick brown fox jumps over the lazy dog. "
+        .chars()
+        .cycle()
+        .take(LONG_TIP_CHARS)
+        .collect()
+}
+
+fn lines_tip() -> String {
+    "First line\nSecond line".to_owned()
+}
+
+/// The returns to Tip after its tip showed: the times away, in ms.
+const RETURN_AWAY_MS: [u64; 5] = [100, 300, 600, 1000, 1500];
+
+/// How long the move to the neighbour is watched, and the rest on Tip.
+const GLIDE_WATCH: Duration = Duration::from_secs(3);
+const TIP_REST: Duration = Duration::from_secs(30);
+
+/// The step the tool tip windows are polled at in the new trials.
+const TIP_POLL: Duration = Duration::from_millis(5);
+
 /// The user defaults read.
 const DEFAULTS: [&str; 10] = [
     "NSInitialToolTipDelay",
@@ -110,6 +151,9 @@ struct Controls {
     content: Retained<NSView>,
     source: Retained<NSTextView>,
     tip: Retained<NSButton>,
+    /// The buttons of `MORE_TIPS`, in order: the neighbour, the long tip
+    /// and the two-line tip.
+    tips: [Retained<NSButton>; 3],
     spring: Retained<NSButton>,
     target: Retained<NSTextView>,
     table: Retained<NSTableView>,
@@ -170,6 +214,7 @@ pub(super) fn events_table(pass: &Pass<'_>) -> Table {
     out::put_table(&mut t, "double_click", double_click_table(pass, &c));
     out::put_table(&mut t, "drag_start", drag_start_table(pass, &c));
     out::put_table(&mut t, "tool_tip", tool_tip_table(pass, &c));
+    out::put_table(&mut t, "tool_tip_more", tool_tip_more_table(pass, &c));
 
     for (key, name) in APPEARANCES {
         let Some(appearance) = NSAppearance::appearanceNamed(&ns(name)) else {
@@ -184,6 +229,7 @@ pub(super) fn events_table(pass: &Pass<'_>) -> Table {
         c.content.setNeedsDisplay(true);
         pass.settle(&c.window, SETTLE_STEPS);
         let mut per = Table::new();
+        out::put_table(&mut per, "tool_tips", tool_tip_shots(pass, &c, key));
         let typing = typing_recording(pass, &c, key);
         let r = timeline::record(pass, &c.window, &ticker, scale, pass.out_dir, typing);
         out::put_table(&mut per, "typing-pointer", r);
@@ -306,6 +352,11 @@ fn build(pass: &Pass<'_>) -> Result<Controls, String> {
     };
     let tip = button("Tip", TIP_ORIGIN);
     tip.setToolTip(Some(&ns("Tip")));
+    let tips = MORE_TIPS.map(|(title, origin, text)| {
+        let b = button(title, origin);
+        b.setToolTip(Some(&ns(&text())));
+        b
+    });
     let spring = button("Spring", SPRING_ORIGIN);
     spring.setButtonType(NSButtonType::PushOnPushOff);
     spring.setState(0);
@@ -340,6 +391,7 @@ fn build(pass: &Pass<'_>) -> Result<Controls, String> {
         content,
         source,
         tip,
+        tips,
         spring,
         target,
         table,
@@ -688,6 +740,272 @@ fn tool_tip_table(pass: &Pass<'_>, c: &Controls) -> Table {
     t
 }
 
+/// The first visible window of the application whose class name holds
+/// "ToolTip".
+fn tip_window(app: &NSApplication) -> Option<Retained<NSWindow>> {
+    app.windows().iter().find(|w| {
+        let any: &objc2::runtime::AnyObject = w;
+        w.isVisible() && any.class().name().to_string_lossy().contains("ToolTip")
+    })
+}
+
+/// The tool tip windows as one text: each one's number and frame.
+fn tip_state(app: &NSApplication) -> String {
+    let all: Vec<String> = app
+        .windows()
+        .iter()
+        .filter(|w| {
+            let any: &objc2::runtime::AnyObject = w;
+            w.isVisible() && any.class().name().to_string_lossy().contains("ToolTip")
+        })
+        .map(|w| format!("{} {}", w.windowNumber(), rect_text(w.frame())))
+        .collect();
+    if all.is_empty() {
+        "none".to_owned()
+    } else {
+        all.join("; ")
+    }
+}
+
+/// Park the cursor, rest 1 s, then move onto `at` (Quartz points) and poll
+/// until a tool tip window shows: the time it took, into `t`; whether it
+/// showed.
+fn show_tip(pass: &Pass<'_>, c: &Controls, at: NSPoint, t: &mut Table) -> bool {
+    out::put_table(t, "cursor_parked", pass.park(&c.window, Parking::Events));
+    let _ = pump_clicks(pass.app, Duration::from_millis(1000));
+    if let Some(reason) = pass.posts_error(&c.window, &[at], false) {
+        out::put(
+            t,
+            "error",
+            out::unavailable(format!("{reason}: the trial is skipped")),
+        );
+        return false;
+    }
+    let start = Instant::now();
+    let moved = move_to(at);
+    events_error(t, moved);
+    while start.elapsed() < TIP_WAIT {
+        let _ = pump_clicks(pass.app, TIP_POLL);
+        if tip_window(pass.app).is_some() {
+            out::put(
+                t,
+                "shown_after_ms",
+                out::float(start.elapsed().as_secs_f64() * 1000.0),
+            );
+            return true;
+        }
+    }
+    out::put(
+        t,
+        "shown_after_ms",
+        out::unavailable(format!(
+            "no tool tip window within {} ms",
+            TIP_WAIT.as_millis()
+        )),
+    );
+    false
+}
+
+/// The new tool tip trials: returns after stepped times away, a move to the
+/// neighbour, a long rest, and the long and two-line tips' frames.
+fn tool_tip_more_table(pass: &Pass<'_>, c: &Controls) -> Table {
+    let mut t = Table::new();
+    let tip = timeline::quartz_centre(pass, &c.tip);
+    let park = match pass.park_quartz(&c.window, Parking::Events) {
+        Ok(p) => p,
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    out::put(&mut t, "park_quartz_xy", out::floats(&[park.x, park.y]));
+    let mut returns = Table::new();
+    for away_ms in RETURN_AWAY_MS {
+        let mut row = Table::new();
+        if show_tip(pass, c, tip, &mut row) {
+            let left = Instant::now();
+            let moved = move_to(park);
+            events_error(&mut row, moved);
+            let away = Duration::from_millis(away_ms);
+            let mut last_seen = None;
+            while left.elapsed() < away {
+                let _ = pump_clicks(pass.app, TIP_POLL);
+                if tip_window(pass.app).is_some() {
+                    last_seen = Some(left.elapsed());
+                }
+            }
+            let visible = tip_window(pass.app).is_some();
+            out::put(&mut row, "visible_at_return", out::boolean(visible));
+            out::put(
+                &mut row,
+                "last_seen_after_leaving_ms",
+                last_seen.map_or_else(
+                    || out::text("not seen after leaving"),
+                    |d| out::float(d.as_secs_f64() * 1000.0),
+                ),
+            );
+            let back = Instant::now();
+            let moved = move_to(tip);
+            events_error(&mut row, moved);
+            let mut gone_then_shown = None;
+            let mut gone = !visible;
+            while back.elapsed() < TIP_WAIT {
+                let _ = pump_clicks(pass.app, TIP_POLL);
+                let now = tip_window(pass.app).is_some();
+                if !now {
+                    gone = true;
+                } else if gone {
+                    gone_then_shown = Some(back.elapsed());
+                    break;
+                }
+                if now && !gone && back.elapsed() >= Duration::from_secs(2) {
+                    break;
+                }
+            }
+            out::put(
+                &mut row,
+                "reshown_after_return_ms",
+                gone_then_shown.map_or_else(
+                    || {
+                        if gone {
+                            out::unavailable(format!(
+                                "no tool tip window within {} ms of the return",
+                                TIP_WAIT.as_millis()
+                            ))
+                        } else {
+                            out::text("stayed shown through the return (2 s watched)")
+                        }
+                    },
+                    |d| out::float(d.as_secs_f64() * 1000.0),
+                ),
+            );
+        }
+        out::put_table(&mut returns, &format!("away_{away_ms}_ms"), row);
+    }
+    out::put_table(&mut t, "returns", returns);
+
+    let mut glide = Table::new();
+    if show_tip(pass, c, tip, &mut glide) {
+        out::put(&mut glide, "tips_at_start", out::text(tip_state(pass.app)));
+        let [next, _, _] = &c.tips;
+        let to = timeline::quartz_centre(pass, next);
+        out::put(&mut glide, "next_quartz_xy", out::floats(&[to.x, to.y]));
+        let start = Instant::now();
+        let moved = move_to(to);
+        events_error(&mut glide, moved);
+        let mut changes = Vec::new();
+        let mut last = tip_state(pass.app);
+        while start.elapsed() < GLIDE_WATCH {
+            let _ = pump_clicks(pass.app, TIP_POLL);
+            let now = tip_state(pass.app);
+            if now != last {
+                changes.push(out::array(vec![
+                    out::float(start.elapsed().as_secs_f64() * 1000.0),
+                    out::text(now.clone()),
+                ]));
+                last = now;
+            }
+        }
+        out::put(&mut glide, "changes", out::array(changes));
+    }
+    out::put_table(&mut t, "move_to_neighbour", glide);
+
+    let mut rest = Table::new();
+    if show_tip(pass, c, tip, &mut rest) {
+        let start = Instant::now();
+        let mut hidden = None;
+        while start.elapsed() < TIP_REST {
+            let _ = pump_clicks(pass.app, TIP_POLL);
+            if tip_window(pass.app).is_none() {
+                hidden = Some(start.elapsed());
+                break;
+            }
+        }
+        out::put(
+            &mut rest,
+            "hidden_after_shown_ms",
+            hidden.map_or_else(
+                || out::text(format!("still shown after {} ms", TIP_REST.as_millis())),
+                |d| out::float(d.as_secs_f64() * 1000.0),
+            ),
+        );
+    }
+    out::put_table(&mut t, "rest_on_tip", rest);
+    let _ = move_to(park);
+    let _ = pump_clicks(pass.app, Duration::from_millis(500));
+    t
+}
+
+/// Per appearance, each tip shown and its window captured over the black
+/// and the white backdrop, its frame read against the cursor's point.
+fn tool_tip_shots(pass: &Pass<'_>, c: &Controls, key: &str) -> Table {
+    let mut t = Table::new();
+    let backdrop = match crate::macos::shots::Backdrop::new(pass.mtm) {
+        Ok(b) => b,
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    let dir = pass.out_dir.join(key).join("tool_tips");
+    let rel = format!("{key}/tool_tips");
+    let buttons: [(&str, &NSButton); 4] = [
+        ("tip", &c.tip),
+        ("next", &c.tips[0]),
+        ("long", &c.tips[1]),
+        ("lines", &c.tips[2]),
+    ];
+    for (name, button) in buttons {
+        let mut row = Table::new();
+        let at = timeline::quartz_centre(pass, button);
+        out::put(&mut row, "cursor_quartz_xy", out::floats(&[at.x, at.y]));
+        if show_tip(pass, c, at, &mut row)
+            && let Some(window) = tip_window(pass.app)
+        {
+            let frame = window.frame();
+            out::put(&mut row, "window_frame_xywh", rect(frame));
+            out::put(
+                &mut row,
+                "window_frame_quartz_xywh",
+                rect(crate::macos::shots::quartz_rect(pass.primary_height, frame)),
+            );
+            out::put(&mut row, "window_level", out::int_isize(window.level()));
+            out::put(
+                &mut row,
+                "window_class",
+                out::text({
+                    let any: &objc2::runtime::AnyObject = &window;
+                    any.class().name().to_string_lossy().into_owned()
+                }),
+            );
+            out::put(
+                &mut row,
+                "capture",
+                Value::Table(crate::macos::shots::pair(
+                    pass.primary_height,
+                    &backdrop,
+                    &crate::macos::shots::PairAt {
+                        frame,
+                        below: Some(window.windowNumber()),
+                        level: window.level(),
+                        dir: &dir,
+                        rel: &rel,
+                        stem: &format!("tip-{name}"),
+                    },
+                )),
+            );
+            out::put(
+                &mut row,
+                "shown_after_capture",
+                out::boolean(tip_window(pass.app).is_some()),
+            );
+        }
+        out::put_table(&mut t, name, row);
+    }
+    let _ = pass.park(&c.window, Parking::Events);
+    t
+}
+
 /// Typing into the target text view under the cursor, the cursor recorded.
 fn typing_recording<'a>(pass: &Pass<'_>, c: &'a Controls, key_name: &str) -> Recording<'a> {
     let target: &NSResponder = &c.target;
@@ -831,7 +1149,7 @@ fn drag_recording<'a>(pass: &Pass<'_>, c: &'a Controls, key_name: &str) -> Recor
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) holding, in its content view (bottom-left origin): an editable NSTextView \"{DRAG_TEXT}\" {} (the drag source); a push button \"Tip\" (regular, sized to fit) from {} with the tool tip \"Tip\"; a push button \"Spring\" from {}, buttonType pushOnPushOff, state off, springLoaded YES, action updateWindows at NSApp; an editable NSTextView \"{TARGET_TEXT}\" {} (the drop target and the typing target); an NSScrollView {} holding a view-based NSTableView (one {TABLE_COLUMN_WIDTH} pt column, {TABLE_ROWS} rows, each a labelWithString: \"Row <n>\") whose data source registers for NSPasteboardTypeString drags, answers tableView:validateDrop:proposedRow:proposedDropOperation: with NSDragOperationCopy for the row and operation AppKit proposes (counting the calls and keeping the last) and tableView:acceptDrop:row:dropOperation: with NO; a ticker {}. The window presented as the key mode presents it, the cursor parked {}. Every event is a CGEvent posted at the HID event tap (left button); before each trial and each recording, on the main thread, windowNumberAtPoint: is read at every point a mouse event of it is posted at and, where it types, NSApp isActive: where one is another window than the probe's, or the application is not active, nothing of it is posted and it is the error. double_click: per trial, a mouse-down and a mouse-up {CLICK_HOLD_MS} ms later at the empty point {} of the content view, the second pair's mouse-down {CLICK_GAP_MS} ms after the first's at a point the distance along x (distance_x) or y (distance_y, Quartz's downwards) away, or at the same point after a gap (gap_same_point); then the run loop pumped 300 ms and doubleClickInterval + 300 ms, dispatching every event, each left mouse-down's NSEvent clickCount noted in order. drag_start: per trial the source's text set and all selected and the source made first responder; a mouse-down at {} pt from its top left, held, then one mouse-dragged event per point to the right every {DRAG_STEP_MS} ms, a mouse-up {DRAG_RELEASE_AFTER_MS} ms after the last (posted from a second thread while the main thread pumps); the drag pasteboard's (NSPasteboardNameDrag) changeCount before and after: a drag session that starts writes to it; distance_after_hold holds {DRAG_HOLD_MS} ms and moves each distance, hold_before_distance holds each time and moves {DRAG_DISTANCE} pt. tool_tip: per trial the cursor parked as the window was presented (cursor_parked, which pumps the run loop {} ms), the run loop pumped until the trial's rest has passed since the park began (rest_ms; rested_ms, the time from the park's start to the next move, the park's length where it is the longer), then warped (CGWarpMouseCursorPosition) and moved (a mouse-moved) onto the Tip button's centre, and NSApp's windows polled every 5 ms (the run loop pumped between) for a visible one whose class name holds ToolTip, for at most {} ms; the trials cold, warm (right after the cold one's tip) and rested; after them the cursor parked again (cursor_parked_after). Per appearance two recordings as the motion pass makes them (screencapture -v of the main display, events posted from a second thread at planned times, main-thread actions, a common-modes timer flipping the ticker every 5 ms): typing-pointer (screencapture -C, the cursor drawn; the target made first responder at 2 s, the cursor moved onto its centre at 2.2 s, a, s, d typed at 3, 3.2 and 3.4 s, the cursor moved 1 pt at 6 s, a and s typed at 7 and 7.2 s, resigned at 9 s; 10 s; each sample reads CGCursorIsVisible; the crop the text view grown by {TYPING_CROP_MARGIN} pt) and drag-over (the source's text selected and the source first responder at 1 s; the cursor moved onto the selection at 1.8 s, a mouse-down at 2 s, dragged 30 pt right from 3 to 3.3 s, onto row 1's centre by 3.8 s, the window captured (screencapture -l, the drag image is a window of its own and not in it) at 4.5 s as drag-over-table-on.png, between rows 2 and 3 by 5.3 s, captured at 6.3 s (drag-over-table-above.png), onto the target text view's centre by 7 s, captured at 8 s (drag-over-text.png), onto the spring-loaded button's centre by 8.6 s, captured at 9 and 11 s (drag-over-spring-early.png, -late.png), to the empty point by 12.9 s, a mouse-up there at 13.5 s; 16 s; the crop the content view), with the drag pasteboard's change count, the table's validation calls and last proposal, the spring-loaded button's state and both texts read after",
+        "a titled window (empty title, content {} from {}) holding, in its content view (bottom-left origin): an editable NSTextView \"{DRAG_TEXT}\" {} (the drag source); a push button \"Tip\" (regular, sized to fit) from {} with the tool tip \"Tip\"; a push button \"Spring\" from {}, buttonType pushOnPushOff, state off, springLoaded YES, action updateWindows at NSApp; an editable NSTextView \"{TARGET_TEXT}\" {} (the drop target and the typing target); an NSScrollView {} holding a view-based NSTableView (one {TABLE_COLUMN_WIDTH} pt column, {TABLE_ROWS} rows, each a labelWithString: \"Row <n>\") whose data source registers for NSPasteboardTypeString drags, answers tableView:validateDrop:proposedRow:proposedDropOperation: with NSDragOperationCopy for the row and operation AppKit proposes (counting the calls and keeping the last) and tableView:acceptDrop:row:dropOperation: with NO; a ticker {}. The window presented as the key mode presents it, the cursor parked {}. Every event is a CGEvent posted at the HID event tap (left button); before each trial and each recording, on the main thread, windowNumberAtPoint: is read at every point a mouse event of it is posted at and, where it types, NSApp isActive: where one is another window than the probe's, or the application is not active, nothing of it is posted and it is the error. double_click: per trial, a mouse-down and a mouse-up {CLICK_HOLD_MS} ms later at the empty point {} of the content view, the second pair's mouse-down {CLICK_GAP_MS} ms after the first's at a point the distance along x (distance_x) or y (distance_y, Quartz's downwards) away, or at the same point after a gap (gap_same_point); then the run loop pumped 300 ms and doubleClickInterval + 300 ms, dispatching every event, each left mouse-down's NSEvent clickCount noted in order. drag_start: per trial the source's text set and all selected and the source made first responder; a mouse-down at {} pt from its top left, held, then one mouse-dragged event per point to the right every {DRAG_STEP_MS} ms, a mouse-up {DRAG_RELEASE_AFTER_MS} ms after the last (posted from a second thread while the main thread pumps); the drag pasteboard's (NSPasteboardNameDrag) changeCount before and after: a drag session that starts writes to it; distance_after_hold holds {DRAG_HOLD_MS} ms and moves each distance, hold_before_distance holds each time and moves {DRAG_DISTANCE} pt. tool_tip: per trial the cursor parked as the window was presented (cursor_parked, which pumps the run loop {} ms), the run loop pumped until the trial's rest has passed since the park began (rest_ms; rested_ms, the time from the park's start to the next move, the park's length where it is the longer), then warped (CGWarpMouseCursorPosition) and moved (a mouse-moved) onto the Tip button's centre, and NSApp's windows polled every 5 ms (the run loop pumped between) for a visible one whose class name holds ToolTip, for at most {} ms; the trials cold, warm (right after the cold one's tip) and rested; after them the cursor parked again (cursor_parked_after). Beside Tip, push buttons \"Next\", \"Long\" and \"Lines\" from {}, {} and {} with the tool tips \"Next\", {LONG_TIP_CHARS} characters (\"The quick brown fox jumps over the lazy dog. \" repeated) and \"First line\\nSecond line\". tool_tip_more, each trial's tip shown first (the cursor parked, 1 s, moved onto the button's centre, NSApp's windows polled every {} ms until a visible one whose class name holds ToolTip, at most {} ms: shown_after_ms): returns: per time away in {RETURN_AWAY_MS:?} ms the cursor moved to the park point straight away (no pump) and the windows polled every {} ms until the time has passed since the move (last_seen_after_leaving_ms, visible_at_return), then moved back onto Tip and polled until a tool tip window shows after one was gone (reshown_after_return_ms; one that stays shown through the return is watched 2 s); move_to_neighbour: from Tip's shown tip straight onto Next's centre, the tool tip windows (number and frame) polled every {} ms for {} ms, each change with the ms since the move; rest_on_tip: the tip shown and the windows polled until none shows, for at most {} ms (hidden_after_shown_ms). Per appearance, tool_tips: each of Tip, Next, Long and Lines shown as above, the tip's window frame (AppKit and Quartz points), level and class read against the cursor's point, and the window captured as a pair ({}; <appearance>/tool_tips/tip-<name>-over-black.png and -over-white.png). Per appearance two recordings as the motion pass makes them (screencapture -v of the main display, events posted from a second thread at planned times, main-thread actions, a common-modes timer flipping the ticker every 5 ms): typing-pointer (screencapture -C, the cursor drawn; the target made first responder at 2 s, the cursor moved onto its centre at 2.2 s, a, s, d typed at 3, 3.2 and 3.4 s, the cursor moved 1 pt at 6 s, a and s typed at 7 and 7.2 s, resigned at 9 s; 10 s; each sample reads CGCursorIsVisible; the crop the text view grown by {TYPING_CROP_MARGIN} pt) and drag-over (the source's text selected and the source first responder at 1 s; the cursor moved onto the selection at 1.8 s, a mouse-down at 2 s, dragged 30 pt right from 3 to 3.3 s, onto row 1's centre by 3.8 s, the window captured (screencapture -l, the drag image is a window of its own and not in it) at 4.5 s as drag-over-table-on.png, between rows 2 and 3 by 5.3 s, captured at 6.3 s (drag-over-table-above.png), onto the target text view's centre by 7 s, captured at 8 s (drag-over-text.png), onto the spring-loaded button's centre by 8.6 s, captured at 9 and 11 s (drag-over-spring-early.png, -late.png), to the empty point by 12.9 s, a mouse-up there at 13.5 s; 16 s; the crop the content view), with the drag pasteboard's change count, the table's validation calls and last proposal, the spring-loaded button's state and both texts read after",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         rect_text(SOURCE_FRAME),
@@ -847,6 +1165,16 @@ fn method_text() -> String {
             .saturating_mul(super::HOVER_STEPS)
             .as_millis(),
         TIP_WAIT.as_millis(),
+        point_text(MORE_TIPS[0].1),
+        point_text(MORE_TIPS[1].1),
+        point_text(MORE_TIPS[2].1),
+        TIP_POLL.as_millis(),
+        TIP_WAIT.as_millis(),
+        TIP_POLL.as_millis(),
+        TIP_POLL.as_millis(),
+        GLIDE_WATCH.as_millis(),
+        TIP_REST.as_millis(),
+        crate::macos::shots::pair_text(),
     )
 }
 

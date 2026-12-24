@@ -40,7 +40,14 @@
 //! button over an opaque title bar beside itself disabled, as a toggle on and off, and with an
 //! image and no title; `--colors`, macOS only, the
 //! colours pass alone: every NSColor and Core Animation's colour
-//! interpolation.
+//! interpolation. `--button-pass --focus-rings` tabs to and clicks each
+//! control of a window and captures its ring with keyboard navigation as
+//! the image sets it; `--button-pass --interaction` posts keys and clicks to
+//! text fields, tables, menus, buttons and a slider and reads what each did.
+//! `--menus`, `--dialogs`, `--text` and `--window`, macOS only, each alone:
+//! menus popped up and captured while they track; alerts, a sheet and a
+//! popover; a text view's link, spelling, marked text and find indicator;
+//! title bars, toolbars and window tabs.
 
 #![deny(unsafe_code)]
 #![deny(
@@ -76,7 +83,7 @@ mod windows;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls]] [--symbols | --reads | --colors]   (default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
+const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -110,6 +117,19 @@ struct Options {
     controls: bool,
     /// Whether the macOS probe runs the colours pass alone.
     colors: bool,
+    /// Whether the macOS probe runs the menus pass alone.
+    menus: bool,
+    /// Whether the macOS probe runs the dialogs pass alone.
+    dialogs: bool,
+    /// Whether the macOS probe runs the text marks pass alone.
+    text: bool,
+    /// Whether the macOS probe runs the window pass alone.
+    window: bool,
+    /// Whether the button pass tabs and clicks through its focus-ring
+    /// controls instead.
+    focus_rings: bool,
+    /// Whether the button pass posts its interaction scripts instead.
+    interaction: bool,
 }
 
 /// The options from the command line, or the usage error.
@@ -138,6 +158,12 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
     let mut events = false;
     let mut controls = false;
     let mut colors = false;
+    let mut menus = false;
+    let mut dialogs = false;
+    let mut text = false;
+    let mut window = false;
+    let mut focus_rings = false;
+    let mut interaction = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -168,6 +194,12 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             Some("--events") => events = true,
             Some("--controls") => controls = true,
             Some("--colors") => colors = true,
+            Some("--menus") => menus = true,
+            Some("--dialogs") => dialogs = true,
+            Some("--text") => text = true,
+            Some("--window") => window = true,
+            Some("--focus-rings") => focus_rings = true,
+            Some("--interaction") => interaction = true,
             Some("--out") => match args.next() {
                 Some(dir) => out = PathBuf::from(dir),
                 None => return Err(format!("--out needs a directory\n{USAGE}")),
@@ -191,11 +223,13 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         || main_not_key
         || motion
         || events
-        || controls)
+        || controls
+        || focus_rings
+        || interaction)
         && !button_pass
     {
         return Err(format!(
-            "--focus, --focus-transition, --inactive, --key-not-main, --main-not-key, --motion, --events and --controls need --button-pass\n{USAGE}"
+            "--focus, --focus-transition, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings and --interaction need --button-pass\n{USAGE}"
         ));
     }
     if [
@@ -208,6 +242,8 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         motion,
         events,
         controls,
+        focus_rings,
+        interaction,
     ]
     .iter()
     .filter(|set| **set)
@@ -216,14 +252,15 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         && button_pass
     {
         return Err(format!(
-            "the button pass takes one of --focus, --focus-transition, --not-key, --inactive, --key-not-main, --main-not-key, --motion, --events and --controls\n{USAGE}"
+            "the button pass takes one of --focus, --focus-transition, --not-key, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings and --interaction\n{USAGE}"
         ));
     }
-    if [symbols, reads, colors].iter().filter(|set| **set).count() > 1
-        || ((symbols || reads || colors) && (button_pass || not_key))
+    let alone = [symbols, reads, colors, menus, dialogs, text, window];
+    if alone.iter().filter(|set| **set).count() > 1
+        || (alone.iter().any(|set| *set) && (button_pass || not_key))
     {
         return Err(format!(
-            "--symbols, --reads and --colors each run alone, without --button-pass, --not-key or each other\n{USAGE}"
+            "--symbols, --reads, --colors, --menus, --dialogs, --text and --window each run alone, without --button-pass, --not-key or each other\n{USAGE}"
         ));
     }
     Ok(Options {
@@ -241,6 +278,12 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         events,
         controls,
         colors,
+        menus,
+        dialogs,
+        text,
+        window,
+        focus_rings,
+        interaction,
     })
 }
 
@@ -280,6 +323,14 @@ fn run(options: &Options) -> ExitCode {
         macos::reads_probe(&mut doc, out_dir);
     } else if options.colors {
         macos::colors_probe(&mut doc, out_dir);
+    } else if options.menus {
+        macos::menus_probe(&mut doc, out_dir);
+    } else if options.dialogs {
+        macos::dialogs_probe(&mut doc, out_dir);
+    } else if options.text {
+        macos::text_marks_probe(&mut doc, out_dir);
+    } else if options.window {
+        macos::window_probe(&mut doc, out_dir);
     } else if options.button_pass {
         let mode = if options.focus {
             macos::ButtonMode::Focus
@@ -297,6 +348,10 @@ fn run(options: &Options) -> ExitCode {
             macos::ButtonMode::Events
         } else if options.controls {
             macos::ButtonMode::Controls
+        } else if options.focus_rings {
+            macos::ButtonMode::FocusRings
+        } else if options.interaction {
+            macos::ButtonMode::Interaction
         } else if options.not_key {
             macos::ButtonMode::NotKey
         } else {
@@ -346,9 +401,10 @@ const OVER_BACKDROPS: [&str; 3] = ["over_black", "over_white", "over_grey"];
 /// Why the controls pass's output is a failure, where it is:
 /// `[macos.button_pass]` missing, not a table or holding an `error`;
 /// `[macos.button_pass.controls]`, its `toolbar_sheet`, its
-/// `toolbar_items_sheet` or its `toolbar_states_sheet` missing, not a table
-/// or holding an `error`; any of the four sheets with no target outside
-/// error; or, in any of them, an
+/// `toolbar_items_sheet`, its `toolbar_states_sheet` or its `controls_more`
+/// missing, not a table or holding an `error`; any of the first four sheets
+/// with no target outside error (`controls_more` has no targets); or, in
+/// any of the five, an
 /// appearance missing, recorded unavailable or
 /// holding an `error` (`appearance_table`'s cannot-create one), or a state's
 /// failure (`states_error`). A `targets` row's own `error` is no failure.
@@ -392,6 +448,12 @@ fn pass_error(doc: &toml::Table) -> Option<String> {
                 targets_error(sheet, path)?;
                 states_error(sheet, path)?;
             }
+            let path = "[macos.button_pass.controls.controls_more]";
+            let sheet = controls
+                .get("controls_more")
+                .ok_or(format!("{path} is missing"))
+                .and_then(|sheet| table_without_error(sheet, path))?;
+            states_error(sheet, path)?;
             Ok(())
         })
         .err()
@@ -635,6 +697,12 @@ mod tests {
             events: false,
             controls: false,
             colors: false,
+            menus: false,
+            dialogs: false,
+            text: false,
+            window: false,
+            focus_rings: false,
+            interaction: false,
         })
     }
 
@@ -699,6 +767,12 @@ mod tests {
                 events: false,
                 controls: false,
                 colors: false,
+                menus: false,
+                dialogs: false,
+                text: false,
+                window: false,
+                focus_rings: false,
+                interaction: false,
             })
         };
         assert_eq!(parse(&["--button-pass"]), pass("os-probe-out"));
@@ -729,6 +803,12 @@ mod tests {
                 events: false,
                 controls: false,
                 colors: false,
+                menus: false,
+                dialogs: false,
+                text: false,
+                window: false,
+                focus_rings: false,
+                interaction: false,
             })
         };
         assert_eq!(
@@ -760,6 +840,12 @@ mod tests {
                 events: false,
                 controls: false,
                 colors: false,
+                menus: false,
+                dialogs: false,
+                text: false,
+                window: false,
+                focus_rings: false,
+                interaction: false,
             })
         );
         assert!(parse(&["--focus"]).is_err());
@@ -790,6 +876,12 @@ mod tests {
                 events: false,
                 controls: false,
                 colors: false,
+                menus: false,
+                dialogs: false,
+                text: false,
+                window: false,
+                focus_rings: false,
+                interaction: false,
             })
         );
         assert!(parse(&["--symbols", "--button-pass"]).is_err());
@@ -830,6 +922,12 @@ mod tests {
                 events: false,
                 controls: true,
                 colors: false,
+                menus: false,
+                dialogs: false,
+                text: false,
+                window: false,
+                focus_rings: false,
+                interaction: false,
             })
         };
         assert_eq!(
@@ -845,10 +943,38 @@ mod tests {
         assert!(parse(&["--button-pass", "--controls", "--not-key"]).is_err());
     }
 
+    /// The passes that run alone and the button pass's two newer conditions
+    /// are taken as the older ones are.
+    #[test]
+    fn the_newer_passes_are_taken_alone_or_with_the_button_pass() {
+        for flag in ["--menus", "--dialogs", "--text", "--window"] {
+            assert!(parse(&[flag]).is_ok(), "{flag}");
+            assert!(parse(&[flag, "--button-pass"]).is_err(), "{flag}");
+            assert!(parse(&[flag, "--reads"]).is_err(), "{flag}");
+            assert!(parse(&[flag, "--not-key"]).is_err(), "{flag}");
+        }
+        assert!(matches!(parse(&["--menus"]), Ok(o) if o.menus && !o.button_pass));
+        assert!(parse(&["--menus", "--dialogs"]).is_err());
+        for flag in ["--focus-rings", "--interaction"] {
+            assert!(parse(&["--button-pass", flag]).is_ok(), "{flag}");
+            assert!(parse(&[flag]).is_err(), "{flag}");
+            assert!(
+                parse(&["--button-pass", flag, "--events"]).is_err(),
+                "{flag}"
+            );
+        }
+        assert!(matches!(
+            parse(&["--interaction", "--button-pass"]),
+            Ok(o) if o.interaction && !o.focus_rings
+        ));
+        assert!(parse(&["--button-pass", "--focus-rings", "--interaction"]).is_err());
+    }
+
     const CONTROLS: &str = "macos.button_pass.controls";
     const TOOLBAR: &str = "macos.button_pass.controls.toolbar_sheet";
     const ITEMS: &str = "macos.button_pass.controls.toolbar_items_sheet";
     const STATES: &str = "macos.button_pass.controls.toolbar_states_sheet";
+    const MORE: &str = "macos.button_pass.controls.controls_more";
 
     /// The four captures of a state at `path`: the window's own as the
     /// state's `file` (`own`) or its `window.file`.
@@ -887,6 +1013,7 @@ mod tests {
             text.push_str(&moved(&format!("{sheet}.{key}.normal.cursor")));
             text.push_str(&moved(&format!("{sheet}.{key}.hovered.cursor_parked")));
             text.push_str(&moved(&format!("{sheet}.{key}.pressed.cursor_parked")));
+            text.push_str(&format!("[{sheet}.{key}.normal.backdrop_shows]\n"));
             for (name, hovered, pressed) in targets {
                 text.push_str(&format!(
                     "[{sheet}.{key}.normal.backdrop_shows.{name}]\nover_backdrop = true\ndiffering_pixels = 1\n"
@@ -912,7 +1039,8 @@ mod tests {
     /// A whole controls pass's output: in the controls sheet a pressed
     /// target, a hovered one and one neither, in the toolbar sheet a
     /// pressed one, in the toolbar items sheet its three items and in the
-    /// toolbar states sheet its nine specimens.
+    /// toolbar states sheet its nine specimens; the second controls sheet
+    /// with no target.
     fn controls_doc() -> Result<toml::Table, String> {
         let mut text = sheet_text(
             CONTROLS,
@@ -945,6 +1073,7 @@ mod tests {
                 ("toolbar_titled_image_disabled", false, false),
             ],
         ));
+        text.push_str(&sheet_text(MORE, &[]));
         text.parse().map_err(|e: toml::de::Error| e.to_string())
     }
 
@@ -1279,6 +1408,35 @@ mod tests {
         match pass_error(&doc) {
             None => Ok(()),
             Some(reason) => Err(format!("one target in error failed the pass: {reason}")),
+        }
+    }
+
+    #[test]
+    fn the_second_controls_sheet_missing_or_in_error_is_a_failure() -> Result<(), String> {
+        type Edit<'a> = &'a dyn Fn(&mut toml::Table) -> Result<(), String>;
+        let edits: [Edit<'_>; 4] = [
+            &|d| remove(d, CONTROLS, "controls_more"),
+            &|d| set(d, MORE, "error", "unavailable: x".into()),
+            &|d| remove(d, MORE, "darkAqua"),
+            &|d| remove(d, &format!("{MORE}.aqua"), "highlighted"),
+        ];
+        for edit in edits {
+            let mut doc = controls_doc()?;
+            edit(&mut doc)?;
+            match pass_error(&doc) {
+                Some(reason) if reason.contains("[macos.button_pass.controls.controls_more]") => {}
+                other => return Err(format!("not the second sheet's failure: {other:?}")),
+            }
+        }
+        let written = toml::to_string(&controls_doc()?).map_err(|e| e.to_string())?;
+        let read: toml::Table = written
+            .parse()
+            .map_err(|e: toml::de::Error| e.to_string())?;
+        match pass_error(&read) {
+            None => Ok(()),
+            Some(reason) => Err(format!(
+                "a whole second sheet, written and read back, failed the pass: {reason}"
+            )),
         }
     }
 
