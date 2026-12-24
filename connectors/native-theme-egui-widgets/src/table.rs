@@ -22,7 +22,7 @@ use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
-    TextStated, TextStyle, TitleAlign, WidgetState,
+    RowEdge, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
@@ -3461,7 +3461,14 @@ impl Look {
         } else {
             None
         };
-        let lit = self.highlight_shapes(r, row.query, rect, own);
+        let mut lit = self.highlight_shapes(r, row.query, rect, own);
+        let mut fills_clip = None;
+        if let Some((held, edges)) = self.edge_rows(r, row, rect, own) {
+            fills_clip = Some(held);
+            lit.0.extend(edges);
+            let across = lit.1.map_or(held.x_range(), |clip| clip.x_range());
+            lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
+        }
         let cell = row.hovered_cell.map_or_else(Piece::default, |(q, cell)| {
             let own = row.hovered.then_some(hover);
             self.highlight_shapes(r, q, cell.intersect(rect), own)
@@ -3473,7 +3480,59 @@ impl Look {
             let home = "list.item_focus(FOCUSED).fill";
             (item_focus_shapes(&self.measure, &part, cell, home), clip)
         });
-        [(fills, None), lit, cell, focus]
+        [(fills, fills_clip), lit, cell, focus]
+    }
+
+    /// Where the theme states a selected row's edge fills (`list.selected_edge_fills`,
+    /// kde-more.md K747 to K752), the device rows the selected `row` holds, from its top edge's
+    /// end to its bottom edge's ([`edge_cut`]), as the box its fills and highlight are cut to;
+    /// and over each device row an edge cuts that the row holds, across the highlight's box in
+    /// `rect`, `list.selected_edge_fill`'s colour for its scale, edge and share, else the
+    /// highlight's fill (stated, or `own`). `None` for a row not selected, or where the theme
+    /// states no edge fills.
+    fn edge_rows(
+        &self,
+        r: &ResolvedTheme,
+        row: &Pending,
+        rect: egui::Rect,
+        own: Option<egui::Color32>,
+    ) -> Option<(egui::Rect, Vec<egui::Shape>)> {
+        if !row.selected || r.list.selected_edge_fills.is_none() {
+            return None;
+        }
+        let highlight = r.list.highlight(row.query);
+        let plain = reads::fill_of(&highlight, "list.highlight(SELECTED).fill")
+            .ok()
+            .flatten()
+            .or(own);
+        let across = inset(rect, &highlight).x_range();
+        let ppp = self.measure.pixels_per_point();
+        let scale = native_theme_egui::pixels::device_scale(ppp);
+        let points = |device: f64| (device / scale) as f32;
+        let mut shapes = Vec::new();
+        let mut ends = [0.0; 2];
+        for (end, (edge, y)) in ends.iter_mut().zip([
+            (RowEdge::Top, row.rect.top()),
+            (RowEdge::Bottom, row.rect.bottom()),
+        ]) {
+            let cut = edge_cut(y, scale, edge);
+            *end = points(cut.end);
+            let Some((top, cover)) = cut.held else {
+                continue;
+            };
+            let tint = r.list.selected_edge_fill(row.query, ppp, edge, cover);
+            if let Some(colour) = tint.map(reads::to_color32).or(plain) {
+                let rows = egui::Rangef::new(points(top), points(top + 1.0));
+                // a mesh, not a feathered rectangle: its edges lie on the device row's, which it
+                // fills whole
+                let mut mesh = egui::Mesh::default();
+                mesh.add_colored_rect(egui::Rect::from_x_y_ranges(across, rows), colour);
+                shapes.push(egui::Shape::mesh(mesh));
+            }
+        }
+        let [top, bottom] = ends;
+        let held = egui::Rect::from_x_y_ranges(egui::Rangef::EVERYTHING, top..=bottom);
+        Some((held, shapes))
     }
 
     /// `list.highlight`'s fill and line asked with `q` in `rect` with its margin and corners,
@@ -3505,6 +3564,47 @@ impl Look {
         let lit = Outline::Box(lit, corners);
         let bed = (under_line(&highlight), line_inset(&highlight));
         (lit.shapes_at(&self.measure, fill, line, bed), clip)
+    }
+}
+
+/// Where a selected row's `edge`, `y` points below the window's top, cuts a device row at
+/// `scale`, which Breeze gives whole to the row holding its centre (kde-more.md K747, K749,
+/// K751).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EdgeCut {
+    /// Where the selected row's device rows end at the edge, in device pixels: the cut row's far
+    /// side where the selected row holds it, its near side where the neighbour does, the edge's
+    /// own place where it lies on a device edge.
+    end: f64,
+    /// The cut device row's top, in device pixels, and the selected row's share of it, where the
+    /// selected row holds it.
+    held: Option<(f64, f32)>,
+}
+
+/// The device row `edge` cuts ([`EdgeCut`]), from the edge's place in the window, s × y, `y`
+/// counted from the window's top, not the view's or the content's: the selected row's share
+/// of that device row is fract(s × y) at its bottom edge and 1 − fract(s × y) at its top. A
+/// share of 1/2 to the hundredth is a tie, which goes to the upper row (K748, K751): at the top
+/// edge to the neighbour, at the bottom to the selected row. A share of 0 or 1 to the hundredth
+/// leaves no row cut.
+fn edge_cut(y: f32, scale: f64, edge: RowEdge) -> EdgeCut {
+    let at = scale * f64::from(y);
+    let row = at.floor();
+    let fract = at - row;
+    let top = edge == RowEdge::Top;
+    let cover = if top { 1.0 - fract } else { fract };
+    let hundredths = (cover * 100.0).round();
+    if hundredths < 1.0 || hundredths > 99.0 {
+        return EdgeCut {
+            end: at.round(),
+            held: None,
+        };
+    }
+    let held = hundredths > 50.0 || (hundredths > 49.0 && !top);
+    let end = if top == held { row } else { row + 1.0 };
+    EdgeCut {
+        end,
+        held: held.then_some((row, cover as f32)),
     }
 }
 

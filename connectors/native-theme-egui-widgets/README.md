@@ -234,7 +234,12 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   own lines between them); nothing is drawn below the
   last row either way; the grid has a line at that edge where it states
   `list.grid_line_after_last_column` true, as kde-breeze does after Breeze's
-  grid (K256; unstated, egui_extras' own, none); a column without `clip` is dragged
+  grid (K256; unstated, egui_extras' own, none). Where the theme states
+  `list.selected_edge_fills` (kde-breeze, probe Q32), a selected row holds the
+  device rows whose centre lies in it, a tie going to the upper row, and each
+  device row an edge cuts that it holds takes `list.selected_edge_fill`'s
+  colour for the scale, the edge and the row's share of it, else the
+  highlight's fill (K747 to K752). A column without `clip` is dragged
   no narrower than its cells used less egui_extras' 8 px a frame, and at rest
   is at least as wide as they, as egui_extras sizes one from left to right. A
   table wider than its view keeps its right edge at the view's and overflows

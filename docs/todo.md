@@ -2174,9 +2174,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
       round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
-      Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it
       draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).

@@ -2030,6 +2030,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_legacy_title_bar_takes_no_inactive_effect`). What is left, the other desktops' background window, stands
       in docs/todo.md as `[error 0.8.4] (backlog 604)`.
 
+### Closed items from Model: a selected row's edge on a device row (2026-12-24)
+- [x] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
+      Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, #164):* `table::Look::edge_rows`, where the theme states
+      `list.selected_edge_fills`, cuts a selected row's fills and highlight to the device rows it holds and fills
+      each device row an edge cuts that it holds with `selected_edge_fill(query, scale, edge, cover)`, else the
+      highlight's fill, as one mesh on the device row; one helper, `edge_cut`, takes the edge's place in the
+      window, s × y, the bottom edge's cover fract(s × y), the top's 1 − fract(s × y), a cover of 1/2 to the
+      hundredth a tie that goes to the upper row (the top edge's row the neighbour's). Test
+      `a_selected_alternate_rows_edge_rows_are_q32s` (K747, K748, K751: kde-breeze light, focused and not, at
+      0.9, 0.75, 1.25 and 1.5, at rest and scrolled, every one of the 14 light tints met, 1.5's ties at both
+      edges; seen failing first with the helper left out: #3daee9 where Q32 reads #42b0e9);
+      `below_one_the_rows_meet_on_whole_device_rows` (K508) takes the tints away, as it reads the plain fills.
+
+
 
 
 
