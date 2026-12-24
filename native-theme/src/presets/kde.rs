@@ -196,7 +196,8 @@
 //! system's colours, and on the direction: from right to left, a value the
 //! preset states per side for a left-to-right layout has its left and right
 //! sides swapped (the menu item's, the status bar's and the combo box's
-//! padding, the sidebar's line, kde-more.md S2), as Qt lays a widget out
+//! padding, the sidebar's line, kde-more.md S2; the expander header's
+//! padding, K742), as Qt lays a widget out
 //! mirrored (`QStyle::visualRect`, qstyle.cpp at qtbase v6.11.0), the
 //! scroll bar's line takes its side from Breeze's own rule (`S1`), and the
 //! first segment's rounded corners are the leading ones (K26); every other

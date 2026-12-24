@@ -5235,7 +5235,17 @@ fn right_to_left_is_left_to_right_mirrored() {
         assert_ne!(rtl.scrollbar, ltr.scrollbar, "{scheme:?}");
         assert_ne!(rtl.checkbox, ltr.checkbox, "{scheme:?}");
         assert_ne!(rtl.radio, ltr.radio, "{scheme:?}");
+        // kde-more.md K742: the expander header's sides, the exact mirror.
+        let header = |theme: &ResolvedTheme| theme.expander.header(WidgetState::NONE).padding;
+        let (rtl_header, ltr_header) = (header(&rtl), header(&ltr));
+        assert_eq!(
+            (rtl_header.left, rtl_header.right),
+            (ltr_header.right, ltr_header.left),
+            "{scheme:?}"
+        );
+        assert_ne!(rtl.expander, ltr.expander, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
         rest.radio = rtl.radio.clone();
