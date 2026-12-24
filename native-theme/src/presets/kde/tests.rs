@@ -4776,7 +4776,8 @@ fn the_settled_values_are_kde_s() {
 
 /// The room the parity exceptions call unstated, as kde-breeze states it: the segmented control
 /// with no track (kde-more.md K18), its segments sharing one line (K19) and padded 5 inside it
-/// (K27); a menu-bar title padded 6 above and below and 10 at the sides (kde.md U63); a menu
+/// (K27); a menu-bar title padded 6 above and below (kde.md U63) and 10 at the sides
+/// (platform-facts.md §2.6); a menu
 /// separator's line 4 inside the items' width with 2 above and below (K86, K87); the expander's
 /// arrow before the title, 9 from it, the content 20 in, no frame (U87 to U90).
 #[test]

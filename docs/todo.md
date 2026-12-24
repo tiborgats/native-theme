@@ -500,7 +500,9 @@ not look for one.
       windows-11 and the macOS presets change only the title bar in an inactive window (their module texts); which
       other colours their platforms change there (GNOME's `:backdrop` state; AppKit's window that is not key, where
       platform-facts.md §2.25 records the selected segment #cfcfcf / #494949 on macOS 26 and 27; Windows) is to be
-      found and stated. ios-13 and material-3 with them, in 0.8.5, where their platforms dim one.
+      found and stated. The phones' part is `[error 0.8.5] (backlog 604)`.
+- [ ] [error 0.8.5] (backlog 604) The phones' background window: ios-13 and material-3, where their platforms dim
+      one, as `[error 0.8.4] (backlog 604)` asks for the desktops. KDE's part is built and closed.
 
 ### Presets: colours with no reproducible source
 
@@ -972,13 +974,8 @@ model, the platform presets and the three connectors
         pressed thumb left this list in D7, 2026-10-26: the reader now writes
         them from the colour scheme, and it cannot be right while the preset
         states another value; and its slider's hover fill in 0.7.2 (E8); the
-        rest of this entry stays for 1.0, M8-76):
-        the switch's hover and disabled tracks
-        (`kde-breeze.toml` `[light.switch] hover_checked_background, hover_unchecked_background, disabled_checked_background, disabled_unchecked_background`
-        and the same four in `[dark.switch]`; §2.21: hover changes borders
-        only; disabled #e6e7e8 / #26292c checked, #e9e9e9 / #2e3135
-        unchecked).
-        *Core round 48 (2026-12-24):* the other kde-breeze items left this list, each fixed by its fact row, the
+        rest of this entry stays for 1.0, M8-76): none left.
+        *Core round 48 (2026-12-24):* the kde-breeze items left this list, each fixed by its fact row, the
         values of N3 (180baafd2) derived from the user's scheme since 8b4b4ef52 and pinned by the kde-breeze
         snapshots (`each_scheme_s_theme_is_its_snapshot`): the disabled slider, one groove #d9dcdd / #2a2b2e with
         no value part and the handle #f0f0f0 / #272a2e (kde.md D2 to D4; test `a_disabled_slider_has_no_value_part`);
@@ -986,8 +983,12 @@ model, the platform presets and the three connectors
         no fill (kde-more.md K22); the expander's arrow, #424447 / #dbdbdc (D9); the disabled link, #a0a1a3 /
         #686a6c, and the pressed one, `Qt.darker`, #14405c / #0e4d79 (D10, D11; test
         `a_link_s_hover_pressed_and_disabled_colours_win_over_visited`); the list's line, #c6c8c9 / #4c4e51, with
-        corners 5 as the outline's radius and no shadow (D1, D12, B11); the popover's line, #c2c5c9 / #474c51, 1
-        (the crate's `popover_border`, kde-more.md K23); the progress bar's padding, 0.
+        corners 5 as the outline's radius and no shadow (D1, D12, D13, D14); the popover's line, #c2c5c9 / #474c51, 1
+        (the crate's `popover_border`, kde-more.md K23); the progress bar's padding, 0; the switch's hover and
+        disabled tracks (`kde-breeze.toml` `[light.switch] hover_checked_background, hover_unchecked_background, disabled_checked_background, disabled_unchecked_background`
+        and the same four in `[dark.switch]`), no hover fill (`switch()` keeps `switch_off` under `HOVER`) and
+        disabled #e6e7e8 / #26292c checked, #e9e9e9 / #2e3135 unchecked (kde.md D6, FIXED ALREADY; core round 49,
+        review of round 48, SHOULD 1).
         *Issue #4 (0.7.1):* kde-breeze's `slider.thumb_hover_color` waits for Breeze's
         hover outline, the step proposed after 0.7.1 (*KDE: what a Qt application under
         Breeze shows that native-theme does not (issue #4)*, "What Breeze draws that the
@@ -5674,8 +5675,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (exceptions 148) `kde-breeze:chrome.menu_bar.file.w` and 4 more: the group's reason speaks of
       material-3 alone, so it explains nothing for its five kde-breeze keys (`file.w`, `view.x`, `view.w`, `theme.x`,
       `help.w`). kde-breeze states a menu-bar title's padding, 6 above and below and 10 at the sides (kde.md U63;
-      platform-facts.md §2.6; since 180baafd2, test `the_room_the_exceptions_call_unstated_is_kde_s`), so the preset
-      is not silent there: the keys go, or get the reason a capture shows, at the next capture of the showcases (the
+      platform-facts.md §2.6; test `the_room_the_exceptions_call_unstated_is_kde_s`), so the preset is not silent
+      there. It stated that padding already in 7b427a938, before the keys were recorded, so the padding does not
+      explain them and they are unlikely to go by it: the reason a capture of the showcases shows decides them (the
       owner of the `[parity]` part). Size M; checked: reason and keys compared; snapshots; release in the sorting:
       0.8.3?+0.8.5.
 - [ ] [error 0.8.5] (exceptions 148) `material-3:chrome.menu_bar.h` and 8 more: material-3 leaves a menu title's and
@@ -5694,14 +5696,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       inset each row inside its own element, which iced_aw takes as any element (not tried). Size M; checked:
       iced_aw 0.14.1 menu_tree.rs: setters `max_width, width, spacing, offset, padding`; `Item::new(impl
       Into<Element>)`; release in the sorting: 0.8.3+0.8.4.
+- [ ] [error 0.8.3] (exceptions 189) `kde-breeze:chrome.menu.theme.light.h`: the group's reason in
+      `docs/showcase-exceptions.toml`, "no preset states the room round a menu separator", is no longer true for
+      kde-breeze: it states the room since 180baafd2 (`MENU_SEPARATOR_MARGIN`, `MENU_SEPARATOR_LINE_HEIGHT`;
+      kde-more.md K86, K87; the KDE part of the value closed in docs/archive/todo_closed.md). The owner of the
+      `[parity]` part: remove the key, or give it the reason a capture of the showcases shows; the same for the
+      kde-breeze keys of the groups whose reason says "as 189". Size S; checked: the group's reason and key, test
+      `the_room_the_exceptions_call_unstated_is_kde_s`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (exceptions 189) The room round a menu separator on the other desktops. KDE's part is built and
       closed (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). adwaita states
       the separator's line alone, where gnome.md 3.4 gives a margin of 6 above and below and the panel's padding 6;
       macos-monterey, macos-tahoe and windows-11 state no room round it either. Size M; checked: snapshots; release in
       the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.5] (exceptions 189) `material-3:chrome.menu.theme.y` and 1 more: material-3 states no room round
-      a menu separator and no row padding above and below (its rows' padding left and right only, 16); ios-13 no room
-      round a separator either. KDE's part is closed, the desktops' are `[error 0.8.4] (exceptions 189)`.
+- [ ] [error 0.8.5] (exceptions 189) `material-3:chrome.menu.theme.y`: material-3 states no room round a menu
+      separator and no row padding above and below (its rows' padding left and right only, 16); ios-13 no room round
+      a separator either. The group's other key, kde-breeze's, is `[error 0.8.3] (exceptions 189)`'s; the desktops'
+      part is `[error 0.8.4] (exceptions 189)`.
 - [ ] [error 0.8.3] (exceptions 196) `chrome.menu.theme.w` and 1 more: as 189 (menu width: row and panel
       padding left out). Size S; checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
 - [ ] [error 0.8.3] (exceptions 203) `chrome.menu.theme.h`: as 189 (the menu's height sums it). Size S;
@@ -5885,6 +5895,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (exceptions 831) `kde-breeze:basic.drop_down.trigger.arrow.mark`: as 813, the arrow's
       colour, which is the muted one whatever the theme states. Size S; checked: as 813; docs/todo.md, line
       3055; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (exceptions 843) `kde-breeze:basic.segmented.day.w` and 5 more, and the kde-breeze part of the
+      unscoped `basic.segmented.control.w` and `basic.segmented.month.w`: the group's reason in
+      `docs/showcase-exceptions.toml`, "kde-breeze states no segmented_control.border.padding_*", is no longer true:
+      kde-breeze states a segment's padding, 5 on every side inside its line (`SEGMENT_PADDING`, kde-more.md K27;
+      since 180baafd2, the KDE part of the value closed in docs/archive/todo_closed.md). The owner of the
+      `[parity]` part: remove the kde-breeze keys, or give them the reason a capture of the showcases shows. Size S;
+      checked: the group's reason and keys, test `the_room_the_exceptions_call_unstated_is_kde_s`; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.5] (exceptions 843) `basic.segmented.control.w` and 13 more, material-3's part: material-3 states no
       padding of a segment above and below, so the control differs per toolkit. KDE's part is built and closed
       (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). Size M; checked:
@@ -5909,9 +5927,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whether an expander has a frame, its arrow's side, gap and indent: gpui draws a frame, iced and egui
       none. Partly covered (material.md 29, 30, 89, 90, C7); side, gap and indent in no row. Size S; checked:
       snapshots expander; material.md; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (exceptions 951) `kde-breeze:basic.expander.details.arrow.x` and 3 more: the group's reason
+      holds for kde-breeze: the preset states the expander header's padding above and below, 2 (kde.md D24), and
+      not at its sides (`expander()` states `PaddingSides` for the top and the bottom alone), so the arrow's and the
+      title's x (`details.arrow.x`, `details.title.x`, `more.arrow.x`, `more.title.x`) are each toolkit's own. No
+      kde.md or kde-more.md row states the header's side padding (D24 and U86 are vertical; U88 is the gap from the
+      arrow to the title). Reopened 2026-12-24 (review of core round 48, MUST 1): the closing note said the reason
+      named material-3 alone, which it does not. Needs: the header's side padding measured (the arrow's first ink
+      column against the header's left edge, `KCollapsibleGroupBox`, light, scales 1 and 2), then stated and
+      tested. Size S; checked: the group's reason and keys, `expander()`, the snapshots; release in the sorting:
+      0.8.3.
 - [ ] [error 0.8.5] (exceptions 951) `material-3:basic.expander.details.arrow.x` and 4 more: as 937. KDE's part is
-      built and closed (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). Size
-      S; checked: as 937; release in the sorting: 0.8.3+0.8.5.
+      `[error 0.8.3] (exceptions 951)`'s. Size S; checked: as 937; release in the sorting: 0.8.5.
 - [ ] [error 0.8.3] (exceptions 965) `kde-breeze:basic.expander.details.arrow.mark` and 1 more: iced and egui
       draw the expander's arrow as a filled triangle where Breeze, libadwaita and WinUI draw a chevron
       (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets

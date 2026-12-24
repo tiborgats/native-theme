@@ -1667,7 +1667,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (tests `derivations_on_breeze_s_own_settings`, `the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction`,
       `k215_paths_are_the_recorded_ones` and the kde-breeze snapshots, `each_scheme_s_theme_is_its_snapshot`).
       `docs/platform-facts.md` §2.10's KDE `track_color` (#d2d3d5 / #3e4144) and `border.corner_radius` (3) cells,
-      which the entry asked to correct, give them since core round 48 (kde.md §6, D17, D18). What is left,
+      which the entry asked to correct, give them since core round 48 (kde.md §6, D17, D18), and its `min_width`
+      cell 6 (`PROGRESS_BAR_MIN_WIDTH`, kde.md U54) since core round 49 (the review of round 48). What is left,
       adwaita's, the macOS presets' and ios-13's progress bars, stands in docs/todo.md as
       `[error 0.8.4] (backlog 835)`.
 
@@ -1910,8 +1911,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       draws its segments `separator_width` apart as separate segments, with no
       divider line (`docs/archive/todo_egui-widgets-spec.md` §4.4); nothing is to be
       invented in the meantime.
-  *Closed 2026-12-24, fixed for KDE (20011d9a0, 180baafd2):* KDE's control is kirigami-addons' `SegmentedButton`
-      whole (S §3.1), which draws no divider: neighbours overlap by one pixel (`segment_gap` -1) and share one line,
+  *Closed 2026-12-24, fixed for KDE (20011d9a0, 180baafd2; `segment_gap` 7a066f977):* KDE's control is
+      kirigami-addons' `SegmentedButton` whole (S §3.1), which draws no divider: neighbours overlap by one pixel (`segment_gap` -1) and share one line,
       a highlighted segment on top of its neighbours (kde-more.md K19, K25); kde-breeze states the separator part's
       fill none and its width 0, and each segment's own 1 px line, rounded 6 on the row's outer corners only (K23,
       K24, K26, K247). `docs/platform-facts.md` §2.25's KDE cells give `SegmentedButton`'s facts, cited to K18 to
@@ -1939,7 +1940,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       whether and how the model carries an inactive window's palette as a whole (every
       colour of an unfocused window, on KDE and on the platforms that dim one), one
       item, not a patch on one field.
-  *Closed 2026-12-24, fixed for KDE (8b4b4ef52):* the model carries a background window's palette by the
+  *Closed 2026-12-24, fixed for KDE (8b4b4ef52; the reader's two `[ColorEffects:*]` groups a764459b1; the effects
+      over an explicit accent 78ad78d26, the title bars 86b37b86a and 7aa7ce380, the palette's border 2f9ae4c20, the
+      unfocused selection 2ad71effd):* the model carries a background window's palette by the
       context: under `ThemeContext::window_active` false kde-breeze takes every colour of the Window, View, Button,
       Selection, Tooltip and Header sets and of the title bars through the scheme's `[ColorEffects:Inactive]`
       contrast, intensity and colour effects where it sets `Enable=true` (the reader's `KdeColorEffects`), derives
@@ -4971,6 +4974,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       group's reason names material-3 alone, so its kde-breeze keys go, or get the reason a capture shows, at the
       next capture of the showcases. What is left, the material-3 keys, stands in docs/todo.md as
       `[error 0.8.5] (exceptions 951)`.
+  *Reopened 2026-12-24 (review of core round 48, MUST 1):* the group's reason names kde-breeze too, and its four
+      kde-breeze keys are horizontal places that D24's vertical padding does not settle; the header's side padding
+      is unstated. The KDE part stands again in docs/todo.md as `[error 0.8.3] (exceptions 951)`.
 
 ## Post-1.0 / Deferred
 
