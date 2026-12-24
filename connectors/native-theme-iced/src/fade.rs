@@ -1196,7 +1196,8 @@ mod tests {
         assert_eq!(asked(start + ms(100)), RedrawRequest::Wait);
     }
 
-    /// Colours fade as `KColorUtils::mix` mixes them: the channels
+    /// Colours fade as K199 reads Breeze's mix (the clamp: the
+    /// `[measure 0.8.3] (KDE K243)` entry, item 2): the channels
     /// premultiplied by their alphas, divided by the mixed alpha.
     /// Half-way from (0, 0.2, 1, 0) to (1, 0.6, 0, 1) that is
     /// (0.5, 0.3, 0) / 0.5 at alpha 0.5.

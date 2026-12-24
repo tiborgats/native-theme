@@ -1,0 +1,22 @@
+# Qt's QFontMetrics::boundingRect(text).width() (K251) and size(Qt::TextShowMnemonic, text).width() (K257) in
+# Adwaita Sans Regular, a face with variation axes (fvar) drawn at its default instance
+# (docs/todo_v0.8.3_correct-values-facts/kde-more.md, M45, K323); the replay of native-theme's
+# fonts::TextWidthFace::at_default_instance (tests/text_width.rs).
+# Measured 2026-12-23: Qt 6.12.1 (PySide6), offscreen Breeze 6.8.4, hinting preference default, scales 1 and 1.25,
+# the face as fontconfig gives it, at 9, 10 and 13.5 pt (pixel sizes 12, 13 and 18 at 96 dpi): K323's strings in
+# Adwaita Sans (k266-k267/batch_a2a6_m45.py), run again to add Qt's glyph ids (k266-k267/m45-core-replay/
+# m45_glyphs.py, qt-width-faces.txt); every width the same at both scales and as K323 gave it.
+# Columns, tab-separated: the face; Qt's boundingRect width in px at 12, 13 and 18 px; Qt's size width in px at 12,
+# 13 and 18 px; the shaped glyphs in visual order, space-separated, each glyph id,x_advance,x_offset in font units
+# (Qt's glyph ids; the advance is the hmtx advance plus the GPOS pair adjustment, which reproduced Qt's pen
+# positions for every string); the text as Qt was given it.
+# The face's variation axes as its fvar table states them (read 2026-12-23 by the replay test from the face fontconfig
+# gives, the same fontRevision and checkSumAdjustment), columns: tag, least, default, greatest value.
+# axis	opsz	14	14	32
+# axis	wght	100	400	900
+# face	adwaita	Adwaita Sans Regular 400	fontRevision 0x00040042	checkSumAdjustment 0x4cfd0caf
+adwaita	28	30	41	29	31	43	95,1231,0 586,1170,0 670,1211,0 790,1228,0	Echo
+adwaita	24	26	37	25	27	38	137,1209,0 689,496,0 852,771,0 871,1081,0 889,670,0	First
+adwaita	34	36	50	33	36	50	2,1413,0 843,1254,0 843,1254,0 751,524,0 998,1151,0	Apply
+adwaita	46	51	68	47	51	70	397,1314,0 614,1194,0 889,670,0 889,670,0 689,496,0 773,1210,0 658,1256,0 871,1081,0	Settings
+adwaita	28	30	41	29	31	43	95,1231,0 586,1170,0 670,1211,0 796,1228,0	Echó

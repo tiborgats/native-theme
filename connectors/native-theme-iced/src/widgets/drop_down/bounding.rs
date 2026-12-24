@@ -172,7 +172,15 @@ impl AsRef<[u8]> for Bytes {
 /// A face read once for K251's rule.
 type Face = Arc<TextWidthFace<Bytes>>;
 
+/// The font a face is drawn as where the face may have variation axes:
+/// the weight cosmic-text draws it at (its `wght` axis set to it, cosmic-text
+/// 0.15.0 `Font::new` and `swash_image`, no other axis set), the width class
+/// (1 to 9) and the slant asked for
+/// ([`TextWidthFace::at_default_instance`]).
+type Drawn = (u16, u16, native_theme::FontStyle);
+
 /// The faces texts were measured in, one per face of iced's font system
+/// and the font it is drawn as where a face with variation axes is taken
 /// (`None` for one K251's rule cannot measure in), so that a face is read,
 /// and the auto-hinter's filing of its glyphs computed, once; all dropped
 /// when the font system's version changes, as a font loaded since may have
@@ -180,16 +188,18 @@ type Face = Arc<TextWidthFace<Bytes>>;
 #[derive(Debug, Default)]
 struct Faces {
     version: Option<Version>,
-    faces: HashMap<fontdb::ID, Option<Face>>,
+    faces: HashMap<(fontdb::ID, Option<Drawn>), Option<Face>>,
 }
 
 impl Faces {
     /// The face `id` of the font system at `version`, read from what `font`
-    /// gives (its bytes and its index in them) where it is not kept yet.
+    /// gives (its bytes and its index in them) where it is not kept yet: a
+    /// face without variation axes, or, where `drawn` names the font it is
+    /// drawn as, one drawn at its default instance (K323, M45).
     fn face(
         &mut self,
         version: Version,
-        id: fontdb::ID,
+        (id, drawn): (fontdb::ID, Option<Drawn>),
         font: impl FnOnce() -> Option<(Arc<cosmic_text::Font>, u32)>,
     ) -> Option<Face> {
         if self.version != Some(version) {
@@ -197,10 +207,15 @@ impl Faces {
             self.version = Some(version);
         }
         self.faces
-            .entry(id)
+            .entry((id, drawn))
             .or_insert_with(|| {
                 let (font, index) = font()?;
-                TextWidthFace::new(Bytes(font), index).map(Arc::new)
+                if let Some(face) = TextWidthFace::new(Bytes(Arc::clone(&font)), index) {
+                    return Some(Arc::new(face));
+                }
+                let (weight, width, style) = drawn?;
+                TextWidthFace::at_default_instance(Bytes(font), index, weight, width, style)
+                    .map(Arc::new)
             })
             .clone()
     }
@@ -213,24 +228,29 @@ static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
 /// ratio `scale`, in whole logical pixels: its line shaped whole, so a pair
 /// the face kerns or joins across a break cosmic-text shapes the words of
 /// apart (a space, a hyphen, every break of UAX #14) is kerned as Qt kerns
-/// it. `None` where it cannot be read so, and the caller keeps the text's
-/// advance: where the paragraph is not iced's own (`iced_graphics`'), whose
-/// shaped line this reads, or is not one shaped line; where a glyph comes
-/// from another face than the first's, runs right to left or carries a
+/// it, and boxed item by item as Qt boxes a text of more than one script
+/// (K323, M45: [`native_theme::fonts::qt_text_items`], each item shaped
+/// alone, [`TextWidthFace::qt_bounding_width_items`]). `None` where it
+/// cannot be read so, and the caller keeps the text's advance: where the
+/// paragraph is not iced's own (`iced_graphics`'), whose shaped line this
+/// reads, or is not one shaped line; where a glyph comes from another face
+/// than the first's, runs right to left (a U+200F alone aside) or carries a
 /// size of its own; where the glyphs come from a face that is not of the
 /// asked family (a fallback face, the whole text's included, as for a
-/// family not installed); where the line has no glyph, has spans of
-/// attributes of their own or a letter spacing, or holds characters of
-/// more than one script, which Qt shapes in runs of one script each, not
-/// measured; where the face's bytes cannot be read; and where the core
+/// family not installed); where the line has no glyph, or has spans of
+/// attributes of their own or a letter spacing; where the core splits it
+/// into no items (a character or a bidi control Qt's split was not
+/// measured for); where the face's bytes cannot be read; and where the core
 /// gives none ([`TextWidthFace`]: a face it cannot follow the rule in, a
-/// face with variation axes among them, a glyph the face lacks, at a
-/// `scale` of 1 a glyph FreeType's auto-hinter does not file under a Latin
-/// script, a size or a width beyond what it holds) or a width beyond 65535
-/// pixels.
+/// face with variation axes but one cosmic-text draws at its default
+/// instance, a glyph the face lacks, at a `scale` of 1 a glyph FreeType's
+/// auto-hinter does not file under a Latin script, a size or a width beyond
+/// what it holds) or a width beyond 65535 pixels.
 pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32) -> Option<f32> {
-    let line = Line::of(paragraph)?;
-    let width = line.face.qt_bounding_width(line.size, scale, line.glyphs)?;
+    let line = Items::of(paragraph)?;
+    let width = line
+        .face
+        .qt_bounding_width_items(line.size, scale, line.items)?;
     u16::try_from(width).ok().map(f32::from)
 }
 
@@ -342,8 +362,10 @@ pub(crate) fn mark_kerns<P: text::Paragraph + 'static>(
 /// and a tool button size their label
 /// ([`native_theme::fonts::qt_natural_width`]). The text is measured as it
 /// is drawn: iced shows no mnemonics, so no `&` is taken out. `None` where
-/// [`text_width`] gives none for any reason but the core's, and where the
-/// core gives none.
+/// [`text_width`] gives none for any reason but the core's or its items,
+/// where the line holds a U+200F or characters of more than one script,
+/// which Qt shapes in runs of one script each (not measured for this
+/// width), and where the core gives none.
 pub(crate) fn natural_width<P: text::Paragraph + 'static>(
     paragraph: &P,
     scale: f32,
@@ -407,11 +429,11 @@ pub(crate) fn space_advance<P: text::Paragraph + 'static>(
     drop(held);
     let space = space_glyph(&font)?;
     let qt = asked.filter(|_| qt).and_then(|(id, index)| {
-        let face =
-            FACES
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .face(version, id, || Some((Arc::clone(&font), index)))?;
+        let face = FACES.lock().unwrap_or_else(PoisonError::into_inner).face(
+            version,
+            (id, None),
+            || Some((Arc::clone(&font), index)),
+        )?;
         face.qt_space_advance(size, space.glyph_id)
     });
     if let Some(advance) = qt {
@@ -440,8 +462,8 @@ fn space_glyph(font: &cosmic_text::Font) -> Option<ShapedGlyph> {
     }
 }
 
-/// A paragraph's one line as K251's and K257's rules read it: its face,
-/// read once ([`FACES`]), the whole line shaped again in it, and its size.
+/// A paragraph's one line as K257's rule reads it: its face, read once
+/// ([`FACES`]), the whole line shaped again in it, and its size.
 struct Line {
     face: Face,
     glyphs: Vec<ShapedGlyph>,
@@ -452,20 +474,93 @@ struct Line {
 }
 
 impl Line {
-    /// `paragraph`'s line, where [`text_width`] reads it.
+    /// `paragraph`'s line, where [`natural_width`] reads it: of one script.
     fn of<P: text::Paragraph + 'static>(paragraph: &P) -> Option<Self> {
         let any: &dyn Any = paragraph;
         let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
-        Self::read(paragraph)
+        let source = Source::read(paragraph, false)?;
+        if !of_one_script(&source.text) {
+            return None;
+        }
+        let Shaped { glyphs, last } = shape(&source.font, &source.features, &source.text)?;
+        Some(Self {
+            face: source.face,
+            glyphs,
+            size: source.size,
+            last,
+        })
     }
+}
 
-    fn read(paragraph: &graphics::Paragraph) -> Option<Self> {
+/// A paragraph's one line as K251's rule reads it item by item (K323, M45):
+/// its face, read once ([`FACES`]), its size, and each item of
+/// [`native_theme::fonts::qt_text_items`] shaped alone in that face, in the
+/// line's order.
+struct Items {
+    face: Face,
+    size: f32,
+    items: Vec<Vec<ShapedGlyph>>,
+}
+
+impl Items {
+    /// `paragraph`'s line, where [`text_width`] reads it: in the items Qt
+    /// was measured to split it into, a U+200F among them, which iced lays
+    /// out right to left alone.
+    fn of<P: text::Paragraph + 'static>(paragraph: &P) -> Option<Self> {
+        let any: &dyn Any = paragraph;
+        let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+        let source = Source::read(paragraph, true)?;
+        let items = native_theme::fonts::qt_text_items(&source.text)?
+            .into_iter()
+            .map(|item| {
+                let text = source.text.get(item)?;
+                Some(shape(&source.font, &source.features, text)?.glyphs)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            face: source.face,
+            size: source.size,
+            items,
+        })
+    }
+}
+
+/// What a paragraph's one line is measured from: its face, read once
+/// ([`FACES`]), the font cosmic-text drew it in, its features, its text and
+/// its size.
+struct Source {
+    face: Face,
+    font: Arc<cosmic_text::Font>,
+    features: Vec<harfrust::Feature>,
+    text: String,
+    size: f32,
+}
+
+impl Source {
+    /// `paragraph`'s line where it is one, of one face of the asked family,
+    /// left to right but, where `marks`, a span cosmic-text lays right to
+    /// left that holds U+200F alone.
+    fn read(paragraph: &graphics::Paragraph, marks: bool) -> Option<Self> {
         let buffer = paragraph.buffer();
         let [line] = buffer.lines.as_slice() else {
             return None;
         };
         let shaped = line.shape_opt()?;
-        if shaped.rtl || shaped.spans.iter().any(|span| span.level.is_rtl()) {
+        let text = line.text();
+        let mark_alone = |span: &cosmic_text::ShapeSpan| {
+            marks
+                && span
+                    .words
+                    .iter()
+                    .flat_map(|word| word.glyphs.iter())
+                    .all(|glyph| text.get(glyph.start..glyph.end) == Some("\u{200f}"))
+        };
+        if shaped.rtl
+            || shaped
+                .spans
+                .iter()
+                .any(|span| span.level.is_rtl() && !mark_alone(span))
+        {
             return None;
         }
         let attrs = line.attrs_list();
@@ -484,10 +579,6 @@ impl Line {
         if glyphs.iter().any(|glyph| {
             glyph.font_id != id || glyph.font_weight != weight || glyph.metrics_opt.is_some()
         }) {
-            return None;
-        }
-        let text = line.text();
-        if !of_one_script(text) {
             return None;
         }
         let mut held = graphics::font_system()
@@ -518,17 +609,23 @@ impl Line {
                 )
             })
             .collect();
-        let Shaped { glyphs, last } = shape(&font, &features, text)?;
-        let face =
-            FACES
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .face(version, id, || Some((Arc::clone(&font), index)))?;
+        let style = match defaults.style {
+            fontdb::Style::Normal => native_theme::FontStyle::Normal,
+            fontdb::Style::Italic => native_theme::FontStyle::Italic,
+            fontdb::Style::Oblique => native_theme::FontStyle::Oblique,
+        };
+        let drawn = (weight.0, defaults.stretch.to_number(), style);
+        let face = FACES.lock().unwrap_or_else(PoisonError::into_inner).face(
+            version,
+            (id, Some(drawn)),
+            || Some((Arc::clone(&font), index)),
+        )?;
         Some(Self {
             face,
-            glyphs,
+            font,
+            features,
+            text: text.to_owned(),
             size: buffer.metrics().font_size,
-            last,
         })
     }
 }
@@ -1023,7 +1120,7 @@ mod tests {
         let mut faces = Faces::default();
         let mut read = 0;
         let mut measure = |faces: &mut Faces, version| {
-            faces.face(version, id, || {
+            faces.face(version, (id, None), || {
                 read += 1;
                 Some((Arc::clone(&font), index))
             })

@@ -303,11 +303,13 @@ pub(crate) struct ButtonLook {
     pub(crate) takes_focus: bool,
     /// Whether Space presses it as `QAbstractButton` does: held down from
     /// the key's press and clicked at its release; else it acts at the
-    /// press, as `KCollapsibleGroupBox::keyPressEvent` toggles.
+    /// press, as KDE's expander header toggles (not measured: the
+    /// `[measure 0.8.3] (KDE K243)` entry, item 8).
     pub(crate) space_at_release: bool,
     /// Whether a press of the pointer acts at once and gives no focus, the
-    /// release doing nothing, as `KCollapsibleGroupBox::mousePressEvent`
-    /// toggles and its `Qt::TabFocus` takes the focus by Tab alone.
+    /// release doing nothing, and Tab alone gives the focus, as KDE's
+    /// expander header (not measured: the `[measure 0.8.3] (KDE K243)`
+    /// entry, item 8).
     pub(crate) acts_at_press: bool,
     /// The line under the title an expander's header shows its focus by,
     /// in place of a ring, where the theme states one.
@@ -1549,8 +1551,8 @@ where
         }
         if !shell.is_event_captured() {
             match event {
-                // `KCollapsibleGroupBox::mousePressEvent` toggles at a
-                // press of any button.
+                // KDE's expander header toggles at a press of any button
+                // (the `[measure 0.8.3] (KDE K243)` entry, item 8).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
                     if self.look.acts_at_press && cursor.is_over(bounds) =>
                 {

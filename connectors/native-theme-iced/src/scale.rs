@@ -212,10 +212,11 @@ pub(crate) fn item() -> bool {
 /// `bounds`, in the window less the scroll areas' move along y
 /// ([`scrolled`]), cut to its device span at `scale` below 1 ([`span`]) on
 /// both axes, the move put back: what KDE paints of a widget there, a
-/// child's painting clipped to it (rule CHILD). `bounds` itself at 1 and
-/// above, or where the scale is not finite and above 0.
+/// child's painting clipped to it (rule CHILD), under Qt's raster rule
+/// ([`qt_raster`]). `bounds` itself at 1 and above, where the scale is not
+/// finite and above 0, or where no such rule is stated.
 pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
-    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0 && qt_raster()) {
         return bounds;
     }
     on_device_pixels(bounds, scale)

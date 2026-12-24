@@ -859,7 +859,7 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// once; Escape, or the focus leaving, while it is held lets it go
 /// unclicked (`QAbstractButton`, all-lanes item 8: Breeze draws the
 /// pressed fill from `State_Sunken`). The expander's header still toggles
-/// at the press, as `KCollapsibleGroupBox::keyPressEvent` does.
+/// at the press (the `[measure 0.8.3] (KDE K243)` entry, item 8).
 #[test]
 fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
     let r = kde();
@@ -1369,8 +1369,8 @@ fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     Ok(())
 }
 
-/// The expander's header toggles at a press of any button, as
-/// `KCollapsibleGroupBox::mousePressEvent`, which checks none.
+/// The expander's header toggles at a press of any button (the
+/// `[measure 0.8.3] (KDE K243)` entry, item 8).
 #[test]
 fn the_expander_header_toggles_at_any_buttons_press() -> TestResult {
     let r = kde();

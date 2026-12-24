@@ -2565,9 +2565,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
       as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
-      as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
-      release in the sorting: 0.8.3.
 
 ### Model: a selected row's edge on a device row (2026-12-24)
 
@@ -2634,20 +2631,26 @@ data's shape, or under every preset, on the datum.
       key's repeats move as presses (K231 reads the presses); the wheel's whole lines choose the tab before or
       after, stopping at the ends, not swapped from right to left, kept at an end where turned up or down, a
       touchpad's pixels scrolling the strip; a press chooses a tab at the press, not at the release. (7)
-      `Table`: a click on a header sorts only where the release falls on the section pressed. Crate:
+      `Table`: a click on a header sorts only where the release falls on the section pressed. (8) The expander's
+      header (`Button::expander_header`): Space toggles it at the key's press, not its release; a press of any
+      pointer button toggles it at the press and gives it no focus, its release doing nothing; Tab alone gives it
+      the focus (K201 reads its focus line, not its keys or presses). Crate:
       native-theme (facts), iced; size M;
       checked: the coordinator's D10 grep at origin/v0.8.3-iced (19 sites) and the other `qtbase v` citations
       of the crate, each replaced by its K row where one states the claim (K177, K178, K243, K251, K256,
       K271, K296, K472, platform-facts.md §2.21) or softened to this entry (iced round 45); review 45's M3
       sites (iced round 46): Escape in a field and in a spin box to K264, K359 and K270, a wheel's notch to
       K243, the table's keys to K271 and K296, the decimals, the exponent, `QT_RECT_BOTTOM`, the tab bar's
-      wheel and press and the header's release softened to this entry. Run: a probe of
+      wheel and press and the header's release softened to this entry; the egui review's `Class::method` grep
+      (iced round 46): the expander header's press and Space softened to (8), the fade's mix test to (2). Run: a
+      probe of
       `QSpinBox` under a touchpad on Wayland and at range ends of 19 and more characters, typed text with
       signs, separators, decimals and exponents; `KColorUtils::mix` at alpha 0 and with channels out of
       range; the three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a
       bar's menu pressed and released over each kind of row and pressed outside; a tab bar's held arrow key,
       its wheel and a touchpad over it, and a press on a tab; a header pressed on one section and released on
-      another; release in the sorting: 0.8.3.
+      another; a `KCollapsibleGroupBox` given Space, Tab and a press of each pointer button; release in the
+      sorting: 0.8.3.
 
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
@@ -2661,8 +2664,6 @@ data's shape, or under every preset, on the datum.
       sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
       Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
-      Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
@@ -4735,17 +4736,6 @@ kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batc
 reviews/design-probes-p1p8.md, the figures in the row. Read at the iced lane's head 80417e307; the rest of
 iced's parts of those rows is built.
 
-- [ ] [error 0.8.3] (KDE K323) iced, after the core's `TextWidthFace` for a variable face at its default
-      instance (the core's entry of K323): the drop-down (`drop_down`) and the README's wording take the
-      variable face and the bidi-control bound, as gpui's `widgets/bounding.rs`. Decided:
-      reviews/design-batch-triage.md §3.4 item 4. Lane: iced.
-- [ ] [error 0.8.3] (KDE K323) iced, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
-      text item by item, so the drop-down (`drop_down/bounding.rs`) measures its text through
-      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its items `fonts::qt_text_items`'s (the core, round 24: byte ranges where
-      Qt's split was measured, `None` for a text outside it), each item shaped alone (no kerning across a
-      cut) and U+200F and U+200E given the space glyph at no advance, as that function's doc requires; as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
-      76 against 77 at 13 px). Lane: iced; at 0d6326c3a its `drop_down/bounding.rs` passes the text as one
-      item.
 - [ ] [error 0.8.3] (KDE K66) iced, the dialog's button row along its footer: a footer that takes each button's
       role (`DialogButtonRole`), text and, where the application names one, icon, beside `Dialog::footer`
       (`widgets/dialog.rs`), which stays, as `dialog_button_order()` does; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
@@ -6896,7 +6886,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### iced: a drop-down on the popover's fill
 
-- [ ] [error 0.8.3] (backlog 5674) `docs/platform-facts.md` §2.16 puts a drop-down with the popover
+- [ ] [error 0.8.4] (backlog 5674) `docs/platform-facts.md` §2.16 puts a drop-down with the popover
       ("Popover / Dropdown"), and Breeze fills a combo box's popup with the window
       colour (measured on its view, §2.16's KDE `background_color` cell). Since
       0.7.1 the iced connector's `styles::menu` frames a `PickList`'s or a
@@ -6917,6 +6907,13 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       `combo_box.list` as a view's field (test `list_stated_and_unstated` holds its width and rows, not its fill).
       Left for iced: a test of the list's fill against Breeze's popup (#eff0f1 / #202326), and iced's own
       `PickList` and `ComboBox`, which `styles::menu` still fills with the menu's colour.
+      *iced, 2026-12-24 (iced round 46): the KDE part is built; moved to 0.8.4.* K131 corrects this entry's Breeze
+      figure: Breeze fills a combo box's popup with the menu's panel, #f4f5f5 / #1c1f22, measured on the painted
+      panel (the #eff0f1 / #202326 read before was the list's transparent inside), so kde-breeze's
+      `combo_box.list` and iced's own `PickList` and `ComboBox` through `styles::menu` (`menu.panel`, filled from
+      the same scheme colour as the list in kde-breeze's builder) are Breeze's (test `a_kde_list_is_filled_as_breezes_popup`, light and dark). Left, for the other desktops:
+      a highlighted row stated against the popover's fill (the adwaita dark contrast above), and libadwaita's
+      dropdown row read.
 
 ### Documentation audit of 0.7.1: what needs more than a text edit
 - [ ] [error 0.8.4] (backlog 5693) `menu.border.corner_radius` means two things: KDE's is a hovered

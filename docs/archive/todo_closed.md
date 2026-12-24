@@ -6843,3 +6843,52 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
   *Closed 2026-12-24, fixed (iced round 45, 077e784bc):* `TextLook::qt_band` (`typography.mnemonic_line` `QtBand`)
       gates `qt_line_of`; else iced's own underline. Test `a_theme_that_states_no_qt_band_draws_its_own_line`.
+
+### Closed items from Model: a press outside an open context menu (2026-12-24)
+
+- [x] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
+      as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (stale audit, audit-open-errors-58; the test run green in iced round 46):*
+      `widgets/menu.rs` reads `layout.context_menu_dismissal` (`MenuLook::context_menu_dismissal`): a press outside
+      an open context menu is used up only where it is `OutsidePressConsumed`. Test
+      `the_outside_press_follows_the_dismissal_datum`.
+
+### Closed items from Model: a part's clip on whole device pixels (2026-12-24)
+
+- [x] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
+      Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (stale audit, audit-open-errors-58; the tests run green in iced round 46):* `paint.rs`
+      reads `PartStyle::clip`: `PartClip::DevicePixelBox` cuts the fill and the stroke to the part's box on whole
+      device pixels, any other clip is `Unmapped`. Tests `a_pen_below_a_pixel_is_cut_to_its_widgets_span` (K217's
+      cells, clipped), `with_no_scale_stated_a_cells_pen_is_cut_by_its_clip`.
+
+### Closed items from native-theme-iced connector (iced round 46)
+
+- [x] [error 0.8.3] (KDE K323) iced, after the core's `TextWidthFace` for a variable face at its default
+      instance (the core's entry of K323): the drop-down (`drop_down`) and the README's wording take the
+      variable face and the bidi-control bound, as gpui's `widgets/bounding.rs`. Decided:
+      reviews/design-batch-triage.md §3.4 item 4. Lane: iced.
+  *Closed 2026-12-24, fixed (iced round 46):* `drop_down/bounding.rs` takes a face with variation axes through
+      `TextWidthFace::at_default_instance` where cosmic-text draws it at its default instance (the weight asked,
+      to which cosmic-text 0.15.0 sets `wght` alone, its width class and slant; `Faces` keyed by the face and
+      that font), for the bounding width (K251) and the natural width (K257); the space's advance (K258), not
+      measured in such a face, keeps `TextWidthFace::new`. A text with a bidi control is boxed only where the
+      core's `qt_text_items` splits it (U+200E, U+200F; the entry below), else it takes its advance. README,
+      *A text's width*. Test `a_variable_face_at_its_default_instance_is_measured_as_qt_measures_it` (the core's
+      `qt-width-adwaita.txt`, 30 of 30 widths, K251 and K257, Adwaita Sans at 12, 13 and 18 px, scales 1 and
+      1.25; asked bold, at `wght` 700, none).
+- [x] [error 0.8.3] (KDE K323) iced, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
+      text item by item, so the drop-down (`drop_down/bounding.rs`) measures its text through
+      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its items `fonts::qt_text_items`'s (the core, round 24: byte ranges where
+      Qt's split was measured, `None` for a text outside it), each item shaped alone (no kerning across a
+      cut) and U+200F and U+200E given the space glyph at no advance, as that function's doc requires; as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
+      76 against 77 at 13 px). Lane: iced; at 0d6326c3a its `drop_down/bounding.rs` passes the text as one
+      item.
+  *Closed 2026-12-24, fixed (iced round 46):* `text_width` (`Items`) splits the line by
+      `fonts::qt_text_items`, shapes each item alone in the line's face (no kerning across a cut; harfrust gives
+      U+200E and U+200F the space glyph at no advance) and boxes them by
+      `TextWidthFace::qt_bounding_width_items`; a span cosmic-text lays right to left that holds U+200F alone is
+      taken. Tests `texts_of_several_items_are_as_wide_as_qt_measures_them` (the core's
+      `qt-bounding-width-items.txt`: 936 of 936 widths, Noto Sans Regular, Bold and Italic at 12, 13 and 18 px,
+      scales 1 and 1.25, "Echo Ελλάδα" 77 at 13 px), `a_line_of_two_scripts_is_boxed_by_its_items`.

@@ -202,9 +202,11 @@ impl UnderlineLook {
     /// the colour's alpha, [`thin_pen`]'s, from the column that holds the
     /// box's left edge to the one that holds its right edge (probes P18 and
     /// P21d, K252 and K341, at every scale from 0.9 to 0.2), its row the
-    /// line's at scale 1. Below scale 1 the clip is the widget's device span
-    /// ([`span`]): the line shows only where its row lies in it (K201, K205,
-    /// and K341's end at the bar's edge). `None` where nothing of it falls
+    /// line's at scale 1. Below scale 1, under Qt's raster rule
+    /// ([`crate::scale::qt_raster`], `layout.raster_rule` `QtRaster`), the
+    /// clip is the widget's device span ([`span`]): the line shows only
+    /// where its row lies in it (K201, K205, and K341's end at the bar's
+    /// edge); elsewhere the clip's edges are rounded as the line's. `None` where nothing of it falls
     /// inside the clip, or the scale is not finite and above 0.
     pub(crate) fn line(
         &self,
@@ -249,7 +251,7 @@ impl UnderlineLook {
                 self.color,
             ),
         };
-        let ((first, last), (upper, lower)) = if scale < 1.0 {
+        let ((first, last), (upper, lower)) = if scale < 1.0 && crate::scale::qt_raster() {
             let (first, last) = span(clip.x, clip.width, scale);
             let (upper, lower) = span(clip.y, clip.height, scale);
             ((first as f32, last as f32), (upper as f32, lower as f32))

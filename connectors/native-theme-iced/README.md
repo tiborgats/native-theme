@@ -1822,8 +1822,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a fallback face (all of its glyphs too, as under a family that is not
   installed) or that runs right to left, in a face the rule
   cannot be followed in (one without `glyf` outlines, a CFF font, a face
-  with variation axes, whose varied outlines FreeType rounds in steps not
-  measured), and for a glyph the face lacks. The space has causes of its
+  with variation axes drawn at another instance than its default, whose
+  varied outlines FreeType rounds in steps not measured: Adwaita Sans
+  asked bold, which cosmic-text draws at `wght` 700), and for a glyph the
+  face lacks. A face with variation axes asked at its default instance
+  (Adwaita Sans Regular) is measured as Qt measures it (K323, M45,
+  `fonts::TextWidthFace::at_default_instance`). The space has causes of its
   own, whatever the text: where the family asked for is not installed
   (the face its text falls back to gives the space) or the core cannot
   read the face (such a face as above), it is that face's own advance,
@@ -1842,8 +1846,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   same face by harfrust, cosmic-text's shaper, as Qt shapes it, so such a
   pair counts kerned, as Qt counts it ("Pre-Test": 45 at 9 pt, 48 at
   10 pt, as Qt). A line whose characters belong to more than one script
-  (Latin and Greek, say) takes its advance: Qt shapes it in runs of one
-  script each, which is not measured. The width is shaped in the language
+  is boxed item by item, as Qt boxes it (K323, M45: Latin, Greek and
+  Cyrillic, the core's `fonts::qt_text_items`, each item shaped alone,
+  `fonts::qt_bounding_width_items`; "Echo Ελλάδα" 77 at 10 pt where one
+  item gives 76), a U+200F an item of its own; a line of a script or a
+  bidi control that split was not measured for takes its advance, and so
+  does such a line's natural width (a tab's, a tool button's). The width is shaped in the language
   KDE's Qt shapes in (`fonts::qt_shaping_language`, K260), but cosmic-text
   0.15 shapes the glyphs it draws in none (its `shape.rs` sets no language
   on the buffer, and harfrust's `guess_segment_properties` guesses none):
