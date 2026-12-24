@@ -107,6 +107,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **native-theme**: an empty `[Icons] Theme` in kdeglobals is read (`SystemOverrides::kde_icon_theme_empty`), and kde-breeze then lays `breeze` with `IconThemeSpec::follows_scheme` `Some(false)`, so `IconColors::from_theme` gives no class a colour and the icons keep their files' colours, as Qt draws them there (measured, probe Q29); it laid the scheme's own theme in the scheme's colours.
+- **native-theme**: a negative `QT_DBL_CLICK_DIST` is stated as a double-click distance of 0, as Qt acts on it (measured, probe Q29); it was stated as read.
+- **native-theme**: the KDE reader reports Qt's artificial bold over a Thin or ExtraLight face unmarked (measured, probe Q29), and no longer reports a weight asked above an ExtraBold face as perhaps emboldened: Qt draws it plain.
+- **native-theme**: under `text-width`, `qt_mark_kerns` gives `Some(false)` where a mark's pieces sum narrower than the unsplit text, as Qt does not cut the line there (measured, probe Q29); it gave `None`.
 - **native-theme**: kde-breeze's expander header states its sides: 5 before the arrow, its 10 px arrow centred in Breeze's 20 px indicator box at the header's edge, so with the gap of 9 the title starts at 24, and 0 after the title, mirrored from right to left (measured, probe Q31); they were unstated, each toolkit's own.
 - **native-theme**: `DialogButtonOrder`'s doc says what it states: whether the accepting button stands before or after the rejecting one in the reading direction, not which end of the row it takes; where a theme's `button_order` and `button_roles` disagree on the two, `button_order` holds and the two roles change places, so a theme's `button_order = "primary_right"` over kde-breeze still puts Cancel before OK.
 - **native-theme**: kde-breeze's combo box field states a margin of 1 on every side: its frame is drawn 1 inside the box Qt sizes, so a connector that lays the box at Qt's height draws the frame at Qt's place.
