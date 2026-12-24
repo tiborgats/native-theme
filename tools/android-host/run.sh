@@ -133,7 +133,7 @@ cd "$host" || fail "no $host"
 ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest >"$out/build.txt" 2>&1
 status=$?
 note "gradlew assembleDebug assembleDebugAndroidTest: exit $status"
-[ $status -eq 0 ] || { tail -n 60 "$out/build.txt"; fail "build failed"; }
+[ $status -eq 0 ] || { grep -E '^(e|w): ' "$out/build.txt" | grep -v '^w: .*deprecated' | head -n 300; tail -n 60 "$out/build.txt"; fail "build failed"; }
 for configuration in debugRuntimeClasspath debugAndroidTestRuntimeClasspath; do
   ./gradlew --no-daemon :app:dependencies --configuration "$configuration" >>"$out/dependencies.txt" 2>&1
 done
