@@ -1819,6 +1819,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .or(Some(CARET_BLINK_OFF_MS)),
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
             shape: None,
+            shown_in_read_only: None,
+            direction_mark: None,
         },
         elevations: Arc::from([]),
         marks: Marks::default(),

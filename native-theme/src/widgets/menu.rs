@@ -123,16 +123,31 @@ pub struct MenuWidget {
     /// it is `None` leaves the keys to its toolkit's own menu, or, where the
     /// toolkit has none, binds no platform key, timer or pairing rule.
     pub interaction: Option<MenuInteraction>,
-    /// How an item's label is put on whole logical pixels in the item less
-    /// its padding where the spare room is odd; `None` where no source
-    /// states it (the toolkit's own). The baseline inside the label's line
-    /// box stays its [`centre_baseline`](TextStyle::centre_baseline)'s.
-    /// Under KDE (`OddPixelBelow`): Breeze centres each piece of an item by
-    /// whole-number division, so the odd pixel stays under the piece; the
-    /// item is `max(L, 20) + 1` high inside its padding of 4 above and
-    /// below, `L` the text's line, and the line's top is `4 +
-    /// floor((max(L, 20) + 1 − L) / 2)` below the item's (kde-more.md K181:
-    /// twelve fonts of twelve, scale 1). Not measured: fractional scales.
+    /// How an item's label is put on whole logical pixels in its room where
+    /// the spare room is odd; `None` where no source states it (the
+    /// toolkit's own). The baseline inside the label's line box stays its
+    /// [`centre_baseline`](TextStyle::centre_baseline)'s.
+    ///
+    /// The room is the item less its top padding at each end: from
+    /// `padding.top` below the item's top to `padding.top` above its bottom,
+    /// in an item `H` high as it is laid, whatever sets that height (the
+    /// label's line, the least height, the check box, the icon). The label's
+    /// line `L` (the item's [`item`](Self::item) part for the query) stands
+    /// at `padding.top` plus the centring's offset of `L` in a room
+    /// `H − 2 × padding.top` high; under `OddPixelBelow` its top is
+    /// `padding.top + floor((H − 2 × padding.top − L) / 2)` below the
+    /// item's. Where the bottom padding is larger than the top one, its
+    /// excess is room: Breeze lays its margin (`MenuItem_MarginHeight`, 4)
+    /// at both ends round a content the largest of the text line, 20, the
+    /// check box (20) and the icon, plus one pixel, which kde-breeze states
+    /// as the fifth pixel of `menu.item`'s bottom padding (padding 4 above
+    /// and 5 below, least height 29). So the rule gives Breeze's
+    /// `4 + floor((max(L, 20) + 1 − L) / 2)` (kde-more.md K181: twelve fonts
+    /// of twelve, scale 1, a 16 px icon), and beside an icon `I` taller
+    /// than 20, `4 + floor((I + 1 − L) / 2)` (K181's sizing; not measured
+    /// with such an icon). Paddings other than kde-breeze's 4 above and 5
+    /// below are this rule's extension and were not measured. Not measured:
+    /// fractional scales.
     pub label_centring: Option<WholePixelCentring>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,

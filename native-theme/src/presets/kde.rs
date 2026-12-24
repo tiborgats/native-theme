@@ -244,8 +244,8 @@ use crate::layout::{
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing, TooltipCharTime, Transition,
-    UiTimings,
+    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing,
+    TooltipCharTime, Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -296,7 +296,7 @@ use crate::typography::{
 };
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
-    MessageWidget, RichTextWidget, TagWidget,
+    MessageWidget, RichTextLayout, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -307,12 +307,12 @@ use crate::widgets::{
     SegmentedControlWidget, SwitchWidget,
 };
 use crate::widgets::{
-    ColorSwatch, MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
-    ToolbarWidget,
+    CaretTyping, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, ProgressLabelLayout, SidebarInteraction,
 };
 use crate::widgets::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal, MenuInteraction,
-    ProgressLabelLayout, SidebarInteraction,
+    ColorSwatch, MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
+    ToolbarWidget,
 };
 use crate::widgets::{
     InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
@@ -2359,6 +2359,12 @@ const CARET_BLINK_OFF_MS: u32 = 500;
 // `cursorRectangle` at qtdeclarative v6.12.1)
 const CARET_WIDTH: f32 = 1.0;
 
+/// Whether a focused read-only field draws the caret.
+// `caret.shown_in_read_only`: kde-more.md K803 (measured, probe Q36, a read-only `QLineEdit` and
+// `QTextEdit` focused by a click, xcb, light and dark, scales 1 and 2): no caret over 6 s, the
+// field's inside equal to the field unfocused, 8 of 8 captures a widget
+const CARET_SHOWN_IN_READ_ONLY: bool = false;
+
 /// How long a tooltip stays, in milliseconds.
 // `timings.tooltip_hide_ms`: kde-more.md K82: a Qt Widgets tooltip hides after 10,000 ms, 40 more
 // for each character beyond 100 (qtooltip.cpp `restartExpireTimer` at qtbase v6.12.1)
@@ -2960,7 +2966,12 @@ type EdgeReading = (f32, RowEdge, f32, u32, u32);
 // the grid's line takes that device row, at 0.6 the top edges of odd rows read the tint; a
 // `QListWidget` insets its selection, so its edge rows
 // never hold the fill. The palettes: probe Q32's (`q32-rows.md`'s header), Q29's (K715).
-const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 30]); 2] = [
+// kde-more.md K766 (measured, probe Q35, the same set-up, each run twice, equal): the rule at
+// 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25, the rows after 1.25's; at 0.95 the cover 0.75
+// read two colours a step apart and a cover of 1/2 either row, so neither is stated there; at 1.2
+// the cover 0.6, and at 1.75 and 2.25 every cover, the plain fill; K767: the same beside a
+// selected neighbour, K768 beside two, K770 right to left, K771 beside a hovered neighbour.
+const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 113]); 2] = [
     (
         [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
         [
@@ -2994,6 +3005,89 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 30]); 2] = [
             (0.6, RowEdge::Bottom, 0.8, 0x4fb5_eaff, 0xc7e2_f5ff),
             (1.25, RowEdge::Top, 0.75, 0x42b0_eaff, 0xc3e1_f5ff),
             (1.25, RowEdge::Bottom, 0.75, 0x42b0_eaff, 0xc3e1_f5ff),
+            (0.95, RowEdge::Top, 0.55, 0x42b0_e9ff, 0xc4e0_f5ff),
+            (0.95, RowEdge::Top, 0.6, 0x44b0_e9ff, 0xc4e1_f5ff),
+            (0.95, RowEdge::Top, 0.65, 0x45b1_e9ff, 0xc4e1_f5ff),
+            (0.95, RowEdge::Top, 0.7, 0x46b2_e9ff, 0xc5e1_f5ff),
+            (0.95, RowEdge::Top, 0.8, 0x47b2_eaff, 0xc5e2_f5ff),
+            (0.95, RowEdge::Top, 0.85, 0x46b2_eaff, 0xc5e1_f5ff),
+            (0.95, RowEdge::Top, 0.9, 0x44b0_eaff, 0xc5e0_f5ff),
+            (0.95, RowEdge::Top, 0.95, 0x42af_eaff, 0xc3e1_f6ff),
+            (0.95, RowEdge::Bottom, 0.55, 0x41b0_e9ff, 0xc3e1_f5ff),
+            (0.95, RowEdge::Bottom, 0.6, 0x43b0_e9ff, 0xc4e0_f5ff),
+            (0.95, RowEdge::Bottom, 0.65, 0x45b1_e9ff, 0xc4e1_f5ff),
+            (0.95, RowEdge::Bottom, 0.7, 0x46b2_eaff, 0xc4e1_f5ff),
+            (0.95, RowEdge::Bottom, 0.8, 0x47b2_e9ff, 0xc5e1_f5ff),
+            (0.95, RowEdge::Bottom, 0.85, 0x46b2_e9ff, 0xc4e1_f6ff),
+            (0.95, RowEdge::Bottom, 0.9, 0x44b0_e9ff, 0xc4e1_f5ff),
+            (0.95, RowEdge::Bottom, 0.95, 0x41af_e9ff, 0xc3e1_f6ff),
+            (0.85, RowEdge::Top, 0.55, 0x47b2_e9ff, 0xc4e1_f5ff),
+            (0.85, RowEdge::Top, 0.6, 0x48b2_e9ff, 0xc5e2_f5ff),
+            (0.85, RowEdge::Top, 0.65, 0x49b3_eaff, 0xc5e2_f5ff),
+            (0.85, RowEdge::Top, 0.7, 0x4ab3_eaff, 0xc6e1_f5ff),
+            (0.85, RowEdge::Top, 0.75, 0x4ab3_eaff, 0xc5e1_f6ff),
+            (0.85, RowEdge::Top, 0.8, 0x4ab3_eaff, 0xc5e2_f5ff),
+            (0.85, RowEdge::Top, 0.85, 0x48b2_e9ff, 0xc5e1_f6ff),
+            (0.85, RowEdge::Top, 0.9, 0x46b1_eaff, 0xc4e1_f5ff),
+            (0.85, RowEdge::Top, 0.95, 0x42b0_eaff, 0xc3e1_f5ff),
+            (0.85, RowEdge::Bottom, 0.5, 0x44b0_e9ff, 0xc4e1_f5ff),
+            (0.85, RowEdge::Bottom, 0.55, 0x46b2_e9ff, 0xc5e1_f5ff),
+            (0.85, RowEdge::Bottom, 0.6, 0x48b2_eaff, 0xc5e1_f5ff),
+            (0.85, RowEdge::Bottom, 0.65, 0x48b2_eaff, 0xc6e2_f6ff),
+            (0.85, RowEdge::Bottom, 0.7, 0x49b2_eaff, 0xc5e2_f5ff),
+            (0.85, RowEdge::Bottom, 0.75, 0x4ab3_eaff, 0xc5e1_f6ff),
+            (0.85, RowEdge::Bottom, 0.8, 0x4ab3_eaff, 0xc5e2_f5ff),
+            (0.85, RowEdge::Bottom, 0.85, 0x48b2_eaff, 0xc5e1_f5ff),
+            (0.85, RowEdge::Bottom, 0.9, 0x45b1_eaff, 0xc5e1_f5ff),
+            (0.85, RowEdge::Bottom, 0.95, 0x42b0_eaff, 0xc3e0_f5ff),
+            (0.65, RowEdge::Top, 0.55, 0x4fb6_ebff, 0xc8e2_f5ff),
+            (0.65, RowEdge::Top, 0.6, 0x50b5_eaff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Top, 0.65, 0x4fb6_eaff, 0xc8e2_f6ff),
+            (0.65, RowEdge::Top, 0.7, 0x50b5_ebff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Top, 0.75, 0x4fb5_eaff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Top, 0.8, 0x4db5_eaff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Top, 0.85, 0x4bb3_eaff, 0xc6e2_f6ff),
+            (0.65, RowEdge::Top, 0.9, 0x47b2_eaff, 0xc6e1_f5ff),
+            (0.65, RowEdge::Top, 0.95, 0x43b0_e9ff, 0xc3e1_f5ff),
+            (0.65, RowEdge::Bottom, 0.5, 0x4db5_eaff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Bottom, 0.55, 0x4fb5_eaff, 0xc7e2_f6ff),
+            (0.65, RowEdge::Bottom, 0.6, 0x50b6_eaff, 0xc7e3_f5ff),
+            (0.65, RowEdge::Bottom, 0.65, 0x50b6_ebff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Bottom, 0.7, 0x4fb5_eaff, 0xc7e2_f5ff),
+            (0.65, RowEdge::Bottom, 0.75, 0x4fb5_eaff, 0xc8e2_f5ff),
+            (0.65, RowEdge::Bottom, 0.8, 0x4eb4_eaff, 0xc6e2_f5ff),
+            (0.65, RowEdge::Bottom, 0.85, 0x4bb3_eaff, 0xc6e2_f6ff),
+            (0.65, RowEdge::Bottom, 0.9, 0x47b1_e9ff, 0xc5e1_f5ff),
+            (0.65, RowEdge::Bottom, 0.95, 0x43b0_eaff, 0xc3e1_f5ff),
+            (0.55, RowEdge::Top, 0.55, 0x53b7_ebff, 0xc9e3_f6ff),
+            (0.55, RowEdge::Top, 0.6, 0x54b7_eaff, 0xc8e3_f5ff),
+            (0.55, RowEdge::Top, 0.65, 0x53b8_ebff, 0xc9e3_f5ff),
+            (0.55, RowEdge::Top, 0.7, 0x53b7_eaff, 0xc8e3_f5ff),
+            (0.55, RowEdge::Top, 0.75, 0x51b6_ebff, 0xc8e2_f6ff),
+            (0.55, RowEdge::Top, 0.8, 0x50b6_ebff, 0xc7e2_f5ff),
+            (0.55, RowEdge::Top, 0.85, 0x4cb4_e9ff, 0xc7e2_f6ff),
+            (0.55, RowEdge::Top, 0.9, 0x49b2_eaff, 0xc5e1_f5ff),
+            (0.55, RowEdge::Top, 0.95, 0x43b0_e9ff, 0xc4e1_f6ff),
+            (0.55, RowEdge::Bottom, 0.5, 0x52b6_eaff, 0xc8e3_f5ff),
+            (0.55, RowEdge::Bottom, 0.55, 0x54b7_ebff, 0xc8e3_f6ff),
+            (0.55, RowEdge::Bottom, 0.6, 0x53b7_eaff, 0xc9e3_f5ff),
+            (0.55, RowEdge::Bottom, 0.65, 0x53b7_ebff, 0xc9e3_f5ff),
+            (0.55, RowEdge::Bottom, 0.7, 0x53b6_eaff, 0xc8e2_f5ff),
+            (0.55, RowEdge::Bottom, 0.75, 0x52b6_ebff, 0xc8e2_f6ff),
+            (0.55, RowEdge::Bottom, 0.8, 0x50b5_ebff, 0xc7e2_f5ff),
+            (0.55, RowEdge::Bottom, 0.85, 0x4db4_e9ff, 0xc6e2_f5ff),
+            (0.55, RowEdge::Bottom, 0.9, 0x48b2_eaff, 0xc5e2_f5ff),
+            (0.55, RowEdge::Bottom, 0.95, 0x44b0_e9ff, 0xc3e1_f6ff),
+            (1.1, RowEdge::Top, 0.6, 0x3fae_e9ff, 0xc3e0_f5ff),
+            (1.1, RowEdge::Top, 0.7, 0x43b0_e9ff, 0xc3e1_f5ff),
+            (1.1, RowEdge::Top, 0.8, 0x44b1_e9ff, 0xc4e1_f5ff),
+            (1.1, RowEdge::Top, 0.9, 0x43b0_eaff, 0xc4e1_f5ff),
+            (1.1, RowEdge::Bottom, 0.6, 0x3fae_e9ff, 0xc3e0_f5ff),
+            (1.1, RowEdge::Bottom, 0.7, 0x43b0_e9ff, 0xc3e1_f5ff),
+            (1.1, RowEdge::Bottom, 0.8, 0x45b1_e9ff, 0xc4e1_f5ff),
+            (1.1, RowEdge::Bottom, 0.9, 0x43b0_eaff, 0xc4e1_f5ff),
+            (1.2, RowEdge::Top, 0.8, 0x43b0_e9ff, 0xc3e1_f5ff),
+            (1.2, RowEdge::Bottom, 0.8, 0x43b0_e9ff, 0xc3e1_f5ff),
         ],
     ),
     (
@@ -3029,6 +3123,89 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 30]); 2] = [
             (0.6, RowEdge::Bottom, 0.8, 0x3aa0_d6ff, 0x1b3e_50ff),
             (1.25, RowEdge::Top, 0.75, 0x3dab_e5ff, 0x1b40_54ff),
             (1.25, RowEdge::Bottom, 0.75, 0x3dab_e5ff, 0x1b40_54ff),
+            (0.95, RowEdge::Top, 0.55, 0x3caa_e3ff, 0x1b40_54ff),
+            (0.95, RowEdge::Top, 0.6, 0x3ca8_e1ff, 0x1b40_53ff),
+            (0.95, RowEdge::Top, 0.65, 0x3ba8_e0ff, 0x1b3f_52ff),
+            (0.95, RowEdge::Top, 0.7, 0x3ba7_deff, 0x1b3f_52ff),
+            (0.95, RowEdge::Top, 0.8, 0x3ba6_deff, 0x1c40_53ff),
+            (0.95, RowEdge::Top, 0.85, 0x3ba7_dfff, 0x1b40_53ff),
+            (0.95, RowEdge::Top, 0.9, 0x3ba8_e2ff, 0x1b40_53ff),
+            (0.95, RowEdge::Top, 0.95, 0x3dab_e5ff, 0x1b41_54ff),
+            (0.95, RowEdge::Bottom, 0.55, 0x3cab_e4ff, 0x1b41_54ff),
+            (0.95, RowEdge::Bottom, 0.6, 0x3ba9_e2ff, 0x1b40_53ff),
+            (0.95, RowEdge::Bottom, 0.65, 0x3ca8_e0ff, 0x1b40_53ff),
+            (0.95, RowEdge::Bottom, 0.7, 0x3ba7_dfff, 0x1b3f_52ff),
+            (0.95, RowEdge::Bottom, 0.8, 0x3ba6_ddff, 0x1b3f_52ff),
+            (0.95, RowEdge::Bottom, 0.85, 0x3ca7_dfff, 0x1b3f_53ff),
+            (0.95, RowEdge::Bottom, 0.9, 0x3ca8_e1ff, 0x1b3f_53ff),
+            (0.95, RowEdge::Bottom, 0.95, 0x3cab_e4ff, 0x1b40_54ff),
+            (0.85, RowEdge::Top, 0.55, 0x3ca7_dfff, 0x1b40_53ff),
+            (0.85, RowEdge::Top, 0.6, 0x3ba6_ddff, 0x1b3f_52ff),
+            (0.85, RowEdge::Top, 0.65, 0x3ba5_dcff, 0x1b3f_52ff),
+            (0.85, RowEdge::Top, 0.7, 0x3ba4_dbff, 0x1b3f_51ff),
+            (0.85, RowEdge::Top, 0.75, 0x3ba5_dbff, 0x1b3f_52ff),
+            (0.85, RowEdge::Top, 0.8, 0x3ba5_dcff, 0x1c3f_52ff),
+            (0.85, RowEdge::Top, 0.85, 0x3ba6_ddff, 0x1b3f_51ff),
+            (0.85, RowEdge::Top, 0.9, 0x3ca7_e0ff, 0x1b40_53ff),
+            (0.85, RowEdge::Top, 0.95, 0x3cab_e4ff, 0x1b40_54ff),
+            (0.85, RowEdge::Bottom, 0.5, 0x3ca8_e1ff, 0x1b40_53ff),
+            (0.85, RowEdge::Bottom, 0.55, 0x3ba7_dfff, 0x1b3f_52ff),
+            (0.85, RowEdge::Bottom, 0.6, 0x3ba6_deff, 0x1b3f_52ff),
+            (0.85, RowEdge::Bottom, 0.65, 0x3ba5_ddff, 0x1b3f_52ff),
+            (0.85, RowEdge::Bottom, 0.7, 0x3ba4_dcff, 0x1b3f_51ff),
+            (0.85, RowEdge::Bottom, 0.75, 0x3ba4_dbff, 0x1b3f_52ff),
+            (0.85, RowEdge::Bottom, 0.8, 0x3ba5_dcff, 0x1b3e_51ff),
+            (0.85, RowEdge::Bottom, 0.85, 0x3ba5_deff, 0x1b3f_52ff),
+            (0.85, RowEdge::Bottom, 0.9, 0x3ba7_e1ff, 0x1b3f_53ff),
+            (0.85, RowEdge::Bottom, 0.95, 0x3dab_e4ff, 0x1b41_54ff),
+            (0.65, RowEdge::Top, 0.55, 0x3aa1_d6ff, 0x1b3e_51ff),
+            (0.65, RowEdge::Top, 0.6, 0x399f_d4ff, 0x1b3d_50ff),
+            (0.65, RowEdge::Top, 0.65, 0x39a0_d5ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Top, 0.7, 0x3a9f_d5ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Top, 0.75, 0x3aa1_d6ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Top, 0.8, 0x3aa1_d7ff, 0x1b3e_51ff),
+            (0.65, RowEdge::Top, 0.85, 0x3aa3_daff, 0x1b3f_51ff),
+            (0.65, RowEdge::Top, 0.9, 0x3ba6_deff, 0x1b3f_52ff),
+            (0.65, RowEdge::Top, 0.95, 0x3da9_e2ff, 0x1b40_54ff),
+            (0.65, RowEdge::Bottom, 0.5, 0x3aa2_d8ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Bottom, 0.55, 0x3aa0_d6ff, 0x1c3e_50ff),
+            (0.65, RowEdge::Bottom, 0.6, 0x3aa0_d5ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Bottom, 0.65, 0x39a0_d5ff, 0x1b3d_4fff),
+            (0.65, RowEdge::Bottom, 0.7, 0x3a9f_d5ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Bottom, 0.75, 0x39a0_d5ff, 0x1b3e_50ff),
+            (0.65, RowEdge::Bottom, 0.8, 0x3ba1_d7ff, 0x1b3f_51ff),
+            (0.65, RowEdge::Bottom, 0.85, 0x3ba3_daff, 0x1b3f_51ff),
+            (0.65, RowEdge::Bottom, 0.9, 0x3ba6_deff, 0x1b3f_52ff),
+            (0.65, RowEdge::Bottom, 0.95, 0x3caa_e3ff, 0x1b40_54ff),
+            (0.55, RowEdge::Top, 0.55, 0x399d_d1ff, 0x1c3d_4fff),
+            (0.55, RowEdge::Top, 0.6, 0x399d_d0ff, 0x1b3d_4fff),
+            (0.55, RowEdge::Top, 0.65, 0x389d_d1ff, 0x1b3d_4eff),
+            (0.55, RowEdge::Top, 0.7, 0x399d_d1ff, 0x1b3d_4fff),
+            (0.55, RowEdge::Top, 0.75, 0x399e_d3ff, 0x1b3e_50ff),
+            (0.55, RowEdge::Top, 0.8, 0x3aa0_d5ff, 0x1b3d_50ff),
+            (0.55, RowEdge::Top, 0.85, 0x3aa2_d8ff, 0x1b3f_51ff),
+            (0.55, RowEdge::Top, 0.9, 0x3ba6_ddff, 0x1b3f_52ff),
+            (0.55, RowEdge::Top, 0.95, 0x3ca9_e2ff, 0x1b40_53ff),
+            (0.55, RowEdge::Bottom, 0.5, 0x399e_d2ff, 0x1b3c_4fff),
+            (0.55, RowEdge::Bottom, 0.55, 0x3a9d_d2ff, 0x1c3d_4fff),
+            (0.55, RowEdge::Bottom, 0.6, 0x399d_d1ff, 0x1b3d_4fff),
+            (0.55, RowEdge::Bottom, 0.65, 0x389d_d1ff, 0x1b3c_4fff),
+            (0.55, RowEdge::Bottom, 0.7, 0x399d_d1ff, 0x1b3d_4fff),
+            (0.55, RowEdge::Bottom, 0.75, 0x3a9e_d3ff, 0x1b3e_50ff),
+            (0.55, RowEdge::Bottom, 0.8, 0x3aa0_d5ff, 0x1b3e_50ff),
+            (0.55, RowEdge::Bottom, 0.85, 0x3ba2_d8ff, 0x1b3e_50ff),
+            (0.55, RowEdge::Bottom, 0.9, 0x3ba5_ddff, 0x1b3f_52ff),
+            (0.55, RowEdge::Bottom, 0.95, 0x3da9_e2ff, 0x1b40_54ff),
+            (1.1, RowEdge::Top, 0.6, 0x3cac_e7ff, 0x1b40_54ff),
+            (1.1, RowEdge::Top, 0.7, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.1, RowEdge::Top, 0.8, 0x3ca8_e1ff, 0x1b40_53ff),
+            (1.1, RowEdge::Top, 0.9, 0x3caa_e3ff, 0x1b40_53ff),
+            (1.1, RowEdge::Bottom, 0.6, 0x3cac_e7ff, 0x1b40_54ff),
+            (1.1, RowEdge::Bottom, 0.7, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.1, RowEdge::Bottom, 0.8, 0x3ca8_e0ff, 0x1b40_53ff),
+            (1.1, RowEdge::Bottom, 0.9, 0x3caa_e3ff, 0x1b40_53ff),
+            (1.2, RowEdge::Top, 0.8, 0x3ca9_e2ff, 0x1c40_53ff),
+            (1.2, RowEdge::Bottom, 0.8, 0x3ca9_e2ff, 0x1b40_53ff),
         ],
     ),
 ];
@@ -3534,7 +3711,8 @@ const MENU_CHECK_COLUMN: [f32; 2] = [6.0, 19.0];
 /// top edge level with the item's, so its first item 4 px lower. Plasma 6.8
 /// starts no X11 session (`docs/issues/0004_kde-hand-overrides-rationale.md`
 /// §4.1: plasma-workspace v6.8.2 has no X11 session start-up), so this is
-/// the place without a reader, and where the reader read no session type.
+/// the place without a reader, and where the reader read no session type,
+/// from left to right.
 // `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, K481, K482 (measured, KWin 6.8.4,
 // Qt 6.12.1): the positioner anchored at the item's rectangle with no offset, KWin's configure
 // at the item's right edge and top (qwaylandxdgshell.cpp `createPositioner` at qtbase v6.12.1;
@@ -3549,14 +3727,26 @@ const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, 0.0];
 // `PM_MenuHMargin` 4, at breeze v6.8.4)
 const MENU_SUBMENU_OFFSET_X11: [f32; 2] = [-5.0, -4.0];
 
+/// Where a submenu opens on X11 from right to left: 4 px over its menu's
+/// left edge, its first item level with the item, so the panel 4 px higher.
+// `menu.submenu_offset`: kde-more.md K775 (measured, probe Q35, xcb on Xvfb and offscreen, Qt
+// 6.12.1, light and dark, scales 1, 1.25, 1.5 and 2, the keyboard and the pointer: the submenu's
+// window ends 4 px right of the menu's left edge, where left to right it starts 5 px left of the
+// right edge; its top 4 above the item's top, 64 of 64 readings a run)
+const MENU_SUBMENU_OFFSET_X11_RTL: [f32; 2] = [-4.0, -4.0];
+
 /// Where a submenu opens in the session the reader read
-/// (`SystemOverrides::kde_x11_session`): X11's place on an X11 session, else
-/// KWin Wayland's.
-fn submenu_offset(system: Option<&SystemOverrides>) -> [f32; 2] {
-    if system.and_then(|s| s.kde_x11_session) == Some(true) {
-        MENU_SUBMENU_OFFSET_X11
-    } else {
-        MENU_SUBMENU_OFFSET
+/// (`SystemOverrides::kde_x11_session`): X11's place on an X11 session, its
+/// own from right to left, else KWin Wayland's from left to right; `None`
+/// from right to left there, which no probe measured (X11's differs by a
+/// pixel between the directions, K775).
+fn submenu_offset(system: Option<&SystemOverrides>, direction: Direction) -> Option<[f32; 2]> {
+    let x11 = system.and_then(|s| s.kde_x11_session) == Some(true);
+    match (x11, direction) {
+        (false, Direction::Rtl) => None,
+        (false, _) => Some(MENU_SUBMENU_OFFSET),
+        (true, Direction::Rtl) => Some(MENU_SUBMENU_OFFSET_X11_RTL),
+        (true, _) => Some(MENU_SUBMENU_OFFSET_X11),
     }
 }
 
@@ -4404,8 +4594,9 @@ const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 /// The side of a rich-text bullet, a filled disc.
 // `rich_text.bullet` size: kde-more.md K743 (measured, probe Q31, `QTextBrowser` with Markdown,
 // light and dark, scales 1 and 2): a filled disc 6 x 6 at 1 (12 x 12 at 2), logical rows 6 to 12
-// of the item's 18 px line, centred on it; with Noto Sans 10 alone (how it follows the font is
-// not measured)
+// of the item's 18 px line, centred on it; K793 (probe Q35): floor(18 / 3) at Noto Sans 10, its
+// font height (`QFontMetrics::height`, K173) 18, and floor(h / 3) of the font height at other
+// fonts, which `rich_text.layout` states
 const RICH_TEXT_BULLET_SIZE: f32 = 6.0;
 
 /// How far each level of a rich-text list indents its items' text.
@@ -4415,12 +4606,14 @@ const RICH_TEXT_LIST_INDENT: f32 = 40.0;
 
 /// The distance from a rich-text bullet to its item's text.
 // `rich_text.bullet_gap`: kde-more.md K743 (measured): the disc at logical x 35 to 41, the text at
-// 44
+// 44; K793 (probe Q35): the whole advance of a space at Noto Sans 10, 3, and that advance at other
+// fonts, which `rich_text.layout` states
 const RICH_TEXT_BULLET_GAP: f32 = 3.0;
 
 /// Where a rich-text list's numbers stand in their column.
 // `rich_text.number_align`: kde-more.md K744 (measured, left to right): "8.", "9." and "10." end on
-// the same device column (39 to 40 at 1, 79 to 80 at 2), "10." starting further left
+// the same device column (39 to 40 at 1, 79 to 80 at 2), "10." starting further left; K792 (probe
+// Q35): against the item text's start less a space's whole advance
 const RICH_TEXT_NUMBER_ALIGN: TitleAlign = TitleAlign::End;
 
 /// A rich-text block quote's distance from the left and the right edge of the document's text.
@@ -4460,7 +4653,9 @@ const MESSAGE_FILL_RADIUS: f32 = 3.0;
 // `message.icon_centred_up_to`: kde-more.md K757 (probe Q34, measured): Kirigami's
 // `InlineMessage` centres its icon beside every text up to 37 px high and places it at the
 // content's top + 4 beside every text from 38 up, whatever the line count, light and dark, scales
-// 1 and 2; read at whole heights only, so 37 is the tallest height read centred
+// 1 and 2; read at whole heights only, so 37 is the tallest height read centred; a text's height
+// compared rounded up to a whole logical pixel, as K753 and K754 read Qt laying out Kirigami's
+// dialog heading (extended to the message's label, not read)
 const MESSAGE_ICON_CENTRED_UP_TO: f32 = 37.0;
 
 /// The space between the box a closable tag's text is laid in and its remove button.
@@ -6867,6 +7062,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .or(Some(CARET_BLINK_OFF_MS)),
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
             shape: Some(CaretShape::Bar),
+            shown_in_read_only: Some(CARET_SHOWN_IN_READ_ONLY),
+            // `caret.direction_mark`: kde-more.md K808 (measured, probe Q36): one cursor at every
+            // position of a line of Latin and Hebrew, a flag at its top toward the text's
+            // direction there
+            direction_mark: Some(CaretDirectionMark::QtFlag),
         },
         elevations: Arc::from([]),
         marks: marks(),
@@ -6928,7 +7128,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
             motion,
-            submenu_offset(system),
+            submenu_offset(system, ctx.direction),
         ),
         menu_bar: menu_bar(c, &colors, ctx.window_active),
         sidebar: sidebar(
@@ -6963,6 +7163,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 // `QFontMetrics::height()`, the font height
                 (font_height_px(&ui_face, typography.body.size_px), None),
                 Some(field_text_box_px(&ui_face, typography.body.size_px)),
+                // `input.caret_typing`: kde-more.md K806 (measured, probe Q36, `QLineEdit`): solid
+                // while typed in, the blink restarting at each key's release; the number field,
+                // which `input` holds too, not measured (a `QSpinBox`'s editor not read)
+                CaretTyping::SolidUntilRelease,
                 motion,
             ),
             c,
@@ -6982,6 +7186,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 (line, Some(gap))
             },
             None,
+            // `text_area.caret_typing`: kde-more.md K807 (measured, probe Q36, `QTextEdit`): a press
+            // shows the caret, the blink keeps its own phase
+            CaretTyping::ShownAtPress,
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -8741,10 +8948,10 @@ fn checkbox(
     // `checkbox.hover_line_over`: kde-more.md K211: the hover line is a stroke of its own over the
     // line (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     checkbox.hover_line_over = Some(true);
-    // `checkbox.check_reveal`: kde-more.md K178 (measured): from unchecked to checked the mark is
-    // drawn along its lines and fades in with the fill (coverage 0.10 at 32 ms to 1.00 from 117
-    // ms), from partly checked to checked at once, from unchecked to partly checked only at the
-    // end; K52
+    // `checkbox.check_reveal`: kde-more.md K178 (measured, light at 1; its second run and K318,
+    // light and dark at 1 and 2): from unchecked to checked the mark is drawn along its lines and
+    // fades in with the fill (coverage 0.10 at 32 ms to 1.00 from 117 ms), from partly checked to
+    // checked at once, from unchecked to partly checked only at the end; K52
     checkbox.check_reveal = Some(MarkReveal::DrawnAlong);
     checkbox
 }
@@ -9208,7 +9415,10 @@ fn list(
     // The list's highlight clipped to its box as whole device pixels: kde-more.md K451 (probe G9:
     // the painter's clip the row less its margin, logical (1, 73, 194, 22) of the viewport,
     // K765), K764 (recomputed from K451's 16 recordings at 0.5 to 2, light and dark:
-    // `qt_clip_rect`'s one rounding, halves away from zero, gives all 64 box edges)
+    // `qt_clip_rect`'s one rounding, halves away from zero, gives all 64 box edges). Those read
+    // only the hovered row of an unfocused `QListView`; the clip stands on the highlight's base,
+    // so it extends that reading to a focused view's hovered row, the tree view and the selected
+    // and pressed rows, which were not read
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
         .base([
             PartProp::Margin(Edges::symmetric(
@@ -9863,7 +10073,7 @@ fn window(
 /// font's ([`helper_text`]) in the window's inactive text colour.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the two fields differ in padding, least height, text line and text box"
+    reason = "the two fields differ in padding, least height, text line, text box and caret"
 )]
 fn input(
     c: &SchemeColors,
@@ -9874,6 +10084,7 @@ fn input(
     min_height: Option<f32>,
     line: (f32, Option<f32>),
     text_box: Option<(f32, f32)>,
+    caret_typing: CaretTyping,
     motion: KdeMotion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
@@ -9963,6 +10174,12 @@ fn input(
     );
     // `input.text_box_height`: kde-more.md K240 (measured)
     input.text_box_height = text_box.map(|(height, _)| height);
+    // `input.interaction`, `text_area.interaction`: kde-more.md K264, K270 (measured: Escape
+    // ignored by the line edit, the text edits `QPlainTextEdit` and `QTextEdit` and the spin box),
+    // K243 (measured: the spin box's keys, ends and selection), K246 (measured: the text at the
+    // side of its own direction, a text area's alike)
+    input.interaction = Some(InputInteraction::QLineEdit);
+    input.caret_typing = Some(caret_typing);
     input
 }
 
@@ -10019,10 +10236,6 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
     input.wheel_steps = Some(true);
-    // `input.interaction`: kde-more.md K264, K270 (measured: Escape ignored by the line edit, the
-    // text edits and the spin box), K243 (measured: the spin box's keys, ends and selection),
-    // K246 (measured: the text at the side of its own direction)
-    input.interaction = Some(InputInteraction::QLineEdit);
     input
 }
 
@@ -10588,8 +10801,9 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
 /// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
 /// radio button in its column (K40, K41); a submenu overlaps its menu at
-/// `submenu_offset`, the session's place ([`submenu_offset`]; K84, K85,
-/// K481 to K483); a section's text is bold at 0.7 (K89), laid at `section_line`, the
+/// `submenu_offset`, the session's place, none stated from right to left
+/// under KWin Wayland ([`submenu_offset`]; K84, K85, K481 to K483, K775); a
+/// section's text is bold at 0.7 (K89), laid at `section_line`, the
 /// height of the menu font's bold face (K184), and centred by `section_face`,
 /// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
@@ -10609,7 +10823,7 @@ fn menu(
     icon_size: f32,
     direction: Direction,
     motion: KdeMotion,
-    submenu_offset: [f32; 2],
+    submenu_offset: Option<[f32; 2]>,
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
         // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
@@ -10763,7 +10977,7 @@ fn menu(
     );
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
-    menu.submenu_offset = Some(submenu_offset);
+    menu.submenu_offset = submenu_offset;
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
@@ -10772,8 +10986,11 @@ fn menu(
     // `QMenuBar` it opens from, their keys, focus, letters and titles
     menu.interaction = Some(MenuInteraction::QMenu);
     // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
-    // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it
-    // (breezestyle.cpp `drawMenuItemControl`, breezestyle.h `centerRect` at breeze v6.8.4)
+    // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it, which the
+    // field's rule gives with `menu.item`'s padding 4 above and 5 below: the room the item as laid
+    // (the text line, 20, the check box and the icon, plus 1, plus 4 at each end) less 4 at each
+    // end (breezestyle.cpp `menuItemSizeFromContents`, `drawMenuItemControl`, breezestyle.h
+    // `centerRect` at breeze v6.8.4)
     menu.label_centring = Some(WholePixelCentring::OddPixelBelow);
     let mut section_label = label(
         font,
@@ -12662,6 +12879,17 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     rich_text.number_align = Some(RICH_TEXT_NUMBER_ALIGN);
     rich_text.list_indent = Some(RICH_TEXT_LIST_INDENT);
     rich_text.bullet_gap = Some(RICH_TEXT_BULLET_GAP);
+    // `rich_text.layout`: kde-more.md K792 to K796 (measured, probe Q35, a `QTextBrowser` with
+    // Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and
+    // 2): the markers end one space's whole advance before the item's text, the numbers
+    // right-aligned there; the bullet a third of the font height (K173); a block in its
+    // text's direction, a right-to-left number one space after the line's end; each level 40 more
+    rich_text.layout = Some(RichTextLayout::QTextDocument);
+    // `rich_text.block_spacing`: kde-more.md K797, K798 (measured, probe Q36, the same browser,
+    // Noto Sans 8 to 24 pt, light and dark, scales 1 and 2): one block margin between any two line
+    // boxes, floor(pixel size / 2) at 7 of 7 sizes, so the body font's (6 at Noto Sans 10)
+    rich_text.block_spacing =
+        Some(RichTextLayout::QTextDocument.block_spacing(typography.body.size_px));
     rich_text
 }
 

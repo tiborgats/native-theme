@@ -302,7 +302,9 @@
     "blink_on_ms": 500,
     "blink_off_ms": 500,
     "blink_timeout_ms": null,
-    "shape": "bar"
+    "shape": "bar",
+    "shown_in_read_only": false,
+    "direction_mark": "qt_flag"
   },
   "elevations": [],
   "marks": {
@@ -995,6 +997,7 @@
     "text_box_height": 18.0,
     "wheel_steps": true,
     "interaction": "q_line_edit",
+    "caret_typing": "solid_until_release",
     "field": {
       "exclusive": [
         [
@@ -1267,7 +1270,8 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
-    "interaction": null,
+    "interaction": "q_line_edit",
+    "caret_typing": "shown_at_press",
     "field": {
       "exclusive": [
         [
@@ -7810,7 +7814,9 @@
       },
       "centre_baseline": 5.046875,
       "line_gap": 0.0
-    }
+    },
+    "layout": "q_text_document",
+    "block_spacing": 6.0
   },
   "custom_colors": {},
   "custom_metrics": {}

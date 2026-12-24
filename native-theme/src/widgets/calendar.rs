@@ -78,7 +78,14 @@ pub enum DateTablePlacement {
     /// fractional where `H` is no multiple of 7, `s` times those on device
     /// pixels; `H` is the table's height hint plus what the window has over
     /// or under its own hint (kde-more.md K484, K485, K487: 264 of 264 runs;
-    /// K486: the window's logical height after it is shown).
+    /// K486: the window's logical height after it is shown); a `KDatePicker`
+    /// alone in its window so at sixteen scales from 0.2 to 1 and Noto Sans
+    /// 8, 10, 14 and 20 pt, `H = 7 × (h + 6) + round(round(s × Wh) / s) −
+    /// Wh`, `Wh` the window's hint, both roundings halves away from zero
+    /// (K778: 48 of 48). In a
+    /// `KDateComboBox`'s popup `H` is the hint alone, `7 × (h + 6)`, `h` the
+    /// font's `QFontMetricsF::height` rounded, at every scale and font read
+    /// (K778: 48 of 48).
     ///
     /// **The names' ground and line at scale 1 and above.** At scale `s`
     /// device column `j` is painted where `j + 0.5 <= s × E`, the columns
@@ -112,9 +119,15 @@ pub enum DateTablePlacement {
     /// (x0 + S)))` (K383: 885 of 885 readings at 0.9, 0.8, 0.75, 0.7, 0.6
     /// and 0.5, both directions; not verified that every Qt build computes
     /// it with a fused multiply-add), and below 0.5 KDE ends one column
-    /// short of that in some cases (K400). The line under the names lies at
-    /// `y = H / 7 − 1` in the cell's frame, on the device row `floor(s ×
-    /// (top + H / 7 − 1))` (K424, K425: 72 readings at 0.4, 0.3 and 0.2).
+    /// short of that in some cases (K400).
+    ///
+    /// **The line under the names at 0.4, 0.3 and 0.2.** It lies at `y = H /
+    /// 7 − 1` in the cell's frame, on the device row `floor(s × (top + H / 7
+    /// − 1))`, an aliased pen of 1 on `floor(s × c)` (K389) with `c` the
+    /// line's own place (K425: 9 of 9 recorded places; K424: the rule fits
+    /// 68 of 72 readings, and 72 of 72 on the lowest row listed, the 4 others
+    /// at 0.2 right to left where the reading column crosses a day name's
+    /// glyph). K424 and K425 read the rule at those three scales alone.
     KDateTable,
 }
 

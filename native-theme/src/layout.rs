@@ -93,8 +93,9 @@ pub enum RasterRule {
     ///   10 of 10 edges at 0.75 and 0.6).
     /// * **Marks stroked by Qt's pen** ([`MarkShape`](crate::MarkShape)'s
     ///   lines): square ends and a mitre join cut at twice the pen's width,
-    ///   `QPen`'s default ([`QtPenJoin::Miter`](crate::QtPenJoin::Miter) of
-    ///   2, [`qt_wide_pen_path`](crate::qt_wide_pen_path); K36: the check
+    ///   the mitre limit 2, `QPen`'s default
+    ///   ([`QtPenJoin::Miter`](crate::QtPenJoin::Miter) of 2,
+    ///   [`qt_wide_pen_path`](crate::qt_wide_pen_path); K36: the check
     ///   mark, square ends, mitred; K42: Breeze's arrows, square ends and a
     ///   mitred corner; K160). Breeze's check mark and arrow meet at right
     ///   angles, a mitre of `1 / sin 45°` ≈ 1.41 widths, which the limit does

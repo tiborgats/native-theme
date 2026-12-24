@@ -22010,7 +22010,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "layout.raster_rule"
 value = "qt_raster"
-source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K413 (probe P21f: every drawn row of a combo box inside its device span), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128: an aliased pen of 1 on the logical row Y from x0 to x1 on the device pixels whose centre lies in the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)], at 1 the row Y and the columns x0 to x1 alone: 10 pt tab 0's row 26, columns 114 to 141), K164 (scale 2: device rows 51 and 52, columns 227 to 282), K386 and K508 (an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5), its pens floor(l) and floor(r)), K36, K42 (marks: square ends, the mitre cut at twice the width) (core round 57: review 56, M1 and S1; W1)"
+source = "kde-more.md K215 (73 cases measured, light and dark, scales 1 and 2, and three parts by source alone: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K413 (probe P21f: every drawn row of a combo box inside its device span), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128: an aliased pen of 1 on the logical row Y from x0 to x1 on the device pixels whose centre lies in the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)], at 1 the row Y and the columns x0 to x1 alone: 10 pt tab 0's row 26, columns 114 to 141), K164 (scale 2: device rows 51 and 52, columns 227 to 282), K386 and K508 (an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5), its pens floor(l) and floor(r)), K36, K42 (marks: square ends, the mitre cut at twice the width) (core round 57: review 56, M1 and S1; W1)"
 
 [[entry]]
 row = "KDE K252"
@@ -22019,7 +22019,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "layout.raster_rule"
 value = "qt_raster"
-source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K413, K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128, on the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K164 (scale 2), K386, K508, K36, K42 (as the light entry); K388's, K389's and K393's to K398's rows name no scheme"
+source = "kde-more.md K215 (73 cases measured, light and dark, scales 1 and 2, and three parts by source alone: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K413, K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128, on the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K164 (scale 2), K386, K508, K36, K42 (as the light entry); K388's, K389's and K393's to K398's rows name no scheme"
 
 # kde-more.md K251, K257, K258: Qt's QFontMetrics for a control's size (0.8.3 core round 56)
 
@@ -22194,6 +22194,24 @@ value = "q_line_edit"
 source = "kde-more.md K264 (Escape in a text field goes to its parent), K270 (a spin box ignores Escape), K243 (a spin box's keys, ends and selection), K246 (the text side); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N5)"
 
 [[entry]]
+row = "KDE K264"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.interaction"
+value = "q_line_edit"
+source = "kde-more.md K264 (Escape in QPlainTextEdit and QTextEdit goes to their parent, as in QLineEdit), K246 (a text area's text at the side of its own direction, as a line edit's); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 58, review 57 M1)"
+
+[[entry]]
+row = "KDE K264"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.interaction"
+value = "q_line_edit"
+source = "kde-more.md K264 (Escape in QPlainTextEdit and QTextEdit goes to their parent, as in QLineEdit), K246 (a text area's text at the side of its own direction, as a line edit's); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 58, review 57 M1)"
+
+[[entry]]
 row = "KDE K270"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -22362,7 +22380,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.check_reveal"
 value = "drawn_along"
-source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), K52 (the indicator's fade) (core round 57, N14)"
+source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), its second run and K318 (light and dark, scales 1 and 2: the same drawing along and fade), K52 (the indicator's fade) (core round 57, N14; core round 58, review 57 S1)"
 
 [[entry]]
 row = "KDE K178"
@@ -22371,7 +22389,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "checkbox.check_reveal"
 value = "drawn_along"
-source = "kde-more.md K178 (read in the light scheme at scale 1; the dark scheme not measured for the drawing along, K318 reads the unchecking), K52 (the indicator's fade) (core round 57, N14)"
+source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), its second run and K318 (light and dark, scales 1 and 2: the same drawing along and fade), K52 (the indicator's fade) (core round 57, N14; core round 58, review 57 S1)"
 
 [[entry]]
 row = "KDE K764"
@@ -22390,3 +22408,111 @@ scheme = "dark"
 at = "list.highlight(HOVER).clip"
 value = "device_pixel_box"
 source = "kde-more.md K451 (probe G9, QListView 200 x 160, the hovered row 3, light and dark at 0.5 to 2: the painter's clip the row less its margin), K765 (that clip (1, 73, 194, 22) of the viewport in all 16 recordings), K764 (recomputed: qt_clip_rect's one rounding, halves away from zero, gives all 64 box edges) (core round 57, W5)"
+
+[[entry]]
+row = "KDE K792"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.layout"
+value = "q_text_document"
+source = "kde-more.md K792 to K796 (probe Q35, a QTextBrowser with Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and 2: a number right-aligned one space's whole advance before its item's text, 284 of 284 exact fits; a bullet floor(h / 3) wide ending there, 42 of 42; a block in its own text's direction, a right-to-left number one space after the line's end from its start rounded halves up, 24 of 24 at 1 and 18 of 18 at 2; each level 40 more, numbers counting from 1 again); a layout, the same datum in both schemes (core round 60)"
+
+[[entry]]
+row = "KDE K792"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.layout"
+value = "q_text_document"
+source = "kde-more.md K792 to K796 (probe Q35, a QTextBrowser with Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and 2: a number right-aligned one space's whole advance before its item's text, 284 of 284 exact fits; a bullet floor(h / 3) wide ending there, 42 of 42; a block in its own text's direction, a right-to-left number one space after the line's end from its start rounded halves up, 24 of 24 at 1 and 18 of 18 at 2; each level 40 more, numbers counting from 1 again); a layout, the same datum in both schemes (core round 60)"
+
+[[entry]]
+row = "KDE K797"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.block_spacing"
+value = 6.0
+source = "kde-more.md K797, K798 (probe Q36, a QTextBrowser with Markdown lists, Noto Sans 8 to 24 pt, light and dark, scales 1 and 2: every block's top and bottom margin floor(pixel size / 2), one margin between any two line boxes, 6 at Noto Sans 10, 7 of 7 sizes) (core round 60)"
+
+[[entry]]
+row = "KDE K797"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.block_spacing"
+value = 6.0
+source = "kde-more.md K797, K798 (probe Q36, a QTextBrowser with Markdown lists, Noto Sans 8 to 24 pt, light and dark, scales 1 and 2: every block's top and bottom margin floor(pixel size / 2), one margin between any two line boxes, 6 at Noto Sans 10, 7 of 7 sizes) (core round 60)"
+
+[[entry]]
+row = "KDE K803"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "caret.shown_in_read_only"
+value = false
+source = "kde-more.md K803 (probe Q36, a read-only QLineEdit and QTextEdit focused by a click, xcb on Xvfb, light and dark, scales 1 and 2: one image over 6 s, 0 px differing from the field unfocused, 8 of 8 captures a widget) (core round 60)"
+
+[[entry]]
+row = "KDE K803"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "caret.shown_in_read_only"
+value = false
+source = "kde-more.md K803 (probe Q36, a read-only QLineEdit and QTextEdit focused by a click, xcb on Xvfb, light and dark, scales 1 and 2: one image over 6 s, 0 px differing from the field unfocused, 8 of 8 captures a widget) (core round 60)"
+
+[[entry]]
+row = "KDE K808"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "caret.direction_mark"
+value = "qt_flag"
+source = "kde-more.md K808 (probe Q36, a QLineEdit and a QTextEdit holding \"abc\" and Hebrew, positions 0 to 7, light and dark, scales 1 and 2: one cursor at every position, a flag at its top toward the text's direction there, none in a line of one direction) (core round 60)"
+
+[[entry]]
+row = "KDE K808"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "caret.direction_mark"
+value = "qt_flag"
+source = "kde-more.md K808 (probe Q36, a QLineEdit and a QTextEdit holding \"abc\" and Hebrew, positions 0 to 7, light and dark, scales 1 and 2: one cursor at every position, a flag at its top toward the text's direction there, none in a line of one direction) (core round 60)"
+
+[[entry]]
+row = "KDE K806"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.caret_typing"
+value = "solid_until_release"
+source = "kde-more.md K806 (probe Q36, a QLineEdit typed in by XTest, keys 150 and 600 ms apart and one held 450 ms, light and dark, scales 1 and 2: no off frame between presses 150 ms apart, 8 of 8; the first off 479 to 652 ms after a key's release over 52 keys) (core round 60)"
+
+[[entry]]
+row = "KDE K806"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.caret_typing"
+value = "solid_until_release"
+source = "kde-more.md K806 (probe Q36, a QLineEdit typed in by XTest, keys 150 and 600 ms apart and one held 450 ms, light and dark, scales 1 and 2: no off frame between presses 150 ms apart, 8 of 8; the first off 479 to 652 ms after a key's release over 52 keys) (core round 60)"
+
+[[entry]]
+row = "KDE K807"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.caret_typing"
+value = "shown_at_press"
+source = "kde-more.md K807 (probe Q36, a QTextEdit typed in by XTest as K806: a press shows the cursor, off frames between presses 150 ms apart in 8 of 8 captures, an off while a key is held in 7 of 8 holds) (core round 60)"
+
+[[entry]]
+row = "KDE K807"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.caret_typing"
+value = "shown_at_press"
+source = "kde-more.md K807 (probe Q36, a QTextEdit typed in by XTest as K806: a press shows the cursor, off frames between presses 150 ms apart in 8 of 8 captures, an off while a key is held in 7 of 8 holds) (core round 60)"

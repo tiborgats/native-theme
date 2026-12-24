@@ -4588,6 +4588,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         None,
         (typography.body.line_height, None),
         None,
+        CaretTyping::SolidUntilRelease,
         FULL_MOTION,
     );
     let stroke = |state| field.field(state).stroke;
@@ -5609,14 +5610,19 @@ fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
-/// menu by 4 px, its top edge level with the item's; on X11 by 5 px, its first item level with
-/// the item, the panel 4 px higher.
+/// menu by 4 px, its top edge level with the item's, from left to right; from right to left
+/// there no probe measured it, and none is stated; on X11 by 5 px, its first item level with the
+/// item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item
+/// level with the item.
 #[test]
 fn a_submenu_opens_where_the_session_places_it() {
-    for (x11, offset) in [
-        (None, [-4.0, 0.0]),
-        (Some(false), [-4.0, 0.0]),
-        (Some(true), [-5.0, -4.0]),
+    for (x11, direction, offset) in [
+        (None, Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(false), Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(true), Direction::Ltr, Some([-5.0, -4.0])),
+        (None, Direction::Rtl, None),
+        (Some(false), Direction::Rtl, None),
+        (Some(true), Direction::Rtl, Some([-4.0, -4.0])),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(Preset::KdeBreeze)
@@ -5624,8 +5630,8 @@ fn a_submenu_opens_where_the_session_places_it() {
                     kde_x11_session: x11,
                     ..SystemOverrides::default()
                 })
-                .resolve(&ctx);
-            assert_eq!(theme.menu.submenu_offset, Some(offset), "{x11:?}");
+                .resolve(&ctx.with_direction(direction));
+            assert_eq!(theme.menu.submenu_offset, offset, "{x11:?} {direction:?}");
         }
     }
 }
@@ -13191,6 +13197,148 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
     assert_eq!(theme.rich_text.bullet.min_size, [Some(6.0), Some(6.0)]);
 }
 
+/// Probe Q35 (kde-more.md K792 to K795): kde-breeze states `QTextDocument`'s layout, and its
+/// rules give the measured places: a number right-aligned one space before its item's text at
+/// logical 44 (K792, Qt's whole advances), a bullet a third of the font height (K173) ending
+/// there (K793), a right-to-left number one space after the line's end, its start rounded
+/// halves up (K795); the stated bullet is the rule's at Noto Sans 10.
+#[test]
+fn rich_text_s_markers_follow_q35_s_rules() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        assert_eq!(theme.rich_text.layout, Some(RichTextLayout::QTextDocument));
+    }
+    let layout = RichTextLayout::QTextDocument;
+    // (space, the number's whole advance, its measured x0): Noto Sans 8, 10 and 13 pt
+    for (space, advance, x0) in [
+        (3.0, 9.0, 32.0),
+        (3.0, 16.0, 25.0),
+        (3.0, 22.0, 19.0),
+        (3.0, 11.0, 30.0),
+        (3.0, 18.0, 23.0),
+        (3.0, 26.0, 15.0),
+        (4.0, 14.0, 26.0),
+        (4.0, 34.0, 6.0),
+    ] {
+        assert_eq!(layout.number_start(44.0, space, advance), x0, "{advance}");
+    }
+    // (the font height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
+    for (height, side, space) in [
+        (13.0, 4.0, 2.0),
+        (15.0, 5.0, 3.0),
+        (18.0, 6.0, 3.0),
+        (23.0, 7.0, 4.0),
+        (26.0, 8.0, 5.0),
+        (28.0, 9.0, 5.0),
+        (37.0, 12.0, 7.0),
+        (38.0, 12.0, 7.0),
+        (43.0, 14.0, 8.0),
+    ] {
+        assert_eq!(layout.bullet_size(height), side, "{height}");
+        assert_eq!(layout.marker_end(44.0, space), 44.0 - space);
+    }
+    // (the line's start as laid, its natural width, the number's measured x0), space 3
+    for (start, width, x0) in [
+        (343.3125, 8.6875, 354.6875),
+        (282.5, 69.5, 355.5),
+        (317.25, 34.75, 354.75),
+    ] {
+        assert_eq!(layout.right_to_left_number_start(start, width, 3.0), x0);
+    }
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(
+        theme.rich_text.bullet.min_size,
+        [Some(layout.bullet_size(18.0)); 2]
+    );
+    assert_eq!(theme.rich_text.bullet_gap, Some(3.0));
+}
+
+/// Probe Q36 (kde-more.md K797, K798): one block margin, floor(pixel size / 2), stands between
+/// two blocks: 5, 6, 8, 9, 10, 13 and 16 at Noto Sans 8, 10, 13, 14, 16, 20 and 24 pt (pixel size
+/// pt × 96 / 72, and Qt's whole pixel sizes 11, 13, 17, 19, 21, 27, 32 alike); kde-breeze states
+/// the body font's, 6 at the preset's 13 px and 9 at a read UI font of 19 px (14 pt's), and no
+/// preset states a list's look (the bullet, the number, the indent, the gap, the layout) without
+/// the spacing.
+#[test]
+fn rich_text_s_blocks_stand_one_margin_apart() {
+    let layout = RichTextLayout::QTextDocument;
+    for (points, whole, margin) in [
+        (8.0, 11.0, 5.0),
+        (10.0, 13.0, 6.0),
+        (13.0, 17.0, 8.0),
+        (14.0, 19.0, 9.0),
+        (16.0, 21.0, 10.0),
+        (20.0, 27.0, 13.0),
+        (24.0, 32.0, 16.0),
+    ] {
+        let pixels: f32 = points * 96.0 / 72.0;
+        assert_eq!(layout.block_spacing(pixels), margin, "{points} pt");
+        assert_eq!(layout.block_spacing(whole), margin, "{whole} px");
+    }
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        assert_eq!(theme.rich_text.block_spacing, Some(6.0));
+    }
+    let read = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Px(19.0)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(read.typography.body.size_px, 19.0);
+    assert_eq!(read.rich_text.block_spacing, Some(9.0));
+    for &preset in Preset::ALL {
+        let r = Theme::preset(preset).resolve_current().rich_text;
+        let look = r.bullet.stated != Default::default()
+            || r.bullet.min_size != [None, None]
+            || r.number.stated != Default::default()
+            || r.list_indent.is_some()
+            || r.bullet_gap.is_some()
+            || r.number_align.is_some()
+            || r.layout.is_some();
+        assert!(!look || r.block_spacing.is_some(), "{preset:?}");
+        assert_eq!(
+            look,
+            preset == Preset::KdeBreeze,
+            "{preset:?} states a list's look"
+        );
+    }
+}
+
+/// Probe Q36 (kde-more.md K803, K806 to K808): kde-breeze states that a read-only field draws no
+/// caret, that a line of both directions marks the caret with Qt's flag, that a text field keeps
+/// its caret solid while typed in and a text area shows it at each press; no other preset states
+/// them.
+#[test]
+fn the_caret_beyond_its_blink_is_qt_s() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        assert_eq!(theme.caret.shown_in_read_only, Some(false));
+        assert_eq!(theme.caret.direction_mark, Some(CaretDirectionMark::QtFlag));
+        assert_eq!(
+            theme.input.caret_typing,
+            Some(CaretTyping::SolidUntilRelease)
+        );
+        assert_eq!(
+            theme.text_area.caret_typing,
+            Some(CaretTyping::ShownAtPress)
+        );
+    }
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.caret.shown_in_read_only, None, "{preset:?}");
+            assert_eq!(theme.caret.direction_mark, None, "{preset:?}");
+            assert_eq!(theme.input.caret_typing, None, "{preset:?}");
+            assert_eq!(theme.text_area.caret_typing, None, "{preset:?}");
+        }
+    }
+}
+
 /// Probe Q32 (kde-more.md K747 to K752, #197): the device row a selected alternate row's edge
 /// cuts, where it goes to that row, reads one tint per scale, edge and cover, light and dark,
 /// with the view's focus and without it (KQ-32.1's tables, the pixels of
@@ -13199,7 +13347,8 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
 /// 1.25's cover of 1/2 and every edge at 1.5 (the plain fill, K751) state none, and so do a
 /// selected plain row, a list, a hovered, pressed, disabled or dragged row, one showing the
 /// keyboard focus or a drop target, a scale no probe read, and colours no probe read; a cover a
-/// connector computes from a row's place matches the entry it means.
+/// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
+/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     use crate::RowEdge::{self, Bottom, Top};
@@ -13211,7 +13360,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
     // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
-    let measured: [(f32, RowEdge, f32, [u32; 4]); 30] = [
+    let measured: [(f32, RowEdge, f32, [u32; 4]); 113] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
         (0.9, Top, 0.8, [0x49b3e9, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
@@ -13242,10 +13391,96 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (0.6, Bottom, 0.8, [0x4fb5ea, 0xc7e2f5, 0x3aa0d6, 0x1b3e50]),
         (1.25, Top, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
         (1.25, Bottom, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        // KQ-35.1's tables (K766), the same order
+        (0.95, Top, 0.55, [0x42b0e9, 0xc4e0f5, 0x3caae3, 0x1b4054]),
+        (0.95, Top, 0.6, [0x44b0e9, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (0.95, Top, 0.65, [0x45b1e9, 0xc4e1f5, 0x3ba8e0, 0x1b3f52]),
+        (0.95, Top, 0.7, [0x46b2e9, 0xc5e1f5, 0x3ba7de, 0x1b3f52]),
+        (0.95, Top, 0.8, [0x47b2ea, 0xc5e2f5, 0x3ba6de, 0x1c4053]),
+        (0.95, Top, 0.85, [0x46b2ea, 0xc5e1f5, 0x3ba7df, 0x1b4053]),
+        (0.95, Top, 0.9, [0x44b0ea, 0xc5e0f5, 0x3ba8e2, 0x1b4053]),
+        (0.95, Top, 0.95, [0x42afea, 0xc3e1f6, 0x3dabe5, 0x1b4154]),
+        (0.95, Bottom, 0.55, [0x41b0e9, 0xc3e1f5, 0x3cabe4, 0x1b4154]),
+        (0.95, Bottom, 0.6, [0x43b0e9, 0xc4e0f5, 0x3ba9e2, 0x1b4053]),
+        (0.95, Bottom, 0.65, [0x45b1e9, 0xc4e1f5, 0x3ca8e0, 0x1b4053]),
+        (0.95, Bottom, 0.7, [0x46b2ea, 0xc4e1f5, 0x3ba7df, 0x1b3f52]),
+        (0.95, Bottom, 0.8, [0x47b2e9, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
+        (0.95, Bottom, 0.85, [0x46b2e9, 0xc4e1f6, 0x3ca7df, 0x1b3f53]),
+        (0.95, Bottom, 0.9, [0x44b0e9, 0xc4e1f5, 0x3ca8e1, 0x1b3f53]),
+        (0.95, Bottom, 0.95, [0x41afe9, 0xc3e1f6, 0x3cabe4, 0x1b4054]),
+        (0.85, Top, 0.55, [0x47b2e9, 0xc4e1f5, 0x3ca7df, 0x1b4053]),
+        (0.85, Top, 0.6, [0x48b2e9, 0xc5e2f5, 0x3ba6dd, 0x1b3f52]),
+        (0.85, Top, 0.65, [0x49b3ea, 0xc5e2f5, 0x3ba5dc, 0x1b3f52]),
+        (0.85, Top, 0.7, [0x4ab3ea, 0xc6e1f5, 0x3ba4db, 0x1b3f51]),
+        (0.85, Top, 0.75, [0x4ab3ea, 0xc5e1f6, 0x3ba5db, 0x1b3f52]),
+        (0.85, Top, 0.8, [0x4ab3ea, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
+        (0.85, Top, 0.85, [0x48b2e9, 0xc5e1f6, 0x3ba6dd, 0x1b3f51]),
+        (0.85, Top, 0.9, [0x46b1ea, 0xc4e1f5, 0x3ca7e0, 0x1b4053]),
+        (0.85, Top, 0.95, [0x42b0ea, 0xc3e1f5, 0x3cabe4, 0x1b4054]),
+        (0.85, Bottom, 0.5, [0x44b0e9, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (0.85, Bottom, 0.55, [0x46b2e9, 0xc5e1f5, 0x3ba7df, 0x1b3f52]),
+        (0.85, Bottom, 0.6, [0x48b2ea, 0xc5e1f5, 0x3ba6de, 0x1b3f52]),
+        (0.85, Bottom, 0.65, [0x48b2ea, 0xc6e2f6, 0x3ba5dd, 0x1b3f52]),
+        (0.85, Bottom, 0.7, [0x49b2ea, 0xc5e2f5, 0x3ba4dc, 0x1b3f51]),
+        (0.85, Bottom, 0.75, [0x4ab3ea, 0xc5e1f6, 0x3ba4db, 0x1b3f52]),
+        (0.85, Bottom, 0.8, [0x4ab3ea, 0xc5e2f5, 0x3ba5dc, 0x1b3e51]),
+        (0.85, Bottom, 0.85, [0x48b2ea, 0xc5e1f5, 0x3ba5de, 0x1b3f52]),
+        (0.85, Bottom, 0.9, [0x45b1ea, 0xc5e1f5, 0x3ba7e1, 0x1b3f53]),
+        (0.85, Bottom, 0.95, [0x42b0ea, 0xc3e0f5, 0x3dabe4, 0x1b4154]),
+        (0.65, Top, 0.55, [0x4fb6eb, 0xc8e2f5, 0x3aa1d6, 0x1b3e51]),
+        (0.65, Top, 0.6, [0x50b5ea, 0xc7e2f5, 0x399fd4, 0x1b3d50]),
+        (0.65, Top, 0.65, [0x4fb6ea, 0xc8e2f6, 0x39a0d5, 0x1b3e50]),
+        (0.65, Top, 0.7, [0x50b5eb, 0xc7e2f5, 0x3a9fd5, 0x1b3e50]),
+        (0.65, Top, 0.75, [0x4fb5ea, 0xc7e2f5, 0x3aa1d6, 0x1b3e50]),
+        (0.65, Top, 0.8, [0x4db5ea, 0xc7e2f5, 0x3aa1d7, 0x1b3e51]),
+        (0.65, Top, 0.85, [0x4bb3ea, 0xc6e2f6, 0x3aa3da, 0x1b3f51]),
+        (0.65, Top, 0.9, [0x47b2ea, 0xc6e1f5, 0x3ba6de, 0x1b3f52]),
+        (0.65, Top, 0.95, [0x43b0e9, 0xc3e1f5, 0x3da9e2, 0x1b4054]),
+        (0.65, Bottom, 0.5, [0x4db5ea, 0xc7e2f5, 0x3aa2d8, 0x1b3e50]),
+        (0.65, Bottom, 0.55, [0x4fb5ea, 0xc7e2f6, 0x3aa0d6, 0x1c3e50]),
+        (0.65, Bottom, 0.6, [0x50b6ea, 0xc7e3f5, 0x3aa0d5, 0x1b3e50]),
+        (0.65, Bottom, 0.65, [0x50b6eb, 0xc7e2f5, 0x39a0d5, 0x1b3d4f]),
+        (0.65, Bottom, 0.7, [0x4fb5ea, 0xc7e2f5, 0x3a9fd5, 0x1b3e50]),
+        (0.65, Bottom, 0.75, [0x4fb5ea, 0xc8e2f5, 0x39a0d5, 0x1b3e50]),
+        (0.65, Bottom, 0.8, [0x4eb4ea, 0xc6e2f5, 0x3ba1d7, 0x1b3f51]),
+        (0.65, Bottom, 0.85, [0x4bb3ea, 0xc6e2f6, 0x3ba3da, 0x1b3f51]),
+        (0.65, Bottom, 0.9, [0x47b1e9, 0xc5e1f5, 0x3ba6de, 0x1b3f52]),
+        (0.65, Bottom, 0.95, [0x43b0ea, 0xc3e1f5, 0x3caae3, 0x1b4054]),
+        (0.55, Top, 0.55, [0x53b7eb, 0xc9e3f6, 0x399dd1, 0x1c3d4f]),
+        (0.55, Top, 0.6, [0x54b7ea, 0xc8e3f5, 0x399dd0, 0x1b3d4f]),
+        (0.55, Top, 0.65, [0x53b8eb, 0xc9e3f5, 0x389dd1, 0x1b3d4e]),
+        (0.55, Top, 0.7, [0x53b7ea, 0xc8e3f5, 0x399dd1, 0x1b3d4f]),
+        (0.55, Top, 0.75, [0x51b6eb, 0xc8e2f6, 0x399ed3, 0x1b3e50]),
+        (0.55, Top, 0.8, [0x50b6eb, 0xc7e2f5, 0x3aa0d5, 0x1b3d50]),
+        (0.55, Top, 0.85, [0x4cb4e9, 0xc7e2f6, 0x3aa2d8, 0x1b3f51]),
+        (0.55, Top, 0.9, [0x49b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
+        (0.55, Top, 0.95, [0x43b0e9, 0xc4e1f6, 0x3ca9e2, 0x1b4053]),
+        (0.55, Bottom, 0.5, [0x52b6ea, 0xc8e3f5, 0x399ed2, 0x1b3c4f]),
+        (0.55, Bottom, 0.55, [0x54b7eb, 0xc8e3f6, 0x3a9dd2, 0x1c3d4f]),
+        (0.55, Bottom, 0.6, [0x53b7ea, 0xc9e3f5, 0x399dd1, 0x1b3d4f]),
+        (0.55, Bottom, 0.65, [0x53b7eb, 0xc9e3f5, 0x389dd1, 0x1b3c4f]),
+        (0.55, Bottom, 0.7, [0x53b6ea, 0xc8e2f5, 0x399dd1, 0x1b3d4f]),
+        (0.55, Bottom, 0.75, [0x52b6eb, 0xc8e2f6, 0x3a9ed3, 0x1b3e50]),
+        (0.55, Bottom, 0.8, [0x50b5eb, 0xc7e2f5, 0x3aa0d5, 0x1b3e50]),
+        (0.55, Bottom, 0.85, [0x4db4e9, 0xc6e2f5, 0x3ba2d8, 0x1b3e50]),
+        (0.55, Bottom, 0.9, [0x48b2ea, 0xc5e2f5, 0x3ba5dd, 0x1b3f52]),
+        (0.55, Bottom, 0.95, [0x44b0e9, 0xc3e1f6, 0x3da9e2, 0x1b4054]),
+        (1.1, Top, 0.6, [0x3faee9, 0xc3e0f5, 0x3cace7, 0x1b4054]),
+        (1.1, Top, 0.7, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.1, Top, 0.8, [0x44b1e9, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.1, Top, 0.9, [0x43b0ea, 0xc4e1f5, 0x3caae3, 0x1b4053]),
+        (1.1, Bottom, 0.6, [0x3faee9, 0xc3e0f5, 0x3cace7, 0x1b4054]),
+        (1.1, Bottom, 0.7, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.1, Bottom, 0.8, [0x45b1e9, 0xc4e1f5, 0x3ca8e0, 0x1b4053]),
+        (1.1, Bottom, 0.9, [0x43b0ea, 0xc4e1f5, 0x3caae3, 0x1b4053]),
+        (1.2, Top, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1c4053]),
+        (1.2, Bottom, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1b4053]),
     ];
-    // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's 1/2, the plain fill at
-    // 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9, scales no probe read
-    let unstated: [(f32, RowEdge, f32); 14] = [
+    // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's and 0.95's 1/2, the
+    // plain fill at 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9; 0.95's cover 0.75
+    // (two colours, K766); the plain fill at 1.2's cover 0.6 and at every cover of 1.75 and 2.25
+    // (K766); scales no probe read
+    let unstated: [(f32, RowEdge, f32); 21] = [
         (0.9, Bottom, 0.4),
         (0.9, Top, 0.4),
         (0.9, Top, 0.5),
@@ -13253,13 +13488,20 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (0.75, Bottom, 0.25),
         (0.7, Top, 0.5),
         (0.7, Bottom, 0.5),
+        (0.95, Bottom, 0.5),
         (1.25, Bottom, 0.5),
         (1.5, Bottom, 0.5),
         (0.9, Bottom, 0.65),
         (0.9, Top, 0.95),
-        (0.85, Bottom, 0.7),
+        (0.95, Top, 0.75),
+        (0.95, Bottom, 0.75),
+        (1.2, Top, 0.6),
+        (1.75, Top, 0.75),
+        (2.25, Bottom, 0.5),
+        (0.85, Top, 0.5),
         (0.5, Bottom, 0.5),
         (2.0, Top, 0.75),
+        (0.45, Bottom, 0.75),
     ];
     for (index, theme) in both_schemes().iter().enumerate() {
         let list = &theme.list;
@@ -15199,6 +15441,8 @@ fn k215_paths_are_the_recorded_ones() {
 /// pixels whose centre lies in the half-open box `(s (a − 1/2), s (b + 1/2)]` on each axis, gives
 /// kde-more.md K252's tab underline at 10 pt at scale 1 (row 26, columns 114 to 141) and K164's at
 /// scale 2 (device rows 51 and 52, columns 227 to 282); the closed box would paint two rows at 1.
+/// The box is the doc's arithmetic, checked against the rows in this test; no crate code computes
+/// it, so the test holds the doc to the rows and the preset to the variant, nothing more.
 #[test]
 fn the_raster_rule_s_aliased_pen_paints_k252_s_and_k164_s_pixels() {
     assert_eq!(
@@ -15246,7 +15490,9 @@ fn the_raster_rule_s_aliased_pen_paints_k252_s_and_k164_s_pixels() {
 
 /// `tag.remove_gap`, measured from the text's box, the advance rounded up to a whole logical
 /// pixel with the text centred in it, gives kde-more.md K756's gaps from the advance's end, 4.28
-/// ("Tag"), 4.26 ("Wolf"), 4.19 ("Hello world") and 4.30 ("fff"), from their advances.
+/// ("Tag"), 4.26 ("Wolf"), 4.19 ("Hello world") and 4.30 ("fff"), from their advances. The
+/// rounding is the doc's arithmetic, checked against the row in this test; no crate code computes
+/// it, so the test holds the doc to the row and the preset to the value, nothing more.
 #[test]
 fn a_tag_s_remove_gap_stands_as_k756_read() {
     let gap = Theme::preset(Preset::KdeBreeze)
@@ -15273,7 +15519,9 @@ fn a_tag_s_remove_gap_stands_as_k756_read() {
 /// `message.icon_centred_up_to` and the centred place its doc states give kde-more.md K757's and
 /// K758's icon rows: y 10, 11, 11, 12, 12, 13 beside texts 32 to 37 high (an odd spare's half
 /// pixel down, the content's top 5), y 10 beside a shorter text (the content 32 high), and y 9
-/// (the top + 4) from 38 up.
+/// (the top + 4) from 38 up. The place is the doc's arithmetic, checked against the rows in this
+/// test; no crate code computes it, so the test holds the doc to the rows and the preset to the
+/// value, nothing more.
 #[test]
 fn a_message_s_icon_stands_as_k757_and_k758_read() {
     let up_to = Theme::preset(Preset::KdeBreeze)
@@ -15308,7 +15556,8 @@ fn a_message_s_icon_stands_as_k757_and_k758_read() {
 
 /// `ProgressLabelLayout::QProgressBar`'s percent, cut and not rounded as its doc states, gives
 /// kde-more.md K761's texts; rounded, it would not at 335, 336, 665 to 667 and 995 to 999 of
-/// 1000.
+/// 1000. The cut is the doc's arithmetic, checked against the row in this test; no crate code
+/// computes it, so the test holds the doc to the row and the preset to the variant, nothing more.
 #[test]
 fn the_progress_percent_is_cut_as_k761_read() {
     assert_eq!(
@@ -15342,7 +15591,9 @@ fn the_progress_percent_is_cut_as_k761_read() {
 
 /// A plain list's highlight states the device-pixel clip, its box the row less its margin of 1:
 /// kde-more.md K765's clip (1, 73, 194, 22) from row 3's (0, 72, 196, 24), the clip K764's
-/// recomputation took.
+/// recomputation took. K451 and K764 read the hovered row of an unfocused view alone; the hovered
+/// row of a focused view and the selected row asserted here are the preset's extension of that
+/// reading, which the clip on the highlight's base makes.
 #[test]
 fn a_list_row_s_highlight_is_clipped_as_k764_and_k765_read() {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -15369,9 +15620,27 @@ fn a_list_row_s_highlight_is_clipped_as_k764_and_k765_read() {
     }
 }
 
+/// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264
+/// read Escape in `QPlainTextEdit` and `QTextEdit` as in `QLineEdit`, and K246 a text area's
+/// text at the side of its own direction as a line edit's.
+#[test]
+fn a_text_area_s_interaction_stands_as_k264_and_k246_read() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(
+        theme.input.interaction,
+        Some(crate::InputInteraction::QLineEdit)
+    );
+    assert_eq!(
+        theme.text_area.interaction,
+        Some(crate::InputInteraction::QLineEdit)
+    );
+}
+
 /// `WholePixelCentring::OddPixelBelow`'s rule as its doc states it, `top + floor((H − h) / 2)`,
 /// gives kde-more.md K266's three odd cases: at 9 pt the text buttons, 29 high, at y 8 in the row
 /// of 34 from y 6; at 11 pt, 33, at y 6; at 13.5 pt the icon button, 34, at y 7 in the row of 37.
+/// The rule is the doc's arithmetic, checked against the row in this test; no crate code computes
+/// it, so the test holds the doc to the row and the preset to the variant, nothing more.
 #[test]
 fn a_tool_bar_s_lower_item_stands_as_k266_read() {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -15385,37 +15654,45 @@ fn a_tool_bar_s_lower_item_stands_as_k266_read() {
     }
 }
 
-/// `menu.label_centring`'s rule as its doc states it, the line's top `4 + floor((max(L, 20) + 1 −
-/// L) / 2)` in the item, gives kde-more.md K181's twelve fonts: the item's height, the line's top
-/// and the room below it.
+/// `menu.label_centring`'s rule as its doc states it, the line's top `top + floor((H − 2 × top −
+/// L) / 2)` below the item's in an item `H` high as laid, with the top padding kde-breeze states
+/// for `menu.item`, gives kde-more.md K181's twelve fonts as the row reads them (the text line,
+/// the item's height, the line's top in the item and the room below it, every figure the row's),
+/// and the place K181's sizing gives beside a 24 px icon (18 + 1 grown to 24 + 1, the item 33: the
+/// top at 7; not measured). No crate code computes the rule, so the test holds the doc to the row
+/// and the preset to the variant and the padding the rule reads.
 #[test]
-fn a_menu_item_s_label_stands_as_k181_read() {
+fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
     assert_eq!(
         theme.menu.label_centring,
         Some(crate::WholePixelCentring::OddPixelBelow)
     );
-    // (the text line L, the item's height, the line's top in the item, the room below it)
-    for (line, item, top, below) in [
-        (17, 29, 6, 6),
-        (18, 29, 5, 6),
-        (20, 29, 4, 5),
-        (21, 30, 4, 5),
-        (22, 31, 4, 5),
-        (25, 34, 4, 5),
-        (26, 35, 4, 5),
-        (16, 29, 6, 7),
-        (13, 29, 8, 8),
-        (14, 29, 7, 8),
-        (19, 29, 5, 5),
-        (15, 29, 7, 7),
+    let item = theme.menu.item(WidgetState::NONE);
+    let (top, bottom) = (item.padding.top, item.padding.bottom);
+    let least = item.min_size[1].ok_or("menu.item states no least height")?;
+    assert_eq!((top, bottom, least), (4.0, 5.0, 29.0));
+    // (the text line L, the item's height H, the line's top in the item, the room below it)
+    for (line, height, placed, below) in [
+        (17.0_f32, 29.0, 6.0, 6.0),
+        (18.0, 29.0, 5.0, 6.0),
+        (20.0, 29.0, 4.0, 5.0),
+        (21.0, 30.0, 4.0, 5.0),
+        (22.0, 31.0, 4.0, 5.0),
+        (25.0, 34.0, 4.0, 5.0),
+        (26.0, 35.0, 4.0, 5.0),
+        (16.0, 29.0, 6.0, 7.0),
+        (13.0, 29.0, 8.0, 8.0),
+        (14.0, 29.0, 7.0, 8.0),
+        (19.0, 29.0, 5.0, 5.0),
+        (15.0, 29.0, 7.0, 7.0),
+        (18.0, 33.0, 7.0, 8.0),
     ] {
-        let room: u32 = line.max(20) + 1;
-        assert_eq!(room + 4 + 4, item, "L {line}");
-        let placed = 4 + (room - line) / 2;
-        assert_eq!(placed, top, "L {line}");
-        assert_eq!(item - placed - line, below, "L {line}");
+        let at = top + ((height - 2.0 * top - line) / 2.0).floor();
+        assert_eq!(at, placed, "L {line} in {height}");
+        assert_eq!(height - at - line, below, "L {line} in {height}");
     }
+    Ok(())
 }
 
 /// `DateTablePlacement::KDateTable`'s rule as its doc states it gives the last device column

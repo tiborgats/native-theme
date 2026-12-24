@@ -33,15 +33,18 @@ pub struct MessageWidget {
     /// content's top plus a fixed distance. `None` where no source states it
     /// (the toolkit's own). Under KDE (Kirigami's `InlineMessage`): the icon
     /// is centred while the text is at most 37 high and stands 4 below the
-    /// content's top from 38 up, whatever the number of lines; only whole
-    /// heights were read, so the threshold lies somewhere from 37 to below
-    /// 38, and a text between them is not stated (kde-more.md K757: no
-    /// reading crosses, six families, light and dark, scales 1 and 2 at the
-    /// general font 10 pt, and at 8 and 13.5 pt at scale 1). Centred, the
-    /// icon 22 high stands `(c − 22) / 2` below the content's top, `c` the
-    /// larger of 32 and the text's height, an odd spare's half pixel down
-    /// (K758). Not measured: another icon size, a message with actions or a
-    /// close button, and right to left.
+    /// content's top from 38 up, whatever the number of lines (kde-more.md
+    /// K757: no reading crosses, six families, light and dark, scales 1 and
+    /// 2 at the general font 10 pt, and at 8 and 13.5 pt at scale 1); only
+    /// whole text heights were read (K757). A connector compares the text's
+    /// laid-out height rounded up to a whole logical pixel, as Qt lays text
+    /// out: K753 and K754 read that rounding for Kirigami's dialog heading,
+    /// and its use here extends it from the heading to the message's label.
+    /// Centred, the icon 22 high stands `(c − 22) / 2` below the content's
+    /// top, `c` the larger of 32 and the text's height, an odd spare's half
+    /// pixel down (K758). Not measured: the message's label laid out at a
+    /// fractional height, so the rounding up of its height; another icon
+    /// size, a message with actions or a close button, and right to left.
     pub icon_centred_up_to: Option<f32>,
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,

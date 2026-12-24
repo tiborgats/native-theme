@@ -87,14 +87,14 @@ pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWid
 pub use dialog::{DialogButtonPlaces, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
-pub use input::{InputInteraction, InputParts, InputWidget};
+pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget};
 pub use link::{LinkParts, LinkWidget};
 pub use menu::{MenuInteraction, MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressStripes};
-pub use rich_text::RichTextWidget;
+pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget};
@@ -238,7 +238,9 @@ impl ButtonWidget {
     serde(rename_all = "snake_case")
 )]
 pub enum MarkReveal {
-    /// Breeze's, under Qt (kde-more.md K178, light, scale 1; K52): from
+    /// Breeze's, under Qt (kde-more.md K178, light, scale 1, and its second
+    /// run, light and dark, scales 1 and 2; K318, light and dark, scales 1
+    /// and 2; K52): from
     /// unchecked to checked the mark is drawn along its lines from its first
     /// end at the fade's progress and fades in with the fill at the same
     /// time, the drawn part ahead of the opacity (coverage over the settled
@@ -248,9 +250,6 @@ pub enum MarkReveal {
     /// unchecked to partly checked the partial mark shows only at the end.
     /// How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
-    ///
-    /// Not measured: dark and scale 2 for the drawing along (K318 reads the
-    /// unchecking).
     DrawnAlong,
 }
 
@@ -687,6 +686,18 @@ pub enum ListInteraction {
     ///   further pairs as K500 to K502, K504 to K508 and K538 to K554 read.
     /// * **A row taller than the view** reached by Ctrl+End is shown at its
     ///   top in the first frame after the key (K569).
+    /// * **Measured besides by probe Q35**: a removed current row with only
+    ///   disabled rows after it hands the current item and the selection to
+    ///   the nearest enabled row before it, selected or not before (K777);
+    ///   the wait before a part-shown row is scrolled whole runs one
+    ///   double-click interval from the press at 200, 400 and 1000 ms, a key
+    ///   pressed in it, held past its end or not, ending it at its press,
+    ///   and a Shift held from before the press not (K780, K781); in a list
+    ///   Left and Right, with Control or not, change nothing and go on to
+    ///   the window, in a table they move the current cell's column first
+    ///   (K790); a row whose items are made disabled loses its selection,
+    ///   and a disabled view keeps its selection (K773) and is not scrolled
+    ///   by the wheel, which goes on to what scrolls round it (K776).
     ///
     /// Not measured: a view that selects more than one item, and a tree.
     QtItemView,
@@ -770,8 +781,9 @@ pub struct ListWidget {
     /// upper row where that centre lies exactly on the edge (a tie: a
     /// [`cover`](SelectedEdgeFill::cover) of 1/2 to the hundredth). So at a
     /// tie a top edge's device row is the neighbour's, and only a bottom
-    /// edge's is looked up; at scale 0.7 a tie goes to either row, and no
-    /// entry states it (kde-more.md K748, K751, K752). One entry for each
+    /// edge's is looked up; at scales 0.7 and 0.95 a tie goes to either row,
+    /// and no entry states it (kde-more.md K748, K751, K752, K766). One
+    /// entry for each
     /// display scale, edge of the row ([`RowEdge`]) and share of the device
     /// row the selected row covers that a source states, each entry the
     /// colour read there, with no blend between two shares. The same entry

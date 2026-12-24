@@ -44,10 +44,10 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
     DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
-    MenuInteraction, MessageWidget, ProgressLabelLayout, RichTextWidget, SelectedEdgeFill,
-    SidebarInteraction, TagWidget,
+    MenuInteraction, MessageWidget, ProgressLabelLayout, RichTextLayout, RichTextWidget,
+    SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1205,6 +1205,7 @@ widget_patch! {
             text_box_height: f32 => size,
             wheel_steps: bool => none,
             interaction: InputInteraction => none,
+            caret_typing: CaretTyping => none,
         }
     }
 }
@@ -1566,6 +1567,8 @@ widget_patch! {
             number_align: TitleAlign => none,
             list_indent: f32 => size,
             bullet_gap: f32 => size,
+            layout: RichTextLayout => none,
+            block_spacing: f32 => size,
         }
     }
 }
@@ -1868,11 +1871,13 @@ finite_without_numbers!(
     DialogTitlePlacement,
     HeaderLinePlacement,
     DateTablePlacement,
+    RichTextLayout,
     ListInteraction,
     SidebarInteraction,
     MenuInteraction,
     ComboBoxInteraction,
     InputInteraction,
+    CaretTyping,
     WholePixelCentring,
     ProgressLabelLayout,
     MarkReveal,
@@ -2511,6 +2516,7 @@ impl Rescale {
         self.optional_padding(&mut theme.calendar.highlight_margin);
         self.optional_gap(&mut theme.rich_text.list_indent);
         self.optional_gap(&mut theme.rich_text.bullet_gap);
+        self.optional_gap(&mut theme.rich_text.block_spacing);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
         }
