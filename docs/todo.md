@@ -494,23 +494,13 @@ not look for one.
 
 ### Model: an inactive window's palette
 
-- [ ] [error 0.8.3] (backlog 604) KColorScheme gives an inactive window a palette of its own where a colour
-      scheme sets `[ColorEffects:Inactive] Enable=true`: the group's contrast,
-      intensity and colour effects (`ContrastEffect`, `IntensityEffect`, `ColorEffect`
-      and their amounts and colour) recolour every role of the window, not the
-      selection alone (Breeze's schemes set `Enable=false`;
-      `docs/facts/kde/tokens.toml:11066-11274` on `v0.8.0-rc1` at `78ee0efd` gives
-      Breeze's values and KColorScheme's defaults). The model holds none of it; since
-      0.7.2 the KDE reader writes the unfocused selection pair before those effects
-      (`docs/issues/0004_kde-open-items-rationale.md` D9). The arithmetic exists on
-      `v0.8.0-rc1` at `78ee0efd`, written in a clean room and checked against KDE's
-      code: `native-theme/src/platform/kde_effects.rs` (87 lines, with
-      `kde_color_common.rs`, which 0.7.2 carries) and its table
-      `native-theme/tests/vectors/kde_effects.tsv` (367 lines, sha256
-      `653da4a6335be39dee89cd244e79c99c0ff6d0a22f26fc2771e610a3dd6d21fb`). Decide
-      whether and how the model carries an inactive window's palette as a whole (every
-      colour of an unfocused window, on KDE and on the platforms that dim one), one
-      item, not a patch on one field.
+- [ ] [error 0.8.4] (backlog 604) The other desktops' background window as a whole. KDE's part is built and closed
+      (docs/archive/todo_closed.md, *Closed items from Model: an inactive window's palette*): the model carries it by
+      `ThemeContext::window_active`. Left, the entry's ask for the platforms that dim a background window: adwaita,
+      windows-11 and the macOS presets change only the title bar in an inactive window (their module texts); which
+      other colours their platforms change there (GNOME's `:backdrop` state; AppKit's window that is not key, where
+      platform-facts.md §2.25 records the selected segment #cfcfcf / #494949 on macOS 26 and 27; Windows) is to be
+      found and stated. ios-13 and material-3 with them, in 0.8.5, where their platforms dim one.
 
 ### Presets: colours with no reproducible source
 
@@ -5689,11 +5679,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 
 ### Showcase exceptions: the parity groups
 
-- [ ] [error 0.8.3] (exceptions 148) `material-3:chrome.menu_bar.h` and 13 more: material-3 leaves a menu
-      title's and row's padding above and below out, so three toolkits show three heights; Material has no
-      menu bar, so the preset must compose one. The five kde-breeze keys have a reason that speaks of
-      material-3 only, so it explains nothing for them. Size M; checked: reason and keys compared; snapshots;
-      release in the sorting: 0.8.3?+0.8.5.
+- [ ] [error 0.8.3] (exceptions 148) `kde-breeze:chrome.menu_bar.file.w` and 4 more: the group's reason speaks of
+      material-3 alone, so it explains nothing for its five kde-breeze keys (`file.w`, `view.x`, `view.w`, `theme.x`,
+      `help.w`). kde-breeze states a menu-bar title's padding, 6 above and below and 10 at the sides (kde.md U63;
+      platform-facts.md §2.6; since 180baafd2, test `the_room_the_exceptions_call_unstated_is_kde_s`), so the preset
+      is not silent there: the keys go, or get the reason a capture shows, at the next capture of the showcases (the
+      owner of the `[parity]` part). Size M; checked: reason and keys compared; snapshots; release in the sorting:
+      0.8.3?+0.8.5.
+- [ ] [error 0.8.5] (exceptions 148) `material-3:chrome.menu_bar.h` and 8 more: material-3 leaves a menu title's and
+      row's padding above and below out, so three toolkits show three heights; Material has no menu bar, so the
+      preset must compose one. Its kde-breeze keys are `[error 0.8.3] (exceptions 148)`'s.
 - [ ] [error 0.8.3] (exceptions 167) `chrome.menu_bar.theme.w` and 1 more: as 148: widths and places after the
       menu titles, unscoped, so it also hides such differences under every other preset. Size S; checked: keys
       read; release in the sorting: 0.8.3?+0.8.4+0.8.5.
@@ -5707,10 +5702,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       inset each row inside its own element, which iced_aw takes as any element (not tried). Size M; checked:
       iced_aw 0.14.1 menu_tree.rs: setters `max_width, width, spacing, offset, padding`; `Item::new(impl
       Into<Element>)`; release in the sorting: 0.8.3+0.8.4.
-- [ ] [error 0.8.3] (exceptions 189) `material-3:chrome.menu.theme.y` and 1 more: the room round a menu
-      separator is unstated in all seven presets, and material-3's row padding above and below. Covered for
-      adwaita only (gnome.md 3.4: separator margin 6, panel padding 6). Size M; checked: snapshots:
-      `separator.margin` and `inset` null everywhere; release in the sorting: 0.8.3+0.8.4+0.8.5.
+- [ ] [error 0.8.4] (exceptions 189) The room round a menu separator on the other desktops. KDE's part is built and
+      closed (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). adwaita states
+      the separator's line alone, where gnome.md 3.4 gives a margin of 6 above and below and the panel's padding 6;
+      macos-monterey, macos-tahoe and windows-11 state no room round it either. Size M; checked: snapshots; release in
+      the sorting: 0.8.3+0.8.4+0.8.5.
+- [ ] [error 0.8.5] (exceptions 189) `material-3:chrome.menu.theme.y` and 1 more: material-3 states no room round
+      a menu separator and no row padding above and below (its rows' padding left and right only, 16); ios-13 no room
+      round a separator either. KDE's part is closed, the desktops' are `[error 0.8.4] (exceptions 189)`.
 - [ ] [error 0.8.3] (exceptions 196) `chrome.menu.theme.w` and 1 more: as 189 (menu width: row and panel
       padding left out). Size S; checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
 - [ ] [error 0.8.3] (exceptions 203) `chrome.menu.theme.h`: as 189 (the menu's height sums it). Size S;
@@ -5914,9 +5913,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whether an expander has a frame, its arrow's side, gap and indent: gpui draws a frame, iced and egui
       none. Partly covered (material.md 29, 30, 89, 90, C7); side, gap and indent in no row. Size S; checked:
       snapshots expander; material.md; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (exceptions 951) `kde-breeze:basic.expander.details.arrow.x` and 8 more: as 937; for
-      kde-breeze the header's padding is kde.md D24. Size S; checked: as 937; release in the sorting:
-      0.8.3+0.8.5.
+- [ ] [error 0.8.5] (exceptions 951) `material-3:basic.expander.details.arrow.x` and 4 more: as 937. KDE's part is
+      built and closed (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). Size
+      S; checked: as 937; release in the sorting: 0.8.3+0.8.5.
 - [ ] [error 0.8.3] (exceptions 965) `kde-breeze:basic.expander.details.arrow.mark` and 1 more: iced and egui
       draw the expander's arrow as a filled triangle where Breeze, libadwaita and WinUI draw a chevron
       (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
@@ -6321,51 +6320,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### KDE: what 0.8.0's KDE unit left open (2026-11-23)
 
-- [ ] [error 0.8.3] (backlog 5727) The `kde-breeze` builder of the 0.8.0 model (`native-theme/src/presets/kde.rs`) states issue #4's
-      `L1`–`L5`, `S1`, `S2`, `S4` (in a view without the focus) and `Z1`/`Z2`, with the sources its comments cite.
-      Left, each without a source in what was gathered:
-      - **L4**, beyond the row padding of 7 / 3 px: Breeze shrinks the inset for long text; the first row has an extra
-        top margin; a framed view uses 6 px instead of 7; a table has no vertical padding; an icon's inset in a row is
-        not settled (Breeze cites a Qt quirk not found in `qcommonstyle.cpp` v6.11.0).
-      - **S3 under another colour scheme**: the focused view's handle is stated for Breeze's own colours only
-        (#b1d9ef / #2a546b, measured); `docs/platform-facts.md` §2.8's `focusColor()` rule does not reproduce it.
-        *0.8.1 (2026-12-01):* settled, derived (09ccf52db). Measured on Breeze 6.8.3
-        (`docs/evidence/breeze-offscreen/2026-12-01/`, `scrollbar_*.txt`, `analysis.txt`), the focused view's handle
-        with the pointer off the bar is View's `DecorationFocus` from 1.0, times 0.7 off the bar, overlaid at 0.5 over
-        `Window`: #b1d9ef / #2a546b to the byte, and #eaa3a3 on a scheme of its own (`cfg-custom`); with the
-        decorations custom in `[Colors:View]` alone the handle is the custom one's, in `[Colors:Window]` alone
-        Breeze's blue's. `kde-breeze` derives it (`SCROLLBAR_FOCUSED_HANDLE_ALPHA` 0.35, `derive()`) from the window's
-        and the focus colour in force, under a palette, an accent and the system's colours where the system states
-        both, and keeps the plain handle where it does not; §2.8's handle cell gives the chain.
-      - **S4 in the view that has the focus**: no source states the handle there while the pointer is on the bar.
-        *0.8.1 (2026-12-01):* settled, derived (09ccf52db). Measured (the same folder), it is the focus colour's
-        chain at the factor 1, overlaid at 0.5 over `Window`: #96cfed / #2f6888, #e88890 on the custom scheme, with
-        the focus colour's outline. `kde-breeze` states it as `scrollbar_thumb_focused_bar_hover`, derived as `S3`,
-        in a `HOVER_WITHIN` rule outside `UNFOCUSED_VIEW` that keeps the focus pen (`scrollbar()`).
-      - **L2's fill**: one 8-bit step from the measurement in both schemes; not explained.
-        *0.8.1 (2026-12-01):* explained, not changed (09ccf52db). Qt holds the Inactive `Highlight` in 16 bits (not the
-        8-bit #c2e0f5 / #1b4155) and composites it at 0.3 in 16 bits, which gives the measured #ecf5fb / #16232b
-        (`docs/evidence/breeze-offscreen/2026-12-01/`, `l2_qt.txt`); through `kcu_overlay` the stored 8-bit colours
-        give #edf6fc in light, one step, and #16232b in dark, exact, and the 16-bit Highlight at 0.3 gives both
-        exactly (`l2_recompute.txt`). No value changed; `docs/issues/0004_kde-leftovers-rationale.md` notes it.
-      - **S1 for a horizontal bar and under right-to-left**: from Breeze's source only, not measured.
-        *0.8.1 (2026-12-01):* settled, measured (`docs/evidence/breeze-offscreen/2026-12-01/`, the `S1 …` lines of
-        `scrollbar_*.txt`): the 1 px line is a vertical bar's column `x = 0` from left to right and `x = width - 1`
-        from right to left, and a horizontal bar's top row in both directions, in `Text` at `frameContrast` over
-        what lies behind the bar. `kde-breeze`'s `scrollbar()` cites it (09ccf52db), §2.8's track cell too; no value
-        changed.
-      - `MotionPreference::Reduced`: no KDE source states a policy; it changes nothing.
-      - Plasma's `TintFactor` and `TitlebarIsAccentColored` (`[General]` of kdeglobals) are not read, so an explicit
-        accent runs without tint and without an accent-coloured title bar (Plasma's code defaults).
-        *0.8.1 (2026-12-01):* stays open, the text above corrected: Plasma's `applyScheme()` reads the two options and
-        the colours before tinting from the colour scheme file that `[General] ColorScheme` names; `kdeglobals` holds
-        its tinted results, and whether it carries the two keys is not established. Applying an explicit accent as
-        Plasma does needs the reader to read the scheme file. Deferred
-        (`docs/archive/todo_v0.8.1_gpui-kit-0.12.0-rationale.md`, K14).
-      - A palette does not recolour the Button colour set, `BackgroundAlternate`, or the preset colours the system
-        path never replaces (the same holds for a non-Breeze system scheme in 0.7.2).
-      - Citations in `kde.rs` (`scripts/check_preset_citations.py`, 2026-11-23): 416, of which 284 cite
-        `platform-facts.md`, 128 are `0.7.2 kde-breeze.toml (uncited)`, 4 other; the uncited ones are unverified.
 - [ ] [error 0.8.4] (backlog 5772) The spec does not say what `StrokeAlign` means on a `FocusIndicator`'s stroke
       (`docs/archive/v0.8.0-spec.md` §2; the fill/stroke rule covers a part's stroke only).
 
