@@ -25,8 +25,8 @@ use std::time::Duration;
 use egui::{Color32, FontId};
 use native_theme::{
     Contrast, CornerRadius, DialogButtonOrder, FontStyle, MotionPreference, Orientation,
-    PartStated, PartStyle, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated, TextStyle,
-    WidgetState, WindowState,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated,
+    TextStyle, WidgetState, WindowState,
 };
 
 use crate::accessors::text_size_or_stock;
@@ -822,12 +822,21 @@ pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
 }
 
 impl FocusUnderline {
-    /// `color`, the line's colour as it stands (a fade's), as drawn at `pixels_per_point`: at the
-    /// line's width times the scale of its alpha where that is less than one device pixel (rule
-    /// PEN, [`crate::pixels::ThinPen`]; kde-more.md K164, K201, K205: one device row at alpha
-    /// s), else as it is.
+    /// `color`, the line's colour as it stands (a fade's), as drawn at `pixels_per_point` by the
+    /// theme's `raster` rule (`layout.raster_rule`): under `QtRaster` at the line's width times
+    /// the scale of its alpha where that is less than one device pixel (rule PEN,
+    /// [`crate::pixels::ThinPen`]; kde-more.md K164, K201, K205: one device row at alpha s), else
+    /// as it is; as it is where the theme states no rule.
     #[must_use]
-    pub fn drawn_color(&self, color: Color32, pixels_per_point: f32) -> Color32 {
+    pub fn drawn_color(
+        &self,
+        color: Color32,
+        pixels_per_point: f32,
+        raster: Option<RasterRule>,
+    ) -> Color32 {
+        if raster != Some(RasterRule::QtRaster) {
+            return color;
+        }
         match crate::pixels::ThinPen::at(0.0, self.width, pixels_per_point) {
             Some(pen) => pen.color(color),
             None => color,
@@ -838,7 +847,9 @@ impl FocusUnderline {
 /// The rectangle a focus line fills, in logical pixels, under the label's box `text_box`
 /// (`FocusKind::Underline`; the 0.8.3 design run 9, ruling 5, from Breeze's `renderFocusLine`):
 /// `line.width` thick, its centre line `line.offset` below the box's lower edge, reaching
-/// `line.width / 2` beyond the box's left and right edges; each of its four edges at
+/// `line.width / 2` beyond the box's left and right edges. Where the theme states no `raster`
+/// rule (`layout.raster_rule`) that rectangle cut to `widget`, egui rounding it to pixels as it
+/// paints; under `QtRaster` each of its four edges at
 /// `pixels_per_point` rounded to a whole physical pixel, halves up. Where the line is narrower
 /// than a device pixel it is one device row, `floor(s × c)` with `c` the row it is drawn on at
 /// scale 1 (its upper edge rounded, halves up), from the column that holds the box's left edge to the one that holds its
@@ -853,6 +864,7 @@ pub fn focus_underline_rect(
     line: &FocusUnderline,
     widget: egui::Rect,
     pixels_per_point: f32,
+    raster: Option<RasterRule>,
 ) -> Option<egui::Rect> {
     use crate::pixels::{DeviceBox, ThinPen, device_scale};
     let ppp = pixels_per_point;
@@ -861,6 +873,14 @@ pub fn focus_underline_rect(
     }
     let half = 0.5 * line.width;
     let centre = text_box.bottom() + line.offset;
+    if raster != Some(RasterRule::QtRaster) {
+        let own = egui::Rect::from_min_max(
+            egui::pos2(text_box.left() - half, centre - half),
+            egui::pos2(text_box.right() + half, centre + half),
+        )
+        .intersect(widget);
+        return own.is_positive().then_some(own);
+    }
     // the row the line's upper edge rounds to at scale 1, halves up, as it is drawn there
     let row = (centre - half + 0.5).floor();
     let drawn = match ThinPen::at(row, line.width, ppp) {

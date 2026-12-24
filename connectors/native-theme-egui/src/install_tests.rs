@@ -6843,6 +6843,37 @@ fn a_long_mouse_press_clicks_and_stays_pressed() -> TestResult {
     Ok(())
 }
 
+/// K252's thin pen is the theme's `layout.raster_rule`: under adwaita a line half a point wide
+/// at scale 0.8 leaves the pass as egui's own stroke; with `qt_raster` stated by a patch the
+/// install plugin lays it as Qt's thin drawer does, so the pass's shapes differ.
+#[test]
+fn a_thin_line_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
+    let line = [egui::pos2(10.3, 20.4), egui::pos2(60.3, 20.4)];
+    let stroke = egui::Stroke::new(0.5, egui::Color32::BLACK);
+    for stated in [false, true] {
+        let theme = if stated {
+            patched(Preset::Adwaita, "[layout]\nraster_rule = \"qt_raster\"\n")?
+        } else {
+            NtTheme::preset(Preset::Adwaita)
+        };
+        let ctx = bare_context();
+        theme_atlas(&theme)?.install(&ctx);
+        let shapes = pass(&ctx, input_at(0.8), |ui| {
+            ui.painter().line_segment(line, stroke);
+        })
+        .shapes;
+        let own = shapes.iter().any(|clipped| {
+            clipped.shape
+                == egui::Shape::LineSegment {
+                    points: line,
+                    stroke,
+                }
+        });
+        assert_eq!(own, !stated, "stated {stated}: {shapes:?}");
+    }
+    Ok(())
+}
+
 /// Where the theme states no `timings.long_press_clicks` (adwaita), egui's own limit stays: a
 /// mouse press held past it is no click; with `true` stated by a patch, it clicks.
 #[test]

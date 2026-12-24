@@ -21,8 +21,8 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
-    RowEdge, TextStated, TextStyle, TitleAlign, WidgetState,
+    Direction, HeaderLinePlacement, IconStated, ListKind, ListQuery, ListVariant, PartStated,
+    PartStyle, ResolvedTheme, RowEdge, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
@@ -1605,10 +1605,12 @@ fn show_themed<R>(
         // and only where that column lies in the device columns of the title it is drawn in
         // (CHILD, K409), as Qt clips it to its section: from right to left, at the left edge c of
         // the title before, where floor(s × c) is not short of r(s × c), so where the fraction of
-        // s × c is under a half (amendments 4, G10)
+        // s × c is under a half (amendments 4, G10); all that where the theme states
+        // `list.header_line_placement` `AliasedClipped` (K721), elsewhere the line as laid
         let ppp = ui.pixels_per_point();
+        let aliased = aliased_clipped(r);
         for (rect, colour, within) in look.lines.take() {
-            let pen = ThinPen::at(rect.left(), rect.width(), ppp);
+            let pen = ThinPen::at(rect.left(), rect.width(), ppp).filter(|_| aliased);
             let Some(pen) = pen else {
                 painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
                 continue;
@@ -1738,6 +1740,13 @@ fn show_themed<R>(
         ctx.request_discard("a table's header ends otherwise at its top right corner");
     }
     out
+}
+
+/// Whether `r` lays a header's lines as Qt's `QHeaderView` does (`list.header_line_placement`
+/// `AliasedClipped`, K721): a line thinner than a device pixel as Qt's thin pen, a separator
+/// clipped to its title ([`in_title`]), the empty rest's line unclipped.
+fn aliased_clipped(r: &ResolvedTheme) -> bool {
+    r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
 }
 
 /// Whether the device columns `columns` of a line between titles, the first and the one past
@@ -2038,9 +2047,11 @@ fn rest_of_header(
         let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         // one thinner than a device pixel one device column at the floor of the scale times its
         // column, at its share of the colour, not clipped (the empty area's own line, K458:
-        // floor(s (H + 199)); K454 from right to left: floor(s c2))
+        // floor(s (H + 199)); K454 from right to left: floor(s c2)), where the theme states
+        // `list.header_line_placement` `AliasedClipped` (K721)
         let ppp = ui.pixels_per_point();
-        let thin = ThinPen::at(line.left(), line.width(), ppp).and_then(|pen| {
+        let pen = ThinPen::at(line.left(), line.width(), ppp).filter(|_| aliased_clipped(r));
+        let thin = pen.and_then(|pen| {
             let along = DeviceBox::of_widget(line, ppp)?.y;
             DeviceBox::new(pen.across(), along, ppp)
                 .to_rect()

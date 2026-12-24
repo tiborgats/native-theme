@@ -400,6 +400,11 @@ egui_extras' own `TableBuilder::striped`.
 
 - Existing calls to built-in `egui` widgets are unchanged; opt in per call site
   with `ui.add(..)`.
+- Qt's pixel rules apply only where the theme states them: a mark's sharp
+  corner is cut at twice the pen (`layout.raster_rule` `qt_raster`, K36, K42),
+  else mitred as epaint mitres it; a table header's lines are Qt's aliased,
+  clipped lines only where `list.header_line_placement` is `aliased_clipped`
+  (K721), else laid as egui lays a rectangle. kde-breeze alone states both.
 - Third-party egui widget crates are unaffected.
 - Every widget lays itself out in its role's scope, which egui does not wrap: in a
   wrapping row (`Ui::horizontal_wrapped`, or a right-to-left layout with

@@ -27,7 +27,7 @@ fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
     // the line in physical pixels in a widget of `right` and `bottom`
     let pixels = |right: f32, bottom: f32| {
         let widget = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(right, bottom));
-        crate::focus_underline_rect(text, &line, widget, scale).map(|r| {
+        crate::focus_underline_rect(text, &line, widget, scale, QT).map(|r| {
             [r.left(), r.right(), r.top(), r.bottom()].map(|edge| {
                 let pixel = edge * scale;
                 assert!((pixel - pixel.round()).abs() < 1e-3, "{edge} is on a pixel");
@@ -63,7 +63,7 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
     };
     // the line's device row, first column and the column past its last
     let drawn = |text: egui::Rect, widget: egui::Rect, ppp: f32| {
-        crate::focus_underline_rect(text, &line, widget, ppp).map(|r| {
+        crate::focus_underline_rect(text, &line, widget, ppp, QT).map(|r| {
             assert_eq!(
                 ((r.bottom() - r.top()) * ppp).round(),
                 1.0,
@@ -92,7 +92,7 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
         // Qt's whole pass of the pen: ⌊255 × ⌊256 × s⌋ / 256⌋ of 255 (K416)
         let whole = ((255.0 * (256.0 * s).floor() / 256.0).floor() / 255.0) as f32;
         assert_eq!(
-            line.drawn_color(line.color, ppp),
+            line.drawn_color(line.color, ppp, QT),
             egui::Color32::RED.gamma_multiply(whole)
         );
     }
@@ -112,8 +112,43 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
         assert_eq!(rows(check_box), row, "check box at {ppp}");
         assert_eq!(rows(radio), None, "radio button at {ppp}");
     }
-    assert_eq!(line.drawn_color(line.color, 1.0), egui::Color32::RED);
+    assert_eq!(line.drawn_color(line.color, 1.0, QT), egui::Color32::RED);
 }
+
+/// Where the theme states no `layout.raster_rule` (adwaita's, every preset's but kde-breeze's),
+/// the focus line is its own rectangle cut to the widget, as egui paints it, and its colour as
+/// it is: at 0.8 not K417's one device row at alpha s.
+#[test]
+fn a_focus_line_is_its_own_rectangle_where_the_theme_states_no_raster_rule() {
+    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita).resolve_current();
+    let raster = adwaita.layout.raster_rule;
+    assert_eq!(raster, None);
+    let line = crate::FocusUnderline {
+        color: egui::Color32::RED,
+        width: 1.0,
+        offset: 2.0,
+        keyboard_only: true,
+    };
+    let text = egui::Rect::from_min_max(egui::pos2(24.0, 52.0), egui::pos2(57.0, 70.0));
+    let widget = egui::Rect::from_min_max(egui::pos2(0.0, 50.0), egui::pos2(60.0, 72.0));
+    let own = egui::Rect::from_min_max(egui::pos2(23.5, 71.5), egui::pos2(57.5, 72.0));
+    assert_eq!(
+        crate::focus_underline_rect(text, &line, widget, 0.8, raster),
+        Some(own)
+    );
+    assert_ne!(
+        crate::focus_underline_rect(text, &line, widget, 0.8, QT),
+        Some(own)
+    );
+    assert_eq!(
+        line.drawn_color(line.color, 0.8, raster),
+        egui::Color32::RED
+    );
+    assert_ne!(line.drawn_color(line.color, 0.8, QT), egui::Color32::RED);
+}
+
+/// The raster rule kde-breeze states, which the focus line tests above take.
+const QT: Option<native_theme::RasterRule> = Some(native_theme::RasterRule::QtRaster);
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),

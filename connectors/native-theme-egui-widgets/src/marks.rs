@@ -15,9 +15,9 @@ use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::tessellator::Path;
 use native_theme_egui::egui::epaint::{Mesh, PathStroke, RectShape};
 use native_theme_egui::native_theme::{
-    IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState,
+    IconStated, IconStyle, MarkShape, RasterRule, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{FlagFades, Motion, Note, convert};
+use native_theme_egui::{FlagFades, Motion, Note, ThemeAtlas, convert};
 
 use crate::{reads, scope};
 
@@ -172,7 +172,8 @@ pub(crate) fn noted_fades(
 ///
 /// A line (`MarkShape::Lines`) is stroked through its points with every corner mitred, as the
 /// model states, a sharp one cut short past a mitre limit of twice the pen (`MITRE_LIMIT`, not
-/// measured) (`strokes`): each point's offset is the mitre of its two segments, handed to epaint's own
+/// measured) where the installed theme states `layout.raster_rule` `QtRaster`, Qt's pen join,
+/// elsewhere mitred as epaint mitres (`strokes`): each point's offset is the mitre of its two segments, handed to epaint's own
 /// stroker (`epaint::tessellator::Path`), since `Shape::line` cuts a right angle at some turns
 /// (the 0.8.3 spec's O7). A square end reaches half the pen beyond its last point, a round one
 /// is a disc of the pen's width. A line of fewer than two points, or with a point that is not
@@ -201,12 +202,17 @@ pub fn shape(
             });
             let mut mesh = Mesh::default();
             let pen = PathStroke::from(stroke);
+            let qt_join = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+                atlas
+                    .resolved(ctx)
+                    .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster))
+            });
             for line in lines.iter() {
                 let unit = line.iter().map(|&[x, y]| egui::pos2(x, y));
                 let Some(points) = placed(rect, unit, turn) else {
                     continue;
                 };
-                for strip in strokes(&points, stroke.width, *round_ends) {
+                for strip in strokes(&points, stroke.width, *round_ends, qt_join) {
                     let mut path = Path::default();
                     for (pos, normal) in strip {
                         path.add_point(pos, normal);
@@ -370,8 +376,9 @@ pub(crate) fn placed(
 /// `width`: each a list of points with the offset epaint's stroker moves a point by, for a pen
 /// of one, to each side (`epaint::tessellator::Path::add_point`'s `normal`). An end takes its
 /// segment's unit normal; a corner the mitre of its two, the mean of their normals over its
-/// squared length, as epaint's own "miter join" (`Path::add_open_points`); one whose mitre
-/// reaches past the limit is cut short ([`clipped`], [`MITRE_LIMIT`]). A square end
+/// squared length, as epaint's own "miter join" (`Path::add_open_points`); where `qt_join` (the
+/// theme states `layout.raster_rule` `QtRaster`, Qt's pen join), one whose mitre reaches past
+/// the limit is cut short ([`clipped`], [`MITRE_LIMIT`]). A square end
 /// (`round_ends` false) is moved half the pen beyond its point along its segment. Where the line
 /// turns back on itself the mitre has no finite length: the stroke ends at that point and the
 /// next starts there.
@@ -379,6 +386,7 @@ pub(crate) fn strokes(
     points: &[egui::Pos2],
     width: f32,
     round_ends: bool,
+    qt_join: bool,
 ) -> Vec<Vec<(egui::Pos2, egui::Vec2)>> {
     let Some((&first, after_first)) = points.split_first() else {
         return Vec::new();
@@ -408,6 +416,7 @@ pub(crate) fn strokes(
         let mean = egui::vec2(0.5 * (n0.x + n1.x), 0.5 * (n0.y + n1.y));
         let mitre = scaled(mean, mean.length_sq().recip());
         if mitre.is_finite()
+            && qt_join
             && let Some(clipped) = clipped(*point, n0, n1, mitre, width)
         {
             strip.extend(clipped);

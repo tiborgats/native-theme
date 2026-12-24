@@ -2113,11 +2113,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `list.header_line_placement` being `AliasedClipped`, which kde-breeze alone states (core round 55), the
       toolkit's own lines where it is `None`. Crate: gpui; size S; checked: core round 55's field, the code read
       on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K721) The egui connector's table header (egui-widgets `table.rs`: `in_title`, the
-      separator clipped to its title, and the empty area's thin line, K454, K458) draws Qt's line rules wherever
-      the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
-      `list.header_line_placement`. Crate: egui-widgets; size S; checked: core round 55's field, the code read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K721) The iced connector's table header (`widgets/table.rs`: `rule_r`, `cut_to`,
       `section_line_at`, `halved_bottom`, `bottom_line_at`, `above_bottom_line`, `MIRRORED_ONE_RIGHT`) draws
       K721's rule R, the cut to a section's device span and K454's one column right wherever the header's bottom
@@ -2159,13 +2154,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       gets Qt's pixels. Gate it on `layout.raster_rule` being `RasterRule::QtRaster`, which kde-breeze alone
       states (core round 56), the toolkit's own strokes where it is `None`. Crate: gpui; size S; checked: core
       round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a theme's
-      atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
-      `native_theme::qt_pen_path`; K252, K388, K389), and `mapping.rs` `focus_underline_rect` and
-      `FocusUnderline::drawn_color` lay a tab's focus underline by `pixels::ThinPen` and `DeviceBox::of_widget` (core
-      round 57, W1), under every preset, as the gpui entry above; gate them on `layout.raster_rule`. Crate: egui; size
-      S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round 55); release in the sorting:
-      0.8.3.
 - [ ] [error 0.8.3] (KDE K252) The iced connector draws Qt's thin pen (`paint.rs` `thin_pen`) by a stroke's width
       times the scale, and paints a part's brush and pen by Qt's raster engine (`paint.rs` `qt_part`, through
       `native_theme::qt_fill_path` and `qt_pen_path`; K215, K448) wherever the window's scale is stated
@@ -2174,17 +2162,15 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       `scale::stated()` (core round 57, W1), under every preset, as the gpui entry above; gate them all on
       `layout.raster_rule`. Crate: iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core
       rounds 55 and 57); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K252) egui-widgets strokes Breeze's marks with Qt's pen join (`marks.rs` `MITRE_LIMIT`, the
-      mitre cut at twice the width, and `clipped`; K36, K42) under every preset; gate them on `layout.raster_rule`
-      being `RasterRule::QtRaster`, egui's own join where it is `None` (core round 57, W1). Crate: egui-widgets; size
-      S; checked: core round 57's doc of `QtRaster`, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
       shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
       equal but its bottom 0), egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate them on
       `layout.raster_rule` being `RasterRule::QtRaster` (core round 56), Qt's thin drawer being that rule's
-      below 1. Crate: gpui, egui; size S; checked: core round 56's field, the code read; release in the sorting:
-      0.8.3.
+      below 1. Crate: gpui (egui built 2026-12-24, egui round AG: `qt_current_tab` takes the rule and lays
+      nothing where it is not `QtRaster`, the showcase passing the installed theme's; test
+      `the_current_tabs_foot_below_one_is_qts_thin_pen`, its `None` case); size S; checked: core round 56's field,
+      the code read; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K251) The other desktops' measure of a text's width for a control's size
       (`typography.text_metrics`, `TextMetrics`). KDE's is built: Qt's `QFontMetrics` over FreeType and HarfBuzz,
       the bounding width a combo box is sized by (K251), the natural width a tab and a text tool button are sized

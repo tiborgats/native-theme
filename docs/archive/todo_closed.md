@@ -2152,6 +2152,30 @@ and many have since drifted, as the archive's [README](README.md) warns.
       it stated by a patch clicks. Not run with the gate taken away; the docs of `ThemeAtlas::install`, the
       plugin's and the README's *A long press* cite K759, and the connectors' `[measure 0.8.3]` entry of the
       source citations dropped its long-press item.
+- [x] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a theme's
+      atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
+      `native_theme::qt_pen_path`; K252, K388, K389), and `mapping.rs` `focus_underline_rect` and
+      `FocusUnderline::drawn_color` lay a tab's focus underline by `pixels::ThinPen` and `DeviceBox::of_widget` (core
+      round 57, W1), under every preset, as the gpui entry above; gate them on `layout.raster_rule`. Crate: egui; size
+      S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round 55); release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; tests `a_thin_line_is_qts_where_the_theme_states_the_raster_rule`,
+      `a_focus_line_is_its_own_rectangle_where_the_theme_states_no_raster_rule`):* the install plugin's
+      `output_hook` runs `pixels::thin_strokes` only where `layout.raster_rule` is `QtRaster`;
+      `focus_underline_rect` and `FocusUnderline::drawn_color` take the rule and lay the line as Qt's thin pen and
+      `DeviceBox::of_widget` only under it, elsewhere the line's own rectangle cut to the widget, its colour as it
+      is. The tests: adwaita, and adwaita with the rule stated by a patch (the thin line); adwaita's `None` and
+      `QtRaster` (the focus line). The showcase's tests under windows-11 and macos-monterey now expect egui's
+      own strokes. Not run with the gate taken away; the K252 and K164 tests under kde-breeze stand unchanged.
+- [x] [error 0.8.3] (KDE K252) egui-widgets strokes Breeze's marks with Qt's pen join (`marks.rs` `MITRE_LIMIT`, the
+      mitre cut at twice the width, and `clipped`; K36, K42) under every preset; gate them on `layout.raster_rule`
+      being `RasterRule::QtRaster`, egui's own join where it is `None` (core round 57, W1). Crate: egui-widgets; size
+      S; checked: core round 57's doc of `QtRaster`, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `a_sharp_turn_is_cut_where_the_theme_states_the_raster_rule`):*
+      `marks::shape` cuts a corner past `MITRE_LIMIT` (`clipped`) only where the installed theme states
+      `layout.raster_rule` `QtRaster`; elsewhere every corner is mitred as epaint's own miter join lays it, the
+      model's "corners are mitred" (`MarkShape::Lines`). The test: adwaita, and adwaita with the rule stated
+      by a patch, a V turning about 174 degrees; not run with the gate taken away.
 
 ### Closed items from Model: the interaction and placement datums of the sweep (2026-12-24)
 - [x] [error 0.8.3] (KDE K178) egui-widgets draws the check mark along its lines under every preset whose mark it
@@ -2193,6 +2217,20 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `progress_bar::Label::of` lays the text in K237's box only where `progress_bar.label_layout` is
       `QProgressBar` (and `label_gap` is stated); elsewhere egui's own text over a groove of the whole length.
       The test: adwaita with `label_gap` 4, with and without the layout; not run with the gate taken away.
+
+### Closed items from Model: a table header's lines on device pixels (2026-12-24)
+- [x] [error 0.8.3] (KDE K721) The egui connector's table header (egui-widgets `table.rs`: `in_title`, the
+      separator clipped to its title, and the empty area's thin line, K454, K458) draws Qt's line rules wherever
+      the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
+      `list.header_line_placement`. Crate: egui-widgets; size S; checked: core round 55's field, the code read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `the_headers_lines_are_qts_where_the_theme_states_their_placement`):*
+      `table::aliased_clipped` gates the thin pen of the lines between titles, their clip to the title
+      (`in_title`) and the empty rest's thin line on `list.header_line_placement` `AliasedClipped`; elsewhere
+      each line is laid as its rectangle. The test is kde-breeze with the datum taken away (no other preset
+      states the header separator's fill this path needs), at 0.8, 0.75 and 0.5; not run with the gate taken
+      away.
+
 
 
 

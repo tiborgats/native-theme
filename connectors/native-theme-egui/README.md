@@ -783,6 +783,11 @@ row marked `unmappable`, with the reason; the mapping document in the API
 reference lists them all. A value the atlas draws otherwise than stated is
 reported as a `Note` in `ThemeAtlas::notes()`.
 
+- **Qt's pixels where the theme states them:** a stroke thinner than a device
+  pixel is laid as Qt's thin pen, a tab's focus line and a current tab below
+  scale 1 as Breeze's Qt lays them, only where the theme states
+  `layout.raster_rule` `qt_raster` (kde-breeze; K252, K249). Every other preset
+  states none, and egui's own strokes stand there.
 - **Shared `Style` slots:** egui shares `visuals.extreme_bg_color` (scrollbar
   track, progress bar track, canvas) and `widgets.inactive.bg_fill` (unfocused
   scrollbar thumb, unscoped slider rail and handle, checkbox, radio button);

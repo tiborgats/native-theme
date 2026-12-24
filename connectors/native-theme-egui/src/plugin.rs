@@ -1292,8 +1292,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `Options` is persisted with `Memory`, so no `f64::INFINITY` is left where it can be saved.
     /// A finite limit the application wrote during the pass stays. So is the click distance
     /// (K544), where it is still the one `input_hook` set: a distance the application wrote
-    /// during the pass stays. Then, while an atlas is installed, every stroke of the pass's shapes
-    /// thinner than a device pixel is laid as KDE draws a thin pen: a straight line one device
+    /// during the pass stays. Then, while an atlas is installed whose theme states
+    /// `layout.raster_rule` `QtRaster` (K252; elsewhere egui's own strokes), every stroke of the
+    /// pass's shapes thinner than a device pixel is laid as KDE draws a thin pen: a straight line one device
     /// pixel at its share of the alpha (rule PEN), a rectangle's, a circle's and a path's line
     /// as Qt's thin drawer's passes in the viewport ([`crate::pixels::thin_strokes`]).
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
@@ -1318,7 +1319,12 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         {
             crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
         }
-        if ThemeAtlas::from_ctx(ctx).is_some() {
+        let qt_raster = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+            atlas
+                .resolved(ctx)
+                .is_some_and(|r| r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster))
+        });
+        if qt_raster {
             crate::pixels::thin_strokes(
                 &mut output.shapes,
                 output.pixels_per_point,

@@ -2785,9 +2785,14 @@ fn tab_focus_line(
         ui.pixels_per_point(),
     );
     let ppp = ui.pixels_per_point();
-    if let Some(rect) = native_theme_egui::focus_underline_rect(text, &line, tab.rect, ppp) {
-        ui.painter()
-            .rect_filled(rect, egui::CornerRadius::ZERO, line.drawn_color(color, ppp));
+    let raster = value(ui, |r| r.layout.raster_rule).flatten();
+    if let Some(rect) = native_theme_egui::focus_underline_rect(text, &line, tab.rect, ppp, raster)
+    {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::ZERO,
+            line.drawn_color(color, ppp, raster),
+        );
     }
 }
 
@@ -2930,7 +2935,8 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
     let round = radius.unwrap_or_else(|| f32::from(corners.nw.max(corners.ne)));
     let pen = (stroke.width, round);
     let ppp = ui.pixels_per_point();
-    if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, ppp) {
+    let raster = value(ui, |r| r.layout.raster_rule).flatten();
+    if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, (ppp, raster)) {
         ui.painter().with_clip_rect(clip).set(slot, shape);
         return;
     }

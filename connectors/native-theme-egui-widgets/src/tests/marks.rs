@@ -88,7 +88,7 @@ fn the_check_mark_has_k36s_points_at_16_px() {
     for (p, w) in points.iter().zip(&want) {
         assert!(close(*p, *w), "{points:?} != {want:?}");
     }
-    let strips = marks::strokes(&points, 2.0, false);
+    let strips = marks::strokes(&points, 2.0, false, true);
     let [strip] = strips.as_slice() else {
         panic!("one stroke: {strips:?}");
     };
@@ -119,7 +119,7 @@ fn the_corner_is_mitred_at_every_turn() {
         for degrees in 0..360 {
             let turn = (degrees as f32).to_radians();
             let points = placed(mark, square(side), turn);
-            let strips = marks::strokes(&points, pen, false);
+            let strips = marks::strokes(&points, pen, false, true);
             let [strip] = strips.as_slice() else {
                 panic!("{name} at {degrees}°: one stroke: {strips:?}");
             };
@@ -201,7 +201,7 @@ fn the_mixed_mark_is_k37s_three_squares() {
 /// half the pen.
 #[test]
 fn a_sharp_turn_is_cut_at_twice_the_pen() {
-    let ctx = egui::Context::default();
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     ctx.tessellation_options_mut(|o| o.feathering = false);
     let pen = 2.0;
     let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
@@ -231,7 +231,7 @@ fn a_sharp_turn_is_cut_at_twice_the_pen() {
         egui::pos2(10.0, 0.0),
         egui::pos2(10.0, 10.0),
     ];
-    let strips = marks::strokes(&points, pen, false);
+    let strips = marks::strokes(&points, pen, false, true);
     let [strip] = strips.as_slice() else {
         panic!("one stroke: {strips:?}");
     };
@@ -239,6 +239,38 @@ fn a_sharp_turn_is_cut_at_twice_the_pen() {
         panic!("three points: {strip:?}");
     };
     assert!((mitre.length() - SQRT_2).abs() < 1e-4, "{mitre:?}");
+}
+
+/// Qt's mitre limit is the theme's `layout.raster_rule`: under adwaita, which states none, the V
+/// of [`a_sharp_turn_is_cut_at_twice_the_pen`] keeps its whole mitre, as epaint mitres it,
+/// reaching about 20 past its corner; with `qt_raster` stated by a patch, cut 4 past it.
+#[test]
+fn a_sharp_turn_is_cut_where_the_theme_states_the_raster_rule() {
+    let pen = 2.0;
+    let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
+    let mark = MarkShape::Lines {
+        lines: Arc::from([Arc::from(&[[0.0, 0.0], [1.0, 0.05], [0.0, 0.1]][..])]),
+        round_ends: false,
+    };
+    let corner = egui::pos2(110.0, 15.0);
+    let mut reach = Vec::new();
+    for stated in [false, true] {
+        let theme = if stated {
+            patched_theme(Preset::Adwaita, "[layout]\nraster_rule = \"qt_raster\"\n")
+        } else {
+            NtTheme::preset(Preset::Adwaita)
+        };
+        let ctx = installed(&theme);
+        ctx.tessellation_options_mut(|o| o.feathering = false);
+        let shape = marks::shape(&ctx, square(100.0), &mark, 0.0, stroke).expect("a known mark");
+        reach.push(mesh_bounds(shape).right() - corner.x);
+    }
+    let [own, cut] = reach[..] else {
+        panic!("two reaches: {reach:?}");
+    };
+    assert!(own > 15.0, "egui's mitre reaches {own}");
+    // the limit's twice the pen along the segment, and at most half the pen across it
+    assert!(cut < 2.5 * pen, "Qt's cut reaches {cut}");
 }
 
 /// A line of one point, of none, or with a point that is not finite draws nothing, and does

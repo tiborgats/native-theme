@@ -1864,6 +1864,35 @@ fn below_one_the_line_after_the_last_title_is_one_device_column() -> TestResult 
     Ok(())
 }
 
+/// K458's thin line is the theme's `list.header_line_placement`: kde-breeze with the datum taken
+/// away draws the line after the last title below scale 1 as laid, in the separator's own
+/// colour, and no line at the scale's share of it.
+#[test]
+fn the_headers_lines_are_qts_where_the_theme_states_their_placement() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let unstated =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.list.header_line_placement = None);
+    let r = light(&kde);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("a separator")?;
+    for s in [0.8_f32, 0.75, 0.5] {
+        let drawn = |theme: &NtTheme| {
+            let ctx = installed_still(theme);
+            ctx.set_pixels_per_point(s);
+            let (out, _, _) = beside_the_header(&ctx, (true, 2));
+            let all = rects(&out);
+            let thin = all
+                .iter()
+                .any(|d| d.fill == between.gamma_multiply(whole_pass(1.0, s)));
+            let own = all.iter().any(|d| d.fill == between);
+            (thin, own)
+        };
+        assert!(drawn(&kde).0, "{s}: kde-breeze's thin line");
+        assert_eq!(drawn(&unstated), (false, true), "{s}: unstated");
+    }
+    Ok(())
+}
+
 /// The rest ends where the view does, at a vertical bar that takes room; a table no wider than
 /// its columns has none.
 #[test]

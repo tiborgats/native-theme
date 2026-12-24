@@ -201,18 +201,18 @@ pub struct QtTabColours {
 /// passes, the path run anticlockwise from its top side's left end; `native_theme::qt_pen_path`),
 /// each composited in Qt's 8 bits over `colours.bar`, all cut to the bar's device pixels (rule
 /// CHILD, [`DeviceBox::of_widget`]), so the foot's line shows on the bar's last row where it
-/// lies in it. Opaque runs of device pixels, row by row, as one mesh. `None` where the line is
-/// no thin pen at `pixels_per_point` (1 and above), the bar's fill is not opaque, or a value
-/// cannot be laid.
+/// lies in it. Opaque runs of device pixels, row by row, as one mesh. `None` where the theme's
+/// `raster` rule (`layout.raster_rule`) is not `QtRaster` (K249), the line is no thin pen at
+/// `pixels_per_point` (1 and above), the bar's fill is not opaque, or a value cannot be laid.
 #[must_use]
 pub fn qt_current_tab(
     (tab, bar, window): (Rect, Rect, Rect),
     (width, radius): (f32, f32),
     colours: QtTabColours,
-    pixels_per_point: f32,
+    (pixels_per_point, raster): (f32, Option<native_theme::RasterRule>),
 ) -> Option<egui::Shape> {
     use native_theme::{QtFillRule, QtPenJoin, QtPenLaid};
-    if colours.bar.a() != u8::MAX {
+    if raster != Some(native_theme::RasterRule::QtRaster) || colours.bar.a() != u8::MAX {
         return None;
     }
     let s = device_scale(pixels_per_point);
@@ -866,7 +866,8 @@ mod tests {
             egui::Color32::from_rgb(r, g, b)
         };
         let window = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(480.0, 240.0));
-        let laid = |ppp: f32, (tab_h, bar_h): (f32, f32), (line, fill): (u32, u32)| {
+        let laid = |at: f32, (tab_h, bar_h): (f32, f32), (line, fill): (u32, u32)| {
+            let ppp = (at, Some(native_theme::RasterRule::QtRaster));
             let tab = Rect::from_min_size(egui::pos2(10.0, 50.0), egui::vec2(100.0, tab_h));
             let bar = Rect::from_min_size(egui::pos2(0.0, 50.0), egui::vec2(480.0, bar_h));
             let colours = QtTabColours {
@@ -915,6 +916,16 @@ mod tests {
         let cut = laid(0.6, (32.0, 32.0), (0xc6c8c9, 0xeff0f1));
         assert_eq!(at(&cut, 0.6, (60.0 * 0.6, 49.0)), None, "0.6: row 49");
         assert!(at(&cut, 0.6, (60.0 * 0.6, 48.0)).is_some(), "0.6: row 48");
+        // K249's path is the theme's `layout.raster_rule`: none where it states no rule
+        let tab = Rect::from_min_size(egui::pos2(10.0, 50.0), egui::vec2(100.0, 32.0));
+        let bar = Rect::from_min_size(egui::pos2(0.0, 50.0), egui::vec2(480.0, 32.0));
+        let colours = QtTabColours {
+            bar: rgb(0xeff0f1),
+            fill: rgb(0xeff0f1),
+            line: rgb(0xc6c8c9),
+        };
+        let unstated = qt_current_tab((tab, bar, window), (1.001, 5.0), colours, (0.4, None));
+        assert!(unstated.is_none(), "{unstated:?}");
     }
 
     /// K416: the expander's focus line, #3daee9 by a pen 1 wide over #eff0f1, is #62bcea at 0.8

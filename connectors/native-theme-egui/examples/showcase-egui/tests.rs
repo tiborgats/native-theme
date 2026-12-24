@@ -9295,7 +9295,7 @@ fn below_one_the_basic_selected_tab_is_qts_current_tab() -> Result<(), String> {
             (place, bar, window),
             (sides.top.width, radius),
             colours,
-            PPP,
+            (PPP, r.layout.raster_rule),
         )
         .ok_or("the tab is laid as Qt's")?;
         let clipped: Vec<&egui::epaint::ClippedShape> = harness
@@ -11058,6 +11058,11 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             let row_tall = table_row(&harness, &r, false, item.size_px)?;
             let line = table.header_stroke.width;
             let px = harness.ctx.pixels_per_point();
+            // Qt's thin pen where the theme states its raster rule, egui's own stroke elsewhere
+            let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
+            let pen = |stroke: egui::Stroke, px: f32| {
+                if qt_raster { pen(stroke, px) } else { stroke }
+            };
             let header = egui::Rangef::new(inside.top(), inside.top() + header_tall - line);
             let body_top = ((header.max + line) * px).round() / px;
             // a row's fill stops at its grid line, which egui_extras lays below it in a gap of
@@ -23716,6 +23721,11 @@ fn held_at(
     args.press = press;
     let mut harness = open(egui::Theme::Light, args);
     install_under(&mut harness, egui::Theme::Light, preset);
+    // the press is held to read the pressed look, not a long press: egui's click limit is set
+    // aside, as kde-breeze's `timings.long_press_clicks` does (K759), under every preset
+    harness
+        .ctx
+        .options_mut(|o| o.input_options.max_click_duration = f64::INFINITY);
     if let Some(patch) = patch {
         let patched = harness.state().atlas.patched(patch)?;
         let ctx = harness.ctx.clone();
@@ -23952,6 +23962,7 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
             .contains(PartStated::STROKE),
         "macos-monterey states the primary's focused outline, so the test proves nothing"
     );
+    let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
     harness.remove_cursor();
     harness.run_steps(3);
     let own = scope_widgets(&harness, native_theme_egui::Role::Button)?
@@ -23966,7 +23977,8 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     let rect = element_rect(&harness, ID)?;
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
     let ppp = harness.ctx.pixels_per_point();
-    if f64::from(own.width) * native_theme_egui::pixels::device_scale(ppp) < 1.0 {
+    let thin = f64::from(own.width) * native_theme_egui::pixels::device_scale(ppp) < 1.0;
+    if thin && qt_raster {
         // a thin line is laid after its frame as the thin drawer's passes, in its colour
         assert_eq!(
             strokes,
@@ -23977,6 +23989,9 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
             thin_line_after(&harness, rect, own.color),
             "focused: the scope's own resting entry, laid as Qt's thin pen"
         );
+    } else if thin {
+        // egui's own stroke where the theme states no raster rule (K252)
+        assert_eq!(strokes, [own], "focused: the scope's own resting entry");
     } else {
         assert_eq!(
             strokes,
