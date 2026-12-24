@@ -877,9 +877,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the theme states a mnemonic mode (`kde-breeze`); without them a label shows
   its `&` as written. The connectors give no automatic mnemonics: the
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
-  KDE's application framework's. The line under the marked letter is not
-  drawn yet, and the labelled controls (buttons, check boxes, tabs) take no
-  mnemonics yet.
+  KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
+  read theirs with their own `mnemonics`. While Alt is held the line under
+  the marked letter shows, the label drawn in Qt's pieces; no line is drawn
+  where gpui draws the letter in a fallback face, and a label laid right to
+  left is drawn whole. A window's own binding on Alt and a letter shares the
+  letter as Qt's window shortcut does. On X11, under a theme that states
+  `layout.popup_placement`, the menus lie on the device pixel KDE's do.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.

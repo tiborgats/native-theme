@@ -6132,16 +6132,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
       gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
       G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: The line under a menu label's mnemonic letter is not drawn in the
-      connector's menus) gpui's `widgets::MenuBar` and `widgets::Menu`: the opt-in, the stripped labels and
-      the keys are built (gpui round 22); the line is not. K612 and K613 measured its rows under Noto Sans 10
-      (two under a title, one under an entry), K640 a row higher under DejaVu Sans: its place and thickness
-      follow the face's metrics, which the model does not state; gpui's own `TextRun` underline lies at 0.618
-      of the descent with a thickness the caller gives. The way: core states the line's rows (from the face's
-      underline metrics, as K612, K613 and K640 measured them), then the connector draws them by the theme's
-      mode and Alt's held state (`fonts::mnemonic_line_shown`), with the label in Qt's three pieces while it
-      shows (K637, K638). Crate: gpui (core's datum first); size M; checked: K612, K613, K637, K640, gpui 0.3.0
-      `text_system.rs` `underline_y_offset`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A label whose marked letter gpui draws in a fallback face gets no
+      mnemonic line, and a label gpui lays right to left or mixed is drawn whole while the line shows) gpui's
+      mnemonics: the keys, the line (core's `fonts::qt_mnemonic_line`) and the split label are built (gpui
+      rounds 22 to 24). Left: (1) the face of a marked letter gpui draws in cosmic-text's fallback, for which
+      gpui's `TextSystem::get_font_for_id` answers `None`; tried: core's `fonts::system_face`, which finds a
+      face by family, not by the character; the way: a gpui API that names the face a run was drawn in, or
+      core finding the system face that covers the character as fontconfig would; (2) a right to left or
+      mixed label drawn whole (K640's joining kept, its cut not computed); (3) whether a push button's split
+      label is re-centred (not measured). Crate: gpui; size M; checked: gpui 0.3.0 `text_system.rs`, K637 to
+      K640, K670; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
