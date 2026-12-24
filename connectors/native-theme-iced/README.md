@@ -208,6 +208,13 @@ let controls: Column<'_, Message> = column![
 
 ### Helper widgets
 
+- `widgets::RichText` (feature `markdown`) — a `markdown::Viewer` round the
+  application's own that draws a document's bullets (a disc of the theme's
+  size and fill, `bullet_gap` before the text), numbers (in their font, at
+  `number_align`'s side), list indent and block quotes (their margin, box
+  and text) as `rich_text` states them, and whose `style` gives inline code
+  `rich_text.code`'s box and `code_label`'s font and colour; every part the
+  theme leaves unstated, and every other item, is the inner viewer's.
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. It takes the
@@ -1085,6 +1092,7 @@ leaking each distinct family once and reusing it.
 | `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey or lightens it |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
+| `markdown` | yes | `widgets::RichText`, iced's Markdown in the theme's `rich_text` (implies `widgets` and `system-fonts`; `iced_widget/markdown`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterizer (`resvg`) |
@@ -1626,7 +1634,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `markdown::view` draws a code block in a black box in every theme, with no
   setter, and its text in the body's font: a `Viewer` of the application's
   own draws it as the theme does (the showcase's, on the view's ground in
-  `typography.monospace`); `iced_aw`'s
+  `typography.monospace`); its `Style` takes no size for inline code, which
+  stays its paragraph's whatever `rich_text.code_label` states, and its own
+  lists and quotes take no marker, gap, indent or box, which
+  `widgets::RichText` draws; `iced_aw`'s
   `TabBar` draws the selected tab under the pointer as an unselected one
   (its `Hovered` status), and a tab's border all round or not at all, so
   kde-breeze's selected tab has none there; `widgets::TabBar` draws both;

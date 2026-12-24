@@ -22,7 +22,7 @@ targets = [
 
 [features]
 # Every feature but `iced_aw`, `native` and `watch`.
-default = ["widgets", "spinner", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts", "advanced-shaping"]
+default = ["widgets", "spinner", "markdown", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts", "advanced-shaping"]
 
 # Every text of the application shaped with the font's kerning, as the
 # platforms' own toolkits shape theirs: `iced_core`'s feature makes
@@ -34,6 +34,9 @@ advanced-shaping = ["iced_core/advanced-shaping"]
 widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
 spinner = ["widgets", "iced_widget/svg","iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`, which turns an SVG as its pixels
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
+# enables `widgets::RichText`, iced's Markdown in the theme's rich text; its
+# fonts are `font`'s
+markdown = ["widgets", "system-fonts", "iced_widget/markdown"]
 
 # native-theme's icon sets and SVG rasteriser, passed through.
 material-icons = ["native-theme/material-icons"]

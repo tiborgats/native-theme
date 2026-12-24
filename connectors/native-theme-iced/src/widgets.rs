@@ -41,6 +41,8 @@ mod number_field;
 mod pane_drag;
 mod popover;
 mod progress_bar;
+#[cfg(feature = "markdown")]
+mod rich_text;
 mod row;
 mod rows;
 mod scroll;
@@ -106,6 +108,8 @@ pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;
+#[cfg(feature = "markdown")]
+pub use rich_text::RichText;
 pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
