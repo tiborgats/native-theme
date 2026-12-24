@@ -341,21 +341,20 @@ fn a_time_field_is_framed_as_a_text_field(cx: &mut TestAppContext) {
     }
 }
 
-/// K162: kde-breeze shows a focused field by its line, in DecorationFocus
-/// (`input.field(FOCUSED)`'s stroke, #3daee9 in light, platform-facts.md
-/// §2.4), after a click and after a key, and draws no ring round it:
-/// `input.field`'s focus is stated as none.
+/// K162, K948: kde-breeze shows a focused field by its line, in
+/// DecorationFocus (`input.field(FOCUSED)`'s stroke, #3daee9 in light,
+/// platform-facts.md §2.4), after a click and after a key; the ring
+/// `input.field` states, `FocusTrigger::KeyboardOnly` (core round 67), goes
+/// round it after a key alone.
 #[gpui::test]
-fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
+fn kde_shows_a_focused_field_by_its_line_and_a_keys_by_its_ring(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    for state in [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE] {
-        let field = r.input.field(state);
-        assert!(
-            field.stated.contains(native_theme::PartStated::FOCUS) && field.focus.is_none(),
-            "precondition: K162, input.field({state:?}) states no ring: {:?}",
-            field.focus
-        );
-    }
+    let ring = r.input.field(WidgetState::FOCUS_VISIBLE).focus;
+    assert!(
+        ring.as_ref()
+            .is_some_and(|f| f.trigger == Some(native_theme::FocusTrigger::KeyboardOnly)),
+        "precondition: K948, input.field states a ring by the keyboard alone: {ring:?}"
+    );
     let line = crate::stroke_color_of(&r.input.field(WidgetState::FOCUSED));
     let rest = crate::stroke_color_of(&r.input.field(WidgetState::NONE));
     assert!(
@@ -396,9 +395,10 @@ fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
             edged,
             "by key {by_key}: the focused field's line is not {line:?}"
         );
-        assert!(
-            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
-            "by key {by_key}: a ring round the focused field"
+        assert_eq!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_some(),
+            by_key,
+            "by key {by_key}: the ring round the focused field"
         );
     }
 }

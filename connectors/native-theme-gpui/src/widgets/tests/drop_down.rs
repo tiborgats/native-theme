@@ -1571,6 +1571,15 @@ impl Edited {
 /// A kde-breeze window drawing an editable combo box "ec" 150 wide over
 /// [`NAMES`], "Adwaita" chosen and its text.
 fn edit_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    edit_window_under(cx, &r)
+}
+
+/// [`edit_window`] under `r`.
+fn edit_window_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+) -> (&'a mut VisualTestContext, Edited) {
     let edited = Edited {
         opened: Opened {
             state: Rc::new(RefCell::new(None)),
@@ -1592,9 +1601,9 @@ fn edit_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
             off: false,
         })
         .collect();
-    let cx = window_with(
+    let cx = window_with_preset_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        r,
         Box::new(move |window, cx| {
             let items = items.clone();
             let state = window.use_keyed_state("ec-state", cx, move |window, cx| {
@@ -2093,6 +2102,53 @@ fn a_drop_down_measures_its_rows_once(cx: &mut TestAppContext) {
     redraw(cx);
     settle(cx);
     assert_eq!(laid(cx), first, "frames drawn again lay no text");
+}
+
+/// K948: an editable drop-down's field is ringed by `combo_box.edit_focus`
+/// where the theme states it, after a key alone, its offset from the
+/// widget's edge; without it by `input.field`'s focus. kde-breeze states
+/// both alike, so the test moves `edit_focus` 3 further out.
+#[gpui::test]
+fn the_editable_field_takes_edit_focus_where_stated(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(stated) = kde.combo_box.edit_focus.clone() else {
+        panic!("kde-breeze states combo_box.edit_focus");
+    };
+    let ringed = |r: &native_theme::ResolvedTheme, cx: &mut TestAppContext| {
+        let mut app = cx.clone();
+        let (cx, edited) = edit_window_under(&mut app, r);
+        settle(cx);
+        let input = edited.input();
+        cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+        settle(cx);
+        let clicked = cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR);
+        cx.update(|window, cx| window.blur(cx));
+        settle(cx);
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+        settle(cx);
+        let ring = cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR);
+        (clicked, ring, bounds(cx, "ec"))
+    };
+    let mut moved = kde.clone();
+    let mut further = stated;
+    further.offset += 3.;
+    moved.combo_box.edit_focus = Some(further);
+    let mut unstated = kde.clone();
+    unstated.combo_box.edit_focus = None;
+    let mut grown = Vec::new();
+    for r in [&moved, &unstated] {
+        let (clicked, ring, field) = ringed(r, cx);
+        assert!(clicked.is_none(), "no ring after a click: {clicked:?}");
+        let Some(ring) = ring else {
+            panic!("no ring after a key");
+        };
+        grown.push(f32::from(ring.size.width - field.size.width) / 2.);
+    }
+    assert!(
+        (grown[0] - grown[1] - 3.).abs() < 0.01,
+        "edit_focus's offset decides the ring: {grown:?}"
+    );
 }
 
 /// K185, editable: Up, Down, Page Up and Page Down choose and set the text

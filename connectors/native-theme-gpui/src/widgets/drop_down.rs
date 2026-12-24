@@ -1961,7 +1961,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 /// [`DropDownState`]'s list at its end.
 ///
 /// * **Field:** [`TextField::input`](super::TextField::input), so
-///   `input.field`'s frame, letters and ring, the component's `Input` taking
+///   `input.field`'s frame, letters and ring, the ring
+///   `combo_box.edit_focus` where the theme states it, its offset from the
+///   widget's edge (K948), the component's `Input` taking
 ///   `geometry::input`'s refinement, as high as `combo_box.edit_height`
 ///   where the theme states it (K254), else as the text field; where
 ///   `combo_box.arrow_area_width` is
@@ -2173,6 +2175,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         } else {
             super::TextField::input(&input, field.suffix(suffix))
         }
+        .edit_focus()
         .disabled(disabled);
         let (up, down, keys) = (state.clone(), state.clone(), state.clone());
         let qcombo = qcombo(cx);

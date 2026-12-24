@@ -106,7 +106,20 @@ struct Own {
     disabled: bool,
     #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
     menu: Option<MenuRows>,
+    /// Whether the field is an editable combo box's, ringed by
+    /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
+    edit_focus: bool,
 }
+
+/// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
+/// place of `input.field`'s where the theme states it.
+const EDIT_RINGS: RingHomes = RingHomes {
+    kind: "combo_box.edit_focus.kind",
+    stroke: "combo_box.edit_focus.stroke.color",
+    inner_stroke: "combo_box.edit_focus.inner_stroke.color",
+    corners: "combo_box.edit_focus.corners",
+    offset: "combo_box.edit_focus.offset",
+};
 
 /// What an application makes of a field's context menu rows
 /// ([`TextField::context_menu`]).
@@ -198,6 +211,13 @@ impl TextField {
     /// ([`Self::frames`]).
     pub(crate) fn trailing(mut self, element: impl IntoElement) -> Self {
         self.trailing = Some(element.into_any_element());
+        self
+    }
+
+    /// The field as an editable combo box's, ringed by `combo_box.edit_focus`
+    /// where the theme states it, else by `input.field`'s focus.
+    pub(crate) fn edit_focus(mut self) -> Self {
+        self.own.edit_focus = true;
         self
     }
 
@@ -1473,7 +1493,7 @@ fn layered<S: FieldState>(
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
 ) -> AnyElement {
-    let disabled = own.disabled;
+    let (disabled, edit) = (own.disabled, own.edit_focus);
     let id = ElementId::from(("native-text-field", state.entity_id()));
     let read = state.read(cx);
     let off = disabled || read.is_off();
@@ -1524,13 +1544,25 @@ fn layered<S: FieldState>(
         return build(None);
     };
     let frame = frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s)));
-    let ring: Option<FocusRing> = seen.and_then(|by_key| {
-        theme.ring(
+    let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
+    let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
+        Some(focus) => theme.ring(
+            by_key,
+            OwnTrigger::AnyFocus,
+            move |r, s| {
+                let mut part = kind.part(r, s);
+                part.focus = Some(std::sync::Arc::new(focus.clone()));
+                part.stated |= native_theme::PartStated::FOCUS;
+                part
+            },
+            EDIT_RINGS,
+        ),
+        None => theme.ring(
             by_key,
             OwnTrigger::AnyFocus,
             move |r, s| kind.part(r, s),
             kind.rings(),
-        )
+        ),
     });
     let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
