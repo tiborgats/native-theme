@@ -2961,6 +2961,21 @@ fn redraw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
+/// The frame drawn again with every element painted anew. GPUI Fast draws
+/// an element that reads nothing changed since its last frame from that
+/// frame, unpainted (gpui-fast 0.1.23 src/fast/retained.rs,
+/// `reusable_record`, which `Window::refresh` turns off for one frame), so
+/// what the connector records while painting (`frame::take_fill_paths`,
+/// `frame::take_paths`) is read after this, not after [`redraw`], and so is
+/// a page that reads what a test changed outside gpui's entities (an `Rc`
+/// it holds), which gpui is not told of.
+fn repaint(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+}
+
 /// A key pressed and released, as gpui-component's own tests activate a
 /// control (checkbox.rs, `activate_key`).
 #[allow(clippy::unwrap_used)]
@@ -3407,7 +3422,11 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
     let Ok(look) = look else { return };
     let bar = bounds(cx, "native-progress");
     assert_eq!(bar.size.height, look.height);
-    assert_eq!(painted_fill(cx, bar), Some(look.track), "the theme's track");
+    assert_eq!(
+        painted_fill_or_path(cx, bar),
+        Some(look.track),
+        "the theme's track"
+    );
     let first = fill_after(cx, 0);
     assert_eq!(first.size.height, bar.size.height, "the track's height");
     // Frames 20 ms apart on the test clock until one lays the fill out
@@ -3430,7 +3449,11 @@ fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppCont
     let inset = bar.size.width * 0.325;
     assert_eq!(first.origin.x, bar.origin.x + inset);
     assert_eq!(first.size.width, bar.size.width - inset * 2.);
-    assert_eq!(painted_fill(cx, first), Some(look.fill), "the theme's fill");
+    assert_eq!(
+        painted_fill_or_path(cx, first),
+        Some(look.fill),
+        "the theme's fill"
+    );
     assert_eq!(fill_after(cx, 150), first, "still");
 }
 
@@ -4867,6 +4890,33 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
 }
 
 /// The solid fill of the quad painted at `b`, given in window pixels.
+/// [`painted_fill`], or the fill the frame painted on `b` as a path where
+/// a corner is a quarter ellipse (`frame::take_paths`, read off a frame
+/// painted anew, [`repaint`]): adwaita's track, 8 high with corners of 9,
+/// ends in quarter ellipses 9 across and 4 down.
+fn painted_fill_or_path(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let paths = crate::widgets::frame::take_paths();
+    let d = cx.update(|window, _| b.scale(window.scale_factor()));
+    let on = |at: &Bounds<gpui::ScaledPixels>| {
+        [
+            at.left().0 - d.left().0,
+            at.top().0 - d.top().0,
+            at.right().0 - d.right().0,
+            at.bottom().0 - d.bottom().0,
+        ]
+        .iter()
+        .all(|gap| gap.abs() <= 0.01)
+    };
+    paths
+        .iter()
+        .rev()
+        .find(|(at, width, fill)| width.is_none() && fill.a > 0.0 && on(at))
+        .map(|(_, _, fill)| *fill)
+        .or_else(|| painted_fill(cx, b))
+}
+
 fn painted_fill(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
     cx.update(|window, _| {
         let b = b.scale(window.scale_factor());
@@ -5952,7 +6002,7 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
         // the line, at most two device pixels in from the box
         // (`frame::take_fill_paths`).
         crate::widgets::frame::take_fill_paths();
-        redraw(cx);
+        repaint(cx);
         let paths = crate::widgets::frame::take_fill_paths();
         let (fill, edge, ends) = cx.update(|window, _| {
             let scale = window.scale_factor();

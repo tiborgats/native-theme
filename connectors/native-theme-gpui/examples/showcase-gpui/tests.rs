@@ -27723,22 +27723,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:887",
+                "native-theme-gpui/widgets/checkbox.rs:907",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:889",
+                "native-theme-gpui/widgets/checkbox.rs:909",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:886",
+                "native-theme-gpui/widgets/checkbox.rs:906",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:888",
+                "native-theme-gpui/widgets/checkbox.rs:908",
             ),
         )
     } else {
@@ -27871,7 +27871,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:829",
+                "native-theme-gpui/widgets/checkbox.rs:849",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",

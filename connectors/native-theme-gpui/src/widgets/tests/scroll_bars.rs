@@ -446,8 +446,9 @@ fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
             false,
         );
         cx.simulate_scale_factor_change(1.0);
-        crate::widgets::frame::take_paths();
         settle(cx);
+        crate::widgets::frame::take_paths();
+        repaint(cx);
         let paths = crate::widgets::frame::take_paths();
         let rect = bounds(cx, "native-scroll-bar-vertical-thumb");
         let sides = |b: gpui::Bounds<gpui::ScaledPixels>| {

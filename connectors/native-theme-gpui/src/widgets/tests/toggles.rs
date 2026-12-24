@@ -247,11 +247,11 @@ fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
 /// The indicator's lines, each a quad as large as its box, and the fills
 /// under them, each in the order it is painted: the fills painted as
 /// quads, then those painted as paths, which end within a device pixel
-/// (`frame::take_fill_paths`, read off a frame drawn again).
+/// (`frame::take_fill_paths`, read off a frame painted anew, [`repaint`]).
 fn indicator_passes(cx: &mut VisualTestContext) -> (Vec<gpui::Quad>, Vec<Hsla>) {
     let b = bounds(cx, "native-checkbox-indicator");
     crate::widgets::frame::take_fill_paths();
-    redraw(cx);
+    repaint(cx);
     let paths = crate::widgets::frame::take_fill_paths();
     let mut quads = cx.update(|window, _| scene_quads(window));
     quads.sort_by_key(|q| q.order);
@@ -580,11 +580,21 @@ fn unchecking_drops_the_mark_at_once_and_fades_the_fill(cx: &mut TestAppContext)
     set_state(cx, &state, 0);
     #[cfg(feature = "gpui-fast")]
     {
+        // The check at any opacity of its fade; the box's fill, a path too
+        // where it ends within a device pixel, is another colour.
         let check = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
-        assert!(
-            paths_near(cx, check, 1.0).is_empty(),
-            "no check in the first frame"
-        );
+        let checks: Vec<Hsla> = cx.update(|window, _| {
+            scene_read::scene_paths(window)
+                .into_iter()
+                .filter_map(|(_, colour)| colour)
+                .filter(|c| {
+                    [c.h - check.h, c.s - check.s, c.l - check.l]
+                        .iter()
+                        .all(|d| d.abs() <= 0.01)
+                })
+                .collect()
+        });
+        assert!(checks.is_empty(), "no check in the first frame: {checks:?}");
     }
     let drawn = indicator_quad(cx);
     assert!(

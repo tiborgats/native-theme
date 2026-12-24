@@ -4196,7 +4196,7 @@ fn a_context_menu_keeps_a_titles_letter(cx: &mut TestAppContext) {
     let bar = cx
         .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
     *held.borrow_mut() = Some(bar.clone());
-    redraw(cx);
+    repaint(cx);
     let at = gpui::point(px(60.), px(120.));
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
@@ -4312,7 +4312,7 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     let bar = cx
         .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
     *held.borrow_mut() = Some(bar.clone());
-    redraw(cx);
+    repaint(cx);
     let at = gpui::point(px(60.), px(120.));
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
@@ -4432,9 +4432,9 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     };
     let (first, second) = (make(cx), make(cx));
     *held.borrow_mut() = Some(first.clone());
-    redraw(cx);
+    repaint(cx);
     *held.borrow_mut() = None;
-    redraw(cx);
+    repaint(cx);
     key(cx, "alt-f");
     assert_eq!(opened(cx, &first), None, "the bar not drawn opened File");
     assert_eq!(pinged.get(), 1, "K688: Alt+F did not go on to the window");
@@ -4462,10 +4462,10 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
         faded_in(cx);
     };
     *held.borrow_mut() = Some(first.clone());
-    redraw(cx);
+    repaint(cx);
     tie(&first, 1, "K692: drawn again", cx);
     *held.borrow_mut() = Some(second.clone());
-    redraw(cx);
+    repaint(cx);
     tie(&second, 1, "the second bar drawn", cx);
     assert_eq!(opened(cx, &first), None, "the first bar, no longer drawn");
     second.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));

@@ -486,6 +486,18 @@ fn whole_cell(b: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
+/// `options` for a test of what lies over a header's section: on GPUI Fast
+/// with no border of component's, whose rounded header clip there puts
+/// component's line above the section's separator
+/// (`in_a_table_layer_the_separator_lies_over_components_line`, the
+/// README's limit).
+fn on_this_core(options: PartedOptions) -> PartedOptions {
+    PartedOptions {
+        borderless: cfg!(feature = "gpui-fast"),
+        ..options
+    }
+}
+
 /// The quads painted inside `b`, in device pixels.
 fn quads_within(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
@@ -1148,7 +1160,8 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
 /// `list.header_separator` is one see-through colour at every state but
 /// DISABLED, which the section already laid after its fill before it took
 /// its line by its state; that it takes it so is
-/// `each_sections_line_takes_its_own_states_separator`'s.
+/// `each_sections_line_takes_its_own_states_separator`'s. On GPUI Fast the
+/// table has no border of component's ([`on_this_core`]).
 #[gpui::test]
 fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -1162,7 +1175,7 @@ fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
         ("selected", selecting, WidgetState::SELECTED),
     ] {
         let hover = state == WidgetState::HOVER;
-        let (r, cx) = parted_window(cx, |_| {}, options);
+        let (r, cx) = parted_window(cx, |_| {}, on_this_core(options));
         let fill = stated_fill(&r.list.header(table_query(state)), "list.header");
         let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
         if hover {
@@ -1207,7 +1220,8 @@ fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
 /// `list.header_separator` at the look the section's frame shows, at rest,
 /// hovered or pressed, and at `SELECTED` in a selected column's section.
 /// kde-breeze states one colour at all four, so the theme is patched to
-/// state an opaque red hovered, green pressed and blue selected.
+/// state an opaque red hovered, green pressed and blue selected. On GPUI
+/// Fast the table has no border of component's ([`on_this_core`]).
 #[gpui::test]
 fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
     use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch, WidgetState};
@@ -1241,7 +1255,7 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
         ("pressed", sorting(None, true), Some(true), Some(green)),
         ("selected", selecting, None, Some(blue)),
     ] {
-        let (r, cx) = parted_window(cx, patch, options);
+        let (r, cx) = parted_window(cx, patch, on_this_core(options));
         let want = match want {
             Some(colour) => crate::hsla(colour),
             None => stated_fill(
@@ -1264,6 +1278,11 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
                 .advance_clock(std::time::Duration::from_millis(400));
             cx.update(|window, cx| window.simulate_next_frame(cx));
             redraw(cx);
+        } else {
+            // A test window holds its pointer at (0, 0) (gpui-fast 0.1.23 and
+            // gpui 0.3.0 src/platform/test/window.rs, `mouse_position`), on
+            // the first section of a table with no border ([`on_this_core`]).
+            super::fades::off(cx);
         }
         let line = cx.update(|window, _| {
             let scale = window.scale_factor();

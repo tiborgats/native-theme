@@ -676,7 +676,7 @@ fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             })
         });
         *held.borrow_mut() = Some(bar.clone());
-        redraw(cx);
+        repaint(cx);
         let title = bounds(cx, "native-menu-title-label");
         let (rows, after) = line_rows(cx, title);
         assert!(
@@ -857,7 +857,7 @@ fn kerned_lines(
         })
     });
     *held.borrow_mut() = Some(bar);
-    redraw(cx);
+    repaint(cx);
     // The split label is drawn wider than its laid-out box (K638).
     let wider = |label: Bounds<Pixels>| Bounds {
         origin: point(label.origin.x - px(kern), label.origin.y),
@@ -1217,7 +1217,7 @@ fn a_turn_kept_from_sharers_gone_starts_the_turns_again(cx: &mut TestAppContext)
         })
     });
     *held.borrow_mut() = Some(first.clone());
-    redraw(cx);
+    repaint(cx);
     key(cx, "alt-g");
     assert_eq!(open(cx, &first), Some(1), "Alt+G under the first bar");
     key(cx, "escape");
@@ -1233,7 +1233,7 @@ fn a_turn_kept_from_sharers_gone_starts_the_turns_again(cx: &mut TestAppContext)
     *held.borrow_mut() = Some(second.clone());
     with_go.set(true);
     drop(first);
-    redraw(cx);
+    repaint(cx);
     let focus = anchor.clone();
     cx.update(|window, _| assert!(focus.is_focused(window), "the anchor lost the focus"));
     key(cx, "alt-g");
