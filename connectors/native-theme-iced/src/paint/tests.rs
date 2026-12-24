@@ -2631,9 +2631,10 @@ fn a_scroll_bar_thumb_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
 /// high at y 12 at 0.9 and 35 high at y 4 at 0.6 paints the rows K254's
 /// readings give, s × y + 0.2 to s × y + 29.2 and s × y − 0.4 to
 /// s × y + 19.6 (`out_p21f_combo_table.txt`), and nothing on the row
-/// before or after them; a hovered table cell's half pen (K217: 0.5 wide
-/// inside, #3daee9 at alpha 0.8 over #c4e6f8) is Qt's 1 px pen on the edge
-/// cut to the cell: on an edge on a whole device pixel #9bd5f3 at 0.75 and
+/// before or after them; a hovered table cell's pen (K217, K449: 1 wide on
+/// its edge, #3daee9 at alpha 0.8 over #c4e6f8, under the cell's own clip
+/// on whole device pixels) is Qt's 1 px pen on the edge cut to the cell,
+/// no widget stated: on an edge on a whole device pixel #9bd5f3 at 0.75 and
 /// #a9dbf5 at 0.5, nothing before it, and on a top on device 22.5 at 0.75
 /// no pen and no fill on row 22, the fill alone on row 23.
 #[test]
@@ -2703,6 +2704,7 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
             .collect();
         assert_eq!(painted, (rows.0..=rows.1).collect::<Vec<_>>(), "at {scale}");
     }
+    // The cell's own clip (K449) cuts it, no widget stated.
     let cell = Rectangle::new(Point::new(8.0, 30.0), Size::new(100.0, 30.0));
     let hovered = |name, across, upright, read: Read| FrameEdge {
         name,
@@ -2712,7 +2714,7 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
         bounds: cell,
         across,
         upright,
-        whole: true,
+        whole: false,
         alpha: 0.8,
         align: StrokeAlign::Inside,
         read,
@@ -2734,9 +2736,18 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
             &[(0.75, &[(22, WHITE), (23, 0xc4e6f8)])],
         ),
     ];
-    let misses = frame_misses(&edges, |edge| edge_part(edge, 0.5))?;
+    let misses = frame_misses(&edges, |edge| clipped(edge_part_at(edge, 1.0, Some(0.0))))?;
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
+}
+
+/// `part` with its fill and stroke cut to its box on whole device pixels
+/// (`PartClip::DevicePixelBox`), as kde-breeze's table cell states it
+/// (K217, K449).
+fn clipped(mut part: PartStyle) -> PartStyle {
+    part.clip = Some(native_theme::PartClip::DevicePixelBox);
+    part.stated |= PartStated::CLIP;
+    part
 }
 
 /// Per scale, the device pixels across a [`FrameEdge`] and KDE's colours.
@@ -3093,7 +3104,8 @@ fn below_one_a_part_narrower_than_its_pen_is_still_drawn() -> Mapped<()> {
 
 /// K217's hovered cell's pen below scale 1 (probe G8, K449): Qt's 1 px
 /// pen at alpha 0.8 on the cell's edge, T cut to the cell's device span
-/// r(a)..r(b) − 1. Over white, without the fill, the inner pixel of an
+/// r(a)..r(b) − 1 by the cell's own clip (`PartClip::DevicePixelBox`), no
+/// widget stated. Over white, without the fill, the inner pixel of an
 /// edge on a whole device pixel holds the pen at alpha 0.36, 0.32, 0.30,
 /// 0.28, 0.24, 0.20 at 0.9 to 0.5; at 0.75 a right edge on device x.5 at
 /// 0.6, a left edge on x.25 at 0.45, and one on x.5 nothing (its pixel
@@ -3104,17 +3116,18 @@ fn a_hovered_cells_pen_below_a_pixel_is_t_cut_to_the_cell() -> Mapped<()> {
     let mut part = PartStyle::default();
     let pen = rgb(0x3daee9);
     part.stroke = Stroke::uniform_aligned(
-        0.5,
+        1.0,
         ModelColor::new(pen.r, pen.g, pen.b, 0.8),
         StrokeAlign::Inside,
     );
-    part.stated = PartStated::STROKE;
-    let look = Look::of(&part, "test", None)?;
+    part.stroke_inset = Some(0.0);
+    part.stated = PartStated::STROKE | PartStated::STROKE_INSET;
+    let look = Look::of(&clipped(part), "test", None)?;
     // The red channel over white of the pen at `alpha`.
     let red = |alpha: f32| 255.0 - (255.0 - 61.0) * alpha;
     let mut misses = Vec::new();
     let mut check = |cell: Rectangle, scale: f32, column: usize, alpha: f32| {
-        let (rgba, wide) = part_shot(&look, cell, Some(cell), scale, WHITE);
+        let (rgba, wide) = part_shot(&look, cell, None, scale, WHITE);
         let row = ((cell.y + cell.height / 2.0) * scale) as usize;
         let got = rgba.get((row * wide + column) * 4).copied().map(f32::from);
         if got.is_none_or(|got| (got - red(alpha)).abs() > 2.0) {
@@ -4295,7 +4308,12 @@ fn left_edge_of(
 /// half-way along its straight side (kde-more.md K172); a side bar
 /// row under the pointer with and without the view's focus (K167); a
 /// pressed tag, one tone at 2 too, as its fill ends at the line's inner
-/// edge (K216); a table's cell under the pointer, half the pen (K217).
+/// edge (K216); a table's cell under the pointer, the pen of 1 on its edge
+/// cut by the cell's clip on whole device pixels (K217, K449): its inner
+/// half at 1 and 2, Qt's 1 px pen at 0.75 and 0.5, and at 1.25 on an edge
+/// at device 151.25 the band's 0.875 of pixel 151, which the clip's mask
+/// holds whole (probe Q30, KQ-30.2), the pixel outside the edge the view's
+/// base.
 #[test]
 fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str> {
     use native_theme::{ListQuery, ListVariant, Preset, ThemeContext};
@@ -4356,8 +4374,41 @@ fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str>
     let cell = r
         .list
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
-    assert_edge(&cell, base, 1.0, &[0x8fd0f2], "a cell", square);
-    assert_edge(&cell, base, 2.0, &[0x58b9ec], "a cell", square);
+    assert_eq!(cell.clip, Some(native_theme::PartClip::DevicePixelBox));
+    assert_eq!(base, Color::WHITE);
+    let look = Look::of(&cell, "list.highlight", None).map_err(|_| "the cell")?;
+    // A left edge on a whole device pixel at 1, 2, 0.75 and 0.5; at 1.25 on
+    // device 151.25 (KQ-30.2), which the clip's mask holds from 151: that
+    // pixel keeps the band's own coverage, 0.875 of it.
+    for (x, scale, want) in [
+        (8.0, 1.0, 0x8fd0f2),
+        (8.0, 2.0, 0x58b9ec),
+        (8.0, 0.75, 0x9bd5f3),
+        (8.0, 0.5, 0xa9dbf5),
+        (121.0, 1.25, 0x6ac0ed),
+    ] {
+        let bounds = Rectangle::new(Point::new(x, 20.0), Size::new(100.0, 30.0));
+        let (rgba, wide) = part_shot(&look, bounds, None, scale, 0xffffff);
+        let row = ((bounds.y + bounds.height / 2.0) * scale) as usize;
+        let edge = (x * scale) as usize;
+        for (column, want, what) in [
+            (edge - 1, 0xffffff_u32, "outside the edge"),
+            (edge, want, "on the edge"),
+        ] {
+            let start = (row * wide + column) * 4;
+            let got = rgba.get(start..start + 3).unwrap_or_default();
+            let [_, red, green, blue] = want.to_be_bytes();
+            let near = got.len() == 3
+                && got
+                    .iter()
+                    .zip([red, green, blue])
+                    .all(|(got, want)| got.abs_diff(want) <= 2);
+            assert!(
+                near,
+                "a cell at {scale}, {what}: {got:02x?}, not {want:06x}"
+            );
+        }
+    }
     Ok(())
 }
 

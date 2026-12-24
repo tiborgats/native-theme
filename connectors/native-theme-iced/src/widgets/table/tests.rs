@@ -53,6 +53,9 @@ struct Spec {
     disabled_rows: Vec<usize>,
     /// The rows' keys, where given.
     keys: Option<Vec<u32>>,
+    /// The scale a [`crate::widgets::window_scale`] round the table states,
+    /// where one does.
+    scale: Option<f32>,
 }
 
 impl Default for Spec {
@@ -71,6 +74,7 @@ impl Default for Spec {
             deselect: false,
             disabled_rows: Vec::new(),
             keys: None,
+            scale: None,
         }
     }
 }
@@ -116,7 +120,10 @@ fn table_of(
     if spec.deselect {
         table = table.on_deselect(());
     }
-    let element: Element<'static, (), Theme, iced::Renderer> = table.into();
+    let element: Element<'static, (), Theme, iced::Renderer> = match spec.scale {
+        Some(scale) => crate::widgets::window_scale(Some(scale), table),
+        None => table.into(),
+    };
     Ok((Window::new(element, SIZE)?, log))
 }
 
@@ -341,7 +348,8 @@ fn the_header_by_state() -> TestResult {
 /// The ruling's F2 (K217, K275): in a table selecting rows the hover covers
 /// the cell under the pointer alone, on an enabled row, unselected or
 /// selected, as on a disabled one: under kde-breeze the hovered cell is
-/// drawn hovered, the other cell of its row as at rest.
+/// drawn hovered, the other cell of its row as at rest, up to the pixels
+/// just outside the hovered cell's edges.
 #[test]
 fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
     let r = kde();
@@ -354,30 +362,69 @@ fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
             "{selected:?}: kde-breeze draws the hover"
         );
     }
-    let chosen = Spec {
-        selected: Some(1),
-        ..three_columns()
-    };
-    let (mut window, _) = table_of(&r, chosen)?;
-    let (_, _, rows) = nodes(&window);
-    for row in [0, 1] {
-        let cells = rows.get(row).ok_or("no row")?;
-        let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
-            return Err("no cells".into());
+    // Unstated, and at a stated 1, where the painter lays cells on whole
+    // pixels: the hovered cell's edge pixel is the same. No grid, which
+    // would lie over the cells' edges.
+    let mut edges = Vec::new();
+    for scale in [None, Some(1.0)] {
+        let chosen = Spec {
+            selected: Some(1),
+            scale,
+            grid: Some(false),
+            ..three_columns()
         };
-        let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
-        let on = shot_at(&mut window, at(first.center()));
-        let (x, y) = (first.x + 3.0, first.y + 3.0);
-        assert_ne!(
-            px(&window, &rest, x, y),
-            px(&window, &on, x, y),
-            "row {row}: hovered"
-        );
-        let (x, y) = (second.x + 3.0, second.y + 3.0);
-        assert_eq!(
-            px(&window, &rest, x, y),
-            px(&window, &on, x, y),
-            "row {row}: beside it"
+        let (mut window, _) = table_of(&r, chosen)?;
+        let (_, _, rows) = nodes(&window);
+        for row in [0, 1] {
+            let cells = rows.get(row).ok_or("no row")?;
+            let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
+                return Err("no cells".into());
+            };
+            let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
+            let on = shot_at(&mut window, at(first.center()));
+            let (x, y) = (first.x + 3.0, first.y + 3.0);
+            assert_ne!(
+                px(&window, &rest, x, y),
+                px(&window, &on, x, y),
+                "{scale:?}, row {row}: hovered"
+            );
+            let (x, y) = (second.x + 3.0, second.y + 3.0);
+            assert_eq!(
+                px(&window, &rest, x, y),
+                px(&window, &on, x, y),
+                "{scale:?}, row {row}: beside it"
+            );
+            // The cell's clip (K449) cuts its pen's outer half: the pixels
+            // just outside its edges are as at rest, above it the row
+            // painted before it.
+            let (middle_x, middle_y) = (first.center_x(), first.center_y());
+            let right = first.x + first.width;
+            let above = (row > 0).then_some(("above", middle_x, first.y - 0.5));
+            for (what, x, y) in [
+                ("right", right + 0.5, middle_y),
+                ("below", middle_x, first.y + first.height + 0.5),
+            ]
+            .into_iter()
+            .chain(above)
+            {
+                assert_eq!(
+                    px(&window, &rest, x, y),
+                    px(&window, &on, x, y),
+                    "{scale:?}, row {row}: just {what} the cell"
+                );
+            }
+            edges.push(px(&window, &on, right - 0.5, middle_y));
+        }
+    }
+    // Within 2 steps: iced's quad and the painter's cells round apart.
+    let (unstated, stated) = edges.split_at(2);
+    for (a, b) in unstated.iter().zip(stated) {
+        let (Some(a), Some(b)) = (a, b) else {
+            return Err("no edge pixel".into());
+        };
+        assert!(
+            a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 2),
+            "the hovered cell's edge pixel: {a:02x?} unstated, {b:02x?} at 1"
         );
     }
     Ok(())

@@ -42,6 +42,9 @@ thread_local! {
     static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
     /// Whether that box is an item view's row or cell ([`with_item`]).
     static ITEM: Cell<bool> = const { Cell::new(false) };
+    /// The box of the part being painted whose theme cuts its fill and
+    /// its stroke to it on whole device pixels ([`with_clip`]).
+    static CLIP: Cell<Option<Rectangle>> = const { Cell::new(None) };
     /// The last scale [`device_scale`] was asked for and its decimal.
     static DECIMAL: Cell<(f32, f64)> = const { Cell::new((1.0, 1.0)) };
     /// Whether the frame being painted is a view's whose line lies in a
@@ -184,6 +187,32 @@ pub(crate) fn item() -> bool {
 /// above, or where the scale is not finite and above 0.
 pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
     if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return bounds;
+    }
+    on_device_pixels(bounds, scale)
+}
+
+/// `draw` with `clip` stated as the box of the part being painted whose
+/// theme cuts its fill and its stroke to it on whole device pixels
+/// (`PartClip::DevicePixelBox`; [`on_device_pixels`]), none where `None`,
+/// restored after it as [`with_scale`] does.
+pub(crate) fn with_clip<R>(clip: Option<Rectangle>, draw: impl FnOnce() -> R) -> R {
+    with(&CLIP, clip, draw)
+}
+
+/// The box [`with_clip`] states now, where one does.
+pub(crate) fn clip() -> Option<Rectangle> {
+    CLIP.with(Cell::get)
+}
+
+/// `bounds`, in the window less the scroll areas' move along y
+/// ([`scrolled`]), on whole device pixels at `scale` ([`span`]: each edge
+/// times the scale, rounded halves away from zero), the move put back: the
+/// box a part's `PartClip::DevicePixelBox` cuts its painting to, as Qt's
+/// painter takes the clip of a rectangle (`native_theme::qt_clip_rect`).
+/// `bounds` itself where the scale is not finite and above 0.
+pub(crate) fn on_device_pixels(bounds: Rectangle, scale: f32) -> Rectangle {
+    if !(scale.is_finite() && scale > 0.0) {
         return bounds;
     }
     let moved = scrolled();

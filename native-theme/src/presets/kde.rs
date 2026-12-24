@@ -286,8 +286,8 @@ use crate::rules::{
 };
 use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, TextDecoration,
-    TextStated, TextStyle,
+    FontStyle, IconRenderingMode, IconStated, IconStyle, PartClip, PartStated, PartStyle,
+    TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{FontHinting, MnemonicUnderline, Typography};
 use crate::widgets::{
@@ -2905,13 +2905,14 @@ const TABLE_CELL_PADDING_HORIZONTAL: f32 = 6.0;
 // `docs/evidence/breeze-offscreen/2026-12-01/table_light.txt`, `table_dark.txt`)
 const TABLE_ROW_HEIGHT: f32 = 30.0;
 
-/// The width of a hovered, unselected table cell's line: the half of the
-/// 1 px pen that the cell's clip leaves.
-// `list.highlight` in a table: kde-more.md K217: 0.5: the pen is centred on the cell's edge
-// (breezehelper.cpp `Helper::renderViewItemPosition`, `Invalid`, at breeze v6.8.4), and the item is
-// painted clipped to the cell (qcommonstyle.cpp `QCommonStyle::drawControl`, `CE_ItemViewItem`, at
-// qtbase v6.12.1; measured)
-const TABLE_CELL_HOVER_LINE_WIDTH: f32 = 0.5;
+/// The width of a table cell's pen, centred on the cell's edge and cut by
+/// the cell's clip, which leaves its inner half.
+// `list.highlight` in a table: kde-more.md K217, K449: 1: one antialiased `drawRect` of the cell's
+// rect with a pen of width 1, centred on the cell's edge (breezehelper.cpp
+// `Helper::renderViewItemPosition`, `Invalid`, at breeze v6.8.4), the painter clipped to the cell's
+// device rect (qcommonstyle.cpp `QCommonStyle::drawControl`, `CE_ItemViewItem`, at qtbase v6.12.1;
+// measured, probe G8: 1,024 of 1,024 edges within 2 steps)
+const TABLE_CELL_PEN_WIDTH: f32 = 1.0;
 
 /// The width of a column header's line, on its bottom edge alone.
 // `list.header` stroke: kde.md B22: `drawLine(rect.bottomLeft(), rect.bottomRight())`, the
@@ -8931,12 +8932,13 @@ fn list(
                 .matcher(table.matcher)
         })
     };
-    // `list.highlight` in a table, hovered and not selected: kde-more.md K217: half the pen over a
-    // fill that covers the whole cell (breezestyle.cpp `drawPanelItemViewItemPrimitive`,
-    // breezehelper.cpp `renderViewItemPosition` at breeze v6.8.4)
+    // `list.highlight` in a table, hovered and not selected: kde-more.md K217, K449: the pen of 1 on
+    // the cell's edge over a fill that covers the whole cell, the clip leaving its inner half
+    // (breezestyle.cpp `drawPanelItemViewItemPrimitive`, breezehelper.cpp `renderViewItemPosition`
+    // at breeze v6.8.4)
     let cell_line = |color| {
         PartProp::Stroke(Stroke::uniform_aligned(
-            TABLE_CELL_HOVER_LINE_WIDTH,
+            TABLE_CELL_PEN_WIDTH,
             color,
             StrokeAlign::Inside,
         ))
@@ -8963,13 +8965,16 @@ fn list(
         // cell's edge, 1 device px (K310: the model's 1 px line and K217's 0.5).
         // A table's cells, not the list rows' 0.5005: probe FP2 recorded Breeze's pen of 1 centred
         // on the cell's edge and clipped to the cell, hovered and selected, so its inner half
-        // drawn, 0 to 0.5 inside (K217): every cell's line is that half.
+        // drawn, 0 to 0.5 inside (K217); probe G8 (K449) the clip on whole device pixels, which
+        // drops the pen's outer passes at every scale and its share of the pixel the edge falls
+        // in at a fractional place (K217 at 0.75: the row the top crosses shows no pen).
         .rule(
             table,
             [
                 PartProp::Corners(Corners::NONE),
                 PartProp::Margin(Edges::ZERO),
-                PartProp::StrokeInset(TABLE_CELL_HOVER_LINE_WIDTH / 2.0),
+                PartProp::StrokeInset(0.0),
+                PartProp::Clip(PartClip::DevicePixelBox),
             ],
         )
         .rules(
