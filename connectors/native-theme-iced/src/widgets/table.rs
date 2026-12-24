@@ -1521,11 +1521,17 @@ where
         } else {
             Length::Fill
         };
-        let mut area = scroll_with(scroll, Scroll::Both, Element::new(body))
+        let area = scroll_with(scroll, Scroll::Both, Element::new(body))
             .width(Length::Fill)
-            .height(tall)
-            .telling_presses(Rc::clone(&shared.hit))
-            .framed(Rc::clone(&shared.frame), look.inner_radius);
+            .height(tall);
+        // A press on the bars gives the view the focus as Qt's (K212) under
+        // Qt's item view model alone; else iced's `Scrollable`'s, none.
+        let area = if look.qt {
+            area.telling_presses(Rc::clone(&shared.hit))
+        } else {
+            area
+        };
+        let mut area = area.framed(Rc::clone(&shared.frame), look.inner_radius);
         if let Some(unfocused) = unfocused {
             area = area.following(unfocused, Rc::clone(&shared.focused));
         }

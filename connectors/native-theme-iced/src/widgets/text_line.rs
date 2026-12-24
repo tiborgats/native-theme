@@ -77,7 +77,7 @@ impl<'a> TextLine<'a> {
             #[cfg(not(feature = "system-fonts"))]
             font: None,
             color: None,
-            baseline: Baseline::of(style),
+            baseline: Baseline::of(r, style),
         }
     }
 

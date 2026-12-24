@@ -222,6 +222,50 @@ fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestRe
     assert_eq!(current(&window), Some(1), "Shift+Down");
     let _ = named(&mut window, key::Named::Enter);
     assert_eq!(*picked.borrow(), ["Banana"]);
+    assert!(!is_open(&window), "a row taken closes the list");
+    // The list keeps the Enter from the field, which gives the focus up at
+    // the next event.
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    let _ = send(&mut window, moved, mouse::Cursor::Unavailable);
+    assert_ne!(
+        window.focused(),
+        Some(widget::Id::new(ID)),
+        "and gives the focus up"
+    );
+    Ok(())
+}
+
+/// Under no `combo_box.interaction` (adwaita) the list opens as iced's own
+/// `ComboBox`'s does, when the field takes the focus, and stays open at a
+/// press on the arrow's column; kde-breeze's (`QComboBox`) opens on typing
+/// or the column, not on the focus, and its column closes an open list.
+#[test]
+fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    for (r, opens) in [
+        (
+            native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light()),
+            true,
+        ),
+        (kde(), false),
+    ] {
+        let all = fruit();
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let ours = combo_box(&r, &all, "", &typed, &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        let _ = send(&mut window, moved.clone(), mouse::Cursor::Unavailable);
+        assert_eq!(is_open(&window), opens, "opens {opens}");
+        if opens {
+            let _ = named(&mut window, key::Named::Escape);
+            assert!(!is_open(&window), "Escape closes");
+            assert_ne!(window.focused(), Some(widget::Id::new(ID)));
+        }
+    }
     Ok(())
 }
 

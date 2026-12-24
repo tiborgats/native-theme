@@ -369,9 +369,11 @@ pub(crate) fn with_scrolled<R>(by: f32, draw: impl FnOnce() -> R) -> R {
 /// [`window_scale`] states the scale, a side off the whole logical pixels,
 /// where room shared out or halved puts one, lies on the nearest physical
 /// one. A side on a whole logical pixel stays there at every scale, as a KDE
-/// widget's sides, which are whole numbers, do.
+/// widget's sides, which are whole numbers, do. Where the theme states no
+/// `layout.raster_rule` `QtRaster` ([`qt_raster`]), `bounds` as they are,
+/// for iced to place as its renderers do.
 pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
-    let Some(scale) = stated() else {
+    let Some(scale) = stated().filter(|_| qt_raster()) else {
         return bounds;
     };
     let side = |at: f32, scrolled: f32| {

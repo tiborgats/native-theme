@@ -378,6 +378,17 @@ fn a_mark_under_each_value_at_the_handles_centre() -> TestResult {
     Ok(())
 }
 
+/// A mark starts on a whole device pixel where the theme states
+/// `layout.raster_rule` `QtRaster` (kde-breeze, K130) alone.
+#[test]
+fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
+    let mut r = kde();
+    assert!(slider_look(&r, Orientation::Horizontal)?.qt_raster);
+    r.layout.raster_rule = None;
+    assert!(!slider_look(&r, Orientation::Horizontal)?.qt_raster);
+    Ok(())
+}
+
 /// Below scale 1 a 1 px mark is one device column on floor(scale × x), x
 /// the logical column it is drawn on, at alpha scale (rule A; probes P18
 /// and P21c, kde-more.md K130; the ruling on scales below 1, part 2,

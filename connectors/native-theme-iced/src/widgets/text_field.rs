@@ -433,8 +433,9 @@ where
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
     /// `input.interaction` `QLineEdit`: Escape passes on, as Qt's line
-    /// edit leaves it (K264); else iced's field takes it.
-    qt_escape: bool,
+    /// edit leaves it (K264), and Enter submits as Qt's (K234, K585,
+    /// K586); else iced's field takes both.
+    qt_keys: bool,
     /// `input.caret_typing`; iced's own where `None`.
     typing: Option<CaretTyping>,
 }
@@ -475,10 +476,10 @@ where
             style,
             fades,
             look: text_look(r)?,
-            place: FieldText::of(&r.input),
+            place: FieldText::of(r),
             ring,
             key_ring,
-            qt_escape: matches!(
+            qt_keys: matches!(
                 r.input.interaction,
                 Some(native_theme::InputInteraction::QLineEdit)
             ),
@@ -605,7 +606,11 @@ where
         self
     }
 
-    /// The message Enter sends while the field holds the focus.
+    /// The message Enter sends while the field holds the focus: where the
+    /// theme states `input.interaction` `QLineEdit`, Enter and Shift+Enter
+    /// send it and pass the key on, Ctrl with the keypad's Enter sends it
+    /// too, and Ctrl+Return neither sends it nor is kept (K234, K585,
+    /// K586); else iced's `TextInput`'s rule.
     #[must_use]
     pub fn on_submit(mut self, message: Message) -> Self {
         self.input = self.input.on_submit(message.clone());
@@ -977,7 +982,7 @@ where
         // a line edit ignores Escape, one press closes its `QDialog`), where
         // the theme states `input.interaction` `QLineEdit`.
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
-            && self.qt_escape
+            && self.qt_keys
             && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
         {
             return;
@@ -986,14 +991,16 @@ where
         // `returnPressed` and passes the key on, to a dialog that then
         // presses its default button (K234, K586), with Shift too (K586)
         // and with Ctrl on the keypad's Enter (K585); Ctrl+Return reaches
-        // the field not at all, the dialog's shortcut taking it (K585). Every
-        // other modifier with Enter was not measured: iced's field has it.
+        // the field not at all, the dialog's shortcut taking it (K585), where
+        // the theme states `input.interaction` `QLineEdit`. Every other
+        // modifier with Enter was not measured: iced's field has it.
         if let Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(keyboard::key::Named::Enter),
             modifiers,
             location,
             ..
         }) = event
+            && self.qt_keys
             && input_of::<Renderer::Paragraph>(tree).is_some_and(|(focused, _)| focused)
             && state_of::<State<Renderer::Paragraph>>(tree).is_some_and(|state| !state.composing)
         {

@@ -34,11 +34,41 @@ fn a_status_bar_draws_one_line() -> TestResult {
     Ok(())
 }
 
-/// A bar's edge is its one line, as the theme states it or of the frame it
-/// states: the tool bar's lowest row and the status bar's first, whole from
+/// A bar draws the frame the theme states, cutting none of it: a status
+/// bar patched to a 1 px line all round has it at its sides and its foot
+/// too, the content inside it.
+#[test]
+fn a_bar_draws_the_frame_the_theme_states() -> TestResult {
+    let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let color = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    r.status_bar.bar.stroke = native_theme::Stroke::Uniform {
+        width: 1.0,
+        color,
+        align: native_theme::StrokeAlign::Inside,
+    };
+    let bar: El<'_> = status_bar(
+        &r,
+        Space::new()
+            .width(Length::Fixed(100.0))
+            .height(Length::Fixed(30.0)),
+    )?;
+    let mut window = Window::new(bar, Size::new(140.0, 60.0))?;
+    let size = Layout::new(&window.node).bounds().size();
+    let (right, last) = (size.width as u32 - 1, size.height as u32 - 1);
+    let shot = window.shot(1.0);
+    let red = Some([255, 0, 0]);
+    for (x, y) in [(50, 0), (0, 15), (right, 15), (50, last)] {
+        assert_eq!(window.pixel(&shot, 1.0, x, y), red, "{x}, {y}");
+    }
+    assert_ne!(window.pixel(&shot, 1.0, 50, 15), red, "the fill inside");
+    Ok(())
+}
+
+/// kde-breeze states one line on each bar's edge, and the bar draws it as
+/// stated: the tool bar's lowest row and the status bar's first, whole from
 /// side to side, none at the sides or the opposite edge, and the content
-/// beside it, so kde-breeze's tool bar of 34 px buttons is 46 high (B21)
-/// and its status bar one pixel higher than its padding and content (B19).
+/// beside it, so its tool bar of 34 px buttons is 46 high (B21) and its
+/// status bar one pixel higher than its padding and content (B19).
 #[test]
 fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
     let content = || -> El<'static> {
@@ -47,11 +77,12 @@ fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
             .height(Length::Fixed(34.0))
             .into()
     };
-    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+    for preset in [Preset::KdeBreeze] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = Model::preset(preset).resolve(&context);
-            let tool = with_edge(&r.toolbar.bar(WidgetState::NONE), Edge::Bottom).1;
-            let status = with_edge(&r.status_bar.bar, Edge::Top).1;
+            let sides = |part: &PartStyle| crate::widgets::tab_bar::stroke_sides(part, "stroke");
+            let [_, _, tool, _] = sides(&r.toolbar.bar(WidgetState::NONE))?;
+            let [status, _, _, _] = sides(&r.status_bar.bar)?;
             let bars: [(El<'_>, bool, f32); 2] = [
                 (tool_bar(&r, content())?, true, tool),
                 (status_bar(&r, content())?, false, status),
@@ -133,22 +164,20 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
                     .into();
                 let built = make(&r, content).map_err(|e| format!("{preset:?} {name}: {e}"))?;
                 let window = Window::new(built, Size::new(400.0, 400.0))?;
-                let edge = match name {
-                    "status_bar" => Some(Edge::Top),
-                    "tool_bar" => Some(Edge::Bottom),
-                    _ => None,
-                };
-                let p = match edge {
-                    Some(edge) => {
-                        let (bar, line) = with_edge(&part(&r), edge);
-                        let mut p = padding_inside(&bar, Padding::ZERO);
-                        match edge {
-                            Edge::Top => p.top += line,
-                            Edge::Bottom => p.bottom += line,
+                let p = match name {
+                    "status_bar" | "tool_bar" => {
+                        let bar = part(&r);
+                        let [top, right, bottom, left] =
+                            crate::widgets::tab_bar::stroke_sides(&bar, "stroke")?;
+                        let p = padding_with(&bar, 0.0, Padding::ZERO);
+                        Padding {
+                            top: p.top + top,
+                            right: p.right + right,
+                            bottom: p.bottom + bottom,
+                            left: p.left + left,
                         }
-                        p
                     }
-                    None => padding_inside(&part(&r), Padding::ZERO),
+                    _ => padding_inside(&part(&r), Padding::ZERO),
                 };
                 let size = Layout::new(&window.node).bounds().size();
                 let want = Size::new(40.0 + p.left + p.right, 20.0 + p.top + p.bottom);

@@ -654,6 +654,31 @@ fn a_press_on_the_bar_gives_the_list_the_focus() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `list.interaction`, a press on the list's bar
+/// gives it no focus, as iced's `Scrollable` takes none.
+#[test]
+fn without_the_item_views_rule_a_press_on_the_bar_gives_no_focus() -> TestResult {
+    let mut r = kde();
+    r.list.interaction = None;
+    let (mut window, chosen) = rows_of(&r, 20, None, Length::Fixed(100.0))?;
+    let (list, _) = nodes(&window);
+    let bar = Point::new(list.x + list.width - 4.0, list.center_y());
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position: bar }),
+        at(bar),
+    );
+    let _ = send(&mut window, press(), at(bar));
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(bar),
+    );
+    assert_ne!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(chosen.borrow().is_empty(), "nothing chosen");
+    Ok(())
+}
+
 /// With the focus, Up, Down, Home, End, Page Up and Page Down choose, on
 /// repeats too, and stop at the ends; given the focus with nothing chosen,
 /// the first row is current, unselected, and a key moves from it (K271):

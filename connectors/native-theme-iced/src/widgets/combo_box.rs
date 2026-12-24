@@ -41,15 +41,19 @@ mod tests;
 /// Qt's does.
 ///
 /// It shows the rows the application passes and filters nothing: an
-/// application that filters passes the matching rows. Typing, Alt+Down,
-/// F4 and a press on the arrow's column open the list, a press on the
-/// column closes it; closed, Up, Down, Page Up and Page Down choose another
-/// option without opening it, as Qt's editable combo box does; while it is
+/// application that filters passes the matching rows. Where the theme
+/// states `combo_box.interaction` `QComboBox`, typing, Alt+Down, F4 and a
+/// press on the arrow's column open the list, a press on the column closes
+/// it; closed, Up, Down, Page Up and Page Down choose another option
+/// without opening it, as Qt's editable combo box does; while it is
 /// open Up and Down move its current row, Enter and Return take it (and
 /// still pass on to the window where `combo_box.list_enter_reaches_parent`
 /// is true) and Escape closes the list; Space, Home,
 /// End and letters stay the field's, and Enter and Return pass on to the
-/// window while it is closed.
+/// window while it is closed. Where it states none, the list opens as
+/// iced's own `ComboBox`'s: when the field takes the focus, a press on the
+/// column too, and while it has options; taking a row gives the focus up
+/// and closes it, and so does the loss of the focus.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -231,6 +235,10 @@ struct State<P: text::Paragraph> {
     on_column: bool,
     /// The arrow's fades.
     arrow: Fades,
+    /// Whether the field held the focus and the list was open after the
+    /// last event, by which iced's own rule opens and closes the list where
+    /// the theme states no `combo_box.interaction`.
+    was: (bool, bool),
 }
 
 impl<T, Message, Renderer> Combo<'_, T, Message, Renderer>
@@ -307,6 +315,7 @@ where
             list: ListState::new(),
             on_column: false,
             arrow: Fades::default(),
+            was: (false, false),
         })
     }
 
@@ -403,11 +412,13 @@ where
                 input.move_cursor_to_end();
             }
             if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
-                if state.list.open {
-                    state.list.close();
-                } else {
+                // Qt's column closes an open list; iced's field keeps it.
+                if !state.list.open {
                     self.open(&mut state.list, renderer);
+                } else if self.look.qt_keys {
+                    state.list.close();
                 }
+                state.was = (true, state.list.open);
             }
             shell.invalidate_layout();
             shell.request_redraw();
@@ -481,13 +492,38 @@ where
                 shell.invalidate_layout();
             }
         }
-        let lost = !focused || matches!(event, Event::Window(window::Event::Unfocused));
+        // Where the theme states no `combo_box.interaction`, iced's own
+        // `ComboBox`'s rule: the list shows while the field holds the focus
+        // and there are options, and a row taken gives the focus up
+        // (iced_widget 0.14.2 `src/combo_box.rs`, `overlay`).
+        let mut unfocus = false;
+        if !self.look.qt_keys && self.enabled {
+            let (was_focused, was_open) = state.was;
+            if focused && !was_focused && !state.list.open && !self.texts.is_empty() {
+                self.open(&mut state.list, renderer);
+                shell.invalidate_layout();
+            } else if focused && was_open && !state.list.open {
+                unfocus = true;
+            }
+        }
+        let lost = !focused || unfocus || matches!(event, Event::Window(window::Event::Unfocused));
         if state.list.open && lost {
             state.list.close();
             shell.invalidate_layout();
             shell.request_redraw();
         }
+        state.was = (focused && !unfocus, state.list.open);
         state.list.appear(&self.look.list.comings, event, shell);
+        if unfocus
+            && let Some(input) = tree
+                .children
+                .first_mut()
+                .and_then(|field| field.children.first_mut())
+                .and_then(state_mut::<text_input::State<Renderer::Paragraph>>)
+        {
+            input.unfocus();
+            shell.request_redraw();
+        }
     }
 
     fn draw(
@@ -573,6 +609,22 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
+        // A row the list took, which keeps its event from the field, gives
+        // the focus up as iced's own `ComboBox`'s does ([`State::was`]).
+        let focused = field_focused::<Renderer::Paragraph>(tree);
+        let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
+        let unfocus = !self.look.qt_keys && focused && state.was.1 && !state.list.open;
+        if unfocus {
+            state.was = (false, false);
+            if let Some(input) = tree
+                .children
+                .first_mut()
+                .and_then(|field| field.children.first_mut())
+                .and_then(state_mut::<text_input::State<Renderer::Paragraph>>)
+            {
+                input.unfocus();
+            }
+        }
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
         if !self.enabled && state.list.open {
             state.list.close();

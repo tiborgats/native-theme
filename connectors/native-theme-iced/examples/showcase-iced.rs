@@ -8210,15 +8210,28 @@ fn status_bar(state: &State) -> Element<'_, Message> {
     .into()
 }
 
-/// The height of the status bar's top edge on the installed 0.8.0 theme:
-/// the top side of `status_bar.bar.stroke`, none where unstated.
+/// The widths of `part`'s lines, top, right, bottom and left: each side of
+/// its stroke, none where unstated, as the connector's status bar and tool
+/// bar draw them.
+#[cfg(test)]
+fn line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
+    match &part.stroke {
+        native_theme::Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+        native_theme::Stroke::Uniform { width, .. } => [*width; 4],
+        _ => [0.0; 4],
+    }
+}
+
+/// The height of the status bar's top edge on the installed 0.8.0 theme
+/// ([`line_widths`]).
 #[cfg(test)]
 fn status_line_width(r: &native_theme::ResolvedTheme) -> f32 {
-    match &r.status_bar.bar.stroke {
-        native_theme::Stroke::Complex(sides) => sides.top.width,
-        native_theme::Stroke::Uniform { width, .. } => *width,
-        _ => 0.0,
-    }
+    line_widths(&r.status_bar.bar)[0]
 }
 
 /// The line box of the status bar's text on the installed 0.8.0 theme:
@@ -47376,10 +47389,10 @@ mod tests {
     /// `layout.container_margin` in from the bar's left, [`MENU_BAR_PADDING`]
     /// where that is unstated. The toolbar's first button sits the side of
     /// the installed 0.8.0 theme's `toolbar.bar(NONE).padding` in from the
-    /// bar's left and top, else its `layout.container_margin`, else
+    /// bar's left and top line, else its `layout.container_margin`, else
     /// [`TOOLBAR_PADDING`]. The status bar's items sit the side of the
-    /// installed 0.8.0 theme's `status_bar.bar.padding` inside the bar,
-    /// under its top line ([`status_line_width`]), else gpui-component's
+    /// installed 0.8.0 theme's `status_bar.bar.padding` inside the lines
+    /// the theme states round the bar ([`line_widths`]), else gpui-component's
     /// StatusBar padding: a half of `typography.body.size_px` at the sides
     /// and a quarter above and below; each
     /// side rounded as gpui rounds a padding, to whole device pixels with a
@@ -47412,7 +47425,8 @@ mod tests {
             let [stated_top, _, _, stated_left] =
                 native_theme_iced::padding_of(&next.toolbar.bar(WidgetState::NONE));
             let next_margin = next.layout.container_margin;
-            let left = stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING);
+            let [top_line, _, _, left_line] = line_widths(&next.toolbar.bar(WidgetState::NONE));
+            let left = stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING) + left_line;
             assert!(
                 near(first.x - bar.x, left),
                 "{preset} (dark: {dark}): the toolbar's first button is {}px in, expected {left}px",
@@ -47421,7 +47435,7 @@ mod tests {
             // A stated bar height centres the row: its top is then not the
             // padding's.
             if native_theme_iced::toolbar_bar_height(next).is_none() {
-                let top = stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING);
+                let top = stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING) + top_line;
                 assert!(
                     near(first.y - bar.y, top),
                     "{preset} (dark: {dark}): the toolbar's first button is {}px down, expected \
@@ -47432,10 +47446,11 @@ mod tests {
             let s = next.typography.body.size_px;
             let [stated_top, _, stated_bottom, stated_left] =
                 native_theme_iced::padding_of(&next.status_bar.bar);
+            let [_, _, bottom_line, left_line] = line_widths(&next.status_bar.bar);
             let (left, top, bottom) = (
-                gpui_rounds(stated_left.unwrap_or(s / 2.0)),
+                gpui_rounds(stated_left.unwrap_or(s / 2.0)) + left_line,
                 gpui_rounds(stated_top.unwrap_or(s / 4.0)),
-                gpui_rounds(stated_bottom.unwrap_or(s / 4.0)),
+                gpui_rounds(stated_bottom.unwrap_or(s / 4.0)) + bottom_line,
             );
             let bar = rect("chrome.status_bar");
             let toggle = rect("chrome.status_bar.toggle");

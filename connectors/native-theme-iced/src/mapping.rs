@@ -948,13 +948,6 @@ pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
     one_side(stroke, |sides| &sides.bottom)
 }
 
-/// The line on the top edge of `stroke`, as [`bottom_side`] reads the
-/// bottom one: a status bar's.
-#[cfg(feature = "widgets")]
-pub(crate) fn top_side(stroke: &Stroke) -> Stroke {
-    one_side(stroke, |sides| &sides.top)
-}
-
 /// The side `side` picks of `stroke`, as one stroke ([`bottom_side`]).
 fn one_side(stroke: &Stroke, side: impl Fn(&ComplexStroke) -> &StrokeSide) -> Stroke {
     let Stroke::Complex(sides) = stroke else {

@@ -134,6 +134,9 @@ pub(crate) struct SliderLook {
     tick_length_above_only: f32,
     /// A mark's thickness, along the slider.
     tick_thickness: f32,
+    /// `layout.raster_rule` `QtRaster`: a mark starts on a whole device
+    /// pixel (K130).
+    qt_raster: bool,
     /// The space between a mark and the groove, and beyond the mark.
     tick_margin: [f32; 2],
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
@@ -266,6 +269,10 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         tick_length: s.tick_length,
         tick_length_above_only: s.tick_length_above_only.unwrap_or(s.tick_length),
         tick_thickness: thickness.unwrap_or(MARK_LINE),
+        qt_raster: matches!(
+            r.layout.raster_rule,
+            Some(native_theme::RasterRule::QtRaster)
+        ),
         tick_margin,
         rings: (
             ring(WidgetState::FOCUSED)?,
@@ -896,9 +903,11 @@ where
         // `centre` (on the screen, from the left or the top), a line of an
         // odd number of pixels on the pixel that starts there, as Breeze
         // draws its 1 px marks (kde-more.md K130: at 10 for a centre 10 from
-        // the end), with no tie for rounding to break.
+        // the end), with no tie for rounding to break; where the theme states
+        // `layout.raster_rule` `QtRaster`, else centred on it as it falls.
+        let qt = look.qt_raster;
         let start = |centre: f32| {
-            if scale.is_finite() && scale > 0.0 {
+            if qt && scale.is_finite() && scale > 0.0 {
                 ((centre * scale) - (look.tick_thickness * scale / 2.0).floor()).round() / scale
             } else {
                 centre - look.tick_thickness / 2.0

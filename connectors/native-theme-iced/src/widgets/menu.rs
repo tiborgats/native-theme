@@ -2350,7 +2350,8 @@ where
 /// unsplit text (kde-more.md K638), in the colour its button hands it,
 /// its marked characters underlined where the theme's mode `mode` and Alt
 /// held say (`fonts::mnemonic_line_shown`, K593 to K595), Alt as the bar
-/// records it. While the line shows, the pieces Qt draws it in are
+/// records it. While the line shows, where the theme states
+/// `typography.mnemonic_line` `QtBand`, the pieces Qt draws it in are
 /// centred on the width they are drawn at, in either direction (K638).
 struct MarkedTitle {
     text: TextLook,
@@ -4226,19 +4227,30 @@ where
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
         }
-        let release = self.release(event, cursor);
-        // A press of any button, or of a finger, outside every open menu and
-        // the bar closes the menus up to the bar, as `QMenu` was read to,
-        // not measured for a bar's menus (K705 and K706 measured a context
+        // Where the theme states `menu.interaction` `QMenu`, a release acts
+        // or closes as [`Record::release`] says; else a row acts as
+        // `iced_aw`'s, at a release over the row the press went down on.
+        let release = if self.look.qt_keys {
+            self.release(event, cursor)
+        } else {
+            Release::Keep
+        };
+        // Where the theme states `menu.interaction` `QMenu`, a press of any
+        // button, or of a finger, outside every open menu and the bar
+        // closes the menus up to the bar, as `QMenu` was read to, not
+        // measured for a bar's menus (K705 and K706 measured a context
         // menu's; the `[measure 0.8.3]` entry of claims read in Qt's code);
-        // the press goes no further. A bar open with no
+        // the press goes no further; else it reaches `iced_aw`, which
+        // closes them at its own press outside. A bar open with no
         // menu, its title one with no entries, stays open as KDE's (K555 to
         // K557; [`Titles`]).
-        let pressed_outside = matches!(
-            event,
-            Event::Mouse(mouse::Event::ButtonPressed(_))
-                | Event::Touch(touch::Event::FingerPressed { .. })
-        ) && cursor.position().is_some()
+        let pressed_outside = self.look.qt_keys
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(_))
+                    | Event::Touch(touch::Event::FingerPressed { .. })
+            )
+            && cursor.position().is_some()
             && open_menus(layout).iter().any(Option::is_some)
             && self.off_menus(layout, cursor);
         // Escape with a title's menu open, no submenu, closes it and clears

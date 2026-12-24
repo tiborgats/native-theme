@@ -2320,6 +2320,29 @@ fn a_press_outside_the_menus_closes_them() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `menu.interaction`, a bar's menus take presses
+/// and releases as `iced_aw`'s: a right press outside them reaches
+/// `iced_aw`, whose menus close at a left press alone (iced_aw 0.14.1
+/// `src/widget/menu/menu_bar_overlay.rs`, `update`), and a press released
+/// over another row acts on neither row.
+#[test]
+fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
+    let mut r = kde();
+    r.menu.interaction = None;
+    let (mut window, _, menu) = opened(&r)?;
+    let outside = Point::new(
+        menu.items.x + menu.items.width + 40.0,
+        menu.items.y + menu.items.height / 2.0,
+    );
+    let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let _ = send_told(&mut window, right, at(outside));
+    assert_eq!(open(&mut window).len(), 1, "a right press outside");
+    let (mut window, _, menu) = opened(&r)?;
+    let row = |at: usize| menu.rows.get(at).map(|row| row.center()).ok_or("no row");
+    assert_eq!(drag(&mut window, row(0)?, row(3)?), 0, "Open to Quit");
+    Ok(())
+}
+
 /// A click in an open menu on none of its items closes the menus without
 /// acting, as `QMenu` was read to on a release over no action (not
 /// measured: the `[measure 0.8.3]` entry of claims read in Qt's code): in
@@ -4072,6 +4095,46 @@ fn a_mark_in_a_kerned_pair_splits_the_title() -> TestResult {
             "{name}: the glyphs redrawn, rows {rows:?}"
         );
     }
+    Ok(())
+}
+
+/// Where the theme states no `typography.mnemonic_line`, a mark in a kerned
+/// pair draws the title unsplit while the line shows: `&AV` changes the
+/// rows `&New` changes, its line's, and no glyph.
+#[test]
+fn without_qts_band_a_marked_title_is_drawn_unsplit() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let mut r = in_mode(kde(), Some(native_theme::MnemonicUnderline::WhileAltHeld));
+    r.typography.mnemonic_line = None;
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![("&AV", vec![row("&One")]), ("&New", vec![row("&Six")])],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let boxes = titles(&window);
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let _ = send(
+        &mut window,
+        Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(Modifiers::ALT)),
+        mouse::Cursor::Unavailable,
+    );
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    let changed_rows = |title: Rectangle| -> Vec<u32> {
+        ((title.y as u32)..((title.y + title.height) as u32))
+            .filter(|y| {
+                ((title.x as u32)..((title.x + title.width) as u32))
+                    .any(|x| window.pixel(&rest, 1.0, x, *y) != window.pixel(&held, 1.0, x, *y))
+            })
+            .collect()
+    };
+    let [av, new] = boxes[..] else {
+        return Err("two titles".into());
+    };
+    let new_rows = changed_rows(new);
+    assert!(!new_rows.is_empty(), "&New's line shows");
+    assert_eq!(changed_rows(av), new_rows, "&AV: its line alone");
     Ok(())
 }
 

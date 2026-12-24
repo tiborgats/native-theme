@@ -8,12 +8,10 @@
 
 use iced_core::{Element, Padding, Theme, image, svg};
 use iced_widget::container;
-use native_theme::{
-    Corners, Paint, PartStyle, ResolvedTheme, Stroke, StrokeSide, TextStyle, WidgetState,
-};
+use native_theme::{PartStyle, ResolvedTheme, TextStyle, WidgetState};
 
 use super::{Button, ButtonKind, Icon};
-use crate::mapping::{bottom_side, padding_inside, padding_with, top_side};
+use crate::mapping::{padding_inside, padding_with};
 use crate::paint::part_box;
 use crate::{IconRole, Mapped};
 
@@ -33,50 +31,17 @@ where
     part_box(part, home, text, padded)
 }
 
-/// The edge a bar across its window has a line on.
-#[derive(Clone, Copy, Debug)]
-enum Edge {
-    Top,
-    Bottom,
-}
-
-/// `bar` with the line it states on `edge` alone, across its whole width in
-/// square corners, and that line's width: a frame round a bar is no
-/// platform's (`styles::toolbar`).
-fn with_edge(bar: &PartStyle, edge: Edge) -> (PartStyle, f32) {
-    let stated = match edge {
-        Edge::Top => top_side(&bar.stroke),
-        Edge::Bottom => bottom_side(&bar.stroke),
-    };
-    let mut part = bar.clone();
-    part.corners = Corners::default();
-    let Stroke::Uniform {
-        width,
-        color,
-        align,
-    } = stated
-    else {
-        part.stroke = Stroke::None;
-        return (part, 0.0);
-    };
-    let line = StrokeSide {
-        width,
-        paint: Paint::Solid(color),
-    };
-    let none = StrokeSide::default;
-    part.stroke = match edge {
-        Edge::Top => Stroke::sides(line, none(), none(), none(), align),
-        Edge::Bottom => Stroke::sides(none(), none(), line, none(), align),
-    };
-    (part, width)
-}
-
-/// `content` on the bar `bar`, its line on `edge` alone and the content
-/// beside that line, in `text`'s colour.
+/// `content` on the bar `bar` as the theme states it, its lines and
+/// corners too, the content inside each side's line and the padding, in
+/// `text`'s colour.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home`'s stroke where a side's width is not a
+/// length of 0 or more, and as [`part_box`].
 fn barred<'a, Message, Renderer>(
     bar: &PartStyle,
-    edge: Edge,
-    home: &'static str,
+    home: (&'static str, &'static str),
     text: &TextStyle,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
@@ -84,23 +49,27 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    let (part, line) = with_edge(bar, edge);
-    let beside = match edge {
-        Edge::Top => Padding::ZERO.top(line),
-        Edge::Bottom => Padding::ZERO.bottom(line),
+    let (home, stroke) = home;
+    let [top, right, bottom, left] = super::tab_bar::stroke_sides(bar, stroke)?;
+    let beside = Padding {
+        top,
+        right,
+        bottom,
+        left,
     };
-    let padded = container(content).padding(padding_with(&part, 0.0, Padding::ZERO));
-    part_box(&part, home, Some(text), container(padded).padding(beside))
+    let padded = container(content).padding(padding_with(bar, 0.0, Padding::ZERO));
+    part_box(bar, home, Some(text), container(padded).padding(beside))
 }
 
-/// `content` in the theme's status bar: `status_bar.bar`'s box with its
-/// line along the top edge alone (KDE's, B19; a frame the theme states is
-/// its top side), in `status_bar.label`'s colour.
+/// `content` in the theme's status bar: `status_bar.bar`'s box as the
+/// theme states it (kde-breeze: its line along the top edge alone, B19),
+/// in `status_bar.label`'s colour.
 ///
 /// # Errors
 ///
 /// [`crate::Unmapped`] where `status_bar.bar` states a value the painter
-/// cannot draw ([`part_box`]).
+/// cannot draw ([`part_box`]) or a stroke side that is not a length of 0
+/// or more.
 pub fn status_bar<'a, Message, Renderer>(
     r: &ResolvedTheme,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -111,17 +80,15 @@ where
 {
     barred(
         &r.status_bar.bar,
-        Edge::Top,
-        "status_bar.bar",
+        ("status_bar.bar", "status_bar.bar.stroke.width"),
         &r.status_bar.label,
         content,
     )
 }
 
-/// `content` in the theme's tool bar: `toolbar.bar(NONE)`'s box with its
-/// line along the bottom edge alone (KDE's, B21; a frame the theme states
-/// is its bottom side), in `toolbar.button_label(NONE)`'s colour, as
-/// `styles::toolbar` and `styles::toolbar_rule` draw the bar.
+/// `content` in the theme's tool bar: `toolbar.bar(NONE)`'s box as the
+/// theme states it (kde-breeze: its line along the bottom edge alone,
+/// B21), in `toolbar.button_label(NONE)`'s colour.
 ///
 /// Tool buttons ([`super::ButtonKind::Toolbar`]), each wrapped in a
 /// [`tool_item`], stand as in KDE's tool bar, in one row or in rows nested
@@ -156,8 +123,7 @@ where
 {
     barred(
         &r.toolbar.bar(WidgetState::NONE),
-        Edge::Bottom,
-        "toolbar.bar(NONE)",
+        ("toolbar.bar(NONE)", "toolbar.bar(NONE).stroke.width"),
         &r.toolbar.button_label(WidgetState::NONE),
         Element::new(tool::Exact(
             content.into(),

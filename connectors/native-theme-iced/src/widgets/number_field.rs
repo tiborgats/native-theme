@@ -55,6 +55,12 @@ const TEXT_ROOM: f32 = 4.0;
 /// read in Qt's code).
 const WIDEST: usize = 18;
 
+/// The width of a field of [`Length::Shrink`] where the theme states no
+/// `input.interaction`: `iced_aw`'s `NumberInput`'s text input
+/// (iced_aw 0.14.1 `src/widget/number_input.rs`, `new`:
+/// `Length::Fixed(127.0)`).
+const ICED_AW_WIDTH: f32 = 127.0;
+
 /// A number field in the theme's look, KDE's spin box: a [`TextField`] of a
 /// number, and at its end two step buttons, up over down, in
 /// `input.step_column`, their arrows `marks.arrow` at `input.step_arrow`'s
@@ -323,7 +329,9 @@ where
         self
     }
 
-    /// The field's width; unset, as wide as the range's wider end needs.
+    /// The field's width; unset, where the theme states `input.interaction`
+    /// `QLineEdit`, as wide as the range's wider end needs, as Qt's spin box
+    /// (K161), else `iced_aw`'s `NumberInput`'s 127.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -869,7 +877,10 @@ where
             self.field.set_value(draft);
         }
         let width = match self.width {
-            Length::Shrink => Length::Fixed(self.natural(&mut state.ends, renderer)),
+            Length::Shrink if self.look.qt => {
+                Length::Fixed(self.natural(&mut state.ends, renderer))
+            }
+            Length::Shrink => Length::Fixed(ICED_AW_WIDTH),
             width => width,
         };
         let limits = limits.width(width);

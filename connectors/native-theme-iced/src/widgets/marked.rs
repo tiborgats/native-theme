@@ -69,7 +69,7 @@ impl TextLook {
             multiplier: r.typography.line_height_multiplier,
             whole_pixels: super::drop_down::bounding::whole_pixels(r),
             font,
-            baseline: Baseline::of(style),
+            baseline: Baseline::of(r, style),
             qt_band: matches!(
                 r.typography.mnemonic_line,
                 Some(native_theme::MnemonicLinePlacement::QtBand)
@@ -207,8 +207,9 @@ impl TextLook {
     /// `content`, which `marks` marks, laid out as [`Self::draw`] lays it
     /// from `at.x` and placed in that room by `place`; with its marked
     /// characters underlined where `line` names the label's host
-    /// ([`Self::underline`]). While the line shows Qt draws the
-    /// text in the pieces [`Marks::pieces`] holds, each shaped by itself,
+    /// ([`Self::underline`]). Where the theme places the line as Qt's band
+    /// (`typography.mnemonic_line` `QtBand`), while the line shows Qt draws
+    /// the text in the pieces [`Marks::pieces`] holds, each shaped by itself,
     /// wider than the unsplit text where the mark breaks a kerned pair
     /// (kde-more.md K637, K638): a label aligned to its start keeps the
     /// start, one aligned to its end the end, and a centred one is centred
@@ -236,7 +237,7 @@ impl TextLook {
             .find(|c| c.is_alphabetic())
             .is_some_and(right_to_left);
         let pieces = match &marks.pieces {
-            Some(pieces) if line.is_some() => pieces,
+            Some(pieces) if line.is_some() && self.qt_band => pieces,
             _ => {
                 self.draw(renderer, content, at, color, clip);
                 if let Some(host) = line {

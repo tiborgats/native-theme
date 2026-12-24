@@ -297,6 +297,11 @@ fn it_is_as_large_as_breeze_s() -> TestResult {
     assert_eq!(fixed.bounds().size(), Size::new(84.0, 32.0));
     let filled = App::new(&r, 5, 0..=100, |field| field.width(Length::Fill))?;
     assert_eq!(filled.bounds().width, SIZE.width);
+    // Where the theme states no `input.interaction`, `iced_aw`'s 127.
+    let mut own = kde();
+    own.input.interaction = None;
+    let app = App::new(&own, 5, 0..=100, |field| field)?;
+    assert_eq!(app.bounds().width, 127.0);
     Ok(())
 }
 

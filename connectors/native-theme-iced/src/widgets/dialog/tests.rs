@@ -1640,6 +1640,27 @@ fn return_in_a_line_field_submits_then_accepts() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `input.interaction`, a line field's Enter is
+/// iced's `TextInput`'s: Return and Shift+Return send the submit and keep
+/// the key, so the dialog presses no button.
+#[test]
+fn without_the_line_edits_rule_enter_stays_in_the_field() -> TestResult {
+    for modifiers in [keyboard::Modifiers::empty(), keyboard::Modifiers::SHIFT] {
+        let mut r = kde();
+        r.input.interaction = None;
+        let mut app = App::new(r, Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[enter(false, modifiers)])?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), [Msg::Submitted], "{modifiers:?}");
+    }
+    Ok(())
+}
+
 /// Review 38, minor 4: Enter with a modifier K585 and K586 did not measure
 /// (Alt, Ctrl and Shift together) is iced's field's own, as before the
 /// connector passed Enter on: it sends the submit and keeps the key, so

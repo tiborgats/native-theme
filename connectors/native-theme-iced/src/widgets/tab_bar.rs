@@ -336,7 +336,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
 ///
 /// [`crate::Unmapped`] at `home` where a side's width is not a length of 0
 /// or more.
-fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<[f32; 4]> {
+pub(super) fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<[f32; 4]> {
     let widths = match &part.stroke {
         _ if !part.stated.contains(PartStated::STROKE) => [0.0; 4],
         Stroke::None => [0.0; 4],

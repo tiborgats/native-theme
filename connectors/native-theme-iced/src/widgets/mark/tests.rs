@@ -11,10 +11,20 @@ pub(crate) const COLOURED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" wi
 
 /// An icon in its own colours under a stated scale is resvg's picture of it
 /// at its size in device pixels laid over what is under it, each pixel by
-/// its alpha and the stated opacity, on both renderers, its place rounded to
-/// a device pixel.
+/// its alpha and the stated opacity, its place rounded to a device pixel
+/// where the theme states `layout.raster_rule` `QtRaster`, else where
+/// tiny-skia cuts it down to one, as it lays an image of its own.
 #[test]
 fn an_icon_in_its_own_colours_is_laid_by_its_alpha() -> TestResult {
+    for rule in [Some(native_theme::RasterRule::QtRaster), None] {
+        crate::scale::with_raster(rule, || icon_laid_by_its_alpha(rule.is_some()))?;
+    }
+    Ok(())
+}
+
+/// [`an_icon_in_its_own_colours_is_laid_by_its_alpha`] under one rule:
+/// `rounded`, Qt's raster rule stated.
+fn icon_laid_by_its_alpha(rounded: bool) -> TestResult {
     use iced::advanced::renderer::Headless as _;
     use iced_core::Renderer as _;
 
@@ -30,7 +40,15 @@ fn an_icon_in_its_own_colours_is_laid_by_its_alpha() -> TestResult {
         let icons::IconData::Rgba(picture) = &picture else {
             return Err("no pixels".into());
         };
-        let place = [at.x, at.y].map(|c| (c * scale).round() as u32);
+        let place = [at.x, at.y].map(|c| {
+            let corner = c * scale;
+            let corner = if rounded {
+                corner.round()
+            } else {
+                corner.floor()
+            };
+            corner as u32
+        });
         let device = Size::new((24.0 * scale) as u32, (24.0 * scale) as u32);
         for ground in [Color::WHITE, Color::BLACK] {
             for opacity in [1.0_f32, 0.5] {

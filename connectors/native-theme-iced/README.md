@@ -415,7 +415,9 @@ let controls: Column<'_, Message> = column![
   control's label as Qt does, and `Button::mnemonic`, `Checkbox::mnemonic`
   and `Radio::mnemonic` show it, its letter underlined as the theme's mode
   says (a push button's label centred on the pieces Qt draws, its line cut
-  2 px inside the button, K707, K708). Under a `window_scale` Alt and a
+  2 px inside the button, K707, K708; a label drawn as Qt's separate
+  pieces, K637, K638, K640, where the theme states
+  `typography.mnemonic_line` `QtBand`). Under a `window_scale` Alt and a
   letter go to the window's controls and the bar's titles as one window
   (`fonts::mnemonic_in_window`): a push button is clicked, the focus kept;
   a check box toggles and takes the focus; a radio button is selected and
@@ -509,7 +511,9 @@ let controls: Column<'_, Message> = column![
   and wait below are KDE's page list's; elsewhere a left press or a finger
   on a row chooses it, two pair as iced's own click, and no key is bound
   (Limits). A press chooses a row and
-  takes the focus, as a press on its scroll bar does; a right or middle
+  takes the focus, as a press on its scroll bar does where the theme
+  states `sidebar.interaction` (K212; elsewhere a press on the bar takes
+  no focus, as on iced's `Scrollable`); a right or middle
   press as a list's, as KDE's page list's (K300, K467): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
   measured); under the rows and on its frame's column it takes the focus
@@ -614,8 +618,9 @@ let controls: Column<'_, Message> = column![
   not (K274, K275, K277; Ctrl+Page Up and Ctrl+Page Down as without
   Control, K290); a list's Control with Down, Up, Home, End and the page
   keys chooses as without (K277, K290). A press
-  chooses a row and takes the focus, and a press on the scroll bar takes
-  the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
+  chooses a row and takes the focus, and where the theme states
+  `list.interaction` a press on the scroll bar takes the focus too, as on
+  a Qt view (K212; the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view
   (a row taller than the view, here and in a side bar and a drop-down's
   list, with its top at the view's top: probe Q10, K540), a
@@ -718,9 +723,11 @@ let controls: Column<'_, Message> = column![
 - `widgets::TextLine` — one line of text in a text style of the theme: the
   label of a button, a tab, a segment, a row or a table's header, in the
   text colour round it unless `color` sets one, ending in "…" where it lacks
-  room. Under `widgets::window_scale` its baseline stands on the pixel row
-  the platform rounds it to (the style's `centre_baseline`), where iced's
-  `text` stands one row higher at some sizes.
+  room. Under `widgets::window_scale`, where the theme states
+  `typography.text_metrics` `QtFontMetrics` (kde-breeze), its baseline
+  stands on the pixel row the platform rounds it to (the style's
+  `centre_baseline`), where iced's `text` stands one row higher at some
+  sizes; elsewhere it stands where iced's `text` does.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
   (Tab and a press; Space holds it pressed and clicks at the key's release,
@@ -885,9 +892,11 @@ let controls: Column<'_, Message> = column![
   the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
   padded by the part's padding inside its stroke, in the part's text colour
-  (a card's text is the colour around it). A status bar draws its stroke's
-  top side alone and a tool bar its bottom one, the edge that parts it from
-  the window, beside its content. `dialog` is the panel alone: where it
+  (a card's text is the colour around it). A status bar and a tool bar
+  draw the stroke the theme states, its content inside each side's line:
+  kde-breeze states the status bar's top side alone (B19) and the tool
+  bar's bottom one (B21), the edge that parts it from the window; a theme
+  that states a frame gets it all round. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
   application's (`widgets::Dialog` has them all).
 - `dialog_middle(r, panel)`, `dialog_header(r, title, close)` — where an
@@ -1663,13 +1672,20 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   left's, at most 300 whole ms and under 6 px apart; the press after a
   double click a triple, which chooses its row as a plain press does, as
   iced's `mouse_area` takes only a double as one, and the next a double
-  again). The menus (`menu.interaction` `QMenu`), the drop-down and the
-  combo box (`combo_box.interaction` `QComboBox`), a field's and a text
-  area's Escape (`input.interaction`, `text_area.interaction`) are
-  likewise KDE's only there, else `iced_aw`'s or iced's own: its
-  `PickList` takes no key and its `ComboBox`'s list only Enter, Up, Down,
-  Tab and Shift+Tab, moving as iced's does (wrapping at the ends, a held
-  key's repeats moving too). A number field typed into checks its text as Qt's spin box does
+  again). The menus' keys, presses and releases (`menu.interaction`
+  `QMenu`), the drop-down and the combo box (`combo_box.interaction`
+  `QComboBox`), a field's Escape and Enter and its width
+  (`input.interaction`), a text area's Escape (`text_area.interaction`)
+  are likewise KDE's only there, else `iced_aw`'s or iced's own: a bar's
+  menus close at a left press outside them alone and a row acts at a
+  release over the row the press went down on, as `iced_aw`'s `MenuBar`;
+  its `PickList` takes no key and its
+  `ComboBox`'s list only Enter, Up, Down, Tab and Shift+Tab, moving as
+  iced's does (wrapping at the ends, a held key's repeats moving too),
+  the list showing while the field holds the focus and a row taken giving
+  the focus up, as iced's; a field's Enter, with any modifier, submits
+  and is taken, as iced's `TextInput`'s; a number field is `iced_aw`'s
+  127 px wide. A number field typed into checks its text as Qt's spin box does
   only where `input.interaction` is stated; elsewhere as `iced_aw`'s
   `NumberInput` does, by `FromStr` and the range, the empty text and a
   `-` alone standing for zero, and it neither selects its number nor puts
@@ -1886,7 +1902,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   own (`text`, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel
   higher than Breeze's at some sizes (kde-breeze at scale 1: at 9 and
   13.5 pt, not at 7 and 10). The connector's stand on Breeze's row under
-  `window_scale`: `TextLine`, the label an application gives a button, a
+  `window_scale` where the theme states `typography.text_metrics`
+  `QtFontMetrics` (elsewhere where iced's do): `TextLine`, the label an application gives a button, a
   tab, a segment, a row or a header, and each line of a `Tooltip`;
   `TextField`'s, `NumberField`'s and `ComboBox`'s text and placeholder by
   `input.text_box_height`; `DropDown`'s label and the rows of both lists, a

@@ -123,8 +123,8 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// the side reading starts at. A new value is shown at once, or moved to
 /// where the filled part states a `transition` and no `fades`. A part
 /// shorter than it is high is the end of one as long as it is high, cut at
-/// the value, so that its corners stay the groove's (Breeze's
-/// `drawProgressBarContentsControl`).
+/// the value, so that its corners stay the groove's, as Breeze's bar was
+/// read to draw it (no measured row; filed for probe Q41).
 /// [`Self::label`] shows the value's text beside it.
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
