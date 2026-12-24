@@ -6269,15 +6269,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `App::set_text_rendering_mode` would let the connector obey it. iced and egui cannot draw LCD text at
       all (U for them). Size M; checked: gpui-pre 0.3.16 app.rs:2106; no `text_rendering` read in the
       connectors; todo.md *Font rendering preferences*; release in the sorting: 0.8.3+0.8.4.
-- [ ] [error 0.8.3] (exceptions 182) `adwaita:chrome.menu.theme.x` and 1 more: iced's menu panel starts left
-      of its title by the popup's padding. Upstream, workaround possible: give the menu no side padding and
-      inset each row inside its own element, which iced_aw takes as any element (not tried). Size M; checked:
-      iced_aw 0.14.1 menu_tree.rs: setters `max_width, width, spacing, offset, padding`; `Item::new(impl
-      Into<Element>)`; release in the sorting: 0.8.3+0.8.4.
-      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::menu` starts
-      its panel at its title's left edge (0e11da7dc; test `panel_starts_under_its_title`), so the group's reason
-      (iced_aw's `Aod`) no longer holds for iced. The group in docs/showcase-exceptions.toml stands until a parity
-      run of the three showcases' dumps shows whether its keys still differ.
 - [ ] [error 0.8.3] (exceptions 189) `kde-breeze:chrome.menu.theme.light.h`: the group's reason in
       `docs/showcase-exceptions.toml`, "no preset states the room round a menu separator", is no longer true for
       kde-breeze: it states the room since 180baafd2 (`MENU_SEPARATOR_MARGIN`, `MENU_SEPARATOR_LINE_HEIGHT`;
@@ -6320,15 +6311,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       text engine's own rounding. Below the widget, by the sorting (class U), until a trial says so. Size -;
       checked: gpui-pre 0.3.16 style.rs:554-556; epaint 0.38.0 text_layout.rs:686; iced's side not re-read;
       release in the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 400) `kde-breeze:basic.page.h` and 3 more: iced's Basic tabs are taller than
-      the platform's (about 37 px where Breeze states 30), since iced_aw's TabBar adds 5 px and a line height
-      of its own. Upstream, workaround possible: the showcase's page tabs are a row of its own already; use it
-      here (as 993). Size M; checked: showcase-iced.rs `aw_tab_height`, `tab_row`; the figures are the
-      reason's; release in the sorting: 0.8.3+0.8.4.
-      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: the Basic page's tabs are
-      `widgets::TabBar`, 30 high under kde-breeze (11f1cd6db; test `the_bar_is_as_tall_as_breeze_states`), so the
-      group's reason (iced_aw's `TabBar`, about 37 px) no longer holds for iced. The group stands until a parity
-      run of the three showcases' dumps shows whether its keys still differ.
 - [ ] [error 0.8.3] (exceptions 409) `menu@kde-breeze:chrome.side_panel.settings.mode.border` and 6 more: no
       defect of its own: goes when the menus agree (182, 189) and the shadows are stated (gnome.md 3.21,
       kde.md B20, material.md C10). Two keys (`chrome.page_tabs.basic.fill`) carry a note "undecided" since
@@ -6532,8 +6514,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       release in the sorting: 0.8.3.
 - [ ] [error 0.8.5] (exceptions 978) `material-3:basic.table.heading.y`: no defect of its own: goes when the
       expander above it agrees (937). Size S; checked: reason read; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (exceptions 993) `adwaita:basic.tabs.bar.h` and 5 more: as 400: iced's Basic tabs are
-      taller than stated. Size S; checked: as 400; release in the sorting: 0.8.3+0.8.4.
 - [ ] [error 0.8.5] (exceptions 1004) `material-3:chrome.side_panel.inspector_tabs.theme.x` and 3 more:
       material-3 states no space between tabs, and egui then leaves 6 px where the two others leave none; the
       preset should state it. Size S; checked: snapshots tab.item_gap null; material.md has no row; release in

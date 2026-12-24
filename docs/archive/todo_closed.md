@@ -6892,3 +6892,43 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       taken. Tests `texts_of_several_items_are_as_wide_as_qt_measures_them` (the core's
       `qt-bounding-width-items.txt`: 936 of 936 widths, Noto Sans Regular, Bold and Italic at 12, 13 and 18 px,
       scales 1 and 1.25, "Echo Ελλάδα" 77 at 13 px), `a_line_of_two_scripts_is_boxed_by_its_items`.
+
+### Closed items from Showcase exceptions: the parity groups (iced round 46)
+
+- [x] [error 0.8.3] (exceptions 182) `adwaita:chrome.menu.theme.x` and 1 more: iced's menu panel starts left
+      of its title by the popup's padding. Upstream, workaround possible: give the menu no side padding and
+      inset each row inside its own element, which iced_aw takes as any element (not tried). Size M; checked:
+      iced_aw 0.14.1 menu_tree.rs: setters `max_width, width, spacing, offset, padding`; `Item::new(impl
+      Into<Element>)`; release in the sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::menu` starts
+      its panel at its title's left edge (0e11da7dc; test `panel_starts_under_its_title`), so the group's reason
+      (iced_aw's `Aod`) no longer holds for iced. The group in docs/showcase-exceptions.toml stands until a parity
+      run of the three showcases' dumps shows whether its keys still differ.
+  *Closed 2026-12-24, fixed (iced round 46):* the group is gone from docs/showcase-exceptions.toml: a parity run of
+      the three showcases' dumps (iced at this round's head, gpui and egui as built in the integration tree
+      `v0.8.3-merge` at 23b6e20e1; adwaita and kde-breeze, light and dark, at rest and with `--open-menu theme`)
+      matched no difference to either key: iced's menu panel starts at its title's left edge (0e11da7dc; test
+      `panel_starts_under_its_title`), kde-breeze 95.23 against egui's 95 and gpui's 96, adwaita 118.54 against
+      egui's 119, within R-snap.
+- [x] [error 0.8.3] (exceptions 400) `kde-breeze:basic.page.h` and 3 more: iced's Basic tabs are taller than
+      the platform's (about 37 px where Breeze states 30), since iced_aw's TabBar adds 5 px and a line height
+      of its own. Upstream, workaround possible: the showcase's page tabs are a row of its own already; use it
+      here (as 993). Size M; checked: showcase-iced.rs `aw_tab_height`, `tab_row`; the figures are the
+      reason's; release in the sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: the Basic page's tabs are
+      `widgets::TabBar`, 30 high under kde-breeze (11f1cd6db; test `the_bar_is_as_tall_as_breeze_states`), so the
+      group's reason (iced_aw's `TabBar`, about 37 px) no longer holds for iced. The group stands until a parity
+      run of the three showcases' dumps shows whether its keys still differ.
+  *Closed 2026-12-24, fixed (iced round 46):* the group is gone from docs/showcase-exceptions.toml: in the same
+      parity run as 182's, `kde-breeze:basic.page.h` (474 in all three) and both `basic.expander.heading.y`
+      matched no difference; `kde-breeze:basic.column_5.h` still differs (iced 446, egui 441, gpui 426), not by the
+      tabs (30 high in all three), but by the expander's details and the table's rows below them, whose
+      sub-pixel line boxes their own group gives, so the key joined `adwaita:basic.column_5.h`'s "a sum" group;
+      the run's differences not excepted stayed 503 of 842 (no captures, so the text runs' colours) before and
+      after.
+- [x] [error 0.8.3] (exceptions 993) `adwaita:basic.tabs.bar.h` and 5 more: as 400: iced's Basic tabs are
+      taller than stated. Size S; checked: as 400; release in the sorting: 0.8.3+0.8.4.
+  *Closed 2026-12-24, fixed (iced round 46):* the group is gone from docs/showcase-exceptions.toml: in the same
+      parity run as 182's, the Basic tabs are 30 high in all three showcases under adwaita and kde-breeze, light and
+      dark (`widgets::TabBar`, 11f1cd6db; test `the_bar_is_as_tall_as_breeze_states`), and its six keys matched no
+      difference.

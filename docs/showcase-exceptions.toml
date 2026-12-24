@@ -182,13 +182,6 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "iced_aw aligns a menu's rows, not its panel, with the title (Aod::adaptive, iced_aw 0.14.1 src/widget/menu/menu_tree.rs:1007-1060) and pads the panel out from the rows (pad_rectangle, :764-780), so the panel starts popover.border.padding_left_px (or iced_aw's 5 where unstated) left of the title; no setter moves it sideways"
-keys = [
-    "adwaita:chrome.menu.theme.x",
-    "kde-breeze:chrome.menu.theme.x",
-]
-
-[[parity.group]]
 reason = "the theme states only the left and right sides of menu.border.padding_* on material-3 (padding_horizontal_px 16): each toolkit keeps its own default on a side the theme leaves unstated (iced: button::DEFAULT_PADDING 5 / 10, iced_widget 0.14.2 src/button.rs) | theme silence: no preset states a menu's width (no such leaf), all three state popover.border.padding_* (adwaita 8, material-3 0 at the sides and 8 above and below, kde-breeze 12), material-3 states menu.row_height_px (48) and adwaita 32, and no preset states the room round a menu separator (separator.* holds its line only): each toolkit sizes the popup and places its rows its own way (egui: the widest row, spacing.menu_margin 6 where no padding is stated, Frame::popup egui-0.37.0/src/containers/frame.rs:214-221, a Separator's own spacing, egui-0.37.0/src/widgets/separator.rs); a colour sampled at a fixed point of a row lands on its text where a row is as wide as its label"
 keys = [
     "material-3:chrome.menu.theme.y",
@@ -400,15 +393,6 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "a sum: it holds or is placed after the Basic tabs, whose height differs for the reason their own entries give (iced_aw's TabBar, below); the Tabs group stands above the Expander group in the fifth column | toolkit limit: iced_aw's TabBar gives the bar, each tab and its label's column one fixed height, takes the tab's padding and a hard-coded 5 px label padding off it, lays the label out on its text size plus one at iced's 1.3 in what is left, and draws it at its text size clipped to that node (iced_aw 0.14.1 src/widget/tab_bar.rs:418-420, :491-509, :696, :901-918; iced_core 0.14.0 src/layout/limits.rs:79-85, :122-133), so the iced showcase lays its bars out at the label's line inside those paddings where that is taller than tab.min_height (aw_tab_height): under every bundled preset but material-3 (48) it is (kde-breeze 18.6 + 10 + its padding 8 = 37 where it states 30, macos-tahoe 23.8 + 10 + 10 = 44 where it states 24), so iced's tabs are taller than gpui's and egui's, which are at least tab.min_height and hold the label inside the tab's padding alone"
-keys = [
-    "kde-breeze:basic.page.h",
-    "kde-breeze:basic.column_5.h",
-    "kde-breeze:basic.expander.heading.y",
-    "adwaita:basic.expander.heading.y",
-]
-
-[[parity.group]]
 reason = "theme silence: with --open-menu theme the popup lies over the page and the side panel, and its width, its place under the title (no leaf states either) and its shadow's extent (popover.border.shadow_enabled states that there is one, nothing states its size) differ per toolkit, so a sample point under or beside it sees the popup, its shadow or the widget below"
 keys = [
     "menu@kde-breeze:chrome.side_panel.settings.mode.border",
@@ -580,6 +564,7 @@ keys = [
 reason = "a sum: it holds or is placed after boxes that differ for the reasons their own entries give (sub-pixel line boxes, unstated paddings) | theme silence: the group's place and a column's height sum the heights above it, which hold the paddings material-3 leaves unstated (list and segmented_control above and below, expander .border.padding_* None), the switch label gap material-3 leaves unstated and the check-mark size no preset states | toolkit limit, whole text rows: egui lays every text row out a whole number of pixels tall (epaint 0.37.0 src/text/text_layout.rs:1094, round_to_pixel of the row height), as gpui rounds a line box (gpui-pre src/style.rs:554-556), where iced keeps the stated fractional line box; so where adwaita and kde-breeze state a fractional one (adwaita 14.67 x 1.21 = 17.75, kde-breeze 13 x 1.36 = 17.68; its section heading's the same), each heading is 18 px in egui against 17.75 in iced, and the text area's rows 3 x 18 (egui's TextEdit lays its text out in one galley, whose rows epaint rounds) against 3 x 17.75, and a group's place and a column's height sum them"
 keys = [
     "adwaita:basic.column_5.h",
+    "kde-breeze:basic.column_5.h",
 ]
 
 [[parity.group]]
@@ -990,17 +975,6 @@ keys = [
     "material-3:basic.table.row_1.h",
     "material-3:basic.table.row_2.y",
     "material-3:basic.table.row_2.h",
-]
-
-[[parity.group]]
-reason = "toolkit limit: iced_aw's TabBar gives the bar, each tab and its label's column one fixed height, takes the tab's padding and a hard-coded 5 px label padding off it, lays the label out on its text size plus one at iced's 1.3 in what is left, and draws it at its text size clipped to that node (iced_aw 0.14.1 src/widget/tab_bar.rs:418-420, :491-509, :696, :901-918; iced_core 0.14.0 src/layout/limits.rs:79-85, :122-133), so the iced showcase lays its bars out at the label's line inside those paddings where that is taller than tab.min_height (aw_tab_height): under every bundled preset but material-3 (48) it is (kde-breeze 18.6 + 10 + its padding 8 = 37 where it states 30, macos-tahoe 23.8 + 10 + 10 = 44 where it states 24), so iced's tabs are taller than gpui's and egui's, which are at least tab.min_height and hold the label inside the tab's padding alone"
-keys = [
-    "adwaita:basic.tabs.bar.h",
-    "kde-breeze:basic.tabs.bar.h",
-    "adwaita:basic.tabs.one.h",
-    "kde-breeze:basic.tabs.one.h",
-    "adwaita:basic.tabs.two.h",
-    "kde-breeze:basic.tabs.two.h",
 ]
 
 [[parity.group]]
