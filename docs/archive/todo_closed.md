@@ -5118,3 +5118,13 @@ platform (`native-theme/src/watch/`).
       laid at gpui's own height, and the tests give each reading its window's table by K488's rule (Wh 291,
       `probe_row`). The difference to KDE's popup is limits.md's class M row "the names' row below 1, its
       height".
+- [x] [error 0.8.3] (limits, 2026-12-24: A thumb's corner wider than half its side is drawn as a circle of half
+      the side, where KDE's is a quarter ellipse cut on that axis alone) gpui's scroll bar thumb: kde-breeze's
+      corners 4.5005 on an 8 px thumb end in FP2's quarter ellipses (core commit 9ddba2321, `CornerRadius`'s
+      doc); `widgets/frame.rs` scaled all radii by one factor and its quads and paths took one radius per
+      corner.
+  *Closed 2026-12-24, fixed:* gpui's f93a6c16d (round 25): `RoundBox` and the shadow mesh's `DeviceBox` take
+      two radii per corner, cut per axis, and a frame with a quarter ellipse draws its fill and line as
+      paths; tests `the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses` (against core's
+      `QtPath::rounded_box` and `rounded_rect`), `an_elliptic_corner_covers_its_area`. gpui-component's own
+      scroll bars are limits.md's class U row "gpui-component's scroll bar thumb's corners".

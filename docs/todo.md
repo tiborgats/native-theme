@@ -6149,14 +6149,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `on_key_down` listener is not reached. Crate: gpui; size -; checked: KQ-25.2, gpui 0.3.0 `window.rs`
       `dispatch_key_event`; release in the sorting: -. `[toolkit]`: class U with no release: the key's route
       is gpui's.
-- [ ] [error 0.8.3] (limits, 2026-12-24: A thumb's corner wider than half its side is drawn as a circle of half
-      the side, where KDE's is a quarter ellipse cut on that axis alone) gpui's scroll bar thumb: kde-breeze's
-      corners 4.5005 on an 8 px thumb end in FP2's quarter ellipses (core commit 9ddba2321, `CornerRadius`'s
-      doc); `widgets/frame.rs` `RoundBox::fitted` scales all radii by one factor and its quads and paths take
-      one radius per corner. The way: corners of two radii in `RoundBox`, cut per axis, drawn as a path of
-      elliptic arcs (gpui `PathBuilder::arc_to`). Crate: gpui; size S; checked: `widgets/frame.rs`,
-      `toolkit/base_layer.rs`, gpui-base 1.0.0 `scrollbar.rs` `clamp_thumb_radius`; release in the sorting:
-      0.8.3.
+- [ ] [toolkit] (limits, 2026-12-24: gpui-component's own scroll bars draw a thumb's corner wider than half its
+      side as a circle of half the side, where KDE's is a quarter ellipse cut on that axis alone)
+      gpui-component's scroll bars: gpui-base clamps `thumb_radius` to half the thumb on both axes and paints
+      a quad of one radius per corner, so kde-breeze's 4.5005 on an 8 px thumb is a circle of 4, not FP2's
+      quarter ellipses; no hook lets the connector paint the thumb. Crate: gpui; size -; checked: gpui-base
+      1.0.0 `scrollbar.rs` `clamp_thumb_radius`, `toolkit/base_layer.rs` `scrollbar_geometry`; release in the
+      sorting: -. `[toolkit]`: class U with no release: the thumb is gpui-base's.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
