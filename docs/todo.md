@@ -2557,6 +2557,13 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       and then 25 a second, against Qt's hint of 30. Crate: native-theme; size S; checked: K823, K917. Run: the
       asset run (the work folder's `probe-passes.md` P4): a held key in a `QLineEdit` under KWin, the time to the
       first repeat and between repeats; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K913) presets/kde.rs, `menu.submenu_offset` under KWin Wayland at the other scales:
+      K913 read the submenu's place right to left at scale 1 alone (kwin_wayland 6.8.4 `--virtual`, default kwinrc:
+      4 px over the menu, as left to right), and kde-breeze states [-4, 0] both ways; at 1.25, 1.5 and 2 neither
+      direction's place under KWin Wayland was read (the review of round 65, S5: the closed entry for K481 left them
+      to the real session's run). Crate: native-theme; size S; checked: K481, K482, K775, K845, K913. Run: the real
+      session's run (the work folder's `probe-passes.md` P2), the application laid right to left and left to right,
+      the submenu opened by key and by pointer, light, at 1.25, 1.5 and 2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
       `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
       first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
@@ -2639,52 +2646,45 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
 
 ### Model: the None-path audits' datums (2026-12-24)
 
-- [ ] [measure 0.8.3] (KDE K177) widgets.rs, `ButtonInteraction::QAbstractButton`: K177, K166, K205 and K731 read
-      which keys press a button, that it acts at Space's release and its look while Space holds it, and the focus a
-      press gives; not read: whether Escape, or the focus or the window lost, lets a button Space holds go without
-      acting (the connectors' button code does so under the datum), and an expander header's keys and presses (the
-      iced entry "claims read in Qt's and KDE's code", its item (8)). Crate: native-theme; size S; checked: K177,
-      K166, K205, K731, the audits `audit-none-{egui,gpui,iced}.md` (the work folder's `reviews/`). Run: probe Q41
-      (its item 5), and a `QPushButton` and a `QCheckBox` with Space held, then Escape, a Tab away and the window
-      deactivated; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K234) widgets/dialog.rs, `DialogInteraction::QDialog`: K234 and K584 to K586 read
-      Enter, Return, Ctrl+Return and Shift+Return, the first focus and the Tab order of a `QDialog`, K189 the
-      scrim's close at a release and the focus given back; not read: whether an Enter held since before the dialog
-      opened presses anything, the first focus of a dialog whose only control is its close button, and Escape in a
-      Qt Widgets dialog. Crate: native-theme; size S; checked: K234, K584 to K586, K189, K377. Run: probe Q41 (its
-      item 7); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K235) widgets/calendar.rs, `CalendarInteraction::KDatePicker` and
-      `DateTablePlacement::KDateTable`: K235, K272 and K330 read the day table's arrows, the navigation buttons'
-      focus and the focus after a step; not read: Minus, Plus, N, Enter, Page Up, Page Down (with and without Shift
-      and Ctrl), Home and End in the table, the closed field's keys, where the month's menu opens and which month
-      it focuses, and whether the table always shows six week rows, a month that starts on the first column
-      starting in the second. Crate: native-theme; size S; checked: K235, K272, K330, K187, K242. Run: probe Q41
-      (its item 4); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K98) widgets.rs, `TooltipDismissal::QToolTip`: K98 reads what hides a shown tooltip and
-      what ends the quick reshow; not read: whether a key hides a shown tooltip, and whether a tooltip hidden by
-      the window going inactive waits for a pointer move before it shows again. Crate: native-theme; size S;
-      checked: K98, K82. Run: probe Q41 (its item 6); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K231) widgets/tab.rs, `TabInteraction::QTabBar`: K231 and K164 read Left and Right and
-      the focus; not read: a held arrow's repeats, Ctrl+Tab and Ctrl+Shift+Tab in a `QTabWidget`, the wheel's and a
-      touchpad's scroll over the bar, and whether a press chooses a tab at the press or at the release. Crate:
-      native-theme; size S; checked: K231, K164. Run: probe Q41 (its item 8); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K246) widgets/slider.rs and presets/kde.rs, `slider.interaction`: kde-breeze states
-      none, as `SliderInteraction::QSlider` holds only K246's keys from right to left and K206's held thumb; not
-      read: the keys' steps from left to right, the wheel and Ctrl with it, whether a press gives the focus, and
-      whether a press on the groove jumps or moves a page. Then kde-breeze states it. Crate: native-theme; size S;
-      checked: K246, K206. Run: probe Q41 (its item 1); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K345) widgets.rs, `ScrollbarInteraction::QScrollBar`: K299, K345, K212, K206 and K238
-      read the groove's jump, the focus a press gives and the held handle; not read: whether the jumped handle
-      then follows the pointer while the press is held, a Shift press and a middle press on the groove. Crate:
-      native-theme; size S; checked: K299, K345, K212, K206, K238. Run: probe Q41 (its item 2); release in the
+- [ ] [measure 0.8.3] (KDE K177) widgets.rs, `ButtonInteraction::QAbstractButton`: K177, K166, K205, K731 and K928
+      read which keys press a button, that it acts at Space's release and its look while Space holds it, the focus
+      a press gives, and the expander header's keys and presses (`KCollapsibleGroupBox`, probe Q41); not read:
+      whether Escape, or the focus or the window lost, lets a button Space holds go without acting (left to the
+      toolkit's own under the datum). Crate: native-theme; size S; checked: K177, K166, K205, K731, K928, the
+      audits `audit-none-{egui,gpui,iced}.md` (the work folder's `reviews/`). Run: the next probe, a `QPushButton`
+      and a `QCheckBox` with Space held, then Escape, a Tab away and the window deactivated; release in the
       sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K898) widgets/menu.rs, `MenuWidget::width_columns`' width rule: the label's laid width
-      `L` (`boundingRect(QRect(), TextSingleLine | TextShowMnemonic, label)`) is the ceiling of its advance or that
-      plus 1, which the advance does not predict (K898); neither `fonts::qt_bounding_width` (`boundingRect(text)`,
-      exact in 540 of 1278 Q40 menus) nor the advance's ceiling (930 of 1278) gives it, so a connector has no rule
-      for it (the review of round 64, S1). Then a function beside `qt_bounding_width` where the rule gives `L`
-      exactly. Crate: native-theme; size S; checked: K897 to K899, the review's recount of the 1278 menus. Run:
-      probe Q41 (its item 9); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K234) widgets/dialog.rs, `DialogInteraction::QDialog` (stated by no preset; kde-breeze
+      states `KirigamiDialog`): K234, K584 to K586 and K932 to K934 read Enter, Return, Ctrl+Return and
+      Shift+Return, the first focus, the Tab order and the focus kept for the opener; not read: whether an Enter
+      held since before the dialog opened presses anything, a press outside the dialog, and how soon KWin makes
+      the opener's window active again. Crate: native-theme; size S; checked: K234, K584 to K586, K932 to K934.
+      Run: the next probe of Qt Widgets dialogs, the last under KWin; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K377) widgets/dialog.rs, `DialogInteraction::KirigamiDialog`, which kde-breeze states:
+      K377 and K234's Kirigami part read the default button (none), Return and Enter (nothing), Escape, the first
+      focus on the dialog, Tab's order going round and the focus given back; K189 reads `CloseOnReleaseOutside`
+      in Kirigami's files, not measured; not read: Ctrl+Return and Ctrl+keypad Enter, whether a click released
+      outside must also come down outside, an Enter held since before the dialog opened, and right to left (the
+      review of round 65, M1). Crate: native-theme; size S; checked: K377, K234, K189. Run: probe Q42 (Qt Quick);
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K235) widgets/calendar.rs, `CalendarInteraction::KDatePicker`: K235, K272, K330, K925
+      and K927 read the day table's keys, the navigation buttons' focus, the focus after a step and the month's
+      menu, K926 the six week rows; not read: the closed `KDateComboBox`'s keys. Crate: native-theme; size S;
+      checked: K235, K272, K330, K925 to K927. Run: the next probe, a closed `KDateComboBox` with the focus, each
+      key; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K98) widgets.rs, `TooltipDismissal::QToolTip`: K98, K930 and K931 read what hides a
+      shown tooltip (a key does not) and what ends the quick reshow; not read: whether a tooltip hidden by the
+      window going inactive waits for a pointer move before it shows again. Crate: native-theme; size S; checked:
+      K98, K82, K930, K931. Run: the next probe (K930 did not run that case); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K231) widgets/tab.rs, `TabInteraction::QTabBar`: K231, K164, K936 and K937 read the bar's
+      keys, Ctrl+Tab, the wheel and a touchpad's scroll; not read: a held arrow's repeats, and whether a press
+      chooses a tab at the press or at the release. Crate: native-theme; size S; checked: K231, K164, K936, K937.
+      Run: the next probe; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K920) widgets/slider.rs, `SliderInteraction::QSlider`: K920 read a held press on the
+      groove paging on (the first repeat 474 to 547 ms after the press, then one about every 50 ms) on a machine
+      under load (42 to 81), so the times are not stated; the toolkit's own under the datum. Crate: native-theme;
+      size S; checked: K918 to K921. Run: the next probe on an idle machine, the repeat's delay and interval;
+      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K909) widgets/combo_box.rs, `combo_box.edit_list_as_plain`: K909 reads a plain and an
       editable box's popup opened below the box, at the same place; an editable box's list opened above it is not
       read (K132's measurement of 2026-12-15 opened a plain box's above), so the flag's place above rests on the

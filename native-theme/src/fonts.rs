@@ -16,8 +16,8 @@
 //! Qt gives a text a toolkit's shaper laid out, from the face's own tables
 //! (`qt_bounding_width_items` for a text Qt lays out as several items, which
 //! `qt_text_items` gives),
-//! `qt_natural_width` the natural width a tab and a tool button size their
-//! label by, `qt_space_advance` the space's advance, `qt_text_end` how a
+//! `qt_natural_width` the natural width a tab, a tool button and a menu item
+//! size their label by, `qt_space_advance` the space's advance, `qt_text_end` how a
 //! text ends and `qt_is_space` the white space Qt adds no overhang after;
 //! `qt_advance` a text's advance, on which `qt_centred_pen_x` starts the pen
 //! of a centred text, and `qt_push_button_with_icon_x` and

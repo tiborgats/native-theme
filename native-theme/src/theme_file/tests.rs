@@ -1651,6 +1651,13 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `dialog.interaction` Kirigami's; a stacking button row alone states none.
+    a_theme_file_states_the_kirigami_dialog_interaction:
+    dialog.interaction = crate::DialogInteraction::KirigamiDialog;
+    "widgets.dialog", "interaction = \"kirigami_dialog\""; "button_row_stacks = false"
+}
+
+a_theme_file_states! {
     /// `calendar.interaction`; the popup's date actions alone state none.
     a_theme_file_states_the_calendar_interaction:
     calendar.interaction = crate::CalendarInteraction::KDatePicker;
@@ -1753,6 +1760,13 @@ a_theme_file_states! {
     a_theme_file_states_the_progress_label_layout:
     progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
     "widgets.progress_bar", "label_layout = \"q_progress_bar\""; "label_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `progress_bar.short_fill`; the label's layout alone states none.
+    a_theme_file_states_the_progress_short_fill:
+    progress_bar.short_fill = crate::ProgressShortFill::BreezeCut;
+    "widgets.progress_bar", "short_fill = \"breeze_cut\""; "label_layout = \"q_progress_bar\""
 }
 
 a_theme_file_states! {

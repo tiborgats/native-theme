@@ -21,16 +21,35 @@ type TabMatcher = Option<TabVariant>;
     serde(rename_all = "snake_case")
 )]
 pub enum TabInteraction {
-    /// Qt's `QTabBar`, as KDE runs it (Qt 6.12.1, Breeze 6.8.4; kde-more.md
-    /// K231, K164): the focus is always the selected tab's, only the current
-    /// tab drawn focused; Left and Right, and no other key, make the previous
-    /// and the next enabled tab current at once, swapped from right to left,
-    /// and stop at the ends. So a focused tab that is not selected does not
-    /// exist.
+    /// Qt's `QTabBar` and the `QTabWidget` that holds it, as KDE runs them
+    /// (Qt 6.12.1, Breeze 6.8.4):
     ///
-    /// Not measured: a held arrow's repeats, Ctrl+Tab and Ctrl+Shift+Tab in
-    /// a tabbed pane, the wheel's and a touchpad's scroll over the bar, and
-    /// whether a press chooses a tab at the press or at the release.
+    /// * **The focus** is always the selected tab's, only the current tab
+    ///   drawn focused (kde-more.md K231, K164). So a focused tab that is
+    ///   not selected does not exist.
+    /// * **The bar's keys**: Left and Right, with Ctrl or without, make the
+    ///   previous and the next enabled tab current at once, swapped from
+    ///   right to left, and stop at the ends; Home, End and every other key
+    ///   do nothing (K231, K936).
+    /// * **Ctrl+Tab** in a tabbed pane, from its page or its bar, makes the
+    ///   next tab current and Ctrl+Shift+Tab the previous one, each going
+    ///   round at the ends and passing over a disabled tab, the same from
+    ///   right to left; from the page the focus goes into the new page, from
+    ///   the bar it stays on the bar. Ctrl+Page Up and Ctrl+Page Down do
+    ///   nothing (K936).
+    /// * **The wheel** over the bar (K937): a mouse's notch (an angle of 120
+    ///   eighths of a degree, up and down or sideways; Ctrl changes nothing)
+    ///   makes the next tab current turned down (Qt's `angleDelta` −120) and
+    ///   the previous one turned up, stopping at the ends, parts of a notch
+    ///   adding up; the bar scrolls to show the tab it chose. A touchpad's
+    ///   pixels sideways scroll a bar too long for its tabs by exactly those
+    ///   pixels, by their own sign, the same from right to left, held at the
+    ///   bar's ends, and never change the current tab; its pixels up and
+    ///   down do nothing, and on a bar whose tabs fit nothing scrolls.
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: a
+    /// held arrow's repeats, and whether a press chooses a tab at the press
+    /// or at the release.
     QTabBar,
 }
 
@@ -79,8 +98,9 @@ pub struct TabWidget {
     /// their height, not across the tabs' own last row: the bar is as high as
     /// its tabs and the line, the tabs standing on it.
     pub document_line_one_device_pixel: Option<bool>,
-    /// How the bar answers the keyboard and the pointer: which keys choose a
-    /// tab and where the focus stands; `None` where no source states it (the
+    /// How the bar answers the keyboard and the pointer: which keys and
+    /// which turns of the wheel choose a tab, and where the focus stands;
+    /// `None` where no source states it (the
     /// toolkit's own). A connector runs the stated model whatever the bar's
     /// look. Where it is `None` the connector leaves the keys to its
     /// toolkit's own tab bar (gpui-base's `Tabs` moves the focus with the

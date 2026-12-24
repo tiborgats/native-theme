@@ -1609,14 +1609,37 @@ a_patch_states! {
 }
 
 a_patch_states! {
-    /// `dialog.interaction` (K234, K584 to K586, K189, K377): a stacking button row alone
-    /// states no model.
+    /// `dialog.interaction` (K377, K234, K189): kde-breeze's is Kirigami's; a stacking button
+    /// row alone states no model.
     a_patch_states_the_dialog_interaction:
-    dialog.interaction = crate::DialogInteraction::QDialog;
+    dialog.interaction = crate::DialogInteraction::KirigamiDialog;
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
     widgets(WidgetPatchMap::new().dialog(
-        DialogPatch::new().interaction(crate::DialogInteraction::QDialog),
+        DialogPatch::new().interaction(crate::DialogInteraction::KirigamiDialog),
     ))
+}
+
+/// `dialog.interaction` `QDialog` (K234, K584 to K586, K932 to K934) is stated by a patch alone,
+/// in place of kde-breeze's Kirigami rule too.
+#[test]
+fn a_patch_states_the_qdialog_interaction() {
+    let stating = || {
+        widgets(
+            WidgetPatchMap::new()
+                .dialog(DialogPatch::new().interaction(crate::DialogInteraction::QDialog)),
+        )
+    };
+    assert_eq!(
+        patched([stating()]).dialog.interaction,
+        Some(crate::DialogInteraction::QDialog)
+    );
+    let adwaita = Theme::preset(Preset::Adwaita)
+        .with_patch(stating())
+        .resolve_current();
+    assert_eq!(
+        adwaita.dialog.interaction,
+        Some(crate::DialogInteraction::QDialog)
+    );
 }
 
 a_patch_states! {
@@ -1705,34 +1728,45 @@ fn a_patch_states_the_combo_box_edit_focus() {
     );
 }
 
-/// `slider.interaction`: no preset states it, kde-breeze neither until its keys, wheel and press
-/// focus are measured; a patch states it, a tick length alone does not.
+/// Under `None`, as adwaita leaves them, an editable combo box keeps what every combo box had
+/// before `combo_box.edit_focus` and `edit_list_as_plain`: `field`'s focus indicator and the
+/// list's margin counted from the editable field. A patch of `field`'s focus and of the list's
+/// margin leaves both datums unstated, so an editable box takes those.
 #[test]
-fn a_patch_states_the_slider_interaction() {
-    for &preset in Preset::ALL {
-        let theme = Theme::preset(preset).resolve_current();
-        assert_eq!(theme.slider.interaction, None, "{preset:?}");
-    }
-    let adwaita = |patch: ThemePatch| {
-        Theme::preset(Preset::Adwaita)
-            .with_patch(patch)
-            .resolve_current()
-            .slider
-            .interaction
-    };
-    assert_eq!(adwaita(ThemePatch::new()), None);
-    assert_eq!(
-        adwaita(widgets(
-            WidgetPatchMap::new().slider(SliderPatch::new().tick_length(4.0))
-        )),
-        None
+fn an_editable_combo_box_under_none_keeps_the_field_s_focus() {
+    let ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(1.0, RED),
+        Stroke::None,
+        1.0,
+        None,
+        None,
     );
-    assert_eq!(
-        adwaita(widgets(WidgetPatchMap::new().slider(
-            SliderPatch::new().interaction(crate::SliderInteraction::QSlider),
-        ))),
-        Some(crate::SliderInteraction::QSlider)
-    );
+    let margin = Edges::all(-1.0);
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().combo_box(
+                ComboBoxRule::new()
+                    .field(PartPatch::new().focus(Some(Arc::new(ring.clone()))))
+                    .list(PartPatch::new().margin(margin)),
+            ),
+        )
+        .resolve_current();
+    assert_eq!(theme.combo_box.edit_focus, None);
+    assert_eq!(theme.combo_box.edit_list_as_plain, None);
+    let field = theme.combo_box.field(WidgetState::NONE);
+    assert_eq!(field.focus.as_deref(), Some(&ring));
+    assert_eq!(theme.combo_box.list(WidgetState::NONE).margin, margin);
+}
+
+a_patch_states! {
+    /// `slider.interaction` (K918 to K921, K246, K206): a tick length alone states no model.
+    a_patch_states_the_slider_interaction:
+    slider.interaction = crate::SliderInteraction::QSlider;
+    widgets(WidgetPatchMap::new().slider(SliderPatch::new().tick_length(4.0)));
+    widgets(WidgetPatchMap::new().slider(
+        SliderPatch::new().interaction(crate::SliderInteraction::QSlider),
+    ))
 }
 
 a_patch_states! {
@@ -1885,6 +1919,18 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().progress_bar(ProgressBarPatch::new().label_gap(4.0)));
     widgets(WidgetPatchMap::new().progress_bar(
         ProgressBarPatch::new().label_layout(crate::ProgressLabelLayout::QProgressBar),
+    ))
+}
+
+a_patch_states! {
+    /// `progress_bar.short_fill` (K924): the label's layout alone states no short fill.
+    a_patch_states_the_progress_short_fill:
+    progress_bar.short_fill = crate::ProgressShortFill::BreezeCut;
+    widgets(WidgetPatchMap::new().progress_bar(
+        ProgressBarPatch::new().label_layout(crate::ProgressLabelLayout::QProgressBar),
+    ));
+    widgets(WidgetPatchMap::new().progress_bar(
+        ProgressBarPatch::new().short_fill(crate::ProgressShortFill::BreezeCut),
     ))
 }
 

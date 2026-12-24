@@ -72,8 +72,12 @@ pub struct Typography {
     /// mnemonics take Qt's keys (kde-more.md K616 to K679): Alt and a
     /// label's letter clicks its control or gives it the focus, as each kind
     /// of control does; controls that share a letter take it in turns, in
-    /// the order they were made, going round, each turn giving the focus
-    /// alone; the menu bar's titles and an open menu's entries answer as
+    /// the order they were made, going round, each turn doing what its kind
+    /// of control does in a tie (K647 to K650): a button, a check box and a
+    /// radio button take the focus alone, a label gives it to its buddy, a
+    /// group box to its first child, a tab becomes current and moves no
+    /// focus, and a checkable group box is toggled and focused; the menu
+    /// bar's titles and an open menu's entries answer as
     /// their own rows read.
     /// [`mnemonic_keys_active`](crate::fonts::mnemonic_keys_active) says
     /// where they apply, and

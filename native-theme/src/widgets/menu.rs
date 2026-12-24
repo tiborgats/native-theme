@@ -181,13 +181,16 @@ pub struct MenuWidget {
     /// after a tab in a label is a shortcut), added to every item, one
     /// without a shortcut too. `L` is the width of the box Qt lays the label
     /// in, its mnemonic marker left out, `QFontMetrics::boundingRect(QRect(),
-    /// TextSingleLine | TextShowMnemonic, label).width()`: the ceiling of the
-    /// label's advance or of the advance plus 1, which the advance does not
-    /// predict (kde-more.md K897, K898, K899). It is not the bounding width
-    /// of the label's text that `fonts::qt_bounding_width` gives (Qt's
-    /// `boundingRect(text)`, "Open" 33 where `L` is 34), and
-    /// [`Typography::text_metrics`](crate::Typography::text_metrics) does not
-    /// give it either: no function of this crate gives `L` yet. The rooms do
+    /// TextSingleLine | TextShowMnemonic, label).width()` (kde-more.md K897,
+    /// K898, K899): the ceiling of the label's advance, in 1/64 px, plus the
+    /// overhang of its last glyph's box past that glyph's advance rounded to
+    /// a whole pixel, halves up. That is the natural width
+    /// `fonts::qt_natural_width` gives (behind the `text-width` feature) for
+    /// the label's text, its mnemonic markers stripped (K938: 50 790 of 50
+    /// 790 labels in Noto Sans at 9, 10 and 11 pt, Hack and Noto Sans Italic
+    /// at 10 pt, scales 1, 1.25 and 2). It is not the bounding width of the
+    /// text that `fonts::qt_bounding_width` gives (Qt's `boundingRect(text)`,
+    /// "Open" 33 where `L` is 34), nor the advance's ceiling alone. The rooms do
     /// not move a label: [`icon_text_gap`](Self::icon_text_gap) and
     /// [`check_column`](Self::check_column) place it. The width is the same
     /// in logical pixels at every scale read (1, 1.25 and 2, K901). Not

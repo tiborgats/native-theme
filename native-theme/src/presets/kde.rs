@@ -132,8 +132,9 @@
 //! set's inactive title bar and title colours (kde.md D34, D35), the
 //! inactive frame line (B16) and a window shadow of half the alphas
 //! (kde-more.md K6); its tool bar and menu bar take the inactive Header
-//! background (B17), and its push buttons and combo boxes lose their shadow
-//! and the default button its tint (D31, D41, K7).
+//! background (B17), as `colors.header.background` does (kde-more.md K916),
+//! and its push buttons and combo boxes lose their shadow and the default
+//! button its tint (D31, D41, K7).
 //!
 //! Issue #4's states (spec §5, "Issue #4's leftovers and their homes"):
 //! - `L2`, a hovered row in a view without the focus, is derived: E5's hover
@@ -300,7 +301,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
-    SlideFill, TabInteraction, TooltipDismissal,
+    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -312,7 +313,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     CaretTyping, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
-    MenuInteraction, ProgressLabelLayout, SidebarInteraction,
+    MenuInteraction, ProgressLabelLayout, ProgressShortFill, SidebarInteraction,
 };
 use crate::widgets::{
     ColorSwatch, MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
@@ -8954,7 +8955,8 @@ fn button(
     // only a dialog's push button, the action at the key's release), K234 (a check box passes
     // Enter on to its dialog), K166 (measured: Space held draws the press without the hover line),
     // K205, K731 (measured: a press focuses a push button and a check box), K272, K330 (a date
-    // picker's tool buttons take no focus)
+    // picker's tool buttons take no focus), K928 (measured: `KCollapsibleGroupBox`'s header acts at
+    // the press and takes the focus by Tab alone)
     button.interaction = Some(ButtonInteraction::QAbstractButton);
     button
 }
@@ -10219,9 +10221,11 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
     // weighs `2 o / (1 + o)` (breezehelper.cpp `scrollBarHandleColor`, `renderScrollBarHandle`
     // at breeze v6.8.4; design run 10 M2, `kde-measure/run10/out_g9_summary.txt`)
     scrollbar.idle_line_weight = Some(SCROLLBAR_IDLE_COLOR_ALPHA);
-    // `scrollbar.interaction`: kde-more.md K299, K345 (measured: a press on the groove jumps the
-    // handle under the pointer), K212, K345 (measured: the press gives the view the focus where it
-    // takes a press's focus), K206, K238 (measured: a held handle stays hovered until the release)
+    // `scrollbar.interaction`: kde-more.md K299, K345, K923 (measured: a press on the groove jumps
+    // the handle under the pointer and holds it, Shift, Ctrl, Alt and the middle button the same,
+    // the right one a context menu), K212, K345 (measured: the press gives the view the focus where
+    // it takes a press's focus), K206, K238, K922 (measured: a held handle stays hovered until the
+    // release)
     scrollbar.interaction = Some(ScrollbarInteraction::QScrollBar);
     scrollbar
 }
@@ -10271,7 +10275,9 @@ fn tooltip(
     tooltip.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     // `tooltip.dismissal`: kde-more.md K98: a click, the wheel, or a change of the focus or the
     // window hides the tooltip at once, and a click, a key, the wheel or a change of the focus
-    // ends the quick reshow (qtooltip.cpp `hideTip`, `eventFilter` at qtbase v6.12.1)
+    // ends the quick reshow (qtooltip.cpp `hideTip`, `eventFilter` at qtbase v6.12.1); K930
+    // (measured: a key does not hide a shown tooltip), K931 (measured: the reshow counts from the
+    // show, a key or a click ends it)
     tooltip.dismissal = Some(TooltipDismissal::QToolTip);
     tooltip
 }
@@ -10881,9 +10887,11 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
         Some(roles.disabled_opacity),
     );
     slider.tick_length_above_only = Some(SLIDER_TICK_LENGTH_ABOVE_ONLY);
-    // `slider.interaction` unstated: K246 and K206 read the keys from right to left and the held
-    // thumb, not the keys' steps, the wheel or the focus a press gives (the entry
-    // [measure 0.8.3] (KDE K246))
+    // `slider.interaction`: kde-more.md K918 (measured: the keys' steps, both directions, K246's
+    // swap from right to left), K919 (measured: the wheel, Ctrl and Shift a page), K920 (measured:
+    // every press gives the focus, the groove's paging, the middle press's jump), K206, K921
+    // (measured: the held handle keeps its pressed look)
+    slider.interaction = Some(SliderInteraction::QSlider);
     slider
 }
 
@@ -11015,6 +11023,10 @@ fn progress_bar(
     // wider of the text and "100%", the text centred in it, mirrored right to left, the room kept
     // empty without a value
     bar.label_layout = Some(ProgressLabelLayout::QProgressBar);
+    // `progress_bar.short_fill`: kde-more.md K924 (measured, light and dark, 1 and 2, both
+    // directions): a fill up to the groove's thickness long is the thickness-long fill cut at its
+    // own length, a longer one the plain fill of its own length
+    bar.short_fill = Some(ProgressShortFill::BreezeCut);
     bar
 }
 
@@ -11717,7 +11729,8 @@ fn tab(
     // `tab.interaction`: kde-more.md K231 (Left and Right alone choose the next enabled tab, at
     // once, swapped from right to left, stopping at the ends; qtabbar.cpp `keyPressEvent`,
     // `setCurrentNextEnabledIndex` at qtbase v6.12.1), K164 (measured: the Right key, the focus
-    // drawn on the current tab only)
+    // drawn on the current tab only), K936 (measured: Ctrl+Tab and Ctrl+Shift+Tab going round, Home
+    // and End nothing), K937 (measured: a notch a tab, a touchpad's pixels sideways the strip)
     tabs.interaction = Some(TabInteraction::QTabBar);
     tabs
 }
@@ -12522,11 +12535,11 @@ fn dialog(
     // 64), never stacked
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.button_row_stacks = Some(false);
-    // `dialog.interaction`: kde-more.md K234, K584 to K586 (measured: Enter, Return, Ctrl+Return
-    // and Shift+Return in a `QDialog`, the first focus and the Tab order), K189 (Kirigami's
-    // `CloseOnReleaseOutside` and the focus given back at close), K377 (measured: Kirigami's
-    // dialog has no default button, `dialog.default_button`)
-    dialog.interaction = Some(DialogInteraction::QDialog);
+    // `dialog.interaction`: Kirigami's, as the dialog's look is (K269, K377; the datums decision's
+    // §12): kde-more.md K377 (measured: no default button, Return and Enter press nothing, Escape
+    // rejects), K234 (measured, Kirigami: the first focus on the dialog, the Tab order, Space at
+    // the release, the focus given back), K189 (Kirigami's `CloseOnReleaseOutside`)
+    dialog.interaction = Some(DialogInteraction::KirigamiDialog);
     dialog
 }
 
@@ -13334,7 +13347,8 @@ fn calendar(
     calendar.popup_date_actions = Some(true);
     // `calendar.interaction`: kde-more.md K235 (measured: the day table's arrows, both
     // directions), K272, K330 (measured: the navigation buttons take no focus from a press, the
-    // table takes it at the release)
+    // table takes it at the release), K925 (measured: Minus, Plus, N and Return, the page keys,
+    // Home and End nothing), K927 (measured: the month's menu over its button)
     calendar.interaction = Some(CalendarInteraction::KDatePicker);
     // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
     // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +

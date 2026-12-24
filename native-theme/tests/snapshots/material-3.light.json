@@ -1344,6 +1344,7 @@
     "label_gap": null,
     "label_end_inset": null,
     "label_layout": null,
+    "short_fill": null,
     "track": {
       "base": {
         "fill": "#e6e0e9",
@@ -2029,11 +2030,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#fef7ff",
-      "stroke": {
-        "width": 1.0,
-        "color": "#79747e"
-      }
+      "fill": "#fef7ff"
     },
     "label": {
       "family": "Roboto",
