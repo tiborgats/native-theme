@@ -1,6 +1,6 @@
 //! The widgets of a resolved theme and the [`ResolvedTheme`] that holds them
 //! (spec §5): the first slice's six, `button`, `checkbox`, `radio`,
-//! `scrollbar`, `list` and `tooltip`, here, and the other 27 in the modules
+//! `scrollbar`, `list` and `tooltip`, here, and the other 28 in the modules
 //! below (`text_area` is an `InputWidget`).
 //!
 //! A ruled widget holds one rule set per part and answers a query with the
@@ -66,6 +66,7 @@ mod menu_bar;
 mod message;
 mod popover;
 mod progress_bar;
+mod rich_text;
 mod segmented_control;
 mod separator;
 mod sidebar;
@@ -93,6 +94,7 @@ pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
+pub use rich_text::RichTextWidget;
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarParts, SidebarWidget};
@@ -548,6 +550,40 @@ impl ScrollbarWidget {
 // list
 // ---------------------------------------------------------------------------
 
+/// The colour of the device row that holds a selected alternate row's edge in
+/// a table at one display scale below 1, for a view with the focus and for
+/// one without it (see [`ListWidget::selected_edge_fills`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct SelectedEdgeFill {
+    /// The display scale, device pixels per logical pixel, above 0 and
+    /// below 1.
+    pub scale: f32,
+    /// The device row's colour in a view that holds the focus.
+    pub focused: Color,
+    /// The device row's colour in a view without the focus
+    /// ([`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW)).
+    pub unfocused: Color,
+}
+
+impl SelectedEdgeFill {
+    /// The colours of that device row at `scale`, in a view with the focus
+    /// and in one without it.
+    #[must_use]
+    pub fn new(scale: f32, focused: Color, unfocused: Color) -> Self {
+        Self {
+            scale,
+            focused,
+            unfocused,
+        }
+    }
+}
+
 /// A list or table view. A row's and a header's least heights are
 /// `row.min_size[1]` and `header.min_size[1]`.
 ///
@@ -619,6 +655,21 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// Below scale 1, the colour of the device row that holds the edge
+    /// between a selected alternate row of a table and its neighbour, where
+    /// that device row goes to the selected row (the row holding the device
+    /// row's centre, the upper row where that centre lies exactly on the
+    /// edge) and no grid line takes it, one entry for each display scale a
+    /// source states; at any other scale, and for a selected row that is not
+    /// an alternate one, a connector draws that device row in the
+    /// highlight's fill. The colour is no blend of the fill and the
+    /// neighbour by the share of the device row each covers. It holds under
+    /// the table's view, row and highlight fills it was stated with: a patch
+    /// that changes one of those fills and states none of its own takes it
+    /// away ([`ResolvedTheme::apply_patch`]). `None` where no source states
+    /// it (the highlight's fill).
+    /// [`selected_edge_fill`](Self::selected_edge_fill) reads it for a query.
+    pub selected_edge_fills: Option<Arc<[SelectedEdgeFill]>>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -692,6 +743,7 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            selected_edge_fills: None,
             container,
             row,
             highlight,
@@ -737,6 +789,53 @@ impl ListWidget {
     #[must_use]
     pub fn highlight(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.highlight.eval(&query.into())
+    }
+
+    /// The colour of the device row that holds a selected row's edge at
+    /// `scale`, for `query`, from
+    /// [`selected_edge_fills`](Self::selected_edge_fills): stated for an
+    /// alternate row of a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)), `SELECTED`
+    /// and neither hovered, pressed, disabled, showing the keyboard focus
+    /// ([`FOCUS_VISIBLE`](crate::query::WidgetState::FOCUS_VISIBLE)),
+    /// dragged nor a drop target, the view's focus by
+    /// [`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW),
+    /// at a scale an entry names exactly: `scale` matches an entry's only
+    /// where the two `f32` are equal, so a scale the connector computes (a
+    /// product or a quotient, a value cast from `f64`) may miss by its last
+    /// bit the entry it means, which the entries'
+    /// [`scale`](SelectedEdgeFill::scale) let it look up itself.
+    /// `None` elsewhere: a connector then draws that device row in the
+    /// highlight's fill.
+    #[must_use]
+    pub fn selected_edge_fill(&self, query: impl Into<ListQuery>, scale: f32) -> Option<Color> {
+        use crate::query::{ListVariant, WidgetState};
+        let query = query.into();
+        let at_rest = !query.state.intersects(
+            WidgetState::HOVER
+                | WidgetState::PRESSED
+                | WidgetState::DISABLED
+                | WidgetState::FOCUS_VISIBLE
+                | WidgetState::DRAGGED
+                | WidgetState::DROP_TARGET,
+        );
+        if query.variant.variant != ListVariant::Table
+            || !query.variant.alternate
+            || !query.state.contains(WidgetState::SELECTED)
+            || !at_rest
+        {
+            return None;
+        }
+        let entry = self
+            .selected_edge_fills
+            .as_deref()?
+            .iter()
+            .find(|entry| entry.scale == scale)?;
+        Some(if query.state.contains(WidgetState::UNFOCUSED_VIEW) {
+            entry.unfocused
+        } else {
+            entry.focused
+        })
     }
 
     /// A row's text style for `query`.
@@ -889,7 +988,7 @@ impl TooltipWidget {
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
 /// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
 /// `marks`),
-/// `window` chrome, all 33 widgets, and any application custom tokens.
+/// `window` chrome, all 34 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -992,6 +1091,8 @@ pub struct ResolvedTheme {
     pub breadcrumb: BreadcrumbWidget,
     /// The calendar, a date picker's month view.
     pub calendar: CalendarWidget,
+    /// Rich text: a document's inline code, list markers and block quotes.
+    pub rich_text: RichTextWidget,
     /// The application's own colour tokens (empty on the bundled presets).
     pub custom_colors: BTreeMap<String, Color>,
     /// The application's own metric tokens (empty on the bundled presets).

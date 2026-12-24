@@ -361,8 +361,10 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 /// `last` kept from them (K692: after Alt+F clicked a button alone twice with the bar hidden, the
 /// bar shown, the first press goes to the button again, the tie's first turn; K693: the same
 /// after Alt+F clicked the button and Alt+E activated a window's shortcut once each with the bar
-/// disabled, the bar enabled). Whether a tie's turn taken before the bar was hidden or disabled
-/// survives the hide or the disable was not measured. A window's own shortcut on Alt and a letter
+/// disabled, the bar enabled). A tie's turn taken before the bar was hidden or disabled survives
+/// the hide and the disable: the caller keeps that `last` (K733: after Alt+F focused a push button
+/// in a tie with a title, the bar hidden and shown, or disabled and enabled, the next Alt+F opens
+/// the title, as without the hide). A window's own shortcut on Alt and a letter
 /// is a control of the kind [`MnemonicControlKind::Shortcut`]; in a tie the shortcuts take their
 /// turns after the other controls', in the order made, and before the titles' (K691, K696 to
 /// K699).

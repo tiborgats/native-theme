@@ -44,7 +44,7 @@ use super::style::{
 use super::typography::{MnemonicUnderline, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    TagWidget,
+    RichTextWidget, SelectedEdgeFill, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1344,6 +1344,7 @@ widget_patch! {
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
+            selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
         }
     }
 }
@@ -1517,6 +1518,25 @@ widget_patch! {
             refused_day_hover_fill: Color => color,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
+        }
+    }
+}
+
+widget_patch! {
+    static rich_text: RichTextWidget, RichTextPatch {
+        parts {
+            code: PartPatch,
+            code_label: TextPatch,
+            bullet: PartPatch,
+            number: TextPatch,
+            quote: PartPatch,
+            quote_label: TextPatch,
+        }
+        set {}
+        opt {
+            number_align: TitleAlign => none,
+            list_indent: f32 => size,
+            bullet_gap: f32 => size,
         }
     }
 }
@@ -1737,6 +1757,8 @@ sparse! {
         breadcrumb: all BreadcrumbPatch,
         /// `calendar`.
         calendar: all CalendarPatch,
+        /// `rich_text`.
+        rich_text: all RichTextPatch,
     }
 }
 
@@ -1748,7 +1770,7 @@ macro_rules! for_each_widget {
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
             popover dialog tooltip spinner splitter separator link group_box message tag badge
-            breadcrumb calendar
+            breadcrumb calendar rich_text
         )
     };
 }
@@ -1825,6 +1847,12 @@ finite_without_numbers!(
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite() && self.disabled_color.all_finite()
+    }
+}
+
+impl Finite for SelectedEdgeFill {
+    fn all_finite(&self) -> bool {
+        self.scale.is_finite() && self.focused.all_finite() && self.unfocused.all_finite()
     }
 }
 
@@ -2434,6 +2462,8 @@ impl Rescale {
         self.optional_padding(&mut theme.combo_box.row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
+        self.optional_gap(&mut theme.rich_text.list_indent);
+        self.optional_gap(&mut theme.rich_text.bullet_gap);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
         }
@@ -2641,7 +2671,9 @@ impl ResolvedTheme {
     ///    lengths an earlier patch stated, a later one that changes the face
     ///    takes a text field's `text_box_height` away and keeps an editable
     ///    combo box's height, a calendar's `cell_min_height` and a tab's
-    ///    padding
+    ///    padding; and a list's `selected_edge_fills`, read under a table's
+    ///    view, row and highlight fills at rest, taken away where the patch
+    ///    changes one of those fills and states no edge fills of its own
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -2652,6 +2684,7 @@ impl ResolvedTheme {
     /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
         let sources = font_derived::FontSources::of(self);
+        let edge_sources = EdgeSources::of(&self.list);
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
@@ -2667,6 +2700,7 @@ impl ResolvedTheme {
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
+        edge_sources.follow(&mut self.list, &patch.widget_rules.list);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -2682,6 +2716,48 @@ impl ResolvedTheme {
                 .filter(|(_, value)| value.is_finite())
                 .map(|(key, value)| (key.clone(), *value)),
         );
+    }
+}
+
+/// The fills a list's [`selected_edge_fills`](ListWidget::selected_edge_fills)
+/// hold under: a table's view, its rows and a selected row's highlight, at
+/// rest, an alternate row's and the other's, with the view's focus and
+/// without it.
+#[derive(PartialEq)]
+struct EdgeSources(Vec<Paint>);
+
+impl EdgeSources {
+    fn of(list: &ListWidget) -> Self {
+        use super::query::{ListKind, ListQuery};
+        let mut fills = Vec::new();
+        for focus in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+            for alternate in [false, true] {
+                let at = |state: WidgetState| {
+                    ListQuery::new(state | focus).variant(ListKind {
+                        variant: ListVariant::Table,
+                        alternate,
+                    })
+                };
+                fills.push(list.container(at(WidgetState::NONE)).fill);
+                fills.push(list.row(at(WidgetState::NONE)).fill);
+                fills.push(list.row(at(WidgetState::SELECTED)).fill);
+                fills.push(list.highlight(at(WidgetState::SELECTED)).fill);
+            }
+        }
+        Self(fills)
+    }
+
+    /// `list`, which `patch` has changed from the list these fills were read
+    /// from, its edge fills taken away where the fills changed and the patch
+    /// states none of its own.
+    fn follow(&self, list: &mut ListWidget, patch: &ListPatch) {
+        let stated = patch
+            .selected_edge_fills
+            .as_ref()
+            .is_some_and(|fills| fills.all_finite());
+        if !stated && Self::of(list) != *self {
+            list.selected_edge_fills = None;
+        }
     }
 }
 
@@ -3107,7 +3183,8 @@ pub(crate) mod check {
     use super::{
         BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole, Edges, Error,
         FlagFade, FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer,
-        ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
+        ProgressStripes, SelectedEdgeFill, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
+        Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3375,6 +3452,28 @@ pub(crate) mod check {
             )),
             None => Ok(()),
         }
+    }
+
+    /// A selected row's edge fills: each scale above 0 and below 1 and named
+    /// once, each colour a colour.
+    pub(super) fn edge_fills(path: &str, value: &Arc<[SelectedEdgeFill]>) -> Result<(), Error> {
+        for (index, fill) in value.iter().enumerate() {
+            let at = format!("{path}[{index}]");
+            positive(&format!("{at}.scale"), &fill.scale)?;
+            if fill.scale >= 1.0 {
+                return Err(invalid(&format!("{at}.scale"), "not below 1"));
+            }
+            if value
+                .iter()
+                .take(index)
+                .any(|before| before.scale == fill.scale)
+            {
+                return Err(invalid(&format!("{at}.scale"), "a scale named before it"));
+            }
+            self::color(&format!("{at}.focused"), &fill.focused)?;
+            self::color(&format!("{at}.unfocused"), &fill.unfocused)?;
+        }
+        Ok(())
     }
 
     /// A progress bar's stripes: a width above zero, a colour, and the

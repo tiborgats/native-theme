@@ -137,17 +137,31 @@ pub enum FocusTrigger {
     serde(rename_all = "snake_case")
 )]
 pub enum PartClip {
-    /// To the part's box, the rectangle its corners round, on whole device
-    /// pixels: each of the box's edges, in the window's coordinates,
-    /// multiplied by the scale and rounded to the nearest whole device
-    /// pixel, halves away from zero; the pixels from the smaller rounded
-    /// edge up to, not including, the larger are drawn, none partly and none
-    /// outside. A stroke whose band reaches outside the box (its
-    /// [`stroke_inset`](PartStyle::stroke_inset) less than half its width)
-    /// loses that part, and of a fill or a pen laid as Qt's raster lays it
-    /// ([`crate::qt_fill_path`], [`crate::qt_pen_path`]) only the passes
-    /// inside are kept: [`crate::qt_clip_rect`] of the box gives those
-    /// pixels. It is the clip of a rectangle Qt's painter takes.
+    /// To the part's box, the rectangle its corners round, as a mask of
+    /// whole device pixels: each of the box's edges multiplied by the scale
+    /// and rounded to the nearest whole device pixel, halves up at the
+    /// positive coordinates measured ([`crate::qt_clip_rect`] rounds them
+    /// away from zero, as Qt's rounding of a coordinate does); the pixels
+    /// from the smaller rounded edge up to, not including, the larger are in
+    /// the mask. A pixel in the mask keeps the drawing's own coverage, the
+    /// part of a stroke's band that lies beyond the box's exact edge
+    /// included (its [`stroke_inset`](PartStyle::stroke_inset) less than half
+    /// its width), where the edge rounds outward; a pixel outside the mask
+    /// gets nothing, though the box covers part of it, where the edge rounds
+    /// inward. Of a fill or a pen laid as Qt's raster lays it
+    /// ([`crate::qt_fill_path`], [`crate::qt_pen_path`]) the passes on the
+    /// pixels of [`crate::qt_clip_rect`] of the box are kept whole. It is the
+    /// clip of a rectangle Qt's painter takes.
+    ///
+    /// Measured on KDE (kde-more.md K217, K449, K734 to K738): a hovered
+    /// cell of a top-level `QTableWidget`, light and dark, grid on and off,
+    /// offscreen, at scales 2, 1.5, 1.25, 1, 0.75 and 0.5 (probe G8 at 2 to
+    /// 0.5, probe Q30 at 1.25 and 1.5), its edges at every fraction a scale
+    /// allows: at 1.25, a left edge at 151.25 keeps the pen's band from
+    /// 150.625 in pixel 151, and one at 152.5 leaves pixel 152 untouched.
+    /// Not measured: a part inside a child widget at an offset from the
+    /// window (the grabbed table was the window), and a box at negative
+    /// coordinates.
     DevicePixelBox,
 }
 
@@ -871,7 +885,7 @@ pub struct PartStyle {
     /// flag of the query; for a query asking about flags, which the theme
     /// states for them.
     pub from_state: PartStated, // 4 B
-} // Total <= 264 B (264 B as laid out by rustc 1.100, `from_state`, `fades` and `stroke_inset` included; 256 B until `stroke_inset`); zero heap allocation on Clone.
+} // Total <= 264 B (264 B as laid out by rustc 1.100, `from_state`, `fades`, `stroke_inset` and `clip` included; 256 B until `stroke_inset`); zero heap allocation on Clone.
 
 impl Default for PartStyle {
     fn default() -> Self {

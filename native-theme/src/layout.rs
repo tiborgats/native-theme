@@ -170,9 +170,10 @@ pub enum ContextMenuDismissal {
     ///
     /// Measured on X11 with no window manager (Xvfb), in the light scheme,
     /// at scales 1 and 1.25, left to right and right to left, one menu
-    /// opened by `QMenu::exec` at the pointer on a right press, the outside
-    /// press on the window's background or on a push button. Not measured:
-    /// the dark scheme, the middle button, a real KWin session and Wayland, a
+    /// opened by `QMenu::exec` at the pointer on a right press, the right
+    /// press outside on the window's background (K705), the left press on
+    /// the background and on a push button (K706). Not measured: a right
+    /// press outside on a push button, the dark scheme, the middle button, a real KWin session and Wayland, a
     /// menu opened by `QMenu::popup` or from a context-menu event, other
     /// popups (a combo box's list, a menu bar's menu), and what look the push
     /// button under a left press shows after the menu closed (its pixels

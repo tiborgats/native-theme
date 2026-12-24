@@ -240,7 +240,8 @@ use crate::style::{
 };
 use crate::typography::{TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
+    TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -2978,6 +2979,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
                 Some(g.icon_dialog),
                 Some(g.icon_panel),
             ),
+            follows_scheme: None,
         },
         timings: UiTimings::default(),
         motion_tokens: motion_tokens(MotionTokens::default(), motion),
@@ -3055,6 +3057,8 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
         calendar: CalendarWidget::unstated(WidgetOrigin::Native),
+        // Backlog 5481: not read for this platform yet.
+        rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         colors,
         typography,
         layout,

@@ -315,7 +315,7 @@ pub use patch::{
 };
 pub use patch::{
     BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
-    GroupBoxRule, MessagePatch, MessageRule, TagPatch, TagRule,
+    GroupBoxRule, MessagePatch, MessageRule, RichTextPatch, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -372,11 +372,13 @@ pub use typography::{
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
+    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget, TagParts,
+    TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
-    RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
+    RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, SelectedEdgeFill, TooltipWidget,
+    WidgetOrigin,
 };
 pub use widgets::{
     CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogButtonPlaces,

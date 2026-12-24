@@ -81,12 +81,13 @@ impl QtMnemonicLine {
     /// ([`crate::fonts::qt_mnemonic_pieces`]) have advances that sum to more than the unsplit
     /// text's (K637, K638), whether or not they still fit the rect (K670: Liberation Sans
     /// `&View`'s title at a scale of 1.25, pieces 28.125 wide in a content rect of 29, its band
-    /// from 242.5 cut to 243). Where the pieces sum to the unsplit advance the line is not cut,
-    /// and this is not to be called ([`qt_mark_kerns`] says which, within half a font unit):
-    /// Noto Sans `&File` at a scale of 1.25 keeps its line's first
-    /// column, 137, where a title edge at 137.5 lies. That the kerning, not the label's overflow,
-    /// is what makes Qt cut is the reading of QU's lines (every cut line's glyphs moved, no
-    /// uncut one's did), and a mark whose pieces sum to less was not measured (K674).
+    /// from 242.5 cut to 243). Where the pieces sum to the unsplit advance, or to less, the line is
+    /// not cut, and this is not to be called ([`qt_mark_kerns`] says which, within half a font
+    /// unit): Noto Sans `&File` at a scale of 1.25 keeps its line's first
+    /// column, 137, where a title edge at 137.5 lies; a mark whose pieces sum narrower keeps its
+    /// line whole in every host and at scales 1, 1.25 and 2 (K727). That the kerning, not the
+    /// label's overflow, is what makes Qt cut is the reading of QU's lines (every cut line's
+    /// glyphs moved, no uncut one's did).
     ///
     /// A title's band (antialiased) starts no further left than `start` rounded to a whole
     /// pixel, painted whole from there: halves up (DejaVu Sans `&File`'s title edge at 137.5:
@@ -294,9 +295,10 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
 /// connector's sums of floating-point advances differ so by a rounding (a title whose mark does
 /// not kern, at a fractional x, is then not cut, as K670's Noto Sans `&File` keeps its line's
 /// first column). `Some(true)` where `pieces` exceeds `unsplit` by more than half a unit,
-/// `Some(false)` where the two lie within half a unit. `None` where `pieces` is less by more than
-/// half a unit (a mark whose pieces sum to less was not measured, K674), where a width is not
-/// finite or is negative, and where the face or the size is refused as [`qt_line_ascent`]
+/// `Some(false)` where it does not: within half a unit, or less (K727, measured: where the pieces
+/// sum narrower Qt draws the line whole in push buttons, check boxes, radio buttons, labels with
+/// a buddy, menu bar titles and menu entries at scales 1, 1.25 and 2). `None` where a width is
+/// not finite or is negative, and where the face or the size is refused as [`qt_line_ascent`]
 /// refuses them.
 #[must_use]
 pub fn qt_mark_kerns(
@@ -320,13 +322,7 @@ pub fn qt_mark_kerns(
     }
     let half_unit = 0.5 * px as f64 / f64::from(units_per_em);
     let over = f64::from(pieces) - f64::from(unsplit);
-    if over > half_unit {
-        Some(true)
-    } else if over >= -half_unit {
-        Some(false)
-    } else {
-        None
-    }
+    Some(over > half_unit)
 }
 
 /// Where KDE's Qt draws the mnemonic's line under a marked character, and how thick
@@ -997,8 +993,9 @@ mod tests {
     /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
     /// half a font unit at the size: Fira Mono, 1000 units per em, at 13 px half a unit is
     /// 0.0065 px. A title whose mark does not kern, at a fractional x, its widths summed in two
-    /// orders a few ulps apart, is not cut; a kern of one unit is. A sum one unit less, not
-    /// measured, and inputs that are not finite or are negative are refused.
+    /// orders a few ulps apart, is not cut; a kern of one unit is. A sum one unit less, or less
+    /// still, is no cut (K727: Qt draws the line whole where the pieces sum narrower), and inputs
+    /// that are not finite or are negative are refused.
     #[test]
     fn a_mark_kerns_by_more_than_half_a_font_unit() {
         let face = fira_mono();
@@ -1010,7 +1007,8 @@ mod tests {
         assert_eq!(kerns(unsplit + 0.006), Some(false));
         assert_eq!(kerns(unsplit + 0.013), Some(true));
         assert_eq!(kerns(unsplit - 0.006), Some(false));
-        assert_eq!(kerns(unsplit - 0.013), None);
+        assert_eq!(kerns(unsplit - 0.013), Some(false));
+        assert_eq!(kerns(unsplit - 0.9), Some(false));
         assert_eq!(kerns(f32::NAN), None);
         assert_eq!(qt_mark_kerns(&face, 0, 13.0, 30.0, f32::INFINITY), None);
         assert_eq!(qt_mark_kerns(&face, 0, 0.0, 30.0, 30.0), None);

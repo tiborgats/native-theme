@@ -90,7 +90,7 @@ where `from_system()` fails.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` or
   `theme.resolve_current()`. Provides semantic colour roles, typography, icons,
   layout metrics, timings, motion tokens, focus ring, caret, elevations, the
-  shapes of the check marks and arrows, window chrome, and **33 widgets**.
+  shapes of the check marks and arrows, window chrome, and **34 widgets**.
   Stateful widgets are queried per state, variant, size, surface, position, or
   orientation — e.g. `resolved.button.body(WidgetState::HOVER)` or
   `resolved.checkbox.indicator(WidgetState::CHECKED | WidgetState::HOVER)`.

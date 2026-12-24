@@ -4776,7 +4776,8 @@ fn the_settled_values_are_kde_s() {
 
 /// The room the parity exceptions call unstated, as kde-breeze states it: the segmented control
 /// with no track (kde-more.md K18), its segments sharing one line (K19) and padded 5 inside it
-/// (K27); a menu-bar title padded 6 above and below and 10 at the sides (kde.md U63); a menu
+/// (K27); a menu-bar title padded 6 above and below (kde.md U63) and 10 at the sides
+/// (platform-facts.md §2.6); a menu
 /// separator's line 4 inside the items' width with 2 above and below (K86, K87); the expander's
 /// arrow before the title, 9 from it, the content 20 in, no frame (U87 to U90).
 #[test]
@@ -5234,7 +5235,17 @@ fn right_to_left_is_left_to_right_mirrored() {
         assert_ne!(rtl.scrollbar, ltr.scrollbar, "{scheme:?}");
         assert_ne!(rtl.checkbox, ltr.checkbox, "{scheme:?}");
         assert_ne!(rtl.radio, ltr.radio, "{scheme:?}");
+        // kde-more.md K742: the expander header's sides, the exact mirror.
+        let header = |theme: &ResolvedTheme| theme.expander.header(WidgetState::NONE).padding;
+        let (rtl_header, ltr_header) = (header(&rtl), header(&ltr));
+        assert_eq!(
+            (rtl_header.left, rtl_header.right),
+            (ltr_header.right, ltr_header.left),
+            "{scheme:?}"
+        );
+        assert_ne!(rtl.expander, ltr.expander, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
         rest.radio = rtl.radio.clone();
@@ -5440,6 +5451,8 @@ fn timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 4] {
 /// handle's and a push button's fades): Breeze's digitized animations take `breezerc`'s
 /// `AnimationSteps` (1, 5, 10, 20), their duration unchanged, at the factor 0.5 too, and are
 /// linear where it is 0, as the reader reads 0 and below; a tab bar's two stay linear (K49).
+/// Probe Q29 (K722, measured at 5 and 10 and absent): a scroll bar's handle, a header section,
+/// a spin box's arrow and a tool button's leaving fade take them too.
 #[test]
 fn breeze_s_digitized_animations_take_breezerc_s_steps() {
     for (steps, scale, shown, ms) in [
@@ -5457,11 +5470,49 @@ fn breeze_s_digitized_animations_take_breezerc_s_steps() {
         };
         let stepped = (Some(shown), ms);
         assert_eq!(
-            timings(overrides),
+            timings(overrides.clone()),
             [stepped, stepped, (Some(Timing::Linear), ms), stepped],
             "{steps:?} {scale:?}"
         );
+        assert_eq!(
+            probe_q29_timings(overrides),
+            [stepped; 5],
+            "{steps:?} {scale:?}"
+        );
     }
+}
+
+/// The timings of the digitized animations probe Q29 read (K722): a scroll bar handle's and a
+/// header section's transition, a tool button's two leaving fades and a spin box arrow's fade.
+fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(overrides)
+        .resolve(&ThemeContext::light());
+    let of = |t: Option<Transition>| (t.map(|t| t.timing), t.map_or(u32::MAX, |t| t.duration_ms));
+    let button = theme.toolbar.button(WidgetState::NONE);
+    let fade = |n: usize| {
+        button
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.get(n))
+            .map(|fade| fade.transition)
+    };
+    [
+        of(theme.scrollbar.thumb(WidgetState::NONE).transition),
+        of(theme
+            .list
+            .header(ListQuery::new(WidgetState::NONE))
+            .transition),
+        of(fade(0)),
+        of(fade(1)),
+        of(theme
+            .input
+            .step_arrow(WidgetState::NONE)
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.first())
+            .map(|fade| fade.transition)),
+    ]
 }
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
@@ -7319,6 +7370,31 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
         assert_eq!(theme.spinner.diameter, 32.0);
         assert_eq!(theme.spinner.room, Some(36.0));
     }
+}
+
+/// backlog 1005 (kde-more.md K121): a KDE status colour is a text and line colour, so each role's
+/// `standalone`, the colour as text on the window and the view, is the role's colour itself, and
+/// its `foreground`, text on the solid colour, is left unstated (above): #da4453, #f67400,
+/// #27ae60 and #3daee9 in Breeze Light.
+#[test]
+fn a_kde_status_colour_is_its_own_text_colour() {
+    for theme in both_schemes() {
+        let roles = &theme.colors;
+        for (name, role) in [
+            ("error", &roles.error),
+            ("warning", &roles.warning),
+            ("success", &roles.success),
+            ("info", &roles.info),
+        ] {
+            assert_eq!(role.standalone, Some(role.fill), "{name}");
+        }
+    }
+    let [light, _] = both_schemes();
+    let roles = &light.colors;
+    assert_eq!(
+        [&roles.error, &roles.warning, &roles.success, &roles.info].map(|r| rgb8(r.fill)),
+        [0xda4453, 0xf67400, 0x27ae60, 0x3daee9]
+    );
 }
 
 /// kde-more.md K244: a disabled spinner is the Window set's Disabled text in the grey of
@@ -10754,6 +10830,35 @@ fn the_other_scheme_takes_the_other_global_theme_s_icon_theme() {
     }
 }
 
+/// Probe Q29 (kde-more.md K548, K726, measured dark): where kdeglobals' `[Icons] Theme` is
+/// written empty Qt draws its fallback breeze's icons in their files' own colours, in the dark
+/// scheme too, where the preset lays breeze-dark; a named theme, or none written, is as before.
+#[test]
+fn an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours() {
+    let icons = |empty: bool, theme: Option<&str>, ctx: ThemeContext| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                icon_theme: theme.map(Arc::from),
+                kde_icon_theme_empty: empty,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx)
+            .icons
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let empty = icons(true, None, ctx.clone());
+        assert_eq!(empty.theme.as_deref(), Some("breeze"));
+        assert_eq!(empty.follows_scheme, Some(false));
+        let named = icons(false, Some("breeze-dark"), ctx.clone());
+        assert_eq!(named.theme.as_deref(), Some("breeze-dark"));
+        assert_eq!(named.follows_scheme, None);
+    }
+    let unwritten = icons(false, None, ThemeContext::dark());
+    assert_eq!(unwritten.theme.as_deref(), Some("breeze-dark"));
+    assert_eq!(unwritten.follows_scheme, None);
+}
+
 /// [`unlike_breeze`] with the Window set's background `window` and text `text`.
 fn unlike_breeze_colors(window: Color, text: Color) -> OsColors {
     let mut os = unlike_breeze();
@@ -12882,6 +12987,194 @@ fn an_expander_header_is_22_high_at_the_default_font() {
     }
 }
 
+/// Probe Q31 (kde-more.md K739 to K742, exceptions 951): the expander header's arrow stands
+/// centred in a 20 px box at the header's leading edge, so 5 before the 10 px arrow (U88's 9 to
+/// the title, whose origin is at 24), and no padding follows the title (at the least width the
+/// title is cut at the edge); right to left the exact mirror.
+#[test]
+fn an_expander_header_s_sides_are_breeze_s() -> TestResult {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for (direction, [left, right]) in
+            [(Direction::Ltr, [5.0, 0.0]), (Direction::Rtl, [0.0, 5.0])]
+        {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_direction(direction));
+            let header = theme.expander.header(WidgetState::NONE);
+            assert_eq!(
+                (header.padding.left, header.padding.right),
+                (left, right),
+                "{direction:?}"
+            );
+            assert!(
+                header
+                    .stated
+                    .contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT),
+                "{direction:?}"
+            );
+            let gap = theme.expander.arrow_gap.ok_or("no arrow gap")?;
+            let arrow = theme.expander.arrow(WidgetState::NONE).size;
+            assert_eq!(arrow, 10.0);
+            assert_eq!(left.max(right) + arrow + gap, 24.0);
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K192, K743 to K746 (measured, probe Q31; backlog 5481): rich text in a
+/// `QTextBrowser`: inline code in the fixed font (Hack) in Text, no fill and no frame; a bullet a
+/// 6 px filled disc in Text, 3 before the item's text; numbers in the body font, aligned at their
+/// column's end; the items' text and a quote's 40 in, the quote 40 from the right too, no line, no
+/// fill, its text the body's in Text, regular and upright.
+#[test]
+fn rich_text_is_qt_s_markdown_view() {
+    for (theme, text) in both_schemes().into_iter().zip([0x2326_29ff, 0xfcfc_fcff]) {
+        let text = srgb8(text);
+        let r = &theme.rich_text;
+        assert!(r.is_native());
+        assert_eq!(r.code.fill, Paint::None);
+        assert_eq!(r.code.stroke, Stroke::None);
+        assert!(
+            r.code
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE)
+        );
+        assert_eq!((r.code.padding.left, r.code.padding.right), (0.0, 0.0));
+        assert!(
+            r.code
+                .stated
+                .contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)
+        );
+        assert!(!r.code.stated.contains(PartStated::PADDING_TOP));
+        assert_eq!(&*r.code_label.family, "Hack");
+        assert_eq!(r.code_label.size_px, theme.typography.monospace.size_px);
+        assert_eq!(r.code_label.color, text);
+        assert_eq!(r.bullet.fill, Paint::Solid(text));
+        assert_eq!(r.bullet.min_size, [Some(6.0), Some(6.0)]);
+        assert_eq!(r.bullet.corners, Corners::pill());
+        assert_eq!(r.bullet_gap, Some(3.0));
+        assert_eq!(r.list_indent, Some(40.0));
+        assert_eq!(r.number_align, Some(TitleAlign::End));
+        assert_eq!(r.number.family, theme.typography.body.family);
+        assert_eq!(r.number.color, text);
+        assert_eq!(r.quote.fill, Paint::None);
+        assert_eq!(r.quote.stroke, Stroke::None);
+        assert_eq!((r.quote.margin.left, r.quote.margin.right), (40.0, 40.0));
+        assert!(
+            r.quote
+                .stated
+                .contains(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
+        );
+        assert!(!r.quote.stated.contains(PartStated::MARGIN_TOP));
+        assert_eq!(r.quote_label.family, theme.typography.body.family);
+        assert_eq!(r.quote_label.weight, 400);
+        assert_eq!(r.quote_label.style, FontStyle::Normal);
+        assert_eq!(r.quote_label.color, text);
+    }
+}
+
+/// kde-more.md K743: the bullet is a disc, so a corner scale leaves it a disc rather than turning
+/// it into a rounded square.
+#[test]
+fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
+    use crate::patch::ThemePatch;
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().corner_scale(0.5))
+        .resolve(&ThemeContext::light());
+    assert_eq!(theme.rich_text.bullet.corners, Corners::pill());
+    assert_eq!(theme.rich_text.bullet.min_size, [Some(6.0), Some(6.0)]);
+}
+
+/// Probe Q29 (kde-more.md K715 to K717, #197): below scale 1 the device row a selected
+/// alternate row's edge cuts, where it goes to that row, reads a tint of its own per scale, light
+/// and dark, with the view's focus and without it (the pixels of
+/// `out_q29_altrows_nogrid[_focus]_{light,dark}_x*.txt`); for a selected plain row, a list, a
+/// hovered, pressed, disabled or dragged row, one showing the keyboard focus or a drop target, and
+/// any other scale none is stated (not read); under colours no probe read, none is stated.
+#[test]
+fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
+    use crate::query::ListKind;
+    let table = |alternate| ListKind {
+        variant: ListVariant::Table,
+        alternate,
+    };
+    let selected = WidgetState::SELECTED;
+    let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
+    let measured = [
+        (
+            [0x48b2ea, 0x49b3ea, 0x49b2ea, 0x4eb4ea, 0x4fb5ea],
+            [0xc5e2f5, 0xc6e2f5, 0xc5e2f5, 0xc7e2f5, 0xc7e2f5],
+        ),
+        (
+            [0x3ba5dd, 0x3ba5dc, 0x3ba5dd, 0x3aa1d7, 0x3aa1d6],
+            [0x1b3f52, 0x1b3f51, 0x1b3f52, 0x1b3e50, 0x1b3e50],
+        ),
+    ];
+    for (theme, (focused, inactive)) in both_schemes().iter().zip(measured) {
+        let list = &theme.list;
+        let scheme = theme.context.scheme;
+        let scales = [0.9, 0.8, 0.75, 0.7, 0.6];
+        for (scale, (focused, inactive)) in
+            scales.into_iter().zip(focused.into_iter().zip(inactive))
+        {
+            let at = |state: WidgetState, kind| {
+                list.selected_edge_fill(ListQuery::new(state).variant(kind), scale)
+                    .map(|color| color.to_srgb8())
+            };
+            assert_eq!(
+                at(selected, table(true)),
+                Some(hex(focused).to_srgb8()),
+                "{scheme:?} {scale}"
+            );
+            assert_eq!(
+                at(unfocused, table(true)),
+                Some(hex(inactive).to_srgb8()),
+                "{scheme:?} {scale}"
+            );
+            assert_eq!(at(selected, table(false)), None, "{scheme:?} {scale}");
+            assert_eq!(
+                at(WidgetState::NONE, table(true)),
+                None,
+                "{scheme:?} {scale}"
+            );
+            for unread in [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::DISABLED,
+                WidgetState::FOCUS_VISIBLE,
+                WidgetState::DRAGGED,
+                WidgetState::DROP_TARGET,
+            ] {
+                assert_eq!(
+                    at(selected | unread, table(true)),
+                    None,
+                    "{scheme:?} {scale} {unread:?}"
+                );
+            }
+            let plain = ListKind {
+                variant: ListVariant::Plain,
+                alternate: true,
+            };
+            assert_eq!(at(selected, plain), None, "{scheme:?} {scale}");
+        }
+        for scale in [0.5, 0.85, 1.0, 1.25, 2.0] {
+            assert_eq!(
+                list.selected_edge_fill(ListQuery::new(selected).variant(table(true)), scale),
+                None,
+                "{scheme:?} {scale}"
+            );
+        }
+    }
+    let accented = with_system(None);
+    assert_eq!(accented.list.selected_edge_fills, None);
+    let fills = both_schemes()[0]
+        .list
+        .selected_edge_fills
+        .clone()
+        .ok_or("no edge fills")?;
+    assert_eq!(fills.len(), 5);
+    Ok(())
+}
+
 /// kde.md D24: the expander header follows the UI font, the title's line and 2 above and below,
 /// at least the check box's 20: 20 at a 7 pt body (line 13), 26 at a 12 pt one (16 px, line 22).
 #[test]
@@ -13352,7 +13645,9 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
 /// ([`qt_clip_rect`]), gives K217's edge pixel at scales 1 and 2 and its scale row's at 0.75 and
 /// 0.5, the thin drawer's at 1 and below and the wide pen's at 2. The pixel outside the edge keeps
 /// the view's base: the pen's outer passes are cut. At 0.75 the cell's top falls on device row
-/// 22.5 and row 22 shows no pen and no fill (K217's scale row: #ffffff).
+/// 22.5 and row 22 shows no pen and no fill (K217's scale row: #ffffff). Core round 50 (probe
+/// Q30, K734 to K738): at 1.25 and 1.5 the edges at every fraction those scales give, the near
+/// and the far edge at a half among them.
 #[test]
 fn a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels() -> TestResult {
     let [light, _] = both_schemes();
@@ -13424,6 +13719,73 @@ fn a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels() -> TestResu
             );
         }
     }
+    // Probe Q30 (K734, K735, K738): G8's cell with its left edge at 120 to 123 and its right
+    // edge at 220 to 223 at 1.25 and 1.5, every fraction those scales give, light, grid off:
+    // device column, measured pixel; `base` where the pixel lies outside the clip, which must be
+    // untouched exactly. Inside, each channel within one 8-bit step (Q30: Qt's own replay of the
+    // recorded paint meets its grab within two; 19 of the 24 pixels here exact, 5 one step off in
+    // one channel). The near edge at a half, 152.5 (122 at 1.25), tells the clip's rounding
+    // halves up from halves to even: pixel 152 outside, 153 inside. The far edges at a half,
+    // 277.5 at 1.25 and 331.5 at 1.5, round to 278 and 332 either way: pixel 277 inside, 278
+    // outside.
+    let q30 = [
+        (1.25, [120.0, 220.0], [(149, base), (150, 0x81caf1)]),
+        (1.25, [121.0, 220.0], [(150, base), (151, 0x6ac0ed)]),
+        (1.25, [122.0, 220.0], [(152, base), (153, 0xb6e0f6)]),
+        (1.25, [123.0, 220.0], [(153, base), (154, 0x9bd5f3)]),
+        (1.25, [120.0, 220.0], [(274, 0x81caf1), (275, base)]),
+        (1.25, [120.0, 221.0], [(275, 0x9bd5f3), (276, base)]),
+        (1.25, [120.0, 222.0], [(277, 0x5ebcec), (278, base)]),
+        (1.25, [120.0, 222.0], [(276, 0xb6e0f6), (277, 0x5ebcec)]),
+        (1.25, [120.0, 223.0], [(278, 0x6ac0ed), (279, base)]),
+        (1.5, [120.0, 220.0], [(179, base), (180, 0x73c4ee)]),
+        (1.5, [121.0, 221.0], [(181, base), (182, 0xa9dbf5)]),
+        (1.5, [121.0, 221.0], [(330, 0xa9dbf5), (331, 0x5ebcec)]),
+    ];
+    let mut misses = Vec::new();
+    for (scale, [left, right], pixels) in q30 {
+        let laid = [left, 30.0, right - left, 30.0];
+        let [x, y, w, h] = laid;
+        let mut outline = crate::QtPath::default();
+        outline.add_rect(laid);
+        let mut pen_path = crate::QtPath::default();
+        pen_path.add_rect([x + inset, y + inset, w - 2.0 * inset, h - 2.0 * inset]);
+        let device = crate::DevicePixels::new(0, 0, 599, 299);
+        let clip = crate::qt_clip_rect(&outline, scale, [0.0; 2], device).ok_or("no clip")?;
+        let brush =
+            crate::qt_fill_path(&outline, crate::QtFillRule::OddEven, scale, [0.0; 2], clip)
+                .ok_or("no brush")?;
+        let pen = crate::qt_pen_path(
+            &pen_path,
+            scale,
+            [0.0; 2],
+            width,
+            crate::QtPenJoin::default(),
+            device,
+            clip,
+        )
+        .ok_or("no pen")?;
+        let row = (scale * (y + h / 2.0)) as i64;
+        for (column, measured) in pixels {
+            let filled = crate::qt_raster_composite([r, g, b], fill8, brush.passes_at(column, row))
+                .ok_or("no fill pixel")?;
+            let [pr, pg, pb] = pen
+                .composite(filled, line8, column, row)
+                .ok_or("no pen pixel")?;
+            let laid = u32::from_be_bytes([0, pr, pg, pb]);
+            let [_, mr, mg, mb] = measured.to_be_bytes();
+            let off = [(pr, mr), (pg, mg), (pb, mb)]
+                .iter()
+                .any(|(laid, measured)| laid.abs_diff(*measured) > 1);
+            let outside = measured == base && laid != base;
+            if off || outside {
+                misses.push(format!(
+                    "{scale} {left} {right} {column}: {laid:06x} {measured:06x}"
+                ));
+            }
+        }
+    }
+    assert_eq!(misses, Vec::<String>::new());
     Ok(())
 }
 
