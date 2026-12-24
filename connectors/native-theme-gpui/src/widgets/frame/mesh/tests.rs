@@ -83,18 +83,24 @@ fn whole(
 /// The nine-slice laid out for a box of any size draws, pixel for pixel,
 /// what the box computed whole draws, within two merges' tolerance: KDE's
 /// menu and card at 1, 1.25 and 2 off the device grid, under no fill, a
-/// fill of alpha 0.5 and an opaque one; each through the nine-slice.
+/// fill of alpha 0.5 and an opaque one, with round corners and with quarter
+/// ellipses of their own per corner; each through the nine-slice.
 #[test]
 fn a_nine_slice_draws_what_the_whole_box_draws() {
     let tolerance = 2.0 * MERGE + 1e-6;
     for scale in [1.0, 1.25, 2.0] {
-        for (name, layers) in kde_layers(scale) {
+        let elliptic = [[3.5, 4.0], [5.0, 2.0], [4.0, 3.5], [2.0, 5.0]]
+            .map(|radius: [f64; 2]| radius.map(|r| r * scale));
+        for ((name, layers), radii) in kde_layers(scale)
+            .into_iter()
+            .flat_map(|layers| [(layers.clone(), [[5.0 * scale; 2]; 4]), (layers, elliptic)])
+        {
             let part = DeviceBox {
                 left: 3.3,
                 top: 5.7,
                 right: 3.3 + 300.0 * scale,
                 bottom: 5.7 + 150.0 * scale,
-                radii: [5.0 * scale; 4],
+                radii,
             };
             for under in [None, Some(0.5), Some(1.0)] {
                 let before = built();
@@ -158,7 +164,52 @@ fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox
         top: y,
         right: x + width,
         bottom: y + height,
-        radii: [radius; 4],
+        radii: [[radius; 2]; 4],
+    }
+}
+
+/// A box with corners of radii `[across, down]` each, quarter ellipses,
+/// covers its area: the rectangle less `(1 − π/4)·a·b` per corner, summed
+/// over its pixels, off the device grid; and blurred, each layer's share of
+/// the pixels it reaches sums to the same area, the Gaussian's mass kept
+/// (the cut's quadrature weighed along the arc across).
+#[test]
+fn an_elliptic_corner_covers_its_area() {
+    let part = DeviceBox {
+        left: 2.3,
+        top: 4.6,
+        right: 2.3 + 6.999,
+        bottom: 4.6 + 30.999,
+        radii: [[3.4995, 4.0]; 4],
+    };
+    let area = part.width() * part.height() - 4.0 * (1.0 - PI / 4.0) * 3.4995 * 4.0;
+    let shared: f64 = (0..40)
+        .flat_map(|y| (0..12).map(move |x| (x, y)))
+        .map(|(x, y)| part.share(x, y))
+        .sum();
+    assert!((shared - area).abs() < 1e-9, "{shared} of {area}");
+    for sigma in [0.0, 0.8, 3.0] {
+        let layer = MeshLayer {
+            growth: 0.0,
+            dx: 0.0,
+            dy: 0.0,
+            sigma,
+            color: [0.0, 0.0, 0.0, 1.0],
+        };
+        let [x0, y0, x1, y1] = region(&part, &[layer], EVERYWHERE)
+            .expect("a region")
+            .map(|edge| edge as i32);
+        let coverage = Coverage::new(&layer.shape(&part), sigma, (x0, x1), (y0, y1));
+        let mut sum = 0.0;
+        for (row, y) in (y0..y1).enumerate() {
+            for (column, x) in (x0..x1).enumerate() {
+                let cut: f64 = coverage.corners.iter().filter_map(|c| c.at(x, y)).sum();
+                sum += coverage.columns[column] * coverage.rows[row] - cut;
+            }
+        }
+        // Within the error of `erf`'s approximation, 1.5e-7 a pixel, over
+        // the thousands of pixels the blur reaches.
+        assert!((sum - area).abs() < 1e-3, "blur {sigma}: {sum} of {area}");
     }
 }
 

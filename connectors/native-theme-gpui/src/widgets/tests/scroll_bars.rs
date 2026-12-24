@@ -86,25 +86,48 @@ fn settle(cx: &mut VisualTestContext) {
 /// edge starts at the line's middle, its whole rows a device pixel in.
 fn fill_over(cx: &mut VisualTestContext, selector: &'static str) -> Option<Rgba> {
     let b = bounds(cx, selector);
+    let paths = crate::widgets::frame::take_paths();
     cx.update(|window, _| {
         let d = b.scale(window.scale_factor());
         let s = window.scale_factor();
         let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() <= 2.0 * s;
-        scene_quads(window)
-            .into_iter()
+        let over = |bounds: gpui::Bounds<gpui::ScaledPixels>| {
+            let c = bounds.center();
+            let e = d.center();
+            near(c.x, e.x)
+                && near(c.y, e.y)
+                && near(bounds.size.width, d.size.width)
+                && near(bounds.size.height, d.size.height)
+        };
+        // A handle whose corners are quarter ellipses is filled by a path
+        // (the frame's `Look::paint`), the last one painted the frame's.
+        let path = paths
+            .iter()
             .rev()
-            .filter(|q| {
-                let c = q.bounds.center();
-                let e = d.center();
-                near(c.x, e.x)
-                    && near(c.y, e.y)
-                    && near(q.bounds.size.width, d.size.width)
-                    && near(q.bounds.size.height, d.size.height)
-                    && !q.background.is_transparent()
-            })
-            .find_map(|q| q.background.as_solid())
-            .map(Hsla::to_rgb)
+            .find(|(bounds, width, fill)| width.is_none() && fill.a > 0.0 && over(*bounds))
+            .map(|(_, _, fill)| fill.to_rgb());
+        path.or_else(|| {
+            scene_quads(window)
+                .into_iter()
+                .rev()
+                .filter(|q| over(q.bounds) && !q.background.is_transparent())
+                .find_map(|q| q.background.as_solid())
+                .map(Hsla::to_rgb)
+        })
     })
+}
+
+/// The share of the device pixel centred on `(x, y)` that `inner` leaves of
+/// `outer`, both `[left, top, right, bottom]`: their straight edges, their
+/// corners not read.
+#[cfg(not(feature = "gpui-fast"))]
+fn pixel_band(x: f32, y: f32, outer: [f32; 4], inner: Option<[f32; 4]>) -> f32 {
+    let area = |[l, t, r, b]: [f32; 4]| {
+        let across = ((x + 0.5).min(r) - (x - 0.5).max(l)).max(0.0);
+        let down = ((y + 0.5).min(b) - (y - 0.5).max(t)).max(0.0);
+        across * down
+    };
+    (area(outer) - inner.map_or(0.0, area)).max(0.0)
 }
 
 /// The handle at its full share of the track (3266): no inset off its
@@ -173,15 +196,21 @@ fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-breeze's pill handle is painted with corners its box can take:
-/// gpui draws a quad whose radius passes half its side as nothing, and the
-/// stated pill is far larger than any box. Each quad over the handle has
-/// radii of at most half its shorter side (within the device pixel gpui
-/// rounds the side to, which gpui's quad shader draws as a pill), and one
-/// of them is the fill.
+/// A pill handle (kde-breeze's handle with its corners patched to a pill)
+/// is painted with corners its box can take: gpui draws a quad whose
+/// radius passes half its side as nothing, and the stated pill is far
+/// larger than any box. Each quad over the handle has radii of at most half
+/// its shorter side (within the device pixel gpui rounds the side to, which
+/// gpui's quad shader draws as a pill), and one of them is the fill.
 #[gpui::test]
 fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let pill = |r: &mut ResolvedTheme| {
+        r.apply_patch(&ThemePatch::new().scrollbar(
+            ScrollbarRule::new().thumb(PartPatch::new().corners(native_theme::Corners::pill())),
+        ));
+    };
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    pill(&mut r);
     let want = crate::fill_of(
         &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW),
         "scrollbar.thumb(UNFOCUSED_VIEW).fill",
@@ -195,7 +224,7 @@ fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        |_| {},
+        pill,
         CONTENT,
         false,
     );
@@ -243,6 +272,20 @@ fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
 /// straight edge, its corners not read.
 #[cfg(not(feature = "gpui-fast"))]
 pub(super) fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsla) -> [u8; 3] {
+    composited_over(cx, x, y, ground, &[])
+}
+
+/// [`composited`], then the last fill and the last line of `paths` (the
+/// frame's `take_paths`) over the pixel, each by the share of it its
+/// straight edges cover.
+#[cfg(not(feature = "gpui-fast"))]
+fn composited_over(
+    cx: &mut VisualTestContext,
+    x: f32,
+    y: f32,
+    ground: Hsla,
+    paths: &[crate::widgets::frame::PaintedPath],
+) -> [u8; 3] {
     let over = |dst: Rgba, src: Hsla| {
         let s = src.to_rgb();
         let mix = |d: f32, c: f32| c * s.a + d * (1.0 - s.a);
@@ -254,7 +297,7 @@ pub(super) fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsl
         }
     };
     let out = cx.update(|window, _| {
-        scene_quads(window)
+        let quads = scene_quads(window)
             .into_iter()
             .fold(ground.to_rgb(), |dst, q| {
                 let b = q.bounds;
@@ -277,6 +320,42 @@ pub(super) fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsl
                 } else {
                     dst
                 }
+            });
+        let sides = |b: gpui::Bounds<gpui::ScaledPixels>, by: f32| {
+            [
+                b.origin.x.0 - by,
+                b.origin.y.0 - by,
+                b.origin.x.0 + b.size.width.0 + by,
+                b.origin.y.0 + b.size.height.0 + by,
+            ]
+        };
+        let shares: Vec<(Hsla, Option<f32>, f32)> = paths
+            .iter()
+            .map(|(b, width, colour)| {
+                let share = match width {
+                    None => pixel_band(x, y, sides(*b, 0.0), None),
+                    Some(w) => pixel_band(x, y, sides(*b, w / 2.0), Some(sides(*b, -w / 2.0))),
+                };
+                (*colour, *width, share)
+            })
+            .collect();
+        let last = |line: bool| {
+            shares
+                .iter()
+                .rev()
+                .find(|(_, width, share)| width.is_some() == line && *share > 0.0)
+        };
+        [last(false), last(true)]
+            .into_iter()
+            .flatten()
+            .fold(quads, |dst, (colour, _, share)| {
+                over(
+                    dst,
+                    Hsla {
+                        a: colour.a * share,
+                        ..*colour
+                    },
+                )
             })
     });
     [out.r, out.g, out.b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
@@ -297,7 +376,9 @@ pub(super) fn near(got: [u8; 3], want: u32) -> bool {
 /// line's outer half over the groove, its inner half over the fill. Each
 /// within two steps of 255 a channel (the preset's colours are the
 /// measurement's, rounded). Official GPUI only, whose scene is in paint
-/// order.
+/// order. The handle's fill and line are paths (its corners quarter
+/// ellipses, probe FP2), each composited by the share of the pixel its
+/// straight edges cover.
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn the_handles_line_pixels_are_breezes(cx: &mut TestAppContext) {
@@ -314,16 +395,18 @@ fn the_handles_line_pixels_are_breezes(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::default());
         for scale in [1.0_f32, 2.0] {
             cx.simulate_scale_factor_change(scale);
+            crate::widgets::frame::take_paths();
             settle(cx);
+            let paths = crate::widgets::frame::take_paths();
             let thumb = bounds(cx, "native-scroll-bar-vertical-thumb").scale(scale);
             let y = thumb.origin.y.0 + thumb.size.height.0 / 2.0;
             let x = thumb.origin.x.0 + 0.5;
             if scale == 1.0 {
-                let got = composited(cx, x, y, ground);
+                let got = composited_over(cx, x, y, ground, &paths);
                 assert!(near(got, one), "{scheme:?} at scale 1: {got:02x?}");
             } else {
                 for (column, want) in two.into_iter().enumerate() {
-                    let got = composited(cx, x + column as f32, y, ground);
+                    let got = composited_over(cx, x + column as f32, y, ground, &paths);
                     assert!(
                         near(got, want),
                         "{scheme:?} at scale 2, device pixel {column}: {got:02x?}"
@@ -335,12 +418,12 @@ fn the_handles_line_pixels_are_breezes(cx: &mut TestAppContext) {
 }
 
 /// kde-breeze's handle at scale 1, at the scroll's start, at its share of
-/// the track and at its least length: the line lies on the handle's own
-/// rectangle, nothing outside it, and the fill starts at the line's middle
-/// (kde-more.md K172), so its whole rows meet the line's inner edge on every
-/// side, no row between them showing the track (the G5 G6 review's fixes,
-/// item 2), and the line's own row holds the fill by half, a band one
-/// device pixel wide at half the fill's alpha.
+/// the track and at its least length: its corners are quarter ellipses
+/// (probe FP2), so its fill and its line are paths; the line's path runs
+/// half the line's width inside the handle's own rectangle, the line
+/// 1.001 wide, so nothing lies outside the rectangle, and the fill ends on
+/// the line's path, its middle (kde-more.md K172), no row between them
+/// showing the track (the G5 G6 review's fixes, item 2).
 #[gpui::test]
 fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -363,81 +446,40 @@ fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
             false,
         );
         cx.simulate_scale_factor_change(1.0);
+        crate::widgets::frame::take_paths();
         settle(cx);
-        let thumb = bounds(cx, "native-scroll-bar-vertical-thumb");
-        let quads: Vec<_> = cx.update(|window, _| {
-            let over = thumb
-                .scale(window.scale_factor())
-                .dilate(gpui::ScaledPixels(2.0));
-            scene_quads(window)
-                .into_iter()
-                .filter(|q| {
-                    over.contains(&q.bounds.origin) && over.contains(&q.bounds.bottom_right())
-                })
-                .collect()
-        });
-        let fill = quads
-            .iter()
-            .find(|q| q.background.as_solid() == Some(want))
-            .map(|q| q.bounds);
-        let line = quads
-            .iter()
-            .filter(|q| q.border_widths.top.0 > 0.0)
-            .max_by(|a, b| a.bounds.size.width.0.total_cmp(&b.bounds.size.width.0))
-            .map(|q| (q.bounds, q.border_widths));
-        let band = quads.iter().find(|q| {
-            let c = q.border_color;
-            q.background.is_transparent()
-                && (c.h, c.s, c.l) == (want.h, want.s, want.l)
-                && (c.a - want.a * 0.5).abs() <= 1.0 / 255.0
-        });
-        assert!(
-            fill.is_some() && line.is_some(),
-            "{content}: the handle's fill and line: {quads:?}"
-        );
-        assert!(
-            band.is_some_and(
-                |band| Some(band.bounds) == line.map(|(b, _)| b) && band.border_widths.top.0 == 1.0
-            ),
-            "{content}: the line's row holds half the fill: {quads:?}"
-        );
-        let (Some(fill), Some((line, widths))) = (fill, line) else {
-            return;
+        let paths = crate::widgets::frame::take_paths();
+        let rect = bounds(cx, "native-scroll-bar-vertical-thumb");
+        let sides = |b: gpui::Bounds<gpui::ScaledPixels>| {
+            [
+                b.origin.x.0,
+                b.origin.y.0,
+                b.origin.x.0 + b.size.width.0,
+                b.origin.y.0 + b.size.height.0,
+            ]
         };
-        let inner = [
-            line.origin.x.0 + widths.left.0,
-            line.origin.y.0 + widths.top.0,
-            line.origin.x.0 + line.size.width.0 - widths.right.0,
-            line.origin.y.0 + line.size.height.0 - widths.bottom.0,
-        ];
-        let filled = [
-            fill.origin.x.0,
-            fill.origin.y.0,
-            fill.origin.x.0 + fill.size.width.0,
-            fill.origin.y.0 + fill.size.height.0,
-        ];
-        let rect = cx.update(|window, _| thumb.scale(window.scale_factor()));
-        assert_eq!(
-            [
-                line.origin.x.0,
-                line.origin.y.0,
-                line.origin.x.0 + line.size.width.0,
-                line.origin.y.0 + line.size.height.0,
-            ],
-            [
-                rect.origin.x.0,
-                rect.origin.y.0,
-                rect.origin.x.0 + rect.size.width.0,
-                rect.origin.y.0 + rect.size.height.0,
-            ],
-            "{content}: the line {line:?} lies on the handle's rectangle"
+        let rect = sides(rect.scale(1.0));
+        let inset = |by: f32| [rect[0] + by, rect[1] + by, rect[2] - by, rect[3] - by];
+        let close = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
+        let fill = paths
+            .iter()
+            .rev()
+            .find(|(_, width, colour)| width.is_none() && *colour == want);
+        let line = paths.iter().rev().find(|(_, width, _)| width.is_some());
+        let (Some((fill, ..)), Some((line, Some(width), _))) = (fill, line) else {
+            panic!("{content}: the handle's fill and line: {paths:?}");
+        };
+        assert!(
+            (width - 1.001).abs() < 1e-5,
+            "{content}: the line {width} wide"
         );
         assert!(
-            filled[0] <= inner[0]
-                && filled[1] <= inner[1]
-                && filled[2] >= inner[2]
-                && filled[3] >= inner[3],
-            "{content}: the fill {fill:?} reaches the line {line:?} ({widths:?}) inside"
+            close(sides(*line), inset(width / 2.0)),
+            "{content}: the line's path {line:?} lies half its width inside {rect:?}"
+        );
+        assert!(
+            close(sides(*fill), sides(*line)),
+            "{content}: the fill {fill:?} ends on the line's path {line:?}"
         );
     }
 }
