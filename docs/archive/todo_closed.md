@@ -6662,3 +6662,20 @@ platform (`native-theme/src/watch/`).
       Page Down and Page Up move the current row by the rows wholly shown less one, the page following, Ctrl+Page
       Down acting as Page Down, no page key reaching the window (the FlatList and List faces). The crate work is
       the entry `[error 0.8.3] (KDE K791) iced, the side bar's page keys`.
+
+### Closed items from Model: the caret beyond its blink
+
+- [x] [measure 0.8.3] (KDE K806) widgets/input.rs, `input.caret_typing` for the number field: K806 measured a
+      `QLineEdit` alone (solid while typed in, the blink restarting at each key's release), and `input` holds the
+      text field and the number field in one value, which the model cannot state apart, so kde-breeze's
+      `SolidUntilRelease` stands for a `QSpinBox`'s editor unmeasured; the doc of `InputWidget::caret_typing` and
+      of `CaretTyping::SolidUntilRelease` says so (core round 61). If the spin box differs, the model needs the
+      value per variant (additive). Crate: native-theme; size S; checked: K806, K807. Run: probe Q37 (asked for
+      it): Q36's `q36_cursor.py` typing set-up on a `QSpinBox` and a `QDoubleSpinBox`, presses 150 ms apart and a
+      key held 450 ms, the caret's frames against the release, light and dark, at 1 and 2; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, measured (core round 62; kde-more.md K828):* probe Q37 typed into a `QSpinBox` and a
+      `QDoubleSpinBox` with Q36's set-up: solid while typing as the `QLineEdit` of K806 (no hide between presses 150
+      ms apart, 16 of 16; the first hide 478 to 636 ms after a key's release; a key held 450 ms shown all along), so
+      kde-breeze's `SolidUntilRelease` holds for the number field and no value per variant is needed; the docs of
+      `InputWidget::caret_typing` and `CaretTyping::SolidUntilRelease` say so.

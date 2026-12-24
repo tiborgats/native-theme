@@ -22516,3 +22516,417 @@ scheme = "dark"
 at = "text_area.caret_typing"
 value = "shown_at_press"
 source = "kde-more.md K807 (probe Q36, a QTextEdit typed in by XTest as K806: a press shows the cursor, off frames between presses 150 ms apart in 8 of 8 captures, an off while a key is held in 7 of 8 holds) (core round 60)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).padding.left"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).padding.left"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).padding.top"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).padding.top"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.item_gap"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: no gap between titles) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.item_gap"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: no gap between titles) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.item_label(NONE).color"
+value = "#232629"
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the titles' text at rest) (core round 62)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).color"
+value = "#fcfcfc"
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the titles' text at rest) (core round 62)"
+
+[[entry]]
+row = "KDE K810"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.menu_offset"
+value = [0.0, 0.0]
+source = "kde-more.md K810 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a title's menu with its top on the title's bottom, its leading edge on the title's) (core round 62)"
+
+[[entry]]
+row = "KDE K810"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.menu_offset"
+value = [0.0, 0.0]
+source = "kde-more.md K810 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a title's menu with its top on the title's bottom, its leading edge on the title's) (core round 62)"
+
+[[entry]]
+row = "KDE K811"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "status_bar.item_gap"
+value = 6.0
+source = "kde-more.md K811 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 6 between addWidget items, the last 6 before the grip's room) (core round 62)"
+
+[[entry]]
+row = "KDE K811"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "status_bar.item_gap"
+value = 6.0
+source = "kde-more.md K811 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 6 between addWidget items, the last 6 before the grip's room) (core round 62)"
+
+[[entry]]
+row = "KDE K813"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.bar(NONE).stroke.bottom.paint"
+value = "#c6c8c9"
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the line under a QTabWidget's tabs) (core round 62)"
+
+[[entry]]
+row = "KDE K813"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.bar(NONE).stroke.bottom.paint"
+value = "#4c4e51"
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the line under a QTabWidget's tabs) (core round 62)"
+
+[[entry]]
+row = "KDE K813"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.bar(NONE).stroke.bottom.width"
+value = 1.0
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the line 1 logical px framed) (core round 62)"
+
+[[entry]]
+row = "KDE K813"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.bar(NONE).stroke.bottom.width"
+value = 1.0
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the line 1 logical px framed) (core round 62)"
+
+[[entry]]
+row = "KDE K813"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.document_line_one_device_pixel"
+value = true
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode 1 device px at every scale) (core round 62)"
+
+[[entry]]
+row = "KDE K813"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.document_line_one_device_pixel"
+value = true
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode 1 device px at every scale) (core round 62)"
+
+[[entry]]
+row = "KDE K814"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.bar(NONE).padding.left"
+value = 1.0
+source = "kde-more.md K814 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: framed, the first tab 1 in from the widget's leading edge) (core round 62)"
+
+[[entry]]
+row = "KDE K814"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.bar(NONE).padding.left"
+value = 1.0
+source = "kde-more.md K814 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: framed, the first tab 1 in from the widget's leading edge) (core round 62)"
+
+[[entry]]
+row = "KDE K814"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.bar(NONE; variant=Document).padding.left"
+value = 0.0
+source = "kde-more.md K814 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode the first tab at the widget's edge) (core round 62)"
+
+[[entry]]
+row = "KDE K814"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.bar(NONE; variant=Document).padding.left"
+value = 0.0
+source = "kde-more.md K814 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode the first tab at the widget's edge) (core round 62)"
+
+[[entry]]
+row = "KDE K816"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.shortcut_gap"
+value = 4.0
+source = "kde-more.md K816 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 4 between the widest label's advance and the widest shortcut's) (core round 62)"
+
+[[entry]]
+row = "KDE K816"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.shortcut_gap"
+value = 4.0
+source = "kde-more.md K816 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 4 between the widest label's advance and the widest shortcut's) (core round 62)"
+
+[[entry]]
+row = "KDE K817"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.sort_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator K42's arrow, 9 wide in its square of 10) (core round 62)"
+
+[[entry]]
+row = "KDE K817"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.sort_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator K42's arrow, 9 wide in its square of 10) (core round 62)"
+
+[[entry]]
+row = "KDE K817"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.0
+source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator's pen 1.0, a pixel-exact fit at 2) (core round 62)"
+
+[[entry]]
+row = "KDE K817"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.sort_arrow(NONE).stroke_width"
+value = 1.0
+source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator's pen 1.0, a pixel-exact fit at 2) (core round 62)"
+
+[[entry]]
+row = "KDE K818"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.grid_width"
+value = 1.0
+source = "kde-more.md K818 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QTableView's grid 1 logical px) (core round 62)"
+
+[[entry]]
+row = "KDE K818"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.grid_width"
+value = 1.0
+source = "kde-more.md K818 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QTableView's grid 1 logical px) (core round 62)"
+
+[[entry]]
+row = "KDE K818"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header_separator(NONE).min_size[0]"
+value = 1.0
+source = "kde-more.md K818 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the line between header sections 1 px) (core round 62)"
+
+[[entry]]
+row = "KDE K818"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header_separator(NONE).min_size[0]"
+value = 1.0
+source = "kde-more.md K818 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the line between header sections 1 px) (core round 62)"
+
+[[entry]]
+row = "KDE K820"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#707d8a"
+source = "kde-more.md K820 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QComboBox's placeholderText, plain and editable, the palette's PlaceholderText) (core round 62)"
+
+[[entry]]
+row = "KDE K820"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#a1a9b1"
+source = "kde-more.md K820 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QComboBox's placeholderText, plain and editable, the palette's PlaceholderText) (core round 62)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "timings.key_repeat_interval_ms"
+value = 33
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: keyboardAutoRepeatRate 30 a second, 1000 / 30 = 33.3 ms to the nearest whole millisecond) (core round 62)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "timings.key_repeat_interval_ms"
+value = 33
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: keyboardAutoRepeatRate 30 a second, 1000 / 30 = 33.3 ms to the nearest whole millisecond) (core round 62)"
+
+[[entry]]
+row = "KDE K829"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "segmented_control.wraps"
+value = false
+source = "kde-more.md K829 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a SegmentedButton of four actions in 160 stays one row) (core round 62)"
+
+[[entry]]
+row = "KDE K829"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "segmented_control.wraps"
+value = false
+source = "kde-more.md K829 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a SegmentedButton of four actions in 160 stays one row) (core round 62)"
+
+[[entry]]
+row = "KDE K830"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.thumb_inset"
+value = 0.0
+source = "kde-more.md K830 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the Switch's handle flush with the indicator's ends) (core round 62)"
+
+[[entry]]
+row = "KDE K830"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.thumb_inset"
+value = 0.0
+source = "kde-more.md K830 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the Switch's handle flush with the indicator's ends) (core round 62)"
+
+[[entry]]
+row = "KDE K833"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.title_close_gap"
+value = 4.0
+source = "kde-more.md K833 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a Kirigami.Dialog's title ends 4 before the close button, elided there) (core round 62)"
+
+[[entry]]
+row = "KDE K833"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.title_close_gap"
+value = 4.0
+source = "kde-more.md K833 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a Kirigami.Dialog's title ends 4 before the close button, elided there) (core round 62)"
+
+[[entry]]
+row = "KDE K833"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.button_row_stacks"
+value = false
+source = "kde-more.md K833 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: five buttons narrow in one row, never stacked) (core round 62)"
+
+[[entry]]
+row = "KDE K833"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.button_row_stacks"
+value = false
+source = "kde-more.md K833 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: five buttons narrow in one row, never stacked) (core round 62)"
+
+[[entry]]
+row = "KDE D33"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "colors.header.background"
+value = "#dee0e2"
+source = "kde.md D33, B16: [Colors:Header] BackgroundNormal, the tools area's and the title bar's (BreezeLight.colors, BreezeDark.colors at breeze v6.8.4) (core round 62)"
+
+[[entry]]
+row = "KDE D33"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.header.background"
+value = "#292c30"
+source = "kde.md D33, B16: [Colors:Header] BackgroundNormal, the tools area's and the title bar's (BreezeLight.colors, BreezeDark.colors at breeze v6.8.4) (core round 62)"

@@ -26,6 +26,10 @@ pub struct SegmentedControlWidget {
     /// height, which follows the font and the icon; `Some(false)` or `None`,
     /// the content's width with the padding. `None` where no source states it.
     pub segment_at_least_square: Option<bool>,
+    /// Whether segments that do not fit the control's width go on in a
+    /// further row (`true`), or stay in one row wider than the room
+    /// (`false`); `None` where no source states it.
+    pub wraps: Option<bool>,
     pub(crate) track: PartRules,
     pub(crate) segment: PartRules,
     pub(crate) label: TextRules,
@@ -63,6 +67,7 @@ impl SegmentedControlWidget {
             disabled_opacity,
             segment_gap: None,
             segment_at_least_square: None,
+            wraps: None,
             track,
             segment,
             label,

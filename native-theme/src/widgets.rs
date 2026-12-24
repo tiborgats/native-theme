@@ -721,6 +721,9 @@ pub struct ListWidget {
     /// Whether a table shows its grid lines; `None` where no source states
     /// it.
     pub grid_shown: Option<bool>,
+    /// The width of a table's grid lines, in logical pixels; `None` where no
+    /// source states it.
+    pub grid_width: Option<f32>,
     /// Whether rows alternate their background; `None` where no source
     /// states it.
     pub alternate_rows: Option<bool>,
@@ -875,6 +878,7 @@ impl ListWidget {
             origin,
             grid_color,
             grid_shown: None,
+            grid_width: None,
             alternate_rows: None,
             ascending_arrow_up: None,
             icon_inset: None,
@@ -1027,7 +1031,8 @@ impl ListWidget {
         self.header_label.eval(&query.into())
     }
 
-    /// The header separator's style for `query`: its colour is the `fill`.
+    /// The header separator's style for `query`: its colour is the `fill`,
+    /// its width across the line the first of its `min_size` where stated.
     #[must_use]
     pub fn header_separator(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header_separator.eval(&query.into())

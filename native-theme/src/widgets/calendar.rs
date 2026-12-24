@@ -128,6 +128,20 @@ pub enum DateTablePlacement {
     /// 68 of 72 readings, and 72 of 72 on the lowest row listed, the 4 others
     /// at 0.2 right to left where the reading column crosses a day name's
     /// glyph). K424 and K425 read the rule at those three scales alone.
+    ///
+    /// **The table's colours.** The weekday names' row is filled with
+    /// `colors.window.background` and its names lettered bold in
+    /// `colors.window.foreground`, over a line of 1 logical pixel in
+    /// `colors.view.foreground` on the row's last logical row; the days stand
+    /// on `colors.view.background`, today lettered bold in
+    /// `link.label(VISITED)`'s colour, a day of another month in
+    /// `list.item_label(DISABLED)`'s, and the free days' names and days in
+    /// [`CalendarWidget::holiday`] (kde-more.md K133, K187: #eff0f1 /
+    /// #202326 under bold #232629 / #fcfcfc, the line #232629 / #fcfcfc,
+    /// days on #ffffff / #141618, today #9b59b6, other months #aaabac /
+    /// #606263, Breeze's Window, View, LinkVisited and disabled text
+    /// colours). A connector draws a date table so only where this
+    /// placement is stated.
     KDateTable,
 }
 
@@ -196,6 +210,10 @@ pub struct CalendarWidget {
     /// (the toolkit's own). A connector lays them by its rule where it is
     /// stated, whatever the calendar's colours, and not where it is `None`.
     pub table_placement: Option<DateTablePlacement>,
+    /// The panel a date field opens its calendar in: its fill, its line, its
+    /// corners and its padding; it states nothing where no source states it
+    /// (the toolkit's own popup).
+    pub popup: PartStyle,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
@@ -228,6 +246,7 @@ impl CalendarWidget {
             year_bevel: None,
             year_field_chars: None,
             table_placement: None,
+            popup: PartStyle::default(),
             cell_height_from_font: false,
         }
     }
