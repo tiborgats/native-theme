@@ -5503,16 +5503,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `ceil(s × (x + 1))` (K412) is not checked. Crate: gpui; size S; checked: the code read at b95808d00,
       the arithmetic computed (whole rooms 300 to 899, panels 192, 119, 110: 450 of 1800 differ at 0.75
       and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5, 2); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-24: The egui dialog's panel is centred by Kirigami's rule under every
-      theme) native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up`: (1) the panel stands at half the
-      spare room rounded up under every theme, not where `layout.overlay_dialog_placement` is
-      `RoundedHalfUp`, which kde-breeze alone states (core round 44); (2) the room is `ctx.content_rect()`'s
-      size in points, where Kirigami's overlay is the window's size as the window holds it,
-      `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (one asked 403) is a room of
-      402.67, where a panel 192 wide stands at 105 and Kirigami's overlay of 403 puts it at 106 (computed,
-      not drawn); with a whole room the two agree; (3) the fill's first device pixel against
-      `ceil(s × (x + 1))` (K412) is not checked. Crate: egui; size S; checked: the code read at 14ac4d341,
-      the arithmetic computed; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K674) fonts/text_width/mnemonic_line.rs, `qt_mnemonic_line`: what probe QU left
       open about the mnemonic's line, each refused (`None`) or named there: the first column at an exact
       half pixel under a line thicker than 1 px, not antialiased (`QtMnemonicLine::aliased_columns`); a

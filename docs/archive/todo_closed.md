@@ -5455,6 +5455,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (`indicator::clip_box`, `table::Look::row_shapes`). Tests `see_through_lines_show_the_measured_edge_pixels`
       (#8fd0f2 at 1, #58b9ec at 2, #9bd5f3 at 0.75, #a9dbf5 at 0.5, the pixel outside the edge the ground) and
       `a_hovered_cells_highlight_is_cut_to_its_box_on_device_pixels`.
+- [x] [error 0.8.3] (limits, 2026-12-24: The egui dialog's panel is centred by Kirigami's rule under every
+      theme) native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up`: (1) the panel stands at half the
+      spare room rounded up under every theme, not where `layout.overlay_dialog_placement` is
+      `RoundedHalfUp`, which kde-breeze alone states (core round 44); (2) the room is `ctx.content_rect()`'s
+      size in points, where Kirigami's overlay is the window's size as the window holds it,
+      `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (one asked 403) is a room of
+      402.67, where a panel 192 wide stands at 105 and Kirigami's overlay of 403 puts it at 106 (computed,
+      not drawn); with a whole room the two agree; (3) the fill's first device pixel against
+      `ceil(s × (x + 1))` (K412) is not checked. Crate: egui; size S; checked: the code read at 14ac4d341,
+      the arithmetic computed; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AF, item 2):* 66283323c places the panel by the rule only where
+      `layout.overlay_dialog_placement` is `RoundedHalfUp`, egui's own centring elsewhere; in the window's
+      logical size as the window holds it, `r(r(s × L) / s)`; and draws it at Kirigami's place at a fractional
+      scale, its fill from `ceil(s × (x + 1))`. Test `the_panel_stands_by_the_overlay_dialog_placement_where_stated`
+      (kde-breeze at 0.75: 98, not 97; at 0.5 in a window 301 wide the fill from column 99, not 100; adwaita at
+      0.6 egui's 33 device pixels, not the rule's 34), seen failing first.
 
 
 ## Post-1.0 / Deferred
