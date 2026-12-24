@@ -949,8 +949,8 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         MnemonicKey::Char { ch, .. } => ch.to_lowercase().next(),
         _ => None,
     };
-    // The window's own shortcut on the letter, after the controls: core
-    // answers it beside no other control (K691).
+    // The window's own shortcut on the letter, after the controls: its turn
+    // comes after theirs and before the titles' (K691, K696 to K700).
     let shortcut =
         (!modal && letter.is_some() && shortcut_on(keystroke, window, cx)).then_some(offers.len());
     if shortcut.is_some() {

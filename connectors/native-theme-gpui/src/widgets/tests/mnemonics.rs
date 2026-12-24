@@ -872,6 +872,71 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
     }
 }
 
+gpui::actions!(native_mnemonic_test, [Shortcut]);
+
+/// K696 (probe Q28, core's ed7e26705; the review of gpui round 24, S3): a
+/// push button and the window's own binding on its Alt+letter take turns,
+/// the button first: press 1 gives Go the focus and clicks nothing; the
+/// focus put back, press 2 is the shortcut's, told the key is ambiguous, so
+/// the binding does not run and the focus stays where it was; press 3 is
+/// Go's again, press 4 the shortcut's.
+#[gpui::test]
+fn a_button_and_a_window_shortcut_on_its_letter_take_turns(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let Ok(binding) =
+            gpui::KeyBinding::load("alt-g", Box::new(Shortcut), None, false, None, cx)
+        else {
+            panic!("the key does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let log = Log::default();
+    let fired = Rc::new(Cell::new(0_usize));
+    let (shared, heard) = (log.clone(), fired.clone());
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let build: Build = Box::new(move |_, _| {
+        let (go, heard) = (shared.clone(), heard.clone());
+        div()
+            .size_full()
+            .on_action(move |_: &Shortcut, _, _| heard.set(heard.get() + 1))
+            .child(
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+            )
+            .child(div().id("anchor").track_focus(&focus).size(px(10.)))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), build);
+    cx.update(|window, cx| anchor.focus(window, cx));
+    redraw(cx);
+    for press in 1..=4 {
+        key(cx, "alt-g");
+        let on_anchor = cx.update(|window, _| anchor.is_focused(window));
+        let gos = press % 2 == 1;
+        assert_eq!(
+            on_anchor,
+            !gos,
+            "press {press}: {}",
+            if gos {
+                "Go's turn took no focus"
+            } else {
+                "the shortcut's turn moved the focus"
+            }
+        );
+        assert!(log.borrow().is_empty(), "press {press} clicked Go in a tie");
+        assert_eq!(
+            fired.get(),
+            0,
+            "press {press}: the shortcut ran, told the key is ambiguous"
+        );
+        cx.update(|window, cx| anchor.focus(window, cx));
+        redraw(cx);
+    }
+}
+
 /// A letter's turn kept from sharers no longer in the window (another bar's
 /// title) is no turn among those there now, a tie core leaves unmeasured:
 /// the letter starts its turns again as at its first press, Go first (the
