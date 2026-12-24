@@ -196,11 +196,22 @@ save_settings() {
   local key
   for key in "${setting_keys[@]}"; do original[$key]=$(device settings get $key); done
 }
+# A setting unset at the boot gets the value the device read at the boot
+# written back before it is deleted: a delete alone leaves the system on the
+# last value written (run 51616845081: ValueAnimator's scale stayed 0 and
+# Configuration.fontWeightAdjustment 300 after their deletes). The values are
+# the boot's reads, before any setting was written (P-4's [context] in that
+# run: animator_duration_scale 1.0, font_weight_adjustment 0, contrast 0.0),
+# and debug.force_rtl's off.
+declare -A boot_value=(["global animator_duration_scale"]=1.0 ["secure font_weight_adjustment"]=0
+  ["secure contrast_level"]=0.0 ["global debug.force_rtl"]=0)
 restore_settings() {
   local key value
   for key in "${setting_keys[@]}"; do
     value=${original[$key]}
-    if [ "$value" = null ] || [ -z "$value" ]; then device settings delete $key >/dev/null
+    if [ "$value" = null ] || [ -z "$value" ]; then
+      [ -n "${boot_value[$key]+set}" ] && device settings put $key "${boot_value[$key]}" >/dev/null
+      device settings delete $key >/dev/null
     else device settings put $key "'$value'" >/dev/null; fi
   done
   device setprop debug.force_rtl 0 >/dev/null
