@@ -1478,10 +1478,10 @@ pub(crate) fn planned_drawing<'a>(
 /// `typography.monospace.family` (`native_theme_egui::font_plan_from_system(light)`), the atlas's notes on them ([`unavailable_families`],
 /// [`invalid_families`]), and
 /// egui's own first face of its proportional and monospace families in the fonts the pass draws
-/// with, which stays where the plan registers no face. egui draws every font in one of those
-/// two faces: the monospace font in the monospace one, every other font in the proportional one
-/// (the connector's never-`Name` invariant, `docs/archive/todo_v0.6.0_egui-connector-spec.md`
-/// §8.1, §5.8 item 7), whatever family the font states.
+/// with, which stays where the plan registers no face. A font of those two families is drawn in
+/// its kind's chain, the monospace font in the monospace one, every other font in the
+/// proportional one; a font of another family in the face the plan registered for it, where
+/// the plan has one ([`Self::drawn_at`]).
 pub(crate) struct DrawnFamilies<'a> {
     unavailable: Vec<(&'a str, Option<&'a str>)>,
     invalid: Vec<&'a str>,
@@ -1552,8 +1552,15 @@ impl<'a> DrawnFamilies<'a> {
 
     /// How egui draws text of a theme font whose family is `stated`, the monospace font where
     /// `mono`: as [`Self::drawn`] of the family the plan loads for its kind where `stated` is
-    /// that family (compared caselessly, as the plan's lookup compares, connector `fonts.rs`);
-    /// in that family's face otherwise, which the label names with its own label.
+    /// that family (compared caselessly, as the plan's lookup compares, connector `fonts.rs`).
+    /// Another family is drawn in a `FontFamily::Name` the atlas names for it, the face the plan
+    /// registered under it at its head (the connector's `fonts::name_faces`, the 0.8.3 spec,
+    /// E2): as stated where no note names it; in the platform's substitute its
+    /// `FontFamilyUnavailable` note names, registered under the stated family. It keeps the
+    /// chain of its kind, so is drawn in that family's face, which the label names with its own
+    /// label, where the plan has no face of it (a `FontFamilyUnavailable` note with no
+    /// substitute), where its face failed epaint's parse (a `FontDataInvalid` note), and
+    /// wherever the build loads no system font (feature `system-fonts` off, no plan).
     pub(crate) fn drawn_at(&self, stated: &str, mono: bool) -> DrawnFamily<'_> {
         let ((planned, label), font) = if mono {
             (&self.mono, "the light variant's typography.monospace")
@@ -1561,13 +1568,22 @@ impl<'a> DrawnFamilies<'a> {
             (&self.body, "the light variant's typography.body")
         };
         if stated.eq_ignore_ascii_case(planned) {
-            self.drawn(planned, mono)
-        } else {
-            DrawnFamily::OtherFont {
-                toolkit: "egui",
-                font,
-                family: label,
-            }
+            return self.drawn(planned, mono);
+        }
+        let chain = DrawnFamily::OtherFont {
+            toolkit: "egui",
+            font,
+            family: label,
+        };
+        if !cfg!(feature = "system-fonts") {
+            return chain;
+        }
+        let noted = self.unavailable.iter().any(|(family, _)| *family == stated);
+        let dropped = self.invalid.contains(&stated);
+        match drawn_family(&self.unavailable, stated) {
+            Some(substitute) if !dropped => DrawnFamily::Named(substitute),
+            _ if noted || dropped => chain,
+            _ => DrawnFamily::Stated,
         }
     }
 

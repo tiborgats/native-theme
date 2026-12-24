@@ -15524,9 +15524,15 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
 /// installed 0.8.0 theme: a patched radius lays out fewer columns.
 #[test]
 fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
-    // The body holds two showcase harnesses at once, which overflowed the 2 MiB stack a test
-    // thread gets by default (SIGABRT) from egui round AF on (2026-12-24); it passed with
-    // `RUST_MIN_STACK=16777216`, so it runs on a thread given that 16 MiB stack.
+    // The body's own frame overflowed the 2 MiB stack a test thread gets by default (SIGABRT)
+    // from egui round AF on (2026-12-24), measured in a debug build on threads of set sizes
+    // (egui round AG): opening and running one Basic page under kde-breeze needs more than 1.5
+    // MiB and fits in 1.625 MiB, two harnesses one after the other fit in 1.75 MiB, 60 passes
+    // more of one in 1.625 MiB, so the showcase's own depth is bounded; this body needs more
+    // than 2.5 MiB and fits in 2.75 MiB. Its frame holds two harnesses of 145,000 bytes and four
+    // `ResolvedTheme`s of 35,080 by value with their moves: a local of `open_page_under_at`
+    // stood 0.6 MB below the thread's first local when the body called it and 0.95 MB below
+    // when `open_patched` did. So it runs on a thread given a 16 MiB stack.
     const STACK: usize = 16 * 1024 * 1024;
     let body = std::thread::Builder::new()
         .stack_size(STACK)
@@ -19560,10 +19566,10 @@ fn every_font_label_names_the_drawn_family() -> Result<(), String> {
 }
 
 /// What egui draws a font whose stated family is not the one the font plan loaded for its kind
-/// in, as the showcase must name it: the face of the installed 0.8.0 light theme's
-/// `typography.body` (or `typography.monospace` for the monospace font), that family labelled by [`drawn_label`]
-/// (connector `fonts.rs`: the plan registers the light variant's two default families, and
-/// every `FontId` the connector hands out names `Proportional` or `Monospace`).
+/// in where the plan has no face of it, as the showcase must name it: the face of the installed
+/// 0.8.0 light theme's `typography.body` (or `typography.monospace` for the monospace font),
+/// that family labelled by [`drawn_label`] (the connector's `fonts::name_faces`: a text with no
+/// face of its family in the plan keeps its kind's chain).
 fn other_font_label(
     harness: &Harness<'_, App>,
     stated: &str,
@@ -19597,48 +19603,124 @@ fn other_font_label(
     )
 }
 
-/// A widget font whose stated family is not the body's is named by the face egui draws it in,
-/// the body's, which is where egui draws every font but the monospace one (the connector's
-/// never-`Name` invariant, spec §8.1, §5.8 item 7): `button.label(NONE).family` set to "Noto Serif"
-/// on kde-breeze, as a reader's own widget font would state it (KDE's `menuFont`, Windows'
-/// menu font), hover the Basic "Button".
+/// A widget font whose stated family is not the body's is named by the face egui draws it in:
+/// its own, where the font plan has a face of it, which the atlas draws in a `FontFamily::Name`
+/// of its own (the connector's `fonts::name_faces`, the 0.8.3 spec, E2); the body's, where the
+/// plan has none, as the text keeps the body's chain. `button.label(NONE).family` set to "Noto
+/// Serif" on kde-breeze, as a reader's own widget font would state it (KDE's `menuFont`,
+/// Windows' menu font), hover the Basic "Button"; the atlas built again with a fixture plan
+/// ([`OldAtlas::with_plan`](crate::app::OldAtlas::with_plan)) of egui's own proportional bytes
+/// at the body's face, and at the label's face or not, so the faces are the same on every host.
 #[test]
 fn a_widget_font_of_another_family_is_named_by_the_face_egui_draws() -> Result<(), String> {
-    use native_theme::{ButtonRule, TextPatch, ThemePatch};
-    let (mut harness, _) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
-        Some(
-            ThemePatch::new()
-                .button(ButtonRule::new().label(TextPatch::new().family("Noto Serif".into()))),
-        )
-    })?;
-    let label = other_font_label(&harness, "Noto Serif", false)?;
-    let pos = centre_of(&harness, "button (enabled)");
-    hover_and_settle(&mut harness, pos);
-    let font = info_row_value(&harness, "button.label(NONE)");
-    assert!(
-        font.starts_with(&format!("{label} ")),
-        "the button.label(NONE) row does not name the face egui draws, {label:?}: {font}"
-    );
+    use native_theme::{ButtonRule, TextPatch, ThemePatch, WidgetState};
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let serif = "Noto Serif";
+    for planned in [true, false] {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+            Some(
+                ThemePatch::new()
+                    .button(ButtonRule::new().label(TextPatch::new().family(serif.into()))),
+            )
+        })?;
+        let text = r.button.label(WidgetState::NONE);
+        assert_eq!(&*text.family, serif);
+        let body = &r.typography.body;
+        let bytes = || FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT);
+        let mut plan = FontPlan::new().face(&body.family, body.weight, body.style, bytes());
+        if planned {
+            plan = plan.face(&text.family, text.weight, text.style, bytes());
+        }
+        let atlas = harness.state().atlas.with_plan(plan)?;
+        let ctx = harness.ctx.clone();
+        harness.state_mut().adopt_pair(&ctx, atlas);
+        harness.run_steps(4);
+        let family = harness.state().atlas.font_family(&text);
+        assert_eq!(
+            matches!(family, egui::FontFamily::Name(_)),
+            planned,
+            "the atlas names a face of its own for {serif} only where the plan has one: \
+             {family:?}"
+        );
+        // Without feature `system-fonts` the showcase loads no plan (`DrawnFamilies::drawn_at`).
+        let label = if planned && cfg!(feature = "system-fonts") {
+            serif.to_string()
+        } else {
+            other_font_label(&harness, serif, false)?
+        };
+        let pos = centre_of(&harness, "button (enabled)");
+        hover_and_settle(&mut harness, pos);
+        let font = info_row_value(&harness, "button.label(NONE)");
+        // the label, then the size, as the row lays them (`values::home_value`)
+        let sized = font
+            .strip_prefix(&format!("{label} "))
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        assert!(
+            sized,
+            "the button.label(NONE) row does not name the face egui draws, {label:?}: {font}"
+        );
+    }
     Ok(())
 }
 
 /// Under a dark theme whose `typography.body.family` is not the light one's, the status bar and
-/// the Theme tab name the face egui draws, the light theme's: the connector's font plan reads
-/// the light theme alone (`native_theme_egui::font_plan_from_system(light)`). No bundled preset or OS reader
-/// gives the two schemes other families; the test sets one on the installed 0.8.0 themes.
+/// the Theme tab name the face egui draws: the dark body's own, where the font plan has a face
+/// of it, which the atlas draws in a `FontFamily::Name` of its own (the connector's
+/// `fonts::name_faces`, the 0.8.3 spec, E2); the light body's, where the plan has none. No
+/// bundled preset or OS reader gives the two schemes other families; the test sets one on the
+/// installed 0.8.0 themes, the atlas built again with a fixture plan
+/// ([`OldAtlas::with_plan`](crate::app::OldAtlas::with_plan)) of egui's own proportional bytes
+/// at the light body's face, and at the dark body's or not, the same on every host.
 #[test]
 fn a_dark_family_of_its_own_is_named_by_the_face_egui_draws() -> Result<(), String> {
+    for planned in [true, false] {
+        a_dark_family_of_its_own_is_named_with(planned)?;
+    }
+    Ok(())
+}
+
+/// [`a_dark_family_of_its_own_is_named_by_the_face_egui_draws`] with a face of the dark body's
+/// family in the plan where `planned`.
+fn a_dark_family_of_its_own_is_named_with(planned: bool) -> Result<(), String> {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let serif = "Noto Serif";
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
     let edited = harness.state().atlas.edited(|r| {
         if r.context.scheme == native_theme::Scheme::Dark {
-            r.typography.body.family = "Noto Serif".into();
+            r.typography.body.family = serif.into();
         }
     })?;
+    let light = edited
+        .resolved(egui::Theme::Light)
+        .map(|r| r.typography.body.clone())
+        .ok_or("no 0.8.0 light theme installed")?;
+    let dark = edited
+        .resolved(egui::Theme::Dark)
+        .map(|r| r.typography.body.clone())
+        .ok_or("no 0.8.0 dark theme installed")?;
+    let bytes = || FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT);
+    let mut plan = FontPlan::new().face(&light.family, light.weight, light.style, bytes());
+    if planned {
+        plan = plan.face(&dark.family, dark.weight, dark.style, bytes());
+    }
+    let edited = edited.with_plan(plan)?;
     let ctx = harness.ctx.clone();
     harness.state_mut().adopt_pair(&ctx, edited);
     harness.run_steps(4);
     assert_eq!(harness.ctx.theme(), egui::Theme::Dark);
-    let label = other_font_label(&harness, "Noto Serif", false)?;
+    let family = harness.state().atlas.font_family(&dark);
+    assert_eq!(
+        matches!(family, egui::FontFamily::Name(_)),
+        planned,
+        "the atlas names a face of its own for the dark body only where the plan has one: \
+         {family:?}"
+    );
+    // Without feature `system-fonts` the showcase loads no plan (`DrawnFamilies::drawn_at`).
+    let label = if planned && cfg!(feature = "system-fonts") {
+        serif.to_string()
+    } else {
+        other_font_label(&harness, serif, false)?
+    };
     let body = harness
         .state()
         .atlas

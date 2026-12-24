@@ -2171,6 +2171,15 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       sink (roles.rs `WIDGETS_WITHOUT_A_ROLE`). Crate: egui; size S; checked: egui 0.38.0
       `src/style/text_style.rs` (`CodeVisuals`), read; core round 50's `RichTextWidget`; release in the sorting:
       0.8.3.
+- [ ] [error 0.8.3] (egui review AF minor 5, 2026-12-24: a Kirigami title rule under every preset)
+      native-theme-egui-widgets `dialog::Dialog` (`title_line`): a title beside the close button is laid on the
+      line's top and half the room it leaves, the odd point above, a whole point at every scale (kde-more.md K255,
+      K269: Kirigami's title 25 high beside the 34 of the close button's box stands 5 below its top), under every
+      preset, where egui's own centring would stand it on the half point. No datum of the model states this
+      rule, so it is a KDE rule applied where no theme states it. Left: a datum that states the title's place
+      beside the close button (core), read by the dialog where stated and egui's centring elsewhere, and the
+      other presets' values where their platforms state one. Crates: native-theme and egui-widgets; size S;
+      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS

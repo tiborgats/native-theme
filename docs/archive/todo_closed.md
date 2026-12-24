@@ -2337,6 +2337,12 @@ and many have since drifted, as the archive's [README](README.md) warns.
       weight and slant that is not its chain's a `FontFamily::Name` of its own, served by a font provider the
       install plugin registers before a style names it (`native_theme_egui::fonts`), so a widget font that states
       a family of its own is drawn in it. Test `a_menu_font_of_another_family_is_the_face_the_galley_uses`.
+      The showcase's names of it (egui round AG, review AF M2): `DrawnFamilies::drawn_at` names the stated
+      family where the font plan has a face of it, its substitute where a `FontFamilyUnavailable` note names one,
+      and the body's face only where the plan has none or the face failed epaint's parse, so Widget Info's family
+      rows and the status bar name the face drawn; tests `a_widget_font_of_another_family_is_named_by_the_face_egui_draws`
+      and `a_dark_family_of_its_own_is_named_by_the_face_egui_draws`, each with a fixture plan with and without
+      the face.
 - [x] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
       (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the

@@ -1206,8 +1206,15 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// lowered to it (M7-04). An application that runs passes with `Context::begin_pass` rather
     /// than `Context::run_ui` gets no `on_begin_pass` (`egui/src/context.rs:811`), and its cap
     /// follows a zoom change one pass late.
+    ///
+    /// First, inside the pass of the window `input_hook` ran for, the context menus a press
+    /// outside them closed there are closed ([`crate::consume_outside_press`]): egui's popup
+    /// memory is the pass's window's only here. Without `on_begin_pass` such a menu is closed
+    /// by its next `consume_outside_press`, so shown one pass more.
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // the context menus a press outside closed (`input_hook`)
+        crate::popups::context::close_closed(&ctx);
         // the text field egui let go of at the pass's Escape (K264, `input_hook`)
         if let Some(id) = self.escaped.remove(&ctx.viewport_id())
             && ctx.memory(|m| m.focused().is_none())

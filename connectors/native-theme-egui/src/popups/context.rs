@@ -3,7 +3,7 @@
 //! ([`crate::context_menu_place`]), and a press outside it, where the theme states
 //! `layout.context_menu_dismissal` `OutsidePressConsumed` ([`crate::consume_outside_press`]).
 
-use egui::{Context, Id, Order, PointerButton, Pos2, Rect, Vec2, ViewportId};
+use egui::{Context, Id, LayerId, Order, PointerButton, Pos2, Rect, Vec2, ViewportId};
 use native_theme::{ContextMenuDismissal, Direction, PopupPlacement};
 
 use crate::ThemeAtlas;
@@ -70,7 +70,8 @@ pub(crate) fn place(ctx: &Context, pointer: Pos2, size: Option<Vec2>) -> Option<
 }
 
 /// The key of the context menus [`crate::consume_outside_press`] recorded in a pass of
-/// `viewport`, for the input of the next.
+/// `viewport`, for the input of the next: each menu and the rects a press may fall in without
+/// closing it.
 fn open_key(viewport: ViewportId) -> Id {
     Id::unique(("native-theme-egui/context-open", viewport))
 }
@@ -80,8 +81,18 @@ fn held_key(viewport: ViewportId) -> Id {
     Id::unique(("native-theme-egui/context-held", viewport))
 }
 
+/// The key of the context menus a press outside closed, which the next pass of `viewport`
+/// closes ([`close_closed`]).
+fn closed_key(viewport: ViewportId) -> Id {
+    Id::unique(("native-theme-egui/context-closed", viewport))
+}
+
 /// [`crate::consume_outside_press`]: where the theme states `OutsidePressConsumed`, record the
 /// menu `popup` drawn in `rect` (points in the window) for the next pass's input; whether it was.
+/// A press keeps the menu open in its rect and in those of the popup layers drawn above the
+/// menu's own that are shown (its submenus), each as egui's layer transform moves it, all read
+/// in this pass, the viewport's own; not in a layer below the menu's, a modal dialog's the menu
+/// was opened in among them (K706).
 pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect) -> bool {
     let dismissal = ThemeAtlas::from_ctx(ctx).and_then(|atlas| {
         atlas
@@ -91,21 +102,49 @@ pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect) -> bool {
     if dismissal != Some(ContextMenuDismissal::OutsidePressConsumed) {
         return false;
     }
+    // closed by a press outside where no `on_begin_pass` closed it ([`close_closed`])
+    let viewport = ctx.viewport_id();
+    let closed = ctx
+        .data(|d| d.get_temp::<Vec<Id>>(closed_key(viewport)))
+        .is_some_and(|menus| menus.contains(&popup));
+    if closed {
+        close_closed(ctx);
+        return true;
+    }
+    let (own, above): (Option<LayerId>, Vec<(LayerId, Rect)>) = ctx.memory(|m| {
+        let shown = m.areas().visible_layer_ids();
+        let mut layers = m.layer_ids().skip_while(|layer| layer.id != popup);
+        let own = layers.next();
+        let above = layers
+            .filter(|layer| layer.order == Order::Foreground && shown.contains(layer))
+            .filter_map(|layer| m.area_rect(layer.id).map(|rect| (layer, rect)))
+            .collect();
+        (own, above)
+    });
+    let global = |layer: LayerId, rect: Rect| {
+        ctx.layer_transform_to_global(layer)
+            .map_or(rect, |to| to.mul_rect(rect))
+    };
+    let mut rects = vec![own.map_or(rect, |layer| global(layer, rect))];
+    rects.extend(above.into_iter().map(|(layer, rect)| global(layer, rect)));
     let key = open_key(ctx.viewport_id());
     ctx.data_mut(|d| {
-        let open: &mut Vec<(Id, Rect)> = d.get_temp_mut_or_default(key);
+        let open: &mut Vec<(Id, Vec<Rect>)> = d.get_temp_mut_or_default(key);
         open.retain(|(id, _)| *id != popup);
-        open.push((popup, rect));
+        open.push((popup, rects));
     });
     true
 }
 
-/// Before a pass of `input`'s window: a press outside each context menu recorded in the last
-/// pass ([`consume`]), on no popup's layer, closes the menus and is taken out of the input, its
-/// release too, so no widget gets it.
+/// Before a pass of `input`'s window: a press outside each context menu recorded in the
+/// window's last pass ([`consume`]), in none of the rects it recorded, is taken out of the
+/// input, its release too, so no widget gets it, and the menus are closed at the start of the
+/// window's pass ([`close_closed`]): egui's memory still belongs to the last pass's window here.
+/// A second press of a button whose release was used up means that release was lost, so the
+/// next release is the second press's own.
 pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
     let viewport = input.viewport_id;
-    let open: Vec<(Id, Rect)> = ctx
+    let open: Vec<(Id, Vec<Rect>)> = ctx
         .data_mut(|d| d.remove_temp(open_key(viewport)))
         .unwrap_or_default();
     let held_key = held_key(viewport);
@@ -128,13 +167,12 @@ pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
             held.retain(|b| b != button);
             return kept;
         }
-        let on_popup = ctx
-            .layer_id_at(*pos)
-            .is_some_and(|layer| layer.order == Order::Foreground);
+        held.retain(|b| b != button);
         let outside = !closed
             && !open.is_empty()
-            && !on_popup
-            && open.iter().all(|(_, rect)| !rect.contains(*pos));
+            && open
+                .iter()
+                .all(|(_, rects)| rects.iter().all(|rect| !rect.contains(*pos)));
         if outside {
             closed = true;
             held.push(*button);
@@ -142,11 +180,20 @@ pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
         !outside
     });
     if closed {
-        for (popup, _) in &open {
-            egui::Popup::close_id(ctx, *popup);
-        }
+        let menus: Vec<Id> = open.iter().map(|(popup, _)| *popup).collect();
+        ctx.data_mut(|d| d.insert_temp(closed_key(viewport), menus));
     }
     if !held.is_empty() {
         ctx.data_mut(|d| d.insert_temp(held_key, held));
+    }
+}
+
+/// At the start of a pass of `ctx`'s window, inside it: close the context menus a press outside
+/// closed before it ([`take_outside_press`]), so none is shown in the pass.
+pub(crate) fn close_closed(ctx: &Context) {
+    let key = closed_key(ctx.viewport_id());
+    let menus: Option<Vec<Id>> = ctx.data_mut(|d| d.remove_temp(key));
+    for popup in menus.into_iter().flatten() {
+        egui::Popup::close_id(ctx, popup);
     }
 }

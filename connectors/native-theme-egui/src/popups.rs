@@ -45,10 +45,12 @@ pub fn context_menu_place(
 
 /// Record, for the next pass, that the context menu `popup` drawn in `rect` (points in the
 /// window) is open, where the installed theme states `layout.context_menu_dismissal`
-/// `OutsidePressConsumed`; whether it was recorded. The install plugin then takes a press outside
-/// it, and outside every popup's layer, out of the next pass's input, its release too, and closes
-/// the menu: the press reaches no widget, opens no menu and moves no focus (kde-more.md K705,
-/// K706). Call it each pass the menu is shown; elsewhere a press keeps egui's way.
+/// `OutsidePressConsumed`; whether the theme states it. The install plugin then takes a press
+/// outside it, and outside the popup layers shown above it (its submenus), out of the window's
+/// next pass's input, its release too, and closes the menu at that pass's start: the press
+/// reaches no widget, opens no menu and moves no focus, a modal dialog's the menu stands in
+/// included (kde-more.md K705, K706). Call it each pass the menu is shown, after it is laid;
+/// elsewhere a press keeps egui's way.
 pub fn consume_outside_press(ctx: &Context, popup: egui::Id, rect: egui::Rect) -> bool {
     context::consume(ctx, popup, rect)
 }
@@ -62,7 +64,7 @@ pub fn consume_outside_press(ctx: &Context, popup: egui::Id, rect: egui::Rect) -
 /// nothing is moved.
 ///
 /// `laid` is the place egui laid the popup's top left corner at, before it rounds it, in points
-/// on the screen: an `egui::Popup`'s `get_popup_rect`, read before `show` (egui keeps only the
+/// in the window: an `egui::Popup`'s `get_popup_rect`, read before `show` (egui keeps only the
 /// rounded place). `from` is the layer it is opened from: the move of that layer, a placed
 /// popup's when a submenu opens from a menu, is taken out of the offset Qt's rule rounds, as Qt
 /// lays a submenu from its menu's own logical place. On an axis where egui drew the popup

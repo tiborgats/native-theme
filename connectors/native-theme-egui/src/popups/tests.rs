@@ -492,6 +492,7 @@ fn a_placed_popup_fades_out_on_kdes_place() -> TestResult {
         .layer_transform_to_global(layer)
         .map(|t| t.translation.x);
     assert_eq!(moved, Some(kde), "open");
+    assert!(open.is_some(), "the open list draws its mark");
     for n in 0..3 {
         let fading = pass_at(&ctx, 1100.0 + f64::from(n) * STEP_MS, at, |_| {});
         assert_eq!(mark_x(&fading), open, "fading, {n} passes after it closed");

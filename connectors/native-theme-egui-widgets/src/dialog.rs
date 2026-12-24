@@ -47,8 +47,8 @@ use width::{Needs, Width};
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
 /// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]; a title
 /// beside it is centred in the button's box with the odd point above (K269). That Kirigami rule
-/// holds under every preset, as the tool row's do; the rules of the other
-/// platforms are 0.8.4's. While the body scrolls, `dialog.area_line` is drawn under the header
+/// holds under every preset, as no datum states it: a known error, filed for 0.8.3 in
+/// `docs/todo.md`. While the body scrolls, `dialog.area_line` is drawn under the header
 /// and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less

@@ -38,7 +38,7 @@ fn moved_by(scale: f32, window: f32, offset: f32, laid: f32) -> f32 {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Asked {
     layer: LayerId,
-    /// egui's place for it before it rounds it, in points on the screen.
+    /// egui's place for it before it rounds it, in points in the window.
     laid: Pos2,
     /// How far the layer it was opened from is moved.
     from: Vec2,
