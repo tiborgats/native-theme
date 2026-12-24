@@ -634,7 +634,7 @@ The figures below are computed from each connector's formula with a whole panel 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | native-theme-gpui src/widgets/overlay/centred.rs, `Centred`; src/widgets/overlay.rs, the dialog's `centred` | The gpui dialog's panel is centred on device pixels, not by the overlay dialog placement | E | (1) The panel is placed by Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is `RoundedHalfUp`. (2) It reads the spare room on device pixels before halving it, `r((room − size) × s) / s` halved and rounded up, where Kirigami halves the logical spare in its overlay, `r((L' − d) / 2)`, the overlay the window's size as the window holds it, `L' = r(r(s × L) / s)` (K412, K408): in a room of 300 with a panel 119 high gpui's formula gives 90 at 1.25 where Kirigami's gives 91 (K334: `Math.round` holds at 1.25), in a room of 301 with a panel 110 high 95 at 0.75 where 96; with whole rooms 300 to 899 and panels 192, 119 and 110 the two differ in 450 of 1800 cases at 0.75 and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5 and 2. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | gpui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn; gpui's own rounding of the panel's size to device pixels not modelled | 0.8.3 |
-| native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up` | The egui dialog's panel is centred by Kirigami's rule under every theme | E | (1) The panel stands at half the spare room rounded up under every theme (the type's doc: "These two Kirigami rules hold under every preset"), not where `layout.overlay_dialog_placement` is `RoundedHalfUp`, which kde-breeze alone states. (2) The room is `ctx.content_rect()`'s size in points, the device size over the scale, where Kirigami's overlay is the window's size as the window holds it, `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (a window asked 403) is a room of 402.67, where a panel 192 wide stands at 105, and Kirigami's overlay of 403 puts it at 106; with a whole room the two agree. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | egui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn | 0.8.3 |
+| native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up` | The egui dialog's panel is centred by Kirigami's rule under every theme | D | It stood at half the spare room rounded up under every theme, in egui's room of `ctx.content_rect()`'s size in points, and its fill's first device pixel was not checked. Round AF: (1) the rule holds where `layout.overlay_dialog_placement` is `RoundedHalfUp` (kde-breeze), egui's own centring elsewhere; (2) the room is the window's logical size as the window holds it, `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 puts the panel 208 wide at 98, not 97; (3) egui lays the area on the nearest device pixel, and the panel is drawn at Kirigami's place (`draw_layer_at`), its fill from `ceil(s × (x + 1))`: at 0.5 in a window 301 wide, x 197, column 99, where egui's pixel put it at 100; the place egui takes input at stays on its device pixel, at most half a device pixel apart | egui | - | NEW | test `the_panel_stands_by_the_overlay_dialog_placement_where_stated` (kde-breeze at 0.75 and 0.5, adwaita at 0.6), seen failing first | 0.8.3 |
 
 ## The egui lane's popups on X11 (round AE, 2026-12-24)
 
@@ -661,11 +661,11 @@ it goes with, so it stands in no size column either.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 136 | 85 | 34 | 32 | 13 |
+| E | 135 | 84 | 33 | 32 | 13 |
 | M | 39 | 33 | 30 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 39 | 36 | 0 | 0 | 0 |
-| D | 64 | 50 | 0 | 0 | 0 |
+| D | 65 | 51 | 0 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
 | all | 323 | 222 | 65 | 35 | 14 |
 
