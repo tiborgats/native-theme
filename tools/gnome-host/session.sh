@@ -39,6 +39,8 @@ gs org.gnome.desktop.background primary-color '#ffffff'
 gs org.gnome.desktop.screensaver lock-enabled false
 gs org.gnome.desktop.session idle-delay 0
 gs org.gnome.desktop.notifications show-banners false
+# the overview kept out of the reads (run 51627957800: it covered the windows after the pointer moved)
+gs org.gnome.desktop.interface enable-hot-corners false
 case "$pass" in
   P7) gs org.gnome.desktop.input-sources sources "[('ibus', 'hangul')]" ;;
 esac
@@ -52,9 +54,11 @@ if [ "$pass" = P7 ]; then
   sleep 2
 fi
 
+# --force-animations: without it the portal told the applications enable-animations false while the
+# gsetting was true (run 51627957800, Mesa's software renderer)
 help=$(gnome-shell --help-all 2>&1)
 args=()
-for o in --headless --no-x11 --unsafe-mode; do
+for o in --headless --no-x11 --unsafe-mode --force-animations; do
   if grep -q -- "$o" <<<"$help"; then args+=("$o"); fi
 done
 if grep -q -- '--virtual-monitor' <<<"$help"; then args+=(--virtual-monitor 1680x1050); fi

@@ -49,6 +49,8 @@ def natives(root):
 def one(name, button):
     sh.pointer(*FAR)
     yield 1200
+    log('overview', name, sh.no_overview())
+    yield 600
     p = sh.widget_on_stage(button, win, TITLE)
     log('pointer', name, p)
     sh.pointer(*p)
@@ -64,7 +66,9 @@ def one(name, button):
         json.dump({'tooltip': tree(n, n), 'surface_transform': list(n.get_surface_transform()),
                    'surface_size': [n.get_surface().get_width(), n.get_surface().get_height()] if n.get_surface() else None},
                   open(b + '.tree.json', 'w'), indent=1)
-    json.dump(sh.windows(), open(base + '.shell.json', 'w'), indent=1)
+    info = sh.windows()
+    info['overview'] = sh.no_overview()
+    json.dump(info, open(base + '.shell.json', 'w'), indent=1)
     o = sh.origin(win, TITLE)
     ok, bb = button.compute_bounds(win)
     x = int(o[0] + (bb.get_x() - 60) * o[2]); y = int(o[1] + (bb.get_y() - 20) * o[2])
@@ -84,8 +88,8 @@ def start():
     yield 1200
     log('activate', sh.activate(TITLE))
     info = sh.windows()
-    FAR[0], FAR[1] = info['stage'][2] - 4, info['stage'][3] - 4
-    log('stage', json.dumps(info))
+    FAR[0], FAR[1] = sh.park_point()
+    log('stage', json.dumps(info), 'park', FAR)
     yield 600
 
 

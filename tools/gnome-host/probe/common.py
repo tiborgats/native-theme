@@ -82,27 +82,20 @@ def setup(scheme='light', text_scale=1.0, extra=None):
 
 
 def watch_input(win, tag):
-    """Logs every pointer, button and key event the window receives (capture phase, never consumed): which
-    input reached GTK, and where in the window's coordinates."""
-    c = Gtk.EventControllerLegacy()
-    c.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-    T = Gdk.EventType
-
-    def on_event(ctl, e):
-        t = e.get_event_type()
-        if t in (T.MOTION_NOTIFY, T.ENTER_NOTIFY, T.LEAVE_NOTIFY, T.BUTTON_PRESS, T.BUTTON_RELEASE, T.KEY_PRESS,
-                 T.KEY_RELEASE):
-            ok, x, y = e.get_position()
-            extra = ''
-            if t in (T.BUTTON_PRESS, T.BUTTON_RELEASE):
-                extra = 'button %d' % e.get_button()
-            elif t in (T.KEY_PRESS, T.KEY_RELEASE):
-                extra = 'keyval %#x' % e.get_keyval()
-            log('input', tag, t.value_nick, round(x, 1) if ok else None, round(y, 1) if ok else None, extra,
-                '%.1f' % (GLib.get_monotonic_time() / 1000.0))
-        return False
-    c.connect('event', on_event)
-    win.add_controller(c)
+    """Logs the pointer's enter, motion and leave and the keys the window receives (capture phase, never
+    consumed): which input reached GTK, and where in the window's coordinates."""
+    t = lambda: '%.1f' % (GLib.get_monotonic_time() / 1000.0)
+    m = Gtk.EventControllerMotion()
+    m.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    m.connect('enter', lambda c, x, y: log('input', tag, 'enter', round(x, 1), round(y, 1), t()))
+    m.connect('motion', lambda c, x, y: log('input', tag, 'motion', round(x, 1), round(y, 1), t()))
+    m.connect('leave', lambda c: log('input', tag, 'leave', t()))
+    win.add_controller(m)
+    k = Gtk.EventControllerKey()
+    k.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    k.connect('key-pressed', lambda c, kv, code, st: (log('input', tag, 'key-pressed', '%#x' % kv, t()), False)[1])
+    k.connect('key-released', lambda c, kv, code, st: log('input', tag, 'key-released', '%#x' % kv, t()))
+    win.add_controller(k)
 
 
 def rgba(c):

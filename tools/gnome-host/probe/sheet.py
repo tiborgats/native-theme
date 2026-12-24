@@ -743,6 +743,9 @@ def run_case(name):
             base = os.path.join(OUT, '%s__%s' % (name, sname))
             save_node(win, base)
             if SHOT:
+                ov = shellio.no_overview()
+                if ov[0] is not False:
+                    log('overview shown before the shot', name, sname, ov)
                 log('shot', name, sname, shellio.shot_window(name, base + '.screen.png'))
             t = {'case': name, 'state': sname, 'window': tree(win, win), 'measure': meas.get('measure')}
             def popovers(w, acc):

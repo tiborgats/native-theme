@@ -14,6 +14,10 @@ gi.require_version('Gdk', '4.0')
 from gi.repository import Gio, GLib, Gdk
 
 BTN_LEFT = 0x110
+# The primary button's number for Clutter's virtual pointer: Clutter's own 1 or evdev's BTN_LEFT; which one the
+# shell takes is read by calibrate_primary() (run 51627957800: 0x110 did not press a GtkButton).
+PRIMARY_CANDIDATES = (1, BTN_LEFT)
+PRIMARY = [None]
 _bus = [None]
 _vdev_time = [0]
 
@@ -51,6 +55,24 @@ def windows():
     return json.loads(probe('Windows')[0])
 
 
+def no_overview():
+    """Hides the shell's overview where it shows (the window previews then stand in for the windows): (shown
+    before, shown after), as the shell reports them."""
+    r = eval_js('const b = Main.overview.visible; if (b) Main.overview.hide(); return [b, Main.overview.visible];')
+    try:
+        b, a = json.loads(r)
+    except Exception:
+        return (None, r)
+    return (b, a)
+
+
+def park_point():
+    """A pointer place away from the stage's edges and corners (the shell reacts to its edges), in its
+    bottom-right part."""
+    st = windows()['stage']
+    return st[2] - 40, st[3] - 40
+
+
 def find(title, timeout=5.0):
     end = time.monotonic() + timeout
     while True:
@@ -76,6 +98,48 @@ def button(code, pressed):
 
 def key(keyval, pressed):
     probe('Key', '(ub)', (int(keyval), bool(pressed)))
+
+
+def pump(ms):
+    """Runs the default main context for ms milliseconds, so GTK takes the input sent meanwhile."""
+    ctx = GLib.MainContext.default()
+    end = time.monotonic() + ms / 1000.0
+    while time.monotonic() < end:
+        while ctx.pending():
+            ctx.iteration(False)
+        time.sleep(0.005)
+
+
+def calibrate_primary(widget, win, title):
+    """Presses each candidate number on widget and keeps the first that sets its ACTIVE state, releasing each
+    press away from the widget (so a button is not clicked); returns (the number or None, what was seen per
+    candidate)."""
+    from gi.repository import Gtk
+    seen = []
+    p = widget_on_stage(widget, win, title)
+    if p is None:
+        return None, ['the window is not listed']
+    pointer(*p)
+    pump(400)
+    for code in PRIMARY_CANDIDATES:
+        button(code, True)
+        pump(400)
+        active = bool(widget.get_state_flags() & Gtk.StateFlags.ACTIVE)
+        pointer(*park_point())
+        pump(200)
+        button(code, False)
+        pump(300)
+        pointer(*p)
+        pump(300)
+        seen.append((code, active))
+        if active:
+            PRIMARY[0] = code
+            return code, seen
+    return None, seen
+
+
+def primary():
+    return PRIMARY[0] if PRIMARY[0] is not None else BTN_LEFT
 
 
 def tap(keyval):
@@ -182,13 +246,13 @@ class Xdo:
         if cmd == 'mousemove':
             self.pos = (float(a[1]), float(a[2]))
             pointer(*self.pos)
-        elif cmd == 'click':
-            button(BTN_LEFT if a[1] == '1' else (0x111 if a[1] == '3' else 0x112), True)
-            button(BTN_LEFT if a[1] == '1' else (0x111 if a[1] == '3' else 0x112), False)
-        elif cmd == 'mousedown':
-            button(BTN_LEFT if a[1] == '1' else 0x111, True)
-        elif cmd == 'mouseup':
-            button(BTN_LEFT if a[1] == '1' else 0x111, False)
+        elif cmd in ('click', 'mousedown', 'mouseup'):
+            if a[1] != '1':
+                raise ValueError('xdo through the shell: only button 1 is calibrated')
+            if cmd in ('click', 'mousedown'):
+                button(primary(), True)
+            if cmd in ('click', 'mouseup'):
+                button(primary(), False)
         elif cmd == 'type':
             type_text(' '.join(a[1:]))
         elif cmd == 'key':

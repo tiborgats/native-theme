@@ -225,8 +225,13 @@ def t_setup_shell():
         ev('stage_ratio', o[2], 'screen() positions assume 1')
     st = shellio.windows()['stage']
     ev('window', 'shell', ORIGIN[0], ORIGIN[1], 'scale', win.get_scale_factor(), 'stage', json.dumps(st))
-    xdo('mousemove', st[2] - 4, st[3] - 4)
+    xdo('mousemove', *shellio.park_point())
     yield 800
+    ev('overview', json.dumps(shellio.no_overview()), now())
+    yield 600
+    ev('primary_button', json.dumps(shellio.calibrate_primary(W['click'], win, 'probe-interact')), now())
+    xdo('mousemove', *shellio.park_point())
+    yield 600
 
 
 def t_setup():
@@ -335,6 +340,7 @@ def t_caret():
     node read through a tick callback (the frame clock's own time)."""
     settings.set_property('gtk-cursor-blink', True)
     if SHELL:
+        ev('overview', json.dumps(shellio.no_overview()), now())
         ev('activate', shellio.activate('probe-interact'), now())
         yield 800
         ev('window_active', win.is_active(), now())

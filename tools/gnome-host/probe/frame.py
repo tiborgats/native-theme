@@ -68,7 +68,13 @@ def dump(case, state, win, title, shots=True):
                'surface_transform': list(win.get_surface_transform()), 'active': win.is_active(),
                'maximized': win.is_maximized(), 'fullscreen': win.is_fullscreen()},
               open(base + '.tree.json', 'w'), indent=1)
-    json.dump(sh.windows(), open(base + '.shell.json', 'w'), indent=1)
+    ov = sh.no_overview()
+    log('overview', case, state, ov)
+    if ov[0]:
+        yield 1000
+    info = sh.windows()
+    info['overview_before'] = ov[0]
+    json.dump(info, open(base + '.shell.json', 'w'), indent=1)
     if shots:
         for name, colour in (('on_white', '#ffffff'), ('on_black', '#000000')):
             sh.set_background(colour)
@@ -87,17 +93,19 @@ def caption_states(case, win, title):
     log('close button', case, 'stage', p, 'bounds', [b.get_x(), b.get_y(), b.get_width(), b.get_height()] if ok else None)
     if p is None:
         return
+    if sh.PRIMARY[0] is None:
+        log('primary button', sh.calibrate_primary(close, win, title))
     sh.pointer(*p)
     yield 900
     log('close state hover', flags_str(close.get_state_flags()))
     yield from dump(case, 'close_hover', win, title)
-    sh.button(sh.BTN_LEFT, True)
+    sh.button(sh.primary(), True)
     yield 600
     log('close state pressed', flags_str(close.get_state_flags()))
     yield from dump(case, 'close_pressed', win, title)
     park()
     yield 300
-    sh.button(sh.BTN_LEFT, False)
+    sh.button(sh.primary(), False)
     yield 500
 
 
@@ -202,9 +210,8 @@ CASES = [c_adw_window, c_adw_window_all_buttons, c_gtk_window,
 
 def start():
     info = sh.windows()
-    st = info['stage']
-    FAR[0], FAR[1] = st[2] - 4, st[3] - 4
-    log('stage', json.dumps(info))
+    FAR[0], FAR[1] = sh.park_point()
+    log('stage', json.dumps(info), 'park', FAR)
     park()
     sh.set_background('#ffffff')
     yield 800
