@@ -924,7 +924,9 @@ four sides: wrap the label in a padded container) and its label's font are the
 application's. The pill is a badge's of one line: the style is told no height.
 The pickers draw their arrows and the marks of their buttons in `iced_aw`'s own
 font, which the application loads: `.font(iced_aw::ICED_AW_FONT_BYTES)` on its
-`iced::application`. They are shown and closed by the application
+`iced::application`. `widgets::date_picker(r, picker)` lays a `DatePicker` by
+the theme's direction: from right to left its calendar mirrored, as KDE's.
+They are shown and closed by the application
 (`show_picker`): by their OK and Cancel buttons, as a shown picker lies over
 the element it is wrapped round.
 
@@ -1680,7 +1682,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
   fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
   lays and draws the rest itself, so that its calendar
-  - does not mirror from right to left;
+  - does not mirror from right to left, unless wrapped in
+    `widgets::date_picker`, which mirrors every part as KDE's calendar,
+    the arrows keeping their pictures and changing places with their
+    meaning, the arrow keys as from left to right;
   - names the months and weekdays in English only;
   - has no days that can't be chosen: every day is a choice, so the theme's
     look of a refused day is not drawn;

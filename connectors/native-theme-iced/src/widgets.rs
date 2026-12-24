@@ -17,6 +17,8 @@ mod baseline;
 mod blink;
 mod boxes;
 mod button;
+#[cfg(feature = "iced_aw")]
+mod calendar;
 mod checkbox;
 mod combo_box;
 mod dialog;
@@ -71,6 +73,8 @@ pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
 };
+#[cfg(feature = "iced_aw")]
+pub use calendar::date_picker;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]

@@ -23068,16 +23068,17 @@ fn aw_date_picker_info(state: &State) -> String {
                  hands it to the page",
             ),
             ("text size", "typography.body.size, DatePicker::font_size"),
+            (
+                "right to left",
+                "widgets::date_picker mirrors every part, as KDE's: the arrows keep their \
+                 pictures and change places with their meaning, the keys stay",
+            ),
         ],
         &[
             (
                 "names",
                 "English: iced_aw 0.14.1 writes the months and the weekdays itself, and \
                  takes none from the application",
-            ),
-            (
-                "right to left",
-                "iced_aw never mirrors the columns or the arrows",
             ),
             (
                 "days that can't be chosen",
@@ -24126,7 +24127,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         .enumerate()
         .map(|(field, (&date, id))| {
             let picker = AwPicker::Date(field);
-            DatePicker::new(
+            let picker = DatePicker::new(
                 state.aw_picker == Some(picker),
                 date,
                 picker_button(id, picker, date.to_string()),
@@ -24137,8 +24138,9 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             .themed_style(
                 native_theme_iced::styles::aw::date_picker(next),
                 |picker, style| picker.style(style),
-            )
-            .into()
+            );
+            // From right to left its calendar mirrored, as KDE's.
+            native_theme_iced::widgets::date_picker(next, picker)
         });
     let date_demo = hoverable(
         UnlistedKey::AwDatePicker,
