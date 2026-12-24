@@ -4264,7 +4264,9 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     hover(&mut cx, point(px(4.), px(4.)));
     // A new theme's colours are drawn at once, not faded to.
     cx.run_until_parked();
+    native_theme_gpui::widgets::take_fill_paths();
     draw(&mut cx);
+    let paths = native_theme_gpui::widgets::take_fill_paths();
     let mut as_paths = Vec::new();
     for ((control, home, _), sentinel) in BASIC_FILLS
         .iter()
@@ -4282,14 +4284,21 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
         );
     }
     // A fill that ends within a device pixel is painted as a path (the
-    // 1.001 pen's, kde-more.md K215), which official GPUI hands no test and
-    // `painted_fill` does not read: the control's Widget Info claims it.
+    // 1.001 pen's, kde-more.md K215), which official GPUI hands no test:
+    // the connector records it (`widgets::take_fill_paths`).
     for (control, home, sentinel) in as_paths {
-        let info = settle_on(&mut cx, &showcase, control);
+        let within = bounds_of(&mut cx, control);
+        let within = cx.update(|window, _| within.scale(window.scale_factor()));
+        let area = |b: &Bounds<gpui::ScaledPixels>| b.size.width.0 * b.size.height.0;
+        let painted = paths
+            .iter()
+            .filter(|(b, _)| within.contains(&b.origin) && within.contains(&b.bottom_right()))
+            .max_by(|(a, _), (b, _)| area(a).total_cmp(&area(b)))
+            .map(|(_, fill)| *fill);
         assert_eq!(
-            info.as_ref().and_then(|info| claim_of(info, home)),
+            painted,
             Some(crate::info::stated(sentinel)),
-            "{control} is painted in no quad and its info does not claim the patched {home}: {info:?}"
+            "{control} is not painted in the patched {home}, as a quad or a path"
         );
     }
     for (control, home, sentinel) in [

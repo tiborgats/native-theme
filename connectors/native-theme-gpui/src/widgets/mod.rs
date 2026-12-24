@@ -1150,6 +1150,8 @@ mod mark;
 mod paragraph;
 mod tooltip;
 
+#[doc(hidden)]
+pub use frame::take_fill_paths;
 pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
 pub use mark::Mark;
 pub(crate) use tooltip::Tips;

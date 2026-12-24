@@ -1241,12 +1241,7 @@ impl Look {
             let by = [inward(end); 4];
             let shape = RoundBox::new(moved(edge, by), adjusted(radii, by));
             if let Some(path) = shape.path() {
-                #[cfg(test)]
-                FILL_PATHS.with(|paths| {
-                    paths
-                        .borrow_mut()
-                        .push((moved(edge, by).scale(scale), faded(fill)));
-                });
+                record_fill_path(moved(edge, by).scale(scale), faded(fill));
                 window.paint_path(path, faded(fill));
                 return;
             }
@@ -1705,21 +1700,38 @@ thread_local! {
     static DROPPED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
 
-#[cfg(test)]
+/// A fill painted as a path: its box in device pixels and its colour.
+type FillPath = (Bounds<gpui::ScaledPixels>, Hsla);
+
 thread_local! {
     /// The fills painted as paths on this thread since the last
-    /// [`take_fill_paths`] ([`Look::paint_fill`]), each its box in device
-    /// pixels and its colour: official GPUI hands a test no path, so the
-    /// widget tests read these beside the scene's quads.
-    static FILL_PATHS: RefCell<Vec<(Bounds<gpui::ScaledPixels>, Hsla)>> =
-        const { RefCell::new(Vec::new()) };
+    /// [`take_fill_paths`] ([`Look::paint_fill`]), while recorded: official
+    /// GPUI hands a test no path, so the tests read these beside the scene's
+    /// quads. `None` while not recorded.
+    static FILL_PATHS: RefCell<Option<Vec<FillPath>>> = const { RefCell::new(None) };
 }
 
-/// The fills painted as paths since the last call, in paint order
-/// ([`FILL_PATHS`]).
-#[cfg(test)]
-pub(super) fn take_fill_paths() -> Vec<(Bounds<gpui::ScaledPixels>, Hsla)> {
-    FILL_PATHS.with(|paths| std::mem::take(&mut *paths.borrow_mut()))
+/// Records a fill painted as a path, where they are recorded.
+fn record_fill_path(bounds: Bounds<gpui::ScaledPixels>, fill: Hsla) {
+    FILL_PATHS.with(|paths| {
+        if let Ok(mut paths) = paths.try_borrow_mut()
+            && let Some(paths) = paths.as_mut()
+        {
+            paths.push((bounds, fill));
+        }
+    });
+}
+
+/// The fills painted as paths on this thread since the last call, in
+/// paint order, each its box in device pixels and its colour; recording
+/// from now on. For tests, an example's too: official GPUI hands a test
+/// no path.
+#[doc(hidden)]
+pub fn take_fill_paths() -> Vec<(Bounds<gpui::ScaledPixels>, Hsla)> {
+    FILL_PATHS.with(|paths| match paths.try_borrow_mut() {
+        Ok(mut paths) => paths.replace(Vec::new()).unwrap_or_default(),
+        Err(_) => Vec::new(),
+    })
 }
 
 /// The parts whose outer shadows were left out while painting on this
