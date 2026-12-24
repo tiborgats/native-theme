@@ -1863,6 +1863,12 @@ fn lay<Renderer: iced_core::Renderer>(
     passes: &[shadow::Pass],
     scale: f32,
 ) -> bool {
+    #[cfg(test)]
+    tests::LAID.with_borrow_mut(|laid| {
+        if let Some(laid) = laid {
+            laid.extend_from_slice(passes);
+        }
+    });
     let s = device_scale(scale);
     let moved = crate::scale::scrolled();
     let device = crate::scale::widget()

@@ -433,6 +433,19 @@ fn two_trees_drawn_alternately_each_meet_s4() {
     }
 }
 
+thread_local! {
+    /// The passes [`lay`] is handed while [`passes_laid`] records them.
+    pub(super) static LAID: std::cell::RefCell<Option<Vec<shadow::Pass>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The passes `draw` hands [`lay`], in order.
+pub(crate) fn passes_laid(draw: impl FnOnce()) -> Vec<shadow::Pass> {
+    LAID.with_borrow_mut(|laid| *laid = Some(Vec::new()));
+    draw();
+    LAID.with_borrow_mut(Option::take).unwrap_or_default()
+}
+
 /// What a [`Recorder`] was asked to fill, in order.
 #[derive(Default)]
 pub(crate) struct Recorder(pub(crate) Vec<(Quad, Background)>);

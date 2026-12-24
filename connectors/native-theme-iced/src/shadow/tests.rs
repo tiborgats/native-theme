@@ -52,6 +52,89 @@ fn a_thumbs_corners_are_cut_on_each_axis() {
     assert_ne!(laid, both, "not 3.4995 both ways");
 }
 
+/// Review 40 S2: the same thumb painted through the painter's own route
+/// (`paint::paint_part`: the path's radii `paint_part_in` gives, 4.5005 on
+/// the 8 wide box, and `qt_line`'s centre line 0.5005 in): the pen it hands
+/// core lies on the path 10.5005 to 17.4995 across and 10.5005 to 49.4995
+/// down, and covers every pixel as core's pen with corners 3.4995 across
+/// and 4.0 along, not 3.4995 both ways.
+#[test]
+fn the_painted_thumbs_pen_is_cut_on_each_axis() -> Result<(), String> {
+    use native_theme::{Orientation, Preset, StyleQuery, ThemeContext, WidgetState};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let query = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let look = crate::paint::Look::of(&r.scrollbar.thumb(query), "scrollbar.thumb", None)
+        .map_err(|error| format!("{error:?}"))?;
+    let bounds = iced_core::Rectangle::new(
+        iced_core::Point::new(10.0, 10.0),
+        iced_core::Size::new(8.0, 40.0),
+    );
+    let passes = crate::paint::tests::passes_laid(|| {
+        let mut recorder = crate::paint::tests::Recorder::default();
+        crate::scale::with_scale(Some(1.0), || {
+            crate::paint::paint_part(&mut recorder, bounds, &look);
+        });
+    });
+    let Some(qt @ Qt::Pen { path, width, .. }) = passes.iter().find_map(|pass| match pass.qt {
+        Some(pen @ Qt::Pen { .. }) => Some(pen),
+        _ => None,
+    }) else {
+        return Err(format!("no pen laid: {passes:?}"));
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
+    assert!(
+        near(path.left, 10.5005)
+            && near(path.top, 10.5005)
+            && near(path.right, 17.4995)
+            && near(path.bottom, 49.4995),
+        "the pen's path {path:?}"
+    );
+    assert!(near(width, 1.001), "the pen {width}");
+    let clip = DevicePixels::new(6, 6, 22, 54);
+    let device = DevicePixels::new(2, 2, 26, 58);
+    // Each radius no more than half its side, as the f32 path's 6.9989999
+    // across holds 3.4994999 of 3.4995.
+    let along = |[across, down]: [f64; 2]| {
+        let rect = [
+            path.left,
+            path.top,
+            span(path.left, path.right),
+            span(path.top, path.bottom),
+        ];
+        let radii = [across.min(rect[2] / 2.0), down.min(rect[3] / 2.0)];
+        let line = QtPath::rounded_box(rect, [radii; 4], QtBoxPath::TopClockwise)?;
+        qt_pen_path(
+            &line,
+            1.0,
+            [0.0, 0.0],
+            width,
+            QtPenJoin::Bevel,
+            device,
+            clip,
+        )
+        .map(QtCover::Pen)
+    };
+    let shares = |cover: &QtCover| -> Vec<f64> {
+        (clip.top..=clip.bottom)
+            .flat_map(|y| (clip.left..=clip.right).map(move |x| (x, y)))
+            .map(|(x, y)| cover.share(x as i32, y as i32))
+            .collect()
+    };
+    let laid = qt.laid(clip).map(|cover| shares(&cover));
+    assert!(laid.is_some(), "core lays the thumb");
+    assert_eq!(
+        laid,
+        along([3.4995, 4.0]).map(|cover| shares(&cover)),
+        "3.4995 across, 4.0 along"
+    );
+    assert_ne!(
+        laid,
+        along([3.4995, 3.4995]).map(|cover| shares(&cover)),
+        "not 3.4995 both ways"
+    );
+    Ok(())
+}
+
 /// A part's box and shadows in logical pixels.
 #[derive(Clone, Debug)]
 pub(crate) struct Case {
