@@ -2231,6 +2231,25 @@ and many have since drifted, as the archive's [README](README.md) warns.
       states the header separator's fill this path needs), at 0.8, 0.75 and 0.5; not run with the gate taken
       away.
 
+### Closed items from Model: a press outside an open context menu (2026-12-24)
+- [x] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
+      as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, from the audit of round 58):* the egui connector's
+      `popups/context.rs` reads `layout.context_menu_dismissal` (`consume_outside_press`), and egui-widgets'
+      `menu::ContextMenu` with it; tests `a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`
+      and `inside_a_dialog_a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`, run green.
+
+### Closed items from Model: a part's clip on whole device pixels (2026-12-24)
+- [x] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
+      Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, from the audit of round 58):* the clip is read where egui-widgets
+      lays the cells: `indicator.rs` `clip_box` (`PartClip::DevicePixelBox`) and the table through it; test
+      `see_through_lines_show_the_measured_edge_pixels`, run green. The egui crate's own widgets draw no
+      part the clip applies to.
+
+
+
 
 
 
@@ -5128,6 +5147,18 @@ and many have since drifted, as the archive's [README](README.md) warns.
       strokes of `visuals.ime_composition` (README; mapping.toml). gpui and iced draw their toolkit's fixed line:
       limits.md's two rows of 2026-12-23, class U, each with its `[toolkit]` entry. The row is class D. What is
       left, the other desktops' line, stands in docs/todo.md as `[measure 0.8.4] (limits L97)`.
+- [x] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
+      disabled; other weak text in the menu takes it too. On a highlighted or disabled row the shortcut has
+      the wrong colour. Crate: egui; size M; checked: mapping.toml; backlog.md 2074 holds the missing values
+      only. Way round: a menu item of our own, with the pressed look and the paddings below; release in the
+      sorting: 0.8.3.
+      *2026-12-24 (egui round AF, the stale audit):* the way round is built: egui-widgets `menu::Item` letters
+      the shortcut in each state (a50bb3536, test `menu_item_states_take_each_look`). Left: egui's own menu
+      role, which maps the shortcut through `weak_text_color` alone, as the README says.
+  *Closed 2026-12-24, fixed by its way round (egui round AG, from the audit of round 58):* egui-widgets
+      `menu::Item` letters the shortcut in `menu.shortcut(state)`; test `menu_item_states_take_each_look`, run
+      green. egui's own menu keeps one weak colour, which the README's Limits and mapping.md's unmappable
+      rows say.
 
 ### Closed items from Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
@@ -6722,6 +6753,15 @@ platform (`native-theme/src/watch/`).
       5481)`), and what Q31 did not read as `[measure 0.8.3]` entries with their limits rows: the end of the
       numbers' column, the bullet's size and gap at another font, right to left, nested lists. The bullet's corners
       are `Corners::pill()` and inline code's side padding 0 (K746), the test `rich_text_is_qt_s_markdown_view`.
+- [x] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
+      `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
+      resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
+      it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
+      text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
+      round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, from the audit of round 58):* `WIDGETS_WITHOUT_A_ROLE` holds a
+      `rich_text` row with its reason; test `roles_are_the_widget_fields_of_resolved_theme`, run green. What egui
+      does draw of rich text, its inline code, is a new entry under the egui connector (`visuals.code`).
 
 ### Closed items from 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

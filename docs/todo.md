@@ -2565,9 +2565,6 @@ data's shape, or under every preset, on the datum.
       reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
       toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
       49 (M2); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
-      as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
-      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
       as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
@@ -2621,8 +2618,6 @@ data's shape, or under every preset, on the datum.
       keeping its coverage (`qt_clip_rect`; K449, K734 to K738). Crate: gpui; size S; checked: the review of round
       49 (S5), the test `a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels`; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
-      Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
       Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 
@@ -2797,6 +2792,16 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
       drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
       item 7. Lane: egui; no file of the crate cites K341 at dbdcee5bf.
+- [ ] [error 0.8.3] (backlog 5481) The egui connector draws inline code (`Ui::code`, `RichText::code`) as K192 and
+      K746 read Breeze's, no fill, no line, no corner and no side margin, under every preset: `contract.rs` forces
+      `visuals.code.bg_color` and `stroke.color` transparent and its widths, margins and corners 0 in the base
+      style ("never" sinks of `typography.monospace.size_px` in `mapping.toml`, "no theme states a fill"), where
+      the model now holds `rich_text.code` and `rich_text.code_label`, which kde-breeze alone states. Read
+      `visuals.code` from `rich_text.code` (its fill, stroke, corners and padding) where stated, egui's own
+      `CodeVisuals` where not; that needs `mapping.toml` rows for `rich_text.code`'s parts, the contract arms and
+      `mapping.md` rendered again. `visuals.code.text_color` stays `None` (a colour there would be the code's in
+      every `Ui`). Crate: egui; size M; checked: `contract.rs`, `mapping.toml`, presets/kde.rs `rich_text` (K192,
+      K746), egui-0.38.0 `style/text_style.rs` `CodeVisuals`; release in the sorting: 0.8.3.
 
 ### native-theme-gpui connector
 
@@ -5337,14 +5342,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       release, what was tried and what stopped it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
-- [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
-      disabled; other weak text in the menu takes it too. On a highlighted or disabled row the shortcut has
-      the wrong colour. Crate: egui; size M; checked: mapping.toml; backlog.md 2074 holds the missing values
-      only. Way round: a menu item of our own, with the pressed look and the paddings below; release in the
-      sorting: 0.8.3.
-      *2026-12-24 (egui round AF, the stale audit):* the way round is built: egui-widgets `menu::Item` letters
-      the shortcut in each state (a50bb3536, test `menu_item_states_take_each_look`). Left: egui's own menu
-      role, which maps the shortcut through `weak_text_color` alone, as the README says.
 - [ ] [error 0.8.4] (limits L60) egui README, Limits: One stroke per box: the fourth side's colour is dropped.
       As in gpui: Windows' darker edge is missing. Crate: egui; size M; checked: README *Strokes & borders*.
       Way round: the edge painted as a line of its own; release in the sorting: 0.8.4.
@@ -6676,12 +6673,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
       `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
       round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
-      `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
-      resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
-      it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
-      text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
-      round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (backlog 5481) The iced connector does not read `ResolvedTheme::rich_text`: the iced showcase
       draws Markdown with inline code and lists (`markdown::Settings`, `MARKDOWN_SAMPLE` in
       `connectors/native-theme-iced/examples/showcase-iced.rs`) in iced's own look. Pass `code`/`code_label`, the
