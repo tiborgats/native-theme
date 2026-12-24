@@ -1722,7 +1722,9 @@ impl Menu {
             // the window, no shortcut firing and nothing opening or closing
             // (KQ-25.2); gpui hands a key to the bindings and the elements'
             // listeners on one route, so it is used up here: no binding and
-            // no focused field gets it (K580, K605, K682).
+            // no focused field gets it (K580, K605, K682). A menu laid in
+            // place is no popup and passes it on to the window.
+            Some(MnemonicAction::PassOn) if self.inline => return false,
             Some(MnemonicAction::PassOn) => {}
             // An entry whose submenu holds no rows is triggered as core
             // says: it opens nothing and every menu closes.

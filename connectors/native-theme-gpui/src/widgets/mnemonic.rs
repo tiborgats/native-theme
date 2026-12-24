@@ -60,8 +60,6 @@ pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
 /// A control's mark as the keys see it, kept while the control is drawn.
 pub(super) struct Offer {
     window: AnyWindowHandle,
-    /// Its place in the order the offers were last drawn in.
-    made: u64,
     control: MnemonicControl,
     /// Its focus, by which a dialog's controls are told from those under it.
     focus: Option<FocusHandle>,
@@ -99,7 +97,13 @@ enum Last {
 #[derive(Default)]
 struct Mnemonics {
     made: u64,
+    /// The offers in the order their controls take turns: as they were
+    /// drawn, an offer drawn again placed right after the one drawn before
+    /// it in the same frame ([`offer`]).
     offers: Vec<WeakEntity<Offer>>,
+    /// The window drawing now and the offer it drew last, cleared once its
+    /// frame is drawn.
+    drawing: Option<(AnyWindowHandle, Option<WeakEntity<Offer>>)>,
     bars: Vec<DrawnBar>,
     /// The open menus read with mnemonics, whichever has the focus taking
     /// its letters before any binding does.
@@ -601,7 +605,7 @@ impl Underlined {
     /// to a whole pixel, and not cut where no rule says whether it kerns (a
     /// label drawn whole); a push button's, kerning or not, at its rect less
     /// 2 logical pixels on each side (`QtMnemonicLine::cut_to_push_button`,
-    /// K708), none drawn before the button has recorded its rect;
+    /// K708), the rect the button's prepaint recorded before this paint;
     /// antialiased row by row by its cover, or solid on its rows and columns.
     ///
     /// Nothing where a face is not known or the core cannot follow the rule
@@ -792,7 +796,12 @@ fn face_key(font: &gpui::Font) -> Option<FaceKey> {
 
 /// Offers the control keyed `id` to its window's mnemonics while it is
 /// drawn: its mark, state and kind (`control`), its focus, and what it does
-/// with an effect (`act`).
+/// with an effect (`act`). Its turn comes in the order the controls are
+/// drawn, as KDE's Qt's come in the order they were made (K660): an offer
+/// drawn after another in the same frame is placed right after it, and one
+/// drawn first in its frame keeps its place, a new one coming last. So a
+/// cached view gpui does not draw again keeps its controls' places among
+/// those drawn round it.
 pub(super) fn offer(
     id: impl Into<ElementId>,
     control: MnemonicControl,
@@ -802,26 +811,35 @@ pub(super) fn offer(
     cx: &mut App,
 ) {
     let at = window.window_handle();
-    let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, cx| {
-        let own = cx.weak_entity();
-        let all = cx.default_global::<Mnemonics>();
-        all.offers.retain(|held| held.upgrade().is_some());
-        all.offers.push(own);
-        Offer {
-            window: at,
-            made: 0,
-            control,
-            focus: focus.cloned(),
-            act: act.clone(),
-        }
+    let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, _| Offer {
+        window: at,
+        control,
+        focus: focus.cloned(),
+        act: act.clone(),
     });
-    let made = {
-        let all = cx.default_global::<Mnemonics>();
-        all.made = all.made.saturating_add(1);
-        all.made
+    let own = offer.downgrade();
+    let all = cx.default_global::<Mnemonics>();
+    all.offers.retain(|held| held.upgrade().is_some());
+    let before = match all.drawing.take() {
+        Some((window, before)) if window == at => before,
+        _ => {
+            cx.defer(|cx| cx.default_global::<Mnemonics>().drawing = None);
+            None
+        }
     };
+    let all = cx.default_global::<Mnemonics>();
+    match before.filter(|before| *before != own && all.offers.contains(before)) {
+        Some(before) => {
+            all.offers.retain(|held| *held != own);
+            if let Some(ix) = all.offers.iter().position(|held| *held == before) {
+                all.offers.insert(ix.saturating_add(1), own.clone());
+            }
+        }
+        None if !all.offers.contains(&own) => all.offers.push(own.clone()),
+        None => {}
+    }
+    all.drawing = Some((at, Some(own)));
     offer.update(cx, |offer, _| {
-        offer.made = made;
         offer.control = control;
         offer.focus = focus.cloned();
         offer.act = act;
@@ -1009,7 +1027,6 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
                     .is_some_and(|focus| holder.contains(focus, window))
             })
     });
-    offers.sort_by_key(|offer| offer.read(cx).made);
     let mut controls: Vec<MnemonicControl> = offers.iter().map(|o| o.read(cx).control).collect();
     let titles = match (&bar, modal) {
         (Some(bar), false) => bar.read(cx).mnemonic_titles(),

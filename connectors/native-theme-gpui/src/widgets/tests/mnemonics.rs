@@ -363,6 +363,62 @@ fn a_control_shown_again_keeps_its_place_in_the_turns(cx: &mut TestAppContext) {
     assert_eq!(*log.borrow(), vec!["Name", "New"], "K660: the second turn");
 }
 
+/// A view holding one push button read with mnemonics.
+struct Pane {
+    id: &'static str,
+    label: &'static str,
+    log: Log,
+}
+
+impl Render for Pane {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        let (name, log) = (self.label, self.log.clone());
+        Button::new(self.id)
+            .label(self.label)
+            .mnemonics()
+            .on_click(move |_, _, _| log.borrow_mut().push(name))
+    }
+}
+
+/// Review 24 S4: the turns follow the order the controls are laid in
+/// (K660's creation order) under gpui's cached views too. `&Save` in a
+/// cached view laid before `&Send` in another; with Alt held, the first
+/// view drawn again alone, as a hover of its button would have it, does
+/// not hand the first turn to `&Send`. Shown failing with the offers
+/// ordered by when they were last drawn.
+#[gpui::test]
+fn a_cached_view_drawn_again_keeps_its_controls_turns(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let panes = cx.update(|cx| {
+        let mut pane = |id, label| {
+            let log = log.clone();
+            cx.new(|_| Pane { id, label, log })
+        };
+        (pane("save", "&Save"), pane("send", "&Send"))
+    });
+    let (first, second) = (panes.0.clone(), panes.1.clone());
+    let (cx, _) = stage(cx, &kde(), move |_, _| {
+        let cached = |view: &Entity<Pane>| {
+            gpui::AnyView::from(view.clone()).cached(gpui::StyleRefinement::default())
+        };
+        div()
+            .child(cached(&first))
+            .child(cached(&second))
+            .into_any_element()
+    });
+    // A key first, as gpui draws every view again when the input turns from
+    // the pointer to the keyboard.
+    key(cx, "f5");
+    cx.simulate_modifiers_change(Modifiers::alt());
+    redraw(cx);
+    cx.update(|_, cx| panes.0.update(cx, |_, cx| cx.notify()));
+    redraw(cx);
+    key(cx, "alt-s");
+    cx.simulate_modifiers_change(Modifiers::default());
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["&Save"], "K660: the first turn");
+}
+
 /// K622: a push button sharing its letter with a menu title takes the
 /// first press (the focus alone), the title's menu opens at the second.
 #[gpui::test]
@@ -823,7 +879,7 @@ fn kerned_lines(
 /// without the kern, its line from there (and cut at the label's start
 /// plus its width rounded up, the mark kerning in Noto Sans, K637), and
 /// the title, centred on the width drawn, moves left by half the 3 px, its
-/// line with it. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
+/// line from the whole part of its pen. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
 /// is.
 #[cfg(all(
     feature = "system-fonts",
@@ -864,9 +920,11 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
         );
         let [title_l, _] = column(&title_rows, "the kerned title");
         let [plain_title_l, _] = column(&plain_title, "the plain title");
+        // The pen 1.5 px left, the line from its whole part (core
+        // `qt_mnemonic_line`): 1 or 2 logical pixels at either scale.
         let moved = (plain_title_l - title_l) / scale;
         assert!(
-            moved > 0.0 && moved <= (KERN / 2.0).ceil(),
+            moved.fract() == 0.0 && (moved - KERN / 2.0).abs() <= 0.5,
             "{scale}: K638: the title not centred on the width drawn: moved {moved}"
         );
     }

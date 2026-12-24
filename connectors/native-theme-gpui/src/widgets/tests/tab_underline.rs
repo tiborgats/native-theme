@@ -1132,6 +1132,82 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
     assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
 }
 
+/// Review 24 minor 3: below scale 1 the selected tab's path lies at the
+/// inset `tab.tab(SELECTED).stroke_inset` states, half the line only where
+/// it states none, as kde-breeze does: a patch stating half its pen lays
+/// the same pixels, one stating 0 other ones.
+#[gpui::test]
+fn below_scale_one_the_selected_tab_lies_at_its_stated_inset(base: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch, WidgetState};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let look = crate::widgets::TabLook::of(&r).expect("kde-breeze's tab look");
+    let half = f32::from(look.border_width) / 2.0;
+    assert_eq!(look.stroke_inset, None, "kde-breeze states an inset");
+    let laid = |inset: Option<f32>| {
+        let mut app = base.clone();
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            move |r| {
+                if let Some(inset) = inset {
+                    let tab = TabRule::new()
+                        .states(WidgetState::SELECTED)
+                        .tab(PartPatch::new().stroke_inset(inset));
+                    r.apply_patch(&ThemePatch::new().tab(tab));
+                }
+            },
+            Box::new(|_, _| {
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .w(px(800.))
+                    .child(
+                        TabBar::new("t")
+                            .w_full()
+                            .children(
+                                TAB_NAMES[..3]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(0),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(0.5);
+        redraw(cx);
+        redraw(cx);
+        let tab = bounds(cx, TAB_NAMES[0]);
+        let column = 0.5 * (f32::from(tab.left()) + f32::from(tab.size.width) / 4.0);
+        let mut rows: Vec<(i64, String)> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    let b = q.bounds;
+                    (b.size.height.0 - 1.0).abs() < 0.01
+                        && b.origin.x.0 <= column
+                        && column < b.origin.x.0 + b.size.width.0
+                })
+                .filter_map(|q| {
+                    let colour = q.background.as_solid().map(crate::colors::hsla_to_hex)?;
+                    Some((q.bounds.origin.y.0.round() as i64, colour))
+                })
+                .collect()
+        });
+        rows.sort();
+        rows
+    };
+    let unpatched = laid(None);
+    assert!(!unpatched.is_empty(), "no row of the tab's path laid");
+    assert_eq!(laid(Some(half)), unpatched, "half the pen stated again");
+    assert_ne!(
+        laid(Some(0.0)),
+        unpatched,
+        "the inset 0 laid as half the pen"
+    );
+}
+
 /// Review 20 of the gpui lane, S2: G1's 13.5 pt bars at 0.4 and 0.6 and its
 /// 14 pt bars at 0.3 and 0.6, light and dark (K440), the bar at (10, 50)
 /// under kde-breeze with Noto Sans at that size as the system's UI font: at

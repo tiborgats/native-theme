@@ -1867,7 +1867,8 @@ impl Render for Rooted {
             SelectPrevColumn,
             SelectNextColumn,
             SelectPageUp,
-            SelectPageDown
+            SelectPageDown,
+            Ping
         )
     }
 }
@@ -2004,6 +2005,43 @@ fn an_inline_menu_leaves_escape_and_tab(cx: &mut TestAppContext) {
     assert!(
         cx.update(|window, cx| !menu.read(cx).focus_handle(cx).is_focused(window)),
         "Tab stays in the menu"
+    );
+}
+
+/// Review 24 minor 1: a menu laid in place is no popup, so a letter its
+/// mnemonics do not mark goes on to the window's bindings; KQ-25.2's open
+/// menu that uses it up is a bar's.
+#[gpui::test]
+fn an_inline_menu_passes_an_unmarked_letter_on(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let Ok(binding) = gpui::KeyBinding::load("z", Box::new(Ping), None, false, None, cx) else {
+            panic!("the key does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let (mut cx, page) = rooted(cx);
+    let cx = &mut cx;
+    let (slot, outer) = page.read_with(cx, |p, _| (p.slot.clone(), p.outer.clone()));
+    let menu = cx.update(|window, cx| {
+        let menu = Menu::inline(cx, |b| {
+            b.item(MenuItem::new("&Open"))
+                .item(MenuItem::new("&Last"))
+                .item(MenuItem::new("&Lock"))
+                .mnemonics()
+        });
+        menu.read(cx).focus_handle(cx).focus(window, cx);
+        *slot.borrow_mut() = Some(menu.clone());
+        window.refresh();
+        menu
+    });
+    redraw(cx);
+    key(cx, "z");
+    assert_eq!(*outer.borrow(), ["Ping"], "the binding did not run");
+    key(cx, "l");
+    assert_eq!(
+        menu.read_with(cx, |m, _| m.highlighted()),
+        Some(1),
+        "K606: l"
     );
 }
 
