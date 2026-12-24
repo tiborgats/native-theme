@@ -1,6 +1,7 @@
 package dev.nativetheme.androidhost
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -291,6 +293,7 @@ class SettingsTest {
             }
             for (specimen in SheetSpecimen.entries) {
                 content.show { key(specimen) { SheetRoot(specimen, colors, enabled = true, selected = false) } }
+                val windowReady = awaitFocusedWindow(activity)
                 val seen = mutableListOf<String>()
                 for (press in 1..TAB_PRESSES) {
                     Probe.instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
@@ -300,6 +303,7 @@ class SettingsTest {
                         "specimen" to specimen.id,
                         "press" to press,
                         "property" to "focused",
+                        "window_focus_ready" to windowReady,
                         "rows" to listOf("MAT-5", "goal context: right to left"),
                     )
                     if (node == null) {
@@ -349,6 +353,25 @@ class SettingsTest {
         }
         File(dir, "rtl.toml").writeText(rtl.toString())
         File(dir, "focus.toml").writeText(focus.toString())
+    }
+
+    /**
+     * Waits up to 5 s for the window the Tab key goes to to have the focus: a
+     * dialog specimen's window when the sheet shows one (the activity's
+     * window then loses it), the activity's otherwise (a closed dialog gives
+     * it back on the window manager's clock, and a Tab sent before is lost).
+     * True when it came.
+     */
+    private fun awaitFocusedWindow(activity: ComponentActivity): Boolean {
+        val dialog = rule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+        val until = SystemClock.uptimeMillis() + 5_000
+        while (SystemClock.uptimeMillis() < until) {
+            var focused = false
+            Probe.instrumentation.runOnMainSync { focused = activity.hasWindowFocus() }
+            if (focused != dialog) return true
+            Thread.sleep(50)
+        }
+        return false
     }
 
     companion object {
