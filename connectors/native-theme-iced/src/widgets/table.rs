@@ -90,7 +90,7 @@ const MIRRORED_ONE_RIGHT: f32 = 1.0;
 
 /// The device pixels along one axis, the first and the end (not in it), that
 /// a header's line covering the logical pixels [`from`, `to`) at scale 1
-/// covers at `scale` above 1, by rule R (probe Q29, KQ-29.7: F5's and G10's
+/// covers at `scale` above 1, by rule R (probe Q29, K721: F5's and G10's
 /// header at 1.25, 1.5, 1.75, 2, 3 and 4, both directions; the separators
 /// 12 of 12 a direction, the bottom line 24 of 24): Qt's aliased line
 /// covers the device pixels whose centre lies in (s (from − 1/2), s (to −
@@ -107,7 +107,7 @@ fn rule_r(from: f32, to: f32, scale: f32) -> (f64, f64) {
 /// `pixels`, device pixels from the first to the end, cut to the device
 /// span of a rect `length` long from `at` at `scale`, as `QHeaderView` clips
 /// a section's painting to its rect: from r(s × `at`) to r(s × (`at` +
-/// `length`)) (KQ-29.7: right to left the inner line begins at r(s × its
+/// `length`)) (K721: right to left the inner line begins at r(s × its
 /// drawn left), each section's bottom line at r(s × its left)).
 fn cut_to(pixels: (f64, f64), at: f32, length: f32, scale: f32) -> (f64, f64) {
     let (first, end) = span(at, length, scale);
@@ -140,7 +140,7 @@ fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
 /// rest's last, uncut. Above scale 1 on the device pixels rule R gives for
 /// that column ([`rule_r`]), cut to the rect as above: the inner line right
 /// to left begins at r(s × its drawn left), wholly cut away at 1.5 from 10
-/// (KQ-29.7: sections 102 and 97 from 10 and 13 at 1.25 to 4; at 2 K163,
+/// (K721: sections 102 and 97 from 10 and 13 at 1.25 to 4; at 2 K163,
 /// left to right, sections from 0 of 100, the lines on device 197 to 198
 /// and 397 to 398, the rest's on 599 to 600; K454, right to left, the outer
 /// line on 141 to 142, the inner cut to 338). `None` where the line is cut
@@ -212,7 +212,7 @@ fn halved_bottom(
 /// now above 1, as `QHeaderView` draws it, by rule R ([`rule_r`]): its rows
 /// those of the part's last logical row, its columns those of a line from
 /// the part's first column to its last, cut to `drawn`'s device span where
-/// `cut` (KQ-29.7, 24 of 24 readings: a header 30 high at y 20 on rows 61
+/// `cut` (K721, 24 of 24 readings: a header 30 high at y 20 on rows 61
 /// at 1.25, 73 at 1.5, 85 and 86 at 1.75, 97 and 98 at 2, 146 to 148 at 3,
 /// 194 to 197 at 4; each section's segment from r(s × its left), which
 /// leaves a device column bare after a section; left to right the empty
@@ -247,7 +247,7 @@ fn bottom_line_at(drawn: Rectangle, width: f32, cut: bool) -> Option<Rectangle> 
 /// alone (K163 left to right: at 1 column 99 rows 0 to 29 #d1d2d2, column
 /// 300 row 29 #e6e6e6; at 2 column 198 rows 0 to 58 #d1d2d2, row 59 bare,
 /// column 599 rows 57 and 58 #e6e6e6; K454 the same right to left at 1 and
-/// 2; KQ-29.7 at 1.25 to 4: each separator down to the row above the
+/// 2; K721 at 1.25 to 4: each separator down to the row above the
 /// bottom line, which covers its columns). 0 without a bottom line, and
 /// below 1, where KDE's antialiased lines add where they cross (K454 at
 /// 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec beside it and

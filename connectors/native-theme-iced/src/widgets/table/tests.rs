@@ -3430,11 +3430,11 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
 
 /// Probe Q29 on the table, in the view of 5.5 rows Q11's is, row 5 shown in
 /// part, presses 100 ms apart, the application not told of choices:
-/// KQ-29.14: left on row 4, then three on row 5 within 3 px: the fourth
+/// K728: left on row 4, then three on row 5 within 3 px: the fourth
 /// pairs with the third, a double click, which ends the third's wait, so
 /// row 5 is never scrolled whole; left on row 5's first cell, then on its
 /// third: two plain presses, no double click, the wait run from the second;
-/// KQ-29.15: left on row 4, then right on row 5: the right press starts its
+/// K729: left on row 4, then right on row 5: the right press starts its
 /// own wait; left then right at one point, and right (middle) on row 4 then
 /// on row 5 within 3 px: no double click of the view, the wait run from the
 /// second.
@@ -3492,26 +3492,26 @@ fn a_fourth_press_another_cell_and_a_right_press_as_probe_q29_reads_them() -> Te
     let clicks = [(four, left), (on, left), (on, left), (on, left)];
     let (last, _) = clicked_in_turn(&mut window, (start, gap), &clicks);
     let want = vec![Sent::Row(4), Sent::Row(5), Sent::Row(5)];
-    assert_eq!(*log.borrow(), want, "KQ-29.14: the fourth a double click");
+    assert_eq!(*log.borrow(), want, "K728: the fourth a double click");
     let _ = window.redraw_at(last + wait);
     assert_eq!(
         scrolled_y(&window)?,
         0.0,
-        "KQ-29.14: the fourth ends the third's wait"
+        "K728: the fourth ends the third's wait"
     );
 
     let (mut window, log) = made()?;
     let (last, _) = clicked_in_turn(&mut window, (start, gap), &[(on, left), (far, left)]);
     let want = vec![Sent::Row(5), Sent::Row(5)];
-    assert_eq!(*log.borrow(), want, "KQ-29.14: another cell of the row");
-    shown_after(&mut window, last, "KQ-29.14: another cell of the row")?;
+    assert_eq!(*log.borrow(), want, "K728: another cell of the row");
+    shown_after(&mut window, last, "K728: another cell of the row")?;
 
     let middle = mouse::Button::Middle;
     for (first, second, what) in [
-        ((four, left), right, "KQ-29.15: left on 4, right on 5"),
-        ((on, left), right, "KQ-29.15: left then right"),
-        ((four, right), right, "KQ-29.15: right on 4 and on 5"),
-        ((four, middle), middle, "KQ-29.15: middle on 4 and on 5"),
+        ((four, left), right, "K729: left on 4, right on 5"),
+        ((on, left), right, "K729: left then right"),
+        ((four, right), right, "K729: right on 4 and on 5"),
+        ((four, middle), middle, "K729: middle on 4 and on 5"),
     ] {
         let (mut window, _) = made()?;
         let (last, _) = clicked_in_turn(&mut window, (start, gap), &[first, (on, second)]);
@@ -5049,7 +5049,7 @@ fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> 
 
 /// Above 1 a table draws its header's bottom line on the device rows
 /// [`bottom_line_at`] gives and no other, the separator above it down to
-/// them, in both directions (KQ-29.7's rule R at 1.25, 1.5, 1.75 and 3).
+/// them, in both directions (K721's rule R at 1.25, 1.5, 1.75 and 3).
 #[test]
 fn above_one_the_headers_bottom_line_is_drawn_on_the_rows_rule_r_gives() -> TestResult {
     for scale in [1.25_f32, 1.5, 1.75, 3.0] {
@@ -5276,7 +5276,7 @@ enum Px {
 }
 
 /// Above scale 1 a header's lines cover the device pixels `QHeaderView`'s
-/// do, by rule R (probe Q29, KQ-29.7: F5's and G10's header, sections 102
+/// do, by rule R (probe Q29, K721: F5's and G10's header, sections 102
 /// and 97 wide in one 260 by 30 at window (10, 20) and (13, 20), left to
 /// right and right to left, light, at 1.25, 1.5, 1.75, 2, 3 and 4; the
 /// readings of `out_q29_header_*`, each run twice alike): the separators'

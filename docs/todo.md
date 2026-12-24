@@ -5734,13 +5734,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
       double-click press (K549, K550); a right or middle double click leaves the first press's wait
       running (K552); Control and a double click on the chosen row clear its choice at the first release,
-      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Probe Q29 (KQ-29.14, KQ-29.15), built:
+      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Probe Q29 (K728, K729), built:
       a fourth press pairs with the third, a double click ending the third's wait; a press on another cell
       of a table's row, more than 5 px off, is a plain press, with Control or Shift held too, the wait run
       from it; a right press after a left starts its own wait; left then right at one point, and a right or
       middle press on two rows within 3 px, are no double click of the view, the wait run from the second
       (test `a_fourth_press_another_cell_and_a_right_press_as_probe_q29_reads_them`; Control's and Shift's
-      choice on another cell, KQ-29.14's, not tested). Not measured: two taps of a finger (XTest has no
+      choice on another cell, K728's, not tested). Not measured: two taps of a finger (XTest has no
       touch device). Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests
       `a_press_shows_the_current_row_one_double_click_later`,
@@ -5758,17 +5758,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
       a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
       against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
-      Crate: iced; size S; checked: probe Q6 (K508), probe Q29 (KQ-29.1 to KQ-29.3), the test
+      Crate: iced; size S; checked: probe Q6 (K508), probe Q29 (K715 to K717), the test
       `two_rows_parts_below_a_pixel_share_no_pixel`. Build: the tint, from a datum core states (none yet);
       release in the sorting: 0.8.3.
-      *iced, 2026-12-24 (probe Q29; the rows cited KQ-29.n until core numbers them):* Measured: KQ-29.1 to
-      KQ-29.3, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, light and dark, focused and not: the edge's device row goes to
+      *iced, 2026-12-24 (probe Q29):* Measured: K715 to
+      K717, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, light and dark, focused and not: the edge's device row goes to
       the row holding its centre, a centre on the edge to the upper row; with alternating colours a selected odd
       (AlternateBase) row's edge row reads a lighter tint, by the scale alone and not by how much of the row lies
       in it (unfocused light #c5e2f5, #c6e2f5, #c5e2f5, #c7e2f5, #c7e2f5 at 0.9 to 0.6 against #c2e0f5; the dark
-      and focused tints in KQ-29.1), and at 0.5 no edge lies inside a device row; without alternating colours
-      always the plain fill (KQ-29.2); with the grid on the edge row holds the grid's line, and a list insets its
-      selection, so its edge rows never hold the fill (KQ-29.3). Left: no formula gives the tint from the scale,
+      and focused tints in K715), and at 0.5 no edge lies inside a device row; without alternating colours
+      always the plain fill (K716); with the grid on the edge row holds the grid's line, and a list insets its
+      selection, so its edge rows never hold the fill (K717). Left: no formula gives the tint from the scale,
       so the connector can draw it only from a datum core states; the centre rule and the plain fill without
       alternation are what the connector draws (K508); whether it gives a centre on the edge to the upper
       row is not checked. Not built in iced round 43.

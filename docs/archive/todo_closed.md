@@ -5252,7 +5252,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
       `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
       0.8.3.
-      *iced, 2026-12-24 (probe Q29; the rows cited KQ-29.n until core numbers them):* Measured: KQ-29.7 read F5's
+      *iced, 2026-12-24 (probe Q29):* Measured: K721 read F5's
       and G10's header at 1.25, 1.5, 1.75, 2, 3 and 4, both directions, light: rule R, a line at logical column x
       covers the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)]; left to right x is the inner
       section's `right()` and the last section's end (12 of 12); right to left the outer line at the drawn left
@@ -5262,7 +5262,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       1.5, 1.75 and 3, with tests at the six scales read (not built in iced round 43); dark and other fonts not
       read.
   *Closed 2026-12-24, fixed (1854a2927):* above scale 1 `section_line_at`, `bottom_line_at` and
-      `above_bottom_line` draw a header's lines by rule R (KQ-29.7) in both directions, a section's bottom line and
+      `above_bottom_line` draw a header's lines by rule R (K721) in both directions, a section's bottom line and
       the inner line right to left cut to the section's device span; the tests
       `above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does` (the 24 readings, separators and bottom
       row column by column) and `above_one_the_headers_bottom_line_is_drawn_on_the_rows_rule_r_gives`. limits.md's

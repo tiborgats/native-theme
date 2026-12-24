@@ -870,12 +870,14 @@ pub(crate) fn paint_part_layered<Renderer: iced_core::Renderer>(
 /// [`paint_part_at`], in layers cut to the `layers` given where
 /// [`paint_part_layered`] says so; whether it drew in them. A look whose
 /// part states its clip (`PartClip::DevicePixelBox`) has its fill and its
-/// stroke cut to `bounds` on whole device pixels at every scale
-/// ([`crate::scale::with_clip`]): of a pen laid as cells ([`lay`]) and of a
-/// fill only the pixels inside are kept ([`body`]), and a line iced draws
-/// as a quad's border is drawn whole in a layer cut to that box
-/// ([`stroke`]); the shadows are not cut (K449: a table
-/// cell's pen of 1 on its edge leaves its inner half).
+/// stroke cut to the mask of `bounds` on whole device pixels at every scale
+/// ([`crate::scale::with_clip`]), each pixel in the mask keeping its own
+/// coverage, the band beyond the box's exact edge too where the edge rounds
+/// outward: of a pen laid as cells ([`lay`]) and of a fill only the pixels
+/// in the mask are kept ([`body`]), and a line iced draws as a quad's
+/// border is drawn whole in a layer cut to the mask ([`stroke`]); the
+/// shadows are not cut (K217, K449, K734 to K738: a table cell's pen of 1 on
+/// its edge leaves its inner half).
 fn paint_part_in<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,

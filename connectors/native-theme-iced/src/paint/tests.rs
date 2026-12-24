@@ -4312,7 +4312,7 @@ fn left_edge_of(
 /// cut by the cell's clip on whole device pixels (K217, K449): its inner
 /// half at 1 and 2, Qt's 1 px pen at 0.75 and 0.5, and at 1.25 on an edge
 /// at device 151.25 the band's 0.875 of pixel 151, which the clip's mask
-/// holds whole (probe Q30, KQ-30.2), the pixel outside the edge the view's
+/// holds whole (probe Q30, K735), the pixel outside the edge the view's
 /// base.
 #[test]
 fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str> {
@@ -4378,7 +4378,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str>
     assert_eq!(base, Color::WHITE);
     let look = Look::of(&cell, "list.highlight", None).map_err(|_| "the cell")?;
     // A left edge on a whole device pixel at 1, 2, 0.75 and 0.5; at 1.25 on
-    // device 151.25 (KQ-30.2), which the clip's mask holds from 151: that
+    // device 151.25 (K735), which the clip's mask holds from 151: that
     // pixel keeps the band's own coverage, 0.875 of it.
     for (x, scale, want) in [
         (8.0, 1.0, 0x8fd0f2),
