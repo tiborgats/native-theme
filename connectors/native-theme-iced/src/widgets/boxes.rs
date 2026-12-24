@@ -263,11 +263,14 @@ where
 /// `close` (a [`close_button`]) at its trailing one, from right to left
 /// where `r`'s direction is, the title's room ending `layout.widget_gap`
 /// before the button, as [`super::Dialog`] keeps them apart; as high as the
-/// higher of the two rounded up to a whole logical pixel, each centred
-/// down it in whole logical pixels: the title with the odd pixel above it, as
-/// Kirigami's beside its close button (kde-more.md K269: 25 high beside
-/// 34, 5 below the row's top, not 4.5), the close button with it below.
-/// [`super::Dialog`] lays its header so itself.
+/// higher of the two, each centred down it. Where the theme states
+/// Kirigami's title placement (`dialog.title_placement`, `RoundedHalfUp`)
+/// the height is rounded up to a whole logical pixel and each part stands
+/// on a whole one: the title with the odd pixel above it, as Kirigami's
+/// beside its close button (kde-more.md K269: 25 high beside 34, 5 below
+/// the row's top, not 4.5), the close button with it below; else each at
+/// the exact half, as iced centres. [`super::Dialog`] lays its header so
+/// itself.
 pub fn dialog_header<'a, Message, Renderer>(
     r: &ResolvedTheme,
     title: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -282,6 +285,7 @@ where
         rule: placed::Rule::Header {
             rtl: r.context.direction == native_theme::Direction::Rtl,
             gap: super::dialog::title_gap(r),
+            half_up: super::dialog::title_half_up(r),
         },
     })
 }

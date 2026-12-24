@@ -487,6 +487,42 @@ fn dialog_headers_title_has_the_odd_pixel_above() -> TestResult {
     Ok(())
 }
 
+/// Kirigami's title placement holds only where the theme states it
+/// (`dialog.title_placement`): under adwaita, which states none, the title
+/// 25 high beside the close button 34 high stands at the exact half, 4.5
+/// down, and a header of parts 34.5 and 25 high is 34.5 high, its button
+/// 4.75 down, not rounded to whole pixels; kde-breeze's, which states it,
+/// stands 5 down.
+#[test]
+fn dialog_headers_title_is_kirigamis_only_where_stated() -> TestResult {
+    for (preset, want) in [(Preset::Adwaita, 4.5), (Preset::KdeBreeze, 5.0)] {
+        let r = Model::preset(preset).resolve(&ThemeContext::light());
+        let header = dialog_header(
+            &r,
+            Space::new().width(40.0).height(25.0),
+            Space::new().width(34.0).height(34.0),
+        );
+        let window = Window::new(header, Size::new(200.0, 100.0))?;
+        let title = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no title")?
+            .bounds();
+        assert_eq!(title.y, want, "{preset:?}");
+    }
+    let r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let header = dialog_header(
+        &r,
+        Space::new().width(40.0).height(34.5),
+        Space::new().width(34.0).height(25.0),
+    );
+    let window = Window::new(header, Size::new(200.0, 100.0))?;
+    let row = Layout::new(&window.node);
+    let close = row.children().nth(1).ok_or("no close button")?.bounds();
+    assert_eq!((row.bounds().height, close.y), (34.5, 4.75));
+    Ok(())
+}
+
 /// [`dialog_header`] keeps `layout.widget_gap` between the title and the
 /// close button, as [`super::super::Dialog`] does: a title that fills its
 /// room ends that far before the

@@ -69,6 +69,11 @@ pub(crate) struct DialogLook {
     /// window as KDE holds it below scale 1, the panel at half the spare
     /// room with the half up, its fill an item of Qt Quick's scene graph.
     kirigami: bool,
+    /// Whether the theme states Kirigami's placement of the title beside
+    /// the close button (`dialog.title_placement`, `RoundedHalfUp`:
+    /// kde-more.md K269 (4), K334 (4)): each in whole pixels, the title
+    /// with the odd one above it.
+    title_half_up: bool,
 }
 
 /// The paddings of the header, the content and the footer.
@@ -184,7 +189,17 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
             r.layout.overlay_dialog_placement,
             Some(OverlayDialogPlacement::RoundedHalfUp)
         ),
+        title_half_up: title_half_up(r),
     })
+}
+
+/// Whether `r` states Kirigami's placement of a dialog's title beside its
+/// close button (`dialog.title_placement`).
+pub(super) fn title_half_up(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.dialog.title_placement,
+        Some(native_theme::DialogTitlePlacement::RoundedHalfUp)
+    )
 }
 
 /// The icon of a dialog's accepting button (`accept`), or of the one that
@@ -218,8 +233,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// kde-breeze's) in whole pixels, the half rounded up, in the window's
 /// overlay as KDE holds it below scale 1, its fill on the device pixels Qt
 /// Quick's scene graph gives it (kde-more.md K269, K412). The title beside
-/// the close button stands half the header's room left below its top, the
-/// odd pixel above it, as Kirigami's (K269).
+/// the close button stands half the header's room left below its top;
+/// where the theme states Kirigami's title placement
+/// (`dialog.title_placement`), on a whole pixel, the odd one above it, as
+/// Kirigami's (K269 (4)).
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
@@ -490,6 +507,18 @@ pub(super) fn middle_down(spare: f32, odd_above: bool) -> f32 {
     down.max(0.0)
 }
 
+/// How far down a title (`odd_above`) or the close button beside it stands
+/// in a header `spare` higher than it: [`middle_down`] where the theme
+/// states Kirigami's title placement (`half_up`, `dialog.title_placement`
+/// `RoundedHalfUp`, K269 (4)); else at the exact half, as iced centres.
+pub(super) fn title_down(spare: f32, odd_above: bool, half_up: bool) -> f32 {
+    if half_up {
+        middle_down(spare, odd_above)
+    } else {
+        (spare / 2.0).max(0.0)
+    }
+}
+
 /// Whether the content laid out at `body` is higher than its view.
 fn scrolls(body: Layout<'_>) -> bool {
     body.children().next().is_some_and(|view| {
@@ -658,10 +687,12 @@ where
                 width - pad.right - part
             }
         };
-        // A part centred down the header in whole pixels: the title with
-        // the odd one above it, the close button with it below.
+        // A part centred down the header, where the theme states Kirigami's
+        // placement in whole pixels: the title with the odd one above it,
+        // the close button with it below.
+        let half_up = look.title_half_up;
         let beside_top = |part: f32, odd_above: bool| {
-            above.top + middle_down(head - above.y() - part, odd_above)
+            above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
         let title_at = Point::new(
             across(above, title.size().width, true),
