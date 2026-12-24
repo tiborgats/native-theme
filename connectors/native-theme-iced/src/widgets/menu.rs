@@ -492,13 +492,7 @@ impl TextLook {
             });
             kerns == Some(true)
         };
-        let label = kerns
-            .then_some(match place {
-                Place::Centre => Some((at.x, at.x + unsplit.ceil())),
-                Place::Start => Some((at.x, at.x + unsplit.ceil())),
-                Place::End => None,
-            })
-            .flatten();
+        let label = kerns.then(|| place.label(at.x, unsplit)).flatten();
         let mut x = place.start(at.x, unsplit, drawn);
         let mut order: Vec<usize> = (0..pieces.len()).collect();
         if backwards {
@@ -788,6 +782,17 @@ impl Place {
             Self::Start => x,
             Self::End => x + unsplit - drawn,
             Self::Centre => x - (drawn - unsplit) / 2.0,
+        }
+    }
+
+    /// The label's rect across, from `x` where its unsplit text, `unsplit`
+    /// wide, is laid out, which a kerned mark's line is cut at (K670): its
+    /// laid-out width rounded up to a whole pixel, as a title's content rect
+    /// ends; `None` for a label aligned to its end, which was not measured.
+    fn label(self, x: f32, unsplit: f32) -> Option<(f32, f32)> {
+        match self {
+            Self::Start | Self::Centre => Some((x, x + unsplit.ceil())),
+            Self::End => None,
         }
     }
 }

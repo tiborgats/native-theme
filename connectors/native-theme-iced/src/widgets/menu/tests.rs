@@ -3103,6 +3103,7 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
         )
         .map_err(|e| format!("{e:?}"))?;
         let field = iced_widget::text_input("", "")
+            .id(widget::Id::new("field"))
             .on_input(|_| ())
             .width(200.0);
         let column = iced_widget::column![element, field].spacing(40.0);
@@ -3131,6 +3132,26 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
             bar_focus(&window)?,
             !with_field,
             "{with_field}: the bar's focus"
+        );
+        // Review 40, minor 3: the further Escape is the field's, which it
+        // unfocuses (iced's text input captures it), or the bar's, kept.
+        let focused = window.focused().is_some();
+        assert_eq!(focused, with_field, "{with_field}: the field's focus kept");
+        let escape = crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+        );
+        let (captured, _) = send_told(&mut window, escape, at(file));
+        assert!(captured, "{with_field}: the further Escape is taken");
+        assert!(
+            window.focused().is_none(),
+            "{with_field}: the further Escape reaches the field"
+        );
+        assert_eq!(
+            bar_focus(&window)?,
+            !with_field,
+            "{with_field}: the bar keeps its focus"
         );
     }
     Ok(())
@@ -4307,6 +4328,19 @@ fn an_open_columns_line_is_drawn_on_the_certain_columns() -> TestResult {
     assert!(!line.antialiased, "an entry's line is aliased");
     (line.left, line.right) = (137.5, 150.25);
     assert_eq!(certain_columns(&line), Some(138..150), "137.5 to 150.25");
+    // Review 40, minor 2: and it is drawn there, on core's rows.
+    let rows = line.aliased_rows().ok_or("no rows")?;
+    let mut recorder = crate::paint::tests::Recorder::default();
+    let clip = Rectangle::with_size(Size::new(400.0, 800.0));
+    draw_qt_line(&mut recorder, (line, 1.25), Color::BLACK, clip);
+    let drawn: Vec<Rectangle> = recorder.0.iter().map(|(quad, _)| quad.bounds).collect();
+    let want = Rectangle {
+        x: 138.0 / 1.25,
+        y: rows.start as f32 / 1.25,
+        width: 12.0 / 1.25,
+        height: (rows.end - rows.start) as f32 / 1.25,
+    };
+    assert_eq!(drawn, [want], "drawn on columns 138 to 149");
     (line.left, line.right) = (137.3, 150.25);
     assert_eq!(
         certain_columns(&line),
@@ -4412,6 +4446,18 @@ fn a_kerned_marks_line_is_cut_at_the_label() -> TestResult {
     Ok(())
 }
 
+/// Review 40, minor 3 (K670): a title's line, its pieces centred, is cut at
+/// the same rect as an entry's, from the label's start to its laid-out width
+/// rounded up; a label aligned to its end is cut nowhere, not measured.
+#[test]
+fn a_kerned_mark_s_line_is_cut_at_the_rounded_label() -> TestResult {
+    for place in [Place::Centre, Place::Start] {
+        assert_eq!(place.label(10.0, 33.2), Some((10.0, 44.0)), "{place:?}");
+    }
+    assert_eq!(Place::End.label(10.0, 33.2), None);
+    Ok(())
+}
+
 /// Review 39 S1, K670: whether a mark kerns is core's `qt_mark_kerns` on
 /// the face the label is shaped in, not an exact comparison of two float
 /// sums: Noto Sans `&File`'s pieces, `F` and `ile`, sum to the unsplit
@@ -4439,15 +4485,44 @@ fn a_mark_kerns_by_core_s_rule() -> TestResult {
         if families.iter().any(|drawn_in| drawn_in != family) {
             return Ok(None);
         }
-        Ok(Some(mark_kerns(&paragraph, drawn, paragraph.min_width())))
+        let unsplit = paragraph.min_width();
+        Ok(Some((
+            mark_kerns(&paragraph, drawn, unsplit),
+            drawn != unsplit,
+        )))
     };
     assert_eq!(
-        kerns("Noto Sans", &["F", "ile"], "File")?,
+        kerns("Noto Sans", &["F", "ile"], "File")?.map(|(kerned, _)| kerned),
         Some(Some(false)),
         "&File"
     );
+    // Review 40, minor 1: labels whose pieces' sum is not the unsplit
+    // width, which an exact comparison would take as kerned, are not.
+    let mut noisy = Vec::new();
+    for pieces in [
+        &["F", "ile"][..],
+        &["E", "dit"],
+        &["V", "iew"],
+        &["H", "elp"],
+        &["N", "ew"],
+        &["O", "pen"],
+        &["Q", "uit"],
+        &["Re", "l", "oad"],
+        &["Comm", "a", "nd Palette"],
+        &["Toggle Side ", "P", "anel"],
+    ] {
+        let whole = pieces.concat();
+        if let Some((kerned, true)) = kerns("Noto Sans", pieces, &whole)? {
+            assert_eq!(kerned, Some(false), "{whole}: noise is no kerning");
+            noisy.push(whole);
+        }
+    }
+    assert!(
+        !noisy.is_empty(),
+        "no label's pieces sum other than its unsplit width"
+    );
     match kerns("DejaVu Sans", &["T", "o"], "To")? {
-        Some(kerned) => assert_eq!(kerned, Some(true), "T&o"),
+        Some((kerned, _)) => assert_eq!(kerned, Some(true), "T&o"),
         None => println!("skipped T&o: DejaVu Sans not installed"),
     }
     Ok(())
