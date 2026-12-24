@@ -358,7 +358,9 @@ let controls: Column<'_, Message> = column![
   arrow centred in `menu.arrow_column`; every row is as wide as the
   widest, the panel's padding and line round them, a shortcut
   `menu.shortcut_gap` from its label at least (kde-breeze 4, K816; else
-  `layout.widget_gap`), and the first entry
+  `layout.widget_gap`), the rows of a menu with no shortcut ending
+  `menu.trailing_padding_without_shortcuts` after their text where stated
+  (kde-breeze 15, K873; else the item's trailing padding), and the first entry
   drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
   under `style`). `bar` draws its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab

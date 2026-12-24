@@ -4123,21 +4123,29 @@ fn every_function_with_the_parts_unstated() -> TestResult {
     Ok(())
 }
 
-/// A `calendar.popup` that states a fill is the date picker's panel, in
-/// place of the menu's (kde-breeze states none: a measure entry, K241).
+/// A `calendar.popup` that states a fill is the date picker's panel
+/// (kde-breeze's, the menu panel's, K859), a patched one too; where it
+/// states none, the menu's panel.
 #[cfg(feature = "iced_aw")]
 #[test]
 fn date_picker_panel_is_the_calendars_popup_where_stated() -> TestResult {
     use iced_aw::style::Status;
     let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    assert!(r.calendar.popup.stated.is_empty());
+    assert!(r.calendar.popup.stated.contains(PartStated::FILL));
+    let background = |r: &ResolvedTheme| -> crate::Mapped<Option<IcedColor>> {
+        let style = super::aw::date_picker(r)?;
+        Ok(background_color(Some(
+            style(&to_theme(r)?, Status::Active).background,
+        )))
+    };
+    let popup = super::super::fill_of(&r.calendar.popup, "calendar.popup")?;
+    assert_eq!(background(&r)?, popup);
     let fill = native_theme::Color::rgb(0.25, 0.5, 0.75);
     r.calendar.popup.fill = native_theme::Paint::Solid(fill);
-    r.calendar.popup.stated = PartStated::FILL;
-    let theme = to_theme(&r)?;
-    let style = super::aw::date_picker(&r)?;
-    let s = style(&theme, Status::Active);
-    assert_eq!(background_color(Some(s.background)), Some(to_color(fill)));
+    assert_eq!(background(&r)?, Some(to_color(fill)));
+    r.calendar.popup.stated = PartStated::default();
+    let menu = super::super::fill_of(&r.menu.panel(WidgetState::NONE), "menu")?;
+    assert_eq!(background(&r)?, menu);
     Ok(())
 }
 

@@ -19,7 +19,7 @@ pub struct StatusBarWidget {
     /// The space between adjacent items, in logical pixels: between the
     /// boxes of two items, and between the last item and the room the bar's
     /// trailing padding keeps for a size grip; `None` where no source states
-    /// it.
+    /// it (the toolkit's own space).
     pub item_gap: Option<f32>,
 }
 

@@ -2410,13 +2410,6 @@ const SPIN_REPEAT_DELAY_MS: u32 = 500;
 // breeze v6.8.4)
 const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
 
-/// The interval of a held key's repeats, in milliseconds.
-// `timings.key_repeat_interval_ms`: kde-more.md K823 (measured, probe Q37, offscreen with the KDE
-// platform theme): `QStyleHints::keyboardAutoRepeatRate` 30 a second, so 1000 / 30 = 33.3 ms, the
-// nearest whole millisecond the field holds; the rate a KWin session sends its clients was not
-// read (the delay is KWin's, K823)
-const KEY_REPEAT_INTERVAL_MS: u32 = 33;
-
 /// What a list or a table view waits beyond the double-click interval before
 /// it scrolls a pressed, partly shown row whole, in milliseconds.
 // `timings.row_reveal_extra_ms`: kde-more.md K503 (probe Q6, real input, measured): the scroll
@@ -2933,11 +2926,6 @@ const LIST_SORT_ARROW_GAP: f32 = 4.0;
 // fit at scale 2, the apex at (89, 12), the arms to 84.5 and 93.5)
 const LIST_SORT_ARROW_SIZE: f32 = 10.0;
 
-/// The pen of a sorted column header's arrow.
-// `list.sort_arrow` stroke width: kde-more.md K817 (measured, probe Q37, scale 2: a pen of 1.0
-// logical px, square caps, mitred, 0 pixels differing; at scale 1 no exact fit)
-const LIST_SORT_ARROW_PEN: f32 = 1.0;
-
 /// The width of a table's grid lines.
 // `list.grid_width`: kde-more.md K818 (measured, probe Q37, `QTableView` 3 x 3 with `showGrid`,
 // light and dark: 1 device px at 1, 2 at 2, 1 or 2 by place at 1.25), K75 (the grid's colour)
@@ -2999,7 +2987,13 @@ type EdgeReading = (f32, RowEdge, f32, u32, u32);
 // read two colours a step apart and a cover of 1/2 either row, so neither is stated there; at 1.2
 // the cover 0.6, and at 1.75 and 2.25 every cover, the plain fill; K767: the same beside a
 // selected neighbour, K768 beside two, K770 right to left, K771 beside a hovered neighbour.
-const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 113]); 2] = [
+// kde-more.md K849, K850 (measured, probe Q38, the same set-up, each run twice, equal): the rule
+// at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3 and 1.4, the rows after 1.2's; at 0.35 the cover 0.75 read
+// two colours a step apart and a cover of 1/2 either row, so neither is stated there; at 1.6 and
+// 1.8 every cover the plain fill; K851: at 2.5 every cut edge a tie, the bottom one the plain
+// fill, at 3 no edge cuts a device row; K852: the same beside a selected neighbour, K853 beside
+// a hovered one; K854: the tint is keyed on the scale, no table holds at every scale.
+const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 172]); 2] = [
     (
         [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
         [
@@ -3116,6 +3110,65 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 113]); 2] = [
             (1.1, RowEdge::Bottom, 0.9, 0x43b0_eaff, 0xc4e1_f5ff),
             (1.2, RowEdge::Top, 0.8, 0x43b0_e9ff, 0xc3e1_f5ff),
             (1.2, RowEdge::Bottom, 0.8, 0x43b0_e9ff, 0xc3e1_f5ff),
+            (0.45, RowEdge::Top, 0.55, 0x58b9_ecff, 0xcae3_f6ff),
+            (0.45, RowEdge::Top, 0.6, 0x58b9_ebff, 0xcae3_f5ff),
+            (0.45, RowEdge::Top, 0.65, 0x57b8_ebff, 0xcae3_f5ff),
+            (0.45, RowEdge::Top, 0.7, 0x56b8_ebff, 0xc9e3_f5ff),
+            (0.45, RowEdge::Top, 0.75, 0x55b7_ebff, 0xc8e3_f6ff),
+            (0.45, RowEdge::Top, 0.8, 0x52b6_eaff, 0xc7e2_f5ff),
+            (0.45, RowEdge::Top, 0.85, 0x4eb5_eaff, 0xc7e2_f6ff),
+            (0.45, RowEdge::Top, 0.9, 0x49b2_eaff, 0xc6e2_f5ff),
+            (0.45, RowEdge::Top, 0.95, 0x44b0_eaff, 0xc3e0_f6ff),
+            (0.45, RowEdge::Bottom, 0.5, 0x56b8_eaff, 0xc9e3_f5ff),
+            (0.45, RowEdge::Bottom, 0.55, 0x57b9_ecff, 0xcae4_f6ff),
+            (0.45, RowEdge::Bottom, 0.6, 0x58b8_ebff, 0xc9e3_f5ff),
+            (0.45, RowEdge::Bottom, 0.65, 0x56b9_ebff, 0xcae3_f5ff),
+            (0.45, RowEdge::Bottom, 0.7, 0x56b8_ebff, 0xc9e3_f5ff),
+            (0.45, RowEdge::Bottom, 0.75, 0x54b7_ebff, 0xc9e3_f6ff),
+            (0.45, RowEdge::Bottom, 0.8, 0x52b7_eaff, 0xc8e2_f5ff),
+            (0.45, RowEdge::Bottom, 0.85, 0x4eb4_eaff, 0xc7e2_f6ff),
+            (0.45, RowEdge::Bottom, 0.9, 0x4ab2_eaff, 0xc5e2_f5ff),
+            (0.45, RowEdge::Bottom, 0.95, 0x43b1_e9ff, 0xc4e1_f5ff),
+            (0.4, RowEdge::Top, 0.6, 0x5bb9_ebff, 0xc9e3_f5ff),
+            (0.4, RowEdge::Top, 0.8, 0x53b7_eaff, 0xc8e2_f5ff),
+            (0.4, RowEdge::Bottom, 0.6, 0x59ba_ebff, 0xcae4_f5ff),
+            (0.4, RowEdge::Bottom, 0.8, 0x53b6_ebff, 0xc8e3_f5ff),
+            (0.35, RowEdge::Top, 0.55, 0x5cbb_ecff, 0xcbe4_f6ff),
+            (0.35, RowEdge::Top, 0.6, 0x5cba_ebff, 0xcae3_f5ff),
+            (0.35, RowEdge::Top, 0.65, 0x5bba_ecff, 0xcae4_f6ff),
+            (0.35, RowEdge::Top, 0.7, 0x5ab9_ebff, 0xcae2_f5ff),
+            (0.35, RowEdge::Top, 0.8, 0x54b8_ebff, 0xc8e3_f5ff),
+            (0.35, RowEdge::Top, 0.85, 0x50b5_eaff, 0xc7e2_f6ff),
+            (0.35, RowEdge::Top, 0.9, 0x4ab2_eaff, 0xc6e2_f5ff),
+            (0.35, RowEdge::Top, 0.95, 0x44b1_eaff, 0xc4e1_f6ff),
+            (0.35, RowEdge::Bottom, 0.55, 0x5cba_ecff, 0xcbe4_f6ff),
+            (0.35, RowEdge::Bottom, 0.6, 0x5bbb_ebff, 0xcbe4_f5ff),
+            (0.35, RowEdge::Bottom, 0.65, 0x5aba_ebff, 0xcbe4_f6ff),
+            (0.35, RowEdge::Bottom, 0.7, 0x59b8_ebff, 0xcae3_f5ff),
+            (0.35, RowEdge::Bottom, 0.8, 0x55b7_ebff, 0xc8e3_f5ff),
+            (0.35, RowEdge::Bottom, 0.85, 0x50b5_eaff, 0xc7e2_f6ff),
+            (0.35, RowEdge::Bottom, 0.9, 0x4bb3_e9ff, 0xc6e2_f5ff),
+            (0.35, RowEdge::Bottom, 0.95, 0x45b0_eaff, 0xc3e1_f6ff),
+            (0.3, RowEdge::Top, 0.6, 0x5ebb_ebff, 0xcbe4_f5ff),
+            (0.3, RowEdge::Top, 0.7, 0x5aba_ebff, 0xcbe3_f5ff),
+            (0.3, RowEdge::Top, 0.8, 0x54b7_ebff, 0xc9e4_f5ff),
+            (0.3, RowEdge::Top, 0.9, 0x4bb3_eaff, 0xc6e2_f5ff),
+            (0.3, RowEdge::Bottom, 0.5, 0x5ebb_ecff, 0xcbe4_f5ff),
+            (0.3, RowEdge::Bottom, 0.6, 0x5dbb_ebff, 0xcce5_f5ff),
+            (0.3, RowEdge::Bottom, 0.7, 0x5bba_ecff, 0xcae3_f5ff),
+            (0.3, RowEdge::Bottom, 0.8, 0x56b7_eaff, 0xc8e4_f5ff),
+            (0.3, RowEdge::Bottom, 0.9, 0x4bb3_eaff, 0xc6e1_f5ff),
+            (0.25, RowEdge::Top, 0.75, 0x59b9_ecff, 0xcbe3_f6ff),
+            (0.25, RowEdge::Bottom, 0.5, 0x60bc_ecff, 0xcce4_f5ff),
+            (0.25, RowEdge::Bottom, 0.75, 0x59b9_ebff, 0xcae3_f6ff),
+            (1.3, RowEdge::Top, 0.7, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.3, RowEdge::Top, 0.8, 0x42af_e9ff, 0xc3e1_f5ff),
+            (1.3, RowEdge::Top, 0.9, 0x41af_e9ff, 0xc3e1_f5ff),
+            (1.3, RowEdge::Bottom, 0.7, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.3, RowEdge::Bottom, 0.8, 0x42af_e9ff, 0xc3e1_f5ff),
+            (1.3, RowEdge::Bottom, 0.9, 0x41af_e9ff, 0xc3e1_f5ff),
+            (1.4, RowEdge::Top, 0.8, 0x3faf_e9ff, 0xc2e1_f5ff),
+            (1.4, RowEdge::Bottom, 0.8, 0x3faf_e9ff, 0xc2e1_f5ff),
         ],
     ),
     (
@@ -3234,6 +3287,65 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 113]); 2] = [
             (1.1, RowEdge::Bottom, 0.9, 0x3caa_e3ff, 0x1b40_53ff),
             (1.2, RowEdge::Top, 0.8, 0x3ca9_e2ff, 0x1c40_53ff),
             (1.2, RowEdge::Bottom, 0.8, 0x3ca9_e2ff, 0x1b40_53ff),
+            (0.45, RowEdge::Top, 0.55, 0x399a_cdff, 0x1b3c_4eff),
+            (0.45, RowEdge::Top, 0.6, 0x389a_ccff, 0x1b3c_4eff),
+            (0.45, RowEdge::Top, 0.65, 0x389a_cdff, 0x1b3c_4dff),
+            (0.45, RowEdge::Top, 0.7, 0x399b_ceff, 0x1b3c_4eff),
+            (0.45, RowEdge::Top, 0.75, 0x399c_d1ff, 0x1b3d_4fff),
+            (0.45, RowEdge::Top, 0.8, 0x3a9e_d3ff, 0x1b3d_4fff),
+            (0.45, RowEdge::Top, 0.85, 0x3aa1_d7ff, 0x1b3f_50ff),
+            (0.45, RowEdge::Top, 0.9, 0x3ba4_dcff, 0x1b3e_52ff),
+            (0.45, RowEdge::Top, 0.95, 0x3ca8_e2ff, 0x1b40_54ff),
+            (0.45, RowEdge::Bottom, 0.5, 0x389a_cdff, 0x1b3c_4eff),
+            (0.45, RowEdge::Bottom, 0.55, 0x389a_cdff, 0x1c3d_4eff),
+            (0.45, RowEdge::Bottom, 0.6, 0x3999_ccff, 0x1b3c_4eff),
+            (0.45, RowEdge::Bottom, 0.65, 0x389a_ceff, 0x1b3c_4eff),
+            (0.45, RowEdge::Bottom, 0.7, 0x399b_ceff, 0x1b3c_4eff),
+            (0.45, RowEdge::Bottom, 0.75, 0x399c_d1ff, 0x1b3d_4fff),
+            (0.45, RowEdge::Bottom, 0.8, 0x399f_d2ff, 0x1b3d_50ff),
+            (0.45, RowEdge::Bottom, 0.85, 0x3aa0_d7ff, 0x1b3e_50ff),
+            (0.45, RowEdge::Bottom, 0.9, 0x3ba4_dcff, 0x1b3f_51ff),
+            (0.45, RowEdge::Bottom, 0.95, 0x3ca9_e1ff, 0x1b40_53ff),
+            (0.4, RowEdge::Top, 0.6, 0x3898_caff, 0x1b3c_4dff),
+            (0.4, RowEdge::Top, 0.8, 0x3a9e_d2ff, 0x1b3e_4fff),
+            (0.4, RowEdge::Bottom, 0.6, 0x3898_caff, 0x1b3b_4eff),
+            (0.4, RowEdge::Bottom, 0.8, 0x399d_d1ff, 0x1b3d_50ff),
+            (0.35, RowEdge::Top, 0.55, 0x3897_c8ff, 0x1c3b_4dff),
+            (0.35, RowEdge::Top, 0.6, 0x3897_c8ff, 0x1b3b_4cff),
+            (0.35, RowEdge::Top, 0.65, 0x3797_caff, 0x1b3b_4dff),
+            (0.35, RowEdge::Top, 0.7, 0x3898_cbff, 0x1b3c_4dff),
+            (0.35, RowEdge::Top, 0.8, 0x3a9d_d1ff, 0x1b3e_4fff),
+            (0.35, RowEdge::Top, 0.85, 0x3a9f_d5ff, 0x1b3e_50ff),
+            (0.35, RowEdge::Top, 0.9, 0x3aa3_dbff, 0x1b3e_51ff),
+            (0.35, RowEdge::Top, 0.95, 0x3ca9_e1ff, 0x1b40_53ff),
+            (0.35, RowEdge::Bottom, 0.55, 0x3896_c8ff, 0x1c3b_4dff),
+            (0.35, RowEdge::Bottom, 0.6, 0x3797_c8ff, 0x1b3b_4dff),
+            (0.35, RowEdge::Bottom, 0.65, 0x3798_c9ff, 0x1b3b_4cff),
+            (0.35, RowEdge::Bottom, 0.7, 0x3898_cbff, 0x1b3c_4dff),
+            (0.35, RowEdge::Bottom, 0.8, 0x399c_d0ff, 0x1b3d_4fff),
+            (0.35, RowEdge::Bottom, 0.85, 0x3aa0_d5ff, 0x1b3e_4fff),
+            (0.35, RowEdge::Bottom, 0.9, 0x3ba4_daff, 0x1b3f_51ff),
+            (0.35, RowEdge::Bottom, 0.95, 0x3ca8_e1ff, 0x1b40_53ff),
+            (0.3, RowEdge::Top, 0.6, 0x3795_c5ff, 0x1b3b_4cff),
+            (0.3, RowEdge::Top, 0.7, 0x3797_c9ff, 0x1b3b_4dff),
+            (0.3, RowEdge::Top, 0.8, 0x399b_d0ff, 0x1c3d_4eff),
+            (0.3, RowEdge::Top, 0.9, 0x3ba4_daff, 0x1b3e_51ff),
+            (0.3, RowEdge::Bottom, 0.5, 0x3794_c6ff, 0x1b3b_4cff),
+            (0.3, RowEdge::Bottom, 0.6, 0x3795_c6ff, 0x1b3b_4dff),
+            (0.3, RowEdge::Bottom, 0.7, 0x3898_c9ff, 0x1b3c_4cff),
+            (0.3, RowEdge::Bottom, 0.8, 0x399c_ceff, 0x1b3e_4fff),
+            (0.3, RowEdge::Bottom, 0.9, 0x3ba3_daff, 0x1b3f_51ff),
+            (0.25, RowEdge::Top, 0.75, 0x3898_cbff, 0x1b3c_4eff),
+            (0.25, RowEdge::Bottom, 0.5, 0x3793_c4ff, 0x1b3a_4bff),
+            (0.25, RowEdge::Bottom, 0.75, 0x3898_cbff, 0x1b3c_4eff),
+            (1.3, RowEdge::Top, 0.7, 0x3cac_e7ff, 0x1b41_54ff),
+            (1.3, RowEdge::Top, 0.8, 0x3daa_e4ff, 0x1b40_54ff),
+            (1.3, RowEdge::Top, 0.9, 0x3cab_e4ff, 0x1b40_54ff),
+            (1.3, RowEdge::Bottom, 0.7, 0x3cac_e7ff, 0x1b41_54ff),
+            (1.3, RowEdge::Bottom, 0.8, 0x3daa_e4ff, 0x1b40_54ff),
+            (1.3, RowEdge::Bottom, 0.9, 0x3cab_e4ff, 0x1b40_54ff),
+            (1.4, RowEdge::Top, 0.8, 0x3cac_e6ff, 0x1c40_54ff),
+            (1.4, RowEdge::Bottom, 0.8, 0x3cac_e6ff, 0x1b40_54ff),
         ],
     ),
 ];
@@ -3815,10 +3927,19 @@ const MENU_ARROW_COLUMN: [f32; 2] = [4.0, 20.0];
 const MENU_LABEL_INSET: f32 = 16.0;
 
 /// The least space between a menu item's label and its shortcut.
-// `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37): the menu is the widest label + the
-// widest shortcut + 55 wide (127 = 33 + 39 + 55, 288 = 194 + 39 + 55, 186 = 33 + 98 + 55), the
-// frame's 4, the label inset 16 and the trailing padding 27 at the two ends, 4 between
+// `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37): the widest label + the widest
+// shortcut + 55 fitted Q37's three menus, 4 between them; K874 (measured, probe Q39): the 4 from
+// the key row's own label ink to the key's where that label is the widest (4.5 at 2), 7 where a
+// plain row's is; the sum misses two of Q39's menus by 1 to 2 px, so the menu's width is no rule
 const MENU_SHORTCUT_GAP: f32 = 4.0;
+
+/// The trailing padding of a menu item in a menu without shortcuts.
+// `menu.trailing_padding_without_shortcuts`: kde-more.md K873 (measured, probe Q39, `QMenu`s of
+// three labels without shortcuts, light, 1 and 2, both directions): the widest label's last ink
+// 19 logical px from the panel's trailing edge, 15 from the row's, K816's 15; K875, K876: a
+// submenu row adds no width, its arrow's ink ends 14 from the panel's edge, over a widest
+// label's last glyph by 2 device px at 1
+const MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS: f32 = 15.0;
 
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
@@ -4323,7 +4444,10 @@ const COMBO_LIST_SIDE_MARGIN: f32 = -1.0;
 // `combo_box.row_padding`: kde-more.md K132: rows of 30, the text 3 px from the edge: the line 18 +
 // 6 of the list row + 2 x `ComboBox_ItemMarginWidth` 3 (breezestyle.cpp `ComboBoxItemDelegate`,
 // `itemViewItemSizeFromContents` at breeze v6.8.4; measured,
-// `docs/evidence/breeze-offscreen/2026-12-14`)
+// `docs/evidence/breeze-offscreen/2026-12-14`); kde-more.md K861 (measured, probe Q38, offscreen
+// and Xvfb, light and dark, 1, 1.25, 1.5 and 2): rows of 30 at every scale, the first 31, which no
+// datum states; "Bravo"'s ink 4 from the row's edge, the pen 3 and the glyph's own bearing; the
+// text centred down the row
 const COMBO_ROW_PADDING: Edges = Edges::symmetric(6.0, 3.0);
 
 /// The corner radius of a combo box list's highlighted row.
@@ -7088,7 +7212,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
             menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),
             key_repeat_delay_ms: None,
-            key_repeat_interval_ms: Some(KEY_REPEAT_INTERVAL_MS),
+            // `timings.key_repeat_interval_ms`: kde-more.md K823 (measured, probe Q37): offscreen
+            // `keyboardAutoRepeatRate` reads 30 a second, Qt's own rate, not the rate a KWin
+            // session sends its clients, which the asset run reads (the review of round 62, S2)
+            key_repeat_interval_ms: None,
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
             spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
             row_reveal_extra_ms: Some(ROW_REVEAL_EXTRA_MS),
@@ -7304,6 +7431,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         calendar: calendar(
             c,
             &typography,
+            &layout,
             &ui_face,
             units,
             inputs.requested_contrast != Contrast::Normal && palette.is_none(),
@@ -7408,10 +7536,19 @@ fn roles(
         ),
         // `colors.header.background`: kde.md D33, B16, B17: [Colors:Header] BackgroundNormal
         // #dee0e2 / #292c30, the tools area's and the title bar's (BreezeLight.colors,
-        // BreezeDark.colors `[Colors:Header]` at breeze v6.8.4). Its text colours: no row
-        // states the active set's (kde.md D35 the inactive one's), so none is stated
+        // BreezeDark.colors `[Colors:Header]` at breeze v6.8.4); kde-more.md K865 (measured,
+        // probe Q38), K882 (measured, probe Q39, in an active window): the same background, the
+        // text #232629 / #fcfcfc, `header_foreground`. No muted text: Kirigami's `Theme` has no
+        // inactive or muted text property (K882: its `disabledTextColor` is the disabled text's);
+        // the Header set in an inactive window was not read (K884)
         header: palette.map_or(
-            SurfaceColors::new(Some(c.toolbar_background), None, None, None, None),
+            SurfaceColors::new(
+                Some(c.toolbar_background),
+                Some(c.header_foreground),
+                None,
+                None,
+                None,
+            ),
             |p| SurfaceColors::new(Some(p.header_bg), Some(p.foreground), None, None, None),
         ),
         sidebar: surface(|p| p.sidebar_bg),
@@ -7845,7 +7982,7 @@ fn bold_laid_face(base_bold: &Face, os: Option<&OsFont>, units: FontUnits) -> Fa
 /// preset's `family`, `size`, `weight` and normal style field by field (a
 /// field `os` does not give keeps the preset's, 0.7.2's merge); its family,
 /// size, weight and style stated, the style normal where neither states one
-/// (`src/resolve/validate_helpers.rs`, `require_font`); `color`, where
+/// (kde-more.md K863, K864); `color`, where
 /// given; and its line height, the text line of `os`'s face, else of `face`,
 /// the preset's ([`face_of`], [`text_line_px`]), with that face's baseline
 /// offset ([`centre_baseline_px`]) and line gap ([`line_gap_px`]).
@@ -7865,9 +8002,10 @@ fn font(
         size_px: px,
         defined_size: Some(size),
         weight: os.and_then(|f| f.weight).unwrap_or(weight),
-        // `typography.body.style`, `typography.monospace.style` where kdeglobals states none: Normal
-        // from 0.7.2's `require_font`, not measured (no row reads Breeze's default font's style;
-        // kde-more.md K333 and K745 saw body text upright, indirectly); the model requires a style
+        // `typography.body.style`, `typography.monospace.style` where kdeglobals states none:
+        // kde-more.md K863, K864 (measured, probe Q38, light and dark, with and without the
+        // `[General]` font keys): `QApplication.font()` Noto Sans 10 and the fixed font Hack 10,
+        // both `StyleNormal`, not italic, "Regular"
         style: os.and_then(|f| f.style).unwrap_or(FontStyle::Normal),
         line_height: text_line_px(&face, px),
         centre_baseline: Some(centre_baseline_px(&face, px)),
@@ -9697,7 +9835,10 @@ fn list(
         .base([
             IconProp::Color(c.combo_arrow),
             IconProp::Size(LIST_SORT_ARROW_SIZE),
-            IconProp::StrokeWidth(Some(LIST_SORT_ARROW_PEN)),
+            // `list.sort_arrow` stroke width: kde-more.md K42: every Breeze arrow's pen, 1.001;
+            // K817 (measured, probe Q37, scale 2: a pixel-exact fit with a pen of 1, square caps,
+            // mitred, a fit that cannot tell 1 from 1.001)
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
         ])
         // `list.sort_arrow` in a disabled view: kde-more.md K222 (measured): the same mix from the
         // Disabled group, a disabled combo box's arrow
@@ -10787,7 +10928,8 @@ fn progress_bar(
 
 /// The separator: a line in the default border's colour and width (0.7.2:
 /// `separator.line_color` and `line_width` are `defaults.border.color` and
-/// `line_width` where unstated); no inset or margin is stated.
+/// `line_width` where unstated); the line across the whole width with 1 px of
+/// room above and below it (kde-more.md K866).
 fn separator(c: &SchemeColors, layout: &LayoutMetrics) -> SeparatorWidget {
     // `separator.line_color`, `separator.line_width`: platform-facts.md (§2.18), ← the defaults'
     // border colour and width, kde.md U1, U27: the window's border in `PenWidth::Frame` 1
@@ -10795,10 +10937,23 @@ fn separator(c: &SchemeColors, layout: &LayoutMetrics) -> SeparatorWidget {
         WidgetOrigin::Native,
         c.window_border,
         layout.border_width,
-        None,
-        None,
+        // `separator.inset`, `separator.margin`: kde-more.md K866 (measured, probe Q38, a `QFrame`
+        // HLine Sunken 200 wide between two labels, spacing 0, light and dark, 1 and 2): the line
+        // over every column, inset 0; the frame 3 high, the line its middle row, 1 logical px of
+        // the window's ground above and below it, the labels touching the frame
+        Some(SEPARATOR_INSET),
+        Some(SEPARATOR_MARGIN),
     )
 }
+
+/// The inset of a separator's line from its ends.
+// `separator.inset`: kde-more.md K866 (measured, probe Q38): the line across the whole width
+const SEPARATOR_INSET: f32 = 0.0;
+
+/// The room on either side of a separator's line.
+// `separator.margin`: kde-more.md K866 (measured, probe Q38): a `QFrame` line 3 high, its line
+// the middle row
+const SEPARATOR_MARGIN: f32 = 1.0;
 
 /// The splitter: a handle in `separatorColor()` in every state, where 0.7.2
 /// took the default border's colour (`splitter.divider_color` is
@@ -10901,6 +11056,24 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
 /// height of the menu font's bold face (K184), and centred by `section_face`,
 /// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
+/// A menu panel's fill, its line, its corners and its padding (kde.md D30), the date field's
+/// popup's too (kde-more.md K859).
+fn menu_panel_frame(c: &SchemeColors, layout: &LayoutMetrics) -> [PartProp; 5] {
+    // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
+    // WindowText at the frame contrast, 1 px (breezestyle.cpp:4709, :4721,
+    // breezehelper.cpp:546-611 at breeze v6.8.2; measured)
+    [
+        fill(c.menu_background),
+        outline(layout, c.window_border),
+        PartProp::StrokeInset(FRAME_PATH_INSET),
+        PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
+        PartProp::Padding(Edges::symmetric(
+            MENU_PANEL_PADDING_VERTICAL,
+            MENU_PANEL_PADDING_HORIZONTAL,
+        )),
+    ]
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the section's line is the menu font's height and its face the bold one, which the \
@@ -10920,21 +11093,8 @@ fn menu(
     submenu_offset: Option<[f32; 2]>,
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
-        // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
-        // WindowText at the frame contrast, 1 px (breezestyle.cpp:4709, :4721,
-        // breezehelper.cpp:546-611 at breeze v6.8.2; measured)
-        .base([
-            fill(c.menu_background),
-            outline(layout, c.window_border),
-            PartProp::StrokeInset(FRAME_PATH_INSET),
-            PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
-            PartProp::Padding(Edges::symmetric(
-                MENU_PANEL_PADDING_VERTICAL,
-                MENU_PANEL_PADDING_HORIZONTAL,
-            )),
-            shadows(&MENU_SHADOW),
-            fade(POPUP_TRANSITION, motion),
-        ])
+        .base(menu_panel_frame(c, layout))
+        .base([shadows(&MENU_SHADOW), fade(POPUP_TRANSITION, motion)])
         .build();
     let item = RuleBuilder::new(PartStyle::default())
         .base([
@@ -11077,9 +11237,11 @@ fn menu(
     menu.label_inset = Some(MENU_LABEL_INSET);
     // `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37, `QMenu`s of short and long labels
     // and shortcuts, light and dark, 1, 1.25 and 2, both directions): the shortcuts right-aligned
-    // in a column ending 27 from the row's right edge (`menu.item`'s trailing padding), 4 between
-    // the widest label's advance and the widest shortcut's
+    // in a column ending 27 from the row's right edge (`menu.item`'s trailing padding; K874: the
+    // key's ink 27 from the row's edge in every menu with a key, at 1 and 2), 4 between the key
+    // row's label and its key (K874)
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
+    menu.trailing_padding_without_shortcuts = Some(MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS);
     menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
@@ -11125,7 +11287,7 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Color {
 }
 
 /// The menu bar's titles: Breeze's margins; a hovered title filled in
-/// DecorationHover and an open one in DecorationFocus, both lettered in the
+/// DecorationHover and an open or pressed one in DecorationFocus, all lettered in the
 /// accent's text (spec §8, *Text on a fill*), rounded by
 /// [`MENU_BAR_ITEM_RADIUS`] and changed at once (kde-more.md K51). The
 /// bar's fill is the toolbar's (spec §5, `toolbar.background_color`), in an
@@ -11156,7 +11318,17 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             RuleSelector::on(WidgetState::HOVER),
             [fill(c.decoration_hover)],
         )
-        .rule(RuleSelector::on(WidgetState::OPEN), [fill(c.accent)])
+        // `menu_bar.item` OPEN and PRESSED: kde-more.md K877 (measured, probe Q39, a `QMainWindow`'s
+        // `QMenuBar`, light and dark, 1 and 2): the title under the pointer, with the button held
+        // (the menu open), after the release and opened by a click or by Alt+F pixel-identical,
+        // #3daee9 over the title's rect
+        .rules(
+            [
+                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::OPEN),
+            ],
+            [fill(c.accent)],
+        )
         // `menu_bar.item` DISABLED: kde-more.md K222 (measured): nothing behind the title, under the
         // pointer either (breezestyle.cpp `drawMenuBarItemControl` at breeze v6.8.4)
         .rule(
@@ -11172,12 +11344,13 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
                 RuleSelector::on(WidgetState::OPEN),
             ],
             // `menu.bar_hover_text_color`: platform-facts.md (§2.6), HighlightedText on the
             // hovered and the open title; kde-more.md K171 (measured: #ffffff / #fcfcfc under the
-            // pointer and with the menu open, the two grabs pixel-identical). A title with the
-            // button held is not measured apart from these (no row), so PRESSED states nothing
+            // pointer and with the menu open, the two grabs pixel-identical); K877 (measured,
+            // probe Q39): the title with the button held the same, pixel for pixel
             [TextProp::Color(roles.accent.foreground)],
         )
         // `menu_bar.item_label` DISABLED: kde-more.md K222 (measured): the Header set's Disabled
@@ -11245,7 +11418,11 @@ fn tab(
         // `QTabWidget` framed and in document mode, light and dark, 1, 1.25 and 2, both
         // directions): the line the tabs stand on in the frame's colour (K249's #c6c8c9 /
         // #4c4e51), open under the selected tab (K249), 1 logical px framed; the first tab 1 in
-        // from the widget's leading edge framed, 0 in document mode
+        // from the widget's leading edge framed, 0 in document mode. K249: in a `QTabWidget` the
+        // line stands in the row under the tabs, framed and in document mode, the tabs on it
+        // (`tab.document_line_one_device_pixel`'s doc). The inset of 1 is not the frame's line:
+        // the pane's left line stands at x 1 too, beside the first tab's start (K814), so the 1
+        // is room outside the line and scales as padding
         .base([
             bottom_line(TAB_BAR_LINE_WIDTH, c.tab_frame),
             PartProp::Padding(physical_edges(
@@ -11256,6 +11433,13 @@ fn tab(
         .rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(TabVariant::Document)),
             [PartProp::Padding(Edges::ZERO)],
+        )
+        // `tab.bar` DISABLED: kde-more.md K881 (measured, probe Q39, a `QTabWidget` disabled as a
+        // whole, light and dark, 1 and 2): the line under the tabs #d6d7d9 / #2d3033, the Disabled
+        // group's frame line; K879: one disabled tab leaves the line as it is
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [bottom_line(TAB_BAR_LINE_WIDTH, c.disabled_frame)],
         )
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
@@ -11421,6 +11605,10 @@ fn tab(
         RuleBuilder::new(IconStyle::default()).build(),
         Some(TAB_ITEM_GAP),
         Some(TAB_INDICATOR_SIDE),
+        // `tab.active_outward_corner_radius`: kde-more.md K868 (measured, probe Q38, a
+        // `QTabWidget` North, the second of three tabs selected, light and dark, 1 and 2): the
+        // selected tab's side lines run straight down to the bar's bottom row, the pane's line
+        // meets them square, no blend outside them; `None` is the field's "does not curve out"
         None,
     );
     tabs.padding_from_height = Some([height, TAB_BORDER_WIDTH]);
@@ -12107,7 +12295,10 @@ fn switch(
         Some(LabelSide::Trailing),
         Some(SWITCH_LABEL_GAP),
         Some(false),
-        None,
+        // `switch.show_state_glyphs`: kde-more.md K867 (measured, probe Q38, a qqc2-desktop-style
+        // `Switch` without text, off and on, light and dark): the indicator holds the track, its
+        // fill and the handle alone, no glyph
+        Some(false),
         // `switch.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44, D6: 1.0, a disabled
         // switch is drawn in the Disabled group's colours, not faded
         Some(roles.disabled_opacity),
@@ -12449,7 +12640,9 @@ fn combo_box(
             // `State_Selected`, so the current row the keyboard moves looks the same; a press
             // changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
             // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); the fill as Qt's raster lays it,
-            // the list's hovered row's
+            // the list's hovered row's; kde-more.md K862 (measured, probe Q38): #bcdff1 / #264a5e
+            // in a 1 logical px line #3daee9 over the whole row, no inset, where a list view's
+            // highlight is inset 1, so the popup's rows are not a list view's rows
             [
                 fill(c.list_row_hover),
                 outline(layout, c.selection_background),
@@ -12516,9 +12709,15 @@ fn combo_box(
     combo_box.interaction = Some(ComboBoxInteraction::QComboBox);
     // `combo_box.placeholder`: kde-more.md K820 (measured, probe Q37, `setPlaceholderText` on a
     // plain and an editable `QComboBox`, light and dark): #707d8a / #a1a9b1, the palette's
-    // PlaceholderText, a line edit's (`input.placeholder`); a disabled one's not read
+    // PlaceholderText, a line edit's (`input.placeholder`); DISABLED: kde-more.md K896 (measured,
+    // probe Q39, an editable `QComboBox` and a `QLineEdit` with one placeholder, light and dark):
+    // #c2c8ce / #42464a in both, the Disabled group's PlaceholderText, K223's
     combo_box.placeholder = RuleBuilder::new(TextStyle::default())
         .base([TextProp::Color(c.placeholder)])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.placeholder_disabled)],
+        )
         .build();
     combo_box
 }
@@ -12905,10 +13104,11 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
 /// ([`qt_metrics`]) and [`CALENDAR_CELL_EXTRA_HEIGHT`], rounded; a cell
 /// [`CALENDAR_CELL_EXTRA_WIDTH`] wider than the widest weekday name; the chosen and the hovered
 /// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell, its size made whole; the year's entry
-/// a bare field in a raised frame (K241).
+/// a bare field in a raised frame (K241); the date field's popup a menu's panel (K859).
 fn calendar(
     c: &SchemeColors,
     typography: &Typography,
+    layout: &LayoutMetrics,
     face: &Face,
     units: FontUnits,
     high_contrast: bool,
@@ -12972,6 +13172,17 @@ fn calendar(
         mid_width,
     ));
     calendar.year_field_chars = Some(CALENDAR_YEAR_FIELD_CHARS);
+    // `calendar.popup`: kde-more.md K859 (measured, probe Q38, a `KDateComboBox`'s popup by
+    // `showPopup()`, offscreen, light and dark, scales 1, 1.25, 1.5 and 2): a `KDatePickerPopup`, a
+    // `QMenu`, drawn as Breeze's menu panel, its four 8 x 8 device corners ARGB-equal to a plain
+    // `QMenu`'s in 16 of 16 cases (line #c6c8c9 / #4c4e51, fill #f4f5f5 / #1c1f22), the picker 4
+    // from the panel's outer edge (`PM_MenuHMargin`, `PM_MenuVMargin` 4); K860: square without
+    // compositing, as a menu's; K878 (measured, probe Q39): the date table 4 logical px from the
+    // popup's left and right edges, the line 1 and 3 of the popup's fill, the padding 3 inside
+    // the line. Its shadow and fade under KWin were not read
+    for prop in menu_panel_frame(c, layout) {
+        calendar.popup.apply(&prop);
+    }
     // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
     // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +
     // c − 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 to K387 (measured: below 1 each names' cell

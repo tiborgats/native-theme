@@ -271,6 +271,10 @@ pub(crate) struct MenuLook {
     /// The least space between the label and the shortcut:
     /// `menu.shortcut_gap` (kde-breeze 4, K816), else `layout.widget_gap`.
     shortcut_gap: Option<f32>,
+    /// The rows' trailing padding in a menu with no shortcut:
+    /// `menu.trailing_padding_without_shortcuts` (kde-breeze 15, K873),
+    /// else the item's.
+    bare_trailing: Option<f32>,
     icon_size: Option<f32>,
     icon_gap: f32,
     arrow: Option<Written>,
@@ -381,7 +385,9 @@ fn aw_own() -> iced_aw::style::menu_bar::Style {
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a part, a check box or a
-/// radio button in a form the painter cannot draw.
+/// radio button in a form the painter cannot draw, or a
+/// `menu.trailing_padding_without_shortcuts` that is not a length of 0 or
+/// more.
 pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let m = &r.menu;
     let row = |state: WidgetState, home: &'static str| {
@@ -476,6 +482,12 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         |stated: bool, size: f32| Some(size).filter(|s| stated && s.is_finite() && *s > 0.0);
     let label = TextLook::of(r, &m.item_label(WidgetState::NONE));
     let rtl = r.context.direction == Direction::Rtl;
+    let bare_trailing = match m.trailing_padding_without_shortcuts {
+        Some(room) if !(room.is_finite() && room >= 0.0) => {
+            return Err(crate::Unmapped("menu.trailing_padding_without_shortcuts"));
+        }
+        room => room,
+    };
     Ok(MenuLook {
         rows,
         labels: STATES.map(|q| text_color_of(&m.item_label(q))),
@@ -489,6 +501,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         text_scale: r.context.text_scale,
         gap: r.layout.widget_gap,
         shortcut_gap: m.shortcut_gap.or(r.layout.widget_gap),
+        bare_trailing,
         icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
         icon_gap: m.icon_text_gap,
         arrow: r.marks.arrow.as_ref().and_then(|shape| {
@@ -1003,6 +1016,19 @@ impl MenuLook {
     ) -> f32 {
         let columns = self.columns(renderer, shared.icons, shared.checks);
         let [_, trailing] = self.sides();
+        let shortcuts = shared.texts.iter().any(|texts| {
+            matches!(
+                texts,
+                Texts::Row {
+                    shortcut: Some(_),
+                    ..
+                }
+            )
+        });
+        let trailing = match self.bare_trailing {
+            Some(bare) if !shortcuts => bare,
+            _ => trailing,
+        };
         let trail = self.arrow_room(renderer, shared.submenus) + trailing;
         let widest = shared
             .texts

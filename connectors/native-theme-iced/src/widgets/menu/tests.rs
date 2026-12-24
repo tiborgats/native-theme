@@ -1387,6 +1387,39 @@ fn the_shortcut_stands_the_themes_gap_from_its_label() -> TestResult {
     Ok(())
 }
 
+/// A menu with no shortcut ends its rows `menu.trailing_padding_without_shortcuts`
+/// after their labels (kde-breeze 15, K873) in place of the item's trailing
+/// padding (27, K874); one with a shortcut keeps the item's; unstated, every
+/// menu keeps the item's.
+#[test]
+fn a_menu_without_shortcuts_ends_in_the_themes_room() -> TestResult {
+    let width = |r: &ResolvedTheme, shortcut: bool| -> Result<f32, String> {
+        let row = Entry::new(r, "Quit").on_press_maybe(Some(()));
+        let row = if shortcut {
+            row.shortcut("Ctrl+Q")
+        } else {
+            row
+        };
+        let mut window = bar_of(r, vec![row]).map_err(|error| error.to_string())?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menus = open(&mut window);
+        Ok(menus.first().ok_or("no menu")?.items.width)
+    };
+    let r = kde();
+    let item = r.menu.item(WidgetState::NONE).padding.right;
+    assert_eq!(r.menu.trailing_padding_without_shortcuts, Some(15.0));
+    assert_eq!(item, 27.0);
+    let mut unstated = r.clone();
+    unstated.menu.trailing_padding_without_shortcuts = None;
+    assert_eq!(width(&unstated, false)? - width(&r, false)?, item - 15.0);
+    assert_eq!(width(&unstated, true)?, width(&r, true)?);
+    let mut broken = r.clone();
+    broken.menu.trailing_padding_without_shortcuts = Some(-1.0);
+    assert!(menu_look(&broken).is_err());
+    Ok(())
+}
+
 /// The bar's padding, its titles' gap and where a title's menu opens are
 /// the theme's (kde-breeze: 0, 0 and at the title's foot, K809, K810): a
 /// patch of 3 round the bar, 10 between titles and a menu 5 lower moves

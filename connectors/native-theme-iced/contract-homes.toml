@@ -2345,7 +2345,7 @@ moves = [
 leaves = ["menu.background_color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "styles::aw::date_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu_background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
@@ -2356,7 +2356,7 @@ moves = [
 [homes."menu.panel(NONE).stroke.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.border" },
 ]

@@ -32,7 +32,7 @@ pub struct SwitchWidget {
     /// The thumb's distance from the track's end it stands at, off at the
     /// leading end and on at the trailing one, in logical pixels, along the
     /// track: 0 where the thumb is flush with the ends; `None` where no
-    /// source states it.
+    /// source states it (the toolkit's own place).
     pub thumb_inset: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,

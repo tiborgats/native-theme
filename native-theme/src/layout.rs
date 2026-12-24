@@ -131,6 +131,8 @@ pub enum RasterRule {
     ///   alone (K252: the tab's underline, 128 of 128 at 1, 1.25, 1.5 and 2,
     ///   light and dark, at 10 pt tab 0's row 26, columns 114 to 141 at 1;
     ///   K164: device rows 51 and 52, columns 227 to 282 at 2).
+    /// * **An over-long radius** is cut to half the box's side on that axis
+    ///   alone, as `drawRoundedRect` cuts it ([`CornerRadius`](crate::CornerRadius)).
     ///
     /// Not measured: scales between those read, a pen of another width than
     /// 1 and 1.001, and a stroke of Qt Quick's.
