@@ -20313,7 +20313,7 @@ reason = "partly: the 256-value function itself is not a value of the preset: th
 
 [[not_taken]]
 row = "KDE K269"
-reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it; since core round 56 stated by calendar.names_end, the entries KDE K334), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
+reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it; since core round 56 stated by calendar.names_end, the entries KDE K334), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button (since core round 54 stated by dialog.title_placement, the entries KDE K754) are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
 
 [[not_taken]]
 row = "KDE K270"
@@ -22050,6 +22050,26 @@ at = "typography.text_metrics"
 value = "qt_font_metrics"
 source = "kde-more.md K251, K257, K258 (as the light entry: Qt's QFontMetrics widths at scales 1, 1.25 and 2); the rows name no scheme"
 
+# kde-more.md K667 to K673, K708 to K710: Qt's mnemonic line (0.8.3 core round 56)
+
+[[entry]]
+row = "KDE K667"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "typography.mnemonic_line"
+value = "qt_band"
+source = "kde-more.md K667 to K673 (probe QU: the band w thick at min(ceil(underlinePos), descent − w) below the unrounded baseline, 9856 sweep images and 160 widget lines; its rows antialiased on a title, solid elsewhere, K668; its columns int(x) to int(x + advance), K669; lineWidth from post.underlineThickness, 245 of 245 face sizes, K672; scales 1, 1.25, 1.5 and 2), K708 to K710 (probe Q26: the cuts at a push button's and a label's rect)"
+
+[[entry]]
+row = "KDE K667"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "typography.mnemonic_line"
+value = "qt_band"
+source = "kde-more.md K667 to K673 and K708 to K710 (as the light entry); K671 reads the band's rows in K612's colours, #f2f2f2 / #33363a on #292c30; the rows name no other scheme"
+
 # kde-more.md K269 (1), K334 (1), K356, K357, K383: the date table's names' end on device pixels (0.8.3 core round 56)
 
 [[entry]]
@@ -22069,3 +22089,23 @@ scheme = "dark"
 at = "calendar.names_end"
 value = "centre_inside"
 source = "kde-more.md K334 (1) (dark at scale 1 reproduces K269's light ends in all 13 + 6 cases), K356 (dark right to left at 1.25 and 1.5), K357 (1.25 and 1.5, light and dark, both directions), K383 (P18's 572 readings below 1, light and dark)"
+
+# kde-more.md K753, K754: the dialog title beside the close button (0.8.3 core round 56)
+
+[[entry]]
+row = "KDE K754"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.title_placement"
+value = "rounded_half_up"
+source = "kde-more.md K753 and K754 (probe Q33, scales 1, 1.25 and 1.5, light and dark: the title beside the close button, 34 high at y 8, at 8 + floor((34 - h) / 2 + 0.5), the same as 8 + ceil((34 - ceil(h)) / 2), 216 of 216 at whole heights and 432 of 432 at fractional ones; ceil on the fractional h 312 of 432), K269 (4) and K334 (4) (scales 1 and 2, whole heights)"
+
+[[entry]]
+row = "KDE K754"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.title_placement"
+value = "rounded_half_up"
+source = "kde-more.md K753 and K754 (probe Q33, scales 1, 1.25 and 1.5, light and dark: the title beside the close button, 34 high at y 8, at 8 + floor((34 - h) / 2 + 0.5), the same as 8 + ceil((34 - ceil(h)) / 2), 216 of 216 at whole heights and 432 of 432 at fractional ones; ceil on the fractional h 312 of 432), K269 (4) and K334 (4) (scales 1 and 2, whole heights)"

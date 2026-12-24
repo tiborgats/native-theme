@@ -1249,6 +1249,7 @@ base = "kde-breeze"
 composition_underline = { kind = "underline", thickness = 1.0 }
 mnemonic_underline = "always"
 text_metrics = "qt_font_metrics"
+mnemonic_line = "qt_band"
 
 [colors]
 spelling_error = "#00ff00"
@@ -1600,6 +1601,25 @@ fn a_theme_file_states_the_calendar_names_end() -> TestResult {
     Ok(())
 }
 
+/// `typography.mnemonic_line` read from a theme file over a base that states none; a file that
+/// states the mnemonics' mode alone does not state it.
+#[test]
+fn a_theme_file_states_the_mnemonic_line() -> TestResult {
+    let file =
+        "name = \"lines\"\nbase = \"windows-11\"\n\n[typography]\nmnemonic_line = \"qt_band\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.typography.mnemonic_line,
+        Some(crate::MnemonicLinePlacement::QtBand)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.typography.mnemonic_line, None);
+    let mode = "name = \"mode\"\nbase = \"windows-11\"\n\n[typography]\nmnemonic_underline = \"while_alt_held\"\n";
+    let resolved = Theme::from_toml(mode)?.resolve_current();
+    assert_eq!(resolved.typography.mnemonic_line, None);
+    Ok(())
+}
+
 /// `typography.text_metrics` read from a theme file over a base that states none; a file that
 /// states a combo box's text end room alone does not state it.
 #[test]
@@ -1634,6 +1654,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
     assert_eq!(resolved.layout.scroll_chaining, Some(false));
     assert_eq!(resolved.layout.overscroll, Some(true));
+    assert_eq!(
+        resolved.typography.mnemonic_line,
+        Some(crate::MnemonicLinePlacement::QtBand)
+    );
     assert_eq!(
         resolved.typography.text_metrics,
         Some(crate::TextMetrics::QtFontMetrics)

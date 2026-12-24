@@ -291,7 +291,9 @@ use crate::style::{
     FontStyle, IconRenderingMode, IconStated, IconStyle, PartClip, PartStated, PartStyle,
     TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{FontHinting, MnemonicUnderline, TextMetrics, Typography};
+use crate::typography::{
+    FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
+};
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
     MessageWidget, RichTextWidget, TagWidget,
@@ -7716,6 +7718,11 @@ fn typography(
         // and the space's advance over FreeType and HarfBuzz, at scales 1, 1.25 and 2): Qt's
         // measure of a label for a combo box's, a tab's and a tool button's size
         text_metrics: Some(TextMetrics::QtFontMetrics),
+        // kde-more.md K667 to K673 (measured, probe QU: the band from the face's underline
+        // position and thickness under the unrounded baseline, its rows and columns, at scales 1,
+        // 1.25, 1.5 and 2), K708 to K710 (probe Q26: the cut at a label's and a push button's
+        // rect): Qt's mnemonic line
+        mnemonic_line: Some(MnemonicLinePlacement::QtBand),
     }
 }
 

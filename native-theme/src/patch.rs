@@ -42,7 +42,7 @@ use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
     PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
-use super::typography::{MnemonicUnderline, TextMetrics, Typography};
+use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
     MessageWidget, RichTextWidget, SelectedEdgeFill, TagWidget,
@@ -2716,6 +2716,9 @@ impl ResolvedTheme {
         if let Some(metrics) = patch.text_metrics {
             self.typography.text_metrics = Some(metrics);
         }
+        if let Some(line) = patch.mnemonic_line {
+            self.typography.mnemonic_line = Some(line);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
@@ -2870,6 +2873,9 @@ pub struct ThemePatch {
     /// How a text's width is measured for a control's size, replacing the
     /// resolved rule.
     pub text_metrics: Option<TextMetrics>,
+    /// Where and how thick a mnemonic's line is drawn, replacing the
+    /// resolved rule.
+    pub mnemonic_line: Option<MnemonicLinePlacement>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
@@ -2943,6 +2949,8 @@ pub(crate) struct TypographySection {
     mnemonic_underline: Option<MnemonicUnderline>,
     #[serde(skip_serializing_if = "Option::is_none")]
     text_metrics: Option<TextMetrics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mnemonic_line: Option<MnemonicLinePlacement>,
 }
 
 #[cfg(feature = "serde")]
@@ -2956,6 +2964,7 @@ impl From<PatchFile> for ThemePatch {
             composition_underline: file.typography.composition_underline,
             mnemonic_underline: file.typography.mnemonic_underline,
             text_metrics: file.typography.text_metrics,
+            mnemonic_line: file.typography.mnemonic_line,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
@@ -2981,6 +2990,7 @@ impl From<ThemePatch> for PatchFile {
                 composition_underline: patch.composition_underline,
                 mnemonic_underline: patch.mnemonic_underline,
                 text_metrics: patch.text_metrics,
+                mnemonic_line: patch.mnemonic_line,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
@@ -3112,6 +3122,13 @@ impl ThemePatch {
     #[must_use]
     pub fn text_metrics(mut self, metrics: TextMetrics) -> Self {
         self.text_metrics = Some(metrics);
+        self
+    }
+
+    /// This patch with a mnemonic's line drawn by `line`.
+    #[must_use]
+    pub fn mnemonic_line(mut self, line: MnemonicLinePlacement) -> Self {
+        self.mnemonic_line = Some(line);
         self
     }
 

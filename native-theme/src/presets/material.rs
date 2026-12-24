@@ -1745,6 +1745,7 @@ fn typography(c: &SchemeColors, text_scale: f32) -> Typography {
         font_dpi: FONT_DPI,
         font_whole_pixels: None,
         text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

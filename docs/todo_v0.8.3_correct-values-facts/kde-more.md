@@ -4072,3 +4072,35 @@ and `scroll`) are in `an_final.txt`, section B.
 | 0.6 | 0.60: #3a9ed2 [0.073/0.105/0.110]; 0.80: #3aa1d6 [0.073/0.086/0.091] | 0.60: #399ed3 [0.098/0.105/0.105]; 0.80: #3aa0d6 [0.073/0.092/0.091] |
 | 1.25 | 0.75: #3dabe5 [0/0.020/0.019] | 0.50 (tie): plain; 0.75: #3dabe5 [0/0.020/0.019] |
 | 1.5 | - | 0.50 (tie): plain |
+
+## 53. Probe Q33: a Kirigami dialog's title beside the close button at scales 1.25 and 1.5, and a fractional title height
+
+Measured 2026-12-24, run 1 08:22:12 to 08:30:50 CET, run 2 08:30:53 to 08:39:29 CET (the run logs' `date` lines), Qt
+6.12.1, PySide6 6.12.1, the Qt Quick style `org.kde.desktop`, `QT_QPA_PLATFORMTHEME=kde`; the Breeze and Kirigami
+versions not read; black box only, no Qt, KDE, Kirigami or Breeze source read (D10). Run as Q32: nice 19, idle I/O,
+`env -i` inside its own `dbus-run-session`, private HOME and XDG folders under `q33/`, offscreen (`screen.json`, 4000 x
+4000, ratio 1); kdeglobals K334's `cfg-light` and `cfg-dark` with the general font set per point size. K255's two
+`Kirigami.Dialog`s titled "Title", with and without the close button, in windows 800 x 600, 602, 604 and 606 (the
+title's scene y moved in whole logical steps over every device phase of 1.25 and 1.5); the general font at 7, 8, 9,
+9.6, 10, 10.3, 11, 12 and 13.5 pt; a fractional title height made at 10 pt by `lineHeightMode: Text.FixedHeight` with
+`lineHeight` 24.2 to 30.7 (no natural point size gave one: every natural title's implicit height was whole); scales
+1, 1.25 and 1.5, light and dark. 216 processes, every one exited 0; run 1 and run 2 equal byte for byte in all 108
+pairs. The probe took the dark panel's fill as #202326; it is #141618, so the ink was re-read offline from the saved
+grabs against the panel's sampled colour (`an_ink.py`). Rows K753 to K755, the probe's KQ-33.1 to KQ-33.3 in that
+order (`kde-measure/batch/q33-rows.md`; files in `kde-measure/q33/`). **K754 settles** which form of K334 (4)'s rule
+holds at a fractional height: `floor(v + 0.5)` on the text's height, or `ceil` on the laid-out one; `ceil` on the
+text's own height is refuted.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K753 | Kirigami `Dialog` (K255's, titled "Title", with the close button), the general font at 7, 8, 9, 9.6, 10, 10.3, 11, 12 and 13.5 pt, the popup's y moved in whole steps (windows 800 x 600 to 606), scales 1.25 and 1.5 (1 as the control), light and dark | the title's y in the header beside the close button, for a whole h | **y = 16, 15, 14, 13, 13, 12, 11, 11, 9** for h = 18, 21, 22, 24, 25, 26, 28, 29, 33 (the h of 7 to 13.5 pt in order): one value per size over both schemes, the three scales and the four places; `8 + ceil((34 - h) / 2)` in 216 of 216 (`floor(v + 0.5)` gives the same for a whole h); the close button y 8, h 34 in all; every place whole (the popup, the header, the title, its scene y). Not measured: other titles (wider, two lines), right to left, below 1 (K405), 2 and above (K269 (4), K334 (4)) | `q33_title.py`, `q33_dialog.qml`, `q33_run.sh`, `run_all.sh`, `out_q33_title_*_pt{7,8,9,9.6,10,10.3,11,12,13.5}_run{1,2}.txt`, `an_q33.py` (`an_run1.txt` B) (probe Q33, KQ-33.1) | core `DialogWidget::title_placement` (`DialogTitlePlacement::RoundedHalfUp` in kde-breeze); core round 56: its doc states 1.25 and 1.5 | **extends** K334 (4) to 1.25 and 1.5, light and dark | - |
+| K754 | the same dialog at 10 pt, its title given `lineHeightMode: Text.FixedHeight`, `lineHeight` 24.2, 24.6, 25.01, 25.4, 25.5, 25.9, 26.5, 27.3, 30.7 (implicit h exactly that), scales 1, 1.25, 1.5, light and dark | the title's laid-out height and its y for a fractional h; `ceil` against `floor(v + 0.5)` | **The laid-out height is ceil(h)** (864 of 864 readings, both dialogs); **y = 13, 13, 12, 12, 12, 12, 12, 11, 10** in that order, the same at every scale, scheme and place: `8 + floor((34 - h) / 2 + 0.5)` 432 of 432, `8 + ceil((34 - ceil(h)) / 2)` 432 of 432 (the two the same function of h), `8 + ceil((34 - h) / 2)` 312 of 432 (it misses every reading of h 25.01, 25.4, 25.5 and 25.9, 13 against 12, and of 27.3, 12 against 11, at every scale), `8 + (34 - h) / 2` unrounded 120 of 432. Not measured: a fractional h from a font (none found), a fractional h right to left or below 1 | `out_q33_title_*_pt10_lh*_run{1,2}.txt`, `an_q33.py` (A, B) (probe Q33, KQ-33.2) | core `DialogTitlePlacement::RoundedHalfUp`; core round 56: its doc states both forms, the test `the_dialog_s_title_at_a_fractional_height_as_q33_read` | **confirms** core's `RoundedHalfUp` (`floor(v + 0.5)` on h) at 1, 1.25 and 1.5; **refutes** `ceil` on a fractional h; K334's `ceil` holds with h the laid-out height | a title one logical pixel lower where `ceil` is taken on a fractional height |
+| K755 | K753's and K754's cases, both dialogs | the title's ink rows (device) at 1.25 and 1.5 | **A function of the title's scene y Y alone**: the same with and without the button at the same Y (396 of 396), light = dark (432 of 432), every 10 pt case (natural and every `lineHeight`) the same at the same Y. **Last row** `floor(s (Y + b) + 0.5)`, b the `baselineOffset` (13.890625, 16.03125, 17.09375, 18.171875, 19.234375, 20.296875, 21.375, 22.4375, 25.640625 at 7 to 13.5 pt; 19.234375 with every `lineHeight`), 144 of 144 per scheme at 1.25 and at 1.5; at 1 one less (144 of 144). **First row** for 10 pt `floor(s (Y + 5) + 0.5)` (K405's form), 8 of 8 at 1.25 and 8 of 8 at 1.5; for the other sizes no single rounding with one offset per size fits every place (the per-size rows in `q33-rows.md`, KQ-33.3). 10 pt, Y: rows at 1.25: 250: 319 to 337; 251: 320 to 338; 252: 321 to 339; 253: 323 to 340; 254: 324 to 342; 255: 325 to 343; 256: 326 to 344; 257: 328 to 345. At 1.5: 250: 383 to 404; 251: 384 to 405; 252: 386 to 407; 253: 387 to 408; 254: 389 to 410; 255: 390 to 411; 256: 392 to 413; 257: 393 to 414 (at 1: Y + 5 to Y + 18). Not measured: the ink's columns and colours, other titles | `an_ink.py` (`ink_run{1,2}.txt`), `an_rows.py` (`rows_run{1,2}.txt`), `an_base.py` (`base_run{1,2}.txt`) (probe Q33, KQ-33.3) | no core field: the connectors' dialog title text, where they snap text to device rows | **extends** K405's first-row form to 1.25 and 1.5 for 10 pt; **new**: the last row by the baseline | - |
+
+### Section 53's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| KQ-33.1 | K753 |
+| KQ-33.2 | K754 |
+| KQ-33.3 | K755 |

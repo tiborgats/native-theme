@@ -466,10 +466,57 @@ fn the_dialog_s_title_has_the_odd_pixel_above_as_kirigami_s() {
             ..SystemOverrides::default()
         });
         let high = theme.dialog.title.line_height;
-        // RoundedHalfUp: K334's ceil((b − h) / 2) below the box's top
-        let placed = box_top + ((box_high - high) / 2.0).ceil();
+        // RoundedHalfUp: r((b − h) / 2) below the box's top, K334's ceil((b − h) / 2) at a whole h
+        let placed = box_top + ((box_high - high) / 2.0 + 0.5).floor();
         assert_eq!(placed, y, "{pt} pt, {high} high");
+        assert_eq!(box_top + ((box_high - high) / 2.0).ceil(), y, "{pt} pt");
     }
+}
+
+/// kde-more.md K753, K754 (measured, probe Q33, scales 1, 1.25 and 1.5, light and dark):
+/// `DialogTitlePlacement::RoundedHalfUp`'s two forms as its doc states them, `r((b − h) / 2)` on
+/// the text's height and `ceil((b − ceil(h)) / 2)` on the laid-out one, give Kirigami's title y
+/// beside the close button's box, 34 high at y 8, for Q33's whole and fractional heights; `ceil`
+/// on a fractional height does not.
+#[test]
+fn the_dialog_s_title_at_a_fractional_height_as_q33_read() {
+    let (box_top, box_high) = (8.0_f64, 34.0_f64);
+    let rounded = |h: f64| box_top + ((box_high - h) / 2.0 + 0.5).floor();
+    let laid = |h: f64| box_top + ((box_high - h.ceil()) / 2.0).ceil();
+    let ceiled = |h: f64| box_top + ((box_high - h) / 2.0).ceil();
+    // K753: the whole heights of 7 to 13.5 pt.
+    for (h, y) in [
+        (18.0, 16.0),
+        (21.0, 15.0),
+        (22.0, 14.0),
+        (24.0, 13.0),
+        (25.0, 13.0),
+        (26.0, 12.0),
+        (28.0, 11.0),
+        (29.0, 11.0),
+        (33.0, 9.0),
+    ] {
+        assert_eq!([rounded(h), laid(h), ceiled(h)], [y; 3], "{h} high");
+    }
+    // K754: the fractional heights at 10 pt.
+    for (h, y) in [
+        (24.2, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ] {
+        assert_eq!([rounded(h), laid(h)], [y; 2], "{h} high");
+    }
+    // K754: ceil on the fractional height misses 25.01 to 25.9 and 27.3, one pixel low.
+    assert_eq!(
+        [25.01, 25.4, 25.5, 25.9, 27.3].map(ceiled),
+        [13.0, 13.0, 13.0, 13.0, 12.0]
+    );
 }
 
 /// kde-more.md K334 (4), K255, K475, K476 (measured): a dialog's title, Kirigami's level-1
@@ -9928,6 +9975,11 @@ fn the_small_fields_are_kde_s() {
         assert_eq!(
             theme.typography.text_metrics,
             Some(crate::typography::TextMetrics::QtFontMetrics)
+        );
+        // kde-more.md K667 to K673: Qt's mnemonic line.
+        assert_eq!(
+            theme.typography.mnemonic_line,
+            Some(crate::typography::MnemonicLinePlacement::QtBand)
         );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;

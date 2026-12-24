@@ -2164,6 +2164,25 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       (`look.text_end_room`), `widgets/tab_bar.rs` K257's natural width wherever `typography.font_whole_pixels` is
       `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui entry above. Crate: iced; size
       S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K667) The other desktops' mnemonic line on device pixels, where their toolkits draw
+      one (`typography.mnemonic_line`, `MnemonicLinePlacement`). KDE's is built: Qt's band from the face's
+      underline position and thickness under the unrounded baseline, antialiased on a menu bar's title and solid
+      elsewhere, from the marked piece's pen to its advance, cut at the label's or a push button's rect (K667 to
+      K673, K708 to K710), `QtBand` in `presets/kde.rs` (core round 56). Left: where GTK and WinUI (whose
+      `windows-11` preset states `typography.mnemonic_underline` in 0.8.4) draw an access key's line, by a
+      capture per platform; their presets' `typography.mnemonic_line` follows, `None` until then. Crate:
+      native-theme; size S; checked: kde-more.md K667 to K673, the test `a_patch_states_the_mnemonic_line`;
+      release in the sorting: 0.8.4.
+- [ ] [error 0.8.3] (KDE K667) The connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
+      round 55's review, S4): egui-widgets `menu/mnemonic.rs` `underline` wherever `typography.mnemonic_underline`
+      shows the line (`line_shown`) and the core reads the face, a behaviour datum the `windows-11` preset will
+      state in 0.8.4; iced `widgets/marked.rs` `qt_line_of` wherever a label's `centre_baseline` and the
+      window's scale are stated; gpui `widgets/mnemonic.rs` `line_under` and `Underlined::paint_line` wherever
+      the theme's mode shows a line (`line_mode`) and the core reads the face. Gate them on
+      `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which kde-breeze alone states (core round
+      56), the toolkit's own underline where it is `None`. Crate: gpui, egui-widgets, iced; size S; checked: core
+      round 56's field, the code read on `v0.8.3-egui`, `v0.8.3-iced` and `origin/v0.8.3-gpui`; release in the
+      sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K334) The other desktops' end of a date table's weekday names' ground and line on
       device pixels (`calendar.names_end`, `CalendarNamesEnd`). KDE's is built: `KDateTable`'s, at 1 and above
       device column j painted where `j + 0.5 <= s × E` (K269 (1), K334 (1), K356, K357), below 1 the last column
@@ -2191,19 +2210,11 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 
 ### Model: a dialog's title beside its close button (2026-12-24)
 
-- [ ] [measure 0.8.3] (KDE K269) Kirigami's dialog title beside the close button at scales 1.25 and 1.5 and at a
-      fractional title height (`dialog.title_placement`, `DialogTitlePlacement::RoundedHalfUp`). The rule
-      `ceil((b − h) / 2)` below the button's box's top was read at whole heights (18 to 35) at scales 1 and 2 and
-      below 1 (K269 (4), K334 (4), K405); K334 (3) at 1.25 and 1.5 is the panel's place, not the title's. At a
-      fractional `h` the rule's `ceil` and the half rounded up, `floor((b − h) / 2 + 0.5)`, part (`h` 25.4: 5 and
-      4), and egui's text heights are fractional. Probe Q33 (`kde-measure/batch/q33-rows.md`) is measuring both;
-      its result goes into the variant's doc, which until then names them not measured (review of core round 54,
-      S2). Crate: native-theme; size S; checked: kde-more.md K269, K334, K405, the variant's doc; release in the
-      sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K269) The other desktops' centring of a dialog's title beside its close button on whole
       pixels (`dialog.title_placement`, `DialogTitlePlacement`). KDE's is built: Kirigami's title `h` high beside
-      the close button's box `b` high stands `ceil((b − h) / 2)` below the box's top, a whole logical pixel, the odd
-      spare pixel above (K269 (4), K334 (4) at seven title sizes, K405 below 1), `RoundedHalfUp` in
+      the close button's box `b` high stands `r((b − h) / 2)` below the box's top, `ceil((b − ceil(h)) / 2)` alike,
+      a whole logical pixel, the odd spare pixel above (K269 (4), K334 (4) at seven title sizes, K753, K754 at
+      1.25 and 1.5 and fractional heights, K405 below 1), `RoundedHalfUp` in
       `presets/kde.rs` (core round 54). Left: how libadwaita's `AdwDialog` header, WinUI's `ContentDialog` and
       AppKit's sheet or panel centre a title beside a close button at an odd spare height and a fractional scale,
       or whether they have one, by a capture per platform; their presets' `dialog.title_placement` follows, `None`

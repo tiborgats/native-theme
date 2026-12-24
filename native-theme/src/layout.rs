@@ -154,10 +154,17 @@ pub enum OverlayDialogPlacement {
 )]
 pub enum DialogTitlePlacement {
     /// Kirigami's `Dialog`: a title `h` high beside the close button's box
-    /// `b` high stands `ceil((b − h) / 2)` logical pixels below the box's
-    /// top (K334's `8 + ceil((34 − h) / 2)`, the box at y 8 and 34 high): a
-    /// whole logical pixel, the odd spare pixel above the title, where `h`
-    /// is a whole number of logical pixels (kde-more.md K269 (4): a title
+    /// `b` high stands `r((b − h) / 2)` logical pixels below the box's top,
+    /// `r(v)` being `floor(v + 0.5)`, `h` the title's text height, a
+    /// fractional one too; the same as `ceil((b − H) / 2)`, `H = ceil(h)` the
+    /// whole height Qt lays the title out in (K334's `8 + ceil((34 − h) /
+    /// 2)` with the box at y 8 and 34 high): a whole logical pixel, the odd
+    /// spare pixel above the title. `ceil((b − h) / 2)` on a fractional `h`
+    /// is not the rule (K754: it misses 120 of 432 readings, `h` 25.01 to
+    /// 25.9 and 27.3, one pixel low). At scales 1, 1.25 and 1.5, light and
+    /// dark, K753 for whole heights 18 to 33 (216 of 216 readings) and K754
+    /// for fractional ones 24.2 to 30.7 (432 of 432, the laid-out height
+    /// `ceil(h)` in 864 of 864); and (kde-more.md K269 (4): a title
     /// 25 high beside the box 34 high at y 8 stands at y 13, 5 above it and
     /// 4 below, at scales 1 and 2, light; K334 (4): titles of 7, 8, 9, 11,
     /// 12, 13.5 and 14 pt, 18 to 35 high, at scale 1, 9, 11 and 13.5 pt at
@@ -166,12 +173,12 @@ pub enum DialogTitlePlacement {
     /// title's ink 5 logical pixels down, to the device row
     /// `r(s × (Y + 5))`, `r(v)` being `floor(v + 0.5)` and `Y` its first
     /// logical row without the button, in 42 of 48 readings, one row lower
-    /// in the other 6, at 0.8).
+    /// in the other 6, at 0.8; K755: at 1.25 and 1.5 the title's ink rows
+    /// follow from its logical place alone, with and without the button).
     ///
-    /// Not measured: the title at 1.25, 1.5 or 3 (K334 (3) there is the
-    /// panel's place, not the title's), and a title of a fractional height,
-    /// where `ceil((b − h) / 2)` and the half rounded up,
-    /// `floor((b − h) / 2 + 0.5)`, part (`h` 25.4 beside `b` 34: 5 and 4).
+    /// Not measured: the title at 3 and above, a title wider than its room
+    /// or of two lines, right to left, and a fractional height below 1 or
+    /// one a font gives (K754's were set by a fixed line height).
     RoundedHalfUp,
 }
 

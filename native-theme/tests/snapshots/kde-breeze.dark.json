@@ -210,7 +210,8 @@
     "mnemonic_underline": "while_alt_held",
     "font_dpi": 96.0,
     "font_whole_pixels": true,
-    "text_metrics": "qt_font_metrics"
+    "text_metrics": "qt_font_metrics",
+    "mnemonic_line": "qt_band"
   },
   "icons": {
     "set": "freedesktop",

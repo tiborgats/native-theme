@@ -203,7 +203,8 @@
     "mnemonic_underline": null,
     "font_dpi": 96.0,
     "font_whole_pixels": null,
-    "text_metrics": null
+    "text_metrics": null,
+    "mnemonic_line": null
   },
   "icons": {
     "set": "material",

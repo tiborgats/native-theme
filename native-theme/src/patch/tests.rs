@@ -1346,6 +1346,40 @@ fn a_patch_states_the_calendar_names_end() {
     );
 }
 
+/// `typography.mnemonic_line`: kde-breeze states it (K667 to K673), every other preset states
+/// none, a preset that states none takes it from a patch, and a patch that states nothing, or
+/// the mnemonics' mode alone, leaves it.
+#[test]
+fn a_patch_states_the_mnemonic_line() {
+    use crate::typography::{MnemonicLinePlacement, MnemonicUnderline};
+    assert_eq!(
+        patched([]).typography.mnemonic_line,
+        Some(MnemonicLinePlacement::QtBand)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.typography.mnemonic_line, None, "{preset:?}");
+        }
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .typography
+            .mnemonic_line
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(ThemePatch::new().mnemonic_underline(MnemonicUnderline::WhileAltHeld)),
+        None
+    );
+    assert_eq!(
+        windows(ThemePatch::new().mnemonic_line(MnemonicLinePlacement::QtBand)),
+        Some(MnemonicLinePlacement::QtBand)
+    );
+}
+
 /// `typography.text_metrics`: kde-breeze states it (K251, K257, K258), every other preset
 /// states none, a preset that states none takes it from a patch, and a patch that states
 /// nothing, a combo box's text end room or a tool button's label spaces alone leaves it.
