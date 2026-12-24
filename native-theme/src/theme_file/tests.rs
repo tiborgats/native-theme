@@ -7,7 +7,7 @@ use crate::geometry::{
 };
 use crate::layout::{
     DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogPlacement, LabelSide,
-    MenuCheckStyle, PopupPlacement, TitleAlign,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TitleAlign,
 };
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
@@ -1447,6 +1447,20 @@ fn a_theme_file_states_the_popup_placement() -> TestResult {
     );
     let base = Theme::preset(Preset::Adwaita).resolve_current();
     assert_eq!(base.layout.popup_placement, None);
+    Ok(())
+}
+
+/// `layout.overlay_dialog_placement` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {
+    let file = "name = \"dialogs\"\nbase = \"adwaita\"\n\n[layout]\noverlay_dialog_placement = \"rounded_half_up\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.overlay_dialog_placement,
+        Some(OverlayDialogPlacement::RoundedHalfUp)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.overlay_dialog_placement, None);
     Ok(())
 }
 
