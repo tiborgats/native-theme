@@ -13304,10 +13304,20 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
     let (fill, line, align) = looks(&cell)?;
     let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
-    assert_eq!(width, 0.5);
-    for (covered, measured) in [(HALF, 0x8fd0f2), (255, 0x58b9ec)] {
+    let inset = cell.stroke_inset.ok_or("no inset")?;
+    // the stated band at an edge on a whole device pixel, the share of the edge's pixel it
+    // covers at each scale: K217's pixels at 1 and 2, its scale row's at 0.75 and 0.5 (s / 2)
+    for (scale, measured) in [
+        (1.0, 0x8fd0f2),
+        (2.0, 0x58b9ec),
+        (0.75, 0x9bd5f3),
+        (0.5, 0xa9dbf5),
+    ] {
+        let band = [scale * (inset - width / 2.0), scale * (inset + width / 2.0)];
+        let share = (band[1].min(1.0) - band[0].max(0.0)).max(0.0);
+        let covered = (share * 255.0).round() as u32;
         let pixel = edge8(base, fill, line, fill_coverage(align), covered).ok_or("no pixel")?;
-        assert_eq!(pixel, measured, "{covered}: {pixel:06x}");
+        assert_eq!(pixel, measured, "{scale}: {covered} {pixel:06x}");
     }
     Ok(())
 }
