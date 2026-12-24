@@ -362,3 +362,201 @@ fn a_gap_parts_lines_alone() -> TestResult {
     }
     Ok(())
 }
+
+/// A renderer that draws nothing and keeps where each paragraph is drawn,
+/// its width as iced laid it and its advance as Qt gives it.
+#[derive(Default)]
+struct Pens(Vec<Pen>);
+
+/// Where a paragraph is drawn, its width as iced laid it and its advance
+/// as Qt gives it.
+type Pen = (Point, f32, Option<u32>);
+
+impl iced_core::Renderer for Pens {
+    fn start_layer(&mut self, _: Rectangle) {}
+
+    fn end_layer(&mut self) {}
+
+    fn start_transformation(&mut self, _: iced_core::Transformation) {}
+
+    fn end_transformation(&mut self) {}
+
+    fn fill_quad(&mut self, _: renderer::Quad, _: impl Into<iced_core::Background>) {}
+
+    fn reset(&mut self, _: Rectangle) {}
+
+    fn allocate_image(
+        &mut self,
+        _: &iced_core::image::Handle,
+        callback: impl FnOnce(Result<iced_core::image::Allocation, iced_core::image::Error>)
+        + Send
+        + 'static,
+    ) {
+        callback(Err(iced_core::image::Error::Unsupported));
+    }
+}
+
+impl text::Renderer for Pens {
+    type Font = Font;
+    type Paragraph = iced_widget::graphics::text::Paragraph;
+    type Editor = iced_widget::graphics::text::Editor;
+
+    const ICON_FONT: Font = Font::DEFAULT;
+    const CHECKMARK_ICON: char = char::REPLACEMENT_CHARACTER;
+    const ARROW_DOWN_ICON: char = char::REPLACEMENT_CHARACTER;
+    const SCROLL_UP_ICON: char = char::REPLACEMENT_CHARACTER;
+    const SCROLL_DOWN_ICON: char = char::REPLACEMENT_CHARACTER;
+    const SCROLL_LEFT_ICON: char = char::REPLACEMENT_CHARACTER;
+    const SCROLL_RIGHT_ICON: char = char::REPLACEMENT_CHARACTER;
+    const ICED_LOGO: char = char::REPLACEMENT_CHARACTER;
+
+    fn default_font(&self) -> Font {
+        Font::DEFAULT
+    }
+
+    fn default_size(&self) -> Pixels {
+        iced_core::Settings::default().default_text_size
+    }
+
+    fn fill_paragraph(&mut self, paragraph: &Self::Paragraph, at: Point, _: Color, _: Rectangle) {
+        use text::Paragraph as _;
+        let advance = crate::widgets::drop_down::bounding::advance(paragraph);
+        self.0.push((at, paragraph.min_width(), advance));
+    }
+
+    fn fill_editor(&mut self, _: &Self::Editor, _: Point, _: Color, _: Rectangle) {}
+
+    fn fill_text(&mut self, _: text::Text, _: Point, _: Color, _: Rectangle) {}
+}
+
+impl iced_core::svg::Renderer for Pens {
+    fn measure_svg(&self, _: &iced_core::svg::Handle) -> Size<u32> {
+        Size::new(16, 16)
+    }
+
+    fn draw_svg(&mut self, _: iced_core::svg::Svg, _: Rectangle, _: Rectangle) {}
+}
+
+impl iced_core::image::Renderer for Pens {
+    type Handle = iced_core::image::Handle;
+
+    fn load_image(
+        &self,
+        _: &Self::Handle,
+    ) -> Result<iced_core::image::Allocation, iced_core::image::Error> {
+        Err(iced_core::image::Error::Unsupported)
+    }
+
+    fn measure_image(&self, _: &Self::Handle) -> Option<Size<u32>> {
+        None
+    }
+
+    fn draw_image(&mut self, _: iced_core::image::Image, _: Rectangle, _: Rectangle) {}
+}
+
+/// Where `element`, laid in a room of 200 by 60, draws its paragraphs, and
+/// the bounds of each leaf of its layout.
+fn pens_of(mut element: Element<'_, (), Theme, Pens>) -> (Vec<Pen>, Vec<Rectangle>) {
+    let mut renderer = Pens::default();
+    let mut tree = Tree::new(&element);
+    let limits = layout::Limits::new(Size::ZERO, Size::new(200.0, 60.0));
+    let node = element
+        .as_widget_mut()
+        .layout(&mut tree, &renderer, &limits);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    let view = Rectangle::with_size(Size::new(200.0, 60.0));
+    element.as_widget().draw(
+        &tree,
+        &mut renderer,
+        &Theme::Light,
+        &style,
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &view,
+    );
+    fn leaves(layout: Layout<'_>, into: &mut Vec<Rectangle>) {
+        if layout.children().next().is_none() {
+            into.push(layout.bounds());
+        }
+        for child in layout.children() {
+            leaves(child, into);
+        }
+    }
+    let mut laid = Vec::new();
+    leaves(Layout::new(&node), &mut laid);
+    (renderer.0, laid)
+}
+
+/// A push button's label without an icon and a tab's start where KDE's Qt
+/// starts the pen of a text it centres, on its advance (K325, K350:
+/// `qt_centred_pen_x` across the box inside the padding), where the theme
+/// states `typography.text_metrics` `QtFontMetrics`; else at the left of
+/// the box they are laid in, iced's own width centred in the button, a
+/// tab's label at the left of its natural width. A label beside an icon
+/// stays where it is laid.
+#[test]
+fn a_centred_label_starts_at_qts_pen() -> TestResult {
+    const SQUARE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000"/></svg>"##;
+    for qt in [true, false] {
+        let mut r = kde();
+        if !qt {
+            r.typography.text_metrics = None;
+        }
+        for text in ["Apply", "Ok", "Settings"] {
+            let label = || line(&r, &r.button.label(WidgetState::NONE), text);
+            let button: Element<'_, (), Theme, Pens> = Button::new(&r, ButtonKind::Plain, label())?
+                .on_press_maybe(Some(()))
+                .into();
+            let tab_label = line(&r, &r.tab.label(WidgetState::NONE), text).into();
+            let tabs: Element<'_, (), Theme, Pens> = TabBar::new(&r, vec![tab_label], 0, |_| ())?
+                .width(Length::Shrink)
+                .into();
+            for (kind, element) in [("button", button), ("tab", tabs)] {
+                let (pens, laid) = pens_of(element);
+                let [(at, width, Some(advance))] = pens[..] else {
+                    return Err(format!("{kind} {text:?}: {pens:?}").into());
+                };
+                // The label's box: the narrowest leaf that holds the text,
+                // as wide as iced lays it or, in a tab, Qt's natural width.
+                let label = laid
+                    .iter()
+                    .filter(|leaf| leaf.height > 0.0 && leaf.width > width - 1.0 / 64.0)
+                    .min_by(|a, b| a.width.total_cmp(&b.width))
+                    .ok_or_else(|| format!("{kind} {text:?}: {width} not in {laid:?}"))?;
+                let want = if qt {
+                    label.center_x() - advance as f32 / 128.0
+                } else {
+                    label.x
+                };
+                assert!(
+                    (at.x - want).abs() <= 1.0 / 64.0,
+                    "{kind} {text:?}, Qt's metrics: {qt}: at {}, want {want}",
+                    at.x
+                );
+                if qt {
+                    assert_ne!(at.x, label.x, "{kind} {text:?}: not moved");
+                }
+            }
+        }
+        let handle = iced_core::svg::Handle::from_memory(SQUARE);
+        let beside = Button::new(
+            &r,
+            ButtonKind::Plain,
+            line(&r, &r.button.label(WidgetState::NONE), "Apply"),
+        )?
+        .icon(Icon::in_own_colors(handle))
+        .on_press_maybe(Some(()));
+        let (pens, laid) = pens_of(beside.into());
+        let [(at, width, _)] = pens[..] else {
+            return Err(format!("beside an icon: {pens:?}").into());
+        };
+        assert!(
+            laid.iter()
+                .any(|leaf| (leaf.width - width).abs() < 1.0 / 64.0 && leaf.x == at.x),
+            "beside an icon: at {at:?}, laid {laid:?}"
+        );
+    }
+    Ok(())
+}

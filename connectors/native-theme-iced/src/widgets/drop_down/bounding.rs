@@ -394,6 +394,16 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
     u16::try_from(width).ok().map(f32::from)
 }
 
+/// The advance of the one line of `paragraph` as KDE's Qt gives it, in
+/// 1/64 logical px, where the pen of a centred text stands on it (K350;
+/// [`native_theme::fonts::qt_advance`]), read as [`natural_width`] reads
+/// the line. `None` where [`natural_width`] reads no line, and where the
+/// core gives none.
+pub(crate) fn advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<u32> {
+    let line = Line::of(paragraph)?;
+    line.face.qt_advance(line.size, line.glyphs)
+}
+
 /// The advance of a space in the face and size the text of `paragraph` is
 /// asked in, in logical pixels, whatever its text, as Qt takes the space
 /// from its font's own face (K258): the face cosmic-text puts first for

@@ -4908,7 +4908,13 @@ iced's parts of those rows is built.
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
       itself; compare first, build what differs; where iced rounds a text's position below the widget, the
       limits row L-5 (class U) in the probe ruling's wording. Decided: reviews/design-batch-triage.md §3.4
-      item 4, refined by reviews/design-probes-p1p8.md §3.4 item 4 and §5 (L-5). Lane: iced.
+      item 4, refined by reviews/design-probes-p1p8.md §3.4 item 4 and §5 (L-5). Lane: iced. Iced round 48
+      compared first (Noto Sans 9 to 19 px, 20 labels, 5 widths: iced's centre up to 0.07 px off Qt's pen, a
+      quarter pixel apart in 87, 98, 177 and 219 of 1000 at 1, 1.25, 1.5 and 2) and built the push button
+      without an icon and the tab (`text_line::with_centring`, test `a_centred_label_starts_at_qts_pen`); open:
+      the push button with an icon and the tool button with text beside its icon at
+      `qt_push_button_with_icon_x` and `qt_tool_button_with_icon_x` (iced's row centres them unfloored), and
+      the centred texts K350 measured in a `QLabel` (a progress bar's text).
 
 ### gpui: a tab scrolled into view loses its outer flare
 

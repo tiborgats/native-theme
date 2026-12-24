@@ -1262,6 +1262,9 @@ struct ButtonWidget<'a, Message, Renderer> {
     expanded: bool,
     /// The letter its label marks ([`Button::mnemonic`]).
     mnemonic: Option<char>,
+    /// A push button's label alone, centred across the box inside its
+    /// padding as Qt centres it ([`super::text_line::with_centring`]).
+    centres_label: bool,
 }
 
 /// The button's own state: pressed, its focus, and the status at the last
@@ -1724,6 +1727,14 @@ where
                     viewport,
                 );
             };
+            let room = layout.bounds().shrink(self.margin).shrink(self.padding);
+            let draw = |renderer: &mut Renderer| {
+                if self.centres_label {
+                    super::text_line::with_centring(room, || draw(renderer));
+                } else {
+                    draw(renderer);
+                }
+            };
             // A marked label's line is cut at the button's rect (K708).
             if self.mnemonic.is_some() {
                 super::marked::with_push_button(layout.bounds(), || draw(renderer));
@@ -1821,6 +1832,10 @@ where
             })
         });
         let mut title = None;
+        let centres_label = icon.is_none()
+            && button.label.is_some()
+            && button.arrow.is_none()
+            && button.kind != ButtonKind::Toolbar;
         let content: Element<'a, Message, Theme, Renderer> =
             match (icon, button.label, button.arrow) {
                 (_, label, Some((arrow, trailing))) => {
@@ -1895,6 +1910,7 @@ where
             title,
             expanded: button.expanded,
             mnemonic: button.mnemonic,
+            centres_label,
         })
     }
 }

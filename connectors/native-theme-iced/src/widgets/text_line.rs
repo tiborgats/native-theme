@@ -2,6 +2,8 @@
 //! row the platform puts it on, or the lines its own line breaks make;
 //! [`TextLines`], a tooltip's text, which its room breaks too.
 
+use std::cell::Cell;
+
 use iced_core::layout::{self, Layout};
 use iced_core::text::paragraph;
 use iced_core::widget::{Operation, Tree, tree};
@@ -42,6 +44,13 @@ use crate::scale;
 /// first where it stands alone), each on the row the platform puts it on,
 /// all of them centred together.
 ///
+/// Where the theme states `typography.text_metrics` `QtFontMetrics`
+/// (kde-breeze), a one-line label of a push button without an icon or of a
+/// tab, centred in it, starts where KDE's Qt starts the pen of a text it
+/// centres: on the line's advance as Qt gives it, not iced's width
+/// (`fonts::qt_centred_pen_x`, K325, K350). Elsewhere it starts at the
+/// left of the box it is laid in.
+///
 /// It is drawn in the text colour round it, so a button's, a tab's or a
 /// row's label takes the colour of each state, unless [`Self::color`] sets
 /// one. Where it is wider than its room it ends in "…", as the platforms
@@ -59,6 +68,29 @@ pub struct TextLine<'a> {
     font: Option<Font>,
     color: Option<Color>,
     baseline: Option<Baseline>,
+    /// The theme states `typography.text_metrics` `QtFontMetrics`: a line
+    /// a widget centres starts at Qt's pen ([`with_centring`]).
+    qt: bool,
+}
+
+thread_local! {
+    /// The box the widget being drawn centres its label across
+    /// ([`with_centring`]).
+    static CENTRING: Cell<Option<Rectangle>> = const { Cell::new(None) };
+}
+
+/// `draw` with `room` stated as the box the widget being drawn centres its
+/// label across, restored after it: a [`TextLine`] centred in it whose
+/// theme states `typography.text_metrics` `QtFontMetrics` starts where
+/// KDE's Qt starts the pen of a centred text, on the line's advance
+/// (`fonts::qt_centred_pen_x`, K325, K350), where iced centres its own
+/// width. A push button without an icon, a tab and a button's even label
+/// box state theirs.
+pub(crate) fn with_centring<R>(room: Rectangle, draw: impl FnOnce() -> R) -> R {
+    let before = CENTRING.with(|cell| cell.replace(Some(room)));
+    let drawn = draw();
+    CENTRING.with(|cell| cell.set(before));
+    drawn
 }
 
 impl<'a> TextLine<'a> {
@@ -78,7 +110,24 @@ impl<'a> TextLine<'a> {
             font: None,
             color: None,
             baseline: Baseline::of(r, style),
+            qt: super::drop_down::bounding::qt_metrics(r),
         }
+    }
+
+    /// Where the pen of `paragraph`, laid in `bounds`, starts where Qt
+    /// centres it ([`with_centring`]): the box stated holds the line
+    /// centred, one line that fits it, whose advance the core reads. `None`
+    /// elsewhere, the line then where it is laid.
+    fn pen_x<P: text::Paragraph + 'static>(&self, paragraph: &P, bounds: Rectangle) -> Option<f32> {
+        let room = CENTRING.with(Cell::get).filter(|_| self.qt)?;
+        let centred = (bounds.center_x() - room.center_x()).abs() < NOISE;
+        if !centred || paragraph.min_width() > bounds.width + NOISE {
+            return None;
+        }
+        let advance = super::drop_down::bounding::advance(paragraph)?;
+        Some(native_theme::fonts::qt_centred_pen_x(
+            room.x, room.width, advance,
+        ))
     }
 
     /// The text's colour in place of the one round it: a style's own where
@@ -311,7 +360,8 @@ where
         if let Some(view) = view {
             let top = bounds.center_y() - self.height_of(paragraph) / 2.0;
             let color = self.ink(style.text_color);
-            self.draw_lines(renderer, paragraph, Point::new(bounds.x, top), color, view);
+            let x = self.pen_x(paragraph, bounds).unwrap_or(bounds.x);
+            self.draw_lines(renderer, paragraph, Point::new(x, top), color, view);
         }
     }
 }

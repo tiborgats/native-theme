@@ -1400,22 +1400,26 @@ where
                     _ => paint_part_layered(renderer, bounds, &tab.look, clip),
                 };
                 let over = |renderer: &mut Renderer| {
-                    if let (Some(label), Some(child), Some(content)) = (
+                    if let (Some(label), Some(child), Some(placed), Some(content)) = (
                         self.labels.get(i),
                         tree.children.get(i),
+                        tabs.get(i),
                         layout.children().nth(i).and_then(|t| t.children().next()),
                     ) {
-                        label.as_widget().draw(
-                            child,
-                            renderer,
-                            theme,
-                            &renderer::Style {
-                                text_color: tab.label.map_or(style.text_color, ink),
-                            },
-                            content,
-                            cursor,
-                            &clip,
-                        );
+                        let room = placed.shrink(look.padding);
+                        super::text_line::with_centring(room, || {
+                            label.as_widget().draw(
+                                child,
+                                renderer,
+                                theme,
+                                &renderer::Style {
+                                    text_color: tab.label.map_or(style.text_color, ink),
+                                },
+                                content,
+                                cursor,
+                                &clip,
+                            );
+                        });
                     }
                     if i == self.selected
                         && let Some(line) = look.indicator

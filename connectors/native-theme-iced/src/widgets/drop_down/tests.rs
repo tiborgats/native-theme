@@ -2063,6 +2063,22 @@ pub(crate) fn shaped_in(
     shaped_at(text, family, size)
 }
 
+/// A label's advance is Qt's, the core's [`native_theme::fonts::qt_advance`]
+/// of the line iced shaped: Noto Sans at 12 px gives "H" 569, "Ok" 1009,
+/// "Apply" 2023 and "First" 1557 in 1/64 px, as the core's doc reads them.
+#[test]
+fn a_labels_advance_is_qts() -> TestResult {
+    for (text, want) in [("H", 569), ("Ok", 1009), ("Apply", 2023), ("First", 1557)] {
+        let (paragraph, families) = shaped_at(text, "Noto Sans", 12.0)?;
+        if !families.iter().all(|family| family == "Noto Sans") {
+            println!("skipped: drawn in {families:?}");
+            return Ok(());
+        }
+        assert_eq!(bounding::advance(&paragraph), Some(want), "{text:?}");
+    }
+    Ok(())
+}
+
 /// [`shaped_in`] at the size `size`, in pixels.
 fn shaped_at(
     text: &str,

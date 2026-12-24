@@ -727,7 +727,15 @@ let controls: Column<'_, Message> = column![
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), its baseline
   stands on the pixel row the platform rounds it to (the style's
   `centre_baseline`), where iced's `text` stands one row higher at some
-  sizes; elsewhere it stands where iced's `text` does.
+  sizes; elsewhere it stands where iced's `text` does. Where the theme
+  states `QtFontMetrics`, a one-line label of a push button without an
+  icon or of a tab starts where KDE's Qt starts the pen of a text it
+  centres, on its advance as Qt gives it (`fonts::qt_centred_pen_x`,
+  K325, K350), where iced centres its own width in a push button (up to
+  0.07 px apart for Noto Sans at 9 to 19 px, enough to put about one
+  label in five on another quarter pixel at a scale of 2) and starts it
+  at the left of Qt's natural width in a tab; a label beside an icon, a
+  tool button's and a text centred elsewhere stand where iced lays them.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
   (Tab and a press; Space holds it pressed and clicks at the key's release,
