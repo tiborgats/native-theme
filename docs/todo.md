@@ -5205,6 +5205,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
       `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
       0.8.3.
+      *iced, 2026-12-24 (probe Q29; the rows cited KQ-29.n until core numbers them):* Measured: KQ-29.7 read F5's
+      and G10's header at 1.25, 1.5, 1.75, 2, 3 and 4, both directions, light: rule R, a line at logical column x
+      covers the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)]; left to right x is the inner
+      section's `right()` and the last section's end (12 of 12); right to left the outer line at the drawn left
+      less 1, the inner at the drawn left, cut to begin at round(s L); the bottom line R(49), the header's last
+      logical row (24 of 24), each section's bottom segment covering (s a, s (b + 1/2)]. At 2 and 4 that is the
+      connector's half pixel up and left. Left: `section_line_at` and `halved_bottom` drawn by rule R at 1.25,
+      1.5, 1.75 and 3, with tests at the six scales read (not built in iced round 43); dark and other fonts not
+      read.
 - [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
       native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
       whole device rows. Probe G3 (K443): KDE places the heading's ink continuously, its first row
@@ -5847,9 +5856,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
       double-click press (K549, K550); a right or middle double click leaves the first press's wait
       running (K552); Control and a double click on the chosen row clear its choice at the first release,
-      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Not measured: a second press on
-      another cell of a table's row and one with Control or Shift held; a fourth press, left then right
-      orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
+      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Probe Q29 (KQ-29.14, KQ-29.15), built:
+      a fourth press pairs with the third, a double click ending the third's wait; a press on another cell
+      of a table's row, more than 5 px off, is a plain press, with Control or Shift held too, the wait run
+      from it; a right press after a left starts its own wait; left then right at one point, and a right or
+      middle press on two rows within 3 px, are no double click of the view, the wait run from the second
+      (test `a_fourth_press_another_cell_and_a_right_press_as_probe_q29_reads_them`; Control's and Shift's
+      choice on another cell, KQ-29.14's, not tested). Not measured: two taps of a finger (XTest has no
+      touch device). Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
@@ -5860,9 +5874,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `control_space_and_control_click_deselect_the_chosen_row`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
-      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10 and Q11. Run: a second press on
-      another cell of a table's row, with Control or Shift, a fourth press, left then right orders, a right or
-      middle double press on two rows, and two taps of a finger; release in the sorting: 0.8.3.
+      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10, Q11 and Q29. Run: two taps of a finger; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
       fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
       edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
@@ -5871,6 +5883,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Not measured: other scales, dark, the focus on the table. Crate: iced; size S; checked: probe Q6
       (K508), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
       0.9, 0.8, 0.7 and 0.5, light and dark; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (probe Q29; the rows cited KQ-29.n until core numbers them):* Measured: KQ-29.1 to
+      KQ-29.3, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, light and dark, focused and not: the edge's device row goes to
+      the row holding its centre, a centre on the edge to the upper row; with alternating colours a selected odd
+      (AlternateBase) row's edge row reads a lighter tint, by the scale alone and not by how much of the row lies
+      in it (unfocused light #c5e2f5, #c6e2f5, #c5e2f5, #c7e2f5, #c7e2f5 at 0.9 to 0.6 against #c2e0f5; the dark
+      and focused tints in KQ-29.1), and at 0.5 no edge lies inside a device row; without alternating colours
+      always the plain fill (KQ-29.2); with the grid on the edge row holds the grid's line, and a list insets its
+      selection, so its edge rows never hold the fill (KQ-29.3). Left: no formula gives the tint from the scale,
+      so the connector can draw it only from a datum core states; the centre rule and the plain fill without
+      alternation are what the connector draws (K508); whether it gives a centre on the edge to the upper
+      row is not checked. Not built in iced round 43.
 
 ### Showcase exceptions: the parity groups
 

@@ -3428,6 +3428,98 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
+/// Probe Q29 on the table, in the view of 5.5 rows Q11's is, row 5 shown in
+/// part, presses 100 ms apart, the application not told of choices:
+/// KQ-29.14: left on row 4, then three on row 5 within 3 px: the fourth
+/// pairs with the third, a double click, which ends the third's wait, so
+/// row 5 is never scrolled whole; left on row 5's first cell, then on its
+/// third: two plain presses, no double click, the wait run from the second;
+/// KQ-29.15: left on row 4, then right on row 5: the right press starts its
+/// own wait; left then right at one point, and right (middle) on row 4 then
+/// on row 5 within 3 px: no double click of the view, the wait run from the
+/// second.
+#[test]
+fn a_fourth_press_another_cell_and_a_right_press_as_probe_q29_reads_them() -> TestResult {
+    use crate::widgets::list::tests::clicked_in_turn;
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let keys: Vec<u32> = (0..12).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |rows: &[Vec<Rectangle>], i: usize, column: usize| {
+        rows.get(i)
+            .and_then(|row| row.get(column))
+            .copied()
+            .ok_or("no cell")
+    };
+    let pitch = cell_at(&rows, 1, 0)?.y - cell_at(&rows, 0, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let made = || -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+        let spec = Spec {
+            height: high,
+            ..keyed(&keys, &[], None)
+        };
+        let (mut window, log) = table_of(&r, spec)?;
+        let _ = window.redraw_at(start);
+        Ok((window, log))
+    };
+    let (window, _) = made()?;
+    let (_, _, rows) = nodes(&window);
+    let five = cell_at(&rows, 5, 0)?;
+    let third_cell = cell_at(&rows, 5, 2)?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let needed = five.y + five.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 5 shown in part");
+    let four = Point::new(five.center_x(), five.y - 2.0);
+    let on = Point::new(five.center_x(), five.y + 1.0);
+    let far = Point::new(third_cell.center_x(), five.y + 1.0);
+    assert!(far.x - on.x > 5.0, "the third cell more than 5 px off");
+    let (left, right) = (mouse::Button::Left, mouse::Button::Right);
+    let shown_after = |window: &mut Window<'static>, last, what: &str| -> TestResult {
+        let _ = window.redraw_at(last + wait - tick);
+        assert_eq!(scrolled_y(window)?, 0.0, "{what}: before the wait");
+        let _ = window.redraw_at(last + wait);
+        assert_eq!(scrolled_y(window)?, needed, "{what}: the wait");
+        Ok(())
+    };
+
+    let (mut window, log) = made()?;
+    let clicks = [(four, left), (on, left), (on, left), (on, left)];
+    let (last, _) = clicked_in_turn(&mut window, (start, gap), &clicks);
+    let want = vec![Sent::Row(4), Sent::Row(5), Sent::Row(5)];
+    assert_eq!(*log.borrow(), want, "KQ-29.14: the fourth a double click");
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(
+        scrolled_y(&window)?,
+        0.0,
+        "KQ-29.14: the fourth ends the third's wait"
+    );
+
+    let (mut window, log) = made()?;
+    let (last, _) = clicked_in_turn(&mut window, (start, gap), &[(on, left), (far, left)]);
+    let want = vec![Sent::Row(5), Sent::Row(5)];
+    assert_eq!(*log.borrow(), want, "KQ-29.14: another cell of the row");
+    shown_after(&mut window, last, "KQ-29.14: another cell of the row")?;
+
+    let middle = mouse::Button::Middle;
+    for (first, second, what) in [
+        ((four, left), right, "KQ-29.15: left on 4, right on 5"),
+        ((on, left), right, "KQ-29.15: left then right"),
+        ((four, right), right, "KQ-29.15: right on 4 and on 5"),
+        ((four, middle), middle, "KQ-29.15: middle on 4 and on 5"),
+    ] {
+        let (mut window, _) = made()?;
+        let (last, _) = clicked_in_turn(&mut window, (start, gap), &[first, (on, second)]);
+        shown_after(&mut window, last, what)?;
+    }
+    Ok(())
+}
+
 /// Probe Q11 (amendment 7) on the table, as on the list: in a view of 5.5
 /// rows, row 5 shown in part, presses 100 ms apart within 3 px of each
 /// other, the application not told of choices, so each plain press on a
