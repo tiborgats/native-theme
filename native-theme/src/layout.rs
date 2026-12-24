@@ -132,13 +132,25 @@ pub enum PopupPlacement {
     /// left at the left edge it flips to the pointer's right, at `g`, not
     /// slid to the screen's first column; at the bottom, in both
     /// directions, it flips above the pointer, its logical y `g`'s less its
-    /// height, not slid. Measured on one screen with no window manager
-    /// (Xvfb), one menu 76 x 153 logical, opened by `QMenu::exec` at the
-    /// pointer on a right press. Not measured: the top edge, a menu larger
-    /// than the room on both sides of the pointer or wider than the screen,
-    /// a screen with panels, several screens, a real KWin session and
-    /// Wayland, a menu opened by `QMenu::popup` or from a context-menu event,
-    /// and how a logical position exactly half a pixel off rounds.
+    /// height, not slid.
+    ///
+    /// A press outside the open context menu (K705, K706), right or left,
+    /// closes it and is used up: it reaches no widget, neither the press nor
+    /// its release, so a right press opens no menu at its own point (a second
+    /// right press does) and a left press on a push button neither presses
+    /// nor clicks it; the keyboard focus stays where it was. In both
+    /// directions, at scales 1 and 1.25.
+    ///
+    /// Measured on one screen with no window manager (Xvfb), in the light
+    /// scheme, one menu 76 x 153 logical, opened by `QMenu::exec` at the
+    /// pointer on a right press. Not measured: the dark scheme, the top
+    /// edge, a menu larger than the room on both sides of the pointer or
+    /// wider than the screen, a screen with panels, several screens, a real
+    /// KWin session and Wayland, a menu opened by `QMenu::popup` or from a
+    /// context-menu event, how a logical position exactly half a pixel off
+    /// rounds, an outside press of the middle button, and what look the push
+    /// button under a left press shows after the menu closed (its pixels
+    /// change; the hover look is likely, not verified).
     GlobalRounded,
 }
 
