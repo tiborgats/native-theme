@@ -7865,3 +7865,22 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       from the field, the whole widget; corners 5; `FocusTrigger::KeyboardOnly`). Tests
       `an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read`,
       `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.
+- [x] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
+      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
+      K808, K954, K955; release in the sorting: 0.8.3.
+      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
+      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
+      release restarting it.
+  *Closed 2026-12-25, built (iced rounds 48 and 50; core round 67's K954, K955):* `widgets::TextArea::read_only`
+      draws no caret under `caret.shown_in_read_only` `false` (K803; iced's `TextInput` has no read-only state); under
+      `input.caret_typing` `SolidUntilRelease` `widgets::TextField` starts the blink again, shown, at each key's
+      press, a repeat's too, and at each release, a modifier's press leaving its phase (K806, K954, K955); under
+      `text_area.caret_typing` `ShownAtPress` the area shows it at each press, the blink keeping its phase (K807);
+      the field draws K808's direction flag. The area's flag stays its own entry, (KDE K808) above. Under `None`
+      iced's own (the blink restarting at each change of text, cursor or focus). Tests
+      `a_held_key_blinks_until_it_repeats`, `a_held_key_blinks_the_fields_caret_until_it_repeats`,
+      `no_typing_stated_leaves_the_clock_alone`.

@@ -115,6 +115,52 @@ impl DialogLook {
             [0, 1, 2, 3]
         }
     }
+
+    /// Where the arrow key `key` moves the focus among `stops`, the
+    /// dialog's controls in Tab order, whose first `footer` are the
+    /// footer's: from and to which, where the rule takes the key there.
+    /// Under `QDialog` (K959), on any push button with the focus, Right and
+    /// Down go to the next control and Left and Up to the one before, going
+    /// round, Left and Right swapped from right to left. Under
+    /// `KirigamiDialog` (K958), on a footer's button with the focus, Left
+    /// and Right go to the button on that side on the screen, the footer
+    /// mirrored from right to left, stopping at the row's end. Where the
+    /// focus stood before Tab moved it to the footer, K958 did not measure:
+    /// the arrows here start from the button with the focus.
+    fn arrowed(
+        &self,
+        key: keyboard::key::Named,
+        stops: &[focus::Stop],
+        footer: usize,
+    ) -> Option<(usize, usize)> {
+        use keyboard::key::Named;
+        let from = focus::held_button(stops)?;
+        let qdialog = self.is_qdialog();
+        let forward = match (key, self.rtl) {
+            (Named::ArrowRight, false) | (Named::ArrowLeft, true) => true,
+            (Named::ArrowLeft, false) | (Named::ArrowRight, true) => false,
+            (Named::ArrowDown, _) if qdialog => true,
+            (Named::ArrowUp, _) if qdialog => false,
+            _ => return None,
+        };
+        if qdialog {
+            let next = if forward {
+                from.checked_add(1)?
+            } else {
+                from.checked_add(stops.len())?.checked_sub(1)?
+            };
+            Some((from, next.checked_rem(stops.len())?))
+        } else if self.is_kirigami() && from < footer {
+            let to = if forward {
+                from.saturating_add(1).min(footer.saturating_sub(1))
+            } else {
+                from.saturating_sub(1)
+            };
+            Some((from, to))
+        } else {
+            None
+        }
+    }
 }
 
 /// The paddings of the header, the content and the footer.
@@ -313,7 +359,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   sends its submit and leaves Enter to the dialog, while a
 ///   [`super::TextArea`] starts a line. Escape sends
 ///   [`Self::on_dismiss`]'s message, and the control that had the focus
-///   gets it back when the dialog is gone.
+///   gets it back when the dialog is gone. An arrow key on a push button
+///   with the focus moves it along the Tab order, going round: Right and
+///   Down to the next control, Left and Up to the one before, Left and
+///   Right swapped from right to left; a field keeps its arrows (K959).
 /// * `KirigamiDialog` (kde-breeze; K189, K234, K377): the dialog opens
 ///   with the focus on none of its controls, and opened again on the
 ///   first one Tab meets. Tab stays in the dialog: the buttons, the close
@@ -321,11 +370,21 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   not the one the focus is on; a field takes it as its own. Escape and
 ///   a press and release outside the panel send [`Self::on_dismiss`]'s
 ///   message, and the control that had the focus gets it back when the
-///   dialog is gone.
+///   dialog is gone. Left and Right on a footer's button with the focus
+///   move it to the button on that side on the screen, stopping at the
+///   row's end; Up and Down, and the arrows on the close button or the
+///   content's buttons, do nothing (K958). Where the focus stood in the
+///   footer before Tab moved it there was not measured: the arrows start
+///   from the button with the focus.
 /// * None stated: the dialog binds no key. It opens with the focus on none
 ///   of its controls, Tab goes as iced's `focus_next` goes, past the last
-///   control to none, Enter, Escape and a press outside send nothing, and
-///   no control gets the focus back.
+///   control to none, Enter, Escape, the arrows and a press outside send
+///   nothing, and no control gets the focus back.
+///
+/// Under both rules Space presses a focused button at the key's release,
+/// as its own `button.interaction` states (K956, K957). Under every rule,
+/// from right to left the footer is mirrored, the accepting button at the
+/// right, and the Tab order kept, as both rules state (K958, K959).
 ///
 /// Neither rule measured a key held down since before the dialog opened:
 /// its repeats go to the control with the focus, as iced hands them on.
@@ -657,6 +716,9 @@ fn raised_view(viewport: &Rectangle, shift: f32) -> Rectangle {
     }
 }
 
+/// The footer's place among the parts after the base.
+const FOOTER: usize = 2;
+
 /// Takes `operation` to each of `parts`.
 fn visit<Message, Renderer: iced_core::Renderer>(
     parts: &mut [Element<'_, Message, Theme, Renderer>],
@@ -672,9 +734,9 @@ fn visit<Message, Renderer: iced_core::Renderer>(
 }
 
 /// Takes `operation` to each of a panel's `parts` in the order Tab meets
-/// them ([`DialogLook::tab_order`]).
+/// them ([`DialogLook::tab_order`]), or to those of `order` alone.
 fn visit_in<Message, Renderer: iced_core::Renderer>(
-    order: [usize; 4],
+    order: impl IntoIterator<Item = usize>,
     parts: &mut [Element<'_, Message, Theme, Renderer>],
     trees: &mut [Tree],
     layout: Layout<'_>,
@@ -1356,6 +1418,25 @@ where
                     state.answered = true;
                     shell.capture_event();
                     shell.request_redraw();
+                }
+                Named::ArrowLeft | Named::ArrowRight | Named::ArrowUp | Named::ArrowDown
+                    if modifiers.is_empty() =>
+                {
+                    let stops =
+                        focus::stops(|op| visit_in(order, parts, trees, panel, renderer, op));
+                    let footer = focus::stops(|op| {
+                        visit_in([FOOTER], parts, trees, panel, renderer, op);
+                    })
+                    .len();
+                    if let Some((from, to)) = self.look.arrowed(*key, &stops, footer) {
+                        if to != from {
+                            focus::focus(Some(focus::at(to)), |op| {
+                                visit_in(order, parts, trees, panel, renderer, op);
+                            });
+                            shell.request_redraw();
+                        }
+                        shell.capture_event();
+                    }
                 }
                 _ => {}
             },

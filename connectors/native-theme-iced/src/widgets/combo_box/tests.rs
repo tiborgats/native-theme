@@ -129,6 +129,40 @@ fn an_editable_combo_box_reads_no_field_margin() -> TestResult {
     Ok(())
 }
 
+/// kde-breeze's editable box is ringed as `combo_box.edit_focus` states
+/// (K948, K949): the band 2 wide from 1 inside the widget, its inner edge's
+/// corners 5, for a key's focus alone, for any focus and a key's the same;
+/// where the datum is unstated, the plain box's ring, `combo_box.field`'s.
+#[test]
+fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let r = kde();
+    let stated = r
+        .combo_box
+        .edit_focus
+        .as_ref()
+        .ok_or("kde-breeze states it")?;
+    let (ring, key) = combo_box(&r, &options, "", &typed, &picked)?.field.rings();
+    let ring = ring.ok_or("a ring")?;
+    assert_eq!(key, Some(ring));
+    assert_eq!(ring.offset, stated.offset);
+    assert_eq!(ring.offset, -1.0);
+    assert_eq!(ring.width, 2.0);
+    assert!(ring.keyboard_only);
+    assert_eq!(ring.corners, Some(iced_core::border::Radius::from(5.0)));
+    assert_ne!(Some(ring), drop_down_look(&r)?.rings.0);
+
+    let mut unstated = r.clone();
+    unstated.combo_box.edit_focus = None;
+    let rings = combo_box(&unstated, &options, "", &typed, &picked)?
+        .field
+        .rings();
+    assert_eq!(rings, drop_down_look(&unstated)?.rings);
+    assert_ne!(rings.1, Some(ring));
+    Ok(())
+}
+
 #[test]
 fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     let r = kde();

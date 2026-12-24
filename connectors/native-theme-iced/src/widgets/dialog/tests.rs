@@ -1524,6 +1524,157 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     Ok(())
 }
 
+fn space_up() -> Event {
+    let key = keyboard::Key::Named(Named::Space);
+    Event::Keyboard(keyboard::Event::KeyReleased {
+        key: key.clone(),
+        modified_key: key,
+        physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Space),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+    })
+}
+
+/// Gives the focus to the control of `id`, the close button, which has
+/// none, by Tab from Cancel, the control before it under Kirigami's rule.
+fn focus_on(stage: &mut Stage, id: &'static str) -> Mapped<()> {
+    if id == "unnamed" {
+        stage.focus("cancel")?;
+        stage.operate(focusable::focus_next::<()>())
+    } else {
+        stage.focus(id)
+    }
+}
+
+fn rtl(mut r: ResolvedTheme) -> ResolvedTheme {
+    r.context.direction = Direction::Rtl;
+    r
+}
+
+/// Under both rules Space presses a focused button at its release (K956,
+/// K957): OK accepts, Cancel rejects, and under Kirigami's the title's
+/// close button rejects too.
+#[test]
+fn space_presses_a_dialogs_button_at_its_release() -> TestResult {
+    let cases = [
+        (kde(), "ok", Msg::Ok),
+        (kde(), "cancel", Msg::Cancel),
+        (kde(), "unnamed", Msg::Away),
+        (qdialog(), "ok", Msg::Ok),
+        (qdialog(), "cancel", Msg::Cancel),
+    ];
+    for (r, id, message) in cases {
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        focus_on(&mut stage, id)?;
+        stage.key(Named::Space)?;
+        assert_eq!(stage.log(), [], "{id}: nothing at the press");
+        stage.send(&[space_up()])?;
+        assert_eq!(stage.log(), [message], "{id}: at the release");
+    }
+    Ok(())
+}
+
+/// Under `QDialog` (K959) the arrows on a push button walk the Tab order and
+/// go round, Left and Right swapped from right to left, Up and Down not; a
+/// field keeps its arrows.
+#[test]
+fn qdialogs_arrows_walk_the_tab_order() -> TestResult {
+    use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    for (r, next, back) in [
+        (qdialog(), ArrowRight, ArrowLeft),
+        (rtl(qdialog()), ArrowLeft, ArrowRight),
+    ] {
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        stage.focus("inner")?;
+        for (key, to) in [
+            (next, "ok"),
+            (ArrowDown, "cancel"),
+            (next, "unnamed"),
+            (next, "field"),
+        ] {
+            stage.key(key)?;
+            assert_eq!(stage.focused()?, ids([to]), "{key:?} to {to}");
+        }
+        stage.key(next)?;
+        assert_eq!(stage.focused()?, ids(["field"]), "the field's own");
+        stage.focus("ok")?;
+        for (key, to) in [(back, "inner"), (ArrowUp, "field")] {
+            stage.key(key)?;
+            assert_eq!(stage.focused()?, ids([to]), "{key:?} to {to}");
+        }
+        stage.focus("field")?;
+        stage.operate(focusable::focus_previous::<()>())?;
+        assert_eq!(stage.focused()?, ids(["unnamed"]), "the last");
+        stage.key(next)?;
+        assert_eq!(stage.focused()?, ids(["field"]), "round");
+        assert_eq!(stage.log(), [], "no arrow presses a button");
+    }
+    Ok(())
+}
+
+/// Under Kirigami's rule (K958) Left and Right among the footer's buttons go
+/// by their side on the screen, stopping at the row's end, the row mirrored
+/// from right to left; Up and Down do nothing there, and no arrow does on
+/// the close button or a button of the content; under no rule stated no
+/// arrow moves the focus.
+#[test]
+fn kirigamis_arrows_go_by_the_footers_sides() -> TestResult {
+    use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    for (r, toward_cancel, toward_ok) in [
+        (kde(), ArrowRight, ArrowLeft),
+        (rtl(kde()), ArrowLeft, ArrowRight),
+    ] {
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        stage.focus("ok")?;
+        for (key, to) in [
+            (toward_ok, "ok"),
+            (toward_cancel, "cancel"),
+            (toward_cancel, "cancel"),
+            (ArrowUp, "cancel"),
+            (ArrowDown, "cancel"),
+            (toward_ok, "ok"),
+        ] {
+            stage.key(key)?;
+            assert_eq!(stage.focused()?, ids([to]), "{key:?} to {to}");
+        }
+        for id in ["unnamed", "inner"] {
+            focus_on(&mut stage, id)?;
+            assert_eq!(stage.focused()?, ids([id]), "{id}");
+            for key in [ArrowLeft, ArrowRight, ArrowUp, ArrowDown] {
+                stage.key(key)?;
+                assert_eq!(stage.focused()?, ids([id]), "{key:?} on {id}");
+            }
+        }
+        assert_eq!(stage.log(), [], "no arrow presses a button");
+    }
+    let mut r = kde();
+    r.dialog.interaction = None;
+    let mut stage = Stage::settled(App::new(r, Content::Form))?;
+    stage.focus("ok")?;
+    for key in [ArrowLeft, ArrowRight, ArrowUp, ArrowDown] {
+        stage.key(key)?;
+        assert_eq!(stage.focused()?, ids(["ok"]), "{key:?} under none");
+    }
+    Ok(())
+}
+
+/// From right to left under `QDialog` the footer is mirrored, the accepting
+/// button at the right, and Tab still goes from it to the rejecting one
+/// (K959).
+#[test]
+fn qdialogs_footer_mirrors_and_keeps_its_tab_order() -> TestResult {
+    let mut ltr = Stage::settled(App::new(qdialog(), Content::Form))?;
+    let mut stage = Stage::settled(App::new(rtl(qdialog()), Content::Form))?;
+    let (ok, cancel) = (stage.bounds("ok")?, stage.bounds("cancel")?);
+    assert!(ok.x > cancel.x, "{ok:?} right of {cancel:?}");
+    let (ltr_ok, ltr_cancel) = (ltr.bounds("ok")?, ltr.bounds("cancel")?);
+    assert!(ltr_ok.x < ltr_cancel.x, "{ltr_ok:?} left of {ltr_cancel:?}");
+    stage.focus("ok")?;
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["cancel"]));
+    Ok(())
+}
+
 /// A dialog round a text area that holds the focus closes at the first
 /// Escape: the area leaves the key to it and keeps the focus, as Qt's text
 /// edits do (K264).

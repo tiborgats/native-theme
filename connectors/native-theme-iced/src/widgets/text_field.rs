@@ -390,9 +390,10 @@ where
 /// where unstated) from the last change of text, cursor or focus, steady
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
 /// has passed, as GTK keeps it. Where the theme states `input.caret_typing`
-/// (kde-breeze's `SolidUntilRelease`, K806), typing holds the caret as it
-/// states: shown from a key's press to its release, the blink starting
-/// again at the release; or shown at a press, the blink keeping its phase
+/// (kde-breeze's `SolidUntilRelease`, K806, K954, K955), typing holds the
+/// caret as it states: the blink starting again, shown, at each key's
+/// press, a repeat's too, and at each release, a modifier's press leaving
+/// its phase; or shown at a press, the blink keeping its phase
 /// (`ShownAtPress`, K807). The field has no read-only state: iced's
 /// `TextInput` has none, and one with no [`Self::on_input`] is disabled and
 /// takes no focus, so `caret.shown_in_read_only` reaches no field of this
@@ -582,6 +583,14 @@ where
     /// followed a key ([`field_rings`]).
     pub(crate) fn rings(&self) -> (Option<RingLook>, Option<RingLook>) {
         (self.ring, self.key_ring)
+    }
+
+    /// This field with `rings` round it in place of the field's own: for
+    /// any focus and for one that followed a key.
+    #[must_use]
+    pub(crate) fn with_rings(mut self, rings: (Option<RingLook>, Option<RingLook>)) -> Self {
+        (self.ring, self.key_ring) = rings;
+        self
     }
 
     /// The text's colour at rest, or disabled, as the field's style gives

@@ -460,6 +460,10 @@ let controls: Column<'_, Message> = column![
   `combo_box.list_enter_reaches_parent` is true (kde-breeze). On a row
   `DropDown::asks` marks, one that asks the application for something, as
   "Custom…" does, they never do.
+- `widgets::ComboBox` is ringed round its whole widget by
+  `combo_box.edit_focus` where the theme states it (kde-breeze: the
+  `QFocusFrame`'s band, for a focus by Tab alone, K948, K949), elsewhere by
+  the plain box's ring, `combo_box.field`'s, as `widgets::DropDown` is.
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
@@ -711,11 +715,13 @@ let controls: Column<'_, Message> = column![
   blink: `blink_on_ms`, `blink_off_ms`, and `blink_timeout_ms`, after which the
   caret stays shown), the selected text in `colors.text_selection.foreground`,
   a selection kept in the inactive selection colours while the window is in
-  the background, and the focus ring of the field's own part. Where the
+  the background, and the focus ring of the field's own part (kde-breeze's
+  field: the `QFocusFrame`'s band, for a focus by Tab alone, K948, K949). Where the
   theme states `input.caret_typing` and `text_area.caret_typing`, typing
-  holds the caret as they state (kde-breeze: the field's shown from a key's
-  press to its release, the blink starting again at the release, K806; the
-  area's shown at a press, its blink keeping its phase, K807); elsewhere the
+  holds the caret as they state (kde-breeze: the field's blink starting
+  again, shown, at each key's press, a repeat's too, and at each release, a
+  modifier's press leaving its phase, K806, K954, K955; the area's shown at a
+  press, its blink keeping its phase, K807); elsewhere the
   blink starts again at each change of text, cursor or focus, as iced's.
   `TextArea::read_only` takes no edit (no key, paste, cut or input method
   changes its text) and draws no caret where the theme states
@@ -920,17 +926,22 @@ let controls: Column<'_, Message> = column![
   in the dialog, the content, the buttons and the close button, going from
   its last control to the first and Shift+Tab back; Enter that no control
   takes presses the button of `ButtonKind::Default`, Ctrl+Return before any
-  control sees it; Escape sends `Dialog::on_dismiss`'s message. Under
+  control sees it; Escape sends `Dialog::on_dismiss`'s message; an arrow
+  key on a push button with the focus moves it along the Tab order, going
+  round, Left and Right swapped from right to left (K959). Under
   `KirigamiDialog` (kde-breeze; K189, K234, K377) it opens with the focus on
   none of its controls, and opened again on the first one Tab meets; Tab
   stays in it, the buttons, the close button and then the content; Enter
   presses no button, a focused one neither; Escape and a press and release
-  outside the panel send `Dialog::on_dismiss`'s message. Under both the
-  control that had the focus gets it back, a `TextField` with its caret or
-  selection. Where the theme states no rule it binds no key: it opens with
-  no control focused, Tab goes as iced's `focus_next` does, past the last
-  control to none, Enter, Escape and a press outside send nothing, and no
-  control gets the focus back. The close button beside the title
+  outside the panel send `Dialog::on_dismiss`'s message; Left and Right on
+  a footer's button go to the button on that side on the screen, stopping
+  at the row's end (K958). Under both Space presses a focused button at its
+  release (K956, K957), and the control that had the focus gets it back, a
+  `TextField` with its caret or selection. Where the theme states no rule it
+  binds no key: it opens with no control focused, Tab goes as iced's
+  `focus_next` does, past the last control to none, Enter, Escape, the
+  arrows and a press outside send nothing, and no control gets the focus
+  back. From right to left the footer is mirrored and the Tab order kept. The close button beside the title
   (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
   rule. Buttons that do not fit beside the others go to a further row. `dialog_button_order` gives the buttons'
   order. The buttons stand at the end `dialog.button_align` names, the
@@ -1944,7 +1955,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     look of a refused day is not drawn;
   - has no month menu and no year field: its arrows step a month or a year
     at a time, so the theme's year field and its popup (`calendar.year_*`)
-    are not drawn.
+    are not drawn, and the month menu's keys and place
+    (`calendar.interaction`, K927, K945 to K947) have no menu to run on;
+  - takes its keys as `iced_aw` binds them, not as `calendar.interaction`
+    states the day table's (K235, K925).
 
   Nor does it draw a holiday's colour (`calendar.holiday`), bold weekday
   names on their own row with the line under them, a name or a day where

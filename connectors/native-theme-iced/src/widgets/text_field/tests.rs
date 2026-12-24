@@ -27,6 +27,21 @@ pub(crate) fn kde() -> ResolvedTheme {
     native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
 }
 
+/// kde-breeze's line edit is ringed as `input.field`'s focus states (K948,
+/// K949): the `QFocusFrame`'s band 2 wide from 1 inside the field, its inner
+/// edge's corners 5, for a key's focus alone; a click's focus shows none.
+#[test]
+fn a_line_edit_is_ringed_for_a_keys_focus_alone() -> TestResult {
+    let (ring, key) = TextField::<(), iced::Renderer>::new(&kde(), "", "")?.rings();
+    let ring = ring.ok_or("a ring")?;
+    assert_eq!(key, Some(ring));
+    assert_eq!(ring.offset, -1.0);
+    assert_eq!(ring.width, 2.0);
+    assert!(ring.keyboard_only);
+    assert_eq!(ring.corners, Some(iced_core::border::Radius::from(5.0)));
+    Ok(())
+}
+
 /// A label `0` wide and high, filled with the text colour it is given: a
 /// pixel of it is the colour the widget round it draws its label in.
 pub(crate) struct Swatch(pub(crate) f32);
@@ -804,13 +819,14 @@ pub(crate) fn home_key(pressed: bool) -> Event {
     }
 }
 
-/// `input.caret_typing` `SolidUntilRelease` (kde-breeze, K806): a key held
-/// keeps the caret shown past the blink's hide at 500 ms, and its release
-/// starts the blink again, shown 250 ms after it and hidden 750 after;
-/// under no `caret_typing` the clock alone shows it, hidden 750 ms after the
-/// key's press.
+/// `input.caret_typing` `SolidUntilRelease` (kde-breeze, K806, K954,
+/// K955): a key held blinks from its press, hidden 750 ms after it, until
+/// it repeats; the repeat starts the blink again, and Shift's press does
+/// not, its release does; the key's release starts the blink again, shown
+/// 250 ms after it and hidden 750 after; under no `caret_typing` the clock
+/// alone shows it, hidden 750 ms after the key's press.
 #[test]
-fn a_held_key_keeps_the_fields_caret_until_its_release() -> TestResult {
+fn a_held_key_blinks_the_fields_caret_until_it_repeats() -> TestResult {
     let r = kde();
     assert_eq!(r.input.caret_typing, Some(CaretTyping::SolidUntilRelease));
     let look = text_look(&r)?;
@@ -837,9 +853,34 @@ fn a_held_key_keeps_the_fields_caret_until_its_release() -> TestResult {
     window.focus(ID);
     let _ = window.event(home_key(true), mouse::Cursor::Unavailable);
     let pressed = started(&window)?;
-    for t in [250, 750, 1750] {
-        assert!(shown(&mut window, pressed + ms(t))?, "held, at {t}");
-    }
+    assert!(shown(&mut window, pressed + ms(250))?, "held, at 250");
+    assert!(!shown(&mut window, pressed + ms(750))?, "held, at 750");
+    let home = keyboard::Key::Named(keyboard::key::Named::Home);
+    let repeat = crate::widgets::drop_down::tests::key_event(home, None, true);
+    let _ = window.event(repeat, mouse::Cursor::Unavailable);
+    let repeated = started(&window)?;
+    assert!(repeated > pressed, "the repeat starts the blink again");
+    assert!(shown(&mut window, repeated + ms(250))?, "after the repeat");
+    let shift = |pressed: bool| {
+        let key = keyboard::Key::Named(keyboard::key::Named::Shift);
+        if pressed {
+            crate::widgets::drop_down::tests::held_key(key, None, false, keyboard::Modifiers::SHIFT)
+        } else {
+            Event::Keyboard(keyboard::Event::KeyReleased {
+                key: key.clone(),
+                modified_key: key,
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Left,
+                modifiers: keyboard::Modifiers::default(),
+            })
+        }
+    };
+    let _ = window.event(shift(true), mouse::Cursor::Unavailable);
+    assert_eq!(started(&window)?, repeated, "Shift's press keeps the phase");
+    let _ = window.event(shift(false), mouse::Cursor::Unavailable);
+    assert!(started(&window)? > repeated, "its release starts it again");
     let _ = window.event(home_key(false), mouse::Cursor::Unavailable);
     let released = started(&window)?;
     assert!(released > pressed, "the release starts the blink again");

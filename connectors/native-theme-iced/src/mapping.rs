@@ -2001,6 +2001,13 @@ impl RingHomes {
         inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke",
         corners: "combo_box.field(FOCUSED).focus.corners",
     };
+    /// The editable combo box's own, `combo_box.edit_focus`.
+    pub const COMBO_EDIT: Self = Self {
+        kind: "combo_box.edit_focus.kind",
+        stroke: "combo_box.edit_focus.stroke",
+        inner_stroke: "combo_box.edit_focus.inner_stroke",
+        corners: "combo_box.edit_focus.corners",
+    };
     /// The switch's own, `switch.track`.
     pub const SWITCH: Self = Self {
         kind: "switch.track(FOCUSED).focus.kind",
@@ -2082,6 +2089,30 @@ pub fn part_ring_look(
 ) -> Mapped<Option<RingLook>> {
     match part_focus(r, part, homes) {
         Some((f, homes)) => indicator_look(f, &homes, radius),
+        None => Ok(None),
+    }
+}
+
+/// The rings round an editable combo box's field, the whole widget, of
+/// corner `radius`, as `combo_box.edit_focus` states them, at
+/// [`RingHomes::COMBO_EDIT`]: for any focus, and for one that followed a key
+/// (the same ring, which its trigger may keep to the second); `None` where
+/// the theme leaves the datum unstated, the box then taking the plain box's,
+/// `combo_box.field`'s.
+///
+/// # Errors
+///
+/// As [`ring_look`], at [`RingHomes::COMBO_EDIT`].
+#[cfg(feature = "widgets")]
+pub(crate) fn edit_focus_rings(
+    r: &ResolvedTheme,
+    radius: f32,
+) -> Mapped<Option<(Option<RingLook>, Option<RingLook>)>> {
+    match &r.combo_box.edit_focus {
+        Some(f) => {
+            let look = indicator_look(f, &RingHomes::COMBO_EDIT, radius)?;
+            Ok(Some((look, look)))
+        }
         None => Ok(None),
     }
 }

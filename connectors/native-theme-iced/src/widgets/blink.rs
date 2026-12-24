@@ -74,9 +74,6 @@ impl Blink {
     /// Whether the caret shows at `now`, its clock started at `started` and
     /// typed in since as `typed` holds.
     pub(crate) fn shown_at(self, started: Instant, typed: Typed, now: Instant) -> bool {
-        if typed.held {
-            return true;
-        }
         let since = now.saturating_duration_since(started);
         match typed.pressed.filter(|at| *at >= started) {
             None => self.shown(since),
@@ -86,19 +83,15 @@ impl Blink {
 
     /// How long after `now` the caret next shows or hides, its clock
     /// started at `started` and typed in since as `typed` holds; `None`
-    /// where it never changes again by itself (a steady caret, one past its
-    /// time-out, or one a held key keeps shown). The time-out counts from
-    /// the later of the clock's start and the last press that left it
-    /// running.
+    /// where it never changes again by itself (a steady caret, or one past
+    /// its time-out). The time-out counts from the later of the clock's
+    /// start and the last press that left it running.
     pub(crate) fn next_change_at(
         self,
         started: Instant,
         typed: Typed,
         now: Instant,
     ) -> Option<Duration> {
-        if typed.held {
-            return None;
-        }
         let since = now.saturating_duration_since(started);
         let quiet = typed
             .pressed
@@ -162,19 +155,45 @@ pub(crate) struct Typed {
     /// The last key's press that showed the caret and left its clock
     /// running ([`CaretTyping::ShownAtPress`]).
     pressed: Option<Instant>,
-    /// Whether a key is down that holds the caret shown
-    /// ([`CaretTyping::SolidUntilRelease`]).
-    held: bool,
+}
+
+/// Whether `key` is a modifier: one of the modifier keys of iced's keys,
+/// the W3C's (iced_core 0.14.0 `src/keyboard/key.rs`, `Named`, its first
+/// group, from `Alt` to `Super`).
+fn is_modifier(key: &keyboard::Key) -> bool {
+    use keyboard::key::Named;
+    matches!(
+        key,
+        keyboard::Key::Named(
+            Named::Alt
+                | Named::AltGraph
+                | Named::CapsLock
+                | Named::Control
+                | Named::Fn
+                | Named::FnLock
+                | Named::NumLock
+                | Named::ScrollLock
+                | Named::Shift
+                | Named::Symbol
+                | Named::SymbolLock
+                | Named::Meta
+                | Named::Hyper
+                | Named::Super
+        )
+    )
 }
 
 impl Typed {
     /// Takes in `event`, a key the focused field received at `now`, under
-    /// `typing`; whether the clock starts again now: at a key's release
-    /// under [`CaretTyping::SolidUntilRelease`], the caret shown from its
-    /// press to its release (kde-more.md K806: no hide between presses
-    /// 150 ms apart, a key held 450 ms keeping it shown, the first hide 479
-    /// to 652 ms after the release). Every key the field receives counts,
-    /// a modifier alone too, which K806 did not measure.
+    /// `typing`; whether the clock starts again now. Under
+    /// [`CaretTyping::SolidUntilRelease`], at each key's press, each repeat
+    /// a press too, and at each release, so that a key held blinks from its
+    /// press until it repeats and the caret stays shown while it repeats or
+    /// keys come; a modifier's press leaves the clock alone, its release
+    /// starting it again (kde-more.md K806: no hide between presses 150 ms
+    /// apart, the first hide 479 to 652 ms after the release; K954: the
+    /// first hide 490 to 623 ms after a held key's press, none after its
+    /// first repeat; K955: Shift's press keeps the phase).
     pub(crate) fn key(
         &mut self,
         typing: Option<CaretTyping>,
@@ -182,13 +201,10 @@ impl Typed {
         now: Instant,
     ) -> bool {
         match (typing, event) {
-            (Some(CaretTyping::SolidUntilRelease), keyboard::Event::KeyPressed { .. }) => {
-                self.held = true;
-                false
+            (Some(CaretTyping::SolidUntilRelease), keyboard::Event::KeyPressed { key, .. }) => {
+                !is_modifier(key)
             }
-            (Some(CaretTyping::SolidUntilRelease), keyboard::Event::KeyReleased { .. }) => {
-                std::mem::replace(&mut self.held, false)
-            }
+            (Some(CaretTyping::SolidUntilRelease), keyboard::Event::KeyReleased { .. }) => true,
             (Some(CaretTyping::ShownAtPress), keyboard::Event::KeyPressed { .. }) => {
                 self.pressed = Some(now);
                 false
@@ -345,30 +361,92 @@ mod tests {
         );
     }
 
-    /// `SolidUntilRelease` (K806): shown from a press, also across the
-    /// blink's hide at 500 and past it, with no change asked for; the
-    /// release starts the clock again; a second release does not.
+    fn repeat() -> keyboard::Event {
+        match press() {
+            keyboard::Event::KeyPressed {
+                key,
+                modified_key,
+                physical_key,
+                location,
+                modifiers,
+                text,
+                ..
+            } => keyboard::Event::KeyPressed {
+                key,
+                modified_key,
+                physical_key,
+                location,
+                modifiers,
+                text,
+                repeat: true,
+            },
+            other => other,
+        }
+    }
+
+    fn shift(pressed: bool) -> keyboard::Event {
+        let key = keyboard::Key::Named(keyboard::key::Named::Shift);
+        let physical_key = keyboard::key::Physical::Code(keyboard::key::Code::ShiftLeft);
+        if pressed {
+            keyboard::Event::KeyPressed {
+                modified_key: key.clone(),
+                key,
+                physical_key,
+                location: keyboard::Location::Left,
+                modifiers: keyboard::Modifiers::SHIFT,
+                text: None,
+                repeat: false,
+            }
+        } else {
+            keyboard::Event::KeyReleased {
+                modified_key: key.clone(),
+                key,
+                physical_key,
+                location: keyboard::Location::Left,
+                modifiers: keyboard::Modifiers::empty(),
+            }
+        }
+    }
+
+    /// `SolidUntilRelease` (K806, K954, K955): every key's press, a repeat
+    /// too, and every release start the clock again, so that a key held
+    /// blinks from its press until it repeats; a modifier's press does not,
+    /// its release does.
     #[test]
-    fn a_held_key_holds_the_caret_shown_until_its_release() {
+    fn a_held_key_blinks_until_it_repeats() {
+        let solid = Some(CaretTyping::SolidUntilRelease);
+        let mut typed = Typed::default();
+        let now = Instant::now();
+        assert!(typed.key(solid, &press(), now), "a press restarts");
+        assert!(typed.key(solid, &repeat(), now), "a repeat restarts");
+        assert!(typed.key(solid, &release(), now), "a release restarts");
+        assert!(typed.key(solid, &release(), now), "every release");
+        assert!(
+            !typed.key(solid, &shift(true), now),
+            "Shift keeps the phase"
+        );
+        assert!(typed.key(solid, &shift(false), now), "its release restarts");
+        assert_eq!(typed, Typed::default(), "no state of its own");
+        assert!(Typed::restarts_at_press(solid));
+
+        // A key held from 0 on KDE's 500/500, its first repeat at 660 ms
+        // (K954's auto-repeat delay), then every 40: the caret hides at 500,
+        // the clock started at the press, and shows from the first repeat on.
         let kde = blink(Some(500), Some(500), None);
         let start = Instant::now();
         let at = |t: u64| start + ms(t);
-        let mut typed = Typed::default();
-        let solid = Some(CaretTyping::SolidUntilRelease);
-        assert!(
-            !typed.key(solid, &press(), at(400)),
-            "the press restarts nothing"
-        );
-        for t in [400, 500, 750, 1250] {
-            assert!(kde.shown_at(start, typed, at(t)), "held, at {t}");
+        assert!(kde.shown_at(start, typed, at(499)));
+        assert!(!kde.shown_at(start, typed, at(500)), "the first hide");
+        let mut started = start;
+        for t in (660..1200).step_by(40) {
+            if typed.key(solid, &repeat(), at(t)) {
+                started = at(t);
+            }
+            assert!(
+                kde.shown_at(started, typed, at(t + 39)),
+                "repeating, at {t}"
+            );
         }
-        assert_eq!(kde.next_change_at(start, typed, at(750)), None);
-        assert!(
-            typed.key(solid, &release(), at(1250)),
-            "the release restarts"
-        );
-        assert!(!typed.key(solid, &release(), at(1300)), "once");
-        assert!(Typed::restarts_at_press(solid));
     }
 
     /// Typing under no stated `caret_typing`, iced's own: no key holds or

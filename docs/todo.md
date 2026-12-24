@@ -1297,16 +1297,6 @@ model, the platform presets and the three connectors
       line's directions of the connector's own over `Content::line` (Unicode's bidirectional algorithm, a
       dependency) or iced reaching the editor's buffer. Crate: iced; size M; checked: K808, iced_widget 0.14's
       `text_editor::Content`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
-      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
-      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
-      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
-      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
-      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
-      K808, K954, K955; release in the sorting: 0.8.3.
-      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
-      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
-      release restarting it.
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 

@@ -50,9 +50,21 @@ pub(super) fn start(stops: &[Stop]) -> Option<Place> {
 
 /// Whether the one of `stops` that holds the focus is a push button.
 pub(super) fn is_button_held(stops: &[Stop]) -> bool {
+    held_button(stops).is_some()
+}
+
+/// Where among `stops` the push button that holds the focus is, where one
+/// does.
+pub(super) fn held_button(stops: &[Stop]) -> Option<usize> {
     stops
         .iter()
-        .any(|stop| stop.focused && stop.button.is_some())
+        .position(|stop| stop.focused && stop.button.is_some())
+}
+
+/// The place of the control at `at`, a field's caret where iced's focus
+/// puts it.
+pub(super) fn at(at: usize) -> Place {
+    Place { at, caret: None }
 }
 
 /// The control of an open dialog that had the focus at its last layout.

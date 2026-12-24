@@ -18,7 +18,9 @@ use super::drop_down::{
     row_for_key, text_size,
 };
 use super::mark::faded_paint;
-use super::text_field::{TextField, input_of, state_mut, state_of, theme_text_line};
+use super::text_field::{
+    ICED_FIELD_RADIUS, TextField, input_of, state_mut, state_of, theme_text_line,
+};
 use crate::Mapped;
 use crate::fade::Fades;
 use crate::opacity::ink;
@@ -38,7 +40,11 @@ mod tests;
 /// column and disabled; the field's text colour where it states none), and
 /// the list of [`super::DropDown`] under it. From right to left the arrow
 /// stands at the field's left; the text it edits stays left-aligned, as
-/// Qt's does.
+/// Qt's does. The focus ring round the whole widget is
+/// `combo_box.edit_focus`'s where the theme states it (kde-breeze: the
+/// `QFocusFrame`'s band, for a focus by Tab alone, kde-more.md K948, K949),
+/// else the plain box's, `combo_box.field`'s, as [`super::DropDown`]
+/// draws it.
 ///
 /// It shows the rows the application passes and filters nothing: an
 /// application that filters passes the matching rows. Where the theme
@@ -112,7 +118,11 @@ where
             Some(column) => base.right(look.edit_inset.unwrap_or(base.right) + column),
             None => base,
         };
+        let radius =
+            crate::radius_of(&r.input.field(WidgetState::NONE)).unwrap_or(ICED_FIELD_RADIUS);
+        let rings = crate::mapping::edit_focus_rings(r, radius)?.unwrap_or(look.rings);
         let field = TextField::new(r, "", value)?
+            .with_rings(rings)
             .in_theme_text(r, padding)
             .placeholder_color(crate::text_color_of(
                 &r.combo_box.placeholder(WidgetState::NONE),
