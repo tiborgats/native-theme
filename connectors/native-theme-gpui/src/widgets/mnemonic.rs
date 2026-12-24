@@ -900,6 +900,14 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
     let Some(key) = mnemonic_key(keystroke) else {
         return false;
     };
+    // A letter typed without Alt, or with Alt and Shift, goes on whatever
+    // the window holds (`mnemonic_in_window`, K616, K625): not looked up.
+    if matches!(
+        key,
+        MnemonicKey::Char { alt: false, .. } | MnemonicKey::Char { shift: true, .. }
+    ) {
+        return false;
+    }
     let bar = bar_of(window, cx);
     if bar
         .as_ref()

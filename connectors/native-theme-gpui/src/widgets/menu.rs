@@ -4,7 +4,6 @@
 //! [`ContextMenuExt`], a menu at the pointer on a right click; and the menu
 //! under a button ([`super::Button::menu`]).
 
-use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -31,7 +30,7 @@ use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 use native_theme::fonts::MnemonicLineHost;
 use native_theme::fonts::{
     BarKey, MenuBarAction, MnemonicAction, MnemonicItem, menu_bar_key_on_lit_title,
-    mnemonic_in_context_menu, mnemonic_in_open_menu, qt_mnemonic, qt_strip_mnemonics,
+    mnemonic_in_context_menu, mnemonic_in_open_menu, qt_mnemonic,
 };
 use native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated,
@@ -1615,13 +1614,7 @@ impl Menu {
     /// `label` as the menu shows it: its mnemonics' marks stripped where it
     /// reads them ([`MenuBuilder::mnemonics`]), else as written.
     fn shown(&self, label: &SharedString) -> SharedString {
-        if self.mnemonics.is_none() {
-            return label.clone();
-        }
-        match qt_strip_mnemonics(label) {
-            Cow::Borrowed(_) => label.clone(),
-            Cow::Owned(text) => text.into(),
-        }
+        super::mnemonic::shown(label, self.mnemonics.is_some())
     }
 
     /// Does what `keystroke` does to the open menu as a mnemonic
@@ -3002,13 +2995,7 @@ impl MenuBar {
     /// mnemonics.
     fn shown_title(&self, ix: usize) -> Option<SharedString> {
         let title = self.menus.get(ix)?.title();
-        if !self.mnemonics {
-            return Some(title.clone());
-        }
-        Some(match qt_strip_mnemonics(title) {
-            Cow::Borrowed(_) => title.clone(),
-            Cow::Owned(text) => text.into(),
-        })
+        Some(super::mnemonic::shown(title, self.mnemonics))
     }
 
     /// Whether the bar is disabled ([`MenuBar::set_disabled`]).
