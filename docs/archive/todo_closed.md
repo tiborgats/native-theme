@@ -2727,6 +2727,14 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `DialogTitlePlacement::RoundedHalfUp`, kde-breeze alone), and the dialog reads it: the entry
       *(KDE K269) The egui connector's dialog* in *Closed items from Model: a dialog's title beside its close
       button (2026-12-24)* says how and by which test.
+- [x] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
+      (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
+      drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
+      item 7. Lane: egui; no file of the crate cites K341 at dbdcee5bf.
+  *Closed 2026-12-24, does not arise (egui round AG, from the audit of round 58):* no egui tab closes or
+      elides: egui-widgets' `tab.rs` has no close button and no elision, and the showcase's tab focus line
+      (`demo.rs` `tab_focus_line`) lays the label with `TextWrapMode::Extend`, so the label's box is its
+      whole text. The case K341 reads (a closable or elided tab) has no egui counterpart to build.
 
 ### Closed items from native-theme-gpui connector
 

@@ -2788,10 +2788,6 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       test `a_navigation_buttons_hover_line_comes_at_once_and_fades_out`). Left: the year button is
       `.selected(state.year.is_some())` in date_picker.rs, which no test asserts, and the today button's three
       looks, not compared.
-- [ ] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
-      (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
-      drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
-      item 7. Lane: egui; no file of the crate cites K341 at dbdcee5bf.
 - [ ] [error 0.8.3] (backlog 5481) The egui connector draws inline code (`Ui::code`, `RichText::code`) as K192 and
       K746 read Breeze's, no fill, no line, no corner and no side margin, under every preset: `contract.rs` forces
       `visuals.code.bg_color` and `stroke.color` transparent and its widths, margins and corners 0 in the base
