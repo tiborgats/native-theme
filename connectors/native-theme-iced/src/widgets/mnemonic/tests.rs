@@ -177,11 +177,183 @@ fn a_labels_line_shows_while_alt_is_held() -> TestResult {
         mouse::Cursor::Unavailable,
     );
     let lined = window.shot(1.0);
-    assert_ne!(bare, lined, "the line shows with Alt held");
+    let label = *found(&mut window).texts.first().ok_or("no label")?;
+    let changed = changed(&window, &bare, &lined)?;
+    assert!(!changed.is_empty(), "the line shows with Alt held");
+    let mut rows: Vec<u32> = changed.iter().map(|&(_, y)| y).collect();
+    rows.dedup();
+    assert!(rows.len() <= 2, "{rows:?}: a line, not the label moved");
+    for &(x, y) in &changed {
+        let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+        assert!(
+            y > label.center_y() && x > label.x - 1.0 && x < label.x + label.width / 2.0,
+            "({x}, {y}) changed outside the line under S in {label:?}"
+        );
+    }
     let _ = window.event(
         Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::empty())),
         mouse::Cursor::Unavailable,
     );
     assert_eq!(window.shot(1.0), bare, "and goes with it");
+    Ok(())
+}
+
+/// The texts and the focusable widgets' boxes an operation meets.
+#[derive(Default)]
+struct Found {
+    texts: Vec<Rectangle>,
+    focusables: Vec<(Option<widget::Id>, Rectangle)>,
+}
+
+impl Operation for Found {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn text(&mut self, _id: Option<&Id>, bounds: Rectangle, _text: &str) {
+        self.texts.push(bounds);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, _state: &mut dyn Focusable) {
+        self.focusables.push((id.cloned(), bounds));
+    }
+}
+
+/// What an operation over `window` meets.
+fn found(window: &mut Window<'_>) -> Found {
+    let mut found = Found::default();
+    window.operate(&mut found);
+    found
+}
+
+/// The pixels, row by row, at which the shots `was` and `now` of `window`
+/// at scale 1 differ.
+fn changed(
+    window: &Window<'_>,
+    was: &[u8],
+    now: &[u8],
+) -> Result<Vec<(u32, u32)>, Box<dyn std::error::Error>> {
+    let mut changed = Vec::new();
+    for y in 0..window.size.height as u32 {
+        for x in 0..window.size.width as u32 {
+            let (Some(a), Some(b)) = (window.pixel(was, 1.0, x, y), window.pixel(now, 1.0, x, y))
+            else {
+                return Err(format!("no pixel at {x}, {y}").into());
+            };
+            if a != b {
+                changed.push((x, y));
+            }
+        }
+    }
+    Ok(changed)
+}
+
+/// Review 42, S4 (K708): a push button cuts its label's line 2 px inside
+/// its rect, whatever the label: `Mmmmm&m` in a button 4 px narrower than
+/// the label, whose last m reaches past the button's right edge, draws its
+/// line, with Alt held, no further right than the button's right less 2.
+#[test]
+fn a_push_buttons_line_is_cut_2_px_inside_it() -> TestResult {
+    let r = kde();
+    let made = |most: Option<f32>| -> Mapped<El<'static>> {
+        let line = MnemonicLine::new(&r, &r.button.label(WidgetState::NONE), "Mmmmm&m");
+        let button = Button::mnemonic(&r, ButtonKind::Plain, line)?
+            .padding(0.0)
+            .on_press_maybe(Some(()));
+        Ok(match most {
+            Some(most) => iced_widget::container(button).max_width(most).into(),
+            None => iced_widget::container(button).into(),
+        })
+    };
+    let mut wide = window(vec![made(None)?])?;
+    let natural = found(&mut wide).texts.first().ok_or("no label")?.width;
+    let mut window = window(vec![made(Some(natural - 4.0))?])?;
+    let bare = window.shot(1.0);
+    let _ = window.event(
+        Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::ALT)),
+        mouse::Cursor::Unavailable,
+    );
+    let lined = window.shot(1.0);
+    let found = found(&mut window);
+    let (_, button) = found.focusables.first().ok_or("no button")?;
+    let right = button.x + button.width;
+    let past = right.ceil() as u32;
+    let mut ink_past = false;
+    for y in button.y as u32..(button.y + button.height) as u32 {
+        for x in past..past.saturating_add(4) {
+            ink_past |= window.pixel(&lined, 1.0, x, y).ok_or("no pixel")? != [255, 255, 255];
+        }
+    }
+    assert!(
+        ink_past,
+        "the label {natural} wide does not reach past {button:?}: the test proves nothing"
+    );
+    let changed = changed(&window, &bare, &lined)?;
+    let row = changed.iter().map(|&(_, y)| y).max().ok_or("no line")?;
+    let line: Vec<u32> = changed
+        .iter()
+        .filter(|&&(_, y)| y == row)
+        .map(|&(x, _)| x)
+        .collect();
+    let end = line.iter().max().ok_or("no line")?;
+    assert!(
+        (*end as f32) < right - 2.0,
+        "the line {line:?} ends inside {button:?} less 2"
+    );
+    assert!(
+        line.len() > 1 && (*end as f32) >= right - 4.0,
+        "the line {line:?} reaches the cut at {}",
+        right - 2.0
+    );
+    Ok(())
+}
+
+/// Review 42, S4: a letter's last target that is no longer among its
+/// owners is dropped and core asked again from none: after the third of
+/// `&Save`, `&Send` and `&Sort` took Alt+S, `&Sort` gone, the next Alt+S
+/// focuses `&Save`, the first.
+#[test]
+fn a_stale_last_control_starts_the_turns_again() -> TestResult {
+    let r = kde();
+    let made = |labels: &[(&str, &'static str)]| -> Result<El<'static>, crate::Unmapped> {
+        let buttons = labels
+            .iter()
+            .map(|&(label, id)| button(&r, label, id, true))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(crate::widgets::window_scale(
+            Some(1.0),
+            iced_widget::Column::with_children(buttons),
+        ))
+    };
+    let mut window = Window::new(
+        made(&[("&Save", "save"), ("&Send", "send"), ("&Sort", "sort")])?,
+        SIZE,
+    )?;
+    for _ in 0..3 {
+        let _ = window.event(alt("s"), mouse::Cursor::Unavailable);
+    }
+    assert_eq!(window.focused(), Some(widget::Id::new("sort")), "Sort last");
+    window.rebuild(made(&[("&Save", "save"), ("&Send", "send")])?);
+    let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
+    assert!(handled.captured, "taken");
+    assert_eq!(window.focused(), Some(widget::Id::new("save")), "the first");
+    Ok(())
+}
+
+/// Review 42, S4: under a theme whose mnemonics take no keys (adwaita's
+/// `typography.mnemonic_underline`), a push button's Alt and letter is
+/// nothing to it: nothing published, the key not taken.
+#[test]
+fn under_adwaita_a_buttons_letter_is_not_taken() -> TestResult {
+    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    assert!(
+        !fonts::mnemonic_keys_active(r.typography.mnemonic_underline),
+        "adwaita's mnemonics take no keys: the test proves nothing"
+    );
+    let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
+    let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
+    assert_eq!(handled.published, 0, "nothing published");
+    assert!(!handled.captured, "the key goes on");
     Ok(())
 }
