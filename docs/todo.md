@@ -2569,11 +2569,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       0.8.4 entry above for the desktops: UIKit's context menu and Compose's `DropdownMenu`; `ios-13`'s and
       `material`'s `layout.context_menu_dismissal` follows, `None` until then. Crate: native-theme; size S;
       checked: kde-more.md K705, K706; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K705) The gpui connector's context menu does not read `layout.context_menu_dismissal`:
-      under kde-breeze (`OutsidePressConsumed`) a right or left press outside the open menu must close it and
-      reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
-      toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
-      49 (M2); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
       as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
@@ -2980,6 +2975,96 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (`widgets/date_field.rs`), under it elsewhere; a button's menu opens at the press only under `menu.interaction`
       (`widgets/menu.rs` `ButtonMenu::pressed`), at the click elsewhere (test
       `without_qmenu_a_buttons_menu_opens_at_the_click`). The probes stay for kde-breeze.
+- [ ] [error 0.8.3] (gpui audit, row 1, `reviews/audit-none-gpui.md`) The gpui connector's check box, radio button,
+      switch and segmented control take no Enter, which goes on to the dialog (K177, K234), under every preset
+      (`widgets/checkbox.rs` `space_only`, `widgets/switch.rs`, `widgets/segmented.rs`). Left: a datum for these
+      controls' interaction (core), then the rule only where it is stated; under `None` gpui-base's own, Enter and
+      Space each acting (gpui-base 1.0.0 tests `enter_and_space_each_emit_once`,
+      `enter_and_space_report_one_native_keyboard_activation_each`). Crates: native-theme, gpui; size S; checked:
+      the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 2) The gpui connector draws a push button, a tag's button, a segment and a check
+      box pressed while Space is held, Escape lifting it and the key's repeat ignored (K177, K166), under every
+      preset (`widgets/button.rs` `SpaceHold`, `space_held`, `space_held_row`). Left: a datum (core), then the rule
+      only where it is stated; under `None` gpui's own, the click at Enter's or Space's release and no pressed look
+      from a key (gpui 0.3.0 `elements/div.rs`). Built with M3's push-button keys once the datum exists. Crates:
+      native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 3) Inside the gpui connector's dialog Enter presses the focused push button or
+      link instead of accepting the dialog (K234), under every preset (`widgets/keys.rs` `BUTTON`, `LINK`). Left: a
+      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base's dialog, Enter
+      `Confirm` and Escape `Cancel` (gpui-base 1.0.0 `dialog.rs` `init`). Crates: native-theme, gpui; size S;
+      checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 4) In the gpui connector's dialog Control+Enter accepts from anywhere, a text area
+      included (K585, K586), under every preset (`widgets/keys.rs` `DIALOG`, `widgets/overlay.rs`). Left: the
+      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base binds Enter and
+      Escape alone. Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 5) The gpui connector's dialog puts the focus on its first control, or on the
+      accepting button where that control is a push button, keeps it on the dialog where only the close button is
+      there, and orders Tab as the body, the buttons, the close button (K234), under every preset
+      (`widgets/overlay.rs` `enter`, the body's `tab_group`). Left: the dialog interaction datum (core), then the
+      rule only where it is stated; under `None` gpui-component's dialog, the focus on the first focusable control
+      (its test `opening_keeps_focus_the_application_chose`). Crates: native-theme, gpui; size S; checked: the
+      audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 6) The gpui connector's dialog closes at the release outside of a press that came
+      down outside too (K189), under every preset (`widgets/overlay.rs`, the scrim's handlers). Left: the dialog
+      interaction datum (core), then the rule only where it is stated; under `None` gpui-base's backdrop, closing at
+      the press (`dialog.rs`, `on_any_mouse_down`). Crates: native-theme, gpui; size S; checked: the audit; release
+      in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 7) The gpui connector's dialog's close button shows `window-close-symbolic` at
+      rest and `window-close` hovered or pressed (K136, K191), under every icon set (`widgets/overlay.rs`
+      `close_button`, `swapped`). Left: a datum or an icon role (core), then the swap only where it is stated; under
+      `None` gpui-component's `IconName::Close`. Crates: native-theme, gpui; size S; checked: the audit; release in
+      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 9) The gpui connector's date field lays the whole `KDateComboBox` and `KDatePicker`
+      and takes their keys (K235, K187, K268, K272) where the theme states `calendar.table_placement` for the grid's
+      look alone (`widgets/date_field.rs` `DateField`, `grid_key`, `field_key`; `widgets/keys.rs` `DATE_FIELD`).
+      Left: a datum for the picker's layout and keys (core: a wider `calendar.table_placement` or a
+      `calendar.interaction`), then the rule only where it is stated; under `None` gpui-component's `DatePicker`
+      (Enter, Escape, Delete, Backspace) and gpui-base's `Calendar::handle_key` (the arrows, Home and End, Page Up and
+      Page Down a month, with Shift a year). Crates: native-theme, gpui; size M; checked: the audit; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 10) The gpui connector's tab bar selects with Left and Right, stopping at the
+      ends, and with Home and End (K231, K164) wherever the focus stays on the selected tab
+      (`widgets/tab_bar.rs` `keys_select`, gated by the data's shape). Left: a `QTabBar` datum (core), then the rule
+      only where it is stated; under `None` gpui-base's `Tabs`, the arrows moving the focus with wrapping, Home and
+      End moving it, Enter and Space selecting. Crates: native-theme, gpui; size S; checked: the audit, the K251 and
+      K667 entries; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 11) The gpui connector's Alt+letter keys click or focus controls, take turns and
+      break ties as Qt does (K616 to K679) where the theme states `typography.mnemonic_underline`, whose doc states
+      only when the line shows (`widgets/mnemonic.rs` `mnemonic_keys_on`). Left: that doc widened to the keys, or a
+      datum of their own (core). Crates: native-theme, gpui; size S; checked: the audit; release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 12) The gpui connector's scroll bar jumps at a track press and holds it for a drag
+      (K345), gives the view the focus at a press (K212) and asks a held handle HOVER wherever the pointer is
+      (Breeze), under every preset (`widgets/scroll_bar.rs`, the press handler). Left: a scroll bar interaction
+      datum (core), then the rules only where it is stated; under `None` gpui-base's `scrollbar.rs`, a thumb press
+      dragging, a track press moving the thumb's centre there with no hold, nothing focused. Crates: native-theme,
+      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 14) A disabled `ViewFrame` hands the focus on to the next Tab stop (Qt, not
+      measured), under every preset (`widgets/inert.rs` `keep_focus_out`). Left: a datum (core), then the hand-off
+      only where it is stated; under `None` the kit's three views keep their Tab stops. Crates: native-theme, gpui;
+      size S; checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 16) The gpui connector's radio dot grows or shrinks with its opacity at its size's
+      share (K53) wherever `radio.dot` states a transition (`widgets/checkbox.rs` `dot_motion`); its circle keeps the
+      unchecked line while the dot changes (K179, `Drawn::off`) under every preset, where the check box's waits for
+      `checkbox.check_reveal`. Left: a datum for the dot's motion (core), then both rules only where it is stated;
+      under `None` gpui-component's opacity spring.
+      Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 17) The gpui connector's switch fills its track as unchecked with the checked fill
+      up to the thumb during the slide (K190) wherever `switch.thumb` states a transition (`widgets/switch.rs`
+      `Frames::of`, `slides`). Left: a datum for the track's motion (core), then the rule only where it is stated;
+      under `None` gpui-component's `switch.rs`, the track's colour changing by state at once. Crates: native-theme,
+      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, row 18) The gpui connector's slider and scroll bar keep a held thumb's hovered look
+      wherever the pointer is (Breeze) wherever their fades are stated (`widgets/slider.rs` `fading_thumb`, the
+      scroll bar's thumb query). Left: a datum (core), then the rule only where it is stated; under `None` the
+      toolkit's own (not verified in gpui-base). Crates: native-theme, gpui; size S; checked: the audit; release in
+      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui audit, minor 4) The gpui connector asks a disabled part with HOVER while the pointer is over
+      it, as Qt's disabled widgets are drawn (`widgets/frame.rs` `FrameParts::inert`, `widgets/list_row.rs`), under
+      every preset; README Limits ("Disabled views") says so too. Left: a datum stating that a disabled part answers
+      the pointer (core), then the HOVER only where it is stated; under `None` the toolkit's own, gpui-component's
+      disabled parts taking no hover style. Crates: native-theme, gpui; size S; checked: the audit; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (gpui sweep F3, `reviews/sweep-unsourced-gpui.md`) Where a theme states `calendar.year_bevel`
       without `calendar.year_field_chars`, the date field's year entry is as wide as the month's button
       (`widgets/date_field.rs` `YearBox::field`), a width no source states. Left: the model requiring the one with

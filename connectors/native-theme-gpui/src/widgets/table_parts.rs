@@ -1483,11 +1483,14 @@ impl HeadCell {
         self
     }
 
-    /// Runs `handler` on a click anywhere on the cell, which then answers
-    /// the pointer with the header's hovered and pressed fills. The click
-    /// goes no further: a sorting click does not select the column, as a
-    /// `QTableView` with sorting on selects none (not measured; K273's
-    /// click on a section, which selects its column, names no sorting).
+    /// Runs `handler` on a click anywhere on the cell. Where the theme
+    /// states Qt's item view (`list.interaction` `QtItemView`) the cell then
+    /// answers the pointer with the header's hovered and pressed fills, and
+    /// the click goes no further: a sorting click does not select the
+    /// column, as a `QTableView` with sorting on selects none (not measured;
+    /// K273's click on a section, which selects its column, names no
+    /// sorting). Elsewhere the cell keeps its resting fill and the click
+    /// goes on to gpui-component's header cell.
     #[must_use]
     pub fn on_sort(
         mut self,
@@ -1646,8 +1649,15 @@ impl RenderOnce for HeadCell {
             })
             .filter(|_| !disabled)
             .map(|fading| fading.among(&sections));
-        // The section's line follows the look its frame shows.
-        let pointer = self.on_sort.as_ref().map(|_| FramePointer::default());
+        // The section's line follows the look its frame shows. A sorting
+        // section answers the pointer where the theme states Qt's item view;
+        // elsewhere none does, as gpui-component's header cells.
+        let qt_view = look.as_ref().is_some_and(|look| look.qt_item_view);
+        let pointer = self
+            .on_sort
+            .as_ref()
+            .filter(|_| qt_view)
+            .map(|_| FramePointer::default());
         let frame = look.as_ref().and_then(|look| {
             let parts = if self.selected {
                 &look.header_selected
@@ -1806,7 +1816,9 @@ impl RenderOnce for HeadCell {
             .when_some(on_sort, |cell, on_sort| {
                 cell.child(whole(div()).id(("native-head-cell-sort", col_ix)).on_click(
                     move |event, window, cx| {
-                        cx.stop_propagation();
+                        if qt_view {
+                            cx.stop_propagation();
+                        }
                         on_sort(event, window, cx);
                     },
                 ))

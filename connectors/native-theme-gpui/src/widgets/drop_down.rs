@@ -2789,8 +2789,10 @@ fn themed(
         return Err((trigger, label));
     };
     // The arrow turns on any focus, as Breeze's on `State_HasFocus` (K44),
-    // while the field and its ring answer the focus they show.
-    if let Some(by_key) = seen {
+    // while the field and its ring answer the focus they show: where the
+    // theme states `QComboBox` (`combo_box.interaction`); elsewhere the arrow
+    // answers the focus the field shows.
+    if let Some(by_key) = seen.filter(|_| r.combo_box.interaction.is_some()) {
         (look.chevron, look.hover_chevron) = chevron_colours(r, at | super::focus_state(by_key));
     }
     let frame = if disabled {

@@ -339,6 +339,60 @@ fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {
     assert!(outlined, "the panel is not outlined in {edge:?}");
 }
 
+/// K873: a menu none of whose items has a shortcut ends each row's label
+/// `menu.trailing_padding_without_shortcuts` (kde-breeze's 15) before the
+/// row's trailing edge; with a shortcut, or where the datum is unstated,
+/// the item's own trailing padding stands (27). A label wide enough to set
+/// the menu's width.
+#[gpui::test]
+fn a_menu_without_shortcuts_takes_its_own_trailing_padding(cx: &mut TestAppContext) {
+    const WIDE: &str = "A label wide enough to set the menu's own width";
+    let r = kde();
+    let item = r.menu.item(WidgetState::NONE).padding.right;
+    assert_eq!(
+        (r.menu.trailing_padding_without_shortcuts, item),
+        (Some(15.0), 27.0),
+        "precondition: kde-breeze's"
+    );
+    assert!(
+        crate::stroke_sides(&r.menu.item(WidgetState::NONE), "menu.item")
+            .ok()
+            .flatten()
+            .is_none(),
+        "precondition: no line round the item"
+    );
+    cx.update(|cx| {
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        let Ok(binding) = binding else {
+            panic!("ctrl-o does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let mut unstated = kde();
+    unstated.menu.trailing_padding_without_shortcuts = None;
+    for (name, r, shortcut, want) in [
+        ("no shortcut", kde(), false, 15.0),
+        ("a shortcut", kde(), true, item),
+        ("unstated", unstated, false, item),
+    ] {
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, move |b| {
+            let wide = MenuItem::new(WIDE);
+            let other = MenuItem::new("Open");
+            if shortcut {
+                b.item(wide).item(other.action(Box::new(Ping)))
+            } else {
+                b.item(wide).item(other)
+            }
+        });
+        let (row, label) = (row(cx, 0, 0), part(cx, "label", 0, 0));
+        assert!(
+            near(row.right() - label.right(), want),
+            "{name}: the label {label:?} in the row {row:?}"
+        );
+    }
+}
+
 /// K88: the rows stand `menu.panel`'s padding inside its line, which the
 /// frame paints without taking room: kde-breeze's 3 inside the 1 px line,
 /// 4 from the panel's outer edge on every side.

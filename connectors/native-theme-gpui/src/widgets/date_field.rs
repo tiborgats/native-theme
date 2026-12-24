@@ -1100,6 +1100,9 @@ struct Bevel {
     dark: Hsla,
     line: f32,
     mid_width: f32,
+    /// `layout.raster_rule` stated `QtRaster`: below scale 1 the lines are
+    /// Qt's whole device pixels ([`Bevel::widths`]).
+    qt: bool,
 }
 
 impl Bevel {
@@ -1108,7 +1111,8 @@ impl Bevel {
     /// bottom, the dark ones from the light ones' ends on; `mid_width` in the
     /// middle colour all round; `line` dark at the top and the left and light
     /// at the right and the bottom (kde-more.md K241, a `QFrame` box raised).
-    /// Below scale 1 the three are whole device pixels ([`Bevel::widths`]).
+    /// Below scale 1 the three are whole device pixels where the theme states
+    /// Qt's raster rule ([`Bevel::widths`]).
     fn lines(&self, b: Bounds<Pixels>, scale: f32) -> Vec<(Bounds<Pixels>, Hsla)> {
         let (x, y) = (f32::from(b.left()), f32::from(b.top()));
         let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
@@ -1142,7 +1146,9 @@ impl Bevel {
     }
 
     /// The outer, middle and inner lines' widths at `scale`, in logical
-    /// pixels: the stated ones at 1 and above; below 1 each
+    /// pixels: the stated ones at 1 and above, and below 1 too where the
+    /// theme states no `layout.raster_rule` `QtRaster` (gpui lays them as
+    /// it lays any width); else below 1 each
     /// max(1, r(scale × its width)) device pixels, halves up, from the outside
     /// in, the three within r(scale × their sum), so the inner one is the
     /// first to go (the ruling on scales below 1, section 4.4: KDE's raised box
@@ -1150,7 +1156,7 @@ impl Bevel {
     /// probe P18; at 1 and 2 the stated widths give its 1, 2, 1 and 2, 4, 2).
     fn widths(&self, scale: f32) -> [f32; 3] {
         let (l, m) = (self.line.max(0.0), self.mid_width.max(0.0));
-        if scale >= 1.0 {
+        if scale >= 1.0 || !self.qt {
             return [l, m, l];
         }
         let device = device_scale(scale);
@@ -1205,6 +1211,7 @@ impl YearBox {
                 dark: crate::hsla(bevel.dark),
                 line: bevel.line_width,
                 mid_width: bevel.mid_width,
+                qt: r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster),
             },
             chars: r.calendar.year_field_chars,
             font: LabelFont::of(&r.typography.body, multiplier, "typography.body")?,
@@ -1637,7 +1644,13 @@ pub(super) fn turn(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Button> {
-    let size = icon_size(false, window, cx);
+    // A stand-alone tool button's icon is `icons.sizes.small` (kde-more.md
+    // K272, K812: 16, against a tool bar's 22); elsewhere a button's.
+    let size = ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.icons.sizes.small)))
+        .flatten()
+        .and_then(super::length)
+        .unwrap_or_else(|| icon_size(false, window, cx));
     let left = turn.back != LayoutDirection::global(cx).is_rtl();
     let file = match (left, turn.years) {
         (true, true) => "arrow-left-double",

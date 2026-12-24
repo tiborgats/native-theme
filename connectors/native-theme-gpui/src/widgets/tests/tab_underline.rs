@@ -830,6 +830,45 @@ fn a_face_patch_leaves_the_label_centred_in_its_tab(base: &mut TestAppContext) {
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// The gate of K252's centring (the gpui audit's minor 2): where the theme
+/// states no `layout.raster_rule` `QtRaster`, an unstated padding evens up
+/// no line, so the label lies inside the tab's lines at another place than
+/// under Qt's centring.
+#[gpui::test]
+fn without_qts_raster_an_unstated_padding_evens_up_no_line(base: &mut TestAppContext) {
+    const NAME: &str = "A resting tab's label";
+    const LABEL: &str = "A resting tab's label-label";
+    let gap = |raster: Option<native_theme::RasterRule>| {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        r.apply_patch(&native_theme::ThemePatch::new().font_family("Some Other Sans"));
+        r.layout.raster_rule = raster;
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                TabBar::new("t")
+                    .children(
+                        ["A selected tab's label", NAME]
+                            .map(|name| Tab::new(name).debug_selector(|| name.into())),
+                    )
+                    .selected_index(0)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let (tab, label) = (bounds(cx, NAME), bounds(cx, LABEL));
+        (label.top() - tab.top()) - (tab.bottom() - label.bottom())
+    };
+    let qt = gap(Some(native_theme::RasterRule::QtRaster));
+    assert!(qt.abs() < px(0.51), "precondition: Qt's centring, {qt:?}");
+    let none = gap(None);
+    assert!(
+        none.abs() >= px(0.51),
+        "centred without Qt's raster: {none:?}"
+    );
+}
+
 /// K257: a kde-breeze tab's label is as wide as Qt's natural width of its
 /// text, W, and a text-only tab max(80, W + 16) wide (80 for "First",
 /// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt and

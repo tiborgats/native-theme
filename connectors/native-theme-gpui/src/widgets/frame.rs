@@ -85,8 +85,11 @@ impl FrameParts {
     }
 
     /// [`FrameParts::of`] with the press under the pointer that makes it: the
-    /// pressed look is the one at HOVER and PRESSED, as Breeze draws a pressed
-    /// part's hover line too.
+    /// pressed look is the one at HOVER and PRESSED, the pointer being over
+    /// the part it presses, as gpui refines a pressed element's `active`
+    /// style over its `hover` one (gpui 0.3.0 `elements/div.rs`) and Breeze
+    /// draws a pressed part's hover line too; the theme's own answer at both
+    /// states decides the look.
     pub(crate) fn pointed(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
         Self {
             pressed: part(state | WidgetState::HOVER | WidgetState::PRESSED),

@@ -792,6 +792,9 @@ pub struct MenuLook {
     label_inset: Option<f32>,
     /// `menu.label_centring`.
     label_centring: Option<WholePixelCentring>,
+    /// `menu.trailing_padding_without_shortcuts`: the trailing padding of a
+    /// menu no item of which has a shortcut, in place of the item's.
+    trailing_without_shortcuts: Option<f32>,
     arrow_column: Option<[f32; 2]>,
     arrow: Option<(MarkShape, f32, f32)>,
     check_mark: Option<MarkShape>,
@@ -980,6 +983,7 @@ impl MenuLook {
             check_column: m.check_column,
             label_inset: m.label_inset,
             label_centring: m.label_centring,
+            trailing_without_shortcuts: m.trailing_padding_without_shortcuts,
             arrow_column: m.arrow_column,
             arrow,
             check_mark: r.marks.check.clone(),
@@ -2262,6 +2266,11 @@ impl Render for Menu {
             .iter()
             .filter_map(Row::item)
             .any(|i| i.check.is_some());
+        let shortcuts = self.rows.iter().filter_map(Row::item).any(|i| {
+            i.action
+                .as_ref()
+                .is_some_and(|action| self.shortcut(action.as_ref(), window).is_some())
+        });
         let count = self.rows.len();
         self.rows_at.borrow_mut().resize(count, None);
         let closed = self.closed;
@@ -2300,6 +2309,7 @@ impl Render for Menu {
                             .and_then(|action| self.shortcut(action.as_ref(), window)),
                         icons,
                         checks,
+                        shortcuts,
                         rtl,
                         rem,
                         report: report.clone(),
@@ -2662,6 +2672,8 @@ struct RowParts<'a> {
     shortcut: Option<SharedString>,
     icons: bool,
     checks: bool,
+    /// Whether any item of the menu shows a shortcut.
+    shortcuts: bool,
     rtl: bool,
     rem: Pixels,
     report: Option<(usize, MenuPartBounds)>,
@@ -2726,6 +2738,14 @@ impl RowParts<'_> {
             (right, left)
         } else {
             (left, right)
+        };
+        // A menu without shortcuts takes its own trailing padding where the
+        // theme states one (`menu.trailing_padding_without_shortcuts`).
+        let trail = match look.trailing_without_shortcuts {
+            Some(padding) if !self.shortcuts => {
+                padding + if self.rtl { left_line } else { right_line }
+            }
+            _ => trail,
         };
         let icon_size = self.icons.then(|| match look.icon_size {
             Some(size) => size,

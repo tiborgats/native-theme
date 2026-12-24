@@ -1647,6 +1647,36 @@ fn below_scale_one_the_year_boxs_lines_are_whole_device_pixels(base: &mut TestAp
     }
 }
 
+/// The gate of K241's device pixels (the gpui audit's minor 3): where the
+/// theme states no `layout.raster_rule` `QtRaster`, the year's box keeps its
+/// stated widths below scale 1, its inner dark line too, as gpui lays any
+/// width.
+#[gpui::test]
+fn without_qts_raster_the_year_box_keeps_its_widths_below_scale_one(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.layout.raster_rule = None;
+    let Some(bevel) = r.calendar.year_bevel else {
+        panic!("kde-breeze states the year's box (K241)");
+    };
+    let dark = crate::hsla(bevel.dark);
+    let scale = 0.75_f32;
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    click(cx, "native-year");
+    redraw(cx);
+    let popup = bounds(cx, "date-year-field").scale(scale);
+    let quads = cx.update(|window, _| scene_read::scene_quads(window));
+    let middle = popup.center().x;
+    let inner = quads
+        .iter()
+        .filter(|q| q.background.as_solid() == Some(dark))
+        .filter(|q| q.bounds.left() <= middle && q.bounds.right() > middle)
+        .filter(|q| q.bounds.top() >= popup.top() && q.bounds.bottom() < popup.center().y)
+        .count();
+    assert!(inner > 0, "the inner dark line at the top at {scale}");
+}
+
 /// A press beside the open month's menu or year's field, and one on the
 /// year's own button, close those alone; the next press on the button opens
 /// them again.
@@ -2454,6 +2484,18 @@ mod by_name {
                 );
             }
             cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        }
+        {
+            // The arrows are stand-alone tool buttons, whose icon is
+            // `icons.sizes.small` (K272, K812); the today button a push
+            // button's.
+            let mut r = naming("named");
+            r.icons.sizes.small = Some(20.0);
+            let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+            let arrow = bounds(cx, "native-icon-arrow-left");
+            assert_eq!(arrow.size, gpui::size(px(20.), px(20.)), "an arrow");
+            let today = bounds(cx, "native-icon-go-jump-today");
+            assert_eq!(today.size, gpui::size(px(16.), px(16.)), "today");
         }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());
         for gone in ["native-year-back", "native-year-on", "native-today"] {

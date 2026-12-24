@@ -814,6 +814,39 @@ fn the_header_answers_the_pointer_only_where_it_sorts(cx: &mut TestAppContext) {
     }
 }
 
+/// The gate of K248's hover (the gpui audit's row 19): where the theme
+/// states no Qt item view (`list.interaction` `None`), a sorting cell keeps
+/// its resting fill under the pointer, as gpui-component's header cells.
+#[gpui::test]
+fn without_qt_views_a_sorting_header_answers_no_pointer(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let hovered = crate::fill_of(
+        &kde.list.header(native_theme::WidgetState::HOVER),
+        "list.header",
+    )
+    .ok()
+    .flatten();
+    let Some(hovered) = hovered else {
+        panic!("kde-breeze states the hovered header");
+    };
+    let (_, cx) = parted_window(cx, |r| r.list.interaction = None, sorting(None, true));
+    let scale = cx.update(|window, _| window.scale_factor());
+    let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+    cx.simulate_mouse_move(head.center(), None, Modifiers::default());
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    let whole = head.scale(scale);
+    let filled = quads_within(cx, head).iter().any(|q| {
+        q.background.as_solid() == Some(hovered)
+            && q.bounds.origin == whole.origin
+            && q.bounds.size.width == whole.size.width
+    });
+    assert!(!filled, "the hovered fill under the pointer");
+}
+
 /// Below scale 1 kde-breeze's header separator, 1 wide, is one device
 /// column at the scale's share of its colour, the section's last device
 /// column (`QHeaderView` draws an inner one on floor(s × x), x its logical

@@ -1114,7 +1114,9 @@ struct Drawn {
     check_motion: [Option<Motion>; 2],
     /// The box unchecked, whose line is drawn while the check changes
     /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
-    /// `passes` draw it; `None` where the frame is not mapped.
+    /// `passes` draw it; `None` where the frame is not mapped, and for a
+    /// check box where the theme states no `checkbox.check_reveal`, whose
+    /// line then changes with its fill.
     off: Option<PartFrame>,
     /// The passes an enabled box is painted in, settled, where the theme
     /// states the indicator's fades; else the frame's looks are drawn.
@@ -1208,7 +1210,10 @@ impl Drawn {
             WidgetState::NONE
         };
         let passes = Passes::of(r, round, state | pressed);
-        let off = (!parts.disabled && passes.is_none())
+        // Breeze's box keeps its unchecked line while the check comes or
+        // goes; a check box's only where the theme states its reveal.
+        let breeze_line = round || r.checkbox.check_reveal.is_some();
+        let off = (!parts.disabled && passes.is_none() && breeze_line)
             .then(|| {
                 let id = (parts.id.clone(), "indicator-off");
                 PartFrame::answering(id, &FrameParts::of(at, indicator), home).ok()

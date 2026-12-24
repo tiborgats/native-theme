@@ -7253,6 +7253,16 @@ platform (`native-theme/src/watch/`).
       End, and K291 for Tab past two or more disabled rows and Shift+Tab leaving the table; the type's doc already
       named all three as measured. Several rows removed at once, a page from a view scrolled part of a row and the
       hovers stay as the limits row names them.
+- [x] [error 0.8.3] (KDE K705) The gpui connector's context menu does not read `layout.context_menu_dismissal`:
+      under kde-breeze (`OutsidePressConsumed`) a right or left press outside the open menu must close it and
+      reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
+      toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
+      49 (M2); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, already built (gpui round 28, the gpui audit):* the context menu's outside press is gated on
+      `layout.context_menu_dismissal` (`widgets/menu.rs`): under kde-breeze's `OutsidePressConsumed` a right or left
+      press outside closes the menu and reaches no widget, under `None` the toolkit's own closes it and passes the
+      press on; tests `the_fields_menu_uses_up_the_press_outside_it_where_the_theme_states_it` (kde-breeze and
+      adwaita) and `a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on` (adwaita).
 ### Model: a hover's timing (2026-12-03)
 
 - [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover

@@ -84,6 +84,8 @@ struct Setup {
     searched: bool,
     /// The trigger's top, in the window.
     top: f32,
+    /// What is changed in the preset's resolved theme before it is installed.
+    edit: fn(&mut native_theme::ResolvedTheme),
 }
 
 impl Setup {
@@ -98,6 +100,7 @@ impl Setup {
             disabled: false,
             searched: false,
             top: 20.0,
+            edit: |_| {},
         }
     }
 }
@@ -123,9 +126,11 @@ fn drop_window(cx: &mut TestAppContext, setup: Setup) -> (&mut VisualTestContext
             off: Some(ix) == setup.off,
         })
         .collect();
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((setup.preset, setup.ctx.clone())),
+        setup.preset,
+        setup.ctx.clone(),
+        setup.edit,
         Box::new(move |window, cx| {
             let items = items.clone();
             let state = window.use_keyed_state("dd-state", cx, move |window, cx| {
@@ -1219,6 +1224,44 @@ fn the_focused_arrow_turns_with_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(centre(arrow), None, Modifiers::default());
     settle(cx);
     only(cx, hovered, "focused and hovered");
+}
+
+/// K44's gate (the gpui audit's row 20): where the theme states no
+/// `combo_box.interaction`, the arrow answers the focus the field shows, so
+/// focused by no key it keeps its resting colour, as the field does.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn without_qcombobox_the_arrow_answers_the_shown_focus(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let rest = crate::hsla(r.combo_box.chevron(WidgetState::NONE).color);
+    let focused = crate::hsla(r.combo_box.chevron(WidgetState::FOCUSED).color);
+    assert!(
+        !same(rest, focused),
+        "precondition: kde-breeze tells them apart"
+    );
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            edit: |r| r.combo_box.interaction = None,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    let arrow = bounds(cx, "dd-arrow");
+    focus_next(cx);
+    settle(cx);
+    let colours = cx.update(|window, _| {
+        let b = arrow.scale(window.scale_factor());
+        scene_read::scene_paths(window)
+            .into_iter()
+            .filter(|(p, _)| b.contains(&p.center()))
+            .filter_map(|(_, c)| c)
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        !colours.is_empty() && colours.iter().all(|c| same(*c, rest)),
+        "focused by no key: {colours:?}"
+    );
 }
 
 /// The trigger's text in both schemes: the title in `combo_box.label`'s

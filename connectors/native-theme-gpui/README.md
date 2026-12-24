@@ -889,7 +889,27 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   number field takes no Page Up, Page Down or step-modifier step without
   `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
   date field's month menu opens under its button, not over it with the shown
-  month's row, without `calendar.table_placement` `KDateTable` (K187).
+  month's row, without `calendar.table_placement` `KDateTable` (K187); a
+  drop-down's arrow turns on the focus a click gives only where the theme
+  states `combo_box.interaction` (K44); a sorting table header answers the
+  pointer and keeps its click from the table, and a disabled `ViewFrame`
+  stops the wheel and focuses its view at a press on its frame, only where
+  the theme states `list.interaction` `QtItemView` (K248, K470). Not yet so,
+  and known errors of this release (docs/todo.md, the gpui audit's rows):
+  Enter left to the dialog by a check box, radio, switch or segment, and a
+  button drawn pressed while Space is held (gpui-base and gpui acting on
+  Enter and Space, with no pressed look from a key); a dialog's keys, its
+  first focus, its close at a release outside and its close button's icon
+  swap (gpui-base's Enter and Escape, its first focusable control, its close
+  at the press, `IconName::Close`); the date field's whole KDE layout and
+  keys under `calendar.table_placement` (gpui-component's `DatePicker` and
+  gpui-base's `Calendar` keys); a tab bar's arrow, Home and End selection
+  (gpui-base's `Tabs`); the mnemonic keys under
+  `typography.mnemonic_underline`; a scroll bar's track press, its focus and
+  its held handle's hover (gpui-base's scroll bar); a disabled view's focus
+  hand-off; a radio's dot motion, a switch's track during its slide and a
+  held thumb's hover (gpui-component's springs and colours). These take
+  Qt's rules under every theme until the model states each.
 - **The caret beyond its blink:** a text area's caret takes gpui-base's
   blink at a key's press (shown 300 ms, then a new phase) where
   `text_area.caret_typing` `ShownAtPress` keeps Qt's blink's own phase
@@ -1029,7 +1049,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   of a sort or a move, keep the current item and its selection on their
   item, and scroll nothing (K289). A press on a row of a `TablePlace`
   table, of any button and with Control or Shift too, scrolls nothing: the
-  double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
+  double-click interval and `timings.row_reveal_extra_ms` later (kde-breeze's
+  100 ms; `timings.row_reveal_wait_ms()`,
   counted from the press, a second press that
   makes no double click starting it anew; probe Q6, K503, at 250, 400
   and 900 ms) the view scrolls the least whole
@@ -1042,7 +1063,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the focus out included, nor a press on the scroll bar's handle released
   where it was pressed (a move under half a device pixel is no scroll); a
   press on a disabled row or below the rows starts none, and a theme that
-  states no interval none. A second press of the same button on the same
+  states no interval or no `timings.row_reveal_extra_ms` none. A second press of the same button on the same
   cell, less than the interval after the first press and within the
   theme's double-click distance of it on each axis
   (`timings.double_click_distance_px`, kde-breeze's 5 px; gpui's own count
@@ -1191,8 +1212,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `disabled` where the row alone is. gpui-component's `List`, `Tree` and
   `DataTable` have no such state, so there the application draws the parts
   disabled in a disabled `ViewFrame`, which takes presses and the focus from
-  the view, and stops the wheel over it, so the view keeps its place as a
-  disabled Qt view does (K470); the area round it does not scroll either,
+  the view, and, where the theme states `list.interaction` `QtItemView`
+  (kde-breeze), stops the wheel over it, so the view keeps its place as a
+  disabled Qt view does (K470), the kit's view scrolling elsewhere; the area
+  round it does not scroll either,
   where Qt's does: the kit's views take the wheel themselves (a
   `DataTable`'s `ScrollableMask` stops it in the capture phase), and GPUI
   Kit has no way to make their scrolling inert. A disabled
@@ -1390,8 +1413,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
   the theme only switches LCD on or off. A theme that states no rendering,
   as every bundled preset, leaves the application's mode.
-- **A text's width as Qt measures it:** a `widgets::DropDown` sized to its
-  rows measures each row and its placeholder as KDE's Qt does
+- **A text's width as Qt measures it:** where the theme states
+  `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
+  `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does
   (`QFontMetrics::boundingRect`, kde-more.md K251, through
   `native_theme::fonts::qt_bounding_width`) on Linux and FreeBSD with feature
   `system-fonts`, from the face `native_theme::fonts::system_face` chooses

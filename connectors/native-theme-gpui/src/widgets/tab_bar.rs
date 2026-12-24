@@ -1380,11 +1380,16 @@ impl RenderOnce for TabBar {
             // inside the outline. It is laid as a margin of the label.
             let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
             let clear = |stated: Option<Pixels>, own: Pixels| stated.unwrap_or(own);
-            // Where neither padding above nor below is stated, the room is
-            // centred in the tab, as Qt centres the text rect in it
-            // (kde-more.md K252, K259): the thinner of the top and bottom
-            // lines is evened up to the thicker by the label's margin.
-            let unstated = look.padding_top.is_none() && look.padding_bottom.is_none();
+            // Where neither padding above nor below is stated and the theme
+            // paints by Qt's raster engine (`layout.raster_rule`
+            // `QtRaster`), the room is centred in the tab, as Qt centres the
+            // text rect in it (kde-more.md K252, K259): the thinner of the
+            // top and bottom lines is evened up to the thicker by the
+            // label's margin. Elsewhere the label lies inside the lines, as
+            // gpui-component's tab lays it.
+            let unstated = look.raster_rule == Some(native_theme::RasterRule::QtRaster)
+                && look.padding_top.is_none()
+                && look.padding_bottom.is_none();
             let even = |thick: Pixels, thin: Pixels| {
                 if unstated && thick > thin {
                     less(thick, thin)
