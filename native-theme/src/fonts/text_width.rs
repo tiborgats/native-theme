@@ -499,22 +499,30 @@ pub fn qt_advance(
 }
 
 /// Where KDE's Qt starts the pen of a line of text it centres across a box, in logical px:
-/// `box_x + floor((width × 64 − advance) / 2) / 64`, `box_x` and `width` the box's left edge and
-/// width in logical px, `advance` the text's logical advance in 1/64 px ([`qt_advance`])
-/// (`qt_format_text`'s `xoff`; kde-more.md K188, K325, K350, measured 2026-12-23 at scales 1,
-/// 1.25, 1.5 and 2, 280 of 280 at each: Noto Sans 7 to 14 pt and Hack 9 and 10 pt in a `QLabel`
-/// centred, a `QPushButton` without an icon and a `QTabBar` tab).
+/// `box_x + trunc((width × 64 − advance) / 2) / 64`, the half taken toward zero, `box_x` and
+/// `width` the box's left edge and width in logical px, `advance` the text's logical advance in
+/// 1/64 px ([`qt_advance`]) (`qt_format_text`'s `xoff`; kde-more.md K188, K325, K350, measured
+/// 2026-12-23 at scales 1, 1.25, 1.5 and 2, 280 of 280 at each: Noto Sans 7 to 14 pt and Hack 9
+/// and 10 pt in a `QLabel` centred, a `QPushButton` without an icon and a `QTabBar` tab).
+///
+/// A push button's label drawn in pieces while its mnemonic's line shows
+/// ([`crate::fonts::qt_mnemonic_pieces`]) is centred so on the width it is drawn in, `advance`
+/// the pieces' advances summed (K707: 704 of 704 label states, the line shown and hidden, Noto
+/// Sans and DejaVu Sans, Hebrew, Arabic and mixed labels, either direction, light, at scales 1
+/// and 2; dark, 1.25 and 1.5 not measured).
 ///
 /// The lengths are logical: a connector multiplies the pen by the scale. It takes neither the
 /// floor in device pixels (219 of 280 at 1.25, 245 at 1.5, up to 95 px of a text differing) nor
-/// the advance of the font at the device size. The floor lies below what a pixel shows: the
-/// centre not floored, `box_x + (width − advance / 64) / 2`, draws the same pixels. A text wider
-/// than its box starts left of it, the floor taken toward minus infinity (`qt_centred_pen_x(0.0,
-/// 10.0, 1001)` is −2.828125): not measured, none of the 280 texts being wider. A `width` that is
-/// not a number gives a pen that is not one.
+/// the advance of the font at the device size. The cut lies below what a pixel shows: the
+/// centre not cut, `box_x + (width − advance / 64) / 2`, draws the same pixels. A text wider
+/// than its box starts left of it, the half still taken toward zero (`qt_centred_pen_x(0.0, 10.0,
+/// 1001)` is −2.8125): K707 measured it in push buttons narrower than their label (Noto Sans
+/// `T&o` drawn split in a button 15 wide, `(960 − 965) / 2` taken to −2, where a floor gives −3,
+/// in 8 of 8 such states); in a `QLabel` or a tab not measured. A `width` that is not a number
+/// gives a pen that is not one.
 #[must_use]
 pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
-    let offset = ((f64::from(width) * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
+    let offset = ((f64::from(width) * 64.0 - f64::from(advance)) / 2.0).trunc() / 64.0;
     (f64::from(box_x) + offset) as f32
 }
 
@@ -523,7 +531,7 @@ pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
 /// centred on whole pixels, `icon_x = floor((width − icon − gap − Te) / 2)`, `Te` the text's
 /// natural width `natural_width` ([`qt_natural_width`]) made even upwards, and the text is
 /// centred in the `Te` wide rect `gap` right of the icon as [`qt_centred_pen_x`] centres it:
-/// `pen = icon_x + icon + gap + floor((Te × 64 − advance) / 2) / 64`, `advance` the text's
+/// `pen = icon_x + icon + gap + trunc((Te × 64 − advance) / 2) / 64`, `advance` the text's
 /// logical advance in 1/64 px ([`qt_advance`]). The pair is `(icon_x, pen)`.
 ///
 /// Measured 2026-12-23 with a 16 px icon and a gap of 4, left to right, in buttons 80 to 83 and
@@ -547,7 +555,7 @@ pub fn qt_push_button_with_icon_x(
     let text = f64::from(natural_width) + f64::from(natural_width % 2);
     let (icon, gap) = (f64::from(icon), f64::from(gap));
     let icon_x = ((f64::from(width) - (icon + gap + text)) / 2.0).floor();
-    let centred = ((text * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
+    let centred = ((text * 64.0 - f64::from(advance)) / 2.0).trunc() / 64.0;
     (icon_x as f32, (icon_x + icon + gap + centred) as f32)
 }
 
@@ -2217,18 +2225,39 @@ mod tests {
         assert_eq!(round_pixel(-33), Some(-1));
     }
 
-    /// A text wider than its box starts left of it, the floor taken toward minus infinity:
-    /// `(640 − 1001) / 2` is −180.5, so −181/64 px (not measured).
+    /// A text wider than its box starts left of it, the half taken toward zero: `(640 − 1001) /
+    /// 2` is −180.5, so −180/64 px (K707: Noto Sans `T&o` drawn split in a push button 15 wide,
+    /// `(960 − 965) / 2` is −2.5, the label at −2/64, where the floor gives −3/64).
     #[test]
     fn a_text_wider_than_its_box_starts_left_of_it() {
-        assert_eq!(qt_centred_pen_x(0.0, 10.0, 1001), -2.828_125);
-        assert_eq!(qt_centred_pen_x(5.0, 10.0, 1001), 2.171_875);
+        assert_eq!(qt_centred_pen_x(0.0, 10.0, 1001), -2.8125);
+        assert_eq!(qt_centred_pen_x(5.0, 10.0, 1001), 2.1875);
+        assert_eq!(qt_centred_pen_x(0.0, 15.0, 462 + 503), -0.031_25);
+        // K708's A&V at scale 2 in a button 16 wide: (1024 - 1030) / 2, even
+        assert_eq!(qt_centred_pen_x(0.0, 16.0, 531 + 499), -0.046_875);
         // 16 + 4 + 31, made even 32, in 40: floor(-12 / 2) = -6, the pen
         // floor((32 x 64 - 1984) / 2) / 64 = 0.5 right of -6 + 16 + 4
         assert_eq!(
             qt_push_button_with_icon_x(40.0, 16.0, 4.0, 31, 1984),
             (-6.0, 14.5)
         );
+    }
+
+    /// K707, K711 to K713: a push button 84 or 280 wide centres its label on the width it is
+    /// drawn in, the pieces' summed advances while the mnemonic's line shows, the unsplit text's
+    /// while it is hidden, the same under either direction: Noto Sans `&AV` (`A` 531/64 + `V`
+    /// 499/64, kerned 997/64) from 34.2031 to 33.9531, DejaVu Sans `T&o` (`T` 508/64 + `o`
+    /// 509/64) to 34.0469; Hebrew `&קובץ` (1155/64 + 590/64), Arabic `&ملف` (1581/64) and mixed
+    /// `&File קובץ` (3289/64), whose pieces lose no advance, at 126.3594, 127.6406 and 114.2969
+    /// in both states.
+    #[test]
+    fn a_push_button_centres_its_label_on_the_width_drawn() {
+        assert_eq!(qt_centred_pen_x(0.0, 84.0, 997), 34.203_125);
+        assert_eq!(qt_centred_pen_x(0.0, 84.0, 531 + 499), 33.953_125);
+        assert_eq!(qt_centred_pen_x(0.0, 84.0, 508 + 509), 34.046_875);
+        assert_eq!(qt_centred_pen_x(0.0, 280.0, 1155 + 590), 126.359_375);
+        assert_eq!(qt_centred_pen_x(0.0, 280.0, 1581), 127.640_625);
+        assert_eq!(qt_centred_pen_x(0.0, 280.0, 3289), 114.296_875);
     }
 
     /// A text that ends in a mark is refused, its overhang not measured; a mark before the end

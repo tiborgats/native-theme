@@ -120,6 +120,21 @@ pub enum PopupPlacement {
     /// rounding from the whole-pixel offset alone; one a connector draws
     /// inside its window at `s × o` rounded may lie one device pixel from
     /// where KWin puts it, a limit the connector records.
+    ///
+    /// A context menu opened at the pointer (X11, K701 to K703, scales 1
+    /// and 1.25): `g` is the pointer's logical position rounded to whole
+    /// pixels (device 401, 302 at 1.25 is 320.8, 241.6, so `g` 321, 242 and
+    /// the menu's first device row 303, one below the pointer's). Left to
+    /// right the menu's top left corner stands at `g`; right to left its
+    /// logical x is `g`'s less its width, so its last device column is the
+    /// pointer's less one. Near the screen's edges: left to right at the
+    /// right edge it slides to end at the screen's last column; right to
+    /// left at the left edge it flips to the pointer's right, at `g`, not
+    /// slid to the screen's first column; at the bottom, in both
+    /// directions, it flips above the pointer, its logical y `g`'s less its
+    /// height, not slid. The top edge, a menu larger than the room
+    /// on both sides of the pointer, a screen with panels, and Wayland were
+    /// not measured.
     GlobalRounded,
 }
 
