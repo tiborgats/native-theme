@@ -3157,15 +3157,16 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
     Ok(())
 }
 
-/// K605, K682, K580, K608 (core round 41's `PassOn`): in a window a
-/// [`crate::window_scale`] wraps, a key `File`'s open menu does not take,
-/// Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an `x` no
-/// entry marks, goes on past the menu to the window, uncaptured, so a
-/// window's shortcut may take it, and not to the focused field, which
-/// types nothing; the menu stays open with its current row. Once Escape
-/// has closed the menu the field, focused all along, types `x`.
+/// K605, K682, K580, K608 (core's `PassOn`; probe Q25, KQ-25.2): in a
+/// window a [`crate::window_scale`] wraps, a key `File`'s open menu does
+/// not take, Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an
+/// `x` no entry marks, reaches no shortcut of the application and no
+/// focused widget: it is used up, captured, so the application sees no
+/// key and the focused field types nothing; the menu stays open with its
+/// current row. Once Escape has closed the menu the field, focused all
+/// along, types `x`.
 #[test]
-fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
+fn a_key_a_bar_s_open_menu_does_not_take_reaches_nothing() -> TestResult {
     use iced_core::keyboard::Modifiers;
     use iced_core::keyboard::key::Named;
     let r = kde();
@@ -3198,7 +3199,7 @@ fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
         ("x", Modifiers::empty()),
     ] {
         let (captured, told) = send_told(&mut window, letter(key, modifiers), at(file));
-        assert!(!captured, "{key} {modifiers:?}: goes on to the window");
+        assert!(captured, "{key} {modifiers:?}: the application sees no key");
         assert_eq!(told, 0, "{key} {modifiers:?}: the field types nothing");
         assert_eq!(
             open_title(&window)?,
@@ -3207,119 +3208,6 @@ fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
         );
         assert_eq!(current(&window)?, before, "{key} {modifiers:?}");
     }
-    let _ = key_at(&mut window, Named::Escape, file);
-    assert_eq!(open_title(&window)?, None, "Escape closes");
-    let (_, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
-    assert_eq!(told, 1, "the focused field types x");
-    Ok(())
-}
-
-/// An empty widget whose overlay takes every key press while `on` holds:
-/// another overlay beside a bar's open menu.
-struct Grabs(Rc<Cell<bool>>);
-
-/// [`Grabs`]' overlay.
-struct Grabbing(Rc<Cell<bool>>);
-
-impl Widget<(), Theme, iced::Renderer> for Grabs {
-    fn size(&self) -> Size<Length> {
-        Size::new(Length::Shrink, Length::Shrink)
-    }
-
-    fn layout(
-        &mut self,
-        _tree: &mut Tree,
-        _renderer: &iced::Renderer,
-        _limits: &layout::Limits,
-    ) -> layout::Node {
-        layout::Node::new(Size::ZERO)
-    }
-
-    fn draw(
-        &self,
-        _tree: &Tree,
-        _renderer: &mut iced::Renderer,
-        _theme: &Theme,
-        _style: &renderer::Style,
-        _layout: Layout<'_>,
-        _cursor: mouse::Cursor,
-        _viewport: &Rectangle,
-    ) {
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        _tree: &'b mut Tree,
-        _layout: Layout<'b>,
-        _renderer: &iced::Renderer,
-        _viewport: &Rectangle,
-        _translation: Vector,
-    ) -> Option<overlay::Element<'b, (), Theme, iced::Renderer>> {
-        Some(overlay::Element::new(Box::new(Grabbing(Rc::clone(
-            &self.0,
-        )))))
-    }
-}
-
-impl overlay::Overlay<(), Theme, iced::Renderer> for Grabbing {
-    fn layout(&mut self, _renderer: &iced::Renderer, _bounds: Size) -> layout::Node {
-        layout::Node::new(Size::ZERO)
-    }
-
-    fn draw(
-        &self,
-        _renderer: &mut iced::Renderer,
-        _theme: &Theme,
-        _style: &renderer::Style,
-        _layout: Layout<'_>,
-        _cursor: mouse::Cursor,
-    ) {
-    }
-
-    fn update(
-        &mut self,
-        event: &Event,
-        _layout: Layout<'_>,
-        _cursor: mouse::Cursor,
-        _renderer: &iced::Renderer,
-        _clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, ()>,
-    ) {
-        if self.0.get() && matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
-            shell.capture_event();
-        }
-    }
-}
-
-/// Review 40, S1: a key `File`'s open menu passes on that another overlay
-/// beside it takes reaches no widget of the window, and leaves nothing
-/// behind: once Escape has closed the menu and that overlay takes no more
-/// keys, the focused field types the same key.
-#[test]
-fn a_passed_key_another_overlay_takes_leaves_no_later_one_dropped() -> TestResult {
-    use iced_core::keyboard::Modifiers;
-    use iced_core::keyboard::key::Named;
-    let r = kde();
-    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
-    let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&Open")])])
-        .map_err(|e| format!("{e:?}"))?;
-    let grabs = Rc::new(Cell::new(false));
-    let field = iced_widget::text_input("", "")
-        .on_input(|_| ())
-        .width(200.0);
-    let column =
-        iced_widget::column![element, El::new(Grabs(Rc::clone(&grabs))), field].spacing(40.0);
-    let element = crate::window_scale(Some(1.0), framed(column, None));
-    let mut window = Window::new(element, SIZE)?;
-    let file = titles(&window).first().ok_or("no File")?.center();
-    let _ = click(&mut window, Point::new(file.x + 20.0, file.y + 105.0));
-    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), file);
-    assert_eq!(open_title(&window)?, Some(0), "Alt+F opens File");
-    grabs.set(true);
-    let (captured, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
-    assert!(captured, "the other overlay takes x");
-    assert_eq!(told, 0, "x reaches no widget");
-    grabs.set(false);
     let _ = key_at(&mut window, Named::Escape, file);
     assert_eq!(open_title(&window)?, None, "Escape closes");
     let (_, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
@@ -3955,10 +3843,9 @@ fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
 /// K580, K642 (the egui review's cross-lane check 2): Alt and a bar
 /// title's letter, Alt+H for Help, in File's open menu and in Recent's
 /// open submenu, takes nothing there, nothing triggered, every menu kept
-/// open; in a window no [`crate::window_scale`] wraps, the key cannot be
-/// kept from a focused field on its way to the window, so it is used up:
-/// captured ([`a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`]
-/// has it go on).
+/// open; the key is used up, captured, as in a window a
+/// [`crate::window_scale`] wraps
+/// ([`a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`]).
 #[test]
 fn a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application() -> TestResult {
     use iced_core::keyboard::Modifiers;

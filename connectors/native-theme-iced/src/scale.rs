@@ -4,7 +4,7 @@
 //! hands it in through [`window_scale`], which [`window_scale_changes`]
 //! tells it when to ask again.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
@@ -37,12 +37,6 @@ thread_local! {
     /// Whether a widget round which the innermost [`window_scale`] takes a
     /// key press now held the keyboard focus before it ([`focus_held`]).
     static FOCUS_HELD: Cell<Option<bool>> = const { Cell::new(None) };
-    /// Whether an overlay of a [`window_scale`]'s content takes an event
-    /// now ([`pass_by_menu`]).
-    static IN_OVERLAY: Cell<bool> = const { Cell::new(false) };
-    /// The key presses an open menu of a menu bar passed on past itself and
-    /// the window's widgets, oldest first ([`pass_by_menu`]).
-    static PASSED: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     /// The box of the KDE widget whose parts are being painted, where its
     /// painter states one ([`with_widget`]).
     static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
@@ -117,69 +111,6 @@ pub(crate) fn keeps_one_focus() -> bool {
 /// or the event is no key press.
 pub(crate) fn focus_held() -> Option<bool> {
     FOCUS_HELD.with(Cell::get)
-}
-
-/// Sends the key press `event`, which an open menu of a menu bar does not
-/// take, on past the menu to the window, a window's shortcut there taking
-/// it, as KDE's (core's `MnemonicAction::PassOn` from
-/// `fonts::mnemonic_in_open_menu`: K605, K682, its focused field staying
-/// empty): the menu leaves it uncaptured and the [`window_scale`] its
-/// overlay is of hands it to none of its widgets, so no focused field types
-/// it and no other widget takes it. False, sent nowhere, where the menu is
-/// no overlay of a [`window_scale`]'s content: the caller then uses it up.
-pub(crate) fn pass_by_menu(event: &Event) -> bool {
-    if !IN_OVERLAY.with(Cell::get) {
-        return false;
-    }
-    PASSED
-        .try_with(|passed| match passed.try_borrow_mut() {
-            Ok(mut passed) => {
-                passed.push(event.clone());
-                true
-            }
-            Err(_) => false,
-        })
-        .unwrap_or(false)
-}
-
-/// How many key presses open menus have passed on and the window's widgets
-/// have not met yet ([`pass_by_menu`]); `None` where the list cannot be
-/// read.
-fn passed_count() -> Option<usize> {
-    PASSED
-        .try_with(|passed| passed.try_borrow().ok().map(|passed| passed.len()))
-        .ok()
-        .flatten()
-}
-
-/// Forgets the key presses passed on after the first `kept`: another
-/// overlay took them, and iced hands a captured event to no widget, so no
-/// widget meets them (review 40, S1).
-fn forget_passed_after(kept: usize) {
-    let _ = PASSED.try_with(|passed| {
-        if let Ok(mut passed) = passed.try_borrow_mut() {
-            passed.truncate(kept);
-        }
-    });
-}
-
-/// Whether an open menu passed the key press `event` on past the window's
-/// widgets ([`pass_by_menu`]), forgetting it and every press passed before
-/// it: iced hands a batch's events to the overlays before the widgets, in
-/// order, and each one the menu left uncaptured to the widgets.
-fn passed_by_menu(event: &Event) -> bool {
-    PASSED
-        .try_with(|passed| match passed.try_borrow_mut() {
-            Ok(mut passed) => match passed.iter().position(|held| held == event) {
-                Some(at) => {
-                    passed.drain(..=at);
-                    true
-                }
-                None => false,
-            },
-            Err(_) => false,
-        })
-        .unwrap_or(false)
 }
 
 /// The scale the innermost [`window_scale`] drawing or taking an event now
@@ -658,10 +589,6 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        // iced draws between batches of events, never between a batch's
-        // overlays and its widgets: a key passed on and not met by now was
-        // taken by an overlay out of this one's reach.
-        forget_passed_after(0);
         with_stated(self.scale, || {
             self.content
                 .as_widget()
@@ -694,9 +621,6 @@ where
     ) {
         let scale = self.scale;
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
-        if key && passed_by_menu(event) {
-            return;
-        }
         let held = key.then(|| {
             let mut focused = Focused::default();
             self.content
@@ -818,7 +742,6 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         let scale = self.scale;
-        let kept = passed_count();
         let left = one_focus(
             &mut self.content,
             event,
@@ -828,22 +751,13 @@ where
                     .operate(layout, renderer, operation);
             },
             |content| {
-                with(&IN_OVERLAY, true, || {
-                    with_stated(scale, || {
-                        content
-                            .as_overlay_mut()
-                            .update(event, layout, cursor, renderer, clipboard, shell);
-                    });
+                with_stated(scale, || {
+                    content
+                        .as_overlay_mut()
+                        .update(event, layout, cursor, renderer, clipboard, shell);
                 });
             },
         );
-        // A key a menu passed on that another overlay, a sibling of the
-        // menu's or one round it, took reaches no widget.
-        if shell.is_event_captured()
-            && let Some(kept) = kept
-        {
-            forget_passed_after(kept);
-        }
         if left {
             shell.request_redraw();
         }
