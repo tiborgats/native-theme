@@ -2307,10 +2307,6 @@ data's shape, or under every preset, on the datum.
       (`plugin.rs` `plugin::raise_passes`). Gate it on `list.interaction`, which kde-breeze alone states (core round
       57), the toolkit's own where it is `None`. Crate: egui; size S; checked: core round 57's field, the site read on
       `v0.8.3-egui` (split from the egui-widgets entry in core round 58); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K267) The iced connector's rows do so under every preset (`widgets/rows.rs` `LastPress`,
-      `Candidate`, `list.rs`, `table.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round
-      57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
       `SidebarInteraction::KPageView`, KPageView's list: Enter and Return activate and leave it unselected, Space
       selects again (core round 57). Left: how GTK's sidebars (`AdwNavigationSplitView`), WinUI's `NavigationView` and
@@ -2329,10 +2325,6 @@ data's shape, or under every preset, on the datum.
       `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K278) The iced connector's side bar does so under every preset (`side_bar.rs`). Gate it on
-      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K555) The other desktops' menu's keys and pointer (`menu.interaction`). KDE's is built:
       `MenuInteraction::QMenu`, QMenu's keys and pointer, right to left as K630 reads (core round 57). Left: how GTK's
       `GtkPopoverMenu`, WinUI's `MenuFlyout` and AppKit's `NSMenu` answer the keys and the pointer, by a capture or a
@@ -2357,10 +2349,6 @@ data's shape, or under every preset, on the datum.
       on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K555) The iced connector's menu does so under every preset (`widgets/menu.rs`). Gate it on
-      `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
-      iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`;
-      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K185) The other desktops' combo box's keys and open list (`combo_box.interaction`). KDE's
       is built: `ComboBoxInteraction::QComboBox`, its keys closed and open (K185), the open list's one current row
       (K132), which stays current when the pointer leaves the list, Return choosing it (K760, probe Q34) (core round
@@ -2382,11 +2370,6 @@ data's shape, or under every preset, on the datum.
       `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K185) The iced connector's drop-down does so under every preset (`widgets/drop_down.rs`: its
-      keys, Down, Up, Page Down, Page Up, Home and End, and its `current` row, the row the pointer was last on;
-      checked in core round 57, the sweep had not listed it). Gate it on `combo_box.interaction`, which kde-breeze
-      alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round
-      57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K264) The other desktops' text field's and number field's keys (`input.interaction`). KDE's
       is built: `InputInteraction::QLineEdit`, Escape (K264, K270), a spin box's keys, ends and selection (K243) and
       the text side (K246) (core round 57). Left: how GTK's `GtkEntry` and `GtkSpinButton`, WinUI's `TextBox` and
@@ -2414,13 +2397,6 @@ data's shape, or under every preset, on the datum.
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
       checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K264) The iced connector's text area and number field do so under every preset
-      (`widgets/text_area.rs`, `widgets/mark/number.rs`, which cites K270, `number_field/numbers.rs` and the mirrored
-      widgets). The number-field code of the three crates cites no validator or locale row (K243, K270, and K161, K46,
-      K203 for sizes and fades). Gate the number field on `input.interaction` and the text area on
-      `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
-      `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K503) The other desktops' extra wait before a view scrolls a partly shown row whole
       (`timings.row_reveal_extra_ms`). KDE's is built: 100 ms after the double-click interval (K503, K362; core round
       57). Left: whether GTK's, WinUI's and AppKit's views wait at all before such a scroll, by a recording per
@@ -2437,9 +2413,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [error 0.8.3] (KDE K503) egui-widgets' reader of `row_reveal_wait_ms` (`views.rs` `reveal_wait`) gets `None`
       there too; check it as the gpui entry above (core round 57, N6; split per crate in core round 58). Crate:
       egui-widgets; size S; checked: core round 57's method; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K503) The iced connector's readers of `row_reveal_wait_ms` (`rows.rs`, `table.rs`) get
-      `None` there too; check them as the gpui entry above (core round 57, N6; split per crate in core round 58).
-      Crate: iced; size S; checked: core round 57's method; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
       release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
       GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
@@ -2467,10 +2440,6 @@ data's shape, or under every preset, on the datum.
       preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
       (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
       sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K266) The iced connector does so under every preset (`boxes.rs` `tool_item`, `tool_bar`,
-      `boxes/tool.rs`). Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
       Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
@@ -2490,10 +2459,6 @@ data's shape, or under every preset, on the datum.
       `menu.label_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K181) The iced connector does so under every preset (`widgets/marked.rs` `entry_middle`), the
-      same check as the egui-widgets entry above. Gate it on `menu.label_centring`, which kde-breeze alone states
-      (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the
-      sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K123) The other desktops' badge's icon-to-text gap (`badge.icon_text_gap`). KDE's is built
       (core round 57; kde-more.md K123). Left: libadwaita's, WinUI's and AppKit's, where they have the widget, by a
       capture per platform; their presets' `badge.icon_text_gap` follows, `None` until then. Crate: native-theme; size
@@ -2548,10 +2513,6 @@ data's shape, or under every preset, on the datum.
       kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
       core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K237) The iced connector does so under every preset (`widgets/progress_bar.rs` `WHOLE` and
-      the layout). Gate it on `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
       `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
@@ -2569,20 +2530,10 @@ data's shape, or under every preset, on the datum.
       draws (`check_box.rs`, `marks::along`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
       round 57), the toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field,
       the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K178) The iced connector does so wherever a mark shape and a check fade are stated
-      (`widgets/checkbox.rs` `draw_indicator`, `widgets/mark.rs` `drawn_along`). Gate it on `checkbox.check_reveal`,
-      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S;
-      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
       (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
       round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K764) The iced connector cuts a list row's highlight to whole device rows below scale 1 under
-      every preset (`widgets/row.rs` `paint_list_row`); gate the cut on the highlight's stated `clip` being
-      `PartClip::DevicePixelBox`, which kde-breeze's plain list states since core round 57 (K451, K764, K765), as its
-      table did. Crate: iced; size S; checked: core round 57's preset value, the site `prep/datums-decision.md` names
-      (W5); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K558) The gpui connector's menu places a popup at a point (`menu.rs` `at_point`, `popup_at`)
       by KDE's rules under every preset: it chooses `Positioner::side`, which flips the menu above the pointer where
       it does not fit below (K703) and keeps a 4 px margin, both KDE's; the corner at the pointer and the slide at the

@@ -246,6 +246,11 @@ pub(crate) struct ToggleLook {
     /// The check box's marks, on and mixed, where the theme states a shape
     /// [`super::mark()`] draws.
     pub(crate) marks: [Option<Written>; 2],
+    /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
+    /// along its lines while the check changes, the partial mark only at
+    /// the end (K178); else either mark shows whole, at the change's share
+    /// of its opacity.
+    pub(crate) drawn_along: bool,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The rings go round the indicator, whose part states its own focus;
@@ -549,6 +554,11 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         gap,
         dot,
         marks,
+        drawn_along: control == Control::Checkbox
+            && matches!(
+                r.checkbox.check_reveal,
+                Some(native_theme::MarkReveal::DrawnAlong)
+            ),
         rings: (
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
@@ -1305,11 +1315,13 @@ where
 /// own where the theme states no shape for the checked one) in the mark's
 /// colour, else `text_color`, or the radio button's dot.
 ///
-/// While the check changes, `c` of the way on: towards checked the mark is
-/// drawn along its lines ([`Written::drawn_along`]) at `c` of its opacity
-/// (iced's own glyph, whole, at `c` of its colour's alpha); towards
-/// partially checked there is no mark yet, towards off there is none
-/// (K178); the dot is `c` of its size at opacity `c` both ways (K179).
+/// While the check changes, `c` of the way on: where the theme states
+/// `checkbox.check_reveal` `DrawnAlong`, towards checked the mark is drawn
+/// along its lines ([`Written::drawn_along`]) at `c` of its opacity
+/// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
+/// partially checked there is no mark yet (K178); where it states none,
+/// either mark is drawn whole at `c` of its opacity; towards off there is
+/// none; the dot is `c` of its size at opacity `c` both ways (K179).
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1341,13 +1353,18 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             let color = look.mark.over(text_color);
             match (toggle.marks.first().and_then(Option::as_ref), changing) {
                 (Some(mark), Some(c)) => {
-                    mark.drawn_along(c).draw(
-                        renderer,
-                        bounds.center(),
-                        color,
-                        Some(look.mark.opacity.map_or(c, |own| own * c)),
-                        *viewport,
-                    );
+                    let opacity = Some(look.mark.opacity.map_or(c, |own| own * c));
+                    if toggle.drawn_along {
+                        mark.drawn_along(c).draw(
+                            renderer,
+                            bounds.center(),
+                            color,
+                            opacity,
+                            *viewport,
+                        );
+                    } else {
+                        mark.draw(renderer, bounds.center(), color, opacity, *viewport);
+                    }
                 }
                 (Some(mark), None) => {
                     mark.draw(
@@ -1363,17 +1380,16 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Checkbox, 2) => {
-            if changing.is_none()
+            let opacity = match changing {
+                None => Some(look.mark.opacity),
+                Some(_) if toggle.drawn_along => None,
+                Some(c) => Some(Some(look.mark.opacity.map_or(c, |own| own * c))),
+            };
+            if let Some(opacity) = opacity
                 && let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
             {
                 let color = look.mark.over(text_color);
-                mark.draw(
-                    renderer,
-                    bounds.center(),
-                    color,
-                    look.mark.opacity,
-                    *viewport,
-                );
+                mark.draw(renderer, bounds.center(), color, opacity, *viewport);
             }
         }
         (Control::Radio, _) => {

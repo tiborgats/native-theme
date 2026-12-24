@@ -1624,18 +1624,24 @@ fn enter_in_a_dialog(
 /// The Enter that takes a row of the open list accepts the dialog behind it
 /// where the theme says it reaches the parent, as kde-breeze does (K185),
 /// not where the theme says nothing, and never on a row that asks the
-/// application for something.
+/// application for something. Adwaita's, which states no combo box model
+/// (`combo_box.interaction`), takes none of the keys: Space opens nothing,
+/// and Enter reaches the dialog.
 #[test]
 fn enter_on_a_row_reaches_the_dialog_where_the_theme_says_so() -> TestResult {
     let kde = kde();
-    let unstated = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(unstated.combo_box.list_enter_reaches_parent, None);
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.combo_box.list_enter_reaches_parent, None);
+    assert_eq!(adwaita.combo_box.interaction, None);
+    let mut unstated = adwaita.clone();
+    unstated.combo_box.interaction = kde.combo_box.interaction;
     let home = key::Named::Home;
     let end = key::Named::End;
     assert_eq!(enter_in_a_dialog(&kde, home)?, ["one", "OK"]);
     assert_eq!(enter_in_a_dialog(&kde, end)?, ["Custom…"]);
     assert_eq!(enter_in_a_dialog(&unstated, home)?, ["one"]);
     assert_eq!(enter_in_a_dialog(&unstated, end)?, ["Custom…"]);
+    assert_eq!(enter_in_a_dialog(&adwaita, home)?, ["OK"]);
     Ok(())
 }
 
@@ -1943,17 +1949,31 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
 /// more row: under a wider placeholder it is as wide as with that text for
 /// its one row. With no rows and a placeholder, the wider of the two: the
 /// placeholder where it is wider than the 49 ("Wide item"), else the 49
-/// ("H").
+/// ("H"). The 7 x is Qt's (K762): under kde-breeze's data with
+/// `typography.text_metrics` unstated, a drop-down with no rows is as wide
+/// as its placeholder, with that text for its one row.
 #[test]
 fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResult {
     let r = kde();
-    let width = |rows: &[&str], placeholder: &str| -> Result<f32, Box<dyn std::error::Error>> {
+    let width_of = |r: &ResolvedTheme,
+                    rows: &[&str],
+                    placeholder: &str|
+     -> Result<f32, Box<dyn std::error::Error>> {
         let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
         let picked = Picked::default();
-        let ours = drop_down(&r, &all, None, &picked)?.placeholder(placeholder);
+        let ours = drop_down(r, &all, None, &picked)?.placeholder(placeholder);
         let window = Window::new(framed(ours, None), SIZE)?;
-        Ok(drawn_field(&window, &r).ok_or("no field")?.width)
+        Ok(drawn_field(&window, r).ok_or("no field")?.width)
     };
+    let width = |rows: &[&str], placeholder: &str| width_of(&r, rows, placeholder);
+    let mut plain = kde();
+    plain.typography.text_metrics = None;
+    assert_eq!(
+        width_of(&plain, &[], "H")?,
+        width_of(&plain, &["H"], "")?,
+        "no rows, not Qt's measure"
+    );
+    assert!(width_of(&plain, &["H"], "")? < 49.0 + 36.0, "no 7 x");
     assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
     assert_eq!(
         width(&["H"], "Wide item")?,

@@ -138,10 +138,13 @@ impl TextLook {
     }
 
     /// The middle [`Self::draw`] centres the label on so that it stands
-    /// where KDE's Qt lays a menu entry's: Breeze centres the text line in
-    /// the entry inside its padding by whole pixels, the odd pixel above
-    /// the line in the room the stated paddings leave (kde-more.md K181),
-    /// and `qt_format_text` lays the line box in that line, its offset cut
+    /// where KDE's Qt lays a menu entry's: where `whole`
+    /// (`menu.label_centring` `OddPixelBelow`), Breeze centres the text
+    /// line in the entry inside its padding by whole pixels, the odd pixel
+    /// above the line in the room the stated paddings leave, the 1 Breeze
+    /// adds under the content being kde-breeze's padding below (kde-more.md
+    /// K181), else the line at the exact half of that room; and
+    /// `qt_format_text` lays the line box in that line, its offset cut
     /// to 1/64 px, the unrounded baseline the line box's top plus the
     /// face's ascent (K188, K173, `fonts::qt_line_ascent`): the ascent being
     /// whole 1/64 px, that is half the line plus `centre_baseline` below the
@@ -161,10 +164,12 @@ impl TextLook {
         renderer: &Renderer,
         top: f32,
         room: f32,
+        whole: bool,
     ) -> Option<f32> {
         let below = self.baseline?.below_middle();
         let line = self.line(self.size(renderer));
-        let line_top = top + ((room - line) / 2.0).ceil();
+        let half = (room - line) / 2.0;
+        let line_top = top + if whole { half.ceil() } else { half };
         let baseline = line_top + ((line / 2.0 + below) * 64.0).floor() / 64.0;
         Some(baseline - below)
     }

@@ -380,6 +380,56 @@ fn below_one_a_highlight_without_margins_is_not_cut() -> TestResult {
     Ok(())
 }
 
+/// The cut to whole device rows is the highlight's stated clip (K764): a
+/// theme that states kde-breeze's margin of 1 round the highlight and no
+/// clip (Adwaita, patched) draws below scale 1 the selected row's box
+/// where it lies, its fill reaching into the device row the row's top lies
+/// in, where kde-breeze's clip leaves the view's ground.
+#[test]
+fn below_one_a_highlight_with_no_clip_stated_is_not_cut() -> TestResult {
+    use native_theme::{Edges, PartPatch, ThemePatch};
+
+    let patch =
+        ThemePatch::new().list(ListRule::new().highlight(PartPatch::new().margin(Edges::all(1.0))));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let mut tried = 0;
+    for (scale, selected) in [0.5_f32, 0.75, 0.6]
+        .into_iter()
+        .flat_map(|scale| (1..3).map(move |selected| (scale, selected)))
+    {
+        let device = |y: f32| (f64::from(scale) * f64::from(y)).round() as u32;
+        let state = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
+        assert_eq!(r.list.highlight(state).margin, Edges::all(1.0));
+        assert_eq!(r.list.highlight(state).clip, None);
+        let ground = fill(&r.list.container(WidgetState::NONE))?;
+        let rows: Vec<_> = (0..3).map(|_| ListRow::new(label("Row"))).collect();
+        let list = List::new(&r, rows, Some(selected), |_| ())?.id(widget::Id::new(ID));
+        let element: Element<'static, (), Theme, iced::Renderer> = list.into();
+        let qt = Some(native_theme::RasterRule::QtRaster);
+        let element = crate::widgets::window_scale_ruled(Some(scale), qt, element);
+        let mut window = Window::new(element, SIZE)?;
+        let row = nodes(&window).1.get(selected).ok_or("no row")?.bounds();
+        // A box, 1 inside the row, whose top lies in the lower half of a
+        // device row: Qt's clip rounds it a row lower, leaving that one.
+        let top = f64::from(scale) * f64::from(row.y + 1.0);
+        if device(row.y + 1.0) as f64 <= top {
+            continue;
+        }
+        tried += 1;
+        let shot = window.shot(scale);
+        let x = (row.center_x() * scale) as u32;
+        let top = window.pixel(&shot, scale, x, top.floor() as u32);
+        assert!(
+            !near(top, ground, 2.0),
+            "at {scale}, row {selected}'s box's first device row: {top:?}"
+        );
+    }
+    assert!(tried > 0, "no row to try");
+    Ok(())
+}
+
 /// Without the focus the selected row is `list.highlight(SELECTED |
 /// UNFOCUSED_VIEW)`; with it, `list.highlight(SELECTED)` (L2), and the
 /// frame's line turns `list.container(FOCUSED)`'s (K162).
@@ -646,6 +696,68 @@ fn arrows_home_and_end_move_the_selection() -> TestResult {
         mouse::Cursor::Unavailable,
     );
     assert!(chosen.borrow().is_empty(), "the end");
+    Ok(())
+}
+
+/// A theme that states no item view model (`list.interaction` unstated,
+/// kde-breeze's other data kept) binds no key: with the focus, Up, Down,
+/// Home, End, the page keys, Space and Ctrl+Space choose nothing and pass
+/// on; a press on a row still chooses it.
+#[test]
+fn a_list_with_no_interaction_stated_is_press_only() -> TestResult {
+    let mut r = kde();
+    r.list.interaction = None;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let (mut window, chosen) = rows_of(&r, 5, Some(1), Length::Shrink)?;
+    window.focus(ID);
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::End,
+        key::Named::Home,
+        key::Named::PageDown,
+        key::Named::PageUp,
+        key::Named::Space,
+    ] {
+        assert!(
+            !send(&mut window, key(named), mouse::Cursor::Unavailable),
+            "{named:?} taken"
+        );
+    }
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+    let (_, nodes) = nodes(&window);
+    let row = nodes.get(3).ok_or("no row")?.bounds();
+    let _ = send(&mut window, press(), at(row.center()));
+    assert_eq!(*chosen.borrow(), vec![3]);
+    Ok(())
+}
+
+/// The pairing of presses and the wait after a press are kde-breeze's only
+/// where its item view model is stated (K267, K503): with
+/// `list.interaction` unstated a double click is iced's own click's, 300
+/// ms (iced_core 0.14.0 `mouse::click`), at iced's distance, and no wait
+/// follows a press.
+#[test]
+fn a_view_with_no_interaction_stated_pairs_as_iceds_click_and_waits_not() -> TestResult {
+    let r = kde();
+    let interval = r.timings.double_click_ms.ok_or("no interval")?;
+    let stated = Duration::from_millis(u64::from(interval));
+    assert_eq!(
+        crate::widgets::rows::pairing(&r, true),
+        (Some(stated), r.timings.double_click_distance_px)
+    );
+    assert!(crate::widgets::rows::reveal_wait(&r, true).is_some());
+    assert_eq!(
+        crate::widgets::rows::pairing(&r, false),
+        (Some(Duration::from_millis(300)), None)
+    );
+    assert_eq!(crate::widgets::rows::reveal_wait(&r, false), None);
+    let mut plain = kde();
+    plain.list.interaction = None;
+    let look = list_look(&plain, true)?;
+    assert!(!look.qt);
+    assert_eq!(look.double_click, Some(Duration::from_millis(300)));
+    assert_eq!(look.reveal_wait, None);
     Ok(())
 }
 

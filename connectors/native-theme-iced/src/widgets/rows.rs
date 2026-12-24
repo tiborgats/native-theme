@@ -1166,10 +1166,16 @@ pub(crate) struct RowsLook {
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
     /// The context's direction is right to left: the rows are mirrored.
     pub(crate) rtl: bool,
-    /// The keys the view answers.
+    /// The kind of view, and the keys it answers where [`Self::qt`].
     pub(crate) keys: Keys,
-    /// The double-click interval of a press on a row:
-    /// `timings.double_click_ms`; none where the theme states none.
+    /// The theme states Qt's item view model (`list.interaction`
+    /// `QtItemView`, `sidebar.interaction` `KPageView`): the current row,
+    /// its keys, Space, the wait after a press and Qt's pairing of presses.
+    /// Else the view binds no key: a press on a row chooses it, the current
+    /// row is the chosen one, and a double click is iced's own click's
+    /// ([`pairing`]).
+    pub(crate) qt: bool,
+    /// The double-click interval of a press on a row ([`pairing`]).
     pub(crate) double_click: Option<Duration>,
     /// How far a second press may lie from the first along each axis for a
     /// double click: `timings.double_click_distance_px`
@@ -1186,12 +1192,33 @@ pub(crate) fn double_click(r: &ResolvedTheme) -> Option<Duration> {
     (r.timings.double_click_ms).map(|ms| Duration::from_millis(u64::from(ms)))
 }
 
+/// The interval iced's own click counts a second press in as a double
+/// click: at most 300 ms after the first (iced_core 0.14.0 `mouse::click`,
+/// `Click::is_consecutive`).
+const ICED_CLICK_INTERVAL: Duration = Duration::from_millis(300);
+
+/// The double-click interval and distance of a press on a row of a view
+/// that runs Qt's item view model where `qt`: `timings.double_click_ms`
+/// and `timings.double_click_distance_px` of `r`, where stated (no double
+/// click without the interval); else, the view binding no pairing rule of
+/// a platform, iced's own click's interval and distance
+/// ([`ICED_CLICK_INTERVAL`], [`ICED_CLICK_DISTANCE`]).
+pub(crate) fn pairing(r: &ResolvedTheme, qt: bool) -> (Option<Duration>, Option<f32>) {
+    if qt {
+        (double_click(r), r.timings.double_click_distance_px)
+    } else {
+        (Some(ICED_CLICK_INTERVAL), None)
+    }
+}
+
 /// How long after a press on a row a list or a table shows the row current
 /// then whole ([`Current::press`]): `UiTimings::row_reveal_wait_ms` of `r`
-/// (KDE's interval + 100 ms, probe Q6, K503); none where it gives none.
-pub(crate) fn reveal_wait(r: &ResolvedTheme) -> Option<Duration> {
+/// (KDE's interval + 100 ms, probe Q6, K503), where the view runs Qt's
+/// item view model (`qt`); none where it gives none or the view runs none.
+pub(crate) fn reveal_wait(r: &ResolvedTheme, qt: bool) -> Option<Duration> {
     r.timings
         .row_reveal_wait_ms()
+        .filter(|_| qt)
         .map(|ms| Duration::from_millis(u64::from(ms)))
 }
 
@@ -1543,7 +1570,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// The current row of the view in `state`: a list's [`Current`]; a
     /// side bar's chosen row.
     fn current(&self, state: &State) -> Option<usize> {
-        if self.look.keys == Keys::List {
+        if self.look.qt && self.look.keys == Keys::List {
             state.current.row(self.selected, self.rows(), &state.focus)
         } else {
             self.selected.filter(|row| *row < self.count)
@@ -1747,7 +1774,7 @@ where
         let pressed = self.view.pressed_row.get();
         let doubled = self.view.doubled.get();
         let activated = matches!(event, Event::Window(window::Event::Focused));
-        let list = self.look.keys == Keys::List;
+        let list = self.look.qt && self.look.keys == Keys::List;
         if list {
             // The rows' keys are followed before a pressed row is taken,
             // whose number is the new rows'.
@@ -1791,7 +1818,7 @@ where
                 shell.request_redraw();
             }
         }
-        let side_bar = self.look.keys == Keys::SideBar;
+        let side_bar = self.look.qt && self.look.keys == Keys::SideBar;
         if side_bar && pressed.is_some() {
             // A press selects its row at once, an unselected chosen one with
             // Control too (K447) ...
@@ -1854,7 +1881,7 @@ where
             shell.capture_event();
         }
         let side = side.filter(|_| !shell.is_event_captured());
-        if let Some(named) = view_key(event).or(side).filter(|_| held) {
+        if let Some(named) = view_key(event).or(side).filter(|_| held && self.look.qt) {
             let page = layout
                 .children()
                 .next()

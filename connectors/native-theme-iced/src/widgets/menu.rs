@@ -308,6 +308,14 @@ pub(crate) struct MenuLook {
     /// `layout.context_menu_dismissal`: what a press outside an open
     /// context menu does ([`context`] alone reads it).
     context_menu_dismissal: Option<native_theme::ContextMenuDismissal>,
+    /// `menu.label_centring` `OddPixelBelow`: a label's line on whole
+    /// pixels in the row ([`TextLook::entry_middle`]).
+    whole_label: bool,
+    /// `menu.interaction` `QMenu`: the bar's and the menus' keys, their
+    /// mnemonic letters, the bar's keyboard focus and an empty title held
+    /// lit run as KDE's (K555 to K578, K629 to K636, K642); else the menus
+    /// take only what `iced_aw`'s take, its context menu closing at Escape.
+    qt_keys: bool,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -504,6 +512,11 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         mnemonic: r.typography.mnemonic_underline,
         popup_placement: r.layout.popup_placement,
         context_menu_dismissal: r.layout.context_menu_dismissal,
+        whole_label: matches!(
+            m.label_centring,
+            Some(native_theme::WholePixelCentring::OddPixelBelow)
+        ),
+        qt_keys: matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
     })
 }
 
@@ -847,7 +860,7 @@ impl MenuLook {
         let top = item.y + self.padding.top;
         let room = item.height - self.padding.top - self.padding.bottom;
         style
-            .entry_middle(renderer, top, room)
+            .entry_middle(renderer, top, room, self.whole_label)
             .unwrap_or(item.center_y())
     }
 
@@ -3017,8 +3030,9 @@ where
     ) {
         // The titles, for a window whose controls mark letters too
         // (`super::mnemonic::dispatch`); a disabled bar's take no key
-        // (K688 to K690).
+        // (K688 to K690), nor a bar whose theme states no menu model.
         if let (true, Some(look)) = (self.enabled, self.look.as_ref())
+            && look.qt_keys
             && native_theme::fonts::mnemonic_keys_active(look.mnemonic)
         {
             let lit = state_of::<Wait>(tree).and_then(|wait| wait.title);
@@ -3077,7 +3091,8 @@ where
                 shell.request_redraw();
             }
         }
-        if self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
+        let qt_keys = self.look.as_deref().is_some_and(|look| look.qt_keys);
+        if qt_keys && self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
             return;
         }
         // A closed bar that holds the keyboard focus (K634) keeps a further
@@ -3086,6 +3101,7 @@ where
             key: keyboard::Key::Named(keyboard::key::Named::Escape),
             ..
         }) = event
+            && qt_keys
             && self.enabled
             && self.open.get().is_none()
             && state_of::<Wait>(tree).is_some_and(|wait| wait.focus)
@@ -3107,7 +3123,8 @@ where
         // bar. Escape clears it where a menu has opened since the bar opened,
         // which gave the bar the keys, through the move off the bar
         // `iced_aw` closes it at; else it leaves it, as the bar's.
-        let held = self.enabled
+        let held = qt_keys
+            && self.enabled
             && was.is_some_and(empty)
             && content
                 .overlay(child, layout, renderer, viewport, Vector::ZERO)
@@ -3554,7 +3571,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         else {
             return false;
         };
-        let Some(title) = self.title else {
+        let Some(title) = self.title.filter(|_| self.look.qt_keys) else {
             return false;
         };
         let letter = mnemonic_key(key, modified_key, *modifiers)
@@ -4156,13 +4173,15 @@ where
         // Escape with a title's menu open, no submenu, closes it and clears
         // the bar, as KDE's (K556). What it does with a submenu open is not
         // measured: there it reaches `iced_aw`, which takes no key.
-        let escaped = matches!(
-            event,
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(keyboard::key::Named::Escape),
-                ..
-            })
-        ) && open_menus(layout).iter().flatten().count() == 1;
+        let escaped = self.look.qt_keys
+            && matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                })
+            )
+            && open_menus(layout).iter().flatten().count() == 1;
         if pressed_outside || escaped {
             self.close_all(layout, cursor, renderer, clipboard, shell);
             return;
@@ -4827,6 +4846,9 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
         if *key == keyboard::Key::Named(Named::Escape) {
             self.close_all(layout, cursor, renderer, clipboard, shell);
             return true;
+        }
+        if !self.look.qt_keys {
+            return false;
         }
         let mnemonic = mnemonic_key(key, modified_key, *modifiers)
             .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));

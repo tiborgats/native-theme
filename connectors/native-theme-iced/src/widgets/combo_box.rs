@@ -442,6 +442,7 @@ where
                 repeat,
                 ..
             }) = event
+                && self.look.qt_keys
                 && !shell.is_event_captured()
             {
                 use keyboard::key::Named;

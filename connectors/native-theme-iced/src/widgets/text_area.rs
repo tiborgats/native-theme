@@ -392,13 +392,19 @@ where
         // Breeze 6.8.4, Qt 6.12.1). No binding takes the key, so iced
         // passes it on. iced's area also starts a line at Ctrl+Enter; Qt's
         // passes Ctrl+keypad Enter on, and a dialog takes Ctrl+Return before
-        // it, to press its default button (K585).
+        // it, to press its default button (K585). Both only where the
+        // theme states `text_area.interaction` `QLineEdit`; else iced's own
+        // bindings.
+        let qt = matches!(
+            r.text_area.interaction,
+            Some(native_theme::InputInteraction::QLineEdit)
+        );
         let editor = TextEditor::new(content)
-            .key_binding(|press| {
+            .key_binding(move |press| {
                 let ctrl = press.modifiers.control();
                 text_editor::Binding::from_key_press(press).filter(|binding| match binding {
-                    text_editor::Binding::Unfocus => false,
-                    text_editor::Binding::Enter => !ctrl,
+                    text_editor::Binding::Unfocus => !qt,
+                    text_editor::Binding::Enter => !qt || !ctrl,
                     _ => true,
                 })
             })

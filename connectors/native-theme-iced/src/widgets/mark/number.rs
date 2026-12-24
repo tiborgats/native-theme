@@ -77,6 +77,9 @@ struct NumberArrows<'a, Message, Renderer> {
     column: Option<StepColumn>,
     style: FieldStyle,
     fades: FieldFades,
+    /// `input.interaction` `QLineEdit`: Escape is left to what is round
+    /// the input (K270); else iced_aw's input takes it.
+    qt_escape: bool,
 }
 
 /// The state the field and the step buttons, the increase button first, are
@@ -249,6 +252,7 @@ where
         // ignores it, which then closes the dialog (kde-more.md K270).
         let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
+            && self.qt_escape
             && *key == escape
         {
             return;
@@ -396,9 +400,11 @@ where
 /// and its number may stand a pixel above Breeze's row (README, "Where a
 /// text's baseline falls").
 ///
-/// Escape is left to what is round the input, as Qt's spin box leaves it
-/// (kde-more.md K270): the text, the number and the focus stay, and a
-/// [`crate::widgets::Dialog`] round it closes at the first press.
+/// Where the theme states `input.interaction` `QLineEdit`, Escape is left
+/// to what is round the input, as Qt's spin box leaves it (kde-more.md
+/// K270): the text, the number and the focus stay, and a
+/// [`crate::widgets::Dialog`] round it closes at the first press; else
+/// iced_aw's input takes it.
 ///
 /// Where the theme states no arrow, or no size or stroke width for it, or
 /// the arrow is a shape this version cannot draw, iced_aw's letters stay,
@@ -454,5 +460,9 @@ where
         column,
         style,
         fades,
+        qt_escape: matches!(
+            r.input.interaction,
+            Some(native_theme::InputInteraction::QLineEdit)
+        ),
     }))
 }

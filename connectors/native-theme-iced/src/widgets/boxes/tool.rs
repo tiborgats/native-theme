@@ -29,15 +29,25 @@ enum Pass {
 thread_local! {
     /// The pass of the innermost [`Exact`] laying out now.
     static PASS: Cell<Pass> = const { Cell::new(Pass::Outside) };
+    /// The innermost [`Exact`] laying out now centres on whole pixels
+    /// (`toolbar.item_centring` `OddPixelBelow`).
+    static WHOLE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// How far down a row `room` high an item `height` high stands: half the
-/// room left, in whole logical pixels, the odd one below it, as Qt's
+/// room left; where `whole` (`toolbar.item_centring` `OddPixelBelow`), in
+/// whole logical pixels, the odd one below it, as Qt's
 /// `QWidgetItem::setGeometry` places a tool button in its tool bar's row
-/// (an integer division; kde-more.md K266). [`NOISE`] keeps a rounding
-/// error of `f32` from taking a pixel off.
-pub(super) fn down(room: f32, height: f32) -> f32 {
-    ((room - height) / 2.0 + NOISE).floor().max(0.0)
+/// (an integer division; kde-more.md K266), else the exact half, as iced's
+/// row centres. [`NOISE`] keeps a rounding error of `f32` from taking a
+/// pixel off.
+pub(super) fn down(room: f32, height: f32, whole: bool) -> f32 {
+    let half = (room - height) / 2.0;
+    if whole {
+        (half + NOISE).floor().max(0.0)
+    } else {
+        half.max(0.0)
+    }
 }
 
 /// An item of a tool bar's row: inside an [`Exact`], as high as the bar's
@@ -105,7 +115,8 @@ where
             Ok(Pass::Laying(room)) => room.max(size.height),
             Ok(Pass::Outside) | Err(_) => size.height,
         };
-        let at = Vector::new(0.0, down(room, size.height));
+        let whole = WHOLE.try_with(Cell::get).unwrap_or(false);
+        let at = Vector::new(0.0, down(room, size.height, whole));
         layout::Node::with_children(Size::new(size.width, room), vec![child.translate(at)])
     }
 
@@ -184,6 +195,43 @@ where
     }
 }
 
+/// [`Exact`]'s layout of `content`.
+fn exact_layout<Message, Renderer: iced_core::Renderer>(
+    content: &mut dyn Widget<Message, Theme, Renderer>,
+    tree: &mut Tree,
+    renderer: &Renderer,
+    limits: &layout::Limits,
+) -> layout::Node {
+    let limits = limits.height(Length::Shrink);
+    let (first, pass) = with(&PASS, Pass::Measuring(None), || {
+        let first = content.layout(tree, renderer, &limits);
+        (first, PASS.try_with(Cell::get))
+    });
+    let highest = match pass {
+        Ok(Pass::Measuring(highest)) => highest,
+        _ => None,
+    };
+    let fills = content.size().height.fill_factor() != 0;
+    let again = match highest {
+        Some(room) => Pass::Laying(room),
+        None if fills => Pass::Outside,
+        None => return first,
+    };
+    let limits = if fills {
+        let height = highest.map_or(first.size().height, |room| {
+            room.max(first.size().height).min(limits.max().height)
+        });
+        layout::Limits::with_compression(
+            Size::new(limits.min().width, height),
+            Size::new(limits.max().width, height),
+            Size::new(limits.compression().width, false),
+        )
+    } else {
+        limits
+    };
+    with(&PASS, again, || content.layout(tree, renderer, &limits))
+}
+
 /// Its content, laid out once to find the height of its highest
 /// [`ToolItem`], each measured at its own height whatever its row has
 /// reached, then, where it holds one, once more with every [`ToolItem`]
@@ -195,8 +243,12 @@ where
 /// laid the first time no higher than its siblings before it. It is as
 /// high as its content takes, never filling its own room: a container round
 /// it takes the height of what it holds. Its tree, events and drawing are
-/// the content's.
-pub(super) struct Exact<'a, Message, Renderer>(pub(super) Element<'a, Message, Theme, Renderer>);
+/// the content's. Its [`ToolItem`]s centre on whole pixels where its
+/// second field says so (`toolbar.item_centring` `OddPixelBelow`, [`down`]).
+pub(super) struct Exact<'a, Message, Renderer>(
+    pub(super) Element<'a, Message, Theme, Renderer>,
+    pub(super) bool,
+);
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Exact<'_, Message, Renderer>
 where
@@ -232,35 +284,11 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let limits = limits.height(Length::Shrink);
+        let whole = self.1;
         let content = self.0.as_widget_mut();
-        let (first, pass) = with(&PASS, Pass::Measuring(None), || {
-            let first = content.layout(tree, renderer, &limits);
-            (first, PASS.try_with(Cell::get))
-        });
-        let highest = match pass {
-            Ok(Pass::Measuring(highest)) => highest,
-            _ => None,
-        };
-        let fills = content.size().height.fill_factor() != 0;
-        let again = match highest {
-            Some(room) => Pass::Laying(room),
-            None if fills => Pass::Outside,
-            None => return first,
-        };
-        let limits = if fills {
-            let height = highest.map_or(first.size().height, |room| {
-                room.max(first.size().height).min(limits.max().height)
-            });
-            layout::Limits::with_compression(
-                Size::new(limits.min().width, height),
-                Size::new(limits.max().width, height),
-                Size::new(limits.compression().width, false),
-            )
-        } else {
-            limits
-        };
-        with(&PASS, again, || content.layout(tree, renderer, &limits))
+        with(&WHOLE, whole, || {
+            exact_layout(content, tree, renderer, limits)
+        })
     }
 
     fn operate(

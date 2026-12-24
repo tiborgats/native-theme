@@ -69,6 +69,12 @@ enum Lines {
 }
 
 impl Look {
+    /// Whether the part states its fill and stroke cut to its box on whole
+    /// device pixels (`PartStyle::clip`, `PartClip::DevicePixelBox`).
+    pub(crate) fn clips(&self) -> bool {
+        self.clip
+    }
+
     /// The look of `part`, the part at `home`, whose content's text is
     /// `text`. No line fails it (spec I1, I2, C10): a per-side stroke that
     /// [`Stroke::prevailing`] does not reduce and that ends in a rounded

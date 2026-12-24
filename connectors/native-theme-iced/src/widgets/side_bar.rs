@@ -135,6 +135,11 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     let header = s.section_header(always);
     let ring =
         |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
+    let qt = matches!(
+        s.interaction,
+        Some(native_theme::SidebarInteraction::KPageView)
+    );
+    let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(SideBarLook {
         view: RowsLook {
             frame,
@@ -161,9 +166,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             ),
             rtl: r.context.direction == Direction::Rtl,
             keys: Keys::SideBar,
-            double_click: super::rows::double_click(r),
-            double_distance: r.timings.double_click_distance_px,
-            reveal_wait: super::rows::reveal_wait(r),
+            qt,
+            double_click,
+            double_distance,
+            reveal_wait: super::rows::reveal_wait(r, qt),
         },
         margin,
         padding,

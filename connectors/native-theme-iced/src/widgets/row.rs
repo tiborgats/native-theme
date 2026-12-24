@@ -346,7 +346,9 @@ pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
 /// K451: K310's hover box), which is kde-breeze's highlight box, its
 /// margin 1 on every side (kde-more.md K150, kde.md U37); a theme whose
 /// highlight states no margin is cut to the item's rect. A table clips a
-/// cell's to the cell's rect (K449).
+/// cell's to the cell's rect (K449). The cut is made only where the
+/// highlight states its clip (`PartClip::DevicePixelBox`, kde-breeze's
+/// since K764), else the item is drawn as [`paint_row`] draws it.
 pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     row: Rectangle,
@@ -355,7 +357,11 @@ pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
     inner_radius: f32,
     (look, focus): (&RowLook, Option<&RowLook>),
 ) {
-    let clip = look.highlight_box(row);
+    let clip = if look.look.clips() {
+        look.highlight_box(row)
+    } else {
+        row
+    };
     paint_row_in(
         renderer,
         (row, clip, false),

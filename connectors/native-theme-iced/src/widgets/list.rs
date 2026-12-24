@@ -176,6 +176,11 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         .collect::<Mapped<Vec<_>>>()?;
     let row = l.row(WidgetState::NONE);
     let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
+    let qt = matches!(
+        l.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(RowsLook {
         frame,
         inset,
@@ -196,9 +201,10 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         ),
         rtl: r.context.direction == Direction::Rtl,
         keys: Keys::List,
-        double_click: super::rows::double_click(r),
-        double_distance: r.timings.double_click_distance_px,
-        reveal_wait: super::rows::reveal_wait(r),
+        qt,
+        double_click,
+        double_distance,
+        reveal_wait: super::rows::reveal_wait(r, qt),
     })
 }
 

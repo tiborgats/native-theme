@@ -428,6 +428,9 @@ where
     place: Option<FieldText>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
+    /// `input.interaction` `QLineEdit`: Escape passes on, as Qt's line
+    /// edit leaves it (K264); else iced's field takes it.
+    qt_escape: bool,
 }
 
 impl<'a, Message, Renderer> TextField<'a, Message, Renderer>
@@ -469,6 +472,10 @@ where
             place: FieldText::of(&r.input),
             ring,
             key_ring,
+            qt_escape: matches!(
+                r.input.interaction,
+                Some(native_theme::InputInteraction::QLineEdit)
+            ),
         })
     }
 
@@ -909,8 +916,10 @@ where
         }
         // iced's field gives up the focus at Escape and keeps the key; Qt's
         // passes it on, to a dialog that it closes (kde-more.md K264, K359:
-        // a line edit ignores Escape, one press closes its `QDialog`).
+        // a line edit ignores Escape, one press closes its `QDialog`), where
+        // the theme states `input.interaction` `QLineEdit`.
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
+            && self.qt_escape
             && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
         {
             return;

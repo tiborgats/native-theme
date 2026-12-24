@@ -199,6 +199,10 @@ pub(crate) struct DropDownLook {
     /// window too (`combo_box.list_enter_reaches_parent`): not where the
     /// theme leaves it unstated.
     pub(crate) enter_passes: bool,
+    /// `combo_box.interaction` `QComboBox`: the keys of the box, closed and
+    /// open, plain and editable, run as Qt's (K185); else it binds none,
+    /// as iced's `PickList` and its menu take no key.
+    pub(crate) qt_keys: bool,
     /// The context's direction is right to left: the arrow stands at the
     /// left, the text at the right.
     pub(crate) rtl: bool,
@@ -453,6 +457,10 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     Ok(DropDownLook {
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
+        qt_keys: matches!(
+            c.interaction,
+            Some(native_theme::ComboBoxInteraction::QComboBox)
+        ),
         rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
@@ -1307,6 +1315,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     keys: ListKeys,
     /// Whether the Enter that chose a row passes on to the window.
     enter_passes: bool,
+    /// Whether the list takes Qt's keys ([`DropDownLook::qt_keys`]).
+    qt_keys: bool,
     /// The rows whose Enter the list keeps all the same ([`DropDown::asks`]).
     asks: &'b [bool],
 }
@@ -1418,6 +1428,7 @@ where
             widest: *widest,
             keys,
             enter_passes: look.enter_passes,
+            qt_keys: look.qt_keys,
             asks,
         }
     }
@@ -1653,8 +1664,19 @@ where
         if let Event::Keyboard(keyboard::Event::KeyPressed {
             key, text, repeat, ..
         }) = event
+            && (self.qt_keys || self.keys == ListKeys::Arrows)
         {
+            // Where the theme states no combo box model, the editable combo
+            // box's open list takes Enter, Up and Down alone, the keys iced's
+            // own `ComboBox` gives its list (iced_widget 0.14.2
+            // `combo_box.rs`), and the drop-down's none, as iced's
+            // `PickList`'s menu takes none.
+            let iced_keys = matches!(
+                key,
+                keyboard::Key::Named(Named::Enter | Named::ArrowUp | Named::ArrowDown)
+            );
             let handled = match key {
+                _ if !self.qt_keys && !iced_keys => false,
                 // Enter and Return choose the current row and close. Where
                 // the theme says so they still reach the window, as Qt's
                 // popup passes them on to its combo box's parent (K185),
@@ -2134,15 +2156,14 @@ where
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };
         let width = match self.look.text_end_room {
-            Some(room) if self.texts.is_empty() => {
-                // Qt's text of no rows: 7 times the advance of "x", in
-                // whole pixels where the theme measures as `QFontMetrics`
-                // does (K250).
+            Some(room) if self.texts.is_empty() && self.look.qt_metrics => {
+                // Qt's text of no rows where the theme measures as
+                // `QFontMetrics` does: 7 times the advance of "x", in whole
+                // pixels (K250, K762).
                 let x = <Renderer::Paragraph as text::Paragraph>::with_text(line_text(
                     "x", size, line, font,
                 ));
-                let x = text::Paragraph::min_width(&x);
-                let x = if self.look.qt_metrics { x.round() } else { x };
+                let x = text::Paragraph::min_width(&x).round();
                 leading + widest_qt.max(7.0 * x) + room
             }
             Some(room) => leading + widest_qt + room,
@@ -2247,6 +2268,7 @@ where
                 repeat,
                 ..
             }) if self.enabled
+                && self.look.qt_keys
                 && state.focus.field
                 && !state.list.open
                 && !shell.is_event_captured() =>

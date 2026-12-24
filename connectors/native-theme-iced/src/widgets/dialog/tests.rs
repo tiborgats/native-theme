@@ -1433,6 +1433,25 @@ fn escape_in_a_text_area_dismisses_at_once() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no text edit model (`text_area.interaction`
+/// unstated, kde-breeze's other data kept), the text area takes Escape as
+/// iced's `TextEditor` binds it: it gives up the focus and, as iced's
+/// editor does not capture that key (iced_widget 0.14.2
+/// `src/text_editor.rs`, `update`), the dialog round it closes too.
+#[test]
+fn escape_in_a_text_area_with_no_interaction_stated_is_iceds() -> TestResult {
+    let mut r = kde();
+    r.text_area.interaction = None;
+    let mut app = App::new(r, Content::Area);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    assert_eq!(stage.focused()?, ids(["area"]), "precondition");
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    assert_ne!(stage.focused()?, ids(["area"]), "the area gave it up");
+    Ok(())
+}
+
 /// Only a press and a release both outside dismiss.
 #[test]
 fn a_press_inside_released_outside_does_not() -> TestResult {
@@ -2556,6 +2575,7 @@ fn every_preset_has_a_dialog() -> TestResult {
             None if what == "unstated" => [255; 3],
             None => return Err(format!("{what}: no fill").into()),
         };
+        let iced_escape = r.input.interaction.is_none();
         let mut stage = Stage::settled(App::new(r, Content::Form))?;
         let at = panel(&mut stage)?;
         assert!(
@@ -2567,6 +2587,12 @@ fn every_preset_has_a_dialog() -> TestResult {
         let inner = stage.bounds("inner")?;
         let beside = stage.px(inner.x + 118.0, inner.center_y());
         assert_between(beside, fill, fill, 1.0, &what);
+        if iced_escape {
+            // iced's own field takes the first Escape and gives up the
+            // focus; Qt's passes it on (K264), where the theme states so.
+            stage.key(Named::Escape)?;
+            assert_eq!(stage.log(), [], "{what}: the field's Escape");
+        }
         stage.key(Named::Escape)?;
         assert_eq!(stage.log(), [Msg::Away], "{what}");
     }

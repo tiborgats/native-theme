@@ -63,7 +63,8 @@ const WIDEST: usize = 18;
 /// padding; without an arrow the renderer's chevrons stand there.
 ///
 /// A step moves the number by [`Self::step`], no further than the range's
-/// end, and selects it. A step is:
+/// end, and, where the theme states `input.interaction` `QLineEdit` (K243),
+/// selects it; the keys below step only there. A step is:
 ///
 /// - a press on an arrow, at once, and again while it is held after
 ///   `timings.spin_repeat_delay_ms` and then every
@@ -167,6 +168,11 @@ struct Look {
     repeat: Option<[Duration; 2]>,
     /// `input.wheel_steps`.
     wheel: bool,
+    /// `input.interaction` `QLineEdit`: Up, Down, Page Up and Page Down
+    /// step and a step selects the number, as Qt's spin box (K243); else
+    /// the field binds no key and a step leaves the text's selection as
+    /// it was.
+    qt: bool,
 }
 
 /// What the [`TextField`] of a [`NumberField`] sends: its text, changed.
@@ -233,6 +239,10 @@ where
                     .zip(ms(timings.spin_repeat_interval_ms))
                     .map(|(delay, interval)| [delay, interval]),
                 wheel: r.input.wheel_steps == Some(true),
+                qt: matches!(
+                    r.input.interaction,
+                    Some(native_theme::InputInteraction::QLineEdit)
+                ),
             },
         })
     }
@@ -571,7 +581,9 @@ where
             value
         };
         self.set(value, state, shell);
-        select_all::<Renderer::Paragraph>(field);
+        if self.look.qt {
+            select_all::<Renderer::Paragraph>(field);
+        }
         true
     }
 
@@ -652,7 +664,7 @@ where
                 true
             }
             _ => {
-                let Some((up, count)) = Self::key_step(event) else {
+                let Some((up, count)) = Self::key_step(event).filter(|_| self.look.qt) else {
                     return false;
                 };
                 if !is_focused::<Renderer::Paragraph>(field) {

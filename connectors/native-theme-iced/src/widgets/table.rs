@@ -29,10 +29,10 @@ use super::row::{
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
-    VIEW, Waited, distinct, double_click, double_ends_the_wait, ends_a_wait, focus_frame,
-    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_press, is_release,
-    is_space, keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button,
-    reveal_wait, scrolls, span_of, toggled, view_key,
+    VIEW, Waited, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
+    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
+    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button, reveal_wait,
+    scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -511,8 +511,14 @@ pub(crate) struct TableLook {
     /// `QHeaderView` does (`list.header_line_placement` `AliasedClipped`:
     /// K721's rule R and cuts, K454's one column right).
     pub(crate) qt_lines: bool,
-    /// The double-click interval of a press on a cell:
-    /// `timings.double_click_ms`, none where the theme states none.
+    /// The theme states Qt's item view model (`list.interaction`
+    /// `QtItemView`): the current cell's keys, Space, Tab along the cells,
+    /// the wait after a press and Qt's pairing of presses; else the table
+    /// binds no key, a press on a cell chooses its row, and a double click
+    /// is iced's own click's ([`super::rows::pairing`]).
+    pub(crate) qt: bool,
+    /// The double-click interval of a press on a cell
+    /// ([`super::rows::pairing`]).
     pub(crate) double_click: Option<Duration>,
     /// How far a second press may lie from the first along each axis for a
     /// double click: `timings.double_click_distance_px`
@@ -538,6 +544,11 @@ pub(crate) struct TableLook {
 /// sort arrow points and leaves its shape or its size unstated.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
     let l = &r.list;
+    let qt = matches!(
+        l.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let (double_click, double_distance) = super::rows::pairing(r, qt);
     let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
     let (frame_homes, header_homes, separator_homes) = if enabled {
@@ -726,9 +737,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             l.header_line_placement,
             Some(native_theme::HeaderLinePlacement::AliasedClipped)
         ),
-        double_click: double_click(r),
-        double_distance: r.timings.double_click_distance_px,
-        reveal_wait: reveal_wait(r),
+        qt,
+        double_click,
+        double_distance,
+        reveal_wait: reveal_wait(r, qt),
     })
 }
 
@@ -1735,9 +1747,13 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = state
-            .current
-            .row(self.selected, self.rows(), &state.focus)?;
+        let row = if self.look.qt {
+            state
+                .current
+                .row(self.selected, self.rows(), &state.focus)?
+        } else {
+            self.selected.filter(|row| *row < self.count)?
+        };
         Some((row, state.column.min(last)))
     }
 
@@ -1778,6 +1794,9 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         let Some(last_column) = self.headers.len().checked_sub(1) else {
             return Step::Pass;
         };
+        if !self.look.qt {
+            return Step::Pass;
+        }
         let tab = tab_key(event);
         let moving = side_key(event).is_some() || view_key(event).is_some() || tab.is_some();
         let disabled = &self.shared.disabled;
@@ -2275,8 +2294,9 @@ where
             // shown at the place it held before the removal (K275 (7), K277
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
-            // (K288).
-            if pressed_cell.is_none()
+            // (K288), under Qt's item view model alone.
+            if self.look.qt
+                && pressed_cell.is_none()
                 && !doubled
                 && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
             {

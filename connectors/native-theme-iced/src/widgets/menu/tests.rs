@@ -1207,6 +1207,66 @@ fn an_operation_finds_entries_by_id() -> TestResult {
     Ok(())
 }
 
+/// K181's rows at 8, 9, 10 and 12 pt (the text line 15, 17, 18 and 22
+/// high, its top 7, 6, 5 and 4 below the item's): a kde-breeze item's
+/// label stands so (`menu.label_centring` `OddPixelBelow`); with the datum
+/// unstated, kde-breeze's other data kept, its line lies at the exact half
+/// of the room the paddings leave, half a pixel higher where that room is
+/// odd. Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let window = bar_of(&kde(), file_rows(&kde()))?;
+    let renderer = &window.renderer;
+    for (points, line, top) in [
+        (8.0, 15.0_f32, 7.0_f32),
+        (9.0, 17.0, 6.0),
+        (10.0, 18.0, 5.0),
+        (12.0, 22.0, 4.0),
+    ] {
+        let mut r = crate::widgets::drop_down::tests::kde_at_points(points);
+        let item = Rectangle::new(Point::ORIGIN, Size::new(200.0, line.max(20.0) + 9.0));
+        let look = menu_look(&r)?;
+        assert_eq!(
+            look.label.line(look.label.size(renderer)),
+            line,
+            "{points} pt"
+        );
+        let middle = look.text_middle(renderer, &look.label, item);
+        assert!(
+            (middle - (top + line / 2.0)).abs() < 1.0 / 64.0,
+            "{points} pt: {middle}"
+        );
+        r.menu.label_centring = None;
+        let look = menu_look(&r)?;
+        let middle = look.text_middle(renderer, &look.label, item);
+        let half = 4.0 + (line.max(20.0) - line) / 2.0;
+        assert!(
+            (middle - (half + line / 2.0)).abs() < 1.0 / 64.0,
+            "{points} pt, unstated: {middle}"
+        );
+    }
+    Ok(())
+}
+
+/// The menus run KDE's keys only where the theme states `menu.interaction`
+/// `QMenu` (kde-breeze): not with it unstated, kde-breeze's other data
+/// kept, nor under Adwaita.
+#[test]
+fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
+    let r = kde();
+    assert!(menu_look(&r)?.qt_keys);
+    let mut plain = kde();
+    plain.menu.interaction = None;
+    assert!(!menu_look(&plain)?.qt_keys);
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(!menu_look(&adwaita)?.qt_keys);
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn in the label's colour at rest.
 #[test]

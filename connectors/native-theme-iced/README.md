@@ -686,7 +686,9 @@ let controls: Column<'_, Message> = column![
   `widgets::tool_item`, in the bar's row or in a row nested in it, beside
   an icon button it keeps its height, 2 below the icon button's top, half
   the room left in whole pixels with the odd one below it, as Qt's tool
-  bar places it (K266: at 9 pt 29 high, 2 below, not 2.5);
+  bar places it, where the theme states `toolbar.item_centring`
+  `OddPixelBelow` (K266: at 9 pt 29 high, 2 below, not 2.5), else at the
+  exact half;
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
   application's own iced `button` in `styles::toolbar_button` alike.
   `Button::expander_header` is an expander's header in
@@ -738,7 +740,8 @@ let controls: Column<'_, Message> = column![
   theme's groove and fill, as high as `progress_bar.track`'s least height and
   no narrower than its least width (`width`). `label` shows the value's text
   at its end in `progress_bar.label`, centred in the room of "100%" or its
-  own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
+  own where the theme states `progress_bar.label_layout` `QProgressBar`
+  (K237), else in its own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
   `enabled(false)` draws the parts as stated with `DISABLED`. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
@@ -823,9 +826,9 @@ let controls: Column<'_, Message> = column![
 - `tool_item(item)` — an item of a tool bar's row: inside `tool_bar`, as
   high as the bar's row, its highest tool item's, in whatever row of the
   bar holds it (a group at each end with a space between too), the item
-  at its own height half the room left down in whole pixels, the odd one
-  below it, as Qt's tool bar gives its items one rect and places a tool
-  button in it (K266); its own height `Shrink`, so the rows round it need
+  at its own height half the room left down, in whole pixels with the odd
+  one below it where the theme states `toolbar.item_centring` (K266), as
+  Qt's tool bar gives its items one rect and places a tool button in it; its own height `Shrink`, so the rows round it need
   none; outside a `tool_bar`, the item as it is. The room above and below
   the item presses nothing. An item of the bar not wrapped in one does
   not count to the row's height. A vertical rule between tool items
@@ -1562,6 +1565,24 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
+- **Keys and timers under a theme that states no interaction model:**
+  the widgets iced has no counterpart of, `widgets::List`,
+  `widgets::Table`, the side bar and `widgets::NumberField`, run KDE's
+  model only where the theme states it (`list.interaction` `QtItemView`,
+  `sidebar.interaction` `KPageView`, `input.interaction` `QLineEdit`;
+  kde-breeze alone, or a theme file or patch that states it). Elsewhere
+  they keep only their API: a press on a row chooses it, the current row
+  is the chosen one, a number field holds the application's range and
+  step, and its arrows step by a press; they bind no key (no arrows, Home,
+  End, page keys, Space or Tab along a table's cells), wait no time after
+  a press, and pair two presses as iced's own click does (300 ms, under 6
+  px apart). The menus (`menu.interaction` `QMenu`), the drop-down and the
+  combo box (`combo_box.interaction` `QComboBox`), a field's and a text
+  area's Escape (`input.interaction`, `text_area.interaction`) are
+  likewise KDE's only there, else `iced_aw`'s or iced's own: its
+  `PickList` takes no key and its `ComboBox`'s list only Enter, Up and
+  Down. A number field typed into still checks its text as Qt's spin box
+  does under every theme.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
   now: its current row keeps its number where rows are added, removed,

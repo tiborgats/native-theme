@@ -1728,6 +1728,39 @@ fn k266s_text_tool_buttons_at_other_fonts() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no `toolbar.item_centring` (kde-breeze's other data
+/// kept) centres a tool item lower than its row at the exact half of the
+/// room left, as iced's row centres, not K266's whole pixels: at 9 pt the
+/// text buttons 29 high stand 8.5 down beside the 34 px icon button, the
+/// icon button 6 down. Skipped where the face is not static Noto Sans
+/// Regular.
+#[test]
+fn a_tool_item_is_centred_at_the_exact_half_where_no_centring_is_stated() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut r = crate::widgets::drop_down::tests::kde_at_points(9.0);
+    let stated = k266_boxes(&k266_window_in(&r, true, false, 1.0)?, 5)?;
+    r.toolbar.item_centring = None;
+    let (bar, buttons) = k266_boxes(&k266_window_in(&r, true, false, 1.0)?, 5)?;
+    assert_eq!(bar, stated.0, "the bar's height stays");
+    let tops: Vec<f32> = buttons.iter().map(|b| b.y).collect();
+    let heights: Vec<f32> = buttons.iter().map(|b| b.height).collect();
+    let stated_tops: Vec<f32> = stated.1.iter().map(|b| b.y).collect();
+    assert_eq!(stated_tops.first(), Some(&6.0), "{stated_tops:?}");
+    assert!(
+        stated_tops.iter().skip(1).all(|y| *y == 8.0),
+        "{stated_tops:?}"
+    );
+    assert_eq!(tops.first(), Some(&6.0), "{tops:?}");
+    for (y, h) in tops.iter().zip(&heights).skip(1) {
+        assert_eq!(*y, 6.0 + (34.0 - h) / 2.0, "{tops:?} {heights:?}");
+    }
+    assert!(tops.iter().any(|y| y.fract() != 0.0), "{tops:?}");
+    Ok(())
+}
+
 /// K266's Hack row: with Hack at 10 pt as the system font, its line metrics
 /// the face's as Qt takes them (kde-more.md K175: 1901 and 483 of 2048), a
 /// text-only tool button is 28 high and its bar 40; beside a 22 px icon

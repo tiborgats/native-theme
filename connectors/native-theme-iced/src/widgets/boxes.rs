@@ -128,10 +128,12 @@ where
 /// in it (a group at each end with a space between): the bar's row is as
 /// high as its highest tool item, and every tool item is that high, as
 /// Qt's tool bar gives its items one rect, its button at its own height
-/// half the room left below the row's top in whole pixels, the odd one
+/// half the room left below the row's top; where the theme states
+/// `toolbar.item_centring` `OddPixelBelow`, in whole pixels, the odd one
 /// below it (K266: a text-only button 30 high at 8 down beside a 22 px icon
 /// button 34 high at 6 down at 10 pt under kde-breeze, the bar 46; text
-/// buttons alone 42; at 9 pt 29 at 8 down). An item not wrapped in a
+/// buttons alone 42; at 9 pt 29 at 8 down), else at the exact half, as
+/// iced's row centres. An item not wrapped in a
 /// [`tool_item`] does not count to the row's height and stands where its
 /// row puts it. A vertical rule between the items (`rule::vertical`, whose
 /// height is `Fill`) may stand in any of the rows, at the bar's row height,
@@ -157,17 +159,25 @@ where
         Edge::Bottom,
         "toolbar.bar(NONE)",
         &r.toolbar.button_label(WidgetState::NONE),
-        Element::new(tool::Exact(content.into())),
+        Element::new(tool::Exact(
+            content.into(),
+            matches!(
+                r.toolbar.item_centring,
+                Some(native_theme::WholePixelCentring::OddPixelBelow)
+            ),
+        )),
     )
 }
 
 /// `item` as an item of a [`tool_bar`]'s row: inside a [`tool_bar`], as
 /// high as the bar's row, the height of its highest tool item, whatever row
 /// in the bar holds it, `item` at its own height in it, half the room left
-/// below the row's top in whole logical pixels and the odd one below
-/// `item`, as Qt places a tool button in its tool bar's row (K266: at 9 pt
-/// a text-only button 29 high at 8 down in the row of 34, not 8.5; at
-/// 13.5 pt the 22 px icon button 34 high at 7 down in the row of 37). Its
+/// below the row's top; where the bar's theme states
+/// `toolbar.item_centring` `OddPixelBelow`, in whole logical pixels and
+/// the odd one below `item`, as Qt places a tool button in its tool bar's
+/// row (K266: at 9 pt a text-only button 29 high at 8 down in the row of
+/// 34, not 8.5; at 13.5 pt the 22 px icon button 34 high at 7 down in the
+/// row of 37), else at the exact half. Its
 /// height is `Length::Shrink`: the rows holding it need no height of their
 /// own. Outside a [`tool_bar`] it is `item` as it is, at its own height,
 /// where its row puts it. The room above and below `item` is no part of

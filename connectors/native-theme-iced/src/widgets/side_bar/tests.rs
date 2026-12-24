@@ -355,6 +355,42 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no page list model (`sidebar.interaction` unstated,
+/// kde-breeze's other data kept) binds no key: a press still chooses a row
+/// and gives the side bar the focus, and then Up, Down, Home and End choose
+/// nothing and pass on; a press on a row shown in part shows it at once,
+/// no wait stated.
+#[test]
+fn a_side_bar_with_no_interaction_stated_is_press_only() -> TestResult {
+    let mut r = kde();
+    r.sidebar.interaction = None;
+    assert_eq!(side_bar_look(&r, true)?.view.reveal_wait, None);
+    let (mut window, chosen) = three(&r, 1)?;
+    let (_, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?.bounds();
+    let (_, published) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(first.center()),
+    );
+    assert_eq!(published, 1);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    for named in [
+        key::Named::ArrowUp,
+        key::Named::ArrowDown,
+        key::Named::Home,
+        key::Named::End,
+    ] {
+        assert!(
+            !send(&mut window, key(named), mouse::Cursor::Unavailable),
+            "{named:?}"
+        );
+    }
+    assert_eq!(*chosen.borrow(), vec![0]);
+    Ok(())
+}
+
 /// A press of the right or the middle button on a row acts as a list's
 /// and as KDE's page list's (kde-more.md K300; probe Q1, K467): it
 /// chooses the row and gives the side bar the focus at the press, its
