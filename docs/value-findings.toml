@@ -21895,6 +21895,26 @@ at = "layout.popup_placement"
 value = "global_rounded"
 source = "kde-more.md K558 (probe Q13, X11, scales 0.75 and 1.25: the popup's device position floor(s × g + 0.5) fits 24 of 24 popups, the window's device position plus the rounded offset misses 12 of 12 where the two differ) and K559 (Wayland under KWin: the popup's device origin r(s × p), the window's r(s × w)); measured in the light scheme, the dark one not run"
 
+# kde-more.md K705, K706: a press outside an open context menu (0.8.3 core round 49)
+
+[[entry]]
+row = "KDE K705"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.context_menu_dismissal"
+value = "outside_press_consumed"
+source = "kde-more.md K705, K706 (probe Q27, X11 under Xvfb, scales 1 and 1.25, both directions: a right or a left press outside an open context menu closes it and is used up, the press and its release reaching no widget, no menu opened at its point, a push button under it neither pressed nor clicked)"
+
+[[entry]]
+row = "KDE K705"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.context_menu_dismissal"
+value = "outside_press_consumed"
+source = "kde-more.md K705, K706 (probe Q27, X11 under Xvfb, scales 1 and 1.25, both directions: a right or a left press outside an open context menu closes it and is used up, the press and its release reaching no widget, no menu opened at its point, a push button under it neither pressed nor clicked); measured in the light scheme, the dark one not run"
+
 # kde-more.md K412, K269 (3): a dialog's place in its window's overlay (0.8.3 core round 44)
 
 [[entry]]

@@ -236,9 +236,9 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -6533,6 +6533,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // kde-more.md K558, K559: Qt lays a popup at its global logical position times the scale,
         // rounded halves up, on X11 and on Wayland under KWin (probe Q13, scales 0.75 and 1.25)
         popup_placement: Some(PopupPlacement::GlobalRounded),
+        // kde-more.md K705, K706: a right or left press outside an open context menu closes it and
+        // is used up, reaching no widget (probe Q27, scales 1 and 1.25, both directions)
+        context_menu_dismissal: Some(ContextMenuDismissal::OutsidePressConsumed),
         // kde-more.md K412, K269 (3): Kirigami's dialog in its window's overlay, the overlay the
         // window's size as the window holds it, the dialog at r((overlay − dialog) / 2) on whole
         // logical pixels, its fill from ceil(s × (x + 1)) (48 of 48 each, scales 2 to 0.5, light;

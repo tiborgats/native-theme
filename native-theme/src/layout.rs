@@ -45,6 +45,9 @@ pub struct LayoutMetrics {
     /// How a popup's position (a menu's, a combo box's list) is turned into
     /// device pixels; `None` where no source states it.
     pub popup_placement: Option<PopupPlacement>,
+    /// How a press outside an open context menu closes it; `None` where no
+    /// source states it.
+    pub context_menu_dismissal: Option<ContextMenuDismissal>,
     /// How a dialog drawn in its window's overlay (not a window of its own)
     /// is centred on whole pixels; `None` where no source states it.
     pub overlay_dialog_placement: Option<OverlayDialogPlacement>,
@@ -132,14 +135,8 @@ pub enum PopupPlacement {
     /// left at the left edge it flips to the pointer's right, at `g`, not
     /// slid to the screen's first column; at the bottom, in both
     /// directions, it flips above the pointer, its logical y `g`'s less its
-    /// height, not slid.
-    ///
-    /// A press outside the open context menu (K705, K706), right or left,
-    /// closes it and is used up: it reaches no widget, neither the press nor
-    /// its release, so a right press opens no menu at its own point (a second
-    /// right press does) and a left press on a push button neither presses
-    /// nor clicks it; the keyboard focus stays where it was. In both
-    /// directions, at scales 1 and 1.25.
+    /// height, not slid. How a press outside the open menu closes it is
+    /// [`ContextMenuDismissal`]'s, a datum of its own.
     ///
     /// Measured on one screen with no window manager (Xvfb), in the light
     /// scheme, one menu 76 x 153 logical, opened by `QMenu::exec` at the
@@ -147,11 +144,40 @@ pub enum PopupPlacement {
     /// edge, a menu larger than the room on both sides of the pointer or
     /// wider than the screen, a screen with panels, several screens, a real
     /// KWin session and Wayland, a menu opened by `QMenu::popup` or from a
-    /// context-menu event, how a logical position exactly half a pixel off
-    /// rounds, an outside press of the middle button, and what look the push
+    /// context-menu event, and how a logical position exactly half a pixel
+    /// off rounds.
+    GlobalRounded,
+}
+
+/// How a press outside an open context menu closes it: a behaviour of its
+/// own, apart from where the menu is placed ([`PopupPlacement`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ContextMenuDismissal {
+    /// A press outside the open context menu, of the right or the left
+    /// button, closes it and is used up: it reaches no widget, neither the
+    /// press nor its release (kde-more.md K705, K706). A right press outside
+    /// opens no menu at its own point, and a left press on a push button
+    /// neither presses nor clicks it. The keyboard focus stays where it was
+    /// (K706: on the push button that held it, the window active). That a
+    /// further right press then opens a menu at its point follows from K701,
+    /// where a right press opens one; it was not measured after a dismissal.
+    ///
+    /// Measured on X11 with no window manager (Xvfb), in the light scheme,
+    /// at scales 1 and 1.25, left to right and right to left, one menu
+    /// opened by `QMenu::exec` at the pointer on a right press, the outside
+    /// press on the window's background or on a push button. Not measured:
+    /// the dark scheme, the middle button, a real KWin session and Wayland, a
+    /// menu opened by `QMenu::popup` or from a context-menu event, other
+    /// popups (a combo box's list, a menu bar's menu), and what look the push
     /// button under a left press shows after the menu closed (its pixels
     /// change; the hover look is likely, not verified).
-    GlobalRounded,
+    OutsidePressConsumed,
 }
 
 /// Whether a dialog's accepting button stands before or after its rejecting

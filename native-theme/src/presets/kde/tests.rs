@@ -9779,6 +9779,11 @@ fn the_small_fields_are_kde_s() {
             theme.layout.popup_placement,
             Some(crate::layout::PopupPlacement::GlobalRounded)
         );
+        // kde-more.md K705, K706: a press outside an open context menu closes it, used up.
+        assert_eq!(
+            theme.layout.context_menu_dismissal,
+            Some(crate::layout::ContextMenuDismissal::OutsidePressConsumed)
+        );
         // kde-more.md K412, K269 (3): Kirigami's dialog centred in its window's overlay on whole
         // logical pixels, the half up.
         assert_eq!(

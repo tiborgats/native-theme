@@ -6,8 +6,8 @@ use crate::geometry::{
     StrokeSide, Transform,
 };
 use crate::layout::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogPlacement, LabelSide,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TitleAlign,
+    ContextMenuDismissal, DialogButtonAlign, DialogButtonRole, DialogDefaultButton,
+    DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TitleAlign,
 };
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
@@ -1447,6 +1447,21 @@ fn a_theme_file_states_the_popup_placement() -> TestResult {
     );
     let base = Theme::preset(Preset::Adwaita).resolve_current();
     assert_eq!(base.layout.popup_placement, None);
+    Ok(())
+}
+
+/// `layout.context_menu_dismissal` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
+    let file = "name = \"menus\"\nbase = \"adwaita\"\n\n[layout]\n\
+                context_menu_dismissal = \"outside_press_consumed\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.context_menu_dismissal,
+        Some(ContextMenuDismissal::OutsidePressConsumed)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.context_menu_dismissal, None);
     Ok(())
 }
 

@@ -18,9 +18,9 @@ use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::layout::LayoutMetrics;
 use super::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement,
-    TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1042,8 +1042,8 @@ impl ColorPatch {
 // ---------------------------------------------------------------------------
 
 sparse! {
-    /// A sparse [`LayoutMetrics`]: the scrolling
-    /// behaviour and the popups' and overlay dialogs' placement it states.
+    /// A sparse [`LayoutMetrics`]: the scrolling behaviour, the popups' and
+    /// overlay dialogs' placement and the context menu's dismissal it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1053,6 +1053,8 @@ sparse! {
         overscroll: opt bool,
         /// `popup_placement`.
         popup_placement: opt PopupPlacement,
+        /// `context_menu_dismissal`.
+        context_menu_dismissal: opt ContextMenuDismissal,
         /// `overlay_dialog_placement`.
         overlay_dialog_placement: opt OverlayDialogPlacement,
     }
@@ -1065,6 +1067,10 @@ impl LayoutPatch {
         set_some(&mut layout.scroll_chaining, self.scroll_chaining);
         set_some(&mut layout.overscroll, self.overscroll);
         set_some(&mut layout.popup_placement, self.popup_placement);
+        set_some(
+            &mut layout.context_menu_dismissal,
+            self.context_menu_dismissal,
+        );
         set_some(
             &mut layout.overlay_dialog_placement,
             self.overlay_dialog_placement,
@@ -1807,6 +1813,7 @@ finite_without_numbers!(
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
+    ContextMenuDismissal,
     SpinnerKind,
     TitleAlign,
 );
