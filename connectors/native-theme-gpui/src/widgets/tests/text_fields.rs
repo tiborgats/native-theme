@@ -1646,6 +1646,47 @@ fn a_read_only_field_draws_its_caret_as_the_theme_states(cx: &mut TestAppContext
     }
 }
 
+/// K954, K955 (core round 67): under kde-breeze's `SolidUntilRelease` a
+/// held key blinks from its press, hidden one shown half (500 ms) after it,
+/// until it repeats, and stays shown while it repeats; a modifier's press
+/// leaves the blink's phase, its release starts it again.
+#[gpui::test]
+fn a_held_key_and_a_modifier_keep_the_caret_as_kde_does(cx: &mut TestAppContext) {
+    use std::time::Duration;
+    let (cx, _) = caret_window(cx, false, |_| {});
+    let wait = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    super::button::key_down(cx, "a", false);
+    cx.run_until_parked();
+    wait(cx, 450);
+    assert!(caret_shown(cx), "450 ms after the press");
+    wait(cx, 150);
+    assert!(!caret_shown(cx), "600 ms after the press, before a repeat");
+    wait(cx, 60);
+    for repeat in 0..20 {
+        super::button::key_down(cx, "a", true);
+        cx.run_until_parked();
+        wait(cx, 40);
+        assert!(caret_shown(cx), "repeat {repeat}");
+    }
+    super::button::key_up(cx, "a");
+    cx.run_until_parked();
+    wait(cx, 250);
+    cx.simulate_modifiers_change(Modifiers::shift());
+    cx.run_until_parked();
+    wait(cx, 350);
+    assert!(!caret_shown(cx), "Shift's press left the phase");
+    wait(cx, 500);
+    cx.simulate_modifiers_change(Modifiers::default());
+    cx.run_until_parked();
+    wait(cx, 450);
+    assert!(caret_shown(cx), "Shift's release started it again");
+    wait(cx, 100);
+    assert!(!caret_shown(cx), "one shown half after the release");
+}
+
 /// K806: where `input.caret_typing` is `SolidUntilRelease` (kde-breeze) the
 /// caret stays shown while a key is held, and its blink starts again,
 /// shown, at the key's release, the first hide one shown half (500 ms)

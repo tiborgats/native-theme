@@ -1625,7 +1625,24 @@ fn layered<S: FieldState>(
                 .flex_1()
                 .min_w_0()
                 .when(typing, |field| {
-                    field.on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                    let (lifted, held) = (released.clone(), Rc::new(Cell::new(window.modifiers())));
+                    field
+                        .on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                        .on_modifiers_changed(move |event, window, cx| {
+                            let before = held.replace(event.modifiers);
+                            let let_go = [
+                                (before.control, event.modifiers.control),
+                                (before.alt, event.modifiers.alt),
+                                (before.shift, event.modifiers.shift),
+                                (before.platform, event.modifiers.platform),
+                                (before.function, event.modifiers.function),
+                            ]
+                            .iter()
+                            .any(|(was, is)| *was && !*is);
+                            if let_go {
+                                restart_blink(&lifted, window, cx);
+                            }
+                        })
                 })
                 .child(field),
         )
@@ -1633,14 +1650,17 @@ fn layered<S: FieldState>(
     finished(framed, r, kind, off, ring, window)
 }
 
-/// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828): the
-/// caret's blink starts again, shown, at every key's press while the field
-/// has the focus, so it stays shown while keys come, and (from the frame's
-/// `on_key_up`) at each key's release, its first hide one shown half later.
-/// gpui-base's own shows it for 300 ms after a press (`BlinkCursor::pause`).
-/// A press is heard after its action, where the frame's key listeners do
-/// not hear it (`App::observe_keystrokes`), by a subscription kept while
-/// the field is drawn.
+/// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828, K954,
+/// K955): the caret's blink starts again, shown, at every key's press while
+/// the field has the focus, a repeat of a held key included, so it stays
+/// shown while keys come and while a key repeats, a held key blinking from
+/// its press until it repeats; and (from the frame's `on_key_up` and
+/// `on_modifiers_changed`) at each key's release, a modifier's too, its
+/// first hide one shown half later. A modifier's press leaves the blink's
+/// phase alone. gpui-base's own shows it for 300 ms after a press
+/// (`BlinkCursor::pause`). A press is heard after its action, where the
+/// frame's key listeners do not hear it (`App::observe_keystrokes`), by a
+/// subscription kept while the field is drawn.
 fn typing_keeps_the_caret<S: FieldState>(
     state: &Entity<S>,
     id: &ElementId,
@@ -1649,7 +1669,11 @@ fn typing_keeps_the_caret<S: FieldState>(
 ) {
     let pressed = state.downgrade();
     window.use_keyed_state((id.clone(), "caret-typing"), cx, move |_, cx| {
-        App::observe_keystrokes(cx, move |_, window, cx| restart_blink(&pressed, window, cx))
+        App::observe_keystrokes(cx, move |event, window, cx| {
+            if !event.keystroke.is_modifier_key() {
+                restart_blink(&pressed, window, cx);
+            }
+        })
     });
 }
 
