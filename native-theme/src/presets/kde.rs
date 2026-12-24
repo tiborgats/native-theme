@@ -2364,8 +2364,6 @@ const CARET_WIDTH: f32 = 1.0;
 // `QTextEdit` focused by a click, xcb, light and dark, scales 1 and 2): no caret over 6 s, the
 // field's inside equal to the field unfocused, 8 of 8 captures a widget
 const CARET_SHOWN_IN_READ_ONLY: bool = false;
-// `caret.direction_mark`: kde-more.md K808 (measured, probe Q36): one cursor at every position of
-// a line of Latin and Hebrew, a flag at its top toward the text's direction there
 
 /// How long a tooltip stays, in milliseconds.
 // `timings.tooltip_hide_ms`: kde-more.md K82: a Qt Widgets tooltip hides after 10,000 ms, 40 more
@@ -3713,7 +3711,8 @@ const MENU_CHECK_COLUMN: [f32; 2] = [6.0, 19.0];
 /// top edge level with the item's, so its first item 4 px lower. Plasma 6.8
 /// starts no X11 session (`docs/issues/0004_kde-hand-overrides-rationale.md`
 /// §4.1: plasma-workspace v6.8.2 has no X11 session start-up), so this is
-/// the place without a reader, and where the reader read no session type.
+/// the place without a reader, and where the reader read no session type,
+/// from left to right.
 // `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, K481, K482 (measured, KWin 6.8.4,
 // Qt 6.12.1): the positioner anchored at the item's rectangle with no offset, KWin's configure
 // at the item's right edge and top (qwaylandxdgshell.cpp `createPositioner` at qtbase v6.12.1;
@@ -3738,15 +3737,16 @@ const MENU_SUBMENU_OFFSET_X11_RTL: [f32; 2] = [-4.0, -4.0];
 
 /// Where a submenu opens in the session the reader read
 /// (`SystemOverrides::kde_x11_session`): X11's place on an X11 session, its
-/// own from right to left, else KWin Wayland's (right to left as left to
-/// right: not measured there).
-fn submenu_offset(system: Option<&SystemOverrides>, direction: Direction) -> [f32; 2] {
-    if system.and_then(|s| s.kde_x11_session) != Some(true) {
-        MENU_SUBMENU_OFFSET
-    } else if direction == Direction::Rtl {
-        MENU_SUBMENU_OFFSET_X11_RTL
-    } else {
-        MENU_SUBMENU_OFFSET_X11
+/// own from right to left, else KWin Wayland's from left to right; `None`
+/// from right to left there, which no probe measured (X11's differs by a
+/// pixel between the directions, K775).
+fn submenu_offset(system: Option<&SystemOverrides>, direction: Direction) -> Option<[f32; 2]> {
+    let x11 = system.and_then(|s| s.kde_x11_session) == Some(true);
+    match (x11, direction) {
+        (false, Direction::Rtl) => None,
+        (false, _) => Some(MENU_SUBMENU_OFFSET),
+        (true, Direction::Rtl) => Some(MENU_SUBMENU_OFFSET_X11_RTL),
+        (true, _) => Some(MENU_SUBMENU_OFFSET_X11),
     }
 }
 
@@ -4595,7 +4595,8 @@ const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 // `rich_text.bullet` size: kde-more.md K743 (measured, probe Q31, `QTextBrowser` with Markdown,
 // light and dark, scales 1 and 2): a filled disc 6 x 6 at 1 (12 x 12 at 2), logical rows 6 to 12
 // of the item's 18 px line, centred on it; K793 (probe Q35): floor(18 / 3) at Noto Sans 10, its
-// whole line height 18, and floor(h / 3) at other fonts, which `rich_text.layout` states
+// font height (`QFontMetrics::height`, K173) 18, and floor(h / 3) of the font height at other
+// fonts, which `rich_text.layout` states
 const RICH_TEXT_BULLET_SIZE: f32 = 6.0;
 
 /// How far each level of a rich-text list indents its items' text.
@@ -7062,6 +7063,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
             shape: Some(CaretShape::Bar),
             shown_in_read_only: Some(CARET_SHOWN_IN_READ_ONLY),
+            // `caret.direction_mark`: kde-more.md K808 (measured, probe Q36): one cursor at every
+            // position of a line of Latin and Hebrew, a flag at its top toward the text's
+            // direction there
             direction_mark: Some(CaretDirectionMark::QtFlag),
         },
         elevations: Arc::from([]),
@@ -7160,7 +7164,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 (font_height_px(&ui_face, typography.body.size_px), None),
                 Some(field_text_box_px(&ui_face, typography.body.size_px)),
                 // `input.caret_typing`: kde-more.md K806 (measured, probe Q36, `QLineEdit`): solid
-                // while typed in, the blink restarting at each key's release
+                // while typed in, the blink restarting at each key's release; the number field,
+                // which `input` holds too, not measured (a `QSpinBox`'s editor not read)
                 CaretTyping::SolidUntilRelease,
                 motion,
             ),
@@ -10796,8 +10801,9 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
 /// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
 /// radio button in its column (K40, K41); a submenu overlaps its menu at
-/// `submenu_offset`, the session's place ([`submenu_offset`]; K84, K85,
-/// K481 to K483, K775); a section's text is bold at 0.7 (K89), laid at `section_line`, the
+/// `submenu_offset`, the session's place, none stated from right to left
+/// under KWin Wayland ([`submenu_offset`]; K84, K85, K481 to K483, K775); a
+/// section's text is bold at 0.7 (K89), laid at `section_line`, the
 /// height of the menu font's bold face (K184), and centred by `section_face`,
 /// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
@@ -10817,7 +10823,7 @@ fn menu(
     icon_size: f32,
     direction: Direction,
     motion: KdeMotion,
-    submenu_offset: [f32; 2],
+    submenu_offset: Option<[f32; 2]>,
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
         // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
@@ -10971,7 +10977,7 @@ fn menu(
     );
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
-    menu.submenu_offset = Some(submenu_offset);
+    menu.submenu_offset = submenu_offset;
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
@@ -10981,8 +10987,9 @@ fn menu(
     menu.interaction = Some(MenuInteraction::QMenu);
     // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
     // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it, which the
-    // field's rule gives with `menu.item`'s padding 4 above and 5 below and least height 29: the
-    // room the item less 4 at each end (breezestyle.cpp `drawMenuItemControl`, breezestyle.h
+    // field's rule gives with `menu.item`'s padding 4 above and 5 below: the room the item as laid
+    // (the text line, 20, the check box and the icon, plus 1, plus 4 at each end) less 4 at each
+    // end (breezestyle.cpp `menuItemSizeFromContents`, `drawMenuItemControl`, breezestyle.h
     // `centerRect` at breeze v6.8.4)
     menu.label_centring = Some(WholePixelCentring::OddPixelBelow);
     let mut section_label = label(
@@ -12875,7 +12882,7 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     // `rich_text.layout`: kde-more.md K792 to K796 (measured, probe Q35, a `QTextBrowser` with
     // Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and
     // 2): the markers end one space's whole advance before the item's text, the numbers
-    // right-aligned there; the bullet a third of the font's whole line height; a block in its
+    // right-aligned there; the bullet a third of the font height (K173); a block in its
     // text's direction, a right-to-left number one space after the line's end; each level 40 more
     rich_text.layout = Some(RichTextLayout::QTextDocument);
     // `rich_text.block_spacing`: kde-more.md K797, K798 (measured, probe Q36, the same browser,

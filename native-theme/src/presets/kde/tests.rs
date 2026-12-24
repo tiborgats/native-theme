@@ -5610,18 +5610,19 @@ fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
-/// menu by 4 px, its top edge level with the item's; on X11 by 5 px, its first item level with
-/// the item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first
-/// item level with the item.
+/// menu by 4 px, its top edge level with the item's, from left to right; from right to left
+/// there no probe measured it, and none is stated; on X11 by 5 px, its first item level with the
+/// item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item
+/// level with the item.
 #[test]
 fn a_submenu_opens_where_the_session_places_it() {
     for (x11, direction, offset) in [
-        (None, Direction::Ltr, [-4.0, 0.0]),
-        (Some(false), Direction::Ltr, [-4.0, 0.0]),
-        (Some(true), Direction::Ltr, [-5.0, -4.0]),
-        (None, Direction::Rtl, [-4.0, 0.0]),
-        (Some(false), Direction::Rtl, [-4.0, 0.0]),
-        (Some(true), Direction::Rtl, [-4.0, -4.0]),
+        (None, Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(false), Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(true), Direction::Ltr, Some([-5.0, -4.0])),
+        (None, Direction::Rtl, None),
+        (Some(false), Direction::Rtl, None),
+        (Some(true), Direction::Rtl, Some([-4.0, -4.0])),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(Preset::KdeBreeze)
@@ -5630,11 +5631,7 @@ fn a_submenu_opens_where_the_session_places_it() {
                     ..SystemOverrides::default()
                 })
                 .resolve(&ctx.with_direction(direction));
-            assert_eq!(
-                theme.menu.submenu_offset,
-                Some(offset),
-                "{x11:?} {direction:?}"
-            );
+            assert_eq!(theme.menu.submenu_offset, offset, "{x11:?} {direction:?}");
         }
     }
 }
@@ -13202,7 +13199,7 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
 
 /// Probe Q35 (kde-more.md K792 to K795): kde-breeze states `QTextDocument`'s layout, and its
 /// rules give the measured places: a number right-aligned one space before its item's text at
-/// logical 44 (K792, Qt's whole advances), a bullet a third of the whole line height ending
+/// logical 44 (K792, Qt's whole advances), a bullet a third of the font height (K173) ending
 /// there (K793), a right-to-left number one space after the line's end, its start rounded
 /// halves up (K795); the stated bullet is the rule's at Noto Sans 10.
 #[test]
@@ -13225,7 +13222,7 @@ fn rich_text_s_markers_follow_q35_s_rules() {
     ] {
         assert_eq!(layout.number_start(44.0, space, advance), x0, "{advance}");
     }
-    // (whole line height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
+    // (the font height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
     for (height, side, space) in [
         (13.0, 4.0, 2.0),
         (15.0, 5.0, 3.0),
@@ -13259,7 +13256,9 @@ fn rich_text_s_markers_follow_q35_s_rules() {
 /// Probe Q36 (kde-more.md K797, K798): one block margin, floor(pixel size / 2), stands between
 /// two blocks: 5, 6, 8, 9, 10, 13 and 16 at Noto Sans 8, 10, 13, 14, 16, 20 and 24 pt (pixel size
 /// pt × 96 / 72, and Qt's whole pixel sizes 11, 13, 17, 19, 21, 27, 32 alike); kde-breeze states
-/// the body font's, 6, and no preset states a list's look without the spacing.
+/// the body font's, 6 at the preset's 13 px and 9 at a read UI font of 19 px (14 pt's), and no
+/// preset states a list's look (the bullet, the number, the indent, the gap, the layout) without
+/// the spacing.
 #[test]
 fn rich_text_s_blocks_stand_one_margin_apart() {
     let layout = RichTextLayout::QTextDocument;
@@ -13280,13 +13279,33 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         assert_eq!(theme.rich_text.block_spacing, Some(6.0));
     }
+    let read = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Px(19.0)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(read.typography.body.size_px, 19.0);
+    assert_eq!(read.rich_text.block_spacing, Some(9.0));
     for &preset in Preset::ALL {
         let r = Theme::preset(preset).resolve_current().rich_text;
-        let look = r.list_indent.is_some()
+        let look = r.bullet.stated != Default::default()
+            || r.bullet.min_size != [None, None]
+            || r.number.stated != Default::default()
+            || r.list_indent.is_some()
             || r.bullet_gap.is_some()
             || r.number_align.is_some()
             || r.layout.is_some();
         assert!(!look || r.block_spacing.is_some(), "{preset:?}");
+        assert_eq!(
+            look,
+            preset == Preset::KdeBreeze,
+            "{preset:?} states a list's look"
+        );
     }
 }
 
@@ -15635,12 +15654,13 @@ fn a_tool_bar_s_lower_item_stands_as_k266_read() {
     }
 }
 
-/// `menu.label_centring`'s rule as its doc states it, computed from the padding and the least
-/// height kde-breeze states for `menu.item`: the item `H = max(min_size[1], L + top + bottom)`
-/// high, the line's top `top + floor((H − 2 × top − L) / 2)` below the item's. It gives kde-more.md
-/// K181's twelve fonts, among them 8, 9, 10 and 12 pt (L 15, 17, 18, 22): the item's height, the
-/// line's top and the room below it. No crate code computes the rule, so the test holds the doc
-/// to the row and the preset to the variant and the values the rule reads.
+/// `menu.label_centring`'s rule as its doc states it, the line's top `top + floor((H − 2 × top −
+/// L) / 2)` below the item's in an item `H` high as laid, with the top padding kde-breeze states
+/// for `menu.item`, gives kde-more.md K181's twelve fonts as the row reads them (the text line,
+/// the item's height, the line's top in the item and the room below it, every figure the row's),
+/// and the place K181's sizing gives beside a 24 px icon (18 + 1 grown to 24 + 1, the item 33: the
+/// top at 7; not measured). No crate code computes the rule, so the test holds the doc to the row
+/// and the preset to the variant and the padding the rule reads.
 #[test]
 fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
     let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -15652,26 +15672,25 @@ fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
     let (top, bottom) = (item.padding.top, item.padding.bottom);
     let least = item.min_size[1].ok_or("menu.item states no least height")?;
     assert_eq!((top, bottom, least), (4.0, 5.0, 29.0));
-    // (the text line L, the item's height, the line's top in the item, the room below it)
+    // (the text line L, the item's height H, the line's top in the item, the room below it)
     for (line, height, placed, below) in [
-        (15.0_f32, 29.0, 7.0, 7.0),
-        (17.0, 29.0, 6.0, 6.0),
+        (17.0_f32, 29.0, 6.0, 6.0),
         (18.0, 29.0, 5.0, 6.0),
-        (22.0, 31.0, 4.0, 5.0),
         (20.0, 29.0, 4.0, 5.0),
         (21.0, 30.0, 4.0, 5.0),
+        (22.0, 31.0, 4.0, 5.0),
         (25.0, 34.0, 4.0, 5.0),
         (26.0, 35.0, 4.0, 5.0),
         (16.0, 29.0, 6.0, 7.0),
         (13.0, 29.0, 8.0, 8.0),
         (14.0, 29.0, 7.0, 8.0),
         (19.0, 29.0, 5.0, 5.0),
+        (15.0, 29.0, 7.0, 7.0),
+        (18.0, 33.0, 7.0, 8.0),
     ] {
-        let h = least.max(line + top + bottom);
-        assert_eq!(h, height, "L {line}");
-        let at = top + ((h - 2.0 * top - line) / 2.0).floor();
-        assert_eq!(at, placed, "L {line}");
-        assert_eq!(h - at - line, below, "L {line}");
+        let at = top + ((height - 2.0 * top - line) / 2.0).floor();
+        assert_eq!(at, placed, "L {line} in {height}");
+        assert_eq!(height - at - line, below, "L {line} in {height}");
     }
     Ok(())
 }

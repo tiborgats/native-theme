@@ -55,9 +55,9 @@
 use native_theme::FontStyle;
 use native_theme::fonts::{
     MnemonicLineHost, QtMnemonicLine, ShapedGlyph, SystemFace, TextWidthFace, qt_advance,
-    qt_bounding_width, qt_centred_pen_x, qt_line_ascent, qt_mnemonic_line, qt_natural_width,
-    qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics, qt_text_end, qt_text_items,
-    qt_tool_button_with_icon_x, system_face,
+    qt_bounding_width, qt_centred_pen_x, qt_font_height, qt_line_ascent, qt_mnemonic_line,
+    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics,
+    qt_text_end, qt_text_items, qt_tool_button_with_icon_x, system_face,
 };
 
 /// The start of the line a Noto Sans replay prints where it skips, which
@@ -1288,6 +1288,69 @@ fn qu_s_lines_are_drawn_from_the_system_s_faces() {
         "QU replay: {replayed} lines of {faces} of {} faces drawn as Qt",
         QU_FACES.len()
     );
+}
+
+/// `fonts::qt_font_height` gives the font heights (`QFontMetrics::height`) kde-more.md K173
+/// measured, Noto Sans and Hack at 11, 12, 13, 14, 15, 16, 18, 19 and 21 px, and those K793 read
+/// beside the rich-text discs at other sizes (Noto Sans 23, 37, 38 and 43 at 17, 27, 28 and 32 px;
+/// Cantarell 13 at 11 px), from the system's faces where each is the file probe QU measured,
+/// skipped as K251's otherwise.
+#[test]
+fn the_font_height_is_qt_s_from_the_system_s_faces() {
+    let measured: [(&str, &[(f32, u32)]); 3] = [
+        (
+            "Noto Sans",
+            &[
+                (11.0, 15),
+                (12.0, 17),
+                (13.0, 18),
+                (14.0, 19),
+                (15.0, 20),
+                (16.0, 22),
+                (18.0, 24),
+                (19.0, 26),
+                (21.0, 28),
+                (17.0, 23),
+                (27.0, 37),
+                (28.0, 38),
+                (32.0, 43),
+            ],
+        ),
+        (
+            "Hack",
+            &[
+                (11.0, 13),
+                (12.0, 14),
+                (13.0, 15),
+                (14.0, 16),
+                (15.0, 18),
+                (16.0, 19),
+                (18.0, 21),
+                (19.0, 22),
+                (21.0, 24),
+            ],
+        ),
+        ("Cantarell", &[(11.0, 13)]),
+    ];
+    let mut checked = 0;
+    for (family, sizes) in measured {
+        let (_, _, bytes, revision, checksum) = QU_FACES
+            .into_iter()
+            .find(|entry| entry.1 == family)
+            .unwrap();
+        let Some(face) = qu_face(family, bytes, revision, checksum) else {
+            continue;
+        };
+        for &(px, height) in sizes {
+            assert_eq!(
+                qt_font_height(&face.data, face.index, px),
+                Some(height),
+                "{family} at {px} px"
+            );
+            checked += 1;
+        }
+    }
+    println!("K173 and K793 font heights: {checked} of 23 checked");
 }
 
 /// The offset of the table directory's record of `tag` in `face`.

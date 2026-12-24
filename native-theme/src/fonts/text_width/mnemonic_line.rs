@@ -88,9 +88,13 @@ impl QtMnemonicLine {
     /// not cut, and this is not to be called ([`qt_mark_kerns`] says which, within half a font
     /// unit): Noto Sans `&File` at a scale of 1.25 keeps its line's first
     /// column, 137, where a title edge at 137.5 lies; a mark whose pieces sum narrower keeps its
-    /// line whole in every host and at scales 1, 1.25 and 2 (K727). That the kerning, not the
-    /// label's overflow, is what makes Qt cut is the reading of QU's lines (every cut line's
-    /// glyphs moved, no uncut one's did).
+    /// line whole in every host and at scales 1, 1.25 and 2 (K727). That the kerning makes Qt cut
+    /// is the reading of QU's lines (every cut line's glyphs moved, no uncut one's did; K670) and
+    /// of probe Q35's titles, whose 8 bands of a mark that does not kern (Noto Sans `&File` at
+    /// 1.25) keep the column a cut at the rect would take (K786). The cut takes off only what
+    /// passes the rect: every cut band of Q35's titles passes the content's edge and none was cut
+    /// inside it (K787, which reads those titles' cuts as the overflow's; the two readings hold
+    /// together, a kerning mark's band cut where it passes the rect).
     ///
     /// A title's band (antialiased) starts no further left than `start` rounded to a whole
     /// pixel, painted whole from there: halves up (DejaVu Sans `&File`'s title edge at 137.5:
@@ -287,6 +291,35 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
         i64::from(face.units_per_em()),
     )?;
     Some((ascent as f64 / PIXEL as f64) as f32)
+}
+
+/// Qt's font height of a face at a size (`QFontMetrics::height`), in whole logical pixels: the
+/// ascent and the descent as [`qt_line_ascent`] takes them, each cut to 1/64 px, then each
+/// rounded to a whole pixel, halves up, and summed (kde-more.md K173: `((a64 + 32) div 64) +
+/// ((d64 + 32) div 64)`; measured, Noto Sans 15, 17, 18, 19, 20, 22, 24, 26 and 28 at 11, 12,
+/// 13, 14, 15, 16, 18, 19 and 21 px, Hack 13, 14, 15, 16, 18, 19, 21, 22 and 24). It is not the
+/// text line Qt lays a line at (`QTextLine::height`, the sum rounded up), which is one more at
+/// some sizes (Noto Sans 20 at 14 px). A rich-text bullet's size is a third of it
+/// ([`crate::RichTextLayout::bullet_size`], K793: 13 to 43 read beside the discs).
+///
+/// Taken at KDE's default hinting, light, as [`qt_line_ascent`]: with hinting medium or full at a
+/// scale of 1 Qt rounds the face's line metrics to whole pixels first (K173, K783), where the
+/// two roundings may part; the font height was not measured so.
+///
+/// `None` where [`qt_line_ascent`] refuses the face or the size; where the height is below 0
+/// or beyond `u32`.
+#[must_use]
+pub fn qt_font_height(face: &[u8], index: u32, size_px: f32) -> Option<u32> {
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let units_per_em = i64::from(face.units_per_em());
+    let pair = qt_pair(&face)?;
+    let whole = |units: i32| round_pixel(cut_units(i64::from(units), px, units_per_em)?);
+    let height = whole(pair.ascent)?.checked_add(whole(pair.descent)?)?;
+    u32::try_from(height).ok()
 }
 
 /// Whether a label's marked character kerns, so that KDE's Qt cuts its mnemonic's line at the
@@ -967,6 +1000,16 @@ mod tests {
         assert_eq!(qt_line_ascent(&face, 0, 13.0), Some(777.0 / 64.0));
         assert_eq!(qt_line_ascent(&short, 0, 13.0), Some(777.0 / 64.0));
         assert_eq!(qt_line_ascent(&face, 0, 0.0), None);
+        // the font height: 777 rounds to 12, the descent's 265 units, 220.48 cut to 220, to 3;
+        // 15, where the text line, ceil(997 / 64), is 16. hhea's pair (900 and -90 here, OS/2
+        // cut to 77 bytes): 748 to 12, 74 to 1
+        assert_eq!(qt_font_height(&face, 0, 13.0), Some(15));
+        let mut hhea_only = short.clone();
+        hhea_only[hhea + 4..hhea + 6].copy_from_slice(&900_i16.to_be_bytes());
+        hhea_only[hhea + 6..hhea + 8].copy_from_slice(&(-90_i16).to_be_bytes());
+        assert_eq!(qt_font_height(&hhea_only, 0, 13.0), Some(13));
+        assert_eq!(qt_font_height(&unsorted, 0, 13.0), None);
+        assert_eq!(qt_font_height(&face, 0, 0.0), None);
         // the first record, DSIG, named EBLC: the tags still rise, and a face with embedded
         // bitmaps is refused
         let mut bitmaps = face.clone();
@@ -984,6 +1027,7 @@ mod tests {
             )
             .is_none()
         );
+        assert_eq!(qt_font_height(&bitmaps, 0, 13.0), None);
     }
 
     /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
