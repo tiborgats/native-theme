@@ -2172,6 +2172,14 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
       round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
       0.8.3.
+      *gpui round 26 (2026-12-24), not built:* in gpui no device row holds a row's edge: gpui lays a selected
+      odd row's box and its neighbours' on whole device rows at 0.9, 0.8, 0.75, 0.7, 0.6, 1.25 and 1.5, at rest
+      and scrolled by part of a device pixel (test `no_device_row_holds_a_selected_rows_edge`,
+      `widgets/tests/tables.rs`), so the edge's window y gives a cover of 0 or 1 at every edge, for which the
+      query states nothing. Two ways, to be decided: the cover from the row's place unrounded (the table's top
+      plus the row's index times the stated height, less the scroll), its tint on gpui's first or last device row
+      of the selected row, a correspondence no source states; or the difference filed under the limits row
+      'gpui lays each length on a device pixel' (class U), as KDE's tinted row is one gpui has no place for.
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
       Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.

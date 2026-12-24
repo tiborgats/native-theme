@@ -1775,9 +1775,11 @@ fn a_selected_rows_cells_take_the_selected_text(base: &mut TestAppContext) {
     );
 }
 
-/// A striped table of one column and six rows.
+/// A striped table of one column and six rows, the row `selected` drawn
+/// selected.
 struct Striped {
     parts: TableParts,
+    selected: Option<usize>,
 }
 
 impl TableDelegate for Striped {
@@ -1799,17 +1801,18 @@ impl TableDelegate for Striped {
         _: &mut Window,
         _: &mut gpui::Context<TableState<Self>>,
     ) -> gpui::Stateful<gpui::Div> {
-        self.parts.row(row_ix, div().id(("row", row_ix)), false)
+        let selected = self.selected == Some(row_ix);
+        self.parts.row(row_ix, div().id(("row", row_ix)), selected)
     }
 
     fn render_td(
         &mut self,
-        _: usize,
+        row_ix: usize,
         _: usize,
         _: &mut Window,
         _: &mut gpui::Context<TableState<Self>>,
     ) -> impl IntoElement {
-        self.parts.cell("", false)
+        self.parts.cell("", self.selected == Some(row_ix))
     }
 }
 
@@ -1847,7 +1850,14 @@ fn below_scale_one_each_device_row_is_one_rows_colour(base: &mut TestAppContext)
             Box::new(move |window, cx| {
                 let parts = parts.clone();
                 let state = window.use_keyed_state("striped", cx, |window, cx| {
-                    TableState::new(Striped { parts }, window, cx)
+                    TableState::new(
+                        Striped {
+                            parts,
+                            selected: None,
+                        },
+                        window,
+                        cx,
+                    )
                 });
                 div()
                     .w(px(150.))
@@ -1905,6 +1915,112 @@ fn below_scale_one_each_device_row_is_one_rows_colour(base: &mut TestAppContext)
                 && scrolled != [laid]
                 && scrolled.iter().flatten().all(|edge| edge.fract() == 0.0),
             "scrolled at {scale}: {scrolled:?}"
+        );
+    }
+}
+
+/// K747 to K752 (probe Q32): KDE's device row that holds a selected
+/// alternate row's edge takes kde-breeze's `list.selected_edge_fill` where
+/// the selected row covers more than half of it. In gpui no device row holds
+/// a row's edge: gpui lays a selected odd row's box, and its neighbours', on
+/// whole device rows at every scale Q32 read, at rest and scrolled by part
+/// of a device pixel (limits, 'gpui lays each length on a device pixel'),
+/// so every edge's cover is 0 or 1, for which `selected_edge_fill` states
+/// nothing, and the highlight's fill is the whole row's.
+#[gpui::test]
+fn no_device_row_holds_a_selected_rows_edge(base: &mut TestAppContext) {
+    use gpui_component::Sizable as _;
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.grid_shown = Some(false);
+    let tints: Vec<Hsla> = r
+        .list
+        .selected_edge_fills
+        .iter()
+        .flat_map(|fills| fills.iter())
+        .flat_map(|fill| [crate::hsla(fill.focused), crate::hsla(fill.unfocused)])
+        .collect();
+    assert!(!tints.is_empty(), "kde-breeze states Q32's tints");
+    let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: false,
+    });
+    let Ok(Some(fill)) = crate::fill_of(&r.list.highlight(query), "list.highlight") else {
+        panic!("kde-breeze states the selection's fill");
+    };
+    for scale in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 1.25, 1.5] {
+        let parts = TableParts::new(&r, gpui_component::Size::Small)
+            .expect("the parts map")
+            .striped(true);
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |window, cx| {
+                let parts = parts.clone();
+                let state = window.use_keyed_state("striped", cx, |window, cx| {
+                    TableState::new(
+                        Striped {
+                            parts,
+                            selected: Some(1),
+                        },
+                        window,
+                        cx,
+                    )
+                });
+                div()
+                    .pt(px(1.))
+                    .w(px(150.))
+                    .h(px(115.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        DataTable::new(&state)
+                            .bordered(false)
+                            .stripe(true)
+                            .with_size(gpui_component::Size::Small)
+                            .into_any_element(),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let drawn = |cx: &mut VisualTestContext| -> (Vec<[f32; 2]>, usize) {
+            let quads = cx.update(|window, _| scene_read::scene_quads(window));
+            let fills = quads
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(fill))
+                .map(|q| [q.bounds.top().0, q.bounds.bottom().0])
+                .collect();
+            let tinted = quads
+                .iter()
+                .filter(|q| q.background.as_solid().is_some_and(|c| tints.contains(&c)))
+                .count();
+            (fills, tinted)
+        };
+        let whole = |rows: &[[f32; 2]]| {
+            !rows.is_empty() && rows.iter().flatten().all(|edge| edge.fract() == 0.0)
+        };
+        let (rest, tinted) = drawn(cx);
+        assert!(
+            whole(&rest) && tinted == 0,
+            "at {scale}: {rest:?}, {tinted} tinted"
+        );
+        let at = point(px(40.), px(60.));
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-1.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        cx.simulate_mouse_move(point(px(140.), px(200.)), None, gpui::Modifiers::default());
+        redraw(cx);
+        let (scrolled, tinted) = drawn(cx);
+        assert!(
+            whole(&scrolled) && scrolled != rest && tinted == 0,
+            "scrolled at {scale}: {scrolled:?} (at rest {rest:?}), {tinted} tinted"
         );
     }
 }
