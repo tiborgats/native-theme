@@ -4595,7 +4595,8 @@ const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 // `rich_text.bullet` size: kde-more.md K743 (measured, probe Q31, `QTextBrowser` with Markdown,
 // light and dark, scales 1 and 2): a filled disc 6 x 6 at 1 (12 x 12 at 2), logical rows 6 to 12
 // of the item's 18 px line, centred on it; K793 (probe Q35): floor(18 / 3) at Noto Sans 10, its
-// whole line height 18, and floor(h / 3) at other fonts, which `rich_text.layout` states
+// font height (`QFontMetrics::height`, K173) 18, and floor(h / 3) of the font height at other
+// fonts, which `rich_text.layout` states
 const RICH_TEXT_BULLET_SIZE: f32 = 6.0;
 
 /// How far each level of a rich-text list indents its items' text.
@@ -12876,7 +12877,7 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     // `rich_text.layout`: kde-more.md K792 to K796 (measured, probe Q35, a `QTextBrowser` with
     // Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and
     // 2): the markers end one space's whole advance before the item's text, the numbers
-    // right-aligned there; the bullet a third of the font's whole line height; a block in its
+    // right-aligned there; the bullet a third of the font height (K173); a block in its
     // text's direction, a right-to-left number one space after the line's end; each level 40 more
     rich_text.layout = Some(RichTextLayout::QTextDocument);
     // `rich_text.block_spacing`: kde-more.md K797, K798 (measured, probe Q36, the same browser,

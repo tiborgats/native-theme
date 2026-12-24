@@ -13202,7 +13202,7 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
 
 /// Probe Q35 (kde-more.md K792 to K795): kde-breeze states `QTextDocument`'s layout, and its
 /// rules give the measured places: a number right-aligned one space before its item's text at
-/// logical 44 (K792, Qt's whole advances), a bullet a third of the whole line height ending
+/// logical 44 (K792, Qt's whole advances), a bullet a third of the font height (K173) ending
 /// there (K793), a right-to-left number one space after the line's end, its start rounded
 /// halves up (K795); the stated bullet is the rule's at Noto Sans 10.
 #[test]
@@ -13225,7 +13225,7 @@ fn rich_text_s_markers_follow_q35_s_rules() {
     ] {
         assert_eq!(layout.number_start(44.0, space, advance), x0, "{advance}");
     }
-    // (whole line height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
+    // (the font height, the disc's side, the space): Cantarell 8, Noto Sans 8 to 24 pt
     for (height, side, space) in [
         (13.0, 4.0, 2.0),
         (15.0, 5.0, 3.0),
@@ -13259,7 +13259,9 @@ fn rich_text_s_markers_follow_q35_s_rules() {
 /// Probe Q36 (kde-more.md K797, K798): one block margin, floor(pixel size / 2), stands between
 /// two blocks: 5, 6, 8, 9, 10, 13 and 16 at Noto Sans 8, 10, 13, 14, 16, 20 and 24 pt (pixel size
 /// pt × 96 / 72, and Qt's whole pixel sizes 11, 13, 17, 19, 21, 27, 32 alike); kde-breeze states
-/// the body font's, 6, and no preset states a list's look without the spacing.
+/// the body font's, 6 at the preset's 13 px and 9 at a read UI font of 19 px (14 pt's), and no
+/// preset states a list's look (the bullet, the number, the indent, the gap, the layout) without
+/// the spacing.
 #[test]
 fn rich_text_s_blocks_stand_one_margin_apart() {
     let layout = RichTextLayout::QTextDocument;
@@ -13280,13 +13282,33 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         assert_eq!(theme.rich_text.block_spacing, Some(6.0));
     }
+    let read = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Px(19.0)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(read.typography.body.size_px, 19.0);
+    assert_eq!(read.rich_text.block_spacing, Some(9.0));
     for &preset in Preset::ALL {
         let r = Theme::preset(preset).resolve_current().rich_text;
-        let look = r.list_indent.is_some()
+        let look = r.bullet.stated != Default::default()
+            || r.bullet.min_size != [None, None]
+            || r.number.stated != Default::default()
+            || r.list_indent.is_some()
             || r.bullet_gap.is_some()
             || r.number_align.is_some()
             || r.layout.is_some();
         assert!(!look || r.block_spacing.is_some(), "{preset:?}");
+        assert_eq!(
+            look,
+            preset == Preset::KdeBreeze,
+            "{preset:?} states a list's look"
+        );
     }
 }
 
