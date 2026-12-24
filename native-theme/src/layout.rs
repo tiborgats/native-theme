@@ -45,6 +45,41 @@ pub struct LayoutMetrics {
     /// How a popup's position (a menu's, a combo box's list) is turned into
     /// device pixels; `None` where no source states it.
     pub popup_placement: Option<PopupPlacement>,
+    /// How a dialog drawn in its window's overlay (not a window of its own)
+    /// is centred on whole pixels; `None` where no source states it.
+    pub overlay_dialog_placement: Option<OverlayDialogPlacement>,
+}
+
+/// How a dialog centred in its window's overlay is put on whole pixels,
+/// where the spare room is odd or the scale fractional.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum OverlayDialogPlacement {
+    /// Kirigami's `Dialog`, in logical pixels on each axis, `r(v)` being
+    /// `floor(v + 0.5)` (kde-more.md K412, 48 of 48 readings each: windows
+    /// asked 799 x 599, 800 x 600 and 801 x 601, the dialog with and without
+    /// its close button, at scales 2, 1, 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5,
+    /// light; K334: the place also at 1.25 and 1.5, and in dark at 1 and 2):
+    ///
+    /// - The overlay, the dialog's parent, is the window's logical size as
+    ///   the window holds it, `L' = r(r(s × L) / s)` for a window asked `L`
+    ///   at scale `s` (K408's rule for a window; a window asked 801 is 802
+    ///   at 0.6 and 0.5, one asked 799 is 798 at 0.6 and 800 at 0.5).
+    /// - The dialog of size `d` stands at `x = r((L' − d) / 2)` in that
+    ///   overlay: a whole logical pixel, the half rounded up (towards larger
+    ///   x and y), never on the half (K269 (3): 304.5 → 305, 303.5 → 304,
+    ///   240.5 → 241).
+    /// - Its panel's fill begins at the device column `ceil(s × (x + 1))`
+    ///   and row `ceil(s × (y + 1))`, inside the panel's line of 1 logical
+    ///   pixel, which at a fractional scale is one partly covered device
+    ///   pixel (K269 (3) at 0.75 and 0.5; at scale 2 the line on two
+    ///   device pixels and the fill from `2 × (x + 1)`).
+    RoundedHalfUp,
 }
 
 /// How a popup's position is turned into device pixels at a fractional
@@ -85,6 +120,25 @@ pub enum PopupPlacement {
     /// rounding from the whole-pixel offset alone; one a connector draws
     /// inside its window at `s × o` rounded may lie one device pixel from
     /// where KWin puts it, a limit the connector records.
+    ///
+    /// A context menu opened at the pointer (X11, K701 to K703, scales 1
+    /// and 1.25): `g` is the pointer's logical position rounded to whole
+    /// pixels (device 401, 302 at 1.25 is 320.8, 241.6, so `g` 321, 242 and
+    /// the menu's first device row 303, one below the pointer's). Left to
+    /// right the menu's top left corner stands at `g`; right to left its
+    /// logical x is `g`'s less its width, so its last device column is the
+    /// pointer's less one. Near the screen's edges: left to right at the
+    /// right edge it slides to end at the screen's last column; right to
+    /// left at the left edge it flips to the pointer's right, at `g`, not
+    /// slid to the screen's first column; at the bottom, in both
+    /// directions, it flips above the pointer, its logical y `g`'s less its
+    /// height, not slid. Measured on one screen with no window manager
+    /// (Xvfb), one menu 76 x 153 logical, opened by `QMenu::exec` at the
+    /// pointer on a right press. Not measured: the top edge, a menu larger
+    /// than the room on both sides of the pointer or wider than the screen,
+    /// a screen with panels, several screens, a real KWin session and
+    /// Wayland, a menu opened by `QMenu::popup` or from a context-menu event,
+    /// and how a logical position exactly half a pixel off rounds.
     GlobalRounded,
 }
 

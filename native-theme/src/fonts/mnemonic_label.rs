@@ -1,6 +1,7 @@
 //! A label written with mnemonics as KDE's Qt reads it: the text it shows, the characters it
 //! marks with `&`, its key, and the pieces Qt shapes apart while the mnemonic's line shows
-//! (kde-more.md K257, K599 to K604, K637, K638). Pure string code, compiled unconditionally.
+//! (kde-more.md K257, K599 to K604, K637, K638, K707, K711 to K713). Pure string code, compiled
+//! unconditionally.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -76,8 +77,24 @@ pub fn qt_mnemonic_underlines(text: &str) -> Vec<Range<usize>> {
 ///
 /// The label's laid-out width stays the unsplit text's: a widget's size and a menu bar title's
 /// width do not change with the line (K638). A centred label is centred on the width it is drawn
-/// in, so it moves left by half the width the split adds; a label laid from its start keeps its
-/// start (K638).
+/// in, so it moves left by half the width the split adds: a menu bar's title (K638) and a push
+/// button (K707: at `fonts::qt_centred_pen_x` of the button's width and the pieces' advances
+/// summed, the half taken toward zero; Noto Sans `&AV` in a button 84 wide from 34.2031 to
+/// 33.9531). A label laid from its start keeps its start: a check box's, a radio button's, a
+/// left-aligned label's with a buddy (K709, K710) and a menu entry's (K638; right to left at the
+/// entry's right, K711).
+///
+/// Right to left and in other scripts the label is drawn in the same pieces (K711 to K713, in
+/// push buttons and popup menu entries, either direction): the Hebrew and Arabic labels measured,
+/// none with a kerning pair at its mark and all drawn in the fallback DejaVu Sans, lose no
+/// advance, their pieces' advances summing to the unsplit text's (a label with a pair at its mark
+/// was not measured), and an Arabic letter keeps its joined form, each piece shaped in its
+/// context; a mixed label's piece after the mark is drawn in its bidi runs, which depend on the
+/// direction (`&File קובץ`: left to right `F`, then `ile ` and `קובץ`; right to left `קובץ`, then
+/// ` ` a run of its own, `F` and `ile`). A push button's figures are the
+/// same under either direction. Not measured: right-to-left check boxes, radio buttons and
+/// labels, a mark on a mixed label's right-to-left part or on a label's last letter, dark, and
+/// scales other than 1 and 2 (K707 to K713).
 ///
 /// The line under the marked piece is `fonts::qt_mnemonic_line`'s (behind the `text-width`
 /// feature): where and how thick Qt draws it from the face's tables (K667 to K673).
@@ -223,14 +240,17 @@ mod tests {
         }
     }
 
-    /// Probe Q19's labels (K637, K640): the text before the mark, the marked character and the
-    /// text after it, empty pieces left out; a label without a mark one piece; several marks not
-    /// measured.
+    /// Probe Q19's labels (K637, K640) and Q26's (K711 to K713: `م&لف`, the mixed `&File קובץ`,
+    /// whose piece after the mark Qt draws in its bidi runs, left to right `ile ` and `קובץ`): the
+    /// text before the mark, the marked character and the text after it, in logical order, empty
+    /// pieces left out; a label without a mark one piece; several marks not measured.
     #[test]
     fn a_label_is_drawn_in_pieces_split_at_its_mark() {
         /// A label and the pieces of its shown text.
         type Pieces = (&'static str, &'static [&'static str]);
-        let labels: [Pieces; 14] = [
+        let labels: [Pieces; 16] = [
+            ("م&لف", &["م", "ل", "ف"]),
+            ("&File קובץ", &["F", "ile קובץ"]),
             ("&AV", &["A", "V"]),
             ("A&V", &["A", "V"]),
             ("T&ab", &["T", "a", "b"]),

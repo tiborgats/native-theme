@@ -650,6 +650,25 @@ the connectors' label reading, line and keys are the lanes' (the ruling's slices
 | native-theme src/presets/adwaita.rs, windows.rs, macos.rs, `typography` | The mnemonic underline mode of GNOME, Windows and macOS | E | `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe` state no `typography.mnemonic_underline`, so a connector shows a `&`-label there with its marks stripped, no line and no key; whether each platform has mnemonics, when it shows their line and which setting a reader reads were not gathered | native-theme | S | NEW | design ruling §4 Core ("Other presets"); the test `a_mnemonic_s_line_follows_breeze_s_mode` (no other preset states it) | 0.8.4 |
 | native-theme src/presets/ios.rs, material.rs, `typography` | Whether iOS and Material have mnemonics | M | `ios-13` and `material-3` state no `typography.mnemonic_underline`; whether the platforms have keyboard mnemonics, and so whether stating none is right, was not gathered | native-theme | S | NEW | design ruling §4 Core ("Other presets"); the test `a_mnemonic_s_line_follows_breeze_s_mode` | 0.8.5 |
 
+## The connectors' dialog in its window (core round 44, 2026-12-24)
+
+Not read from a comment: the gpui and egui lanes' dialog code (read in their worktrees, gpui at b95808d00, egui at
+14ac4d341) against `layout.overlay_dialog_placement` (core round 44, kde-more.md K412, K269 (3)). r(v) = floor(v + 0.5).
+The figures below are computed from each connector's formula with a whole panel size, not drawn.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-gpui src/widgets/overlay/centred.rs, `Centred`; src/widgets/overlay.rs, the dialog's `centred` | The gpui dialog's panel is centred on device pixels, not by the overlay dialog placement | E | (1) The panel is placed by Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is `RoundedHalfUp`. (2) It reads the spare room on device pixels before halving it, `r((room − size) × s) / s` halved and rounded up, where Kirigami halves the logical spare in its overlay, `r((L' − d) / 2)`, the overlay the window's size as the window holds it, `L' = r(r(s × L) / s)` (K412, K408): in a room of 300 with a panel 119 high gpui's formula gives 90 at 1.25 where Kirigami's gives 91 (K334: `Math.round` holds at 1.25), in a room of 301 with a panel 110 high 95 at 0.75 where 96; with whole rooms 300 to 899 and panels 192, 119 and 110 the two differ in 450 of 1800 cases at 0.75 and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5 and 2. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | gpui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn; gpui's own rounding of the panel's size to device pixels not modelled | 0.8.3 |
+| native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up` | The egui dialog's panel is centred by Kirigami's rule under every theme | E | (1) The panel stands at half the spare room rounded up under every theme (the type's doc: "These two Kirigami rules hold under every preset"), not where `layout.overlay_dialog_placement` is `RoundedHalfUp`, which kde-breeze alone states. (2) The room is `ctx.content_rect()`'s size in points, the device size over the scale, where Kirigami's overlay is the window's size as the window holds it, `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (a window asked 403) is a room of 402.67, where a panel 192 wide stands at 105, and Kirigami's overlay of 403 puts it at 106; with a whole room the two agree. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | egui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn | 0.8.3 |
+
+## A right press on the window's last device pixel (core round 46, 2026-12-24)
+
+Not read from a comment: kde-more.md K704 (probe Q27) against the connectors' context menus.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' context menus (gpui's `NativeContextMenu`, egui's `Response::context_menu`, an iced application's on a view's right press), at scale 1.25 | A right press on the window's last device column or row opens the menu where the widget there takes the press | F | A deliberate difference, as gpui's date field right to left (K265): K704 measured Qt at 1.25 giving a right press on a full-window `QMainWindow`'s last device column 1599 or row 999 (logical 1279.2, 799.2) to the main window, not to its central widget, so no context menu opened; one device pixel in, and at scale 1 on the last column and row, the central widget took it and the menu opened. That is Qt's hit test of its window, not a menu's or a theme's property (K704: no core part, no connector part), so it is not copied. Whether each toolkit's own hit test gives that press to the widget there was not run | connectors | - | NEW | K704 (probe Q27: light, scales 1 and 1.25, both directions, Xvfb with no window manager, the two runs agreeing); other scales not measured | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -659,13 +678,13 @@ column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 131 | 80 | 28 | 32 | 14 |
+| E | 133 | 82 | 30 | 32 | 14 |
 | M | 37 | 31 | 28 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 43 | 40 | 0 | 0 | 0 |
+| U | 44 | 41 | 0 | 0 | 0 |
 | D | 76 | 62 | 6 | 0 | 0 |
-| F | 39 | 17 | 0 | 1 | 0 |
-| all | 331 | 230 | 62 | 35 | 15 |
+| F | 40 | 18 | 0 | 1 | 0 |
+| all | 335 | 234 | 64 | 35 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

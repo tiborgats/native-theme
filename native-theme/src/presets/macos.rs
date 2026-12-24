@@ -2958,6 +2958,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         cursor_size_px: None,
         cursor_theme: None,
         popup_placement: None,
+        overlay_dialog_placement: None,
     };
     ResolvedTheme {
         name: Arc::from(g.preset.display_name()),

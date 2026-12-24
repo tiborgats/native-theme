@@ -1,7 +1,7 @@
 //! Where KDE's Qt draws a mnemonic's line and how thick, from the face's own tables
-//! (kde-more.md K667 to K674, probe QU): the line's band in device pixels and whether it is
-//! antialiased, for the piece [`crate::fonts::qt_mnemonic_pieces`] splits off for the marked
-//! character.
+//! (kde-more.md K667 to K674, probe QU; K707 to K710, probe Q26): the line's band in device
+//! pixels, where a label's rect cuts it, and whether it is antialiased, for the piece
+//! [`crate::fonts::qt_mnemonic_pieces`] splits off for the marked character.
 
 use std::ops::Range;
 
@@ -19,9 +19,9 @@ pub enum MnemonicLineHost {
     /// A menu's entry, a context menu's among them: not antialiased (K613, K639, K671).
     MenuEntry,
     /// A control's label: not antialiased. QU measured push buttons and check boxes (K667 to
-    /// K669); K627 saw one solid row, as a band that is not antialiased gives, under radio
-    /// buttons, group boxes, labels and a tab bar, whose rows were not checked against the rule
-    /// (K674).
+    /// K669), Q26 radio buttons and left-aligned labels with a buddy too (K709, K710); K627 saw
+    /// one solid row, as a band that is not antialiased gives, under group boxes and a tab bar,
+    /// whose rows were not checked against the rule (K674).
     Control,
 }
 
@@ -93,14 +93,19 @@ impl QtMnemonicLine {
     /// from 138; 222.5 and 247.5 likewise), the only fractions measured but for one edge at a
     /// quarter, 476.25, kept at 476, so rounding to the nearest is pinned only at halves. A
     /// left-aligned label's band (not antialiased) ends no further right than `end` (a check
-    /// box's or a menu entry's label rect ends at its start plus the label's laid-out width
-    /// rounded up to a whole logical pixel: DejaVu Sans `T&o`, 13.6875 wide from 24, ends at
-    /// 38). An infinite edge is no edge: `start` of minus infinity, `end` of plus infinity.
+    /// box's, a radio button's or a menu entry's label rect ends at its start plus the label's
+    /// laid-out width rounded up to a whole logical pixel: DejaVu Sans `T&o`, 13.6875 wide from
+    /// 24, ends at 38, K670, K709; a radio button's line as a check box's, light, at scales 1 and
+    /// 2). An infinite edge is no edge: `start` of minus infinity, `end` of plus infinity.
+    ///
+    /// A push button's line is cut by [`QtMnemonicLine::cut_to_push_button`], not here (K708). A
+    /// left-aligned `QLabel`'s line is never cut, its rect the widget's, wider than its text
+    /// (K710: 20 of 20 lines whole, light, at scales 1 and 2): no cut is called for it.
     ///
     /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
     /// where the cut is of a kind that was not measured, the right end of an antialiased band and
-    /// the left end of a band that is not (a centred push button whose label kerns at the mark),
-    /// and where an edge is not a number, or `start` is plus infinity or `end` minus infinity.
+    /// the left end of a band that is not, and where an edge is not a number, or `start` is plus
+    /// infinity or `end` minus infinity.
     #[must_use]
     pub fn cut_to_label(self, start: f32, end: f32) -> Option<Self> {
         let no_edge = start.is_nan()
@@ -123,6 +128,41 @@ impl QtMnemonicLine {
             }
             cut.right = cut.right.min(end);
         }
+        cut.right = cut.right.max(cut.left);
+        Some(cut)
+    }
+
+    /// This line cut at a push button's rect less 2 logical pixels on each side, as KDE's Qt cuts
+    /// a push button's line (K708): `left` and `right` the button's left and right edges in device
+    /// pixels (the scale times the logical edges), `scale` the device-pixel ratio; the band keeps
+    /// what lies from `left + 2 × scale` to `right − 2 × scale`. Qt cuts so whether or not the
+    /// label's mark kerns: Noto Sans `&Apply`, whose mark kerns with nothing, in a button 35 wide
+    /// is cut 2 pixels at its left; at a button's natural width nothing is cut (the rule gives
+    /// 350 of 352 lines of push buttons, light, at scales 1 and 2, 52 of them cut; the 2 others,
+    /// Hebrew `&קובץ` at scale 2, whose `ק`'s descender crosses the line, have the rule's ends).
+    ///
+    /// Not measured: scales 1.25 and 1.5, dark, whether the glyphs of a label wider than the
+    /// button are cut there too, an antialiased band (a push button's is not), a push button cut
+    /// right to left (every cut measured was left to right; the right-to-left buttons were too
+    /// wide to cut), and a push button with an icon, whose text's rect is not the button's.
+    ///
+    /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
+    /// for an antialiased band (a menu bar title's), where an edge or the scale is not a finite
+    /// number, the scale is not positive, or `right` lies left of `left`.
+    #[must_use]
+    pub fn cut_to_push_button(self, left: f32, right: f32, scale: f32) -> Option<Self> {
+        let valid = left.is_finite()
+            && right.is_finite()
+            && scale.is_finite()
+            && scale > 0.0
+            && right >= left;
+        if self.antialiased || !valid {
+            return None;
+        }
+        let inset = 2.0 * f64::from(scale);
+        let mut cut = self;
+        cut.left = cut.left.max((f64::from(left) + inset) as f32);
+        cut.right = cut.right.min((f64::from(right) - inset) as f32);
         cut.right = cut.right.max(cut.left);
         Some(cut)
     }
@@ -775,6 +815,63 @@ mod tests {
         assert_eq!(drawn.aliased_columns(), Some(580..589));
     }
 
+    /// K708: a push button's line is cut at the button's rect less 2 logical pixels on each side,
+    /// whether or not the mark kerns, Noto Sans 10 pt: `&Apply` (no kerning at its mark), its
+    /// `A` from 130.375 in a button from 130, 35 wide, at scale 1: the band 130 to 138 cut to
+    /// 132, columns 132 to 137; `A&V`'s `V` from 138.25 to 146.0469 in a button from 130, 16
+    /// wide, at scale 2: the band 276 to 292 cut to 288, columns 276 to 287; at the natural
+    /// width 84 `&AV`'s `A` from 33.9531 is not cut, nor K711's Hebrew `ק` in a button 280 wide.
+    /// K709: a check box's or a radio button's label laid from 24, DejaVu Sans `T&o` (13.6875
+    /// wide unsplit) drawn split, its line 31 to 39 cut at 24 + 14 = 38, columns 31 to 37; at
+    /// scale 2 76, columns 62 to 75.
+    #[test]
+    fn k708_k709_a_push_button_cuts_its_line_inside_its_edge_a_check_box_at_its_label() {
+        let control = |scale, piece| {
+            line(
+                NOTO_SANS,
+                13,
+                scale,
+                MnemonicLineHost::Control,
+                22.0 + 3.0 / 64.0,
+                piece,
+            )
+            .unwrap()
+        };
+        let apply = control(1.0, 130.375..(130.375 + 531.0 / 64.0));
+        assert_eq!(apply.aliased_columns(), Some(130..138));
+        let cut = apply.cut_to_push_button(130.0, 165.0, 1.0);
+        assert_eq!(cut.and_then(|l| l.aliased_columns()), Some(132..138));
+        let v = control(2.0, 138.25..(138.25 + 499.0 / 64.0));
+        assert_eq!(v.aliased_columns(), Some(276..292));
+        let cut = v.cut_to_push_button(260.0, 292.0, 2.0);
+        assert_eq!(cut.and_then(|l| l.aliased_columns()), Some(276..288));
+        let natural = control(1.0, (33.0 + 61.0 / 64.0)..(42.0 + 16.0 / 64.0));
+        assert_eq!(natural.cut_to_push_button(0.0, 84.0, 1.0), Some(natural));
+        let hebrew = line(
+            DEJAVU_SANS,
+            13,
+            1.0,
+            MnemonicLineHost::Control,
+            22.0 + 3.0 / 64.0,
+            144.0..153.0,
+        )
+        .unwrap();
+        assert_eq!(hebrew.cut_to_push_button(0.0, 280.0, 1.0), Some(hebrew));
+        for (scale, columns) in [(1.0, 31..38), (2.0, 62..76)] {
+            let to = line(
+                DEJAVU_SANS,
+                13,
+                scale,
+                MnemonicLineHost::Control,
+                14.5,
+                31.0..39.0,
+            )
+            .unwrap();
+            let cut = to.cut_to_label(scale * 24.0, scale * (24.0 + 14.0));
+            assert_eq!(cut.and_then(|l| l.aliased_columns()), Some(columns));
+        }
+    }
+
     /// The offset and length of table `tag` in a face's table directory.
     fn table(face: &[u8], tag: &[u8; 4]) -> (usize, usize) {
         let count = usize::from(u16::from_be_bytes([face[4], face[5]]));
@@ -1012,6 +1109,23 @@ mod tests {
         let empty = entry.cut_to_label(300.0, 311.0);
         assert_eq!(empty.map(|l| (l.left, l.right)), Some((311.25, 311.25)));
         assert_eq!(empty.and_then(|l| l.aliased_columns()), Some(311..311));
+        let button = band(10.0, 0.0, false, false);
+        for (left, right, scale) in [
+            (f32::NAN, 35.0, 1.0),
+            (0.0, f32::INFINITY, 1.0),
+            (0.0, 35.0, 0.0),
+            (0.0, 35.0, f32::NAN),
+            (35.0, 0.0, 1.0),
+        ] {
+            assert_eq!(
+                button.cut_to_push_button(left, right, scale),
+                None,
+                "{left} {right} {scale}"
+            );
+        }
+        assert_eq!(title.cut_to_push_button(130.0, 165.0, 1.0), None);
+        let narrow = button.cut_to_push_button(0.0, 3.0, 1.0);
+        assert_eq!(narrow.map(|l| (l.left, l.right)), Some((2.0, 2.0)));
         let at = |scale, piece| line(NOTO_SANS, 13, scale, MnemonicLineHost::Control, 0.0, piece);
         assert!(at(1.0, -1.0..5.0).is_none());
         assert!(at(1.0, 5.0..4.0).is_none());
