@@ -2671,9 +2671,13 @@ impl ResolvedTheme {
     ///    lengths an earlier patch stated, a later one that changes the face
     ///    takes a text field's `text_box_height` away and keeps an editable
     ///    combo box's height, a calendar's `cell_min_height` and a tab's
-    ///    padding; and a list's `selected_edge_fills`, read under a table's
-    ///    view, row and highlight fills at rest, taken away where the patch
-    ///    changes one of those fills and states no edge fills of its own
+    ///    padding. A list's `selected_edge_fills`, read under a table's
+    ///    view, row and highlight fills, are taken away where a list rule of
+    ///    the patch states one of those fills and the patch states no edge
+    ///    fills of its own; a rule that names a variant other than a table
+    ///    keeps them, and so does a row's or the highlight's fill in a rule
+    ///    that requires a state
+    ///    [`ListWidget::selected_edge_fill`] gives `None` for
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -2684,7 +2688,6 @@ impl ResolvedTheme {
     /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
         let sources = font_derived::FontSources::of(self);
-        let edge_sources = EdgeSources::of(&self.list);
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
@@ -2700,7 +2703,7 @@ impl ResolvedTheme {
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
-        edge_sources.follow(&mut self.list, &patch.widget_rules.list);
+        follow_edge_fills(&mut self.list, &patch.widget_rules.list);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -2719,45 +2722,33 @@ impl ResolvedTheme {
     }
 }
 
-/// The fills a list's [`selected_edge_fills`](ListWidget::selected_edge_fills)
-/// hold under: a table's view, its rows and a selected row's highlight, at
-/// rest, an alternate row's and the other's, with the view's focus and
-/// without it.
-#[derive(PartialEq)]
-struct EdgeSources(Vec<Paint>);
-
-impl EdgeSources {
-    fn of(list: &ListWidget) -> Self {
-        use super::query::{ListKind, ListQuery};
-        let mut fills = Vec::new();
-        for focus in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
-            for alternate in [false, true] {
-                let at = |state: WidgetState| {
-                    ListQuery::new(state | focus).variant(ListKind {
-                        variant: ListVariant::Table,
-                        alternate,
-                    })
-                };
-                fills.push(list.container(at(WidgetState::NONE)).fill);
-                fills.push(list.row(at(WidgetState::NONE)).fill);
-                fills.push(list.row(at(WidgetState::SELECTED)).fill);
-                fills.push(list.highlight(at(WidgetState::SELECTED)).fill);
-            }
-        }
-        Self(fills)
-    }
-
-    /// `list`, which `patch` has changed from the list these fills were read
-    /// from, its edge fills taken away where the fills changed and the patch
-    /// states none of its own.
-    fn follow(&self, list: &mut ListWidget, patch: &ListPatch) {
-        let stated = patch
-            .selected_edge_fills
-            .as_ref()
-            .is_some_and(|fills| fills.all_finite());
-        if !stated && Self::of(list) != *self {
-            list.selected_edge_fills = None;
-        }
+/// `list`, which `patch` has been applied to, its
+/// [`selected_edge_fills`](ListWidget::selected_edge_fills) taken away where
+/// a rule of `patch` states a fill they may be drawn over and `patch` states
+/// none of its own: the view's fill, or a row's or the highlight's under no
+/// state of a row that [`ListWidget::selected_edge_fill`] gives `None` for,
+/// in a rule that names no variant other than a table.
+fn follow_edge_fills(list: &mut ListWidget, patch: &ListPatch) {
+    let states_fill = |part: &PartPatch| part.fill.as_ref().is_some_and(Finite::all_finite);
+    let stated = patch
+        .selected_edge_fills
+        .as_ref()
+        .is_some_and(|fills| fills.all_finite());
+    let reaches = patch.rules.iter().any(|rule| {
+        let selector = &rule.selector;
+        let in_table = selector
+            .matcher
+            .variant
+            .is_none_or(|variant| variant == ListVariant::Table);
+        let row_read = !selector
+            .required_states
+            .intersects(ListWidget::EDGE_FILL_UNREAD);
+        in_table
+            && (states_fill(&rule.container)
+                || (row_read && (states_fill(&rule.row) || states_fill(&rule.highlight))))
+    });
+    if reaches && !stated {
+        list.selected_edge_fills = None;
     }
 }
 

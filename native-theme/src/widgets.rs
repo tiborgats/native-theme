@@ -662,12 +662,16 @@ pub struct ListWidget {
     /// edge) and no grid line takes it, one entry for each display scale a
     /// source states; at any other scale, and for a selected row that is not
     /// an alternate one, a connector draws that device row in the
-    /// highlight's fill. The colour is no blend of the fill and the
-    /// neighbour by the share of the device row each covers. It holds under
-    /// the table's view, row and highlight fills it was stated with: a patch
-    /// that changes one of those fills and states none of its own takes it
-    /// away ([`ResolvedTheme::apply_patch`]). `None` where no source states
-    /// it (the highlight's fill).
+    /// highlight's fill. Each entry is the colour a source read at one share
+    /// of the device row the selected row covers, and is not known to hold
+    /// at another share. It holds under the table's view, row and highlight
+    /// fills it was stated with: a patch whose list rule states one of those
+    /// fills takes it away ([`ResolvedTheme::apply_patch`]), unless the
+    /// patch states edge fills of its own, the rule names a variant other
+    /// than a table, or the fill is a row's or the highlight's and the rule
+    /// requires a state [`selected_edge_fill`](Self::selected_edge_fill)
+    /// gives `None` for. `None` where no source states it (the highlight's
+    /// fill).
     /// [`selected_edge_fill`](Self::selected_edge_fill) reads it for a query.
     pub selected_edge_fills: Option<Arc<[SelectedEdgeFill]>>,
     pub(crate) container: PartRules<ListMatcher>,
@@ -791,6 +795,15 @@ impl ListWidget {
         self.highlight.eval(&query.into())
     }
 
+    /// The states of a row for which
+    /// [`selected_edge_fill`](Self::selected_edge_fill) gives `None`.
+    pub(crate) const EDGE_FILL_UNREAD: crate::query::WidgetState = crate::query::WidgetState::HOVER
+        .union(crate::query::WidgetState::PRESSED)
+        .union(crate::query::WidgetState::DISABLED)
+        .union(crate::query::WidgetState::FOCUS_VISIBLE)
+        .union(crate::query::WidgetState::DRAGGED)
+        .union(crate::query::WidgetState::DROP_TARGET);
+
     /// The colour of the device row that holds a selected row's edge at
     /// `scale`, for `query`, from
     /// [`selected_edge_fills`](Self::selected_edge_fills): stated for an
@@ -811,14 +824,7 @@ impl ListWidget {
     pub fn selected_edge_fill(&self, query: impl Into<ListQuery>, scale: f32) -> Option<Color> {
         use crate::query::{ListVariant, WidgetState};
         let query = query.into();
-        let at_rest = !query.state.intersects(
-            WidgetState::HOVER
-                | WidgetState::PRESSED
-                | WidgetState::DISABLED
-                | WidgetState::FOCUS_VISIBLE
-                | WidgetState::DRAGGED
-                | WidgetState::DROP_TARGET,
-        );
+        let at_rest = !query.state.intersects(Self::EDGE_FILL_UNREAD);
         if query.variant.variant != ListVariant::Table
             || !query.variant.alternate
             || !query.state.contains(WidgetState::SELECTED)

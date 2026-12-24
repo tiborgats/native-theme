@@ -2083,7 +2083,8 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7 and 0.6, light and dark, with the
       focus and without it; kde-breeze states those colours (`ListWidget::selected_edge_fills`, core round 51).
       Not read: other scales below 1, a hovered, pressed or disabled selected row, one showing the keyboard
-      focus, dragged or a drop target, the focused view with the grid, a custom scheme or accent; and, since every
+      focus, dragged or a drop target, the focused view with the grid, a custom scheme or accent, right to left,
+      another font or row height on its own (apart from the cover it gives); and, since every
       run used one geometry (viewport at y 82, rows 30), only one cover per scale (0.9: 0.8 of the device row in
       the selected row, the bottom edge; 0.8: 0.6, bottom; 0.75: 0.5, bottom; 0.7: 0.6, top; 0.6: 0.8, top), so
       K715's "no blend by coverage" rests on two scales: another cover at a read scale, the other edge, two
