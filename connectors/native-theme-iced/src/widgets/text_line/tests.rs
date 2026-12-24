@@ -1,11 +1,14 @@
 use iced_core::time::Instant;
 use iced_core::{Padding, widget};
+use native_theme::fonts::{qt_push_button_with_icon_x, qt_tool_button_with_icon_x};
 use native_theme::{Preset, ThemeContext, WidgetState};
 
 use super::*;
 use crate::widgets::baseline::tests::{FIRA, Metrics, SCALES, baseline_row, theme};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
-use crate::widgets::{Button, ButtonKind, Icon, TabBar, window_scale};
+use crate::widgets::{
+    Button, ButtonKind, Icon, TabBar, button_kind_padding, button_margin, window_scale,
+};
 
 /// `content` in [`FIRA`] in a `style` of `r`.
 fn line<'a>(r: &ResolvedTheme, style: &TextStyle, content: &'a str) -> TextLine<'a> {
@@ -364,13 +367,14 @@ fn a_gap_parts_lines_alone() -> TestResult {
 }
 
 /// A renderer that draws nothing and keeps where each paragraph is drawn,
-/// its width as iced laid it and its advance as Qt gives it.
+/// its width as iced laid it and its advance and natural width as Qt gives
+/// them, and the bounds of each svg.
 #[derive(Default)]
-struct Pens(Vec<Pen>);
+struct Pens(Vec<Pen>, Vec<Rectangle>);
 
-/// Where a paragraph is drawn, its width as iced laid it and its advance
-/// as Qt gives it.
-type Pen = (Point, f32, Option<u32>);
+/// Where a paragraph is drawn, its width as iced laid it, its advance as Qt
+/// gives it and its natural width at the scale drawn.
+type Pen = (Point, f32, Option<u32>, Option<f32>);
 
 impl iced_core::Renderer for Pens {
     fn start_layer(&mut self, _: Rectangle) {}
@@ -419,9 +423,11 @@ impl text::Renderer for Pens {
     }
 
     fn fill_paragraph(&mut self, paragraph: &Self::Paragraph, at: Point, _: Color, _: Rectangle) {
+        use crate::widgets::drop_down::bounding;
         use text::Paragraph as _;
-        let advance = crate::widgets::drop_down::bounding::advance(paragraph);
-        self.0.push((at, paragraph.min_width(), advance));
+        let advance = bounding::advance(paragraph);
+        let natural = bounding::natural_width(paragraph, crate::scale::current());
+        self.0.push((at, paragraph.min_width(), advance, natural));
     }
 
     fn fill_editor(&mut self, _: &Self::Editor, _: Point, _: Color, _: Rectangle) {}
@@ -434,7 +440,9 @@ impl iced_core::svg::Renderer for Pens {
         Size::new(16, 16)
     }
 
-    fn draw_svg(&mut self, _: iced_core::svg::Svg, _: Rectangle, _: Rectangle) {}
+    fn draw_svg(&mut self, _: iced_core::svg::Svg, bounds: Rectangle, _: Rectangle) {
+        self.1.push(bounds);
+    }
 }
 
 impl iced_core::image::Renderer for Pens {
@@ -454,9 +462,20 @@ impl iced_core::image::Renderer for Pens {
     fn draw_image(&mut self, _: iced_core::image::Image, _: Rectangle, _: Rectangle) {}
 }
 
-/// Where `element`, laid in a room of 200 by 60, draws its paragraphs, and
-/// the bounds of each leaf of its layout.
-fn pens_of(mut element: Element<'_, (), Theme, Pens>) -> (Vec<Pen>, Vec<Rectangle>) {
+/// What an element laid in a room of 200 by 60 drew ([`pens_of`]).
+struct Drawn {
+    /// Its paragraphs.
+    pens: Vec<Pen>,
+    /// The bounds of its svgs.
+    icons: Vec<Rectangle>,
+    /// The bounds of each leaf of its layout.
+    laid: Vec<Rectangle>,
+    /// Its own bounds.
+    bounds: Rectangle,
+}
+
+/// What `element`, laid in a room of 200 by 60, draws.
+fn pens_of(mut element: Element<'_, (), Theme, Pens>) -> Drawn {
     let mut renderer = Pens::default();
     let mut tree = Tree::new(&element);
     let limits = layout::Limits::new(Size::ZERO, Size::new(200.0, 60.0));
@@ -486,7 +505,12 @@ fn pens_of(mut element: Element<'_, (), Theme, Pens>) -> (Vec<Pen>, Vec<Rectangl
     }
     let mut laid = Vec::new();
     leaves(Layout::new(&node), &mut laid);
-    (renderer.0, laid)
+    Drawn {
+        pens: renderer.0,
+        icons: renderer.1,
+        laid,
+        bounds: node.bounds(),
+    }
 }
 
 /// A push button's label without an icon and a tab's start where KDE's Qt
@@ -494,11 +518,9 @@ fn pens_of(mut element: Element<'_, (), Theme, Pens>) -> (Vec<Pen>, Vec<Rectangl
 /// `qt_centred_pen_x` across the box inside the padding), where the theme
 /// states `typography.text_metrics` `QtFontMetrics`; else at the left of
 /// the box they are laid in, iced's own width centred in the button, a
-/// tab's label at the left of its natural width. A label beside an icon
-/// stays where it is laid.
+/// tab's label at the left of its natural width.
 #[test]
 fn a_centred_label_starts_at_qts_pen() -> TestResult {
-    const SQUARE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000"/></svg>"##;
     for qt in [true, false] {
         let mut r = kde();
         if !qt {
@@ -514,8 +536,8 @@ fn a_centred_label_starts_at_qts_pen() -> TestResult {
                 .width(Length::Shrink)
                 .into();
             for (kind, element) in [("button", button), ("tab", tabs)] {
-                let (pens, laid) = pens_of(element);
-                let [(at, width, Some(advance))] = pens[..] else {
+                let Drawn { pens, laid, .. } = pens_of(element);
+                let [(at, width, Some(advance), _)] = pens[..] else {
                     return Err(format!("{kind} {text:?}: {pens:?}").into());
                 };
                 // The label's box: the narrowest leaf that holds the text,
@@ -540,23 +562,79 @@ fn a_centred_label_starts_at_qts_pen() -> TestResult {
                 }
             }
         }
-        let handle = iced_core::svg::Handle::from_memory(SQUARE);
-        let beside = Button::new(
-            &r,
-            ButtonKind::Plain,
-            line(&r, &r.button.label(WidgetState::NONE), "Apply"),
-        )?
-        .icon(Icon::in_own_colors(handle))
-        .on_press_maybe(Some(()));
-        let (pens, laid) = pens_of(beside.into());
-        let [(at, width, _)] = pens[..] else {
-            return Err(format!("beside an icon: {pens:?}").into());
-        };
-        assert!(
-            laid.iter()
-                .any(|leaf| (leaf.width - width).abs() < 1.0 / 64.0 && leaf.x == at.x),
-            "beside an icon: at {at:?}, laid {laid:?}"
-        );
+    }
+    Ok(())
+}
+
+/// A push button's and a toolbar button's icon and the label beside it lie
+/// where KDE's Qt lays them, from the left of the box inside the margin and
+/// the padding (K325, K350): a push button's content centred on whole
+/// pixels with its text centred in its natural width made even
+/// (`qt_push_button_with_icon_x`), a tool button's text a whole pixel
+/// `button.icon_text_gap` after its icon (`qt_tool_button_with_icon_x`),
+/// where the theme states `typography.text_metrics` `QtFontMetrics`; else
+/// where iced's row lays them.
+#[test]
+fn a_label_beside_an_icon_starts_at_qts_pen() -> TestResult {
+    const SQUARE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000"/></svg>"##;
+    for qt in [true, false] {
+        let mut r = kde();
+        if !qt {
+            r.typography.text_metrics = None;
+        }
+        let mut moved = [false; 2];
+        for (k, kind) in [ButtonKind::Plain, ButtonKind::Toolbar]
+            .into_iter()
+            .enumerate()
+        {
+            for text in ["Apply", "Ok", "Settings", "H"] {
+                let handle = iced_core::svg::Handle::from_memory(SQUARE);
+                let label = line(&r, &r.button.label(WidgetState::NONE), text);
+                let button = Button::new(&r, kind, label)?
+                    .icon(Icon::in_own_colors(handle))
+                    .on_press_maybe(Some(()));
+                let drawn = pens_of(button.into());
+                let case = format!("{kind:?} {text:?}, Qt's metrics: {qt}");
+                let ([(at, width, Some(advance), Some(natural))], [icon]) =
+                    (&drawn.pens[..], &drawn.icons[..])
+                else {
+                    return Err(format!("{case}: {:?}, {:?}", drawn.pens, drawn.icons).into());
+                };
+                let laid_icon = drawn.laid.iter().find(|leaf| leaf.size() == icon.size());
+                let laid_label = (drawn.laid.iter())
+                    .filter(|leaf| leaf.height > 0.0 && (leaf.width - width).abs() < 1.0 / 64.0)
+                    .min_by(|a, b| a.x.total_cmp(&b.x));
+                let (Some(laid_icon), Some(laid_label)) = (laid_icon, laid_label) else {
+                    return Err(format!("{case}: {icon:?}, {width} not in {:?}", drawn.laid).into());
+                };
+                let (want_icon, want_pen) = if qt {
+                    let room = (drawn.bounds)
+                        .shrink(button_margin(&r, kind)?)
+                        .shrink(button_kind_padding(&r, kind));
+                    let gap = r.button.icon_text_gap;
+                    let natural = *natural as u32;
+                    let (icon_x, pen) = if kind == ButtonKind::Toolbar {
+                        qt_tool_button_with_icon_x(room.width, icon.width, gap, natural)
+                    } else {
+                        qt_push_button_with_icon_x(room.width, icon.width, gap, natural, *advance)
+                    };
+                    (room.x + icon_x, room.x + pen)
+                } else {
+                    (laid_icon.x, laid_label.x)
+                };
+                assert!(
+                    (icon.x - want_icon).abs() <= 1.0 / 64.0
+                        && (at.x - want_pen).abs() <= 1.0 / 64.0,
+                    "{case}: icon at {}, pen at {}, want {want_icon} and {want_pen}",
+                    icon.x,
+                    at.x
+                );
+                if let Some(moved) = moved.get_mut(k) {
+                    *moved |= icon.x != laid_icon.x || at.x != laid_label.x;
+                }
+            }
+        }
+        assert_eq!(moved, [qt; 2], "Qt's metrics: {qt}: moved {moved:?}");
     }
     Ok(())
 }

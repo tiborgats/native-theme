@@ -387,11 +387,19 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
     paragraph: &P,
     scale: f32,
 ) -> Option<f32> {
+    natural_units(paragraph, scale).map(f32::from)
+}
+
+/// [`natural_width`] as the whole number of logical pixels it is.
+pub(crate) fn natural_units<P: text::Paragraph + 'static>(
+    paragraph: &P,
+    scale: f32,
+) -> Option<u16> {
     let line = Line::of(paragraph)?;
     let width = line
         .face
         .qt_natural_width(line.size, scale, line.glyphs, line.last)?;
-    u16::try_from(width).ok().map(f32::from)
+    u16::try_from(width).ok()
 }
 
 /// The advance of the one line of `paragraph` as KDE's Qt gives it, in

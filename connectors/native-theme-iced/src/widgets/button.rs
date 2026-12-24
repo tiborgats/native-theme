@@ -3,6 +3,7 @@
 //! colour; [`text_icon`], an icon in the text colour round it, and
 //! [`own_colors_icon`], one in its own.
 
+mod beside;
 mod even;
 mod spaced;
 
@@ -871,6 +872,10 @@ pub struct Button<'a, Message, Renderer> {
     /// (`typography.font_whole_pixels`, `text_metrics`): the room a label
     /// shown without an icon keeps beside it ([`spaced::Spaced`]).
     label_spaces: Option<(f32, (bool, bool))>,
+    /// The theme measures text as Qt does (`typography.text_metrics`
+    /// `QtFontMetrics`): an icon and the label after it lie where KDE's Qt
+    /// lays them ([`beside::BesideIcon`]).
+    qt: bool,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1002,6 +1007,7 @@ where
             rtl: r.context.direction == native_theme::Direction::Rtl,
             label_spaces,
             mnemonic: None,
+            qt: super::drop_down::bounding::qt_metrics(r),
         })
     }
 
@@ -1057,6 +1063,7 @@ where
             rtl: false,
             label_spaces: None,
             mnemonic: None,
+            qt: false,
         }
     }
 
@@ -1263,7 +1270,9 @@ struct ButtonWidget<'a, Message, Renderer> {
     /// The letter its label marks ([`Button::mnemonic`]).
     mnemonic: Option<char>,
     /// A push button's label alone, centred across the box inside its
-    /// padding as Qt centres it ([`super::text_line::with_centring`]).
+    /// padding as Qt centres it ([`super::text_line::with_centring`]), or
+    /// a label after an icon laid in that box as Qt lays the two
+    /// ([`beside::BesideIcon`]).
     centres_label: bool,
 }
 
@@ -1814,7 +1823,10 @@ where
     /// The button's widget: its icon, where set, before the label,
     /// `button.icon_text_gap` from it and centred on it, the two at least
     /// the least content size; from right to left the row mirrored, as
-    /// Breeze's (K246).
+    /// Breeze's (K246). Where the theme states `typography.text_metrics`
+    /// `QtFontMetrics`, left to right, the icon and a one-line label lie
+    /// where KDE's Qt lays a push button's, a toolbar button's as a tool
+    /// button's with its text beside its icon (K325, K350).
     fn from(button: Button<'a, Message, Renderer>) -> Self {
         let paint = Rc::new(Cell::new(ButtonPaint::default()));
         let at_rest = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
@@ -1832,10 +1844,13 @@ where
             })
         });
         let mut title = None;
-        let centres_label = icon.is_none()
-            && button.label.is_some()
+        let beside = button.qt && !button.rtl && button.arrow.is_none();
+        let centres_label = button.label.is_some()
             && button.arrow.is_none()
-            && button.kind != ButtonKind::Toolbar;
+            && match icon {
+                Some(_) => beside,
+                None => button.kind != ButtonKind::Toolbar,
+            };
         let content: Element<'a, Message, Theme, Renderer> =
             match (icon, button.label, button.arrow) {
                 (_, label, Some((arrow, trailing))) => {
@@ -1866,6 +1881,12 @@ where
                     };
                     row.into()
                 }
+                (Some(icon), Some(label), None) if beside => Element::new(beside::BesideIcon::new(
+                    icon,
+                    label,
+                    button.gap,
+                    button.kind == ButtonKind::Toolbar,
+                )),
                 (Some(icon), Some(label), None) => {
                     let row = iced_widget::Row::new()
                         .spacing(button.gap)

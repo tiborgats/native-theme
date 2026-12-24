@@ -734,8 +734,16 @@ let controls: Column<'_, Message> = column![
   K325, K350), where iced centres its own width in a push button (up to
   0.07 px apart for Noto Sans at 9 to 19 px, enough to put about one
   label in five on another quarter pixel at a scale of 2) and starts it
-  at the left of Qt's natural width in a tab; a label beside an icon, a
-  tool button's and a text centred elsewhere stand where iced lays them.
+  at the left of Qt's natural width in a tab. Left to right, a button's
+  icon and the label after it lie where Qt lays them: a push button's
+  content centred on whole pixels and its text centred in its natural
+  width made even (`fonts::qt_push_button_with_icon_x`), a toolbar
+  button's text a whole pixel after its icon, as a `QToolButton`'s with
+  its text beside its icon (`fonts::qt_tool_button_with_icon_x`; measured
+  on one not auto-raised), where iced's row centres the two unfloored. A
+  label alone in a tool button, a button's icon and label from right to
+  left (not measured) and a text centred elsewhere stand where iced lays
+  them.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
   (Tab and a press; Space holds it pressed and clicks at the key's release,

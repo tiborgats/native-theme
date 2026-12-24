@@ -73,10 +73,37 @@ pub struct TextLine<'a> {
     qt: bool,
 }
 
+/// How the widget being drawn lays its label ([`with_centring`],
+/// [`beside_icon`]).
+#[derive(Clone, Copy, Debug)]
+enum Centring {
+    /// Centred across this box.
+    Across(Rectangle),
+    /// After an icon `icon` wide and `gap` from it, the two laid in `room`
+    /// as KDE's Qt lays a push button's, or a tool button's where `tool`.
+    Beside {
+        room: Rectangle,
+        icon: f32,
+        gap: f32,
+        tool: bool,
+    },
+}
+
 thread_local! {
-    /// The box the widget being drawn centres its label across
-    /// ([`with_centring`]).
-    static CENTRING: Cell<Option<Rectangle>> = const { Cell::new(None) };
+    /// How the widget being drawn lays its label ([`with_centring`],
+    /// [`beside_icon`]).
+    static CENTRING: Cell<Option<Centring>> = const { Cell::new(None) };
+    /// The left edge of the icon a label drawn beside it put it at
+    /// ([`beside_icon`]).
+    static ICON_X: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+/// `draw` with `centring` stated, restored after it.
+fn stated<R>(centring: Centring, draw: impl FnOnce() -> R) -> R {
+    let before = CENTRING.with(|cell| cell.replace(Some(centring)));
+    let drawn = draw();
+    CENTRING.with(|cell| cell.set(before));
+    drawn
 }
 
 /// `draw` with `room` stated as the box the widget being drawn centres its
@@ -84,13 +111,46 @@ thread_local! {
 /// theme states `typography.text_metrics` `QtFontMetrics` starts where
 /// KDE's Qt starts the pen of a centred text, on the line's advance
 /// (`fonts::qt_centred_pen_x`, K325, K350), where iced centres its own
-/// width. A push button without an icon, a tab and a button's even label
-/// box state theirs.
+/// width. A push button without an icon and a tab state theirs; a
+/// button's icon and label take it as their room ([`beside_icon`]).
 pub(crate) fn with_centring<R>(room: Rectangle, draw: impl FnOnce() -> R) -> R {
-    let before = CENTRING.with(|cell| cell.replace(Some(room)));
-    let drawn = draw();
-    CENTRING.with(|cell| cell.set(before));
-    drawn
+    stated(Centring::Across(room), draw)
+}
+
+/// The box the innermost [`with_centring`] drawing now states, where it is
+/// the innermost centring.
+pub(crate) fn centring_room() -> Option<Rectangle> {
+    match CENTRING.with(Cell::get)? {
+        Centring::Across(room) => Some(room),
+        Centring::Beside { .. } => None,
+    }
+}
+
+/// `draw`, a label after an icon `icon` wide and `gap` from it, the two in
+/// `room`: the first [`TextLine`] it draws whose theme states
+/// `typography.text_metrics` `QtFontMetrics` and that fits where it is
+/// laid starts where KDE's Qt starts the pen of a push button's text beside
+/// its icon (`fonts::qt_push_button_with_icon_x`), or of a tool button's
+/// where `tool` (`fonts::qt_tool_button_with_icon_x`), on its natural width
+/// and advance (K325, K350). The left edge of the icon Qt lays there is
+/// returned; `None` where no line started so, the label then where it is
+/// laid.
+pub(crate) fn beside_icon(
+    room: Rectangle,
+    icon: f32,
+    gap: f32,
+    tool: bool,
+    draw: impl FnOnce(),
+) -> Option<f32> {
+    let before = ICON_X.with(|cell| cell.replace(None));
+    let beside = Centring::Beside {
+        room,
+        icon,
+        gap,
+        tool,
+    };
+    stated(beside, draw);
+    ICON_X.with(|cell| cell.replace(before))
 }
 
 impl<'a> TextLine<'a> {
@@ -115,19 +175,45 @@ impl<'a> TextLine<'a> {
     }
 
     /// Where the pen of `paragraph`, laid in `bounds`, starts where Qt
-    /// centres it ([`with_centring`]): the box stated holds the line
-    /// centred, one line that fits it, whose advance the core reads. `None`
-    /// elsewhere, the line then where it is laid.
+    /// centres it ([`with_centring`]) or lays it beside an icon
+    /// ([`beside_icon`], which takes the icon's place from it): one line
+    /// that fits `bounds`, whose advance and, beside an icon, natural width
+    /// the core reads, and centred in the box stated. `None` elsewhere, the
+    /// line then where it is laid.
     fn pen_x<P: text::Paragraph + 'static>(&self, paragraph: &P, bounds: Rectangle) -> Option<f32> {
-        let room = CENTRING.with(Cell::get).filter(|_| self.qt)?;
-        let centred = (bounds.center_x() - room.center_x()).abs() < NOISE;
-        if !centred || paragraph.min_width() > bounds.width + NOISE {
+        use super::drop_down::bounding;
+        use native_theme::fonts;
+
+        let centring = CENTRING.with(Cell::get).filter(|_| self.qt)?;
+        if paragraph.min_width() > bounds.width + NOISE {
             return None;
         }
-        let advance = super::drop_down::bounding::advance(paragraph)?;
-        Some(native_theme::fonts::qt_centred_pen_x(
-            room.x, room.width, advance,
-        ))
+        match centring {
+            Centring::Across(room) => {
+                if (bounds.center_x() - room.center_x()).abs() >= NOISE {
+                    return None;
+                }
+                let advance = bounding::advance(paragraph)?;
+                Some(fonts::qt_centred_pen_x(room.x, room.width, advance))
+            }
+            Centring::Beside {
+                room,
+                icon,
+                gap,
+                tool,
+            } => {
+                let natural = u32::from(bounding::natural_units(paragraph, scale::current())?);
+                let (icon_x, pen) = if tool {
+                    fonts::qt_tool_button_with_icon_x(room.width, icon, gap, natural)
+                } else {
+                    let advance = bounding::advance(paragraph)?;
+                    fonts::qt_push_button_with_icon_x(room.width, icon, gap, natural, advance)
+                };
+                CENTRING.with(|cell| cell.set(None));
+                ICON_X.with(|cell| cell.set(Some(room.x + icon_x)));
+                Some(room.x + pen)
+            }
+        }
     }
 
     /// The text's colour in place of the one round it: a style's own where
