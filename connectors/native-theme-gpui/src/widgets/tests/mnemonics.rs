@@ -1021,7 +1021,8 @@ fn a_check_boxs_split_label_is_clipped_to_its_rect(base: &mut TestAppContext) {
         println!("Noto Sans figures skipped: {reason}");
         return;
     }
-    let controls: [(&str, fn() -> AnyElement); 2] = [
+    type Make = fn() -> AnyElement;
+    let controls: [(&str, Make); 2] = [
         ("check box", || {
             Checkbox::new("wrap")
                 .label("A&V")
