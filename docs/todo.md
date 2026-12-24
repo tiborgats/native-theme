@@ -46,6 +46,9 @@ not look for one.
       `XftAntialias` / `XftSubPixel` in `kdeglobals`, GNOME's
       `org.gnome.desktop.interface font-hinting` / `font-antialiasing`,
       Windows ClearType, macOS font smoothing.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced maps none of `typography.rendering`: its
+      texts are always hinted, whatever `typography.rendering.hinting` states (README *Limits*). Left for iced: a
+      mapping, or a trial and a limits row saying why none.
 
       Since 0.7.1 native-theme reads no X resource: its font DPI is 96 on every Linux
       desktop, where it read `Xft.dpi` before
@@ -150,6 +153,10 @@ not look for one.
       three its mark is not the icon set's, while a menu's and a list's check mark are
       (`docs/archive/todo_v0.7.1_gpui-widget-icons-rationale.md` W8). A mark's shape in the model
       would give the connector's mark one.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's stated mark from its points (2a72d3899, eadc091a9; tests
+      `mark_svg_holds_the_points`, `mark_pixels_follow_the_points`). Left: the other connectors' parts and the
+      other desktops' marks (0.8.4, 0.8.5).
 
 ### Slider: the thumb's outline or shadow
 
@@ -315,6 +322,10 @@ not look for one.
       (`native-theme/src/model/widgets/mod.rs`, `SpinnerTheme`, no
       `soft_option`), so the same model decision covers both
       fields; the presets keep the values until it is made.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: kde-breeze leaves
+      the ring's stroke and diameter unstated and states `SpinnerKind::Icon` (7a066f977; core test
+      `kde_leaves_the_spinner_s_ring_and_the_status_text_unstated`), and iced draws the icon for that kind
+      (09f6a5f53; test `each_kind_draws_its_own`). Left: macos-monterey's and adwaita's 2.0 (0.8.4).
 
 ### Presets: the scrollbar thumb colour platform-facts measures
 
@@ -436,6 +447,9 @@ not look for one.
       all eight classes into one colour
       (`/usr/include/KF6/KIconThemes/kiconcolors.h:40-42`), and rewrites the
       stylesheet for a theme that follows the colour scheme.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: the connector loads icons
+      with `IconColors::from_theme` (f613799e0; test `a_fixture_icon_under_a_red_scheme_is_red`: Breeze's stock
+      #232629 gone, the scheme's red drawn under `FollowsColorScheme=true`). Left: gpui's and egui's parts.
 
 ### Icons: no role for a caret
 
@@ -589,6 +603,10 @@ model, the platform presets and the three connectors
 - [ ] [error 0.8.3] (backlog 821) **The expander's arrow glyph.** KDE, GNOME and Windows draw a chevron,
       macOS a triangle (§2.27, `arrow_side` row); the model states no shape, so
       the iced showcase and egui draw a filled triangle and gpui a chevron.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: the expander's
+      arrow is `marks.arrow`, Breeze's chevron (2a72d3899; tests `mark_svg_holds_the_points`,
+      `expander_arrow_draws_its_colour_or_the_one_handed_down`). Left: egui's triangle and the other desktops
+      (0.8.4).
 - [ ] [error 0.8.3] (backlog 829) **Card as a group box** (CORE-PLAN3b item 6): KDE's `QGroupBox` pads 8,
       macOS's `NSBox` 5 — awaits the maintainer's ruling on whether a group box
       is the model's card.
@@ -767,6 +785,10 @@ model, the platform presets and the three connectors
       review is assigned.
       M8 T21 fix round 1 (2026-10-17): [1.0], not [v0.7.0]: a model change
       that no plan schedules fits neither of the header's `[v0.7.0]` clauses.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: kde-breeze states
+      no status text (K121) and iced keeps its own pair where it is unstated (4b7c1cba0; tests
+      `warning_text_is_iceds_pair_where_unstated`, `an_unstated_status_text_keeps_the_generated_pair`). Left: the
+      other connectors' parts.
 
 ### macOS: the reader and the SF Symbols loader on macOS 10.15 and earlier
 
@@ -1297,6 +1319,10 @@ model, the platform presets and the three connectors
       No toolkit of the three takes these four. Each is a field and a step
       of its own, with its facts rows and presets, once a toolkit draws it
       or an application asks for it.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done in iced: `caret.width` is drawn by
+      `widgets::TextField` and `TextArea` (79cbb98cb, c227546ef; test `caret_is_as_wide_as_the_theme_states`).
+      Left: the blink style, a read-only field's caret, a secondary caret and a caret kept solid while typing, for
+      which the model has no field.
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
@@ -1636,6 +1662,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       is `combo_box.open_background` and `open_border_color`, #c3e5f6 / #2f5368 under
       #3daee9 (`kde-breeze.toml` `[light.combo_box] open_background, open_border_color`,
       and dark).
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done in iced for KDE: S1
+      (`the_line_lies_on_the_inner_edge`), S2 to S4 (a68cce74a, 198be1a34: `the_handles_line_pixel_is_breezes`,
+      `the_handle_by_state`) and L2 (3ab40a3b4: `a_list_without_the_focus_draws_the_inactive_selection`). Left for
+      iced: L3 (selected and hovered, `lighter(110)`) and L4 (the row's own box), which no test holds.
 - [ ] [error 0.8.3] (backlog 2074) **A menu's shortcut text.** Breeze letters a menu item's shortcut in a
       colour of its own at rest, under the pointer and pressed, `HighlightedText` at 0.7
       on a pressed item (`docs/issues/0004_kde-leftovers-rationale.md` E2, §3); measured
@@ -1657,6 +1687,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       pressed and disabled shortcut unmapped; the gpui showcase draws the shortcut at rest, on the highlighted row
       and pressed, and the iced showcase at rest, a pressed row's shortcut keeping that colour (ea4b8a992). The
       other platforms' shortcut colours (MAC-MN04, W1-048, MAT-M4) stay open.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: `widgets::menu`'s
+      rows draw `menu.shortcut` at rest, hovered, pressed and disabled (0e11da7dc; test
+      `row_states_and_shortcut`). Left: the other desktops' shortcut colours (0.8.4) and the other connectors'
+      parts.
 - [ ] [error 0.8.3] (backlog 2102) **KDE: a menu's frame is Qt Quick's, its fill Qt Widgets'.**
       `docs/platform-facts.md` §2.6's KDE `background_color` cell records a Qt
       Widgets menu's panel outlined 1 px in
@@ -1677,6 +1711,9 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       menu's border a border of its own kind, which the model does not give it
       today (`native-theme/src/model/widgets/mod.rs`, `MenuTheme`). Not part of
       `docs/issues/0004_kde-open-items-rationale.md`'s step 1.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced frames a menu by `menu.panel`'s stroke
+      where it is stated, else `popover.panel`'s (`styles::aw::menu`). Left for iced: a test that under kde-breeze
+      the frame is the menu panel's line, not the popover's.
 - [ ] [error 0.8.4] (backlog 2122) **The focus ring's keyboard rule on GNOME and macOS.**
       `defaults.focus_ring_keyboard_only` is unset for adwaita and the macOS presets
       (`docs/platform-facts.md`, `focus_ring_keyboard_only`). GNOME shows its ring for
@@ -1771,6 +1808,9 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       there. To do: read the four platforms into `docs/platform-facts.md` §2.13, add the field, and
       build the showcases' tool buttons from it (egui `Button::sense(Sense::CLICK)`, gpui
       `Button::tab_stop(false)`).
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: a
+      `widgets::Button` of the toolbar kind is no Tab stop under `toolbar.button_takes_focus` `Some(false)`
+      (3c46513fc; test `tab_reaches_buttons_in_order_passing_a_tool_button_over`). Left: egui's and gpui's parts.
 
 ### Dialog: the platform's vertical placement
 
@@ -1790,6 +1830,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       patch: `DialogTheme` is not `#[non_exhaustive]`
       (`native-theme/src/model/widgets/mod.rs:811-817` at 3987442e), so a new
       public field breaks struct literals; a later minor release may carry it.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: `widgets::Dialog`
+      stands its panel where `layout.overlay_dialog_placement` states (c3210a264, 1452750e2; tests
+      `dialog_middle_rounds_the_half_up`, `a_theme_stating_no_overlay_placement_centres_the_panel_as_iced`). Left:
+      the other connectors' parts.
 
 ### Values the v0.7.1 gap map found against their sources
 
@@ -1840,6 +1884,11 @@ KColorScheme 8bb948c4, to be re-pinned to the release tags `platform-facts.md` u
       *Issue #4 (0.7.2, 2026-11-18, b1fc42ba):* (9) is fixed: kde-breeze and the reader
       state Breeze's band, and the iced and egui connectors and the gpui connector's
       own controls draw it only after a key press.
+      *iced, 2026-12-24 (stale audit; each test named run green):* In iced: (5) the combo box's shadow is drawn by
+      `widgets::DropDown` (ea5014f3f); (8) the caret in the View text by `TextField` (79cbb98cb); (7) disabled
+      text is backlog 764, closed in core round 47 (8c86017d8). Left for iced: (2) `[Colors:Header][Inactive]`,
+      read by core, which iced cannot show on a title bar (limits L119); no test closes (2) or (7) item by
+      item.
 - [ ] [error 0.8.4] (backlog 2295) **GNOME** (libadwaita 1.10.0, `src/stylesheet/`; GTK 4.24.1). (1) The
       tooltip sets `box-shadow: none` (`widgets/_tooltip.scss:15`); the facts say it
       casts one. (2) Menu items are rounded, `$menu_radius` 9 (`widgets/_menus.scss:138`),
@@ -2031,6 +2080,10 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       size for the mixed state is not in the facts. Read each platform's source for
       it into `docs/platform-facts.md` §2.5, beside *Checkbox: the check mark's glyph
       and size* (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T3).
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's `marks.mixed`, three 2 by 2 squares (eadc091a9, 2a72d3899; test
+      `mark_svg_holds_the_points`: the squares at x 3, 7, 11, y 7). Left: gpui's part and the other desktops
+      (0.8.4, 0.8.5).
 
 ### platform-facts: what reveals a hidden Windows scroll bar
 
@@ -2143,6 +2196,9 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
       stripes get the exception. Lanes: gpui, egui and iced; limits L218 names it. Built in iced (test
       `kde_breezes_stripes_move_under_every_motion`, README's sentence).
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built (05ce85831; test
+      `kde_breezes_stripes_move_under_every_motion`: under `Reduced` and `None` the busy bar still asks a redraw
+      and moves). Left: gpui's and egui-widgets' parts.
 
 ## Toolkit Connectors
 
@@ -3265,6 +3321,11 @@ What is still open on the iced side:
       `menu.font.color` on `MenuBar` (`menu_bar::Style` has no text colour);
       `list.row_height` is reachable only indirectly, as the vertical padding
       of `SelectionList::new_with`.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Most receivers now exist in iced's own widgets
+      (README *Limits*): the scroll handle's least length (`widgets::scroll`), the table's style
+      (`widgets::Table`), the tick marks (`widgets::Slider`), the tab's least size (`widgets::TabBar`), the side
+      bar's and list's corners, the menu's text colours, the progress bar's least width, the tooltip's widest, the
+      pane lines at rest, the font family. Left for iced: each traced to its test, and `list.row_height` checked.
 - [ ] [error 0.8.3] (backlog 3622) iced_aw 0.14.1 defects found by the showcase self-tests, worth filing:
       `ContextMenu::operate` hands the open popup the underlay's layout
       (`context_menu.rs:176-200`), which panics any `iced_test` selector
@@ -3376,6 +3437,9 @@ What is still open on the iced side:
       Carousel, the charts and the plot tooltip at once. Decide first whether
       a *theme* should carry motion at all, or whether this belongs with the
       accessibility preferences.
+      *iced, 2026-12-24 (stale audit; each test named run green):* kde-breeze states `motion_tokens` (7a066f977);
+      iced reads none. Left for iced: whether it has a receiver for them, settled and written down (with backlog
+      5858).
 - [ ] [error 0.8.4] (backlog 3845) Preset font families that are not installed: GPUI resolves a named,
       missing family through its fallback stack on every text run (upstream's
       statement, gpui-component 0.6.4 `src/theme/system_font.rs:3-9`; not
@@ -3518,6 +3582,9 @@ the gap — closing it is a change, and each wants its own decision.
       writes `interaction.tooltip_delay` (73e8c5ca), iced's
       `tooltip_show_delay` is for `Tooltip::delay` (138c2674). The sidebar
       width stays open.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::SideBar` takes
+      kde-breeze's `sidebar.width` 300 (K116; 11f1cd6db; test `the_side_bar_is_the_stated_width`). Left: the other
+      connectors' parts.
 - [ ] [error 0.8.4] (backlog 4250) **Platform icons inside widgets: how far can it go?** `Icon` takes a path
       or raw SVG bytes (`icon.rs:117-131`), and this connector already
       rasterises the platform's icon theme, so the type is not the obstacle —
@@ -4965,6 +5032,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       marks. Every preset but none states the marks' length, and no connector draws a mark. Crate:
       egui-widgets, gpui, iced; size M; checked: snapshots slider.tick_length in all seven; no reader of it in
       the three connectors. A setting of our own sliders; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::Slider` draws
+      the marks at `slider.tick_length` (8a166eb9d; tests `a_mark_under_each_value_at_the_handles_centre`,
+      `marks_on_each_side_and_none_outside_the_range`, `marks_above_alone_take_their_stated_length`). Left:
+      egui-widgets' and gpui's parts.
 - [ ] [error 0.8.4] (limits L84) egui README, Limits: A button's image has the label's colour; the application
       loads the icon per state. Icons do not follow the stated colour by themselves. Crate: egui; size S;
       checked: README *Buttons*; goes with the button above; release in the sorting: 0.8.4.
@@ -5251,6 +5322,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       stroke is `Unmapped`. As in gpui: Windows' darker edge is missing, a line on one side is not drawn.
       Crate: iced; size M; checked: README. Way round: lines of our own over the widget; release in the
       sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done: `part_box` and the crate's widgets draw a
+      line on each side as stated (cb206dabe; tests `one_side_draws_one_quad`,
+      `a_side_meeting_a_rounded_corner_draws_no_line`). Left: iced's own widgets drawn through `styles::*` keep
+      one colour and width (`Stroke::prevailing`), a line on one side drawn as none; Windows' edge is 0.8.4.
 - [ ] [error 0.8.4] (limits L121) iced README, Limits: Continuous corners are drawn as circles. As in gpui.
       Crate: iced; size L; checked: iced's canvas can draw the curve (not tried); release in the sorting:
       0.8.4.
@@ -5261,6 +5336,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       under it. The fill runs under the outline, as in gpui, where the same is an error with two ways round;
       nothing was tried here. Crate: iced; size M; checked: connectors/native-theme-iced/src/mapping.rs, the
       module text; not seen (class corrected 2026-12-14); release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done: the crate's painter ends the fill where
+      the line's alignment says, at a translucent line's inner edge (72769ab02; test
+      `a_buttons_fill_ends_where_its_parts_line_lies`). Left: iced's own widgets drawn through `styles::*` on
+      tiny-skia may still show the fill under a translucent outline (README *Limits*).
 - [ ] [error 0.8.4] (limits L130) iced README, Limits: `focus_ring` draws rings only. Windows' line under a
       focused field is not drawn. Crate: iced; size M; checked: windows.md D22; `focus_ring.rs` is ours and
       can draw a line; release in the sorting: 0.8.4.
@@ -5701,6 +5780,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       of a theme that states `segment_gap` are the crate's own parts and end it where `align` says (a guard:
       `a_segments_fill_ends_at_its_lines_inner_edge`); those of a theme without one, a menu bar's title and
       an expander's header draw no line (review 27, S2).
+      *iced, 2026-12-24 (stale audit; each test named run green):* In iced, closed for `widgets::Button`,
+      `widgets::TextField` and the segments (test `a_segments_fill_ends_at_its_lines_inner_edge`). Left for iced:
+      `TextArea`, the number field and iced's and iced_aw's own widgets, which keep the toolkit's end (README).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
@@ -5806,6 +5888,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       inset each row inside its own element, which iced_aw takes as any element (not tried). Size M; checked:
       iced_aw 0.14.1 menu_tree.rs: setters `max_width, width, spacing, offset, padding`; `Item::new(impl
       Into<Element>)`; release in the sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::menu` starts
+      its panel at its title's left edge (0e11da7dc; test `panel_starts_under_its_title`), so the group's reason
+      (iced_aw's `Aod`) no longer holds for iced. The group in docs/showcase-exceptions.toml stands until a parity
+      run of the three showcases' dumps shows whether its keys still differ.
 - [ ] [error 0.8.4] (exceptions 189) The room round a menu separator on the other desktops. KDE's part is built and
       closed (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). adwaita states
       the separator's line alone, where gnome.md 3.4 gives a margin of 6 above and below and the panel's padding 6;
@@ -5845,6 +5931,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       of its own. Upstream, workaround possible: the showcase's page tabs are a row of its own already; use it
       here (as 993). Size M; checked: showcase-iced.rs `aw_tab_height`, `tab_row`; the figures are the
       reason's; release in the sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: the Basic page's tabs are
+      `widgets::TabBar`, 30 high under kde-breeze (11f1cd6db; test `the_bar_is_as_tall_as_breeze_states`), so the
+      group's reason (iced_aw's `TabBar`, about 37 px) no longer holds for iced. The group stands until a parity
+      run of the three showcases' dumps shows whether its keys still differ.
 - [ ] [error 0.8.3] (exceptions 409) `menu@kde-breeze:chrome.side_panel.settings.mode.border` and 6 more: no
       defect of its own: goes when the menus agree (182, 189) and the shadows are stated (gnome.md 3.21,
       kde.md B20, material.md C10). Two keys (`chrome.page_tabs.basic.fill`) carry a note "undecided" since
@@ -5928,6 +6018,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       says the mark fills the box on three platforms. The values are to be collected; no fact row names them.
       Size M; checked: snapshots checkbox.checkmark: colour and stroke only; platform-facts.md §2.5; release
       in the sorting: 0.8.3+0.8.5.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's mark at its stated size 16 (K36, K37; test
+      `mark_svg_holds_the_points`), so "iced draws egui's tick" no longer holds. Left: egui's tick and
+      material-3's part (0.8.5); the group stands until a parity run of the three showcases' dumps.
 - [ ] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
       is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
       and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
@@ -6029,6 +6123,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
       expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27; release in the
       sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: iced draws Breeze's
+      chevron (2a72d3899; see backlog 821), so "iced and egui fill a triangle" no longer holds for iced. Left:
+      egui's triangle; the group stands until a parity run of the three showcases' dumps.
 - [ ] [error 0.8.3] (exceptions 972) `kde-breeze:basic.expander.more.title.y`: the reason speaks of
       material-3, the key is kde-breeze's; kde.md D24 changes the header there. Size S; checked: keys read;
       release in the sorting: 0.8.3.
@@ -6379,6 +6476,10 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       not read. On kde-breeze the drop-down so lies four to five levels from
       Breeze's combo popup (#f4f5f5 against #eff0f1 in light, #1c1f22 against
       #202326 in dark).
+      *iced, 2026-12-24 (stale audit; each test named run green):* `widgets::DropDown` draws kde-breeze's
+      `combo_box.list` as a view's field (test `list_stated_and_unstated` holds its width and rows, not its fill).
+      Left for iced: a test of the list's fill against Breeze's popup (#eff0f1 / #202326), and iced's own
+      `PickList` and `ComboBox`, which `styles::menu` still fills with the menu's colour.
 
 ### Documentation audit of 0.7.1: what needs more than a text edit
 - [ ] [error 0.8.4] (backlog 5693) `menu.border.corner_radius` means two things: KDE's is a hovered
@@ -6496,6 +6597,8 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       it, check that the row gives this value (not checked in M2.FS).
 - [ ] [error 0.8.3] (backlog 5858) Motion tokens: no bundled preset states any, so no connector maps them yet (gpui-component's
       `MotionTokens` slots and the model's tokens are not paired; built in the first unit that states them).
+      *iced, 2026-12-24 (stale audit; each test named run green):* The premise changed: kde-breeze states
+      `motion_tokens` (7a066f977). iced maps none; whether it has a receiver is the work of backlog 3815.
 
 ### 0.8.0's checked buttons: what the parked facts leave pending (2026-11-23)
 
@@ -6576,6 +6679,10 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       geometry (offset, blur, spread, colour, the layers) from its source or a measurement, with
       the gap map's rows for elevation and shadows
       (`docs/archive/todo_v0.8.0_model-completeness-gap-map.md`).
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: `part_box` draws
+      every shadow layer kde-breeze states (K1, K6, K7; cb206dabe; tests `shadow_outside_the_panel`,
+      `a_submenus_shadow_is_k1s_over_its_parent_too`); `styles::*` keep one outer layer (README). Left: the other
+      connectors' parts.
 
 ### 0.8.0's presets: the macOS generation without the `macos` feature (2026-11-24)
 
