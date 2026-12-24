@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
-use super::{Current, current_key, current_row, list_row};
+use super::{Current, current_key, current_row, item_label, list_row};
 use crate::highlight::Highlight;
 use crate::{reads, text};
 
@@ -29,8 +29,10 @@ pub fn color_row(ui: &mut egui::Ui, selected: bool, color: egui::Color32) -> egu
 /// row does is the application's, a colour dialog for one; an Enter that clicks it is not passed
 /// on to the dialog the drop-down is in.
 ///
-/// The text stands at the row's left in both directions, as KDE draws it; it is `list.item_label`'s,
-/// and over a box black or white by the swatch's rule.
+/// The text stands at the row's left in both directions, as KDE draws it; it is `list.item_label`'s
+/// where the swatch is stated, every row an item view's then, else the drop-down's own row text
+/// (`combo_box.item_label`, the list's where it states nothing); and over a box black or white by
+/// the swatch's rule.
 pub fn color_text_row(
     ui: &mut egui::Ui,
     selected: bool,
@@ -161,7 +163,7 @@ fn swatch_row(
 }
 
 /// The list's own row, a box in its content's room, square, and the text over it in the row's
-/// colour.
+/// colour, `combo_box.item_label`'s.
 fn plain_row(
     ui: &mut egui::Ui,
     r: Option<&NtResolvedTheme>,
@@ -191,14 +193,14 @@ fn plain_row(
             WidgetState::NONE
         };
         let ink = r
-            .and_then(|r| reads::text_color_of(&r.list.item_label(state)))
+            .and_then(|r| reads::text_color_of(&item_label(r, state)))
             .unwrap_or(
                 ui.style()
                     .interact_selectable(&response, selected)
                     .text_color(),
             );
         let galley = text::line(ui, egui::RichText::new(words).color(ink), room.width());
-        let label = r.map(|r| r.list.item_label(state));
+        let label = r.map(|r| item_label(r, state));
         let top = text::centred(ui.ctx(), &galley, room.center().y, label.as_ref());
         let at = egui::pos2(room.left(), top);
         ui.painter_at(response.rect).galley(at, galley, ink);

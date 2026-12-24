@@ -1037,14 +1037,13 @@ impl Line {
 /// `menu.section.min_height` high at least; its text stands inside `menu.section.padding`,
 /// centred across the room the padding leaves, and the separator's line, its colour and width,
 /// runs from `menu.section.gap` after the text's advance to the padding's trailing side, on the
-/// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise the
-/// text stands from the separator's inset on, and the line after it to the other inset,
-/// `Spacing::item_spacing`'s width after it. The text is drawn in the family the atlas draws
+/// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise it
+/// is egui's own heading, the text a label and `Ui::separator` under it, the separator in the
+/// line the theme gives egui's. The text is drawn in the family the atlas draws
 /// `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
 /// another family, weight or slant than the body's (kde-breeze's weight 700, K89) and the
-/// atlas's font plan has one. Unstated, the weak text of `Ui::weak`, and egui's own separator under
-/// it where the theme states no separator line. The row after it is as far from it as from an
-/// item ([`Item`]).
+/// atlas's font plan has one; its colour unstated, the weak text of `Ui::weak`. The row after it
+/// is as far from it as from an item ([`Item`]).
 pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
@@ -1058,8 +1057,6 @@ fn section_in(
     r: Option<&ResolvedTheme>,
     text: &str,
 ) -> egui::Response {
-    let enabled = ui.is_enabled();
-    let line = r.and_then(|r| Line::of(r, enabled));
     let label = r.map(|r| &r.menu.section_label);
     let mut rich = egui::RichText::new(text);
     if let Some((atlas, label)) = atlas.zip(label) {
@@ -1077,28 +1074,12 @@ fn section_in(
     }
     if let Some((r, room)) = r.and_then(|r| Some(r).zip(SectionRoom::of(r))) {
         let rtl = r.context.direction == Direction::Rtl;
+        let line = Line::of(r, ui.is_enabled());
         return text::settled(ui, label, |ui| room.show(ui, rich, line, rtl));
     }
-    let response = ui
-        .horizontal(|ui| {
-            if let Some(line) = line {
-                ui.add_space(line.left);
-            }
-            let shown = ui.add(egui::Label::new(rich).selectable(false));
-            if let Some(line) = line {
-                let left = shown.rect.right() + ui.spacing().item_spacing.x;
-                let right = ui.max_rect().right() - line.right;
-                if left < right {
-                    let top = shown.rect.center().y - 0.5 * line.width;
-                    line.paint(ui, left, right, top);
-                }
-            }
-            shown
-        })
-        .inner;
-    if line.is_none() {
-        let _ = ui.separator();
-    }
+    // egui's own heading: the label, and the separator under it
+    let response = ui.add(egui::Label::new(rich).selectable(false));
+    let _ = ui.separator();
     response
 }
 

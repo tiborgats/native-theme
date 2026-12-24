@@ -3,7 +3,7 @@
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     ComboBoxInteraction, Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    WidgetState,
+    TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
 use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
@@ -602,7 +602,8 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
 /// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`; a property the
 /// item does not state comes from the list's rows, `list.highlight(HOVER)` for the current one,
-/// then `list.row` in the row's state; the text is `list.item_label`'s and an image at
+/// then `list.row` in the row's state; the text is `combo_box.item_label`'s, the list's
+/// `list.item_label` where it states nothing, and an image at
 /// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
 /// caller's to give, `native_theme::icons::gray_icon`), each where stated, the list's cell's own otherwise. The rows of one list are the rows added to one
 /// popup; [`ComboBox`] starts a list opened again at the chosen row.
@@ -686,7 +687,7 @@ fn list_row<'a>(
         }
         let button =
             egui::Button::selectable(selected, atoms).frame_when_inactive(qt && is_current);
-        let words = r.list.item_label(state);
+        let words = item_label(r, state);
         reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))
     })
     .inner
@@ -974,6 +975,18 @@ impl Current {
     }
 }
 
+/// The text of a row of the open list at `state`: `combo_box.item_label(state)`, or, where it
+/// states nothing, the list's own, `list.item_label(state)`, as the model's
+/// `ComboBoxWidget::item_label` names.
+pub(crate) fn item_label(r: &NtResolvedTheme, state: WidgetState) -> TextStyle {
+    let own = r.combo_box.item_label(state);
+    if own.stated.is_empty() {
+        r.list.item_label(state)
+    } else {
+        own
+    }
+}
+
 /// The look of a row of the open list in one state ([`row`]): each value where the theme states
 /// it, the list cell's own otherwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -988,7 +1001,7 @@ pub(crate) struct RowLook {
 impl RowLook {
     /// The row at `state`: `combo_box.item(state)`, then, for a current row (`HOVER`),
     /// `list.highlight(HOVER)`, then `list.row(state)`, each property where the first of them
-    /// states it; the text `list.item_label(state)`'s. A fill egui cannot paint is a note in
+    /// states it; the text [`item_label`]'s. A fill egui cannot paint is a note in
     /// `unmapped`.
     pub(crate) fn of(r: &NtResolvedTheme, state: WidgetState, unmapped: &mut Vec<Note>) -> Self {
         let item = r.combo_box.item(state);
@@ -1016,7 +1029,7 @@ impl RowLook {
                 .and_then(|(p, _)| reads::stroke_width_of(p))
                 .and_then(scope::length),
             radius: first(PartStated::CORNERS).and_then(|(p, _)| reads::radius_of(p)),
-            text: reads::text_color_of(&r.list.item_label(state)),
+            text: reads::text_color_of(&item_label(r, state)),
         }
     }
 

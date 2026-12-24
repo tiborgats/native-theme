@@ -114,7 +114,7 @@ fn a_drop_downs_text_is_on_its_row() -> TestResult {
 #[test]
 fn a_list_rows_text_is_on_its_row() -> TestResult {
     let add = |ui: &mut egui::Ui| combo_box::row(ui, false, "Banana");
-    rows::on_the_row(|r| r.list.item_label(REST), "Banana", add, centre)
+    rows::on_the_row(|r| combo_box::item_label(r, REST), "Banana", add, centre)
 }
 
 #[test]

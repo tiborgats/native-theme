@@ -488,3 +488,47 @@ fn the_open_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
     );
     Ok(())
 }
+
+/// A row's text is the drop-down's own, `combo_box.item_label` in the row's state, which
+/// kde-breeze states (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132), not the
+/// list's `list.item_label`; a colour a theme states there is every row's.
+#[test]
+fn a_rows_text_is_the_drop_downs_own() -> TestResult {
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\nitem_label.color = \"#ff0000\"\n";
+    let red = egui::Color32::from_rgb(255, 0, 0);
+    for (theme, stated) in [
+        (NtTheme::preset(Preset::KdeBreeze), None),
+        (patched_theme(Preset::KdeBreeze, patch), Some(red)),
+    ] {
+        let r = light(&theme);
+        let ctx = installed(&theme);
+        let rows = Rows::default();
+        let out = open(&ctx, (3, 1), &rows);
+        for (i, state) in [
+            (0, WidgetState::NONE),
+            (1, WidgetState::HOVER),
+            (2, WidgetState::NONE),
+        ] {
+            let own = r.combo_box.item_label(state);
+            assert!(!own.stated.is_empty(), "kde-breeze states the rows' text");
+            let want = crate::reads::text_color_of(&own);
+            if stated.is_some() {
+                // the patch's colour, which no `list.item_label` holds
+                assert_eq!(want, stated, "the patch reaches combo_box.item_label");
+            }
+            let words = format!("Row {i}");
+            // the list's row, drawn over the field, which shows the chosen row's text too
+            let got = flat(&out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Text(text) if text.galley.text() == words => {
+                        Some(text.override_text_color.unwrap_or(text.fallback_color))
+                    }
+                    _ => None,
+                })
+                .next_back();
+            assert_eq!(got, want, "{words}, {stated:?}");
+        }
+    }
+    Ok(())
+}

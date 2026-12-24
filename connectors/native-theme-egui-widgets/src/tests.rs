@@ -1880,11 +1880,11 @@ fn the_painted_arc_is_the_themes() -> TestResult {
     Ok(())
 }
 
-/// The painted arc turns but keeps egui's widest sweep, 240°, at every frame: egui's own
-/// `240° · sin(time)` is nothing at time 0, which a still frame catches as a dot.
+/// Under reduced motion the painted arc stands still at egui's widest sweep, 240°, at every
+/// frame; moving, it sweeps as egui's own (`tests::spinner::the_arc_sweeps_as_eguis`).
 #[test]
-fn the_painted_arc_keeps_its_sweep() -> TestResult {
-    let ctx = installed(&arc_theme(Preset::Adwaita));
+fn a_still_arc_keeps_the_widest_sweep() -> TestResult {
+    let ctx = installed_still(&arc_theme(Preset::Adwaita));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)

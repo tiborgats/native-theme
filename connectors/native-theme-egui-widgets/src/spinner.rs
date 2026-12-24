@@ -22,7 +22,8 @@ use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade_from};
 
 use crate::{reads, scope};
 
-/// The painted arc's widest sweep, egui's own (`egui/src/widgets/spinner.rs:49`).
+/// The painted arc's widest sweep, egui's own, which egui scales by the sine of the time
+/// (`egui/src/widgets/spinner.rs:49`).
 const SWEEP_DEGREES: f64 = 240.0;
 /// The painted arc's fewest and most points, egui's own (`egui/src/widgets/spinner.rs:46`).
 const MIN_POINTS: u8 = 8;
@@ -55,9 +56,9 @@ const EGUI_STROKE: f32 = 3.0;
 /// hardcodes its stroke width, so `spinner.stroke_width` cannot reach it. The
 /// arc is `spinner.diameter` across its outer edge, in `spinner.color` at
 /// `spinner.stroke_width`, or at egui's own 3 where the theme states none
-/// (`ResolvedTheme::states`). It turns as egui's does, one turn a second, and
-/// always sweeps egui's widest arc, 240°: egui's own sweep shrinks to nothing
-/// twice a cycle, which a still frame catches as a dot.
+/// (`ResolvedTheme::states`). It turns and sweeps as egui's does, one turn a second, its sweep
+/// 240° times the sine of the time (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::paint_at`);
+/// standing still it sweeps egui's widest, 240°.
 ///
 /// Each of them comes from nothing over `spinner.fade` where it is first shown, and goes back to
 /// nothing over it where it is stopped ([`Spinner::running`]); where the theme states no fade, at
@@ -602,12 +603,12 @@ fn paint_indicator(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) -> bool {
 fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
     let radius = (0.5 * (paint.diameter - paint.stroke_width)).max(0.0);
     let points = u8_from_f32_saturating(radius).clamp(MIN_POINTS, MAX_POINTS);
-    let sweep = SWEEP_DEGREES.to_radians();
-    let start = if paint.reduce_motion {
-        0.0
+    let (start, sweep) = if paint.reduce_motion {
+        (0.0, SWEEP_DEGREES.to_radians())
     } else {
         ui.ctx().request_repaint(); // animated, as egui's (`:39-40`)
-        ui.input(|i| i.time) * TAU
+        let time = ui.input(|i| i.time);
+        (time * TAU, SWEEP_DEGREES.to_radians() * time.sin())
     };
     let path: Vec<egui::Pos2> = (0..points)
         .map(|i| {
