@@ -297,8 +297,9 @@ pub use geometry::{
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, LayoutMetrics,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
+    TabIndicatorSide, TitleAlign,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -368,12 +369,13 @@ pub use style::{
     fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
-    Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextRendering, Typography,
+    Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
+    TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
-    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget, TagParts,
-    TagWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarNamesEnd,
+    CalendarWidget, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
+    TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
