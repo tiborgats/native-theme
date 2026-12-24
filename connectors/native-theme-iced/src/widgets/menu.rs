@@ -1,7 +1,7 @@
 //! A menu's panel and a menu bar in the theme's look, on `iced_aw`'s
 //! `Menu` and `MenuBar`, which keep opening, closing and placing the menus:
 //! [`panel`] lays out [`Entry`]s, [`bar`] a row of titles, each opening a
-//! panel. The rows, separators and headings are the crate's own: each row
+//! panel, and [`context`] a context menu on `iced_aw`'s `ContextMenu`. The rows, separators and headings are the crate's own: each row
 //! draws `menu.item`, `menu.item_label`, `menu.shortcut`, `menu.icon` and
 //! `menu.submenu_arrow` in its state (at rest, hovered, pressed, disabled),
 //! a check box or radio button where it is checkable, and the first entry
@@ -2534,7 +2534,9 @@ where
 /// entries give no menu (`None`): give such a title `Item::new`, as
 /// `iced_aw` cannot lay out a menu with none (iced_aw 0.14.1
 /// `Menu::layout` indexes its first entry), and [`bar`] opens no menu for
-/// it.
+/// it. Its keys and its rows' letters are led by the connector's bar
+/// ([`bar`], [`mnemonic_bar`]); in an application's own `iced_aw`
+/// `MenuBar` no key reaches its rows, and a context menu is [`context`]'s.
 ///
 /// # Errors
 ///
@@ -4824,6 +4826,738 @@ where
         self.inner
             .as_overlay()
             .mouse_interaction(layout, self.back(cursor), renderer)
+    }
+
+    fn overlay<'c>(
+        &'c mut self,
+        layout: Layout<'c>,
+        renderer: &Renderer,
+    ) -> Option<overlay::Element<'c, Message, Theme, Renderer>> {
+        self.inner.as_overlay_mut().overlay(layout, renderer)
+    }
+
+    fn index(&self) -> f32 {
+        self.inner.as_overlay().index()
+    }
+}
+
+/// A context menu in the theme's look over `underlay`: `iced_aw`'s
+/// `ContextMenu`, which opens it at a press of the right button over the
+/// underlay with its panel's corner at the pointer, flipped to stay in the
+/// window, and closes it at a press outside it, its rows the crate's
+/// ([`Entry`]) in one menu, its panel painted and laid as a bar's menu's
+/// ([`panel`]). Its keys are a bar's menu's (kde-more.md K573 to K578):
+/// Down, Up, Home, End, Page Up and Page Down move the current row, Return
+/// triggers it and closes the menu, Escape closes it; a letter is taken as
+/// `native_theme::fonts::mnemonic_in_context_menu` has it, the window bar's
+/// titles `titles` (empty where the window has no bar) as core asks: a row's
+/// letter, with Alt or not, triggers it, rows sharing a letter become
+/// current in turn, and a letter no row takes is used up, not handed on to
+/// the window (K643). A release of the left button acts as in a bar's menu
+/// ([`Record::release`]). A row's submenu is not opened: the menu is one
+/// level, and a row that only opens a submenu is drawn disabled.
+pub struct Context<'a, Message, Renderer> {
+    inner: Element<'a, Message, Theme, Renderer>,
+    look: Rc<MenuLook>,
+    spots: Spots,
+    keys: Rc<[KeyEntry]>,
+    titles: Rc<[MnemonicItem]>,
+    id: Option<widget::Id>,
+}
+
+impl<Message, Renderer> Context<'_, Message, Renderer> {
+    /// Names the open menu's panel, as drawn, to an operation.
+    #[must_use]
+    pub fn id(mut self, id: widget::Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+}
+
+impl<'a, Message, Renderer> From<Context<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    fn from(context: Context<'a, Message, Renderer>) -> Self {
+        Element::new(context)
+    }
+}
+
+/// The context menu of `entries` over `underlay` ([`Context`]), its letters
+/// shared with the window bar's titles `titles`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a part of the menu in a form
+/// the painter cannot draw.
+pub fn context<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    underlay: impl Into<Element<'a, Message, Theme, Renderer>>,
+    entries: Vec<Entry<'a, Message, Renderer>>,
+    titles: Vec<MnemonicItem>,
+) -> Mapped<Context<'a, Message, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let look = Rc::new(menu_look(r)?);
+    let spots = Spots::default();
+    let mut keys = Vec::with_capacity(entries.len());
+    let mut rows = Vec::with_capacity(entries.len());
+    let mut texts = Vec::with_capacity(entries.len());
+    let (mut icons, mut checks) = (false, false);
+    for entry in entries {
+        let (key, drawn, shown) = match entry.kind {
+            Kind::Row(row) => {
+                icons |= row.icon.is_some();
+                checks |= row.check.is_some();
+                let enabled = row.on_press.is_some();
+                let key = KeyEntry {
+                    enabled,
+                    acts: enabled,
+                    mark: row.marks.as_ref().and_then(|marks| marks.key),
+                    submenu: Vec::new(),
+                };
+                let shown = Texts::Row {
+                    label: row.label.clone(),
+                    shortcut: row.shortcut.clone(),
+                };
+                let drawn = Drawn::Row {
+                    label: row.label,
+                    marks: row.marks,
+                    icon: row.icon,
+                    shortcut: row.shortcut,
+                    check: row.check,
+                    on_press: row.on_press,
+                    submenu: false,
+                };
+                (key, drawn, shown)
+            }
+            Kind::Separator => (KeyEntry::default(), Drawn::Separator, Texts::Separator),
+            Kind::Section(label) => (
+                KeyEntry::default(),
+                Drawn::Section(label.clone()),
+                Texts::Section(label),
+            ),
+        };
+        keys.push(key);
+        rows.push((entry.id, drawn));
+        texts.push(shown);
+    }
+    let panel = ContextRows {
+        look: Rc::clone(&look),
+        rows,
+        texts,
+        icons,
+        checks,
+        spots: Rc::clone(&spots),
+    };
+    // The panel is the rows' own ([`EntryWidget`]): `iced_aw` fills none.
+    let inner = iced_aw::ContextMenu::new(underlay, move || panel.panel()).style(|_, _| {
+        iced_aw::style::context_menu::Style {
+            background: Background::Color(Color::TRANSPARENT),
+        }
+    });
+    Ok(Context {
+        inner: inner.into(),
+        look,
+        spots,
+        keys: keys.into(),
+        titles: titles.into(),
+        id: None,
+    })
+}
+
+/// What a [`Context`]'s menu is built from each time it opens.
+struct ContextRows<Message> {
+    look: Rc<MenuLook>,
+    rows: Vec<(Option<widget::Id>, Drawn<Message>)>,
+    texts: Vec<Texts>,
+    icons: bool,
+    checks: bool,
+    spots: Spots,
+}
+
+impl<Message: Clone> ContextRows<Message> {
+    /// The open menu: its rows in a column padded above and below as a
+    /// title's menu, recording themselves as drawn.
+    fn panel<'a, Renderer>(&self) -> Element<'a, Message, Theme, Renderer>
+    where
+        Message: 'a,
+        Renderer: text::Renderer<Font = iced_core::Font>
+            + svg::Renderer
+            + image::Renderer<Handle = image::Handle>
+            + 'a,
+    {
+        let ([top, bottom], lead) = self.look.pads(0);
+        let shared = Rc::new(RefCell::new(Shared {
+            texts: self.texts.clone(),
+            icons: self.icons,
+            checks: self.checks,
+            submenus: false,
+            width: None,
+            heights: vec![0.0; self.texts.len()],
+            last: None,
+            shift: None,
+            depth: 0,
+            pad: [top, bottom],
+            lead,
+            spots: Some(Rc::clone(&self.spots)),
+        }));
+        let rows = self.rows.iter().enumerate().map(|(index, (id, drawn))| {
+            Element::new(EntryWidget {
+                index,
+                lead: if index == 0 { lead } else { 0.0 },
+                id: id.clone(),
+                drawn: drawn.clone(),
+                look: Rc::clone(&self.look),
+                shared: Rc::clone(&shared),
+            })
+        });
+        iced_widget::Column::with_children(rows)
+            .padding(Padding {
+                top,
+                right: 0.0,
+                bottom,
+                left: 0.0,
+            })
+            .into()
+    }
+}
+
+/// What a [`Context`] keeps between events: whether its menu is open, as
+/// `iced_aw`'s `ContextMenu` holds it (whose state is its own); while the
+/// keys lead, the row they made current (`Some(None)` before one is); the
+/// depth of the menu a press of the left button went down in
+/// ([`Record::release`]); whether Alt is held.
+#[derive(Debug, Default)]
+struct ContextWait {
+    open: bool,
+    keyed: Option<Option<usize>>,
+    pressed: Option<usize>,
+    alt: bool,
+}
+
+impl ContextWait {
+    /// The wait of a closed menu, Alt as it is.
+    fn closed(&self) -> Self {
+        Self {
+            alt: self.alt,
+            ..Self::default()
+        }
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Context<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<ContextWait>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(ContextWait::default())
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.inner)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.inner));
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.inner.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.inner.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        match tree.children.first_mut() {
+            Some(child) => self.inner.as_widget_mut().layout(child, renderer, limits),
+            None => layout::Node::new(Size::ZERO),
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if let Some(child) = tree.children.first() {
+            self.inner
+                .as_widget()
+                .draw(child, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        if let Some(child) = tree.children.first_mut() {
+            self.inner
+                .as_widget_mut()
+                .operate(child, layout, renderer, operation);
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Some(wait) = state_mut::<ContextWait>(tree) {
+            if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+                wait.alt = modifiers.alt();
+            }
+            // `iced_aw` opens the menu, or closes it, at the same press
+            // (iced_aw 0.14.1 `src/widget/context_menu.rs`, `update`).
+            if *event == Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+                && cursor.is_over(layout.bounds())
+            {
+                *wait = ContextWait {
+                    open: !wait.open,
+                    ..wait.closed()
+                };
+            }
+        }
+        if let Some(child) = tree.children.first_mut() {
+            self.inner.as_widget_mut().update(
+                child, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        match tree.children.first() {
+            Some(child) => self
+                .inner
+                .as_widget()
+                .mouse_interaction(child, layout, cursor, viewport, renderer),
+            None => mouse::Interaction::None,
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let Tree {
+            state, children, ..
+        } = tree;
+        let child = children.first_mut()?;
+        let inner =
+            self.inner
+                .as_widget_mut()
+                .overlay(child, layout, renderer, viewport, translation)?;
+        let tree::State::Some(state) = state else {
+            return Some(inner);
+        };
+        match state.downcast_mut::<ContextWait>() {
+            Some(wait) if wait.open => Some(overlay::Element::new(Box::new(ContextLed {
+                inner,
+                look: Rc::clone(&self.look),
+                spots: Rc::clone(&self.spots),
+                keys: Rc::clone(&self.keys),
+                titles: Rc::clone(&self.titles),
+                id: self.id.clone(),
+                wait,
+            }))),
+            _ => Some(inner),
+        }
+    }
+}
+
+/// A [`Context`]'s open menu: `iced_aw`'s overlay, which places the panel and
+/// closes it at a press outside it, led by the keys and the release rule of
+/// a bar's menu. Each draw starts the menu's [`Record`] anew, its panel laid
+/// as a window from the rows' box, which the pointer is handed back into
+/// ([`Record::back`]).
+struct ContextLed<'b, Message, Renderer> {
+    inner: overlay::Element<'b, Message, Theme, Renderer>,
+    look: Rc<MenuLook>,
+    spots: Spots,
+    keys: Rc<[KeyEntry]>,
+    titles: Rc<[MnemonicItem]>,
+    id: Option<widget::Id>,
+    wait: &'b mut ContextWait,
+}
+
+impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
+    /// The rows' box in the overlay laid out at `layout`: `iced_aw`'s
+    /// content less the padding above and below the rows.
+    fn items(&self, layout: Layout<'_>) -> Option<Rectangle> {
+        let content = layout.children().next()?.bounds();
+        let ([above, below], _) = self.look.pads(0);
+        Some(Rectangle {
+            y: content.y + above,
+            height: (content.height - above - below).max(0.0),
+            ..content
+        })
+    }
+
+    /// Closes the menu: `iced_aw` closes it on a resize (iced_aw 0.14.1
+    /// `src/widget/overlay/context_menu.rs`, `update`), as a bar's
+    /// ([`Delayed::close_all`]).
+    fn close_all(
+        &mut self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+        self.inner
+            .as_overlay_mut()
+            .update(&resized, layout, cursor, renderer, clipboard, shell);
+        *self.wait = self.wait.closed();
+        shell.request_redraw();
+        shell.capture_event();
+    }
+
+    /// Triggers the row at `index`, as Return or its letter triggers it: it
+    /// publishes its message at a redraw the menu is handed, and the menu
+    /// closes ([`Delayed::trigger`]). Whether it published.
+    fn trigger(
+        &mut self,
+        index: usize,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        self.spots.borrow_mut().trigger = Some((0, index));
+        self.inner.as_overlay_mut().update(
+            &Event::Window(window::Event::RedrawRequested(Instant::now())),
+            layout,
+            mouse::Cursor::Unavailable,
+            renderer,
+            clipboard,
+            shell,
+        );
+        let acted = {
+            let mut record = self.spots.borrow_mut();
+            record.trigger = None;
+            std::mem::take(&mut record.acted)
+        };
+        if acted {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+        }
+        acted
+    }
+
+    /// The current row as the keys find it: the one they made current while
+    /// they lead, else the enabled row drawn under the pointer.
+    fn current(&self, cursor: mouse::Cursor) -> Option<usize> {
+        if let Some(current) = self.wait.keyed {
+            return current;
+        }
+        let point = cursor.position()?;
+        let record = self.spots.borrow();
+        record
+            .rows
+            .iter()
+            .find(|spot| spot.depth == 0 && spot.enabled && spot.shown.contains(point))
+            .map(|spot| spot.index)
+    }
+
+    /// Takes a key pressed while the menu is open, as a bar's menu takes it
+    /// ([`Delayed::key`]), and its letters as
+    /// `fonts::mnemonic_in_context_menu` has them: whether it took it. A key
+    /// with Ctrl or the logo key, or with Shift and no letter the mnemonics
+    /// read, goes on, as from a bar's menu; what KDE's context menu does with
+    /// one was not measured.
+    #[allow(clippy::too_many_arguments)]
+    fn key(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        use keyboard::key::Named;
+        use native_theme::fonts;
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            ..
+        }) = event
+        else {
+            return false;
+        };
+        let mnemonic = mnemonic_key(key, modified_key, *modifiers)
+            .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
+        if !modifiers.is_empty() && mnemonic.is_none() {
+            return false;
+        }
+        let named = match key {
+            keyboard::Key::Named(named) if modifiers.is_empty() => Some(*named),
+            _ => None,
+        };
+        let entries = Rc::clone(&self.keys);
+        let current = self.current(cursor);
+        let acts = |index: Option<usize>| {
+            index
+                .and_then(|index| entries.get(index))
+                .is_some_and(|entry| entry.acts)
+        };
+        let mut keyed = current;
+        match named {
+            Some(Named::ArrowDown) => keyed = next_current(&entries, current, true),
+            Some(Named::ArrowUp) => keyed = next_current(&entries, current, false),
+            Some(Named::Home) => keyed = first_current(&entries),
+            Some(Named::End) => keyed = next_current(&entries, None, false),
+            Some(Named::PageUp) if current.is_some() => keyed = first_current(&entries),
+            Some(Named::PageDown) if current.is_some() => {
+                keyed = next_current(&entries, None, false);
+            }
+            Some(Named::Enter) if current.is_none() => keyed = first_current(&entries),
+            Some(Named::Enter) if acts(current) => {
+                if let Some(index) = current
+                    && self.trigger(index, layout, cursor, renderer, clipboard, shell)
+                {
+                    return true;
+                }
+            }
+            Some(Named::Escape) => {
+                self.close_all(layout, cursor, renderer, clipboard, shell);
+                return true;
+            }
+            // A letter, with Alt or not, its rows take or not (K643), and
+            // Alt alone, which does nothing but show the line; every other
+            // plain key does nothing in an open menu.
+            _ => {
+                if let Some(letter @ MnemonicKey::Char { .. }) = mnemonic {
+                    let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
+                    match fonts::mnemonic_in_context_menu(&items, &self.titles, current, letter) {
+                        Some(MnemonicAction::Trigger(index)) => {
+                            if self.trigger(index, layout, cursor, renderer, clipboard, shell) {
+                                return true;
+                            }
+                        }
+                        Some(
+                            MnemonicAction::Activate(index) | MnemonicAction::OpenSubmenu(index),
+                        ) => {
+                            keyed = Some(index);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if self.wait.keyed != Some(keyed) {
+            shell.request_redraw();
+        }
+        self.wait.keyed = Some(keyed);
+        shell.capture_event();
+        true
+    }
+}
+
+impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for ContextLed<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.inner.as_overlay_mut().layout(renderer, bounds)
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        {
+            let mut record = self.spots.borrow_mut();
+            record.rows.clear();
+            record.items.clear();
+            record.waiting = None;
+            record.alt = self.wait.alt;
+            record.keyed = self.wait.keyed.map(|current| vec![current]);
+            record.lay(vec![self.items(layout)], &self.look, cursor);
+        }
+        self.inner
+            .as_overlay()
+            .draw(renderer, theme, style, layout, cursor);
+    }
+
+    fn operate(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        if let Some(items) = self.items(layout) {
+            let (_, window) = panel_of(items, self.look.pads(0).0, self.look.popup_placement);
+            operation.container(self.id.as_ref(), window);
+        }
+        self.inner
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event
+            && self.wait.alt != modifiers.alt()
+        {
+            self.wait.alt = modifiers.alt();
+            shell.request_redraw();
+        }
+        // The pointer, moved, pressed or scrolled, leads again.
+        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
+        if pointer && self.wait.keyed.take().is_some() {
+            shell.request_redraw();
+        }
+        if self.key(event, layout, cursor, renderer, clipboard, shell) {
+            return;
+        }
+        // A press outside the menu closes it in `iced_aw`, and goes on to
+        // what lies under it.
+        let pressed = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(
+                mouse::Button::Left | mouse::Button::Right
+            )) | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        let inside = layout
+            .children()
+            .next()
+            .is_some_and(|content| cursor.is_over(content.bounds()));
+        if pressed && !inside {
+            self.inner
+                .as_overlay_mut()
+                .update(event, layout, cursor, renderer, clipboard, shell);
+            *self.wait = self.wait.closed();
+            return;
+        }
+        let release = (self.spots.borrow()).release(&mut self.wait.pressed, event, cursor);
+        let left_release = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+        );
+        // A release that keeps the menu open is not handed to `iced_aw`,
+        // which closes it at every release of the left button; before a
+        // draw has recorded the menu it is, and a row pressed and released
+        // over itself acts.
+        if left_release
+            && release == Release::Keep
+            && self.spots.borrow().menus.iter().any(Option::is_some)
+        {
+            self.spots.borrow_mut().down = false;
+            shell.request_redraw();
+            shell.capture_event();
+            return;
+        }
+        {
+            let mut record = self.spots.borrow_mut();
+            if matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                    | Event::Touch(touch::Event::FingerPressed { .. })
+            ) {
+                record.press = record.press.wrapping_add(1);
+                record.down = true;
+                shell.request_redraw();
+            }
+            record.release = match release {
+                Release::Act(depth) => Some(depth),
+                Release::Keep | Release::Close => None,
+            };
+        }
+        let handed = self.spots.borrow().back(cursor);
+        self.inner
+            .as_overlay_mut()
+            .update(event, layout, handed, renderer, clipboard, shell);
+        let acted = {
+            let mut record = self.spots.borrow_mut();
+            record.release = None;
+            if left_release
+                || matches!(
+                    event,
+                    Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+                )
+            {
+                record.down = false;
+                shell.request_redraw();
+            }
+            std::mem::take(&mut record.acted)
+        };
+        if acted {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+        } else if left_release || matches!(event, Event::Window(window::Event::Resized(_))) {
+            *self.wait = self.wait.closed();
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let handed = self.spots.borrow().back(cursor);
+        self.inner
+            .as_overlay()
+            .mouse_interaction(layout, handed, renderer)
     }
 
     fn overlay<'c>(

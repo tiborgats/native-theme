@@ -4522,3 +4522,139 @@ fn the_line_follows_the_mode_and_alt() -> TestResult {
     );
     Ok(())
 }
+
+/// A window of a [`context`] menu over the whole window, of `&Copy`,
+/// `&Paste` and `Select &all`, a separator between the second and the
+/// third, a bar titled `&File`, `&Edit` and `&Help` beside it, each with
+/// entries.
+fn context_window(r: &ResolvedTheme) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let entries = vec![
+        Entry::mnemonic(r, "&Copy")
+            .id(widget::Id::new("copy"))
+            .on_press_maybe(Some(())),
+        Entry::mnemonic(r, "&Paste").on_press_maybe(Some(())),
+        separator(r),
+        Entry::mnemonic(r, "Select &all").on_press_maybe(Some(())),
+    ];
+    let titles = ['F', 'E', 'H'].map(|mark| MnemonicItem::new(Some(mark), true, true));
+    let underlay = iced_widget::container(iced_widget::Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(r, underlay, entries, titles.to_vec())?.id(widget::Id::new("panel"));
+    Ok(Window::new(Element::from(menu), SIZE)?)
+}
+
+/// The open context menu's rows' box and each entry, as laid out; `None`
+/// where it is closed.
+fn context_open(window: &mut Window<'_>) -> Option<(Rectangle, Vec<Rectangle>)> {
+    let viewport = Rectangle::with_size(window.size);
+    let mut overlay = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    )?;
+    let node = overlay
+        .as_overlay_mut()
+        .layout(&window.renderer, window.size);
+    let content = Layout::new(&node).children().next()?;
+    Some((
+        content.bounds(),
+        content.children().map(|entry| entry.bounds()).collect(),
+    ))
+}
+
+/// The context menu opened by a press of the right button at `point`.
+fn right_click(window: &mut Window<'_>, point: Point) {
+    hover(window, point);
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Right),
+        mouse::Event::ButtonReleased(mouse::Button::Right),
+    ] {
+        let _ = send(window, Event::Mouse(event), at(point));
+    }
+}
+
+/// A context menu takes its keys as KDE's (K643): a letter no row marks and
+/// Alt with a bar title's letter, the title's menu holding entries, do
+/// nothing and go no further, the menu open; a row's letter, with Alt or
+/// not, triggers it and closes the menu; Down and Return trigger the current
+/// row; Escape closes the menu, publishing nothing; Ctrl and a letter go
+/// on, not measured. A press of the right button opens it at the pointer.
+#[test]
+fn a_context_menu_takes_its_letters_and_keys_as_kdes() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    assert!(context_open(&mut window).is_none(), "closed at first");
+    right_click(&mut window, place);
+    let (panel, _) = context_open(&mut window).ok_or("a right click opens it")?;
+    assert_eq!(panel.position(), place, "at the pointer");
+    for (key, modifiers, what) in [
+        ("x", Modifiers::empty(), "a letter no row marks"),
+        ("f", Modifiers::ALT, "Alt and File's letter"),
+    ] {
+        let (captured, told) = send_told(&mut window, letter(key, modifiers), at(place));
+        assert!(captured, "{what} goes no further");
+        assert_eq!(told, 0, "{what} publishes nothing");
+        assert!(context_open(&mut window).is_some(), "{what} keeps it open");
+    }
+    let (captured, told) = send_told(&mut window, letter("c", Modifiers::CTRL), at(place));
+    assert!(!captured && told == 0, "Ctrl+c goes on");
+    for (key, modifiers) in [("p", Modifiers::empty()), ("a", Modifiers::ALT)] {
+        let (captured, told) = send_told(&mut window, letter(key, modifiers), at(place));
+        assert!(captured && told == 1, "{key} triggers its row");
+        assert!(context_open(&mut window).is_none(), "{key} closes it");
+        right_click(&mut window, place);
+    }
+    assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+    assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
+    assert!(context_open(&mut window).is_none(), "closed by Return");
+    right_click(&mut window, place);
+    assert_eq!(key_at(&mut window, Named::Escape, place), 0, "Escape");
+    assert!(context_open(&mut window).is_none(), "closed by Escape");
+    Ok(())
+}
+
+/// A context menu acts on a release of the left button as a bar's menu
+/// ([`Record::release`]): a click on the separator keeps it open, a click
+/// on a row publishes its message and closes it; an operation finds its
+/// panel as drawn by its id and its first row by its own.
+#[test]
+fn a_context_menu_s_click_and_ids_are_a_bar_menu_s() -> TestResult {
+    let r = kde();
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let separator = *entries.get(2).ok_or("no separator")?;
+    assert_eq!(click(&mut window, separator.center()), 0, "the separator");
+    assert!(
+        context_open(&mut window).is_some(),
+        "open after the separator"
+    );
+    let found = operated(&mut window)?;
+    let named = |id: &'static str| {
+        (found.boxes.iter())
+            .find(|(each, _)| each.as_ref() == Some(&widget::Id::new(id)))
+            .map(|(_, bounds)| *bounds)
+    };
+    let panel = named("panel").ok_or("no panel")?;
+    let copy = named("copy").ok_or("no Copy")?;
+    let look = menu_look(&r)?;
+    let [left, _] = look.inset;
+    let ([top, _], _) = look.pads(0);
+    assert_eq!(
+        (copy.x - panel.x, copy.y - panel.y),
+        (left, top),
+        "Copy inside the panel's padding and line"
+    );
+    let first = *entries.first().ok_or("no row")?;
+    assert_eq!(click(&mut window, first.center()), 1, "Copy's message");
+    assert!(context_open(&mut window).is_none(), "closed by Copy");
+    Ok(())
+}
