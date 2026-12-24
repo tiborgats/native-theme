@@ -2567,6 +2567,16 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `IndicatorFades::frame`, `draw_indicator`; the iced audit's 17): K178 wants `checkbox.check_reveal` (N14), K179
       a datum of its own. Under `None` iced's own: no animation. Waits for core's datums (§11). Crate: iced; size S;
       checked: the iced audit's row 17; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] the bars' frames, iced against gpui and egui: since iced round 48 (the iced audit's 14, datums
+      decision §11) iced's status bar and tool bar draw the stroke the theme states on every side it states
+      (`widgets::boxes` `barred`), where gpui draws only the status bar's top line and the toolbar's bottom line
+      (`mapping.rs` `status_bar_border: side_color(.., 0)`, `geometry::toolbar` `border_b`) and egui its panels'
+      separators; so under adwaita, macos-monterey, macos-tahoe, material-3 and windows-11, whose bars state a frame
+      all round, the showcases differ, and iced's items stand inside the left line (the parity keys
+      `chrome.status_bar.*` and `chrome.toolbar.*`; `docs/showcase-exceptions.toml`'s reason for
+      `adwaita:chrome.status_bar.environment.x` does not cover it). The presets' bar strokes are core round 66's
+      (the review of iced round 48, M4, decided). Closed when gpui and egui draw what is stated, as §11 has it.
+      Crate: gpui, egui; size S; checked: the review of iced round 48, M4; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K848) presets/kde.rs, `window.title_bar`: whether KWin's Breeze decoration draws a line at
       the title bar's bottom, and its colour and width; no probe here draws the decoration (K848), so kde-breeze
       states the fill alone. Crate: native-theme; size S; checked: K848, D33. Run: the asset run on the desktop (the

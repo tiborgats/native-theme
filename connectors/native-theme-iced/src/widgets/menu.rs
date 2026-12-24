@@ -4240,8 +4240,9 @@ where
         // closes the menus up to the bar, as `QMenu` was read to, not
         // measured for a bar's menus (K705 and K706 measured a context
         // menu's; the `[measure 0.8.3]` entry of claims read in Qt's code);
-        // the press goes no further; else it reaches `iced_aw`, which
-        // closes them at its own press outside. A bar open with no
+        // the press goes no further; else it reaches `iced_aw`, which keeps
+        // them open while the pointer is within its safe margin of them.
+        // A bar open with no
         // menu, its title one with no entries, stays open as KDE's (K555 to
         // K557; [`Titles`]).
         let pressed_outside = self.look.qt_keys

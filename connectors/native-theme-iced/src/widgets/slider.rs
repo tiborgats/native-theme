@@ -1000,47 +1000,60 @@ where
             (side.above(), geometry.centre - toward - above, above),
             (side.below(), geometry.centre + toward, look.tick_length),
         ];
-        for value_at in values {
-            let (Some(at), Some(color)) = (
-                self.position(&geometry, *value_at),
-                parts
-                    .ticks
-                    .get(usize::from(*value_at <= value))
-                    .copied()
-                    .flatten(),
-            ) else {
-                continue;
-            };
-            for (shown, over, long) in sides {
-                if let Some((bounds, share)) = mark(at, over, long).filter(|_| shown) {
-                    let color = match share {
-                        Some(share) => color.scale_alpha(share),
-                        None => color,
-                    };
-                    renderer.fill_quad(
-                        Quad {
-                            bounds,
-                            snap: true,
-                            ..Quad::default()
-                        },
-                        Background::Color(ink(color)),
-                    );
+        let marks = |renderer: &mut Renderer| {
+            for value_at in values {
+                let (Some(at), Some(color)) = (
+                    self.position(&geometry, *value_at),
+                    parts
+                        .ticks
+                        .get(usize::from(*value_at <= value))
+                        .copied()
+                        .flatten(),
+                ) else {
+                    continue;
+                };
+                for (shown, over, long) in sides {
+                    if let Some((bounds, share)) = mark(at, over, long).filter(|_| shown) {
+                        let color = match share {
+                            Some(share) => color.scale_alpha(share),
+                            None => color,
+                        };
+                        renderer.fill_quad(
+                            Quad {
+                                bounds,
+                                snap: true,
+                                ..Quad::default()
+                            },
+                            Background::Color(ink(color)),
+                        );
+                    }
                 }
             }
+        };
+        let groove = |renderer: &mut Renderer| {
+            let groove = (geometry.centre - look.groove / 2.0, look.groove);
+            paint_part(
+                renderer,
+                geometry.rect((0.0, geometry.length()), groove),
+                &parts.track,
+            );
+            paint_part(
+                renderer,
+                geometry.rect((0.0, centre), groove),
+                &parts.active_track,
+            );
+        };
+        // The groove over the marks, as Breeze draws it, where the theme
+        // states `layout.raster_rule` `QtRaster`: below scale 1 a mark's end
+        // at the groove may fall in the groove's rows (K428). Else the
+        // groove first and the marks over it.
+        if qt {
+            marks(renderer);
+            groove(renderer);
+        } else {
+            groove(renderer);
+            marks(renderer);
         }
-        // The groove over the marks, as Breeze draws it: below scale 1 a
-        // mark's end at the groove may fall in the groove's rows (K428).
-        let groove = (geometry.centre - look.groove / 2.0, look.groove);
-        paint_part(
-            renderer,
-            geometry.rect((0.0, geometry.length()), groove),
-            &parts.track,
-        );
-        paint_part(
-            renderer,
-            geometry.rect((0.0, centre), groove),
-            &parts.active_track,
-        );
         let Some(handle_bounds) = self.handle(&geometry) else {
             return;
         };

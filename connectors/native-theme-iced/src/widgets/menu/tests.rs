@@ -1266,7 +1266,6 @@ fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> Tes
     Ok(())
 }
 
-/// The menus run KDE's keys only where the theme states `menu.interaction`
 /// A menu whose panel states no padding insets its items by the popover's
 /// (the 0.8.0 spec's §5): adwaita, windows-11 and material-3 state
 /// `popover.panel` padding and no `menu.panel` padding; a side neither
@@ -1293,6 +1292,7 @@ fn a_menu_panel_of_no_padding_takes_the_popovers() -> TestResult {
     Ok(())
 }
 
+/// The menus run KDE's keys only where the theme states `menu.interaction`
 /// `QMenu` (kde-breeze): not with it unstated, kde-breeze's other data
 /// kept, nor under Adwaita.
 #[test]
@@ -2321,10 +2321,12 @@ fn a_press_outside_the_menus_closes_them() -> TestResult {
 }
 
 /// Where the theme states no `menu.interaction`, a bar's menus take presses
-/// and releases as `iced_aw`'s: a right press outside them reaches
-/// `iced_aw`, whose menus close at a left press alone (iced_aw 0.14.1
-/// `src/widget/menu/menu_bar_overlay.rs`, `update`), and a press released
-/// over another row acts on neither row.
+/// and releases as `iced_aw`'s: presses outside them reach `iced_aw`, whose
+/// menus stay open while the pointer is within 50 px of them, through a
+/// right press and a left click there (iced_aw 0.14.1
+/// `src/widget/menu/menu_tree.rs`, `Menu::update`, its
+/// `safe_bounds_margin`); and a press released over another row acts on
+/// neither row.
 #[test]
 fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
     let mut r = kde();
@@ -2337,6 +2339,8 @@ fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
     let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
     let _ = send_told(&mut window, right, at(outside));
     assert_eq!(open(&mut window).len(), 1, "a right press outside");
+    let _ = click(&mut window, outside);
+    assert_eq!(open(&mut window).len(), 1, "a left click 40 outside");
     let (mut window, _, menu) = opened(&r)?;
     let row = |at: usize| menu.rows.get(at).map(|row| row.center()).ok_or("no row");
     assert_eq!(drag(&mut window, row(0)?, row(3)?), 0, "Open to Quit");

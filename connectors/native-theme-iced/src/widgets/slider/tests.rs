@@ -378,14 +378,107 @@ fn a_mark_under_each_value_at_the_handles_centre() -> TestResult {
     Ok(())
 }
 
-/// A mark starts on a whole device pixel where the theme states
-/// `layout.raster_rule` `QtRaster` (kde-breeze, K130) alone.
+/// A renderer that draws nothing and keeps the bounds of each quad.
+#[derive(Default)]
+struct Quads(Vec<Rectangle>);
+
+impl iced_core::Renderer for Quads {
+    fn start_layer(&mut self, _: Rectangle) {}
+
+    fn end_layer(&mut self) {}
+
+    fn start_transformation(&mut self, _: iced_core::Transformation) {}
+
+    fn end_transformation(&mut self) {}
+
+    fn fill_quad(&mut self, quad: renderer::Quad, _: impl Into<iced_core::Background>) {
+        self.0.push(quad.bounds);
+    }
+
+    fn reset(&mut self, _: Rectangle) {}
+
+    fn allocate_image(
+        &mut self,
+        _: &iced_core::image::Handle,
+        _: impl FnOnce(Result<iced_core::image::Allocation, iced_core::image::Error>) + Send + 'static,
+    ) {
+    }
+}
+
+/// A mark at a centre between two device pixels starts on a whole device
+/// pixel where the theme states `layout.raster_rule` `QtRaster`
+/// (kde-breeze, K130): at a scale of 1.25 its centre less half its width
+/// in whole pixels, rounded; else at its centre less half its width, as it
+/// falls. The groove is drawn over the marks under `QtRaster` alone, as
+/// Breeze draws it (K428), else under them.
 #[test]
 fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
-    let mut r = kde();
-    assert!(slider_look(&r, Orientation::Horizontal)?.qt_raster);
-    r.layout.raster_rule = None;
-    assert!(!slider_look(&r, Orientation::Horizontal)?.qt_raster);
+    const SCALE: f32 = 1.25;
+    let mut starts = Vec::new();
+    for qt in [true, false] {
+        let mut r = kde();
+        if !qt {
+            r.layout.raster_rule = None;
+        }
+        let look = slider_look(&r, Orientation::Horizontal)?;
+        assert_eq!(look.qt_raster, qt);
+        let seen = Rc::new(Cell::new(0.0));
+        let ours = slider(&r, 0.0, &seen)?.ticks([3.33], TickSide::Below);
+        let mut element: Element<'_, (), Theme, Quads> =
+            crate::widgets::window_scale(Some(SCALE), ours);
+        let mut tree = Tree::new(&element);
+        let mut quads = Quads::default();
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &quads,
+            &layout::Limits::new(Size::ZERO, WIDE),
+        );
+        element.as_widget().draw(
+            &tree,
+            &mut quads,
+            &Theme::Light,
+            &renderer::Style {
+                text_color: iced_core::Color::BLACK,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &Rectangle::with_size(WIDE),
+        );
+        let thickness = look.tick_thickness;
+        let marks: Vec<(usize, f32)> = (quads.0.iter().enumerate())
+            .filter(|(_, quad)| quad.width == thickness && quad.height == r.slider.tick_length)
+            .map(|(i, quad)| (i, quad.x))
+            .collect();
+        let [(drawn, mark)] = marks[..] else {
+            return Err(format!("raster rule {qt}: marks {marks:?} in {:?}", quads.0).into());
+        };
+        let groove = (quads.0.iter())
+            .position(|quad| quad.height == look.groove && quad.width > 100.0)
+            .ok_or_else(|| format!("raster rule {qt}: no groove in {:?}", quads.0))?;
+        // Breeze's groove over the marks; else the marks over the groove.
+        assert_eq!(
+            drawn < groove,
+            qt,
+            "raster rule {qt}: mark {drawn}, groove {groove}"
+        );
+        starts.push(mark);
+    }
+    let [rounded, unrounded] = starts[..] else {
+        return Err(format!("starts {starts:?}").into());
+    };
+    let thickness = slider_look(&kde(), Orientation::Horizontal)?.tick_thickness;
+    let centre = unrounded + thickness / 2.0;
+    assert_ne!((centre * SCALE).fract(), 0.0, "a centre between two pixels");
+    let want = ((centre * SCALE) - (thickness * SCALE / 2.0).floor()).round() / SCALE;
+    assert!(
+        (rounded - want).abs() < 1e-4,
+        "QtRaster: {rounded}, want {want}"
+    );
+    assert_ne!(
+        (unrounded * SCALE).fract(),
+        0.0,
+        "None: {unrounded}, as it falls"
+    );
     Ok(())
 }
 

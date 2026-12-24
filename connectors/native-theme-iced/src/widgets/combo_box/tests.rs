@@ -238,9 +238,9 @@ fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestRe
 }
 
 /// Under no `combo_box.interaction` (adwaita) the list opens as iced's own
-/// `ComboBox`'s does, when the field takes the focus, and stays open at a
-/// press on the arrow's column; kde-breeze's (`QComboBox`) opens on typing
-/// or the column, not on the focus, and its column closes an open list.
+/// `ComboBox`'s does, when the field takes the focus, and Escape takes the
+/// field's focus and closes it; kde-breeze's (`QComboBox`) opens on typing
+/// or the column, not on the focus.
 #[test]
 fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
     let moved = Event::Mouse(mouse::Event::CursorMoved {
@@ -266,6 +266,77 @@ fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
             assert_ne!(window.focused(), Some(widget::Id::new(ID)));
         }
     }
+    Ok(())
+}
+
+/// Under no `combo_box.interaction` (adwaita) the list shows while the
+/// field holds the focus, as iced's own `ComboBox`'s does: a press on the
+/// field's text, one on the arrow's column and the window's loss of the
+/// focus and its return leave the field focused and the list open; a press
+/// beside both takes the focus and closes it. kde-breeze's list closes as
+/// the window loses the focus.
+#[test]
+fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> TestResult {
+    let window_event = |event: window::Event, window: &mut Window<'_>| {
+        let _ = send(window, Event::Window(event), mouse::Cursor::Unavailable);
+    };
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&adwaita, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&adwaita)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    window.focus(ID);
+    window_event(window::Event::Focused, &mut window);
+    assert!(is_open(&window), "the focus opens the list");
+    let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert_eq!(current(&window), Some(1), "Down twice");
+    let on_text = Point::new(at.x + 10.0, at.center_y());
+    let on_column = match look.column {
+        Some(column) => Point::new(
+            at.x + at.width - look.padding.right - column / 2.0,
+            at.center_y(),
+        ),
+        None => Point::new(at.x + at.width - 2.0, at.center_y()),
+    };
+    for (what, at) in [
+        ("the field's text", on_text),
+        ("the arrow's column", on_column),
+    ] {
+        let _ = press(&mut window, at);
+        assert!(is_open(&window), "a press on {what} keeps the list open");
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        assert_eq!(current(&window), Some(1), "{what}: the current row kept");
+    }
+    window_event(window::Event::Unfocused, &mut window);
+    assert!(is_open(&window), "the window's loss of the focus");
+    window_event(window::Event::Focused, &mut window);
+    assert!(is_open(&window), "the window's focus back");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(
+        current(&window),
+        Some(1),
+        "the window's focus back: the row kept"
+    );
+    let _ = press(&mut window, Point::new(SIZE.width - 2.0, 2.0));
+    assert!(!is_open(&window), "a press beside both closes the list");
+    assert_ne!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(picked.borrow().is_empty());
+
+    let r = kde();
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let _ = named(&mut window, key::Named::F4);
+    assert!(is_open(&window), "F4 opens kde-breeze's list");
+    window_event(window::Event::Unfocused, &mut window);
+    assert!(
+        !is_open(&window),
+        "kde-breeze's list closes with the window's focus"
+    );
     Ok(())
 }
 

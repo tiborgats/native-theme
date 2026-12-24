@@ -521,6 +521,44 @@ fn quads_ruled(
     recorded(element, Size::new(120.0, 60.0))
 }
 
+/// A part whose sides lie between two physical pixels (10.3 and 110.3 at a
+/// scale of 1.25) is painted on the nearest ones, 10.4 and 110.4, under
+/// `window_scale_ruled` with `layout.raster_rule` `QtRaster`
+/// (`scale::on_pixels`); under `window_scale`, which states no rule, where
+/// its sides lie.
+#[test]
+fn a_parts_sides_lie_on_whole_pixels_under_qts_raster_alone() {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::WHITE);
+    part.stated = PartStated::FILL;
+    for rule in [Some(RasterRule::QtRaster), None] {
+        let content = iced_widget::Space::new().width(100.0).height(40.0);
+        let boxed = part_box(&part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+        let padded = iced_widget::container(boxed).padding(iced_core::Padding {
+            left: 10.3,
+            ..iced_core::Padding::new(10.0)
+        });
+        let element = match rule {
+            Some(_) => window_scale_ruled(Some(1.25), rule, padded),
+            None => window_scale(Some(1.25), padded),
+        };
+        let quads = recorded(element, Size::new(130.0, 60.0));
+        let sides: Vec<(f32, f32)> = (quads.iter())
+            .map(|(quad, _)| (quad.bounds.x, quad.bounds.x + quad.bounds.width))
+            .collect();
+        let want = if rule.is_some() {
+            (10.4, 110.4)
+        } else {
+            (10.3, 110.3)
+        };
+        let on = |(x0, x1): &(f32, f32)| (x0 - want.0).abs() < 1e-4 && (x1 - want.1).abs() < 1e-4;
+        assert!(
+            !sides.is_empty() && sides.iter().all(on),
+            "{rule:?}: {sides:?}, want {want:?}"
+        );
+    }
+}
+
 /// After a tree wrapped at 2 is drawn, an unwrapped one is drawn at 1: its
 /// shadow's cells lie on whole logical pixels, those at 2 on halves.
 #[test]

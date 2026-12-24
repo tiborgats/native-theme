@@ -285,7 +285,8 @@ let controls: Column<'_, Message> = column![
   down in `input.step_column`, each in `input.step_arrow`'s colour for its
   button's state, fading as that states (where the theme states no column, as
   wide as the arrow at the field's padding; no arrow, the renderer's
-  chevrons). As wide as its range needs unless `width` says otherwise, and
+  chevrons). Where the theme states `input.interaction`, as wide as its
+  range needs (K161), else `iced_aw`'s 127, unless `width` says otherwise;
   from right to left the column at its left. An arrow steps at the press and
   while it is held by `timings.spin_repeat_delay_ms` and
   `timings.spin_repeat_interval_ms` (once where either is unstated);
@@ -977,7 +978,9 @@ let controls: Column<'_, Message> = column![
   (kde-breeze's) the part painter lays a part's brush and pen as Qt's raster
   engine does, a line narrower than a device pixel as Qt's thin pen, below
   scale 1 a widget's painting inside its device span, above 1 a table's rows
-  on whole device rows, and the arrows with Qt's pen (kde-more.md K215, K252,
+  on whole device rows, a part's sides that lie between two physical pixels
+  on the nearest one, a mark's and an icon's square drawn as pixels on
+  whole device pixels, and the arrows with Qt's pen (kde-more.md K215, K252,
   K388, K389, K409, K751, K160). Where the rule is `None` (every other
   preset), and under `window_scale` and `window_scale_at`, which state none,
   iced draws them its own way: no Qt pixel.
@@ -1551,10 +1554,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   ending square would stand outside the rounded fill; no 0.8.3 preset has
   such a part).
 - **Whole pixels:** iced shares out a row's width in fractions, so a widget
-  can start between two pixels. Under `window_scale` the crate's widgets
+  can start between two pixels. Under `window_scale_ruled` where the theme
+  states `layout.raster_rule` `QtRaster` (kde-breeze), the crate's widgets
   draw a part's sides that lie so on the nearest physical pixel, as iced's
   own quads round theirs (`rule`, a container, `styles::*`), so a part can
-  be a pixel narrower than its neighbour of the same layout width. A side
+  be a pixel narrower than its neighbour of the same layout width; under
+  `window_scale` and every other preset they are left where they lie, to
+  iced's renderer. A side
   on a whole logical pixel stays there, as a KDE widget's do: at a
   fractional scale (1.25: x = 81 is 101.25) it lies across a physical pixel
   and is drawn there anti-aliased, its line over two pixels at their shares.
@@ -1693,7 +1699,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `QComboBox`), a field's Escape and Enter and its width
   (`input.interaction`), a text area's Escape (`text_area.interaction`)
   are likewise KDE's only there, else `iced_aw`'s or iced's own: a bar's
-  menus close at a left press outside them alone and a row acts at a
+  menus open and close as `iced_aw`'s `MenuBar` has them (within its
+  50 px safe margin of them a press keeps them open), and a row acts at a
   release over the row the press went down on, as `iced_aw`'s `MenuBar`;
   its `PickList` takes no key and its
   `ComboBox`'s list only Enter, Up, Down, Tab and Shift+Tab, moving as

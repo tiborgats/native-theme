@@ -851,6 +851,19 @@ fn a_held_key_keeps_the_fields_caret_until_its_release() -> TestResult {
         !shown(&mut window, released + ms(750))?,
         "750 after the release"
     );
+    // A key held as the window loses the focus sends the field no release:
+    // the window's focus back, the blink runs.
+    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let _ = window.event(home_key(true), mouse::Cursor::Unavailable);
+    for event in [window::Event::Unfocused, window::Event::Focused] {
+        let _ = window.event(Event::Window(event), mouse::Cursor::Unavailable);
+    }
+    let back = started(&window)?;
+    assert!(
+        !shown(&mut window, back + ms(750))?,
+        "held as the window lost the focus"
+    );
 
     let mut r = kde();
     r.input.caret_typing = None;

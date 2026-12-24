@@ -856,6 +856,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     pressed: Cell<Option<usize>>,
     /// The row a press and a release on it took.
     chosen: Cell<Option<usize>>,
+    /// Whether the open list took a row since its owner last looked
+    /// ([`ListOverlay::take`]).
+    pub(crate) taken: bool,
     /// Whether the current row is to be scrolled into view.
     reveal: bool,
     /// The panel's inside in the window, where the rows' corners round.
@@ -881,6 +884,7 @@ impl<P: text::Paragraph> ListState<P> {
             pointed: Cell::new(None),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
+            taken: false,
             reveal: false,
             frame: Cell::new(Rectangle::default()),
             scrolled: Cell::new(Vector::ZERO),
@@ -1297,6 +1301,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
+    taken: &'b mut bool,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     window: &'b Cell<Size>,
@@ -1365,6 +1370,7 @@ where
             pointed,
             pressed,
             chosen,
+            taken,
             reveal,
             frame,
             scrolled,
@@ -1417,6 +1423,7 @@ where
             reveal,
             current,
             chosen,
+            taken,
             frame,
             scrolled,
             window,
@@ -1456,7 +1463,17 @@ where
         if let Some(option) = self.options.get(row) {
             shell.publish((self.on_select)(option.clone()));
         }
+        *self.taken = true;
         self.close(shell);
+    }
+
+    /// Whether the list shows while its field holds the focus, as iced's
+    /// own `ComboBox`'s does (iced_widget 0.14.2 `src/combo_box.rs`,
+    /// `overlay`): an editable combo box's where the theme states no
+    /// `combo_box.interaction`. A press on the field and the window's loss
+    /// of the focus then leave it open.
+    fn follows_the_focus(&self) -> bool {
+        !self.qt_keys && self.keys == ListKeys::Arrows
     }
 
     /// Closes the list and sends `on_close` at once, where the open list was
@@ -1783,7 +1800,8 @@ where
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. })
-                if !cursor.is_over(bounds) =>
+                if !cursor.is_over(bounds)
+                    && !(self.follows_the_focus() && cursor.is_over(self.field)) =>
             {
                 self.close(shell);
                 // A press on the field closes the list and opens nothing.
@@ -1791,7 +1809,9 @@ where
                     shell.capture_event();
                 }
             }
-            Event::Window(window::Event::Unfocused) => self.close(shell),
+            Event::Window(window::Event::Unfocused) if !self.follows_the_focus() => {
+                self.close(shell);
+            }
             _ => {}
         }
     }

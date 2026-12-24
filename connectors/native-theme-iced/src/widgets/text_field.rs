@@ -955,7 +955,12 @@ where
         {
             match window_event {
                 window::Event::Focused => state.window = true,
-                window::Event::Unfocused => state.window = false,
+                // A key held as the window loses the focus sends no release
+                // to the field.
+                window::Event::Unfocused => {
+                    state.window = false;
+                    state.typed.clear();
+                }
                 window::Event::RedrawRequested(now) => state.now = *now,
                 _ => {}
             }

@@ -156,8 +156,9 @@ impl TextLook {
     /// `None` where the style states no baseline: the label is then
     /// centred in the entry. A theme stating the baseline
     /// (`TextStyle::centre_baseline`, kde-breeze's alone among the presets)
-    /// opts into this layout by that datum: it is Qt's, and a theme file
-    /// that restates the baseline takes it with it (review 40, minor 5).
+    /// and `typography.text_metrics` `QtFontMetrics` opts into this layout
+    /// by those data ([`super::baseline::Baseline::of`]): it is Qt's, and a
+    /// theme file that restates both takes it with it (review 40, minor 5).
     #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
     pub(crate) fn entry_middle<Renderer: text::Renderer>(
         &self,
