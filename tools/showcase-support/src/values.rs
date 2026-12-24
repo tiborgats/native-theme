@@ -1400,11 +1400,6 @@ mod tests {
         Ok(())
     }
 
-    /// Under a query with a state, a property no rule requiring a state
-    /// wrote is its value at rest, marked as stated at rest, a size
-    /// included; one such a rule wrote reads as the query returns it; a text
-    /// style named whole is masked. At the rest state nothing is masked or
-    /// marked.
     /// A static part's padding stated on some sides: the sides left out are unstated, not an
     /// unknown home (kde-breeze's inline code, stated on its left and right, K192).
     #[test]
@@ -1423,6 +1418,11 @@ mod tests {
         Ok(())
     }
 
+    /// Under a query with a state, a property no rule requiring a state
+    /// wrote is its value at rest, marked as stated at rest, a size
+    /// included; one such a rule wrote reads as the query returns it; a text
+    /// style named whole is masked. At the rest state nothing is masked or
+    /// marked.
     #[test]
     fn a_state_shows_only_what_its_rules_wrote() -> Result {
         let (r, json) = kde_breeze_light()?;

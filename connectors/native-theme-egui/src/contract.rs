@@ -2040,25 +2040,24 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 return Err("a radius sink".to_owned());
             };
             let cell = cell().ok_or("a scoped sink")?;
-            let Some(radius) = number_at(c, "slider.track(NONE).corners")? else {
-                return Ok(Some(Some(Val::Radius(
-                    c.scheme
-                        .default_style()
-                        .visuals
-                        .widgets
-                        .inactive
-                        .corner_radius,
-                ))));
-            };
-            let cap = cell.spacing.slider_rail_height * 0.5;
-            Some(Val::Radius(convert::to_corner_radius(
-                base,
-                if radius.is_finite() {
-                    radius.max(0.0).min(cap)
-                } else {
-                    radius
-                },
-            )))
+            let own = c
+                .scheme
+                .default_style()
+                .visuals
+                .widgets
+                .inactive
+                .corner_radius;
+            match number_at(c, "slider.track(NONE).corners")? {
+                Some(radius) if radius.is_finite() => {
+                    let cap = cell.spacing.slider_rail_height * 0.5;
+                    Some(Val::Radius(convert::to_corner_radius(
+                        base,
+                        radius.max(0.0).min(cap),
+                    )))
+                }
+                // unstated or not finite
+                _ => Some(Val::Radius(own)),
+            }
         }
         // ---- §2 *Unstated sizes*: an unstated row height leaves egui's own `interact_size.y`,
         // never the base style's `button.body(NONE).min_size[1]` (`style::roles::row_height`) ----

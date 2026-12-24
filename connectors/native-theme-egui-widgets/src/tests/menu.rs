@@ -1105,6 +1105,59 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
     Ok(())
 }
 
+/// Review AH, M2: under adwaita, which states no `menu.interaction`, the bar is egui's own in
+/// its focus: a text field focused, a click on File and one on its row leave no widget focused,
+/// where QMenuBar's rule (K568) gives the field its focus back.
+#[test]
+fn under_adwaita_a_chosen_row_gives_the_field_no_focus_back() -> TestResult {
+    use std::rc::Rc;
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let ctx = installed(&theme);
+    let click = |at: egui::Pos2| [button(at, true), button(at, false)];
+    let row = Rc::new(Cell::new(None));
+    let title = Rc::new(Cell::new(egui::Rect::NOTHING));
+    let field = Rc::new(Cell::new(egui::Rect::NOTHING));
+    let text = Rc::new(RefCell::new(String::from("text")));
+    let clock = Rc::new(Cell::new(0.0));
+    let step = |events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let add = |ui: &mut egui::Ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                let file = BarTitle::new("File").show(ui, |ui| {
+                    row.set(Some(ui.add(Item::new("Open")).id));
+                });
+                title.set(file.0.rect);
+            });
+            ui.add_space(100.0);
+            field.set(ui.text_edit_singleline(&mut *text.borrow_mut()).rect);
+        };
+        pass(&ctx, at_with(clock.get(), events), add)
+    };
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    for events in click(field.get().center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    let edit = ctx.memory(|m| m.focused());
+    assert!(edit.is_some(), "the field focused");
+    row.set(None);
+    for events in click(title.get().center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    let open = row.get().ok_or("File's menu open")?;
+    let at = ctx.read_response(open).ok_or("the row laid")?.rect.center();
+    for events in click(at) {
+        let _ = step(events);
+    }
+    for _ in 0..3 {
+        let _ = step(Vec::new());
+    }
+    assert_ne!(ctx.memory(|m| m.focused()), edit, "the field's focus");
+    Ok(())
+}
+
 /// Review AB, minor 3 (K575, K630): the bar of
 /// [`right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries`] holding the keys, Left
 /// from File's open menu goes round the bar's end to Help's menu, then lights View, then opens

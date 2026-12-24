@@ -32,7 +32,7 @@ that no `Style` reaches, this crate draws it:
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
 | `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
 | `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and one Tab stop walked by Up, Down, Home, End, Page Up and Page Down, an item chosen at the press of the left, right or middle button and a press on an item shown in part shown whole after the double-click wait as KDE's page list (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own) |
-| `spin_box::SpinBox` | A number field with an arrow up and one down, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on, the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
+| `spin_box::SpinBox` | A number field with an arrow up and one down, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; where the theme states `input.interaction` `q_line_edit` its K243 keys (Page Up, Page Down, Ctrl's ten steps, Enter selecting the number) and typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on, else Up and Down alone as egui's `DragValue` and text read by `f64::from_str`; the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
 | `tab::label_on_row`, `tab::least_width`, `tab::label` | A tab's label with its baseline on the pixel row the theme states, the font's ascent and descent centred in the tab (egui centres the text line); a text-only tab's least width, its label's natural width as Qt sizes it in the tab's padding, at least the tab's least width (egui's `Button` reads no least width from the style), and its label at that natural width (egui lays some texts a fraction of a pixel wider) |
 | `date_picker::DatePickerButton` | A date on a button that opens the theme's calendar, with KDE's keys, a button to today, a field for a typed date and the year's weeks, every name of it the application's to translate (egui has no date picker; egui_extras' writes its sizes, its names and the mark on today in itself) |
 | `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
@@ -412,8 +412,10 @@ egui_extras' own `TableBuilder::striped`.
   keys, one highlighted row, letters in an open menu and the bar's Left and
   Right (`menu.interaction` `q_menu`, K555 to K578, K629 to K636, K642), and
   `QComboBox`'s keys and one current row (`combo_box.interaction`
-  `q_combo_box`, K185, K132). Where a theme states none, the table and the
-  side bar are press-only: a left press chooses a row, egui's own double click
+  `q_combo_box`, K185, K132), the bar's focus given back after a menu
+  (`menu.interaction`, K568), and the number field's keys and its check of
+  typed text (`input.interaction` `q_line_edit`, K243). Where a theme states
+  none, the table and the side bar are press-only: a left press chooses a row, egui's own double click
   is reported, no key is bound and a press takes no focus; the menus and the
   drop-downs keep egui's own keys and focus, and the editable drop-down opens
   by a press on its arrow. An application opts in under any preset by stating

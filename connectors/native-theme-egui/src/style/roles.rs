@@ -838,8 +838,9 @@ fn slider(
         cx.unstated,
         notes,
     );
-    if sl.radius.is_none() {
-        // the rail's radius unstated: egui's own, not the base style's button corners (§6.8)
+    if sl.radius.is_none_or(|(r, _)| !r.is_finite()) {
+        // the rail's radius unstated, or not finite (`derived::slider_rail_radius` then keeps
+        // the sink's value): egui's own, not the base style's button corners (§6.8)
         s.visuals.widgets.inactive.corner_radius = cx
             .scheme
             .default_style()
@@ -2466,6 +2467,36 @@ mod tests {
             let [_, _, _, left] = &mut src.cells.menu.padding.values;
             *left = Some(v);
             assert_eq!(x(&src), unstated, "{v}");
+        }
+        Ok(())
+    }
+
+    /// Review AH, S2: a non-finite slider rail radius, as an unstated one, leaves the rail egui's
+    /// own `inactive.corner_radius`, not the base style's button corners.
+    #[test]
+    fn a_non_finite_rail_radius_is_eguis_own() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let own = egui::Theme::Light
+            .default_style()
+            .visuals
+            .widgets
+            .inactive
+            .corner_radius;
+        let base = compiled(
+            &r,
+            Role::Window,
+            &crate::mapping::build::sources(&r, &r, &mut Vec::new())?,
+        );
+        assert_ne!(base.visuals.widgets.inactive.corner_radius, own);
+        for v in [None, Some(f32::NAN), Some(f32::INFINITY)] {
+            let mut src = crate::mapping::build::sources(&r, &r, &mut Vec::new())?;
+            src.cells.slider.radius = v.map(|v| (v, "slider.track(NONE).corners"));
+            let rail = compiled(&r, Role::Slider, &src)
+                .visuals
+                .widgets
+                .inactive
+                .corner_radius;
+            assert_eq!(rail, own, "{v:?}");
         }
         Ok(())
     }

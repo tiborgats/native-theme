@@ -10049,7 +10049,8 @@ fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
 /// row of the Basic list the view shows in part scrolls nothing; the double-click interval
 /// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (K503) the
 /// list scrolls the least that shows it whole, its bottom at the view's; under windows-11, which
-/// states no interval, a press scrolls nothing.
+/// states no interval, a press scrolls nothing. Down then scrolls at once under kde-breeze;
+/// windows-11 states no `list.interaction`, so no key moves its list.
 #[test]
 fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later()
 -> Result<(), String> {
@@ -10118,6 +10119,9 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
             "{preset}: the first row at {now}, not {want}: the fourth row's bottom at the view's \
              where the theme states an interval, else no scroll"
         );
+        if !waits {
+            continue;
+        }
         // a key's scroll comes at once, the row's bottom at the view's too (kde-more.md K298)
         harness.key_press(egui::Key::ArrowDown);
         harness.run_steps(30);
@@ -10133,6 +10137,76 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
             "{preset}: after Down the first row at {now}, not {want}"
         );
     }
+    Ok(())
+}
+
+/// Review AH, S1: under adwaita, which states no `list.interaction`, the Basic list is
+/// press-only: a left press chooses its row, a right and a middle press choose nothing, a
+/// Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and a press gives no
+/// row the focus.
+#[test]
+fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
+    };
+    // each press a double-click interval and more after the last (30 of the harness's steps)
+    let press = |harness: &mut Harness<'static, App>, at, button, modifiers| {
+        harness.event(egui::Event::ModifiersChanged(modifiers));
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers,
+            });
+            harness.step();
+        }
+        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        harness.run_steps(30);
+    };
+    let none = egui::Modifiers::NONE;
+    let mut fails = Vec::new();
+    let second = place(&harness, 2).center();
+    harness.hover_at(second);
+    harness.step();
+    press(&mut harness, second, egui::PointerButton::Primary, none);
+    let chosen = harness.state().demo_state.basic_list;
+    if chosen != Some(1) {
+        fails.push(format!("a left press: {chosen:?}"));
+    }
+    if let Some(id) = harness.ctx.memory(|m| m.focused()) {
+        fails.push(format!("the press's focus: {id:?}"));
+    }
+    let third = place(&harness, 3).center();
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        harness.hover_at(third);
+        harness.step();
+        press(&mut harness, third, button, none);
+        let chosen = harness.state().demo_state.basic_list;
+        if chosen != Some(1) {
+            fails.push(format!("{button:?}: {chosen:?}"));
+        }
+    }
+    harness.hover_at(second);
+    harness.step();
+    press(
+        &mut harness,
+        second,
+        egui::PointerButton::Primary,
+        egui::Modifiers::CTRL,
+    );
+    let chosen = harness.state().demo_state.basic_list;
+    if chosen != Some(1) {
+        fails.push(format!("a Ctrl+click: {chosen:?}"));
+    }
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(3);
+    let chosen = harness.state().demo_state.basic_list;
+    if chosen != Some(1) {
+        fails.push(format!("Down: {chosen:?}"));
+    }
+    assert!(fails.is_empty(), "{fails:?}");
     Ok(())
 }
 

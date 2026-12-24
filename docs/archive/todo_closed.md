@@ -2434,6 +2434,11 @@ and many have since drifted, as the archive's [README](README.md) warns.
       and a title's letter stay `typography.mnemonic_underline`'s. The test: kde-breeze, adwaita with the datum
       stated, adwaita (End and Right bind nothing, Escape closes); it failed with the gate taken away (`["Quit"]`
       lit at End).
+  *Amended 2026-12-24 (egui round AI, review AH M2; test
+  `under_adwaita_a_chosen_row_gives_the_field_no_focus_back`):* the closure above left one site out: the bar's
+      focus, `current::Bar::of`'s `give_focus_back` and `keep_focus_before` (QMenuBar's, K568, K571, K572), ran
+      under every preset; it runs now only where `q_menu`. With the gate taken away the test fails (the field
+      focused again after a row chosen under adwaita).
 - [x] [error 0.8.3] (KDE K185) egui-widgets' combo box does so under every preset (`combo_box.rs`,
       `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
@@ -7404,3 +7409,41 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, checked (egui round AG, closed in the merge of core round 61):* `views::reveal_wait` passes
       the method's `None` on, and its two callers, the side bar and the table, keep no wait of their own; its doc
       says so.
+
+- [x] [error 0.8.3] (KDE K243) egui-widgets' spin box answers the keys and checks typing by Qt's rules under every
+      preset (`spin_box.rs`: Page Up and Page Down ten steps, Ctrl a step of ten, Enter keeping the focus and
+      selecting the number, K243; `spin_box::numbers`, `QSpinBox`'s and `QDoubleSpinBox`'s check by the clean-room
+      description); the sweep did not list it, egui round AH found it gating the field module (its Escape, K270, is
+      gated there). Gate it on `input.interaction`, which kde-breeze alone states (core round 57); where it is `None`
+      the number field holds the range and step the application gives and reads text by Rust's documented
+      `f64::from_str`, binding no platform key (`prep/datums-decision.md` §3.3 2). Crate: egui-widgets; size S;
+      checked: `spin_box.rs` and its module doc, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, review AH M3; test `under_adwaita_the_field_binds_no_qt_key`):*
+      `SpinBox` runs K243's keys and Qt's check of typed text only where the theme states `input.interaction`
+      `QLineEdit`: Page Up and Page Down by ten steps, Ctrl's step of ten (keys and a held arrow), a key's step
+      selecting the number, Enter keeping the focus and selecting it, white space dropped and text refused by the
+      clean-room check. Where it states none, Up and Down alone step it, with no modifier, as egui 0.38.0's
+      `DragValue` (`src/widgets/drag_value.rs`, `count_and_consume_key(Modifiers::NONE, Key::ArrowUp)`), selecting
+      nothing; text counts where `f64::from_str` reads a number of the range, nothing refused or tidied; Enter
+      lets go of the focus as egui's `TextEdit`. With the gate taken away the test fails: `["Up selects
+      Some(0..2)", "Page Up: 61", "Ctrl+Up: 61", "' 7': 7 [\"7\"]", "'x' refused: [\"7\"]", "Enter keeps the
+      focus"]`. The wheel's Ctrl stays on its own datum, `input.wheel_steps`.
+
+- [x] [error 0.8.3] (KDE K267) The egui showcase's Basic list (`examples/showcase-egui/pages/basic.rs`, the list and
+      `list_keys`) runs Qt's item view under every preset: its keys, `views::Presses`' pairing, the reveal wait, a
+      right or a middle press choosing, a Ctrl+click deselecting and a press giving the focus. Gate it on
+      `list.interaction`, which kde-breeze alone states (core round 57); under `None` the list is press-only, as
+      egui-widgets' table is (a left press chooses, egui's own double click, no key, no focus at a press). Found in
+      egui round AH gating the table. Crate: egui (showcase); size S; checked: `pages/basic.rs`, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, review AH S1; test `under_adwaita_the_basic_list_is_press_only`):*
+      the Basic list runs Qt's item view only where the theme states `list.interaction` `QtItemView`: its keys,
+      the one Tab stop, the pairing of presses, the reveal wait, a right or a middle press choosing, a Ctrl+click
+      deselecting, a press giving the focus, the bar's and the disabled row's focus, the Escape lock and the
+      first row made current at the focus. Where it states none, a left press on a row chooses it, and nothing
+      else of those runs. With the gate taken away the test fails: `["the press's focus: Id::unique(…)", "a
+      Ctrl+click: None", "Down: Some(3)"]`; its right and middle presses chose nothing there either, so the run
+      does not show that part's gate (not settled why; the kde-breeze test
+      `the_lists_left_right_and_other_presses_act_as_measured` holds Qt's side). The kde-breeze-only Down of
+      `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later` no longer runs under
+      windows-11.

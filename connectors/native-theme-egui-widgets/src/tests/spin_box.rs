@@ -620,6 +620,58 @@ fn the_keys_step_it() {
     assert_eq!(number.value, 60.0);
 }
 
+/// Review AH, M3: under adwaita, which states no `input.interaction`, K243's keys are not bound:
+/// Up and Down step it by one as egui's `DragValue`, and select nothing; Page Up, Page Down and
+/// Ctrl with Up change nothing; text is read by `f64::from_str`, nothing refused or tidied, and
+/// Enter lets go of the focus.
+#[test]
+fn under_adwaita_the_field_binds_no_qt_key() {
+    use egui::Key;
+    let mut number = Number::of(installed_still(&NtTheme::preset(Preset::Adwaita)), 50.0);
+    number.focus();
+    number.frame(pressed(Key::ArrowUp));
+    assert_eq!((number.value, number.changed), (51.0, true), "Up");
+    number.frame(idle());
+    let mut fails = Vec::new();
+    if !selected(&number).is_none_or(|range| range.is_empty()) {
+        fails.push(format!("Up selects {:?}", selected(&number)));
+    }
+    let mut ctrl_up = pressed(Key::ArrowUp);
+    if let Some(egui::Event::Key { modifiers, .. }) = ctrl_up.events.first_mut() {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    for (what, input) in [
+        ("Page Up", pressed(Key::PageUp)),
+        ("Page Down", pressed(Key::PageDown)),
+        ("Ctrl+Up", ctrl_up),
+    ] {
+        number.frame(input);
+        if number.value != 51.0 {
+            fails.push(format!("{what}: {}", number.value));
+        }
+    }
+    number.type_over(" 7");
+    number.frame(idle());
+    if number.value != 51.0 || number.text() != [" 7"] {
+        fails.push(format!("' 7': {} {:?}", number.value, number.text()));
+    }
+    number.type_over("x");
+    number.frame(idle());
+    if number.text() != ["x"] {
+        fails.push(format!("'x' refused: {:?}", number.text()));
+    }
+    number.type_over("7");
+    if number.value != 7.0 {
+        fails.push(format!("'7': {}", number.value));
+    }
+    number.frame(pressed(Key::Enter));
+    number.frame(idle());
+    if number.ctx.memory(|m| m.has_focus(number.id)) {
+        fails.push("Enter keeps the focus".to_owned());
+    }
+    assert!(fails.is_empty(), "{fails:?}");
+}
+
 #[test]
 fn a_typed_number_counts_where_it_reads_and_lies_in_the_range() {
     let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 50.0);

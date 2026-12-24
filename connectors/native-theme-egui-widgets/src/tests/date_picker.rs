@@ -2007,9 +2007,8 @@ fn navigation_buttons(icons: bool) -> TestResult {
                 assert!(!svg.contains("currentColor"), "{name}: {svg}");
                 assert!(svg.contains("#ffffff"), "{name}: {svg}");
             }
-            // a tool button's icon, `toolbar.button_icon` (K272)
-            let size = crate::dialog::stated_size(&r.toolbar.button_icon(WidgetState::NONE))
-                .ok_or("kde-breeze states a tool button's icon size")?;
+            // K272: the six stand-alone tool buttons' icons are 16 by 16, not a tool bar's 22
+            let size = 16.0;
             let sizes: Vec<egui::Vec2> = flat(&picker.out.shapes)
                 .into_iter()
                 .filter_map(|shape| match shape {

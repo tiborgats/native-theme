@@ -2247,13 +2247,6 @@ data's shape, or under every preset, on the datum.
       `keys.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own
       where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K267) The egui showcase's Basic list (`examples/showcase-egui/pages/basic.rs`, the list and
-      `list_keys`) runs Qt's item view under every preset: its keys, `views::Presses`' pairing, the reveal wait, a
-      right or a middle press choosing, a Ctrl+click deselecting and a press giving the focus. Gate it on
-      `list.interaction`, which kde-breeze alone states (core round 57); under `None` the list is press-only, as
-      egui-widgets' table is (a left press chooses, egui's own double click, no key, no focus at a press). Found in
-      egui round AH gating the table. Crate: egui (showcase); size S; checked: `pages/basic.rs`, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K267) The iced connector's rows do so under every preset (`widgets/rows.rs` `LastPress`,
       `Candidate`, `list.rs`, `table.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round
       57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
@@ -2344,14 +2337,6 @@ data's shape, or under every preset, on the datum.
       `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the site read on `v0.8.3-egui` (split from
       the egui entry in core round 58); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K243) egui-widgets' spin box answers the keys and checks typing by Qt's rules under every
-      preset (`spin_box.rs`: Page Up and Page Down ten steps, Ctrl a step of ten, Enter keeping the focus and
-      selecting the number, K243; `spin_box::numbers`, `QSpinBox`'s and `QDoubleSpinBox`'s check by the clean-room
-      description); the sweep did not list it, egui round AH found it gating the field module (its Escape, K270, is
-      gated there). Gate it on `input.interaction`, which kde-breeze alone states (core round 57); where it is `None`
-      the number field holds the range and step the application gives and reads text by Rust's documented
-      `f64::from_str`, binding no platform key (`prep/datums-decision.md` §3.3 2). Crate: egui-widgets; size S;
-      checked: `spin_box.rs` and its module doc, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
       (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
@@ -2513,9 +2498,9 @@ data's shape, or under every preset, on the datum.
 ### Model: the egui-widgets values the unsourced-values sweep found (2026-12-24)
 
 The sweep `reviews/sweep-unsourced-egui-widgets.md` (egui-widgets at `b8919b5a4`) found thirteen values with no
-source. Egui round AH fixed four in the crate (the drop-down rows' text read from `combo_box.item_label`, the date
-picker's step icons sized by `toolbar.button_icon`, an unstated menu heading handed to egui's own label and separator,
-the spinner arc's sweep egui's `240° × sin(t)`); each entry below needs a datum core does not have or a KDE
+source. Egui round AH fixed three in the crate (the drop-down rows' text read from `combo_box.item_label`, an
+unstated menu heading handed to egui's own label and separator, the spinner arc's sweep egui's `240° × sin(t)`; its
+fourth, the date picker's step icons, was undone in round AI and is filed below); each entry below needs a datum core does not have or a KDE
 measurement (probe Q37 measures them). No connector draws a stand-in for them beyond what it draws now.
 
 - [ ] [error 0.8.3] (sweep 1) egui-widgets' table draws the line between two column titles `separator.thickness`
@@ -2548,6 +2533,14 @@ measurement (probe Q37 measures them). No connector draws a stand-in for them be
       (`date_picker.rs`, `step`), under icon sets without the arrow names. Datum: the step arrow's size and pen
       (`marks.arrow` with a stated size, or a calendar field). Crate: native-theme, then egui-widgets; size S;
       checked: `date_picker.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 5, the step icons) egui-widgets' date picker sizes its steps' icons by `button.icon`
+      (`date_picker.rs`, `Parts::icon`), a push button's icon, where K272 read `KDatePicker`'s six buttons as
+      stand-alone `QToolButton`s, outside any tool bar, their icons 16 by 16: kde-breeze's `button.icon` is 16
+      (`ICON_SMALL`), so the value holds, but by a borrowed part; `toolbar.button_icon` is a tool bar's, 22
+      (`ICON_TOOLBAR`), and egui round AH's move to it drew 22 (review AH, M1; undone in egui round AI, test
+      `navigation_buttons` asserting K272's 16). Datum: a stand-alone tool button's icon size (or a calendar step
+      icon), kde-breeze stating K272's 16; the connector reads it. Crate: native-theme, then egui-widgets; size S;
+      checked: K272, `presets/kde.rs` `ICON_SMALL`, `ICON_TOOLBAR`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (sweep 6) egui-widgets' dialog sets its title `item_spacing.x` (`layout.widget_gap`) from the
       close button (`dialog.rs`, `header`, `title_line`, `close_button`), which decides where a long title is cut
       and the width the header asks for. Measurement: the title's end to the close button's box on a Kirigami

@@ -557,8 +557,9 @@ impl Parts<'_, '_> {
             .inner
     }
 
-    /// The icon `name` of the atlas's set, at the size of a tool button's, `toolbar.button_icon`
-    /// (the steps are auto-raised tool buttons, kde-more.md K272), and whether its button
+    /// The icon `name` of the atlas's set, at the size of a button's, `button.icon` (K272 read the
+    /// steps' icons 16 square, stand-alone tool buttons outside any tool bar, which kde-breeze's
+    /// `button.icon` states; `toolbar.button_icon` is a tool bar's, 22), and whether its button
     /// tints it ([`Button::image_tint_follows_icon_color`]): an icon drawn in one colour loaded
     /// white for the tint, a freedesktop icon whose own stylesheet sets its colour (Breeze's
     /// `current-color-scheme`) too (`icons::custom_icon_to_image_in`); another in its own
@@ -566,7 +567,7 @@ impl Parts<'_, '_> {
     fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<(egui::Image<'static>, bool)> {
         use native_theme_egui::icons::custom_icon_to_image_in;
         let (atlas, r) = self.themed?;
-        let icon = r.toolbar.button_icon(WidgetState::NONE);
+        let icon = r.button.icon(WidgetState::NONE);
         let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
         let ctx = ui.ctx();
         let mut key = IconKey::name(name, atlas.icon_set()).size(size);

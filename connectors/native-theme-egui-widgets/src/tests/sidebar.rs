@@ -1137,6 +1137,39 @@ fn the_current_unselected_item_is_ringed() -> TestResult {
     Ok(())
 }
 
+/// Review AH, minor 3: press-only (adwaita, no `sidebar.interaction`), no item is kept current
+/// once the application takes the selection away, so a focused side bar rings none; with the
+/// page list's model stated it rings the item current before (K278). `sidebar.item_focus` is
+/// patched to a magenta fill, which adwaita does not state.
+#[test]
+fn press_only_no_item_stays_current_without_the_selection() -> TestResult {
+    use super::pixels::Picture;
+    let magenta = egui::Color32::from_rgb(0xff, 0x00, 0xff);
+    let ring = "[[widgets.sidebar.rules]]\nstates = [\"focused\"]\nitem_focus.fill = \"#ff00ff\"\n";
+    let page_list = "[widgets.sidebar]\ninteraction = \"k_page_view\"\n";
+    for (model, patch, want) in [
+        ("press-only", ring.to_owned(), false),
+        ("the page list", format!("{page_list}{ring}"), true),
+    ] {
+        let ctx = installed(&patched_theme(Preset::Adwaita, &patch));
+        let _ = bar(&ctx, idle(), Some(1), true);
+        let _ = bar(&ctx, tab(), Some(1), true);
+        let (_, shown, rows, _) = bar(&ctx, idle(), Some(1), true);
+        assert!(shown.response.has_focus(), "{model}: the Tab");
+        let _ = bar(&ctx, idle(), None, true);
+        let (out, _, _, _) = bar(&ctx, idle(), None, true);
+        let row = rows[1];
+        let picture = Picture::of(&ctx, out.shapes.clone());
+        let at = egui::pos2(row.right() - 4.0, row.center().y);
+        assert_eq!(
+            picture.at(egui::Color32::BLACK, at) == magenta,
+            want,
+            "{model}: the item current before ringed"
+        );
+    }
+    Ok(())
+}
+
 /// Whether `out` draws kde-breeze dark's `sidebar.item_focus` line (K278: #23262a) round `row`,
 /// read on the line's trailing column: K278's line stands 2 inside the row's trailing edge, and
 /// its pixel's centre half a pixel further in.
