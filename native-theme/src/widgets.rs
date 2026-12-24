@@ -14,7 +14,7 @@ use std::sync::Arc;
 use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
-use super::layout::{LayoutMetrics, TitleAlign};
+use super::layout::{HeaderLinePlacement, LayoutMetrics, TitleAlign};
 use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, Transition, UiTimings};
 use super::preset::Preset;
@@ -81,7 +81,7 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarWidget};
+pub use calendar::{BevelFrame, CalendarNamesEnd, CalendarWidget};
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
 pub use dialog::{DialogButtonPlaces, DialogWidget};
@@ -583,7 +583,14 @@ pub struct SelectedEdgeFill {
     /// The selected row's edge the device row holds.
     pub edge: RowEdge,
     /// The share of the device row the selected row covers, at least 1/2
-    /// and below 1.
+    /// and below 1, on the window's device grid: with `y` the edge's logical
+    /// y from the window's top (where the row is drawn, after scrolling; not
+    /// from the view's or the content's top) and `s` the scale, the edge
+    /// lies at `s × y` device pixels, a bottom edge's cover is
+    /// `fract(s × y)` and a top edge's `1 − fract(s × y)`; where
+    /// `fract(s × y)` is 0 the edge cuts no device row (kde-more.md K747:
+    /// one colour per cover with the view moved and scrolled by 0 to 9
+    /// logical pixels).
     pub cover: f32,
     /// The device row's colour in a view that holds the focus.
     pub focused: Color,
@@ -688,8 +695,13 @@ pub struct ListWidget {
     pub rows_end_at_last_column: Option<bool>,
     /// The colour of the device row that holds the edge between a selected
     /// alternate row of a table and its neighbour, where an edge cuts a
-    /// device row, that device row goes to the selected row (the row holding
-    /// the device row's centre) and no grid line takes it: one entry for each
+    /// device row, that device row goes to the selected row and no grid line
+    /// takes it. A device row goes to the row holding its centre, and to the
+    /// upper row where that centre lies exactly on the edge (a tie: a
+    /// [`cover`](SelectedEdgeFill::cover) of 1/2 to the hundredth). So at a
+    /// tie a top edge's device row is the neighbour's, and only a bottom
+    /// edge's is looked up; at scale 0.7 a tie goes to either row, and no
+    /// entry states it (kde-more.md K748, K751, K752). One entry for each
     /// display scale, edge of the row ([`RowEdge`]) and share of the device
     /// row the selected row covers that a source states, each entry the
     /// colour read there, with no blend between two shares. The same entry
@@ -706,6 +718,12 @@ pub struct ListWidget {
     /// fill).
     /// [`selected_edge_fill`](Self::selected_edge_fill) reads it for a query.
     pub selected_edge_fills: Option<Arc<[SelectedEdgeFill]>>,
+    /// How a table's column header lays its section separators and its
+    /// bottom line on device pixels, and where its sections stand from
+    /// right to left; `None` where no source states it (the toolkit's own).
+    /// A connector draws the lines by its rule where it is stated, whatever
+    /// the header's line colours, and not where it is `None`.
+    pub header_line_placement: Option<HeaderLinePlacement>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -780,6 +798,7 @@ impl ListWidget {
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
             selected_edge_fills: None,
+            header_line_placement: None,
             container,
             row,
             highlight,
@@ -850,11 +869,22 @@ impl ListWidget {
     /// product or a quotient, a value cast from `f64`) may miss by its last
     /// bit the entry it means, which the entries'
     /// [`scale`](SelectedEdgeFill::scale) let it look up itself. `cover`
-    /// matches an entry's where the two round to the same hundredth, so the
-    /// share a connector computes from a row's place matches the entry it
-    /// means; a share that lies between two hundredths takes the nearer
-    /// one's entry. `None` elsewhere: a connector then draws that device row
-    /// in the highlight's fill.
+    /// ([`SelectedEdgeFill::cover`] says how it is computed) matches an
+    /// entry's where the two round to the same hundredth, so the share a
+    /// connector computes from a row's place matches the entry it means; a
+    /// share that lies between two hundredths takes the nearer one's entry.
+    /// The hundredth is wider than `f32`'s error needs (about 5e-4 for an
+    /// edge within 8192 logical pixels of the window's top at a scale up to
+    /// 1.5), and is kept as the key entries are told apart by: at each
+    /// scale an entry states, an edge at a whole logical y gives a cover on
+    /// a multiple of 1/20, which the hundredth and that error match alike;
+    /// an edge at a fractional logical y whose cover falls within half a
+    /// hundredth of a stated one takes that entry's colour, which no probe
+    /// read there (limits.md). A tie (a cover of 1/2) is looked up at a
+    /// bottom edge alone, a top edge's device row being the neighbour's
+    /// ([`selected_edge_fills`](Self::selected_edge_fills)). `None`
+    /// elsewhere: a connector then draws that device row in the highlight's
+    /// fill.
     #[must_use]
     pub fn selected_edge_fill(
         &self,

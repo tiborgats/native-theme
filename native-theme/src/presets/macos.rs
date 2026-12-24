@@ -2961,6 +2961,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         popup_placement: None,
         context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     ResolvedTheme {
         name: Arc::from(g.preset.display_name()),
@@ -3528,6 +3529,8 @@ fn typography(
         mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
+        text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

@@ -64,15 +64,121 @@ pub struct Typography {
     /// Breeze setting ([`SystemOverrides::mnemonic_underline`](crate::SystemOverrides::mnemonic_underline)),
     /// [`MnemonicUnderline::WhileAltHeld`] where none is read (kde-more.md
     /// K593). A theme file or a patch states it as `[typography]
-    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`).
+    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`). It
+    /// states when the line shows, not where or how thick it is drawn, which
+    /// [`mnemonic_line`](Self::mnemonic_line) states.
     pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
     /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
     /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
     pub font_dpi: f32,
     /// Whether font sizes are rounded to whole pixels: `Some(true)` on
-    /// Qt/KDE, `None` where unstated.
+    /// Qt/KDE, `None` where unstated. It states the size alone: not how a
+    /// text's width is measured, which [`text_metrics`](Self::text_metrics)
+    /// states, nor that a label is laid out on whole pixels.
     pub font_whole_pixels: Option<bool>,
+    /// How the toolkit measures a text's width for a control's size: its
+    /// bounding width, its natural width and the space's advance; `None`
+    /// where no source states it (the toolkit's own measure). A connector
+    /// sizes a control by its rule where it is stated, whatever the face,
+    /// the size or a widget's metrics, and not where it is `None`.
+    pub text_metrics: Option<TextMetrics>,
+    /// Where and how thick the line under a label's mnemonic is drawn on
+    /// device pixels, apart from when it shows
+    /// ([`mnemonic_underline`](Self::mnemonic_underline)); `None` where no
+    /// source states it (the toolkit's own underline). A connector draws the
+    /// line by its rule where it is stated, whatever the mode or the label's
+    /// metrics, and not where it is `None`.
+    pub mnemonic_line: Option<MnemonicLinePlacement>,
+}
+
+/// Where and how thick the line under a label's mnemonic is drawn on device
+/// pixels ([`Typography::mnemonic_line`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum MnemonicLinePlacement {
+    /// KDE's Qt (Qt 6.12.1, Breeze; `fonts::qt_mnemonic_line`, feature
+    /// `text-width`), in the label font's `QFontMetricsF` figures, logical
+    /// px, a device pixel the scale `s` times smaller:
+    ///
+    /// * **The band**, `w` thick, its top `min(ceil(underlinePos), descent
+    ///   − w)` below the unrounded baseline, `w` the font's `lineWidth`, or
+    ///   `max(1, round(lineWidth))`, halves up, at scale 1 where the line is
+    ///   not antialiased (kde-more.md K667: 9 856 sweep images and 160 widget
+    ///   lines), `lineWidth` being `max(1, post.underlineThickness × px /
+    ///   unitsPerEm)` rounded to 1/64 px (K672: 245 of 245 face sizes).
+    /// * **Its rows**: a menu bar's title antialiased, each device row
+    ///   covered by its overlap with the band; a menu's entry and a control's
+    ///   label not, the rows whose centre lies in `(top, bottom]`, solid
+    ///   (K668, K671).
+    /// * **Its columns**: from `int(x)` to `int(x + advance)` of the marked
+    ///   piece, times `s`, antialiased every column it overlaps, not the
+    ///   columns whose centre lies in `(left, right]` (K669: the 9 856 images
+    ///   and 151 of 160 widget lines); cut at the label's rect where the mark
+    ///   kerns (K670, K709; a left-aligned label with a buddy never, K710)
+    ///   and at a push button's rect less 2 logical pixels a side (K708).
+    /// * **The glyphs** stand on the baseline rounded to the device grid, the
+    ///   band on the unrounded one, so the gap under a letter moves by up to
+    ///   a device pixel (K673).
+    ///
+    /// Measured at scales 1, 1.25, 1.5 and 2 (K668), in seven faces (K672).
+    /// Not measured: what K674 names (the first column at an exact half
+    /// pixel under a line thicker than a pixel, a title's right edge cutting
+    /// its band, a left cut of a band that is not antialiased).
+    QtBand,
+}
+
+/// How the toolkit measures a text's width for a control's size
+/// ([`Typography::text_metrics`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TextMetrics {
+    /// Qt 6's `QFontMetrics` over FreeType and HarfBuzz, as KDE's widgets
+    /// measure their labels (Qt 6.12.1, offscreen, Breeze 6.8.4), in 1/64
+    /// px, each advance the font-unit advance scaled by FreeType and cut to
+    /// 1/64, plus the GPOS kerning HarfBuzz scales, the pixel size rounded
+    /// to a whole pixel, halves up (the functions of `fonts`, feature
+    /// `text-width`):
+    ///
+    /// * **The bounding width**, `QFontMetrics::boundingRect(text).width()`,
+    ///   which a combo box's field is sized by (`fonts::qt_bounding_width`):
+    ///   each glyph with an advance the box from the floor of its outline's
+    ///   least x to the ceiling of its greatest at its pen, the width from
+    ///   the least left to the greatest right (kde-more.md K251: 21 600 of
+    ///   21 600 strings in Noto Sans at 9, 10 and 13.5 pt, regular and bold,
+    ///   at scales 1, 1.25 and 2; at scale 1 only glyphs the auto-hinter
+    ///   files under a Latin script).
+    /// * **The natural width**, `QFontMetrics::size(Qt::TextShowMnemonic,
+    ///   text).width()`, which a tab and a text tool button are sized by
+    ///   (`fonts::qt_natural_width`): the sum of the advances, spaces counted
+    ///   wherever they stand, and the last glyph's overhang, rounded up to a
+    ///   whole pixel, each `&` dropped (K257: 64 800 of 64 800 widths in 18
+    ///   fonts, Noto Sans regular and bold at nine sizes from 7 to 14 pt, at
+    ///   scales 1, 1.25 and 2; a text-only tab `max(80, W + 16)` wide, 8 100
+    ///   of 8 100).
+    /// * **The space's advance**, `QFontMetrics::horizontalAdvance(u' ')`,
+    ///   which a text tool button adds twice to its label's natural width
+    ///   (`fonts::qt_space_advance`): the space's scaled advance rounded to a
+    ///   whole pixel, halves up (K258: 54 of 54, at 7 to 14 pt and scales 1,
+    ///   1.25 and 2; the buttons 8 100 of 8 100 auto-raised and not).
+    ///
+    /// Not measured: other scales, faces outside K251's and K257's sets (a
+    /// face with variation axes only at its default instance, K323), full
+    /// hinting, under which Qt rounds each advance to a whole pixel (K251),
+    /// and Qt Quick's text.
+    QtFontMetrics,
 }
 
 impl Typography {

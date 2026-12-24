@@ -1118,6 +1118,8 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             mnemonic_underline: None,
             font_dpi: f32::default(),
             font_whole_pixels: None,
+            text_metrics: None,
+            mnemonic_line: None,
         },
         icons: IconThemeSpec {
             set: icon_set,
@@ -1144,6 +1146,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             popup_placement: None,
             context_menu_dismissal: None,
             overlay_dialog_placement: None,
+            raster_rule: None,
         },
         timings: UiTimings {
             tooltip_show_ms: None,

@@ -202,7 +202,9 @@
     "composition_underline": null,
     "mnemonic_underline": null,
     "font_dpi": 72.0,
-    "font_whole_pixels": null
+    "font_whole_pixels": null,
+    "text_metrics": null,
+    "mnemonic_line": null
   },
   "icons": {
     "set": "sf-symbols",
@@ -233,7 +235,8 @@
     "cursor_theme": null,
     "popup_placement": null,
     "context_menu_dismissal": null,
-    "overlay_dialog_placement": null
+    "overlay_dialog_placement": null,
+    "raster_rule": null
   },
   "timings": {
     "tooltip_show_ms": null,
@@ -1643,6 +1646,7 @@
     "grid_line_after_last_column": null,
     "rows_end_at_last_column": null,
     "selected_edge_fills": null,
+    "header_line_placement": null,
     "container": {
       "base": {
         "fill": "#ffffff",
@@ -2655,7 +2659,8 @@
     "refused_day_hover_fill": null,
     "year_popup": {},
     "year_bevel": null,
-    "year_field_chars": null
+    "year_field_chars": null,
+    "names_end": null
   },
   "rich_text": {
     "origin": "native",

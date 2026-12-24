@@ -1248,6 +1248,8 @@ base = "kde-breeze"
 [typography]
 composition_underline = { kind = "underline", thickness = 1.0 }
 mnemonic_underline = "always"
+text_metrics = "qt_font_metrics"
+mnemonic_line = "qt_band"
 
 [colors]
 spelling_error = "#00ff00"
@@ -1256,6 +1258,7 @@ spelling_error = "#00ff00"
 scroll_edge_fade = true
 scroll_chaining = false
 overscroll = true
+raster_rule = "qt_raster"
 
 [marks]
 check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
@@ -1318,6 +1321,7 @@ refused_day_hover_fill = "#00ff00"
 year_popup = { fill = "#0000ff", padding = { top = 4.0, right = 5.0, bottom = 4.0, left = 5.0 } }
 year_bevel = { light = "#ff0000", mid = "#00ff00", dark = "#0000ff", line_width = 2.0, mid_width = 1.0 }
 year_field_chars = 12.0
+names_end = "centre_inside"
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
@@ -1352,6 +1356,7 @@ grid_color_disabled = "#ff0000"
 grid_line_after_last_column = false
 rows_end_at_last_column = false
 selected_edge_fills = [{ scale = 1.25, edge = "top", cover = 0.75, focused = "#ff0000", unfocused = "#00ff00" }]
+header_line_placement = "aliased_clipped"
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1492,6 +1497,26 @@ fn a_theme_file_states_the_dialog_title_placement() -> TestResult {
     Ok(())
 }
 
+/// `list.header_line_placement` read from a theme file over a base that states none; a file
+/// that states a header separator's fill alone does not state it.
+#[test]
+fn a_theme_file_states_the_header_line_placement() -> TestResult {
+    let file = "name = \"headers\"\nbase = \"adwaita\"\n\n[widgets.list]\n\
+                header_line_placement = \"aliased_clipped\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.list.header_line_placement,
+        Some(crate::HeaderLinePlacement::AliasedClipped)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.list.header_line_placement, None);
+    let separator = "name = \"separators\"\nbase = \"adwaita\"\n\n[[widgets.list.rules]]\n\
+                     header_separator.fill = \"#00ff00\"\n";
+    let resolved = Theme::from_toml(separator)?.resolve_current();
+    assert_eq!(resolved.list.header_line_placement, None);
+    Ok(())
+}
+
 /// `layout.context_menu_dismissal` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
@@ -1539,6 +1564,81 @@ fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {
     Ok(())
 }
 
+/// `layout.raster_rule` read from a theme file over a base that states none; a file that
+/// states a thin separator alone does not state it.
+#[test]
+fn a_theme_file_states_the_raster_rule() -> TestResult {
+    let file = "name = \"raster\"\nbase = \"adwaita\"\n\n[layout]\nraster_rule = \"qt_raster\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.raster_rule,
+        Some(crate::RasterRule::QtRaster)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.raster_rule, None);
+    let thin = "name = \"thin\"\nbase = \"adwaita\"\n\n[widgets.separator]\nthickness = 0.5\n";
+    let resolved = Theme::from_toml(thin)?.resolve_current();
+    assert_eq!(resolved.layout.raster_rule, None);
+    Ok(())
+}
+
+/// `calendar.names_end` read from a theme file over a base that states none; a file that states
+/// the calendar's holiday colour alone does not state it.
+#[test]
+fn a_theme_file_states_the_calendar_names_end() -> TestResult {
+    let file = "name = \"dates\"\nbase = \"adwaita\"\n\n[widgets.calendar]\nnames_end = \"centre_inside\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.calendar.names_end,
+        Some(crate::CalendarNamesEnd::CentreInside)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.calendar.names_end, None);
+    let holiday =
+        "name = \"holiday\"\nbase = \"adwaita\"\n\n[widgets.calendar]\nholiday = \"#0000ff\"\n";
+    let resolved = Theme::from_toml(holiday)?.resolve_current();
+    assert_eq!(resolved.calendar.names_end, None);
+    Ok(())
+}
+
+/// `typography.mnemonic_line` read from a theme file over a base that states none; a file that
+/// states the mnemonics' mode alone does not state it.
+#[test]
+fn a_theme_file_states_the_mnemonic_line() -> TestResult {
+    let file =
+        "name = \"lines\"\nbase = \"windows-11\"\n\n[typography]\nmnemonic_line = \"qt_band\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.typography.mnemonic_line,
+        Some(crate::MnemonicLinePlacement::QtBand)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.typography.mnemonic_line, None);
+    let mode = "name = \"mode\"\nbase = \"windows-11\"\n\n[typography]\nmnemonic_underline = \"while_alt_held\"\n";
+    let resolved = Theme::from_toml(mode)?.resolve_current();
+    assert_eq!(resolved.typography.mnemonic_line, None);
+    Ok(())
+}
+
+/// `typography.text_metrics` read from a theme file over a base that states none; a file that
+/// states a combo box's text end room alone does not state it.
+#[test]
+fn a_theme_file_states_the_text_metrics() -> TestResult {
+    let file = "name = \"metrics\"\nbase = \"windows-11\"\n\n[typography]\ntext_metrics = \"qt_font_metrics\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.typography.text_metrics,
+        Some(crate::TextMetrics::QtFontMetrics)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.typography.text_metrics, None);
+    let room =
+        "name = \"room\"\nbase = \"windows-11\"\n\n[widgets.combo_box]\ntext_end_room = 38.0\n";
+    let resolved = Theme::from_toml(room)?.resolve_current();
+    assert_eq!(resolved.typography.text_metrics, None);
+    Ok(())
+}
+
 #[test]
 fn every_new_key_reads_and_applies() -> TestResult {
     let resolved = Theme::from_toml(NEW_KEYS)?.resolve_current();
@@ -1554,6 +1654,18 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
     assert_eq!(resolved.layout.scroll_chaining, Some(false));
     assert_eq!(resolved.layout.overscroll, Some(true));
+    assert_eq!(
+        resolved.typography.mnemonic_line,
+        Some(crate::MnemonicLinePlacement::QtBand)
+    );
+    assert_eq!(
+        resolved.typography.text_metrics,
+        Some(crate::TextMetrics::QtFontMetrics)
+    );
+    assert_eq!(
+        resolved.layout.raster_rule,
+        Some(crate::RasterRule::QtRaster)
+    );
     assert_eq!(
         resolved.marks.check,
         Some(MarkShape::Lines {
@@ -1673,6 +1785,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(calendar.year_field_chars, Some(12.0));
     assert_eq!(
+        calendar.names_end,
+        Some(crate::CalendarNamesEnd::CentreInside)
+    );
+    assert_eq!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         Edges::new(1.0, 2.0, 3.0, 4.0)
     );
@@ -1729,6 +1845,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
+    assert_eq!(
+        resolved.list.header_line_placement,
+        Some(crate::HeaderLinePlacement::AliasedClipped)
+    );
     assert_eq!(
         resolved.list.selected_edge_fills.as_deref(),
         Some(
@@ -2205,6 +2325,11 @@ fn the_new_keys_are_checked() -> TestResult {
         ),
         (
             "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = 0.4, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = nan, \
              focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
             "widgets.list.selected_edge_fills[0].cover",
         ),

@@ -1743,6 +1743,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         popup_placement: None,
         context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     let fonts = SystemFonts::of(system);
     let direction = ctx.direction;
@@ -2504,6 +2505,8 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
+        text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

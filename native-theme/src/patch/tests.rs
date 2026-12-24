@@ -1269,6 +1269,156 @@ fn a_patch_states_the_overlay_dialog_placement() {
     );
 }
 
+/// `layout.raster_rule`: kde-breeze states it (K215, K448, K389, K393 to K398, K252), every
+/// other preset states none, a preset that states none takes it from a patch, and a patch that
+/// states nothing, or a stroke's width alone, leaves it.
+#[test]
+fn a_patch_states_the_raster_rule() {
+    assert_eq!(patched([]).layout.raster_rule, Some(RasterRule::QtRaster));
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.layout.raster_rule, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .layout
+            .raster_rule
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(adwaita(ThemePatch::new().layout(LayoutPatch::new())), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().separator(SeparatorPatch::new().thickness(0.5))
+            )
+        ),
+        None
+    );
+    assert_eq!(
+        adwaita(ThemePatch::new().layout(LayoutPatch::new().raster_rule(RasterRule::QtRaster))),
+        Some(RasterRule::QtRaster)
+    );
+}
+
+/// `calendar.names_end`: kde-breeze states it (K269 (1), K334 (1), K356, K357), every other
+/// preset states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing, or the calendar's colours alone, leaves it.
+#[test]
+fn a_patch_states_the_calendar_names_end() {
+    use crate::widgets::CalendarNamesEnd;
+    assert_eq!(
+        patched([]).calendar.names_end,
+        Some(CalendarNamesEnd::CentreInside)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.calendar.names_end, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .calendar
+            .names_end
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new()
+                .widget_rules(WidgetPatchMap::new().calendar(CalendarPatch::new().holiday(RED)))
+        ),
+        None
+    );
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .calendar(CalendarPatch::new().names_end(CalendarNamesEnd::CentreInside))
+            )
+        ),
+        Some(CalendarNamesEnd::CentreInside)
+    );
+}
+
+/// `typography.mnemonic_line`: kde-breeze states it (K667 to K673), every other preset states
+/// none, a preset that states none takes it from a patch, and a patch that states nothing, or
+/// the mnemonics' mode alone, leaves it.
+#[test]
+fn a_patch_states_the_mnemonic_line() {
+    use crate::typography::{MnemonicLinePlacement, MnemonicUnderline};
+    assert_eq!(
+        patched([]).typography.mnemonic_line,
+        Some(MnemonicLinePlacement::QtBand)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.typography.mnemonic_line, None, "{preset:?}");
+        }
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .typography
+            .mnemonic_line
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(ThemePatch::new().mnemonic_underline(MnemonicUnderline::WhileAltHeld)),
+        None
+    );
+    assert_eq!(
+        windows(ThemePatch::new().mnemonic_line(MnemonicLinePlacement::QtBand)),
+        Some(MnemonicLinePlacement::QtBand)
+    );
+}
+
+/// `typography.text_metrics`: kde-breeze states it (K251, K257, K258), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing, a combo box's text end room or a tool button's label spaces alone leaves it.
+#[test]
+fn a_patch_states_the_text_metrics() {
+    assert_eq!(
+        patched([]).typography.text_metrics,
+        Some(TextMetrics::QtFontMetrics)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.typography.text_metrics, None, "{preset:?}");
+        }
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .typography
+            .text_metrics
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .combo_box(ComboBoxPatch::new().text_end_room(38.0))
+                    .toolbar(ToolbarPatch::new().button_label_spaces(2.0))
+            )
+        ),
+        None
+    );
+    assert_eq!(
+        windows(ThemePatch::new().text_metrics(TextMetrics::QtFontMetrics)),
+        Some(TextMetrics::QtFontMetrics)
+    );
+}
+
 /// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
 /// states none, a preset that states none takes it from a patch, and a patch that states nothing
 /// leaves it.
@@ -1302,6 +1452,52 @@ fn a_patch_states_the_dialog_title_placement() {
             )
         ),
         Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+}
+
+/// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
+/// preset states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing leaves it; a patch that states a header separator's fill alone does not state it.
+#[test]
+fn a_patch_states_the_header_line_placement() {
+    use crate::layout::HeaderLinePlacement;
+    assert_eq!(
+        patched([]).list.header_line_placement,
+        Some(HeaderLinePlacement::AliasedClipped)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.list.header_line_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .list
+            .header_line_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().list(
+                ListPatch::new().rule(
+                    ListRule::new().header_separator(PartPatch::new().fill(Paint::Solid(RED)))
+                )
+            )
+        )),
+        None
+    );
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().list(
+                    ListPatch::new().header_line_placement(HeaderLinePlacement::AliasedClipped)
+                )
+            )
+        ),
+        Some(HeaderLinePlacement::AliasedClipped)
     );
 }
 
@@ -1339,6 +1535,36 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     assert_eq!(theme.marks.arrow, preset.marks.arrow);
     assert_eq!(theme.tooltip.glides, Some(true));
     assert_eq!(theme.spinner.room, preset.spinner.room);
+}
+
+/// A selected edge fill whose cover is not a number: a patch stating it is refused by
+/// `validate` at its cover and, applied, leaves the preset's edge fills.
+#[test]
+fn a_patch_with_a_nan_cover_leaves_the_edge_fills() {
+    use crate::RowEdge;
+    let nan: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(
+        0.75,
+        RowEdge::Bottom,
+        f32::NAN,
+        GREEN,
+        BLUE,
+    )]);
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().list(ListPatch::new().selected_edge_fills(nan)));
+    let refused = patch.validate().err().map(|error| error.to_string());
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|error| error.contains("selected_edge_fills[0].cover")),
+        "{refused:?}"
+    );
+    let theme = patched([patch]);
+    let preset = patched([]);
+    assert!(preset.list.selected_edge_fills.is_some());
+    assert_eq!(
+        theme.list.selected_edge_fills,
+        preset.list.selected_edge_fills
+    );
 }
 
 /// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of

@@ -24,9 +24,12 @@ pub struct ToolbarWidget {
     /// under it, and a text-only button's content is that, inside the
     /// button's padding, line and margin. Under KDE the label's width is its
     /// natural width (`fonts::qt_natural_width`) and the space's advance
-    /// `fonts::qt_space_advance` (feature `text-width`); a connector without
-    /// that face's reading takes its toolkit's own advance of the space.
-    /// `None` where no source states it (the label's width alone).
+    /// `fonts::qt_space_advance` (feature `text-width`), Qt's measure, which
+    /// [`Typography::text_metrics`](crate::Typography::text_metrics) states:
+    /// this field states the room alone, and a connector measures by Qt's
+    /// rule where that one is stated, by its toolkit's own measure elsewhere
+    /// and where it has no reading of the face. `None` where no source
+    /// states it (the label's width alone).
     pub button_label_spaces: Option<f32>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,

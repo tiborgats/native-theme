@@ -2046,6 +2046,23 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `below_one_the_rows_meet_on_whole_device_rows` (K508) takes the tints away, as it reads the plain fills.
 
 ### Closed items from Model: a dialog's title beside its close button (2026-12-24)
+
+- [x] [measure 0.8.3] (KDE K269) Kirigami's dialog title beside the close button at scales 1.25 and 1.5 and at a
+      fractional title height (`dialog.title_placement`, `DialogTitlePlacement::RoundedHalfUp`). The rule
+      `ceil((b − h) / 2)` below the button's box's top was read at whole heights (18 to 35) at scales 1 and 2 and
+      below 1 (K269 (4), K334 (4), K405); K334 (3) at 1.25 and 1.5 is the panel's place, not the title's. At a
+      fractional `h` the rule's `ceil` and the half rounded up, `floor((b − h) / 2 + 0.5)`, part (`h` 25.4: 5 and
+      4), and egui's text heights are fractional. Probe Q33 (`kde-measure/batch/q33-rows.md`) is measuring both;
+      its result goes into the variant's doc, which until then names them not measured (review of core round 54,
+      S2). Crate: native-theme; size S; checked: kde-more.md K269, K334, K405, the variant's doc; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (core round 56; test `the_dialog_s_title_at_a_fractional_height_as_q33_read`):* probe Q33
+      (kde-more.md K753 to K755) read the title at 1, 1.25 and 1.5, light and dark: for a whole height
+      `8 + ceil((34 − h) / 2)` holds at 1.25 and 1.5 as at 1 (K753, 216 of 216); at a fractional height Qt lays
+      the title out `ceil(h)` high and it stands at `8 + floor((34 − h) / 2 + 0.5)`, the same as
+      `8 + ceil((34 − ceil(h)) / 2)` (K754, 432 of 432 each), while `ceil` on the fractional `h` misses 120 of
+      432. `DialogTitlePlacement::RoundedHalfUp`'s doc states both forms and the scales read; the name fits the
+      rule on the text's height (review of core round 55, minor 3).
 - [x] [error 0.8.3] (KDE K269) The egui connector's dialog (egui-widgets `dialog::Dialog`, `half_up`) centres
       the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
       hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's

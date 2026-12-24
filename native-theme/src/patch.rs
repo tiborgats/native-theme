@@ -19,8 +19,9 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, MenuCheckStyle,
-    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide,
+    TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -41,10 +42,10 @@ use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
     PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
-use super::typography::{MnemonicUnderline, Typography};
+use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    RichTextWidget, SelectedEdgeFill, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
+    MessageWidget, RichTextWidget, SelectedEdgeFill, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1046,7 +1047,8 @@ impl ColorPatch {
 
 sparse! {
     /// A sparse [`LayoutMetrics`]: the scrolling behaviour, the popups' and
-    /// overlay dialogs' placement and the context menu's dismissal it states.
+    /// overlay dialogs' placement, the context menu's dismissal and the
+    /// raster rule it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1060,6 +1062,8 @@ sparse! {
         context_menu_dismissal: opt ContextMenuDismissal,
         /// `overlay_dialog_placement`.
         overlay_dialog_placement: opt OverlayDialogPlacement,
+        /// `raster_rule`.
+        raster_rule: opt RasterRule,
     }
 }
 
@@ -1078,6 +1082,7 @@ impl LayoutPatch {
             &mut layout.overlay_dialog_placement,
             self.overlay_dialog_placement,
         );
+        set_some(&mut layout.raster_rule, self.raster_rule);
     }
 }
 
@@ -1345,6 +1350,7 @@ widget_patch! {
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
             selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
+            header_line_placement: HeaderLinePlacement => none,
         }
     }
 }
@@ -1518,6 +1524,7 @@ widget_patch! {
             refused_day_hover_fill: Color => color,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
+            names_end: CalendarNamesEnd => none,
         }
     }
 }
@@ -1837,9 +1844,12 @@ finite_without_numbers!(
     DialogEntranceStyle,
     DialogPlacement,
     DialogTitlePlacement,
+    HeaderLinePlacement,
+    CalendarNamesEnd,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
+    RasterRule,
     ContextMenuDismissal,
     PartClip,
     SpinnerKind,
@@ -2703,6 +2713,12 @@ impl ResolvedTheme {
         if let Some(mode) = patch.mnemonic_underline {
             self.typography.mnemonic_underline = Some(mode);
         }
+        if let Some(metrics) = patch.text_metrics {
+            self.typography.text_metrics = Some(metrics);
+        }
+        if let Some(line) = patch.mnemonic_line {
+            self.typography.mnemonic_line = Some(line);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
@@ -2854,6 +2870,12 @@ pub struct ThemePatch {
     /// When the line under a label's mnemonic shows, replacing the resolved
     /// mode.
     pub mnemonic_underline: Option<MnemonicUnderline>,
+    /// How a text's width is measured for a control's size, replacing the
+    /// resolved rule.
+    pub text_metrics: Option<TextMetrics>,
+    /// Where and how thick a mnemonic's line is drawn, replacing the
+    /// resolved rule.
+    pub mnemonic_line: Option<MnemonicLinePlacement>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
@@ -2925,6 +2947,10 @@ pub(crate) struct TypographySection {
     composition_underline: Option<TextDecoration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mnemonic_underline: Option<MnemonicUnderline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_metrics: Option<TextMetrics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mnemonic_line: Option<MnemonicLinePlacement>,
 }
 
 #[cfg(feature = "serde")]
@@ -2937,6 +2963,8 @@ impl From<PatchFile> for ThemePatch {
             monospace_family: file.typography.monospace_family,
             composition_underline: file.typography.composition_underline,
             mnemonic_underline: file.typography.mnemonic_underline,
+            text_metrics: file.typography.text_metrics,
+            mnemonic_line: file.typography.mnemonic_line,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
@@ -2961,6 +2989,8 @@ impl From<ThemePatch> for PatchFile {
                 monospace_family: patch.monospace_family,
                 composition_underline: patch.composition_underline,
                 mnemonic_underline: patch.mnemonic_underline,
+                text_metrics: patch.text_metrics,
+                mnemonic_line: patch.mnemonic_line,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
@@ -3084,6 +3114,21 @@ impl ThemePatch {
     #[must_use]
     pub fn mnemonic_underline(mut self, mode: MnemonicUnderline) -> Self {
         self.mnemonic_underline = Some(mode);
+        self
+    }
+
+    /// This patch with a text's width measured for a control's size by
+    /// `metrics`.
+    #[must_use]
+    pub fn text_metrics(mut self, metrics: TextMetrics) -> Self {
+        self.text_metrics = Some(metrics);
+        self
+    }
+
+    /// This patch with a mnemonic's line drawn by `line`.
+    #[must_use]
+    pub fn mnemonic_line(mut self, line: MnemonicLinePlacement) -> Self {
+        self.mnemonic_line = Some(line);
         self
     }
 
