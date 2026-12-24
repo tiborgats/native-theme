@@ -5818,10 +5818,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.5] (exceptions 537) `material-3:basic.column_1.w` and 5 more: column edges on half pixels,
       rounded apart. Below the widget, by the sorting (class U), until a trial says so. Size -; checked:
       gpui-pre 0.3.16 taffy.rs rounds each edge to device pixels; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (exceptions 530) `rest@kde-breeze/light:basic.table.row_2.text` and 1 more (`menu@`): the
-      group's reason in `docs/showcase-exceptions.toml`, "kde-breeze states no outline of a selected row", is no
-      longer true: kde-breeze outlines a selected row in its fill's own colour since 180baafd2 (kde.md D38; backlog
-      755, closed). The egui lane's: remove the group, or give it the reason a capture of the showcases shows.
 - [ ] [error 0.8.3] (exceptions 548) `adwaita:basic.column_2.w` and 6 more: as 537: a column's width is the
       difference of two rounded edges. Below the widget, by the sorting (class U), until a trial says so. Size
       -; checked: as 537; release in the sorting: 0.8.3+0.8.4+0.8.5.

@@ -5431,6 +5431,14 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Reopened 2026-12-24 (review of core round 48, MUST 1):* the group's reason names kde-breeze too, and its four
       kde-breeze keys are horizontal places that D24's vertical padding does not settle; the header's side padding
       is unstated. The KDE part stands again in docs/todo.md as `[error 0.8.3] (exceptions 951)`.
+- [x] [error 0.8.3] (exceptions 530) `rest@kde-breeze/light:basic.table.row_2.text` and 1 more (`menu@`): the
+      group's reason in `docs/showcase-exceptions.toml`, "kde-breeze states no outline of a selected row", is no
+      longer true: kde-breeze outlines a selected row in its fill's own colour since 180baafd2 (kde.md D38; backlog
+      755, closed). The egui lane's: remove the group, or give it the reason a capture of the showcases shows.
+  *Closed 2026-12-24, fixed (egui round AF):* 5513a72ef removes the group from
+      `docs/showcase-exceptions.toml`: kde-breeze outlines a selected row in its fill's own colour (kde.md D38),
+      opaque, so every showcase's sample on the row's outer pixels is the fill. `check_showcase_parity.py
+      --check-list` valid (78 groups); the comparison of the three showcases' dumps runs with the next capture.
 
 ### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
 - [x] [error 0.8.3] (limits, 2026-12-23: A table's hovered cell's half pen at scale 1 is the thin drawer's
