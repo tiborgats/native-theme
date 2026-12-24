@@ -550,9 +550,26 @@ impl ScrollbarWidget {
 // list
 // ---------------------------------------------------------------------------
 
+/// The edge of a row: the one toward the view's top or the one toward its
+/// bottom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum RowEdge {
+    /// The row's top edge, toward the row above it.
+    Top,
+    /// The row's bottom edge, toward the row below it.
+    Bottom,
+}
+
 /// The colour of the device row that holds a selected alternate row's edge in
-/// a table at one display scale below 1, for a view with the focus and for
-/// one without it (see [`ListWidget::selected_edge_fills`]).
+/// a table, at one display scale, one edge of the row and one share of that
+/// device row the selected row covers, for a view with the focus and for one
+/// without it (see [`ListWidget::selected_edge_fills`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -561,9 +578,13 @@ impl ScrollbarWidget {
     serde(deny_unknown_fields)
 )]
 pub struct SelectedEdgeFill {
-    /// The display scale, device pixels per logical pixel, above 0 and
-    /// below 1.
+    /// The display scale, device pixels per logical pixel, above 0.
     pub scale: f32,
+    /// The selected row's edge the device row holds.
+    pub edge: RowEdge,
+    /// The share of the device row the selected row covers, at least 1/2
+    /// and below 1.
+    pub cover: f32,
     /// The device row's colour in a view that holds the focus.
     pub focused: Color,
     /// The device row's colour in a view without the focus
@@ -572,16 +593,26 @@ pub struct SelectedEdgeFill {
 }
 
 impl SelectedEdgeFill {
-    /// The colours of that device row at `scale`, in a view with the focus
-    /// and in one without it.
+    /// The colours of that device row at `scale`, at the selected row's
+    /// `edge` where the row covers `cover` of the device row, in a view with
+    /// the focus and in one without it.
     #[must_use]
-    pub fn new(scale: f32, focused: Color, unfocused: Color) -> Self {
+    pub fn new(scale: f32, edge: RowEdge, cover: f32, focused: Color, unfocused: Color) -> Self {
         Self {
             scale,
+            edge,
+            cover,
             focused,
             unfocused,
         }
     }
+}
+
+/// A share rounded to whole hundredths, as
+/// [`ListWidget::selected_edge_fill`] matches a cover; `NaN` for `NaN`,
+/// which matches none.
+pub(crate) fn hundredths(share: f32) -> f32 {
+    (share * 100.0).round()
 }
 
 /// A list or table view. A row's and a header's least heights are
@@ -655,17 +686,18 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
-    /// Below scale 1, the colour of the device row that holds the edge
-    /// between a selected alternate row of a table and its neighbour, where
-    /// that device row goes to the selected row (the row holding the device
-    /// row's centre, the upper row where that centre lies exactly on the
-    /// edge) and no grid line takes it, one entry for each display scale a
-    /// source states; at any other scale, and for a selected row that is not
-    /// an alternate one, a connector draws that device row in the
-    /// highlight's fill. Each entry is the colour a source read at one share
-    /// of the device row the selected row covers, and is not known to hold
-    /// at another share. It holds under the table's view, row and highlight
-    /// fills it was stated with: a patch whose list rule states one of those
+    /// The colour of the device row that holds the edge between a selected
+    /// alternate row of a table and its neighbour, where an edge cuts a
+    /// device row, that device row goes to the selected row (the row holding
+    /// the device row's centre) and no grid line takes it: one entry for each
+    /// display scale, edge of the row ([`RowEdge`]) and share of the device
+    /// row the selected row covers that a source states, each entry the
+    /// colour read there, with no blend between two shares. The same entry
+    /// holds whether the neighbour is selected or not and whether it is
+    /// hovered. At a scale, edge or share no entry names, and for a selected
+    /// row that is not an alternate one, a connector draws that device row
+    /// in the highlight's fill. It holds under the table's view, row and
+    /// highlight fills it was stated with: a patch whose list rule states one of those
     /// fills takes it away ([`ResolvedTheme::apply_patch`]), unless the
     /// patch states edge fills of its own, the rule names a variant other
     /// than a table, or the fill is a row's or the highlight's and the rule
@@ -804,24 +836,33 @@ impl ListWidget {
         .union(crate::query::WidgetState::DRAGGED)
         .union(crate::query::WidgetState::DROP_TARGET);
 
-    /// The colour of the device row that holds a selected row's edge at
-    /// `scale`, for `query`, from
-    /// [`selected_edge_fills`](Self::selected_edge_fills): stated for an
-    /// alternate row of a table
+    /// The colour of the device row that holds a selected row's `edge` at
+    /// `scale`, where the selected row covers `cover` of that device row, for
+    /// `query`, from [`selected_edge_fills`](Self::selected_edge_fills):
+    /// stated for an alternate row of a table
     /// ([`ListVariant::Table`](crate::query::ListVariant::Table)), `SELECTED`
     /// and neither hovered, pressed, disabled, showing the keyboard focus
     /// ([`FOCUS_VISIBLE`](crate::query::WidgetState::FOCUS_VISIBLE)),
     /// dragged nor a drop target, the view's focus by
     /// [`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW),
-    /// at a scale an entry names exactly: `scale` matches an entry's only
+    /// at an entry's scale, edge and cover. `scale` matches an entry's only
     /// where the two `f32` are equal, so a scale the connector computes (a
     /// product or a quotient, a value cast from `f64`) may miss by its last
     /// bit the entry it means, which the entries'
-    /// [`scale`](SelectedEdgeFill::scale) let it look up itself.
-    /// `None` elsewhere: a connector then draws that device row in the
-    /// highlight's fill.
+    /// [`scale`](SelectedEdgeFill::scale) let it look up itself. `cover`
+    /// matches an entry's where the two round to the same hundredth, so the
+    /// share a connector computes from a row's place matches the entry it
+    /// means; a share that lies between two hundredths takes the nearer
+    /// one's entry. `None` elsewhere: a connector then draws that device row
+    /// in the highlight's fill.
     #[must_use]
-    pub fn selected_edge_fill(&self, query: impl Into<ListQuery>, scale: f32) -> Option<Color> {
+    pub fn selected_edge_fill(
+        &self,
+        query: impl Into<ListQuery>,
+        scale: f32,
+        edge: RowEdge,
+        cover: f32,
+    ) -> Option<Color> {
         use crate::query::{ListVariant, WidgetState};
         let query = query.into();
         let at_rest = !query.state.intersects(Self::EDGE_FILL_UNREAD);
@@ -832,11 +873,11 @@ impl ListWidget {
         {
             return None;
         }
-        let entry = self
-            .selected_edge_fills
-            .as_deref()?
-            .iter()
-            .find(|entry| entry.scale == scale)?;
+        let entry = self.selected_edge_fills.as_deref()?.iter().find(|entry| {
+            entry.scale == scale
+                && entry.edge == edge
+                && hundredths(entry.cover) == hundredths(cover)
+        })?;
         Some(if query.state.contains(WidgetState::UNFOCUSED_VIEW) {
             entry.unfocused
         } else {

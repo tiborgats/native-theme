@@ -1852,7 +1852,10 @@ impl Finite for ProgressStripes {
 
 impl Finite for SelectedEdgeFill {
     fn all_finite(&self) -> bool {
-        self.scale.is_finite() && self.focused.all_finite() && self.unfocused.all_finite()
+        self.scale.is_finite()
+            && self.cover.is_finite()
+            && self.focused.all_finite()
+            && self.unfocused.all_finite()
     }
 }
 
@@ -3445,21 +3448,31 @@ pub(crate) mod check {
         }
     }
 
-    /// A selected row's edge fills: each scale above 0 and below 1 and named
-    /// once, each colour a colour.
+    /// A selected row's edge fills: each scale above 0, each cover at least
+    /// 1/2 and below 1, each scale, edge and cover (to the hundredth
+    /// [`ListWidget::selected_edge_fill`](crate::ListWidget::selected_edge_fill)
+    /// matches) named once, each colour a colour.
     pub(super) fn edge_fills(path: &str, value: &Arc<[SelectedEdgeFill]>) -> Result<(), Error> {
         for (index, fill) in value.iter().enumerate() {
             let at = format!("{path}[{index}]");
             positive(&format!("{at}.scale"), &fill.scale)?;
-            if fill.scale >= 1.0 {
-                return Err(invalid(&format!("{at}.scale"), "not below 1"));
+            let cover = format!("{at}.cover");
+            if !fill.cover.is_finite() {
+                return Err(invalid(&cover, "not a finite share"));
             }
-            if value
-                .iter()
-                .take(index)
-                .any(|before| before.scale == fill.scale)
-            {
-                return Err(invalid(&format!("{at}.scale"), "a scale named before it"));
+            if fill.cover < 0.5 {
+                return Err(invalid(&cover, "below 1/2"));
+            }
+            if fill.cover >= 1.0 {
+                return Err(invalid(&cover, "not below 1"));
+            }
+            if value.iter().take(index).any(|before| {
+                before.scale == fill.scale
+                    && before.edge == fill.edge
+                    && crate::widgets::hundredths(before.cover)
+                        == crate::widgets::hundredths(fill.cover)
+            }) {
+                return Err(invalid(&cover, "a scale, edge and cover named before it"));
             }
             self::color(&format!("{at}.focused"), &fill.focused)?;
             self::color(&format!("{at}.unfocused"), &fill.unfocused)?;

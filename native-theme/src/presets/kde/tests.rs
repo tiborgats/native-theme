@@ -13084,14 +13084,18 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
     assert_eq!(theme.rich_text.bullet.min_size, [Some(6.0), Some(6.0)]);
 }
 
-/// Probe Q29 (kde-more.md K715 to K717, #197): below scale 1 the device row a selected
-/// alternate row's edge cuts, where it goes to that row, reads a tint of its own per scale, light
-/// and dark, with the view's focus and without it (the pixels of
-/// `out_q29_altrows_nogrid[_focus]_{light,dark}_x*.txt`); for a selected plain row, a list, a
-/// hovered, pressed, disabled or dragged row, one showing the keyboard focus or a drop target, and
-/// any other scale none is stated (not read); under colours no probe read, none is stated.
+/// Probe Q32 (kde-more.md K747 to K752, #197): the device row a selected alternate row's edge
+/// cuts, where it goes to that row, reads one tint per scale, edge and cover, light and dark,
+/// with the view's focus and without it (KQ-32.1's tables, the pixels of
+/// `out_q32_rows_{single,scroll}[_focus]_{light,dark}_x*.txt`), at 1.25 too (K751); a cover the
+/// device row's centre leaves in the neighbour, a top edge's cover of 1/2, 0.7's ties (K752),
+/// 1.25's cover of 1/2 and every edge at 1.5 (the plain fill, K751) state none, and so do a
+/// selected plain row, a list, a hovered, pressed, disabled or dragged row, one showing the
+/// keyboard focus or a drop target, a scale no probe read, and colours no probe read; a cover a
+/// connector computes from a row's place matches the entry it means.
 #[test]
-fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
+fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
+    use crate::RowEdge::{self, Bottom, Top};
     use crate::query::ListKind;
     let table = |alternate| ListKind {
         variant: ListVariant::Table,
@@ -13099,42 +13103,86 @@ fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
     };
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
-    let measured = [
-        (
-            [0x48b2ea, 0x49b3ea, 0x49b2ea, 0x4eb4ea, 0x4fb5ea],
-            [0xc5e2f5, 0xc6e2f5, 0xc5e2f5, 0xc7e2f5, 0xc7e2f5],
-        ),
-        (
-            [0x3ba5dd, 0x3ba5dc, 0x3ba5dd, 0x3aa1d7, 0x3aa1d6],
-            [0x1b3f52, 0x1b3f51, 0x1b3f52, 0x1b3e50, 0x1b3e50],
-        ),
+    // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
+    let measured: [(f32, RowEdge, f32, [u32; 4]); 30] = [
+        (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
+        (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
+        (0.9, Top, 0.8, [0x49b3e9, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
+        (0.9, Top, 0.9, [0x45b1e9, 0xc4e0f5, 0x3ca8e0, 0x1b4052]),
+        (0.9, Bottom, 0.5, [0x42b0e9, 0xc3e0f5, 0x3caae4, 0x1b4053]),
+        (0.9, Bottom, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4053]),
+        (0.9, Bottom, 0.7, [0x47b2ea, 0xc5e2f5, 0x3ba6dd, 0x1b3f52]),
+        (0.9, Bottom, 0.8, [0x48b2ea, 0xc5e2f5, 0x3ba5dd, 0x1b3f52]),
+        (0.9, Bottom, 0.9, [0x44b1e9, 0xc5e1f5, 0x3ba8e1, 0x1b3f52]),
+        (0.8, Top, 0.6, [0x4ab3e9, 0xc6e1f5, 0x3aa5db, 0x1b3f51]),
+        (0.8, Top, 0.8, [0x4ab4ea, 0xc6e2f5, 0x3aa4db, 0x1c3f52]),
+        (0.8, Bottom, 0.6, [0x49b3ea, 0xc6e2f5, 0x3ba5dc, 0x1b3f51]),
+        (0.8, Bottom, 0.8, [0x4bb3ea, 0xc6e2f5, 0x3ba4db, 0x1b3f51]),
+        (0.75, Top, 0.75, [0x4cb3eb, 0xc7e1f5, 0x3aa2d9, 0x1b3f51]),
+        (0.75, Bottom, 0.5, [0x49b2ea, 0xc5e2f5, 0x3ba5dd, 0x1b3f52]),
+        (0.75, Bottom, 0.75, [0x4cb4eb, 0xc7e2f5, 0x3aa3d9, 0x1b3e51]),
+        (0.7, Top, 0.6, [0x4eb4ea, 0xc7e2f5, 0x3aa1d7, 0x1b3e50]),
+        (0.7, Top, 0.7, [0x4eb5eb, 0xc7e2f5, 0x3aa1d7, 0x1b3e50]),
+        (0.7, Top, 0.8, [0x4cb4ea, 0xc7e2f5, 0x3aa2d8, 0x1b3e51]),
+        (0.7, Top, 0.9, [0x47b1ea, 0xc5e1f5, 0x3ba6df, 0x1b3f52]),
+        (0.7, Bottom, 0.6, [0x4eb5ea, 0xc6e2f5, 0x3ba2d7, 0x1b3e51]),
+        (0.7, Bottom, 0.7, [0x4eb4eb, 0xc7e1f5, 0x3aa1d7, 0x1b3e50]),
+        (0.7, Bottom, 0.8, [0x4db4ea, 0xc6e2f5, 0x3ba2d8, 0x1b3f51]),
+        (0.7, Bottom, 0.9, [0x47b2ea, 0xc5e1f5, 0x3ba7df, 0x1b4052]),
+        (0.6, Top, 0.6, [0x52b6ea, 0xc7e2f5, 0x3a9ed2, 0x1b3e4f]),
+        (0.6, Top, 0.8, [0x4fb5ea, 0xc7e2f5, 0x3aa1d6, 0x1b3e50]),
+        (0.6, Bottom, 0.6, [0x51b6ea, 0xc8e3f5, 0x399ed3, 0x1b3d4f]),
+        (0.6, Bottom, 0.8, [0x4fb5ea, 0xc7e2f5, 0x3aa0d6, 0x1b3e50]),
+        (1.25, Top, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.25, Bottom, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
     ];
-    for (theme, (focused, inactive)) in both_schemes().iter().zip(measured) {
+    // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's 1/2, the plain fill at
+    // 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9, scales no probe read
+    let unstated: [(f32, RowEdge, f32); 14] = [
+        (0.9, Bottom, 0.4),
+        (0.9, Top, 0.4),
+        (0.9, Top, 0.5),
+        (0.75, Top, 0.5),
+        (0.75, Bottom, 0.25),
+        (0.7, Top, 0.5),
+        (0.7, Bottom, 0.5),
+        (1.25, Bottom, 0.5),
+        (1.5, Bottom, 0.5),
+        (0.9, Bottom, 0.65),
+        (0.9, Top, 0.95),
+        (0.85, Bottom, 0.7),
+        (0.5, Bottom, 0.5),
+        (2.0, Top, 0.75),
+    ];
+    for (index, theme) in both_schemes().iter().enumerate() {
         let list = &theme.list;
         let scheme = theme.context.scheme;
-        let scales = [0.9, 0.8, 0.75, 0.7, 0.6];
-        for (scale, (focused, inactive)) in
-            scales.into_iter().zip(focused.into_iter().zip(inactive))
-        {
-            let at = |state: WidgetState, kind| {
-                list.selected_edge_fill(ListQuery::new(state).variant(kind), scale)
-                    .map(|color| color.to_srgb8())
-            };
+        let at = |state: WidgetState, kind, scale, edge, cover| {
+            list.selected_edge_fill(ListQuery::new(state).variant(kind), scale, edge, cover)
+                .map(|color| color.to_srgb8())
+        };
+        for (scale, edge, cover, colours) in measured {
+            let place = format!("{scheme:?} {scale} {edge:?} {cover}");
+            let [focused, inactive] = [colours[2 * index], colours[2 * index + 1]];
             assert_eq!(
-                at(selected, table(true)),
+                at(selected, table(true), scale, edge, cover),
                 Some(hex(focused).to_srgb8()),
-                "{scheme:?} {scale}"
+                "{place}"
             );
             assert_eq!(
-                at(unfocused, table(true)),
+                at(unfocused, table(true), scale, edge, cover),
                 Some(hex(inactive).to_srgb8()),
-                "{scheme:?} {scale}"
+                "{place}"
             );
-            assert_eq!(at(selected, table(false)), None, "{scheme:?} {scale}");
             assert_eq!(
-                at(WidgetState::NONE, table(true)),
+                at(selected, table(false), scale, edge, cover),
                 None,
-                "{scheme:?} {scale}"
+                "{place}"
+            );
+            assert_eq!(
+                at(WidgetState::NONE, table(true), scale, edge, cover),
+                None,
+                "{place}"
             );
             for unread in [
                 WidgetState::HOVER,
@@ -13145,33 +13193,39 @@ fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
                 WidgetState::DROP_TARGET,
             ] {
                 assert_eq!(
-                    at(selected | unread, table(true)),
+                    at(selected | unread, table(true), scale, edge, cover),
                     None,
-                    "{scheme:?} {scale} {unread:?}"
+                    "{place} {unread:?}"
                 );
             }
             let plain = ListKind {
                 variant: ListVariant::Plain,
                 alternate: true,
             };
-            assert_eq!(at(selected, plain), None, "{scheme:?} {scale}");
+            assert_eq!(at(selected, plain, scale, edge, cover), None, "{place}");
         }
-        for scale in [0.5, 0.85, 1.0, 1.25, 2.0] {
+        for (scale, edge, cover) in unstated {
             assert_eq!(
-                list.selected_edge_fill(ListQuery::new(selected).variant(table(true)), scale),
+                at(selected, table(true), scale, edge, cover),
                 None,
-                "{scheme:?} {scale}"
+                "{scheme:?} {scale} {edge:?} {cover}"
             );
         }
+        // a row ending at logical y 31 at 0.9: its bottom edge at device y 27.9
+        let computed = (0.9_f32 * 31.0).fract();
+        assert_eq!(
+            at(selected, table(true), 0.9, Bottom, computed),
+            at(selected, table(true), 0.9, Bottom, 0.9),
+            "{scheme:?} {computed}"
+        );
+        assert!(at(selected, table(true), 0.9, Bottom, computed).is_some());
     }
     let accented = with_system(None);
     assert_eq!(accented.list.selected_edge_fills, None);
-    let fills = both_schemes()[0]
-        .list
-        .selected_edge_fills
-        .clone()
-        .ok_or("no edge fills")?;
-    assert_eq!(fills.len(), 5);
+    for theme in both_schemes() {
+        let fills = theme.list.selected_edge_fills.ok_or("no edge fills")?;
+        assert_eq!(fills.len(), measured.len());
+    }
     Ok(())
 }
 

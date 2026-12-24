@@ -2076,41 +2076,42 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
 
-### Model: a selected row's edge below scale 1 (2026-12-24)
+### Model: a selected row's edge on a device row (2026-12-24)
 
-- [ ] [measure 0.8.3] (limits, 2026-12-24: A selected row's edge below scale 1 is read at five scales, at rest,
-      under Breeze's own colours alone) presets/kde.rs, `selected_edge_fills`: K715 to K717 (probe Q29) read the
-      device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7 and 0.6, light and dark, with the
-      focus and without it; kde-breeze states those colours (`ListWidget::selected_edge_fills`, core round 51).
-      Not read: other scales below 1, a hovered, pressed or disabled selected row, one showing the keyboard
-      focus, dragged or a drop target, the focused view with the grid, a custom scheme or accent, right to left,
-      another font or row height on its own (apart from the cover it gives); and, since every
-      run used one geometry (viewport at y 82, rows 30), only one cover per scale (0.9: 0.8 of the device row in
-      the selected row, the bottom edge; 0.8: 0.6, bottom; 0.75: 0.5, bottom; 0.7: 0.6, top; 0.6: 0.8, top), so
-      K715's "no blend by coverage" rests on two scales: another cover at a read scale, the other edge, two
-      adjacent selected rows, a hovered neighbour row, scales of 1 and above (which the type refuses,
-      `check::edge_fills`). Crate: native-theme; size S; checked: K715 to K717, the test
-      `a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints`, the review of core round 51 (S1). Run: Q29's
-      `q29_altrows.py` at 0.95, 0.85, 0.65 and 0.55, with `focus` and the grid, a selected row hovered, a hovered
-      neighbour, two adjacent rows selected, a disabled view's, under a custom Highlight; at each read scale the
-      viewport moved by logical y offsets (or scrolled by pixels) so both edges and several covers are read; at
-      1.25 and 1.5 (probe Q32 is reading the covers, the edges, adjacent rows, a hover and those two scales);
-      release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: below scale 1
-      kde-breeze states the colour of the device row holding a selected alternate row's edge of a table at each
-      scale probe Q29 read (K715 to K717; core round 51), which gpui paints in the highlight's fill. Fill that
-      device row, where it goes to the selected row and no grid line takes it, with
-      `selected_edge_fill(query, scale)`, the highlight's fill where it gives none; the gpui lane's own entry of
-      the tint known at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core round 51's
-      field, the test `a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints`; release in the sorting:
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A selected row's edge is read at seven scales, at rest, under
+      Breeze's own colours alone) presets/kde.rs, `selected_edge_fills`: K747 to K752 (probe Q32, correcting
+      K715 of probe Q29) read the device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7, 0.6,
+      1.25 and 1.5, at every cover whole logical rows give, both edges, beside a selected and a hovered
+      neighbour, light and dark, with the focus and without it; kde-breeze states one colour per scale, edge and
+      cover (`ListWidget::selected_edge_fills`, core round 54). Not read: other scales (0.95, 0.85, 0.65, 0.55,
+      below 0.5, above 1 but 1.25 and 1.5), a cover no whole logical row gives (matched to the hundredth), a
+      hovered, pressed or disabled selected row, one showing the keyboard focus, dragged or a drop target, the
+      grid with the view focused and at other covers, three or more adjacent selected rows, a custom scheme or
+      accent, right to left, another font. Read but not stated: 0.7's cover of 1/2 (either row, K752), the
+      one-step rows beside an exact device edge with the focus at 0.7 and 0.6 (K752), the device row inside a
+      hovered neighbour's cell whose centre lies in the hovered row (K750). Crate: native-theme; size S; checked:
+      K747 to K752, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`, the review of core round 51
+      (S1). Run: Q32's `q32_rows.py` at 0.95, 0.85, 0.65 and 0.55 and at scales above 1 but 1.25 and 1.5, with `focus` and the grid at every
+      cover, a selected row hovered, pressed and disabled, three adjacent rows selected, under a custom
+      Highlight, right to left; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
+      states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
+      and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an
+      edge cuts a device row, that device row goes to the selected row (the row holding its centre) and no grid
+      line takes it, fill it with `selected_edge_fill(query, scale, edge, cover)`: `edge` the selected row's
+      `RowEdge::Top` or `RowEdge::Bottom`, `cover` the selected row's share of that device row (the bottom edge's
+      device y's fractional part, or 1 minus the top edge's), for a shared edge of two selected rows the row
+      holding the centre's; the highlight's fill where it gives none; the gpui lane's own entry of the tint known
+      at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
+      round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
       0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above. Crate: egui-widgets; size S; checked: core round
-      51's field; release in the sorting: 0.8.3.
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
+      Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above: it draws the plain fill, right for an even row and
-      one tint step off for an odd one at Q29's scales (K715's crate cell). Crate: iced; size S; checked: core
-      round 51's field; release in the sorting: 0.8.3.
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it
+      draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
+      Crate: iced; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
 
