@@ -26357,3 +26357,74 @@ scheme = "dark"
 at = "switch.slide_fill"
 value = "breeze_track"
 source = "kde-more.md K190 (qqc2-desktop-style 6.33.0 SwitchIndicator: the checked fill from the track's leading end to the thumb's far edge, the lines changing at once), K337 (light, scale 1: the fill follows the thumb, right to left mirrored); the same datum in both schemes (core round 65, the datums decision's §11)"
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.stroke.width"
+value = 1.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.offset"
+value = 0.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.corners"
+value = 5.5
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.edit_focus.inner_stroke"
+value = "none"
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.stroke.width"
+value = 1.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.offset"
+value = 0.0
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.corners"
+value = 5.5
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"
+
+[[entry]]
+row = "KDE K905"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.edit_focus.inner_stroke"
+value = "none"
+source = "kde-more.md K905 (probe Q40, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: an editable QComboBox focused by Tab: its frame at x 0 recoloured and a band 1 px wide wholly outside the widget, so from the field's edge, the field the whole widget; the band's centre line radius 6.0 by fit at 1, so its inner edge 5.5; 6.5 at 2, not settled (the entry [measure 0.8.3] (KDE K905)); no inner line) (core round 65)"

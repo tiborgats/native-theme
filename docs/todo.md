@@ -2632,16 +2632,14 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `platform-measure/kde/trace-699.md`, K105, K906, D33. Run: the asset run: a maximized window's title bar and
       frame under KWin, light and dark, at 1; for `icons.set`, a row that reads which icon set KDE's Qt loads
       (the next probe); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K905) presets/kde.rs and widgets/combo_box.rs, an editable combo box's focus ring: a
-      focused editable `QComboBox` recolours its frame at x 0 and draws a band 1 px wide wholly outside the widget
-      (alpha 0.301 / 0.292, its centre line's radius 6 at 1 and 6.5 at 2 by fit, not concentric with the frame's
-      4.5), where a plain one's band is 2 px from 1 outside the widget to its frame at x 1 (K904, K905); kde-breeze
-      states `combo_box.field`'s ring, the plain box's, and nothing for the editable field, whose line and padding
-      are the text field's, and the text field draws no ring (K162), so a connector draws an editable combo box
-      without its band or with the plain one's. Crate: native-theme; size S; checked: K162, K904, K905,
-      `ComboBoxWidget::edit_height`'s doc. Run: the next probe, a finer fit of the band's radius (between 6 and
-      6.5), then the model's change, the editable field's ring stated apart from the plain one's; release in the
-      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K905) presets/kde.rs, an editable combo box's focus ring, what K905 left open: the
+      new datum `ComboBoxWidget::edit_focus` (core round 65) states kde-breeze's band 1 wide from the widget's
+      edge, the plain ring's colour, no inner line, and its inner edge's radius 5.5 from the fit at scale 1 (the
+      centre line 6.0), where the fit at 2 gave 6.5 (an inner edge of 6.0), steps of 0.5 over an 8 x 8 corner;
+      and no trigger, the band measured on a Tab focus alone, a click's focus not. Crate: native-theme; size S;
+      checked: K904, K905, K162. Run: the next probe, an editable `QComboBox` focused by Tab and by a click,
+      light and dark, 1, 1.25, 1.5 and 2, the band's radius fitted in steps of 0.1 over the whole corner; then
+      kde-breeze's radius and trigger from it; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
       corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
       it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).

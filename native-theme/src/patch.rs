@@ -1459,6 +1459,7 @@ widget_patch! {
             list_exit_transition: Transition => transition,
             list_enter_reaches_parent: bool => none,
             edit_list_as_plain: bool => none,
+            edit_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
         }
     }

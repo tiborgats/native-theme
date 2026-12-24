@@ -5769,6 +5769,17 @@
     },
     "list_enter_reaches_parent": true,
     "edit_list_as_plain": true,
+    "edit_focus": {
+      "kind": "ring",
+      "stroke": {
+        "width": 1.0,
+        "color": "srgb(0.23376623, 0.6753247, 0.90909094, 0.3019608)"
+      },
+      "inner_stroke": "none",
+      "offset": 0.0,
+      "corners": 5.5,
+      "trigger": null
+    },
     "interaction": "q_combo_box",
     "field": {
       "exclusive": [

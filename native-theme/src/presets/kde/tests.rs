@@ -10068,6 +10068,41 @@ fn the_toolbar_s_line_lies_inside_its_bottom_margin() {
     }
 }
 
+/// The status bar and the tool bar each state one side of a line and no corners, the status bar
+/// its top (kde.md B19), the tool bar its bottom (B21), so a connector draws what is stated and
+/// cuts nothing itself.
+#[test]
+fn the_status_bar_and_the_tool_bar_state_one_side_and_no_corners() -> TestResult {
+    for theme in both_schemes() {
+        let Stroke::Complex(status) = &theme.status_bar.bar.stroke else {
+            return Err("the status bar's line is not one side".into());
+        };
+        assert_eq!(status.top.width, 1.0, "the status bar's top");
+        assert_eq!(
+            [status.right.width, status.bottom.width, status.left.width],
+            [0.0; 3],
+            "the status bar's other sides"
+        );
+        let tool = theme.toolbar.bar(WidgetState::NONE);
+        let Stroke::Complex(tools) = &tool.stroke else {
+            return Err("the tool bar's line is not one side".into());
+        };
+        assert_eq!(tools.bottom.width, 1.0, "the tool bar's bottom");
+        assert_eq!(
+            [tools.top.width, tools.right.width, tools.left.width],
+            [0.0; 3],
+            "the tool bar's other sides"
+        );
+        let unstated = PartStyle::default().corners;
+        assert_eq!(
+            theme.status_bar.bar.corners, unstated,
+            "the status bar's corners"
+        );
+        assert_eq!(tool.corners, unstated, "the tool bar's corners");
+    }
+    Ok(())
+}
+
 /// A column header has its line on its bottom edge alone and Breeze's margins of 6, the line in
 /// the bottom one (kde.md B22).
 #[test]
@@ -15718,6 +15753,45 @@ fn an_editable_combo_box_s_list_stands_as_k909_read() {
     assert_eq!(list.left + field.left, 0.0, "the leading side");
     assert_eq!(list.right + field.right, 0.0, "the trailing side");
     assert_eq!(list.top - field.bottom, -1.0, "below the widget's bottom");
+}
+
+/// An editable combo box's focus ring stands as K905 read it: a band 1 wide from the widget's
+/// edge, its inner edge rounded by 5.5, the plain ring's colour, no inner line; the plain box's
+/// ring is 2 wide with corners 5 (K904).
+#[test]
+fn an_editable_combo_box_s_focus_ring_stands_as_k905_read() -> TestResult {
+    for theme in both_schemes() {
+        let edit = theme
+            .combo_box
+            .edit_focus
+            .as_ref()
+            .ok_or("no editable ring")?;
+        let plain = theme
+            .combo_box
+            .field(WidgetState::NONE)
+            .focus
+            .ok_or("no plain ring")?;
+        let Stroke::Uniform { width, color, .. } = edit.stroke else {
+            return Err("the editable band is not one stroke".into());
+        };
+        let Stroke::Uniform {
+            width: plain_width,
+            color: plain_color,
+            ..
+        } = plain.stroke
+        else {
+            return Err("the plain band is not one stroke".into());
+        };
+        assert_eq!((width, plain_width), (1.0, 2.0));
+        assert_eq!(color, plain_color);
+        assert_eq!(edit.inner_stroke, Stroke::None);
+        assert_eq!(edit.offset, 0.0);
+        assert_eq!(edit.corners, Some(Corners::uniform(5.5)));
+        assert_eq!(plain.corners, Some(Corners::uniform(5.0)));
+        assert_eq!(edit.kind, FocusKind::Ring);
+        assert_eq!(edit.trigger, None);
+    }
+    Ok(())
 }
 
 /// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264

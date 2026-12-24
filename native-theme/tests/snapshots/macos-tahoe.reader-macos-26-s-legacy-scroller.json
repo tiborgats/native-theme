@@ -2164,6 +2164,7 @@
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
+    "edit_focus": null,
     "interaction": null,
     "field": {
       "base": {

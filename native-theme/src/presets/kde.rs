@@ -2285,6 +2285,19 @@ const BUTTON_FOCUS_OFFSET: f32 = 0.0;
 // concentric with the frame's 4.5, so its inner edge 5
 const BUTTON_FOCUS_RADIUS: f32 = 5.0;
 
+/// The width of an editable combo box's focus band.
+// `combo_box.edit_focus` width: kde-more.md K905 (measured, probe Q40, an editable `QComboBox`
+// focused by Tab, light and dark, 1 and 2): one device column at 1 (x -1), two at 2 (x -2 .. -1),
+// wholly outside the widget's rectangle
+const COMBO_EDIT_FOCUS_WIDTH: f32 = 1.0;
+
+/// The radius of an editable combo box's focus band's inner edge.
+// `combo_box.edit_focus` corners: kde-more.md K905 (measured, probe Q40): the band's centre line
+// radius 6.0 by fit at scale 1, so its inner edge 5.5, not concentric with the frame's 4.5 (5.5
+// would be); 6.5 at 2, the radius between the two not settled (the entry `[measure 0.8.3] (KDE
+// K905)`)
+const COMBO_EDIT_FOCUS_RADIUS: f32 = 5.5;
+
 /// The focus band's offset from a slider's 18 px handle: its inner edge on
 /// the outline's centre line.
 // `slider.thumb` focus: backlog 558, 5875; kde-more.md K139; S §2.3: `pathForSliderHandleFocusFrame` insets the 20 px
@@ -12786,6 +12799,19 @@ fn combo_box(
     // list stands 0 at the sides and 1 over its lower edge, where the plain field's margin of 1
     // gives the list's -1 and 0
     combo_box.edit_list_as_plain = Some(true);
+    // `combo_box.edit_focus`: kde-more.md K905 (measured, probe Q40, an editable `QComboBox` 260 x
+    // 32 focused by Tab, light and dark, 1 and 2): the frame at x 0 recoloured, the text field's
+    // focused line, and a band 1 wide wholly outside the widget, so from the field's edge, at
+    // alpha 0.301 / 0.292, the plain ring's colour (0.303 / 0.291, K904: Highlight at 0.3); no
+    // inner line; shown on a Tab, a click's focus not measured, so no trigger stated
+    combo_box.edit_focus = Some(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(COMBO_EDIT_FOCUS_WIDTH, roles.focus_ring),
+        Stroke::None,
+        0.0,
+        Some(Corners::uniform(COMBO_EDIT_FOCUS_RADIUS)),
+        None,
+    ));
     // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
     // editable), K132 (measured: the open list's hovered and current row the same)
     combo_box.interaction = Some(ComboBoxInteraction::QComboBox);

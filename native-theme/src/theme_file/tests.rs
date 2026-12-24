@@ -1606,6 +1606,23 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `combo_box.edit_focus`; the list's place alone states none.
+    a_theme_file_states_the_combo_box_edit_focus:
+    combo_box.edit_focus = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(1.0, BLUE),
+        Stroke::None,
+        0.0,
+        Some(Corners::uniform(5.5)),
+        None,
+    );
+    "widgets.combo_box",
+    "edit_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 0.0, corners = 5.5 }";
+    "edit_list_as_plain = true"
+}
+
+a_theme_file_states! {
     /// `radio.dot_reveal`; a hover line over the circle alone states none.
     a_theme_file_states_the_radio_dot_reveal:
     radio.dot_reveal = crate::DotReveal::BreezeGrow;

@@ -1659,6 +1659,52 @@ a_patch_states! {
     ))
 }
 
+/// `combo_box.edit_focus` (K905): kde-breeze alone states it; a patch states it, the field's own
+/// focus alone states none, and a ring of no finite offset is refused, the base's kept.
+#[test]
+fn a_patch_states_the_combo_box_edit_focus() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        let stated = theme.combo_box.edit_focus.is_some();
+        assert_eq!(stated, preset == Preset::KdeBreeze, "{preset:?}");
+    }
+    let ring = |offset| {
+        FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(1.0, RED),
+            Stroke::None,
+            offset,
+            None,
+            None,
+        )
+    };
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .combo_box
+            .edit_focus
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    let field = PartPatch::new().focus(Some(Arc::new(ring(1.0))));
+    assert_eq!(
+        adwaita(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
+        None
+    );
+    assert_eq!(
+        adwaita(widgets(
+            WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(1.0)))
+        )),
+        Some(ring(1.0))
+    );
+    assert_eq!(
+        adwaita(widgets(
+            WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(f32::NAN)))
+        )),
+        None
+    );
+}
+
 /// `slider.interaction`: no preset states it, kde-breeze neither until its keys, wheel and press
 /// focus are measured; a patch states it, a tick length alone does not.
 #[test]

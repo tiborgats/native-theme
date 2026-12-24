@@ -6802,3 +6802,17 @@ platform (`native-theme/src/watch/`).
       term: the panel's line and padding (8), `menu.label_inset` 16, `menu.shortcut_gap` 3 and the item's trailing
       padding 27 (46), `menu.trailing_padding_without_shortcuts` 14 (30), the last two now counted from the label's
       box B (they were 4 and 15 by ink, K873, K874). Test `the_menu_width_rule_gives_q40_s_widths`.
+- [x] [error 0.8.3] (KDE K905) presets/kde.rs and widgets/combo_box.rs, an editable combo box's focus ring: a
+      focused editable `QComboBox` recolours its frame at x 0 and draws a band 1 px wide wholly outside the widget
+      (alpha 0.301 / 0.292, its centre line's radius 6 at 1 and 6.5 at 2 by fit, not concentric with the frame's
+      4.5), where a plain one's band is 2 px from 1 outside the widget to its frame at x 1 (K904, K905); kde-breeze
+      states `combo_box.field`'s ring, the plain box's, and nothing for the editable field, whose line and padding
+      are the text field's, and the text field draws no ring (K162), so a connector draws an editable combo box
+      without its band or with the plain one's. Crate: native-theme; size S; checked: K162, K904, K905,
+      `ComboBoxWidget::edit_height`'s doc. Run: the next probe, a finer fit of the band's radius (between 6 and
+      6.5), then the model's change, the editable field's ring stated apart from the plain one's; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, built (core round 65):* the new datum `ComboBoxWidget::edit_focus` states the editable box's
+      ring apart from the plain one's; kde-breeze's is a band 1 wide from the widget's edge in the plain ring's
+      colour, no inner line, its inner edge rounded by 5.5 (the fit at scale 1). The radius at 2 and the trigger
+      went to the new entry `[measure 0.8.3] (KDE K905)`. Test `an_editable_combo_box_s_focus_ring_stands_as_k905_read`.
