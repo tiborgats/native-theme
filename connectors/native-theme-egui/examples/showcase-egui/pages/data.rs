@@ -163,12 +163,16 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
         let table = |ui: &mut egui::Ui| {
             ui.scope(|ui| {
                 one_line_cells(ui);
-                let table = Table::new(ui).striped(true).row_count(ROWS.len());
+                // the table's own salt, which keys what it keeps and egui_extras' state alike, so
+                // the two tables in this page keep theirs apart
+                let table = Table::new(ui)
+                    .id_salt(id)
+                    .striped(true)
+                    .row_count(ROWS.len());
                 table.show(|builder, look| {
                     overrun.set(look.header_overrun());
                     let theme_column = texts.max(look.title_width(TITLES[0], None));
                     let builder = builder
-                        .id_salt(id)
                         .resizable(true)
                         .vscroll(false)
                         .sense(egui::Sense::click())
@@ -201,8 +205,13 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                     let texts = [theme, platform];
                                     look.each_col(row, texts.len(), |row, i| {
                                         let text = texts.get(i).copied().unwrap_or_default();
+                                        // not selectable text: egui's selectable label senses
+                                        // clicks itself (`Label::layout_in_ui`), which would
+                                        // take the press from the row under it
                                         row.col(|ui| {
-                                            list.add(reg, ui, parts.1, |ui| ui.label(text));
+                                            list.add(reg, ui, parts.1, |ui| {
+                                                ui.add(egui::Label::new(text).selectable(false))
+                                            });
                                         });
                                     });
                                 });

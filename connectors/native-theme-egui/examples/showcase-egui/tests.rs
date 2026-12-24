@@ -5487,6 +5487,35 @@ fn click_row(harness: &mut Harness<'_, App>, place: egui::Rect) {
     harness.run_steps(3);
 }
 
+/// A click on a Data table cell's text chooses its row, under Qt's item view and egui's own
+/// model alike: the cells' labels are no selectable text, whose label senses clicks itself
+/// (egui-0.38.0 `src/widgets/label.rs`, `Label::layout_in_ui`) and would take the press from the
+/// row, which the hidden-display run of round AI saw.
+#[test]
+fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
+    for preset in ["adwaita", "kde-breeze"] {
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        let at = harness
+            .query_all_by_label("macos-monterey")
+            .next()
+            .ok_or("no macos-monterey cell")?
+            .rect()
+            .center();
+        harness.drag_at(at);
+        harness.run_steps(1);
+        harness.drop_at(at);
+        harness.run_steps(1);
+        harness.remove_cursor();
+        harness.run_steps(3);
+        assert_eq!(
+            harness.state().demo_state.table_selected,
+            Some(2),
+            "{preset}: the third row chosen"
+        );
+    }
+    Ok(())
+}
+
 /// The *Not themeable* lines of every record this pass names the element `id`, as Widget Info
 /// shows them (`what: note`), one list per record; at least one record.
 fn element_notes(harness: &Harness<'_, App>, id: &str) -> Vec<Vec<String>> {
