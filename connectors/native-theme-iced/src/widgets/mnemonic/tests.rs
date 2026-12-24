@@ -114,6 +114,30 @@ fn a_check_box_toggles_and_a_radio_button_is_checked() -> TestResult {
     Ok(())
 }
 
+/// Review 42, M1 (K625, K644): under an open dialog the window's controls
+/// join no tie: a dialog's `&OK` over a base's `&Open` is alone, so Alt+O
+/// clicks it each time and the base's button neither acts nor takes the
+/// focus.
+#[test]
+fn a_dialogs_letter_is_its_own_over_a_base_sharing_it() -> TestResult {
+    let r = kde();
+    let base = button(&r, "&Open", "open", true)?;
+    let ok = button(&r, "&OK", "ok", true)?;
+    let dialog = crate::widgets::Dialog::new(&r, base, ok)?.open(true);
+    let mut window = Window::new(crate::widgets::window_scale(Some(1.0), dialog), SIZE)?;
+    for press in 1..=2 {
+        let handled = window.event(alt("o"), mouse::Cursor::Unavailable);
+        assert_eq!(handled.published, 1, "press {press}: OK clicked");
+        assert!(handled.captured, "press {press}: used up");
+        assert_ne!(
+            window.focused(),
+            Some(widget::Id::new("open")),
+            "press {press}: Open untouched"
+        );
+    }
+    Ok(())
+}
+
 /// The window answers nothing where no control marks a letter, and a
 /// label's line shows while Alt is held under kde-breeze's
 /// `typography.mnemonic_underline` (K593, K628): the label's pixels change

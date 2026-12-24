@@ -5093,6 +5093,53 @@ fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
     Ok(())
 }
 
+/// Review 42, M2 (K692, K693, KQ-25.1): Alt+F pressed twice while the bar
+/// is disabled clicks `&Find`, alone, each time; those presses are no tie's
+/// turns, so with the bar enabled again the first Alt+F is Find's turn
+/// again: it takes the focus and opens no menu.
+#[test]
+fn presses_while_the_bar_is_disabled_take_no_turn() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let off = Point::new(380.0, 380.0);
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let find = || -> Result<El<'static>, crate::Unmapped> {
+        let line =
+            crate::widgets::MnemonicLine::new(&r, &r.button.label(WidgetState::NONE), "&Find");
+        Ok(
+            crate::widgets::Button::mnemonic(&r, crate::widgets::ButtonKind::Plain, line)?
+                .id(widget::Id::new("find"))
+                .on_press_maybe(Some(()))
+                .into(),
+        )
+    };
+    let page = |bar: El<'static>| -> Result<El<'static>, crate::Unmapped> {
+        Ok(crate::widgets::window_scale(
+            Some(1.0),
+            iced_widget::column![bar, find()?],
+        ))
+    };
+    let disabled = mnemonic_bar_disabled(&r, vec!["&File"])?;
+    let mut window = Window::new(page(disabled)?, SIZE)?;
+    let alt_f = || letter("f", Modifiers::ALT);
+    for press in 1..=2 {
+        assert_eq!(
+            typed_at(&mut window, alt_f(), off),
+            1,
+            "press {press}: Find alone, clicked"
+        );
+    }
+    window.rebuild(page(mnemonic_bar(&r, vec![("&File", vec![row("&New")])])?)?);
+    assert_eq!(typed_at(&mut window, alt_f(), off), 0, "nothing clicked");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("find")),
+        "Find's turn first"
+    );
+    assert_eq!(open_title(&window)?, None, "no menu");
+    Ok(())
+}
+
 /// K622, K654, K661: a push button `&Find` and the bar's title `&File`
 /// share F under a `window_scale`: the control takes its turn first (the
 /// focus, nothing clicked), then the title (its menu opens), and after the

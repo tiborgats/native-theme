@@ -100,6 +100,28 @@ pub(crate) fn set_last(letter: char, target: MnemonicTarget) {
     });
 }
 
+/// Forgets `letter`'s last target ([`LAST`]).
+fn forget_last(letter: char) {
+    LAST.with(|letters| {
+        if let Ok(mut letters) = letters.try_borrow_mut() {
+            letters.retain(|(each, _)| *each != letter);
+        }
+    });
+}
+
+/// How many of `controls`, enabled and shown, and of `titles`, enabled or
+/// not, mark `letter` (in lower case): the letter's owners, whose turns a
+/// press moves where they are more than one.
+fn owners(controls: &[MnemonicControl], titles: &[MnemonicItem], letter: char) -> usize {
+    let marks = |mark: Option<char>| mark.map(letter_of) == Some(letter);
+    let controls = controls
+        .iter()
+        .filter(|control| control.enabled && control.shown && marks(control.mark))
+        .count();
+    let titles = titles.iter().filter(|title| marks(title.mark)).count();
+    controls.saturating_add(titles)
+}
+
 /// The letter a mnemonic key types, in lower case.
 pub(crate) fn letter_of(ch: char) -> char {
     ch.to_lowercase().next().unwrap_or(ch)
@@ -262,8 +284,17 @@ pub(crate) fn dispatch(event: &Event, mut operate: impl FnMut(&mut dyn Operation
         Some(before) => ask(Some(before)).or_else(|| ask(None)),
         None => ask(None),
     };
+    // A press to a letter one control or title marks alone is no tie's
+    // turn: the turns start again from the first once several share it,
+    // as after presses made while the bar was hidden or disabled, whose
+    // titles then took no letter (K692, K693; core's doc of
+    // `mnemonic_in_window`).
     if let Some(target) = action.and_then(MnemonicAction::target) {
-        set_last(letter, target);
+        if owners(&collect.controls, &titles, letter) > 1 {
+            set_last(letter, target);
+        } else {
+            forget_last(letter);
+        }
     }
     match action {
         Some(MnemonicAction::Nothing) => Dispatch::UsedUp,
