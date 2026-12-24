@@ -346,6 +346,55 @@ fn a_date_field_in_a_list_hears_its_keys(cx: &mut TestAppContext) {
     assert!(!shown(cx, "date-calendar"));
 }
 
+/// K947 (core round 67), under kde-breeze's `calendar.interaction`
+/// `KDatePicker`: in the open month's menu Up and Down go round between
+/// December and January, Home and Page Up go to January, End and Page Down
+/// to December, Tab one row down; letters, digits, Left, Right and Space do
+/// nothing; Return chooses the active month, the day kept, and closes it;
+/// after Escape the date is unchanged; after every close the focus is on
+/// the day table.
+#[gpui::test]
+fn the_month_menus_keys_are_kdatepickers(cx: &mut TestAppContext) {
+    let (mut cx, controls) = rooted(cx, Some(Which::Date));
+    let cx = &mut cx;
+    click(cx, "date");
+    let grid = focused(cx);
+    click(cx, "native-month");
+    // Each from December, the shown month (CHOSEN, 2020-12-16).
+    for (key, want) in [
+        ("down", date(2020, 1, 16)),
+        ("up", date(2020, 11, 16)),
+        ("home", date(2020, 1, 16)),
+        ("end", date(2020, 12, 16)),
+        ("pageup", date(2020, 1, 16)),
+        ("pagedown", date(2020, 12, 16)),
+        ("tab", date(2020, 1, 16)),
+    ] {
+        press(cx, key);
+        for idle in ["a", "1", "left", "right", "space"] {
+            press(cx, idle);
+            assert!(shown(cx, "native-menu-panel-0"), "{key}, {idle}: open");
+        }
+        press(cx, "enter");
+        assert!(!shown(cx, "native-menu-panel-0"), "{key}: Enter closes");
+        assert_eq!(controls.at(cx), Some(want), "{key}");
+        assert!(focused(cx) == grid, "{key}: the focus on the day table");
+        if want != date(2020, 12, 16) {
+            click(cx, "native-month");
+            press(cx, "end");
+            press(cx, "enter");
+        }
+        click(cx, "native-month");
+    }
+    press(cx, "escape");
+    assert!(!shown(cx, "native-menu-panel-0"));
+    assert_eq!(controls.at(cx), Some(date(2020, 12, 16)), "Escape");
+    assert!(
+        focused(cx) == grid,
+        "after Escape the focus on the day table"
+    );
+}
+
 /// The calendar's month menu, a menu inside a popup: its keys are its own,
 /// and Escape closes it alone.
 #[gpui::test]

@@ -13,12 +13,12 @@ use std::rc::Rc;
 
 use gpui::{
     AlignItems, Anchor, AnyElement, App, Context, Decorations, Display, Edges, Empty, Entity,
-    FlexDirection, FocusHandle, Hsla, InteractiveElement as _, IntoElement, Length, MouseButton,
-    ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size,
+    FlexDirection, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Length,
+    MouseButton, ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size,
     StatefulInteractiveElement as _, Style, Styled as _, Subscription, Window, WindowControlArea,
     div, point, prelude::FluentBuilder as _, px, relative,
 };
-use gpui_base::{GlobalState, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
+use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
 use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
 use gpui_component::dialog::{
     ANIMATION_DURATION, Dialog as UpstreamDialog, DialogAction, DialogClose, DialogFooter,
@@ -855,6 +855,85 @@ fn enter(dialog: &FocusHandle, again: bool, window: &mut Window, cx: &mut App) {
     window.refresh();
 }
 
+/// The key context of a dialog's row of buttons.
+const FOOTER: &str = "NativeDialogFooter";
+
+/// An arrow key on a focused push button of `dialog`; whether it moved the
+/// focus. Under `QDialog` (K959) the arrows go along the Tab order, round
+/// within the dialog, on any push button: Right and Down to the next, Left
+/// and Up to the one before, Left and Right swapped from right to left.
+/// Under Kirigami's rules (K958) Left and Right among the footer's buttons
+/// go to the button on that side on the screen, stopping at the row's end;
+/// Up and Down, and every arrow elsewhere, do nothing.
+fn arrow_step(
+    rules: DialogRules,
+    event: &KeyDownEvent,
+    dialog: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    if event.keystroke.modifiers.modified() || !keys::on_button(window) {
+        return false;
+    }
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let forward = match (event.keystroke.key.as_str(), rtl) {
+        ("right", false) | ("left", true) => true,
+        ("left", false) | ("right", true) => false,
+        ("down", _) if rules == DialogRules::QDialog => true,
+        ("up", _) if rules == DialogRules::QDialog => false,
+        _ => return false,
+    };
+    match rules {
+        DialogRules::QDialog => {
+            if forward {
+                step_within(dialog, window, cx);
+            } else {
+                step_back_within(dialog, window, cx);
+            }
+            true
+        }
+        DialogRules::Kirigami => {
+            if !keys::within(FOOTER, window) {
+                return false;
+            }
+            let Some(from) = window.focused(cx) else {
+                return false;
+            };
+            if forward {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+            if !keys::within(FOOTER, window) || !keys::on_button(window) {
+                from.focus(window, cx);
+            }
+            true
+        }
+        DialogRules::Kit => false,
+    }
+}
+
+/// Moves the focus to the Tab stop before in `dialog`, as Shift+Tab does,
+/// and gives it; `None` where the dialog has none.
+fn step_back_within(
+    dialog: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<FocusHandle> {
+    let mut passed = Vec::new();
+    loop {
+        window.focus_prev(cx);
+        let focused = window.focused(cx)?;
+        if focused != *dialog && dialog.contains(&focused, window) {
+            return Some(focused);
+        }
+        if passed.contains(&focused) {
+            return None;
+        }
+        passed.push(focused);
+    }
+}
+
 /// Moves the focus to the next Tab stop in `dialog`, as Tab does, and gives
 /// it; `None` where the dialog has none.
 fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Option<FocusHandle> {
@@ -1174,6 +1253,14 @@ impl DialogLayer {
                 },
                 |panel, context| panel.key_context(context),
             )
+            .when(rules != DialogRules::Kit, |panel| {
+                let within = open.focus.clone();
+                panel.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if arrow_step(rules, event, &within, window, cx) {
+                        cx.stop_propagation();
+                    }
+                })
+            })
             .tab_group()
             .flex_none()
             .relative()
@@ -1490,6 +1577,7 @@ impl Panel<'_> {
             };
             padded(div(), last)
                 .debug_selector(|| "native-dialog-footer".into())
+                .key_context(FOOTER)
                 .tab_group()
                 .tab_index(1)
                 .relative()

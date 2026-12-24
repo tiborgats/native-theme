@@ -903,10 +903,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a check box, a radio, a switch and a segment leave Enter to the dialog and
   are drawn pressed while Space is held only under `button.interaction`
   `QAbstractButton`; a dialog takes Qt's keys, first focus and close button
-  under `dialog.interaction` `QDialog` and Kirigami's (Enter pressing
+  under `dialog.interaction` `QDialog`, its arrows on a push button walking
+  the Tab order round the dialog (K959), and Kirigami's (Enter pressing
   nothing, the first focus on the dialog the first time it opens, its close
-  at a release outside) under `KirigamiDialog`, gpui-base's Enter, Escape
-  and first focus elsewhere; a date field's calendar takes KDE's date
+  at a release outside, Left and Right among the footer's buttons stopping
+  at the row's ends, K958) under `KirigamiDialog`, gpui-base's Enter, Escape
+  and first focus and no arrow elsewhere; a date field's calendar takes KDE's date
   picker's keys under `calendar.interaction` `KDatePicker` (K235, K925),
   gpui-base's calendar's elsewhere; its closed field steps by Up, Down,
   Page Up and Page Down and opens at Space, Alt+Down and F4 under it, and

@@ -2147,6 +2147,138 @@ fn under_kde_the_dialog_keeps_kirigamis_rules(cx: &mut TestAppContext) {
     assert!(cx.update(|window, _| page.focus.is_focused(window)), "back");
 }
 
+/// A dialog titled "Title" with a check box, OK and Cancel, its buttons'
+/// clicks told in `log`.
+fn two_buttons(
+    log: &Rc<RefCell<Vec<&'static str>>>,
+) -> impl Fn(Dialog) -> Dialog + Clone + 'static {
+    let said = log.clone();
+    move |dialog: Dialog| {
+        let (ok, no) = (said.clone(), said.clone());
+        dialog
+            .title("Title")
+            .child(Checkbox::new("c").label("C"))
+            .buttons(
+                DialogButton::new("OK").on_click(move |_, _| {
+                    ok.borrow_mut().push("ok");
+                    true
+                }),
+                DialogButton::new("Cancel").on_click(move |_, _| {
+                    no.borrow_mut().push("cancel");
+                    true
+                }),
+            )
+    }
+}
+
+/// K958, K956 (core round 67), Kirigami's rules (kde-breeze): Left and
+/// Right among the footer's buttons go to the button on that side,
+/// stopping at the row's end, Up and Down do nothing there, and no arrow
+/// does anything on the title's close button; Space holds a button and acts
+/// at its release.
+#[gpui::test]
+fn kirigamis_arrows_stop_at_the_footers_ends(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    open(cx, two_buttons(&log));
+    settle(cx);
+    press(cx, "tab");
+    let first = place(cx);
+    press(cx, "tab");
+    let second = place(cx);
+    press(cx, "shift-tab");
+    for (key, want) in [
+        ("left", first),
+        ("right", second),
+        ("right", second),
+        ("up", second),
+        ("down", second),
+        ("left", first),
+        ("left", first),
+    ] {
+        press(cx, key);
+        assert_eq!(place(cx), want, "{key}");
+    }
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    for key in ["left", "right", "up", "down"] {
+        press(cx, key);
+        assert_eq!(place(cx), "close", "{key} on the close button");
+    }
+    while place(cx) != "accept" {
+        press(cx, "tab");
+    }
+    super::button::key_down(cx, "space", false);
+    cx.run_until_parked();
+    assert!(log.borrow().is_empty(), "Space's press presses nothing yet");
+    super::button::key_up(cx, "space");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(*log.borrow(), ["ok"], "Space's release accepts");
+    settle(cx);
+    assert!(!shown(cx, "native-dialog-0"), "and closes it");
+}
+
+/// K959 (core round 67), `QDialog`'s rules: on a push button Right and Down
+/// go to the next Tab stop and Left and Up to the one before, round within
+/// the dialog; from right to left Left and Right swap. Under adwaita, which
+/// states no `dialog.interaction`, the arrows move nothing, as in
+/// gpui-component's dialog.
+#[gpui::test]
+fn qdialogs_arrows_walk_the_tab_order(cx: &mut TestAppContext) {
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    for rtl in [false, true] {
+        let mut app = cx.new_app();
+        if rtl {
+            app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        let (mut cx, _) = themed(&mut app, &qt_dialog());
+        let cx = &mut cx;
+        open(cx, two_buttons(&log));
+        settle(cx);
+        while place(cx) != "accept" {
+            press(cx, "tab");
+        }
+        press(cx, "tab");
+        let next = place(cx);
+        press(cx, "shift-tab");
+        press(cx, "shift-tab");
+        let before = place(cx);
+        press(cx, "tab");
+        let (on, back) = if rtl {
+            ("left", "right")
+        } else {
+            ("right", "left")
+        };
+        for (key, want) in [
+            (on, next),
+            (back, "accept"),
+            ("down", next),
+            ("up", "accept"),
+            (back, before),
+        ] {
+            press(cx, key);
+            assert_eq!(place(cx), want, "rtl {rtl}: {key}");
+        }
+    }
+    let (mut cx, _) = themed(
+        cx,
+        &preset_resolved(Preset::Adwaita, &ThemeContext::light()),
+    );
+    let cx = &mut cx;
+    open(cx, two_buttons(&log));
+    settle(cx);
+    while place(cx) != "accept" {
+        press(cx, "tab");
+    }
+    for key in ["left", "right", "up", "down"] {
+        press(cx, key);
+        assert_eq!(place(cx), "accept", "adwaita: {key}");
+    }
+}
+
 /// K189's `CloseOnReleaseOutside`: the press outside keeps it open, its
 /// release closes it; a press on the panel released outside does not, nor
 /// does one that is not closable.
