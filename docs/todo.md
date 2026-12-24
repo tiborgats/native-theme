@@ -1272,13 +1272,6 @@ model, the platform presets and the three connectors
       Built: `CaretSpec::shown_in_read_only`, `CaretSpec::direction_mark` (`CaretDirectionMark`) and
       `InputWidget::caret_typing` (`CaretTyping`), kde-breeze stating them; the connectors' part is
       their [error 0.8.3] (KDE K806) entries below. Left: the other platforms' parts (0.8.4, 0.8.5).
-- [ ] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
-      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
-      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
-      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
-      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
-      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
-      K808; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K806) The egui connector does not follow KDE's caret beyond its blink in egui's `TextEdit`,
       single-line and multi-line: kde-breeze states that a read-only field shows no caret
       (`caret.shown_in_read_only` `Some(false)`, K803), that a single-line field keeps it solid while typed in and
@@ -4914,6 +4907,25 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > is plain text. A dialog whose title is a composed element (an icon beside the
       > text, say) has no name a screen reader can announce. Could `Dialog` take the
       > name on its own, used where the title gives none?
+- [ ] [toolkit] (limits, 2026-12-24: A text area's caret hides 300 ms after each key's press, its blink taking a new
+      phase) native-theme-gpui README, Limits, *The caret beyond its blink*: a text area's caret hides 300 ms after
+      each key's press, its blink taking a new phase, where `text_area.caret_typing` `ShownAtPress` keeps the
+      blink's own phase (K807). gpui-base 1.0.0 restarts the blink at every keystroke (`BlinkCursor::pause`, from
+      the interceptor `InputState::new_in_mode` installs), and the blink's phase is crate-private. Tried in the
+      connector: nothing reaches the phase; `InputState::focus` only restarts it. The request, not sent without
+      the maintainer's approval: a way to keep the blink's phase at a keystroke. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 `input/base/blink_cursor.rs` and `input/base/state.rs` read; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: A line of both directions draws gpui-base's caret, with no flag, where)
+      native-theme-gpui README, Limits, *The caret beyond its blink*: a line of both directions draws gpui-base's
+      caret, with no flag, where `caret.direction_mark` `QtFlag` states Qt's flag (K808). gpui-base paints the
+      caret itself, and whether it is shown in its blink is crate-private (`InputBaseState::show_cursor`,
+      `BlinkCursor::visible`), so a flag the connector drew beside the caret (`InputState::cursor_bounds` places
+      it) could not blink with it. The request, not sent without the maintainer's approval: the caret's blink
+      state, or a caret the application draws. Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/element.rs`
+      and `input/base/state.rs` read; release in the sorting: -. `[toolkit]`: class U with no release, what was
+      tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
       views: the scroll area round a disabled `List`, `Tree` or `DataTable` does not scroll by the wheel
       turned over the view, where a disabled Qt view keeps its place and its parent scroll area scrolls
@@ -5355,6 +5367,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `QScrollArea` scrolls 60 a notch); `ListInteraction::QtItemView`'s doc states it. Crate work: the disabled
       `ViewFrame` takes the wheel from its view and passes it on to what is round it, and the README's line goes.
       Crate: gpui; size S; checked: K776, limits.md L238; release in the sorting: 0.8.3.
+      *gpui round 28 (2026-12-24), not built:* the crate work is what limits.md L238 records as not doable in the
+      connector. gpui 0.3.0's wheel dispatch is one chain: the capture-phase stop that keeps the view still (K470)
+      stops the scroll area round it too, gpui-base's `ScrollableMask` stops it itself for a table, and a layer
+      over the view hides the area's hit region as well; the connector holds no handle of the area round it to step
+      by hand. It waits on L238's `[toolkit]` request, or on a decision to give `ViewFrame` the surrounding area's
+      `ScrollHandle` (an API of the connector's own).
 - [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
       README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
       fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner

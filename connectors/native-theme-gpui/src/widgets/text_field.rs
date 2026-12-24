@@ -49,6 +49,11 @@ use super::{
 ///   where the theme states Qt's line edit (`input.interaction`
 ///   `QLineEdit`), elsewhere the text and the placeholder at gpui-base's
 ///   own side.
+/// * **The caret:** none in a focused read-only field (the `Input`'s
+///   `readonly`) where `caret.shown_in_read_only` is false (K803); where
+///   `input.caret_typing` is `SolidUntilRelease`, a single-line field's
+///   blink starts again, shown, at each key's press and release (K806).
+///   Elsewhere gpui-base's own.
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -228,6 +233,10 @@ impl TextField {
 /// single-line and multi-line states, which share gpui-base's engine.
 trait FieldState: 'static + Sized {
     fn is_off(&self) -> bool;
+    fn is_read_only(&self) -> bool;
+    /// Starts the caret's blink again, shown, where the field has the
+    /// focus (gpui-base's `InputState::focus`, which does so).
+    fn restart_blink(&mut self, window: &mut Window, cx: &mut Context<Self>);
     fn selection_focused(&self, window: &Window, cx: &App) -> bool;
     fn selected(&self) -> std::ops::Range<usize>;
     /// Whether the field is empty, so that its placeholder is drawn.
@@ -258,6 +267,14 @@ impl FieldState for InputState {
     }
     fn is_off(&self) -> bool {
         self.presentation().is_disabled()
+    }
+    fn is_read_only(&self) -> bool {
+        self.presentation().is_readonly()
+    }
+    fn restart_blink(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focus_handle(cx).is_focused(window) {
+            self.focus(window, cx);
+        }
     }
     fn selection_focused(&self, window: &Window, cx: &App) -> bool {
         self.has_selection_focus(window, cx)
@@ -294,6 +311,14 @@ impl FieldState for TextareaState {
     }
     fn is_off(&self) -> bool {
         self.presentation().is_disabled()
+    }
+    fn is_read_only(&self) -> bool {
+        self.presentation().is_readonly()
+    }
+    fn restart_blink(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focus_handle(cx).is_focused(window) {
+            self.focus(window, cx);
+        }
     }
     fn selection_focused(&self, window: &Window, cx: &App) -> bool {
         self.has_selection_focus(window, cx)
@@ -1471,6 +1496,14 @@ fn layered<S: FieldState>(
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let menu: Vec<AnyElement> = Vec::new();
+    let typing = matches!(kind, Kind::Line)
+        && ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.input.caret_typing)))
+            .flatten()
+            == Some(native_theme::CaretTyping::SolidUntilRelease);
+    if typing {
+        typing_keeps_the_caret(state, &id, window, cx);
+    }
     let Some(theme) = ThemeSource::of(cx) else {
         return build(None);
     };
@@ -1504,6 +1537,11 @@ fn layered<S: FieldState>(
         letters.text = Some(letters.selected);
     }
     let mut style = letters.style(cx);
+    // A focused read-only field draws no caret where the theme states so
+    // (`caret.shown_in_read_only`, kde-more.md K803); gpui-base draws one.
+    if r.caret.shown_in_read_only == Some(false) && state.read(cx).is_read_only() {
+        style.caret = gpui::transparent_black();
+    }
     // gpui-base draws its placeholder in the style's muted colour, halved
     // in a disabled field (`input/base/element.rs`, `TextElement::prepaint`):
     // the field draws it there itself, and gpui-base none.
@@ -1518,6 +1556,7 @@ fn layered<S: FieldState>(
     });
     let selected = letters.selected;
     let field = build(Some(&letters));
+    let released = state.downgrade();
     let state = state.clone();
     let editor = canvas(
         move |_, window, cx| {
@@ -1549,9 +1588,43 @@ fn layered<S: FieldState>(
         .relative()
         .flex()
         .child(editor)
-        .child(div().flex_1().min_w_0().child(field))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .when(typing, |field| {
+                    field.on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                })
+                .child(field),
+        )
         .children(menu);
     finished(framed, r, kind, off, ring, window)
+}
+
+/// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828): the
+/// caret's blink starts again, shown, at every key's press while the field
+/// has the focus, so it stays shown while keys come, and (from the frame's
+/// `on_key_up`) at each key's release, its first hide one shown half later.
+/// gpui-base's own shows it for 300 ms after a press (`BlinkCursor::pause`).
+/// A press is heard after its action, where the frame's key listeners do
+/// not hear it (`App::observe_keystrokes`), by a subscription kept while
+/// the field is drawn.
+fn typing_keeps_the_caret<S: FieldState>(
+    state: &Entity<S>,
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let pressed = state.downgrade();
+    window.use_keyed_state((id.clone(), "caret-typing"), cx, move |_, cx| {
+        App::observe_keystrokes(cx, move |_, window, cx| restart_blink(&pressed, window, cx))
+    });
+}
+
+fn restart_blink<S: FieldState>(state: &gpui::WeakEntity<S>, window: &mut Window, cx: &mut App) {
+    if let Some(state) = state.upgrade() {
+        state.update(cx, |s, cx| s.restart_blink(window, cx));
+    }
 }
 
 /// gpui-base's time field over `state` in `input.field`'s frame, ringed as

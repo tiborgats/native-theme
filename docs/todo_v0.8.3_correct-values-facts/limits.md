@@ -718,6 +718,16 @@ What probe Q35 (kde-more.md K766 to K796) read but no datum states, and what it 
 | native-theme src/presets/kde.rs, the empty `[Icons] Theme` | Under an empty icon theme two colour icons differ from `Theme=breeze`'s | M | Under an empty `Theme=` Qt draws dialog-information and dialog-warning in other pixels than `Theme=breeze` (#31a1f1 against #4ab3ea, #f29038 against #f7831c; K726, K782), in both schemes; kde-breeze lays `breeze` there, so a connector draws breeze's two. The empty theme's pixels are breeze's as Qt's own loader draws them (K844); which loader draws `Theme=breeze`'s was not read | native-theme | S | NEW | K726, K782, K844 | 0.8.3 |
 | native-theme src/widgets/rich_text.rs, `RichTextLayout::QTextDocument` | Rich text's right-to-left bullet has no place stated | M | K794 read its ink at 354 to 360 beside a text ending at 352, K841 its first column moving by one device pixel with the text's width, but no rule was fitted; five levels, a quote holding lists, Arabic and a left-to-right bullet's height were read (K839, K840, K842, K843) | native-theme | S | NEW | K792 to K796, K839 to K843; the test `rich_text_s_markers_follow_q35_s_rules` | 0.8.3 |
 
+## gpui's caret beyond its blink (gpui round 28, 2026-12-24)
+
+Not read from a comment: kde-more.md K803 to K808 against gpui-base 1.0.0's caret, which the gpui connector builds
+where a public call reaches it (`caret.shown_in_read_only`, `input.caret_typing`).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui `widgets/text_field.rs`, a text area's caret | A text area's caret hides 300 ms after each key's press, its blink taking a new phase, where `text_area.caret_typing` `ShownAtPress` keeps the blink's own phase | U | Qt's `QTextEdit` shows the caret at a press and hides it at its blink's next turn (K807). gpui-base restarts the blink at every keystroke, shown for 300 ms (`input/base/blink_cursor.rs`, `BlinkCursor::pause`, from an interceptor `InputState::new_in_mode` installs), and its blink's phase is crate-private (`BlinkCursor`), so the connector can neither keep nor read it. Needs of GPUI Kit a way to keep the blink's phase at a keystroke | gpui | - | NEW | gpui-base 1.0.0 `input/base/blink_cursor.rs`, `input/base/state.rs` read | - |
+| gpui `widgets/text_field.rs`, the caret's direction flag | A line of both directions draws gpui-base's caret, with no flag, where `caret.direction_mark` `QtFlag` states Qt's flag | U | Qt draws one caret with a small flag toward the text's direction at its position in a line of both directions (K808). gpui-base paints the caret itself (`input/base/element.rs`, the caret's `paint_quad`) and whether it is shown in its blink is crate-private (`InputBaseState::show_cursor`, `BlinkCursor::visible`), so a flag the connector drew beside it could not blink with it. Needs of GPUI Kit a caret drawn by the application, or its blink's state | gpui | - | NEW | gpui-base 1.0.0 `input/base/element.rs`, `input/base/state.rs` read | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -729,10 +739,10 @@ it goes with, so it stands in no size column either.
 | E | 134 | 81 | 35 | 29 | 13 |
 | M | 27 | 21 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 49 | 45 | 0 | 0 | 0 |
+| U | 51 | 47 | 0 | 0 | 0 |
 | D | 84 | 71 | 14 | 0 | 0 |
 | F | 42 | 20 | 0 | 1 | 0 |
-| all | 341 | 238 | 66 | 32 | 14 |
+| all | 343 | 240 | 66 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

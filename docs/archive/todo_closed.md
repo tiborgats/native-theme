@@ -7203,6 +7203,23 @@ platform (`native-theme/src/watch/`).
       was never the field's (K270). The text field's side was gated in round 27. Test
       `without_qt_the_page_keys_step_by_none` (`widgets/tests/number_field.rs`); README Limits line as above. Left as
       K243's: the held arrow's pointer rules, which the D10 entry's item (6) holds.
+- [x] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
+      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
+      K808; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed where gpui-base lets it (gpui round 28):* a focused read-only field (the `Input`'s
+      `readonly`) draws no caret where `caret.shown_in_read_only` is false (`widgets/text_field.rs` `layered`, the
+      editor style's caret clear; test `a_read_only_field_draws_its_caret_as_the_theme_states`, kde-breeze and the
+      datum cleared); under `input.caret_typing` `SolidUntilRelease` a single-line field's blink starts again, shown,
+      at each key's press (`App::observe_keystrokes`, after the action) and release (`typing_keeps_the_caret`; test
+      `typing_keeps_the_caret_as_the_theme_states`: held 400 ms shown, 450 ms after the release shown, 550 ms
+      hidden; the datum cleared, hidden at 400 ms as gpui-base's). Left as class U rows of limits.md ("gpui's caret
+      beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
+      gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
+      measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
 ### Model: a hover's timing (2026-12-03)
 
 - [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover
