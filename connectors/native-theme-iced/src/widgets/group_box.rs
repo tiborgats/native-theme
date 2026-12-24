@@ -7,10 +7,13 @@ use iced_core::{
     Clipboard, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme, Vector,
     Widget, mouse, overlay, renderer, text,
 };
+use native_theme::fonts::{MnemonicControl, MnemonicControlKind};
 use native_theme::{Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, WidgetState};
 #[cfg(feature = "iced_aw")]
 use native_theme::{PartStated, TextStated};
 
+use super::MnemonicLine;
+use super::mnemonic::Owner;
 use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::paint::part_box;
@@ -60,14 +63,71 @@ where
     Message: 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
-    let g = &r.group_box;
-    let part = g.container(state);
-    let style = g.title(state);
+    let style = r.group_box.title(state);
     let label = title.map(|title| {
         TextLine::new(r, &style, title)
             .color_maybe(text_color_of(&style))
             .into()
     });
+    titled(r, state, label, content.into())
+}
+
+/// [`group_box`] whose title is read as Qt reads a group box's title with
+/// mnemonics ([`super::MnemonicLine`]): `&Appearance` shows `Appearance`,
+/// its A underlined as the theme's mode says. Under a
+/// [`super::window_scale`] Alt and the letter give the focus to the first
+/// widget inside it that takes the focus, in the order iced lays them out,
+/// and nothing else changes; where none does, nothing changes and the key
+/// is used up (`native_theme::fonts::MnemonicEffect::FocusFirstChild`,
+/// K619, K657). A disabled child in front stops it, nothing taking the
+/// focus, where the child is this crate's push button, check box, radio
+/// button or text field; another disabled widget is passed over, or
+/// focused, as iced's operations meet it. A disabled box (`state`
+/// `DISABLED`) takes no letter. A group box that can be checked is not
+/// built.
+///
+/// # Errors
+///
+/// As [`group_box`].
+pub fn group_box_mnemonic<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    title: &str,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + 'a,
+{
+    let style = r.group_box.title(state);
+    let line = MnemonicLine::new(r, &style, title);
+    let line = match text_color_of(&style) {
+        Some(color) => line.color(color),
+        None => line,
+    };
+    let enabled = !state.contains(WidgetState::DISABLED);
+    let control = MnemonicControl::new(line.key(), enabled, true, MnemonicControlKind::GroupBox);
+    let inner = titled(r, state, Some(line.into()), content.into())?;
+    Ok(Element::new(Owner {
+        control,
+        buddy: None,
+        inner,
+    }))
+}
+
+/// `content` in the theme's group box under `label` ([`group_box`]).
+fn titled<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    label: Option<Element<'a, Message, Theme, Renderer>>,
+    content: Element<'a, Message, Theme, Renderer>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + 'a,
+{
+    let g = &r.group_box;
+    let part = g.container(state);
     #[cfg(feature = "iced_aw")]
     if is_unstated(g) {
         let label = label.unwrap_or_else(|| iced_widget::text("").into());
@@ -103,7 +163,7 @@ where
     };
     let laid = Element::new(Titled {
         title,
-        content: content.into(),
+        content,
         padding,
     });
     let home = if state.contains(WidgetState::DISABLED) {

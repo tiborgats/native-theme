@@ -16,7 +16,11 @@ use native_theme::{
     Direction, FocusKind, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
 };
 
+use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
+
+use super::MnemonicLine;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
+use super::mnemonic::{Spot, owner};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
@@ -486,6 +490,8 @@ fn reveal_start(
 /// colour where it states none of its own.
 pub struct TabBar<'a, Message, Renderer> {
     labels: Vec<Element<'a, Message, Theme, Renderer>>,
+    /// The letter each tab's label marks ([`TabBar::mnemonic`]).
+    keys: Vec<Option<char>>,
     trailing: Option<Element<'a, Message, Theme, Renderer>>,
     selected: usize,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
@@ -519,6 +525,7 @@ where
     ) -> Mapped<Self> {
         Ok(Self {
             labels,
+            keys: Vec::new(),
             trailing: None,
             selected,
             on_select: Box::new(on_select),
@@ -592,13 +599,45 @@ where
     }
 }
 
+impl<'a, Message, Renderer> TabBar<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::text::Renderer<Font = iced_core::Font> + 'a,
+{
+    /// [`TabBar::new`] whose tabs' titles are read as Qt reads a tab's
+    /// title with mnemonics ([`super::MnemonicLine`]). Under a
+    /// [`super::window_scale`] Alt and a tab's letter choose the tab, the
+    /// focus staying where it was; the current tab's takes the key and
+    /// nothing changes; tabs sharing a letter with other controls are chosen
+    /// on their turn (`native_theme::fonts::MnemonicEffect::ShowTab` and
+    /// `Nothing`, K624, K649, K678). A disabled bar's tabs take no letter.
+    ///
+    /// # Errors
+    ///
+    /// As [`TabBar::new`].
+    pub fn mnemonic(
+        r: &ResolvedTheme,
+        labels: Vec<MnemonicLine>,
+        selected: usize,
+        on_select: impl Fn(usize) -> Message + 'a,
+    ) -> Mapped<Self> {
+        let keys = labels.iter().map(MnemonicLine::key).collect();
+        let labels = labels.into_iter().map(Element::from).collect();
+        Ok(Self {
+            keys,
+            ..Self::new(r, labels, selected, on_select)?
+        })
+    }
+}
+
 /// The bar's own state: its focus, the tab the pointer holds pressed, the
 /// first tab the strip shows, the last it can show first, and the
 /// selection, room and tab widths it was last revealed for, the pixels a touchpad has
 /// moved the strip by since the last tab it scrolled, the wheel's lines
 /// since the last step it took, the strip's view in the bar's coordinates,
-/// what was shown at the last redraw, each tab's fades, and the labels'
-/// natural widths.
+/// what was shown at the last redraw, each tab's fades, the labels'
+/// natural widths, and the tab the window's mnemonics marked for the key
+/// press being handled, with its effect (`super::mnemonic::dispatch`).
 struct State {
     focus: Focus,
     pressed: Option<usize>,
@@ -611,6 +650,7 @@ struct State {
     shown: Option<Shown>,
     fades: Vec<Fades>,
     natural: NaturalWidths,
+    mnemonic: Option<(usize, MnemonicEffect)>,
 }
 
 /// What a redraw showed: the tab hovered, the tab pressed, the focus.
@@ -833,6 +873,7 @@ where
             shown: None,
             fades: Vec::new(),
             natural: NaturalWidths::default(),
+            mnemonic: None,
         })
     }
 
@@ -993,6 +1034,29 @@ where
         operation: &mut dyn Operation,
     ) {
         let count = self.labels.len();
+        let (place, _) = owner(tree, 0);
+        if self.keys.iter().any(Option::is_some)
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            let (mut marked, mut set) = (None, false);
+            for (index, key) in self.keys.iter().enumerate() {
+                let Some(key) = key else {
+                    continue;
+                };
+                let current = index == self.selected;
+                let kind = MnemonicControlKind::Tab { current };
+                let control = MnemonicControl::new(Some(*key), self.enabled, true, kind);
+                let mut spot = Spot::new(control, false, (place, index));
+                operation.custom(self.id.as_ref(), layout.bounds(), &mut spot);
+                set |= spot.set;
+                if let Some(effect) = spot.effect {
+                    marked = Some((index, effect));
+                }
+            }
+            if set {
+                state.mnemonic = marked;
+            }
+        }
         if self.enabled
             && let Some(state) = state_mut::<State>(tree)
         {
@@ -1047,6 +1111,19 @@ where
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
+        }
+        // Alt and a tab's letter, as the window marked it: the tab chosen,
+        // the focus kept; the current tab's takes the key alone (K624,
+        // K649).
+        if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
+            && let Some((index, effect)) = state.mnemonic.take()
+        {
+            if effect == MnemonicEffect::ShowTab && self.enabled && index != self.selected {
+                shell.publish((self.on_select)(index));
+            }
+            shell.capture_event();
+            shell.request_redraw();
+            return;
         }
         if !self.enabled {
             state.focus.unfocus();

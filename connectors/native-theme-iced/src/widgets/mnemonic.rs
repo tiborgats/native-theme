@@ -17,12 +17,12 @@ use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Font, Length, Point, Rectangle, Shell, Size, Theme, Widget,
-    keyboard, mouse, renderer, text,
+    Clipboard, Color, Element, Event, Font, Length, Point, Rectangle, Shell, Size, Theme, Vector,
+    Widget, keyboard, mouse, overlay, renderer, text,
 };
 use native_theme::fonts::{
-    self, MnemonicAction, MnemonicControl, MnemonicEffect, MnemonicItem, MnemonicKey,
-    MnemonicLineHost, MnemonicTarget,
+    self, MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect, MnemonicItem,
+    MnemonicKey, MnemonicLineHost, MnemonicTarget,
 };
 use native_theme::{MnemonicUnderline, ResolvedTheme, TextStyle};
 
@@ -34,10 +34,16 @@ use super::text_line::TextLine;
 /// before its focus (`Operation::custom`): the control as the keys see it,
 /// whether it takes the focus, and the effect a press of its letter has on
 /// it, which [`dispatch`] sets on the control that takes the press.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Spot {
     pub(crate) control: MnemonicControl,
     pub(crate) takes_focus: bool,
+    /// Which control it is ([`owner`]): an operation can meet one twice, as
+    /// `iced_aw`'s `ContextMenu` hands its open menu's content to the
+    /// window's operation and the menu, an overlay, hands it too.
+    owner: Which,
+    /// A label's buddy, the widget its letter gives the focus to.
+    buddy: Option<Id>,
     pub(crate) effect: Option<MnemonicEffect>,
     /// The control's effect is set anew, to [`Spot::effect`]: on a key
     /// press [`dispatch`] clears every control's before it marks one, and
@@ -45,18 +51,38 @@ pub(crate) struct Spot {
     pub(crate) set: bool,
 }
 
+/// Which control a [`Spot`] is: where its widget's tree stands, and its
+/// place among the controls that widget hands.
+pub(crate) type Which = (usize, usize);
+
+/// Which control ([`Which`]) is the one at `index` among those the widget
+/// whose tree is `tree` hands.
+pub(crate) fn owner(tree: &Tree, index: usize) -> Which {
+    (std::ptr::from_ref(tree).addr(), index)
+}
+
 impl Spot {
     /// The spot of a control `control`, which takes the focus where
-    /// `takes_focus`.
-    pub(crate) fn new(control: MnemonicControl, takes_focus: bool) -> Self {
+    /// `takes_focus`, `owner` ([`owner`]).
+    pub(crate) fn new(control: MnemonicControl, takes_focus: bool, owner: Which) -> Self {
         Self {
             control,
             takes_focus,
+            owner,
+            buddy: None,
             effect: None,
             set: false,
         }
     }
 }
+
+/// What a disabled control that takes the focus while enabled hands an
+/// operation (`Operation::custom`) in place of its focus, with its id:
+/// iced's operations meet no disabled widget's focus, or meet it as an
+/// enabled one's (`text_input`), where a group box's letter stops at a
+/// disabled child in front (K657) and a label's gives a disabled buddy
+/// nothing (K658).
+pub(crate) struct Disabled(pub(crate) Option<Id>);
 
 /// What a menu bar hands an operation where its titles take Alt and their
 /// letters (enabled, shown, the theme's mnemonics taking keys): its titles
@@ -80,6 +106,83 @@ thread_local! {
     /// handed to its widgets: `Some(action)` where it asked core, `None`
     /// where it did not (no control marks a letter in the window).
     static DISPATCHED: Cell<Option<Option<MnemonicAction>>> = const { Cell::new(None) };
+    /// Where the key press being handled stands with the window's overlays
+    /// ([`defers`]).
+    static HELD: Cell<Held> = const { Cell::new(Held::No) };
+}
+
+/// Where the key press being handled stands with the window's overlays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// No overlay held it back.
+    No,
+    /// An overlay held it back for the window's dispatch ([`defers`]).
+    Deferred,
+    /// The window hands it to its overlays after its dispatch
+    /// ([`forwarding`]).
+    Forwarding,
+}
+
+/// Whether an overlay of a [`super::window_scale`] holds `event` back, so
+/// that the window under it asks core first, with the overlay's controls
+/// among its own ([`dispatch`]), and then hands it the press
+/// ([`forwarding`]): iced hands an overlay each event before the window's
+/// widgets, so that a control in it, marked after, would not act on the
+/// press. Alt and a letter, where `operate`, the overlay's operation, meets a
+/// control that marks a letter and no open menu, or another of the window's
+/// overlays held the press back; never while the window hands it on.
+pub(crate) fn defers(event: &Event, operate: impl FnOnce(&mut dyn Operation)) -> bool {
+    let held = HELD.with(Cell::get);
+    if held == Held::Forwarding || dispatched().is_some() {
+        return false;
+    }
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modified_key,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return false;
+    };
+    let Some(MnemonicKey::Char { alt: true, .. }) = mnemonic_key(key, modified_key, *modifiers)
+    else {
+        return false;
+    };
+    if held == Held::Deferred {
+        return true;
+    }
+    let mut collect = Collect::default();
+    operate(&mut collect);
+    let defers = !collect.controls.is_empty() && !collect.open;
+    if defers {
+        HELD.with(|cell| cell.set(Held::Deferred));
+    }
+    defers
+}
+
+/// Whether an overlay held the key press being handled back ([`defers`]),
+/// forgotten once asked.
+pub(crate) fn deferred() -> bool {
+    HELD.with(|cell| cell.replace(Held::No)) == Held::Deferred
+}
+
+/// The window handing a press its overlays held back to them
+/// ([`forwarding`]), until it is dropped.
+pub(crate) struct Forwarding;
+
+impl Drop for Forwarding {
+    fn drop(&mut self) {
+        let _ = HELD.try_with(|cell| cell.set(Held::No));
+    }
+}
+
+/// The window hands the press its overlays held back to them
+/// ([`defers`]) while what this returns is kept.
+#[must_use = "the overlays take the press only while what this returns is kept"]
+pub(crate) fn forwarding() -> Forwarding {
+    HELD.with(|cell| cell.set(Held::Forwarding));
+    Forwarding
 }
 
 /// `letter`'s last target ([`LAST`]).
@@ -172,6 +275,11 @@ pub(crate) fn mnemonic_key(
 #[derive(Default)]
 struct Collect {
     controls: Vec<MnemonicControl>,
+    /// Which each control is, in the controls' order: a control met again
+    /// is not counted again.
+    owners: Vec<Which>,
+    /// Each control's buddy, in the controls' order.
+    buddies: Vec<Option<Id>>,
     titles: Option<Vec<MnemonicItem>>,
     /// A bar's menu is open.
     open: bool,
@@ -184,7 +292,11 @@ impl Operation for Collect {
 
     fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
         if let Some(spot) = state.downcast_mut::<Spot>() {
-            self.controls.push(spot.control);
+            if !self.owners.contains(&spot.owner) {
+                self.controls.push(spot.control);
+                self.owners.push(spot.owner);
+                self.buddies.push(spot.buddy.clone());
+            }
             spot.set = true;
         } else if let Some(bar) = state.downcast_mut::<BarSpot>() {
             self.open |= bar.open;
@@ -195,47 +307,111 @@ impl Operation for Collect {
     }
 }
 
-/// Sets `effect` on the control at `target` in [`Collect`]'s order and,
-/// where the effect gives it the focus, gives it the focus and takes it
-/// from every other widget, as iced's own focus operation does.
+/// Sets `effect` on the control `target` ([`Which`]) and, where the effect
+/// gives the focus, finds the focusable widget that takes it: the control's
+/// own (the focusable it hands right after its spot), a group box's first
+/// focusable child (met inside the box's traversal), or a label's buddy (by
+/// its id, before the label or after it).
 struct Mark {
-    target: usize,
+    target: Which,
     effect: MnemonicEffect,
-    seen: usize,
+    /// The marked label's buddy.
+    buddy: Option<Id>,
+    /// The focusable that takes the focus, by where its state stands.
+    found: Option<usize>,
     /// The next focusable met is the marked control's own.
     next: bool,
+    /// How deep in the traversal the operation is.
+    depth: usize,
+    /// The depth of the marked group box while its children are met.
+    within: Option<usize>,
 }
 
 impl Mark {
-    fn focuses(&self) -> bool {
-        matches!(
-            self.effect,
-            MnemonicEffect::ToggleAndFocus | MnemonicEffect::CheckAndFocus | MnemonicEffect::Focus
-        )
+    fn new(target: Which, effect: MnemonicEffect, buddy: Option<Id>) -> Self {
+        Self {
+            target,
+            effect,
+            buddy: buddy.filter(|_| effect == MnemonicEffect::FocusBuddy),
+            found: None,
+            next: false,
+            depth: 0,
+            within: None,
+        }
     }
+}
+
+/// Where a focusable widget's state stands, which tells it from the others
+/// where an operation meets it twice ([`Spot::owner`]).
+fn place_of(state: &dyn Focusable) -> usize {
+    std::ptr::from_ref(state).cast::<()>().addr()
+}
+
+/// Whether `effect` gives a widget the focus.
+fn focuses(effect: MnemonicEffect) -> bool {
+    matches!(
+        effect,
+        MnemonicEffect::ToggleAndFocus
+            | MnemonicEffect::CheckAndFocus
+            | MnemonicEffect::Focus
+            | MnemonicEffect::FocusFirstChild
+            | MnemonicEffect::FocusBuddy
+    )
 }
 
 impl Operation for Mark {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        self.depth = self.depth.saturating_add(1);
         operate(self);
+        self.depth = self.depth.saturating_sub(1);
+        if self.within == Some(self.depth) {
+            self.within = None;
+        }
     }
 
     fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
         if let Some(spot) = state.downcast_mut::<Spot>() {
-            if self.seen == self.target {
+            if spot.owner == self.target {
                 spot.effect = Some(self.effect);
                 spot.set = true;
-                self.next = spot.takes_focus && self.focuses();
+                match self.effect {
+                    MnemonicEffect::FocusFirstChild => self.within = Some(self.depth),
+                    effect => self.next = spot.takes_focus && focuses(effect),
+                }
             }
-            self.seen = self.seen.saturating_add(1);
+        } else if let Some(Disabled(id)) = state.downcast_ref::<Disabled>() {
+            // A disabled child in front stops a group box's letter, and a
+            // disabled buddy takes nothing (K657, K658).
+            if self.found.is_none() {
+                self.within = None;
+            }
+            if self.buddy.is_some() && id.as_ref() == self.buddy.as_ref() {
+                self.buddy = None;
+            }
         }
     }
 
-    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
-        if !self.focuses() {
-            return;
+    fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        let next = std::mem::take(&mut self.next);
+        let buddy = self.buddy.is_some() && id == self.buddy.as_ref();
+        if self.found.is_none() && (next || buddy || self.within.is_some()) {
+            self.found = Some(place_of(state));
         }
-        if std::mem::take(&mut self.next) {
+    }
+}
+
+/// Gives the focus to the focusable widget whose state stands at `place`
+/// ([`place_of`]) and takes it from every other, as iced's own focus
+/// operation does.
+struct FocusAt(usize);
+
+impl Operation for FocusAt {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if place_of(state) == self.0 {
             state.focus();
         } else {
             state.unfocus();
@@ -249,6 +425,9 @@ pub(crate) enum Dispatch {
     On,
     /// The key is used up: it hands it to no widget.
     UsedUp,
+    /// The key is used up where the dispatch acted itself, the focus
+    /// perhaps moved: it hands it to no widget and redraws.
+    Taken,
     /// It hands the event on while [`dispatched`] answers `action`.
     Answered(Option<MnemonicAction>),
 }
@@ -309,13 +488,21 @@ pub(crate) fn dispatch(event: &Event, mut operate: impl FnMut(&mut dyn Operation
     match action {
         Some(MnemonicAction::Nothing) => Dispatch::UsedUp,
         Some(MnemonicAction::Control(target, effect)) => {
-            operate(&mut Mark {
-                target,
-                effect,
-                seen: 0,
-                next: false,
-            });
-            Dispatch::Answered(action)
+            let Some(&which) = collect.owners.get(target) else {
+                return Dispatch::Answered(action);
+            };
+            let buddy = collect.buddies.get(target).cloned().flatten();
+            let mut mark = Mark::new(which, effect, buddy);
+            operate(&mut mark);
+            if let Some(place) = mark.found {
+                operate(&mut FocusAt(place));
+            }
+            match effect {
+                // A group box or a label acts by the focus alone, and takes
+                // the key where nothing takes the focus too (K657, K658).
+                MnemonicEffect::FocusFirstChild | MnemonicEffect::FocusBuddy => Dispatch::Taken,
+                _ => Dispatch::Answered(action),
+            }
         }
         _ => Dispatch::Answered(action),
     }
@@ -355,9 +542,11 @@ pub(crate) fn publishes(effect: MnemonicEffect) -> bool {
 /// draws a control's line (kde-more.md K667 to K669, K709), the text drawn
 /// in Qt's pieces, a push button's centred on their summed width (K707).
 ///
-/// Give it to [`super::Button::mnemonic`], [`super::Checkbox::mnemonic`] or
-/// [`super::Radio::mnemonic`], which take Alt and its letter across the
-/// window under a [`super::window_scale`].
+/// Give it to [`super::Button::mnemonic`], [`super::Checkbox::mnemonic`],
+/// [`super::Radio::mnemonic`] or [`super::TabBar::mnemonic`], or make it a
+/// buddy's label ([`MnemonicLine::buddy`]), which take Alt and its letter
+/// across the window under a [`super::window_scale`];
+/// [`super::group_box_mnemonic`] reads its title as one.
 ///
 /// Requires the `widgets` feature (on by default).
 #[derive(Clone, Debug)]
@@ -404,6 +593,156 @@ impl MnemonicLine {
     pub(crate) fn centred(mut self) -> Self {
         self.place = Place::Centre;
         self
+    }
+
+    /// The label of the widget named `buddy`, as a Qt label with a buddy
+    /// (`QLabel::setBuddy`): under a [`super::window_scale`] Alt and its
+    /// letter give the focus to the buddy, and nothing else changes; where
+    /// the buddy takes no focus (disabled, not in the window, or no
+    /// focusable widget) nothing changes and the key is used up
+    /// (`native_theme::fonts::MnemonicEffect::FocusBuddy`, K620, K658). A
+    /// label sharing its letter with other controls gives the focus on its
+    /// turn. A disabled buddy is told where it is this crate's push button,
+    /// check box, radio button or text field; another is focused where
+    /// iced's operations meet its focus.
+    pub fn buddy<'a, Message, Renderer>(
+        self,
+        buddy: impl Into<Id>,
+    ) -> Element<'a, Message, Theme, Renderer>
+    where
+        Message: 'a,
+        Renderer: text::Renderer<Font = Font> + 'a,
+    {
+        let control = MnemonicControl::new(self.key(), true, true, MnemonicControlKind::Label);
+        Element::new(Owner {
+            control,
+            buddy: Some(buddy.into()),
+            inner: self.into(),
+        })
+    }
+}
+
+/// An element that owns a letter for the window's controls without being
+/// a focusable widget itself: a label with a buddy, or a group box. It
+/// hands its spot to an operation and then has its content met inside its
+/// own traversal, which [`Mark`] reads as a group box's children.
+pub(crate) struct Owner<'a, Message, Renderer> {
+    pub(crate) control: MnemonicControl,
+    pub(crate) buddy: Option<Id>,
+    pub(crate) inner: Element<'a, Message, Theme, Renderer>,
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Owner<'_, Message, Renderer>
+where
+    Renderer: renderer::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        self.inner.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.inner.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.inner.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.inner.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.inner.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.inner.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.inner.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.inner
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if self.control.mark.is_some() {
+            let mut spot = Spot::new(self.control, false, owner(tree, 0));
+            spot.buddy.clone_from(&self.buddy);
+            operation.custom(None, layout.bounds(), &mut spot);
+        }
+        operation.traverse(&mut |operation| {
+            self.inner
+                .as_widget_mut()
+                .operate(tree, layout, renderer, operation);
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        self.inner.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.inner
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.inner
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
     }
 }
 

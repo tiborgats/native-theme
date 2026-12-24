@@ -5284,15 +5284,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       alone (iced round 42). Ask iced for a way to list or register a window's shortcuts. Crate: iced;
       size -; checked: probe Q24 (K691), probe Q28 (K696 to K700), iced_runtime 0.14.0 `UserInterface::update`;
       release in the sorting: closed when iced lets a widget see the window's shortcuts.
-- [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter reach push buttons, check boxes and radio buttons only,
-      outside overlays) native-theme-iced `widgets::mnemonic`: slice 2's window dispatch and `MnemonicLine` on
-      `Button`, `Checkbox` and `Radio` are built (iced round 42); a group box's title (`FocusFirstChild`, K619,
-      K657), a tab's title (`ShowTab`, `Nothing`, K624, K649, K678) and a label with a buddy (`FocusBuddy`, K620,
-      K658) take no letter yet, nor a control in a popover or an `iced_aw` overlay (the window's operation does
-      not reach overlays); a tie follows iced's layout order, core's the order of making (the same in every
-      probe); the showcase shows no control with a mnemonic yet, so its buttons, check boxes and radio buttons
-      show no line while Alt is held, where KDE's do (review 42, S5). Crate: iced; size M; checked:
-      design-mnemonics.md section 4, slice 2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
+      native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
+      radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with
+      a buddy (`MnemonicLine::buddy`, `FocusBuddy`, K620, K658), tabs (`TabBar::mnemonic`, `ShowTab`, `Nothing`,
+      K624, K649, K678) and controls in overlays (iced round 44). Open: a group box that can be checked
+      (`CheckableGroupBox`, K619) is not built, the connector having none; a disabled widget not of this crate (a
+      push button, check box, radio button or text field of it hands `Disabled`) is passed over or focused as
+      iced's operations meet it, where Qt's stops a group box's letter and gives a label's nothing; a tie follows
+      iced's layout order, an overlay's controls after the window's, core's the order of making (the same in every
+      probe); the showcase shows no control with a mnemonic yet, so its controls show no line while Alt is held,
+      where KDE's do (review 42, S5). Crate: iced; size S; checked: design-mnemonics.md section 4, slice 2; release
+      in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)
       native-theme-iced `widgets::menu::context`: a context menu in KDE is a `QMenu`, which holds submenus as a bar's
       menu does (`QMenu::addMenu`), their keys there not measured (K684 to K687); `context` lays its rows in one

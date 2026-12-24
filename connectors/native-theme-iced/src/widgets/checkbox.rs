@@ -21,7 +21,7 @@ use native_theme::{
 };
 
 use super::mark::{MarkPaint, Turn, Written};
-use super::mnemonic::{MnemonicLine, Spot, publishes};
+use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, Motion, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
@@ -1001,7 +1001,7 @@ where
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let mut spot = Spot::new(control, self.enabled());
+            let mut spot = Spot::new(control, self.enabled(), owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
@@ -1009,9 +1009,9 @@ where
                 state.mnemonic = spot.effect;
             }
         }
-        if self.enabled()
-            && let Some(state) = state_mut::<State>(tree)
-        {
+        if !self.enabled() {
+            operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
+        } else if let Some(state) = state_mut::<State>(tree) {
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
         }
         operation.container(self.id.as_ref(), bounds);

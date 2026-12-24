@@ -375,9 +375,17 @@ let controls: Column<'_, Message> = column![
   a check box toggles and takes the focus; a radio button is selected and
   takes the focus; controls sharing a letter take the focus in turn, in
   the order iced lays them out, then the bar's titles (K616 to K622,
-  K654). Group boxes, tabs and labels with a buddy take no letter yet, nor
-  a control in an overlay; an application's own Alt shortcut never joins a
-  tie, iced keeping no list of them.
+  K654). `widgets::group_box_mnemonic`'s letter gives the focus to the
+  first widget inside that takes it, a disabled push button, check box,
+  radio button or text field of this crate in front stopping it (K619,
+  K657); `MnemonicLine::buddy` makes a label whose letter gives the focus
+  to its buddy, none to a disabled one (K620, K658); `TabBar::mnemonic`'s
+  letters choose their tabs, the focus kept, the current tab's taking the
+  key alone (K624, K649). A control in an overlay is one of the window's,
+  after the controls under it in a tie. Another toolkit's disabled widget
+  is passed over or focused as iced's operations meet it; a group box that
+  can be checked is not built; an application's own Alt shortcut never
+  joins a tie, iced keeping no list of them.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,

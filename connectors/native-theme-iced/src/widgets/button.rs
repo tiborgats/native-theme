@@ -28,7 +28,7 @@ use native_theme::{
 
 use self::even::EvenBox;
 use super::mark::MarkPaint;
-use super::mnemonic::{MnemonicLine, Spot, publishes};
+use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
@@ -1443,7 +1443,7 @@ where
         if let Some(mark) = self.mnemonic {
             let control =
                 MnemonicControl::new(Some(mark), self.enabled, true, MnemonicControlKind::Button);
-            let mut spot = Spot::new(control, self.focusable());
+            let mut spot = Spot::new(control, self.focusable(), owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
@@ -1461,6 +1461,8 @@ where
             operation.custom(self.id.as_ref(), bounds, &mut button);
             state.clicked |= button.click;
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+        } else if self.look.takes_focus {
+            operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
         }
         operation.container(self.id.as_ref(), bounds);
         let (Some(child), Some(content)) = (tree.children.first_mut(), layout.children().next())

@@ -88,7 +88,7 @@ pub use drop_down::DropDown;
 pub(crate) use drop_down::drop_down_look;
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
-pub use group_box::group_box;
+pub use group_box::{group_box, group_box_mnemonic};
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
@@ -98,7 +98,9 @@ pub(crate) use mark::MarkPaint;
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
 pub use mnemonic::MnemonicLine;
-pub(crate) use mnemonic::{Dispatch, dispatch, dispatched, dispatching};
+pub(crate) use mnemonic::{
+    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
+};
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;

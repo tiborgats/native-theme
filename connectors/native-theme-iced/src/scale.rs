@@ -681,8 +681,11 @@ where
         });
         let _held = set(&FOCUS_HELD, held);
         // Alt and a letter across the window: the controls and the bar's
-        // titles marking it, as one window asks core; once, where a
-        // `window_scale` round this one has asked (review 42, S3).
+        // titles marking it, in its widgets and then in its overlays, as one
+        // window asks core; once, where a `window_scale` round this one has
+        // asked (review 42, S3).
+        let deferred = key && crate::widgets::deferred();
+        let size = viewport.size();
         let dispatched = if crate::widgets::dispatched().is_some() {
             crate::widgets::Dispatch::On
         } else {
@@ -690,6 +693,17 @@ where
                 self.content
                     .as_widget_mut()
                     .operate(tree, layout, renderer, operation);
+                if let Some(overlay) = self.content.as_widget_mut().overlay(
+                    tree,
+                    layout,
+                    renderer,
+                    viewport,
+                    Vector::ZERO,
+                ) {
+                    let mut overlay = overlay::Nested::new(scaled(scale, overlay));
+                    let node = overlay.layout(renderer, size);
+                    overlay.operate(Layout::new(&node), renderer, operation);
+                }
             })
         };
         let answer = match dispatched {
@@ -698,12 +712,41 @@ where
                 shell.capture_event();
                 return;
             }
+            crate::widgets::Dispatch::Taken => {
+                shell.capture_event();
+                shell.request_redraw();
+                return;
+            }
             crate::widgets::Dispatch::Answered(action) => Some(action),
         };
         if answer.is_some() {
             shell.request_redraw();
         }
         let _answered = answer.map(crate::widgets::dispatching);
+        // The press an overlay held back goes to the overlays first, as
+        // iced hands it, now that the window marked its control.
+        if deferred {
+            let _forwarding = crate::widgets::forwarding();
+            if let Some(overlay) =
+                self.content
+                    .as_widget_mut()
+                    .overlay(tree, layout, renderer, viewport, Vector::ZERO)
+            {
+                let mut overlay = overlay::Nested::new(scaled(scale, overlay));
+                let node = overlay.layout(renderer, size);
+                overlay.update(
+                    event,
+                    Layout::new(&node),
+                    cursor,
+                    renderer,
+                    clipboard,
+                    shell,
+                );
+            }
+            if shell.is_event_captured() {
+                return;
+            }
+        }
         let mut content = (&mut self.content, tree);
         let left = one_focus(
             &mut content,
@@ -816,6 +859,15 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // Alt and a letter a control in the overlay marks: the window under
+        // it asks first, with the overlay's controls, and hands it the press.
+        if crate::widgets::defers(event, |operation| {
+            self.content
+                .as_overlay_mut()
+                .operate(layout, renderer, operation);
+        }) {
+            return;
+        }
         let scale = self.scale;
         let left = one_focus(
             &mut self.content,

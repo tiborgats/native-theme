@@ -863,6 +863,10 @@ where
         let Some(child) = tree.children.first_mut() else {
             return;
         };
+        if self.on_input.is_none() {
+            let mut disabled = super::mnemonic::Disabled(self.id.clone());
+            operation.custom(self.id.as_ref(), layout.bounds(), &mut disabled);
+        }
         Widget::operate(&mut self.input, child, layout, renderer, operation);
         if let Some(input) = state_mut::<text_input::State<Renderer::Paragraph>>(child) {
             let mut place = CaretPlace {

@@ -340,6 +340,164 @@ fn a_stale_last_control_starts_the_turns_again() -> TestResult {
     Ok(())
 }
 
+/// A text field of kde-breeze named `id`, taking input where `enabled`.
+fn field(r: &ResolvedTheme, id: &'static str, enabled: bool) -> Mapped<El<'static>> {
+    let field = crate::widgets::TextField::new(r, "", "")?.id(widget::Id::new(id));
+    Ok(if enabled {
+        field.on_input(|_| ()).into()
+    } else {
+        field.into()
+    })
+}
+
+/// The window's focus given to the widget named `id`.
+fn focus(window: &mut Window<'_>, id: &'static str) {
+    let mut focus = widget::operation::focusable::focus(widget::Id::new(id));
+    window.operate(&mut focus);
+}
+
+/// K619, K657: a group box's letter gives the focus to its first child
+/// that takes it, a text in front passed over, nothing clicked; a group box
+/// whose first focusable child is disabled, or that holds none, changes
+/// nothing and takes the key; a disabled group box takes no letter.
+#[test]
+fn a_group_boxs_letter_focuses_its_first_child() -> TestResult {
+    let r = kde();
+    let boxed = |title: &str, children: Vec<El<'static>>, state| {
+        crate::widgets::group_box_mnemonic(
+            &r,
+            state,
+            title,
+            iced_widget::Column::with_children(children),
+        )
+    };
+    let none = WidgetState::NONE;
+    let mut window = window(vec![
+        button(&r, "Save", "save", true)?,
+        boxed(
+            "&Appearance",
+            vec![
+                iced_widget::text("Size").into(),
+                field(&r, "size", true)?,
+                field(&r, "name", true)?,
+            ],
+            none,
+        )?,
+        boxed(
+            "&Fonts",
+            vec![field(&r, "font", false)?, field(&r, "weight", true)?],
+            none,
+        )?,
+        boxed("&Empty", vec![iced_widget::text("-").into()], none)?,
+        boxed("&Off", vec![field(&r, "off", true)?], WidgetState::DISABLED)?,
+    ])?;
+    focus(&mut window, "save");
+    let handled = window.event(alt("a"), mouse::Cursor::Unavailable);
+    assert!(handled.captured, "Alt+A taken");
+    assert_eq!(handled.published, 0, "Alt+A: nothing clicked");
+    assert_eq!(window.focused(), Some(widget::Id::new("size")), "Alt+A");
+    for key in ["f", "e"] {
+        let handled = window.event(alt(key), mouse::Cursor::Unavailable);
+        assert!(handled.captured, "Alt+{key} taken");
+        assert_eq!(
+            window.focused(),
+            Some(widget::Id::new("size")),
+            "Alt+{key}: nothing changes"
+        );
+    }
+    let handled = window.event(alt("o"), mouse::Cursor::Unavailable);
+    assert_eq!(
+        handled.published, 1,
+        "a disabled box's letter goes on, to the focused field (K626)"
+    );
+    assert_eq!(window.focused(), Some(widget::Id::new("size")), "Alt+O");
+    Ok(())
+}
+
+/// K620, K658: a label's letter gives the focus to its buddy, laid before
+/// the label or after it; a disabled buddy, or one not in the window, takes
+/// nothing, the key taken; a label and a push button sharing a letter take
+/// their turns, the label's the focus to its buddy (K652).
+#[test]
+fn a_labels_letter_focuses_its_buddy() -> TestResult {
+    let r = kde();
+    let label = |text: &str, buddy: &'static str| -> El<'static> {
+        MnemonicLine::new(&r, &r.typography.body, text).buddy(widget::Id::new(buddy))
+    };
+    let mut window = window(vec![
+        field(&r, "name", true)?,
+        label("&Name:", "name"),
+        label("&Code:", "code"),
+        field(&r, "code", false)?,
+        label("&Gone:", "gone"),
+        label("&Mail:", "mail"),
+        field(&r, "mail", true)?,
+        button(&r, "&More", "more", true)?,
+    ])?;
+    let handled = window.event(alt("n"), mouse::Cursor::Unavailable);
+    assert!(handled.captured, "Alt+N taken");
+    assert_eq!(window.focused(), Some(widget::Id::new("name")), "Alt+N");
+    for key in ["c", "g"] {
+        let handled = window.event(alt(key), mouse::Cursor::Unavailable);
+        assert!(handled.captured, "Alt+{key} taken");
+        assert_eq!(
+            window.focused(),
+            Some(widget::Id::new("name")),
+            "Alt+{key}: nothing changes"
+        );
+    }
+    for want in ["mail", "more", "mail"] {
+        let handled = window.event(alt("m"), mouse::Cursor::Unavailable);
+        assert!(handled.captured, "Alt+M taken");
+        assert_eq!(handled.published, 0, "Alt+M: nothing clicked");
+        assert_eq!(window.focused(), Some(widget::Id::new(want)), "Alt+M");
+    }
+    Ok(())
+}
+
+/// K624, K649, K678: a tab's letter chooses its tab, the focus kept; the
+/// current tab's takes the key and chooses nothing; a disabled bar's tabs
+/// take no letter.
+#[test]
+fn a_tabs_letter_chooses_its_tab() -> TestResult {
+    use std::rc::Rc;
+    let r = kde();
+    type Made = (Window<'static>, Rc<Cell<Option<usize>>>);
+    let made = |enabled: bool| -> Result<Made, Box<dyn std::error::Error>> {
+        let chosen = Rc::new(Cell::new(None));
+        let told = Rc::clone(&chosen);
+        let style = r.tab.label(WidgetState::NONE);
+        let labels = ["&General", "&Advanced"]
+            .map(|label| MnemonicLine::new(&r, &style, label))
+            .to_vec();
+        let bar = crate::widgets::TabBar::mnemonic(&r, labels, 0, move |index| {
+            told.set(Some(index));
+        })?
+        .enabled(enabled);
+        let window = window(vec![button(&r, "Save", "save", true)?, bar.into()])?;
+        Ok((window, chosen))
+    };
+    let (mut window, chosen) = made(true)?;
+    focus(&mut window, "save");
+    let handled = window.event(alt("a"), mouse::Cursor::Unavailable);
+    assert!(handled.captured, "Alt+A taken");
+    assert_eq!(chosen.get(), Some(1), "Advanced chosen");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("save")),
+        "focus kept"
+    );
+    chosen.set(None);
+    let handled = window.event(alt("g"), mouse::Cursor::Unavailable);
+    assert!(handled.captured, "Alt+G taken");
+    assert_eq!(chosen.get(), None, "the current tab: nothing chosen");
+    let (mut window, chosen) = made(false)?;
+    let handled = window.event(alt("a"), mouse::Cursor::Unavailable);
+    assert!(!handled.captured, "a disabled bar's letter goes on");
+    assert_eq!(chosen.get(), None);
+    Ok(())
+}
+
 /// Review 42, S4: under a theme whose mnemonics take no keys (adwaita's
 /// `typography.mnemonic_underline`), a push button's Alt and letter is
 /// nothing to it: nothing published, the key not taken.
@@ -355,5 +513,60 @@ fn under_adwaita_a_buttons_letter_is_not_taken() -> TestResult {
     let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
     assert_eq!(handled.published, 0, "nothing published");
     assert!(!handled.captured, "the key goes on");
+    Ok(())
+}
+
+/// A control in an overlay (`iced_aw`'s `ContextMenu` here, opened by a
+/// right click) is one of the window's controls
+/// (`fonts::mnemonic_in_window`): Alt and its letter alone click it, though
+/// iced hands the overlay the press first; sharing its letter with a
+/// control under it, the two take the focus in turn, the window's first.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_control_in_an_overlay_takes_its_letter() -> TestResult {
+    use crate::widgets::drop_down::tests::send_told;
+    let r = kde();
+    let made =
+        |base: &str, inside: &'static str| -> Result<Window<'static>, Box<dyn std::error::Error>> {
+            let _ = button(&r, inside, "inside", true)?;
+            let theme = r.clone();
+            let underlay = iced_widget::container(iced_widget::Space::new())
+                .width(200.0)
+                .height(100.0);
+            let menu = iced_aw::widget::ContextMenu::new(underlay, move || {
+                button(&theme, inside, "inside", true)
+                    .unwrap_or_else(|_| iced_widget::text("unmapped").into())
+            });
+            let mut window = window(vec![button(&r, base, "base", true)?, menu.into()])?;
+            let point = Point::new(100.0, 80.0);
+            let at = mouse::Cursor::Available(point);
+            for event in [
+                mouse::Event::CursorMoved { position: point },
+                mouse::Event::ButtonPressed(mouse::Button::Right),
+                mouse::Event::ButtonReleased(mouse::Button::Right),
+            ] {
+                let _ = send_told(&mut window, Event::Mouse(event), at);
+            }
+            Ok(window)
+        };
+    let mut window = made("Save", "&Copy")?;
+    let (captured, told) = send_told(&mut window, alt("c"), mouse::Cursor::Unavailable);
+    assert!(captured, "Alt+C taken");
+    assert_eq!(told, 1, "Copy clicked");
+    let mut window = made("&Save", "&Send")?;
+    let (captured, told) = send_told(&mut window, alt("s"), mouse::Cursor::Unavailable);
+    assert!(captured && told == 0, "Alt+S: the base's Save focused");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("base")),
+        "Save first"
+    );
+    let (captured, told) = send_told(&mut window, alt("s"), mouse::Cursor::Unavailable);
+    assert!(captured && told == 0, "Alt+S again: Send focused");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("inside")),
+        "the focus gone to the overlay's Send, which iced_aw's operation meets"
+    );
     Ok(())
 }
