@@ -3020,52 +3020,14 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (`widgets/date_field.rs`), under it elsewhere; a button's menu opens at the press only under `menu.interaction`
       (`widgets/menu.rs` `ButtonMenu::pressed`), at the click elsewhere (test
       `without_qmenu_a_buttons_menu_opens_at_the_click`). The probes stay for kde-breeze.
-- [ ] [error 0.8.3] (gpui audit, row 9) The gpui connector's date field lays the whole `KDateComboBox` and `KDatePicker`
-      and takes their keys (K235, K187, K268, K272) where the theme states `calendar.table_placement` for the grid's
-      look alone (`widgets/date_field.rs` `DateField`, `grid_key`, `field_key`; `widgets/keys.rs` `DATE_FIELD`).
-      Left: a datum for the picker's layout and keys (core: a wider `calendar.table_placement` or a
-      `calendar.interaction`), then the rule only where it is stated; under `None` gpui-component's `DatePicker`
-      (Enter, Escape, Delete, Backspace) and gpui-base's `Calendar::handle_key` (the arrows, Home and End, Page Up and
-      Page Down a month, with Shift a year). The today button's `go-jump-today` is a freedesktop name with no icon
-      role, so under every other set the today button is not shown (the review of round 28, S4). Crates:
-      native-theme, gpui; size M; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 10) The gpui connector's tab bar selects with Left and Right, stopping at the
-      ends, and with Home and End (K231, K164) wherever the focus stays on the selected tab
-      (`widgets/tab_bar.rs` `keys_select`, gated by the data's shape). Left: a `QTabBar` datum (core), then the rule
-      only where it is stated; under `None` gpui-base's `Tabs`, the arrows moving the focus with wrapping, Home and
-      End moving it, Enter and Space selecting. Crates: native-theme, gpui; size S; checked: the audit, the K251 and
-      K667 entries; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 11) The gpui connector's Alt+letter keys click or focus controls, take turns and
-      break ties as Qt does (K616 to K679) where the theme states `typography.mnemonic_underline`, whose doc states
-      only when the line shows (`widgets/mnemonic.rs` `mnemonic_keys_on`). Left: that doc widened to the keys, or a
-      datum of their own (core). Crates: native-theme, gpui; size S; checked: the audit; release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 12) The gpui connector's scroll bar jumps at a track press and holds it for a drag
-      (K345), gives the view the focus at a press (K212) and asks a held handle HOVER wherever the pointer is
-      (Breeze), under every preset (`widgets/scroll_bar.rs`, the press handler). Left: a scroll bar interaction
-      datum (core), then the rules only where it is stated; under `None` gpui-base's `scrollbar.rs`, a thumb press
-      dragging, a track press moving the thumb's centre there with no hold, nothing focused. Crates: native-theme,
-      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 14) A disabled `ViewFrame` hands the focus on to the next Tab stop (Qt, not
-      measured), under every preset (`widgets/inert.rs` `keep_focus_out`). Left: a datum (core), then the hand-off
-      only where it is stated; under `None` the kit's three views keep their Tab stops. Crates: native-theme, gpui;
-      size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 16) The gpui connector's radio dot grows or shrinks with its opacity at its size's
-      share (K53) wherever `radio.dot` states a transition (`widgets/checkbox.rs` `dot_motion`); its circle keeps the
-      unchecked line while the dot changes (K179, `Drawn::off`) under every preset, where the check box's waits for
-      `checkbox.check_reveal`. Left: a datum for the dot's motion (core), then both rules only where it is stated;
-      under `None` gpui-component's opacity spring.
-      Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 17) The gpui connector's switch fills its track as unchecked with the checked fill
-      up to the thumb during the slide (K190) wherever `switch.thumb` states a transition (`widgets/switch.rs`
-      `Frames::of`, `slides`). Left: a datum for the track's motion (core), then the rule only where it is stated;
-      under `None` gpui-component's `switch.rs`, the track's colour changing by state at once. Crates: native-theme,
-      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 18) The gpui connector's slider and scroll bar keep a held thumb's hovered look
-      wherever the pointer is (Breeze) wherever their fades are stated (`widgets/slider.rs` `fading_thumb`, the
-      scroll bar's thumb query). Left: a datum (core), then the rule only where it is stated; under `None` the
-      toolkit's own (not verified in gpui-base). Crates: native-theme, gpui; size S; checked: the audit; release in
-      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui round 29, the audit's row 10 left) Under `tab.interaction` `QTabBar` the gpui connector's
+      tab bar answers Left and Right with Ctrl as without, Ctrl+Tab and Ctrl+Shift+Tab from the page or the bar
+      (the next and the previous tab, wrapping, past a disabled one, the focus into the new page from the page),
+      and the wheel over the bar (a notch a tab, stopping at the ends, half notches adding up; a touchpad's
+      horizontal pixels scroll the strip) as the datum's doc states (K936, K937); today gpui-base's `Tabs` takes
+      no Control key and no wheel, so none of these does anything (`widgets/tab_bar.rs` `keys_select`). Left:
+      the rules only under `QTabBar`; under `None` gpui-base's `Tabs` as now. Crates: gpui; size S; checked: the
+      datum's doc, K936, K937; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (gpui audit, minor 4) The gpui connector asks a disabled part with HOVER while the pointer is over
       it, as Qt's disabled widgets are drawn (`widgets/frame.rs` `FrameParts::inert`, `widgets/list_row.rs`), under
       every preset; README Limits ("Disabled views") says so too. Left: a datum stating that a disabled part answers

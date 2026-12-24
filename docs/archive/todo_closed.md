@@ -3278,6 +3278,91 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `IconRole::WindowClose`; under every other set the role's icon is drawn. Test
       `under_another_set_the_close_icons_are_the_roles` (Material's set: no `dialog-close` on the message's close
       button). `go-jump-today` has no role: the row 9 entry says so.
+- [x] [error 0.8.3] (gpui audit, row 9) The gpui connector's date field lays the whole `KDateComboBox` and `KDatePicker`
+      and takes their keys (K235, K187, K268, K272) where the theme states `calendar.table_placement` for the grid's
+      look alone (`widgets/date_field.rs` `DateField`, `grid_key`, `field_key`; `widgets/keys.rs` `DATE_FIELD`).
+      Left: a datum for the picker's layout and keys (core: a wider `calendar.table_placement` or a
+      `calendar.interaction`), then the rule only where it is stated; under `None` gpui-component's `DatePicker`
+      (Enter, Escape, Delete, Backspace) and gpui-base's `Calendar::handle_key` (the arrows, Home and End, Page Up and
+      Page Down a month, with Shift a year). The today button's `go-jump-today` is a freedesktop name with no icon
+      role, so under every other set the today button is not shown (the review of round 28, S4). Crates:
+      native-theme, gpui; size M; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, 2a46bb82e):* `grid_key` takes KDE's date picker's keys (K235, K925)
+      and `field_key` the closed `KDateComboBox`'s only under `calendar.interaction` `KDatePicker` (core round
+      65); elsewhere gpui-base's `CalendarState::handle_key` (the arrows, Home and End the week's ends by the
+      locale's first day, Page Up and Page Down a month, with Shift a year, Enter and Space take the date) and
+      gpui-component's `DatePicker` on the closed field (Enter opens, Delete and Backspace take the date away,
+      `DateFieldEvent::Clear`). The picker's layout follows `calendar.table_placement` `KDateTable`, whose doc now
+      states the picker round the table (K187, K242, K272). Test `the_grids_keys_are_the_kits_without_kdatepicker`
+      (adwaita and kde-breeze; the old `grid_key` took no Home under adwaita). Left open: the core doc leaves the
+      closed field's keys to the toolkit's own under `KDatePicker` too (not measured), while the connector keeps
+      K187's KDE keys there; reported to the coordinator, not changed.
+- [x] [error 0.8.3] (gpui audit, row 10) The gpui connector's tab bar selects with Left and Right, stopping at the
+      ends, and with Home and End (K231, K164) wherever the focus stays on the selected tab
+      (`widgets/tab_bar.rs` `keys_select`, gated by the data's shape). Left: a `QTabBar` datum (core), then the rule
+      only where it is stated; under `None` gpui-base's `Tabs`, the arrows moving the focus with wrapping, Home and
+      End moving it, Enter and Space selecting. Crates: native-theme, gpui; size S; checked: the audit, the K251 and
+      K667 entries; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, d6a17face):* `keys_select` selects with Left and Right, stopping at
+      the ends, only under `tab.interaction` `QTabBar` (core round 65); Home and End there do nothing (K231,
+      K936); elsewhere gpui-base's `Tabs` (the arrows moving the focus with wrapping, Home and End, Enter and
+      Space selecting). Test `home_and_end_do_nothing_under_qtabbar` (kde-breeze and adwaita). The Control keys,
+      Control with Tab and the wheel (K936, K937) are not built: filed as their own entry.
+- [x] [error 0.8.3] (gpui audit, row 11) The gpui connector's Alt+letter keys click or focus controls, take turns and
+      break ties as Qt does (K616 to K679) where the theme states `typography.mnemonic_underline`, whose doc states
+      only when the line shows (`widgets/mnemonic.rs` `mnemonic_keys_on`). Left: that doc widened to the keys, or a
+      datum of their own (core). Crates: native-theme, gpui; size S; checked: the audit; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (core round 65):* `typography.mnemonic_underline`'s doc now states the keys too (K616
+      to K679: which control a key clicks or focuses, the turns and the ties), so `mnemonic_keys_on` reads a datum
+      that states them; no connector change.
+- [x] [error 0.8.3] (gpui audit, row 12) The gpui connector's scroll bar jumps at a track press and holds it for a drag
+      (K345), gives the view the focus at a press (K212) and asks a held handle HOVER wherever the pointer is
+      (Breeze), under every preset (`widgets/scroll_bar.rs`, the press handler). Left: a scroll bar interaction
+      datum (core), then the rules only where it is stated; under `None` gpui-base's `scrollbar.rs`, a thumb press
+      dragging, a track press moving the thumb's centre there with no hold, nothing focused. Crates: native-theme,
+      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* a track press holds the handle that jumped under it,
+      gives the view the focus and takes every button only under `scrollbar.interaction` `QScrollBar` (K345, K212;
+      core round 65); elsewhere gpui-base's `scrollbar.rs`: the track press moves the handle's middle there and
+      holds nothing, nothing is focused, the left button alone. Test
+      `a_track_press_holds_and_focuses_only_under_qscrollbar` (adwaita and kde-breeze).
+- [x] [error 0.8.3] (gpui audit, row 14) A disabled `ViewFrame` hands the focus on to the next Tab stop (Qt, not
+      measured), under every preset (`widgets/inert.rs` `keep_focus_out`). Left: a datum (core), then the hand-off
+      only where it is stated; under `None` the kit's three views keep their Tab stops. Crates: native-theme, gpui;
+      size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* a disabled `ViewFrame` hands the focus on
+      (`keep_focus_out`) only under `list.interaction` `QtItemView` (core round 65); elsewhere the view keeps its
+      Tab stop. Test `without_qtitemview_a_disabled_view_keeps_its_tab_stop` (adwaita).
+- [x] [error 0.8.3] (gpui audit, row 16) The gpui connector's radio dot grows or shrinks with its opacity at its size's
+      share (K53) wherever `radio.dot` states a transition (`widgets/checkbox.rs` `dot_motion`); its circle keeps the
+      unchecked line while the dot changes (K179, `Drawn::off`) under every preset, where the check box's waits for
+      `checkbox.check_reveal`. Left: a datum for the dot's motion (core), then both rules only where it is stated;
+      under `None` gpui-component's opacity spring.
+      Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* the dot's growth (`dot_motion`, K53) and the circle's
+      unchecked line while it changes (K179) only under `radio.dot_reveal` `BreezeGrow` (core round 65); elsewhere
+      gpui-component's opacity spring and the line changing with the fill. Test
+      `without_the_reveals_the_line_changes_with_the_fill` (both reveals off and on, the check box too, on a
+      preset whose indicators state no fades, given a transition; the review of round 28, S2).
+- [x] [error 0.8.3] (gpui audit, row 17) The gpui connector's switch fills its track as unchecked with the checked fill
+      up to the thumb during the slide (K190) wherever `switch.thumb` states a transition (`widgets/switch.rs`
+      `Frames::of`, `slides`). Left: a datum for the track's motion (core), then the rule only where it is stated;
+      under `None` gpui-component's `switch.rs`, the track's colour changing by state at once. Crates: native-theme,
+      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* the track filled up to the sliding thumb (K190) only
+      under `switch.slide_fill` `BreezeTrack` (core round 65); elsewhere the state's track colour at once, as
+      gpui-component's `switch.rs`. Test `without_slide_fill_the_track_is_the_states_at_once`.
+- [x] [error 0.8.3] (gpui audit, row 18) The gpui connector's slider and scroll bar keep a held thumb's hovered look
+      wherever the pointer is (Breeze) wherever their fades are stated (`widgets/slider.rs` `fading_thumb`, the
+      scroll bar's thumb query). Left: a datum (core), then the rule only where it is stated; under `None` the
+      toolkit's own (not verified in gpui-base). Crates: native-theme, gpui; size S; checked: the audit; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, d6a17face and c7376b95a):* a held slider thumb takes the pressed look
+      only under `slider.interaction` `QSlider` (K918 to K921, core round 66), elsewhere drawn hovered as gpui-
+      component's `ThumbInteraction::is_active` ring; a held scroll bar handle keeps HOVER with PRESSED only under
+      `scrollbar.interaction` `QScrollBar` (K206), elsewhere PRESSED as gpui-base's dragged handle. Tests
+      `without_qslider_a_held_thumb_is_drawn_hovered` (qt off and on) and the scroll bar's five-fill tests.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
