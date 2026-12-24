@@ -104,17 +104,17 @@ not look for one.
 
 ### Segmented control: the join and the divider
 
-- [ ] [error 0.8.3] (backlog 177) Research in `docs/platform-facts.md` **first**, cited to authoritative
-      sources, how each platform's segmented control joins its segments —
-      one outline around the row, and whether a segment's corners that meet a
-      divider are rounded — and the colour of the divider line between
-      segments, then add what the platforms state to `SegmentedControlTheme`
-      (`native-theme/src/model/widgets/mod.rs:944-976`), which states the
-      divider's width, `separator_width` (`docs/platform-facts.md:991`), and
-      no colour or join. Until the model states them, the egui widgets crate
-      draws its segments `separator_width` apart as separate segments, with no
-      divider line (`docs/archive/todo_egui-widgets-spec.md` §4.4); nothing is to be
-      invented in the meantime.
+- [ ] [error 0.8.4] (backlog 177) The other desktops' segmented control: the join and the divider. KDE's part is built
+      and closed (docs/archive/todo_closed.md, *Closed items from Segmented control: the join and the divider*). Left,
+      as backlog.md's row gives it: research in `docs/platform-facts.md` first, cited to authoritative sources, how
+      macOS's and Windows' controls join their segments (one outline round the row; whether a segment's corners that
+      meet a divider are rounded) and their divider's colour, then state it. The macOS presets pass an empty
+      `separator` part though macos.md 95 measured the divider, #00000026 in the macOS 15 render and #0000002a in the
+      macOS 26 one; windows-11 passes one too, where §2.25's Windows cell says the Community Toolkit's `Segmented`
+      draws none (its items stand 1 apart), so the part has to state none. adwaita and material-3 state theirs.
+- [ ] [error 0.8.5] (backlog 177) ios-13's segmented divider: `presets/ios.rs` passes an empty `separator` part
+      though ios.md 101 measured `UISegmentedControl`'s separator views, 1.0 wide, #78788033 / #7878805c; its join
+      researched first, as `[error 0.8.4] (backlog 177)` says.
 
 ### Checkbox: the check mark's glyph and size
 
@@ -3324,11 +3324,12 @@ What is still open on the iced side:
       `input.placeholder_color` at 1.36 against the field. The contrast test
       added in v0.5.9 prints the whole list on every run, so it stays visible.
 
-- [ ] [error 0.8.3] (backlog 3737) No bundled preset states `segmented_control.background_color`, so it
-      inherits the window background — the colour gpui-component fills the
-      *selected* segment with. Since v0.5.9 maps the segmented track from that
-      field, track and selected segment are one colour until the presets state
-      the platform's track.
+- [ ] [error 0.8.4] (backlog 3737) The macOS presets' segmented track. KDE's part is built and closed
+      (docs/archive/todo_closed.md, *Closed items from native-theme-gpui connector*). Left, as backlog.md's row gives
+      it: macos-monterey fills the track with the window's colour where macOS draws #0000000d / #ffffff0d with a rim
+      (#00000018 in light) (macos.md 107), and macos-tahoe where macOS 26 draws #00000013 / #ffffff13 (macos.md 108).
+- [ ] [error 0.8.5] (backlog 3737) ios-13's segmented track: the window's colour where iOS draws
+      `tertiarySystemFill`, #7676801f / #7676803d, with no outline and radius 8 (ios.md 108).
 - [ ] [error 0.8.4] (backlog 3782) windows-11 light gives `button.disabled_background = "#f9f9f900"` — alpha
       zero, so a disabled button has no fill at all. Found 2026-09-21 while
       measuring translucent state colours; for `preset-validator` to judge
@@ -5889,10 +5890,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (exceptions 831) `kde-breeze:basic.drop_down.trigger.arrow.mark`: as 813, the arrow's
       colour, which is the muted one whatever the theme states. Size S; checked: as 813; docs/todo.md, line
       3055; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (exceptions 843) `basic.segmented.control.w` and 13 more: kde-breeze states no padding of
-      a segment and material-3 none above and below, so the control is of three widths. KDE's control becomes
-      kirigami-addons' `SegmentedButton` whole, with its padding of 6. Size M; checked: reason; kde.md U84;
-      the rationale's C12; release in the sorting: 0.8.3+0.8.5.
+- [ ] [error 0.8.5] (exceptions 843) `basic.segmented.control.w` and 13 more, material-3's part: material-3 states no
+      padding of a segment above and below, so the control differs per toolkit. KDE's part is built and closed
+      (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). Size M; checked:
+      reason; release in the sorting: 0.8.3+0.8.5.
 - [ ] [error 0.8.3] (exceptions 862) `kde-breeze:basic.segmented.day.x` and 1 more: gpui insets the segments
       by 4 px in a track where KDE and Material state none: the showcase's constant, or a 0 the presets should
       state. Size S; checked: demo.rs `SEGMENTED_TRACK_PADDING`; snapshots segmented_control.track; release in

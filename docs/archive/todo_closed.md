@@ -1890,6 +1890,29 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `breeze_s_spinner_is_its_cog_turned_in_two_seconds`). What is left, Adwaita's two names, stands in docs/todo.md
       as `[measure 0.8.4] (backlog 544)`.
 
+### Closed items from Segmented control: the join and the divider
+
+- [x] [error 0.8.3] (backlog 177) Research in `docs/platform-facts.md` **first**, cited to authoritative
+      sources, how each platform's segmented control joins its segments —
+      one outline around the row, and whether a segment's corners that meet a
+      divider are rounded — and the colour of the divider line between
+      segments, then add what the platforms state to `SegmentedControlTheme`
+      (`native-theme/src/model/widgets/mod.rs:944-976`), which states the
+      divider's width, `separator_width` (`docs/platform-facts.md:991`), and
+      no colour or join. Until the model states them, the egui widgets crate
+      draws its segments `separator_width` apart as separate segments, with no
+      divider line (`docs/archive/todo_egui-widgets-spec.md` §4.4); nothing is to be
+      invented in the meantime.
+  *Closed 2026-12-24, fixed for KDE (20011d9a0, 180baafd2):* KDE's control is kirigami-addons' `SegmentedButton`
+      whole (S §3.1), which draws no divider: neighbours overlap by one pixel (`segment_gap` -1) and share one line,
+      a highlighted segment on top of its neighbours (kde-more.md K19, K25); kde-breeze states the separator part's
+      fill none and its width 0, and each segment's own 1 px line, rounded 6 on the row's outer corners only (K23,
+      K24, K26, K247). `docs/platform-facts.md` §2.25's KDE cells give `SegmentedButton`'s facts, cited to K18 to
+      K31, in place of the tab bar as a proxy (core round 48) (tests `the_settled_values_are_kde_s`,
+      `the_room_the_exceptions_call_unstated_is_kde_s` and the kde-breeze snapshots,
+      `each_scheme_s_theme_is_its_snapshot`). What is left, the other platforms' join and divider, stands in
+      docs/todo.md as `[error 0.8.4] (backlog 177)` and, for ios-13, `[error 0.8.5] (backlog 177)`.
+
 
 
 
@@ -2523,6 +2546,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       #d2d3d5 / #3e4144 (kde.md D17), not the secondary text's grey (test `derivations_on_breeze_s_own_settings`, the
       kde-breeze snapshots). The other desktops' tracks, the rows backlog.md names (gnome.md 3.8, macos.md 100, 101),
       are `[error 0.8.4] (backlog 835)`'s.
+- [x] [error 0.8.3] (backlog 3737) No bundled preset states `segmented_control.background_color`, so it
+      inherits the window background — the colour gpui-component fills the
+      *selected* segment with. Since v0.5.9 maps the segmented track from that
+      field, track and selected segment are one colour until the presets state
+      the platform's track.
+  *Closed 2026-12-24, fixed for KDE (180baafd2, 20011d9a0):* kde-breeze's segmented control has no track, as
+      kirigami-addons' `SegmentedButton` has none (kde-more.md K18; kde.md D8, U22 and U84 settled by the rationale's
+      C12, kde-more.md O2): the track's fill and line are none and its padding 0; each segment fills itself with the
+      Window set's background, #eff0f1 / #202326 (K20), a selected one with its BackgroundAlternate, #e3e5e7 /
+      #292c30, in a DecorationFocus line (K21, K24), so the track and the selected segment are no longer one colour
+      (tests `the_room_the_exceptions_call_unstated_is_kde_s` and the kde-breeze snapshots,
+      `each_scheme_s_theme_is_its_snapshot`). What is left stands in docs/todo.md as `[error 0.8.4] (backlog 3737)`,
+      the macOS presets' track, and `[error 0.8.5] (backlog 3737)`, ios-13's.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -4860,6 +4896,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       some gets them reported as not found, as today, and native-theme's README says so. The row is class F. What is
       left, the count over the other installed icon themes, decides whether the loader learns XPM for the other
       desktops' themes, 0.8.4's: it stands in docs/todo.md as `[measure 0.8.4] (limits L232)`.
+
+### Closed items from Showcase exceptions: the parity groups
+
+- [x] [error 0.8.3] (exceptions 843) `basic.segmented.control.w` and 13 more: kde-breeze states no padding of
+      a segment and material-3 none above and below, so the control is of three widths. KDE's control becomes
+      kirigami-addons' `SegmentedButton` whole, with its padding of 6. Size M; checked: reason; kde.md U84;
+      the rationale's C12; release in the sorting: 0.8.3+0.8.5.
+  *Closed 2026-12-24, fixed for KDE (180baafd2):* kde-breeze's segment is padded 5 inside its 1 px line,
+      `mediumSpacing` 6 from the outer edge (`SEGMENT_PADDING`; kde-more.md K27), the control kirigami-addons'
+      `SegmentedButton` whole (S §3.1; kde.md U84 settled by the rationale's C12, kde-more.md O2) (tests
+      `the_room_the_exceptions_call_unstated_is_kde_s` and the kde-breeze snapshots). The group's keys go, or get the
+      reason a capture shows, at the next capture of the showcases. What is left, material-3's padding above and
+      below, stands in docs/todo.md as `[error 0.8.5] (exceptions 843)`.
 
 ## Post-1.0 / Deferred
 

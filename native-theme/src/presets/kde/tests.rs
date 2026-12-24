@@ -4774,6 +4774,37 @@ fn the_settled_values_are_kde_s() {
     }
 }
 
+/// The room the parity exceptions call unstated, as kde-breeze states it: the segmented control
+/// with no track (kde-more.md K18), its segments sharing one line (K19) and padded 5 inside it
+/// (K27); a menu-bar title padded 6 above and below and 10 at the sides (kde.md U63); a menu
+/// separator's line 4 inside the items' width with 2 above and below (K86, K87); the expander's
+/// arrow before the title, 9 from it, the content 20 in, no frame (U87 to U90).
+#[test]
+fn the_room_the_exceptions_call_unstated_is_kde_s() {
+    let rest = WidgetState::NONE;
+    for theme in both_schemes() {
+        let control = &theme.segmented_control;
+        let track = control.track(rest);
+        assert_eq!((track.fill, track.stroke), (Paint::None, Stroke::None));
+        assert_eq!(control.separator_width, 0.0);
+        assert_eq!(control.segment_gap, Some(-1.0));
+        assert_eq!(control.segment(rest).padding, Edges::all(5.0));
+        assert_eq!(
+            theme.menu_bar.item(rest).padding,
+            Edges::symmetric(6.0, 10.0)
+        );
+        assert_eq!(
+            theme.menu.separator(rest).margin,
+            Edges::new(2.0, 4.0, 2.0, 4.0)
+        );
+        let expander = &theme.expander;
+        assert_eq!(expander.arrow_side, Some(ArrowSide::Leading));
+        assert_eq!(expander.arrow_gap, Some(9.0));
+        assert_eq!(expander.content_indent, Some(20.0));
+        assert_eq!(expander.frame_enabled, Some(false));
+    }
+}
+
 const UNFOCUSED_SELECTED: WidgetState = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
 
 /// `L3`, a selected row under the pointer: Breeze fills it with
