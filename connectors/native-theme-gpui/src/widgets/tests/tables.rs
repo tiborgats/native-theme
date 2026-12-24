@@ -2140,3 +2140,207 @@ fn no_device_row_holds_a_selected_rows_edge(base: &mut TestAppContext) {
         );
     }
 }
+
+/// A striped table of one column and twelve rows through a [`TableMirror`],
+/// at [`gpui_component::Size::Small`], the row `selected` drawn selected.
+struct MirroredStripes {
+    parts: TableParts,
+    selected: usize,
+}
+
+impl TableSource for MirroredStripes {
+    fn columns_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        12
+    }
+
+    fn column(&self, _: usize, _: &App) -> Column {
+        Column::new("c", "").width(px(120.))
+    }
+
+    fn size(&self, _: &App) -> gpui_component::Size {
+        gpui_component::Size::Small
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        window: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.row_in(
+            row_ix,
+            div().id(("row", row_ix)),
+            row_ix == self.selected,
+            window,
+        )
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        _: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        self.parts.cell("", row_ix == self.selected)
+    }
+}
+
+/// The table state a [`mirrored_stripes`] window draws.
+type MirroredState = Entity<TableState<TableMirror<MirroredStripes>>>;
+
+/// A window of [`MirroredStripes`] under `r`, row `selected` selected, at
+/// `scale`.
+fn mirrored_stripes<'a>(
+    app: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    selected: usize,
+    scale: f32,
+) -> (&'a mut VisualTestContext, MirroredState) {
+    let parts = TableParts::new(r, gpui_component::Size::Small)
+        .expect("the parts map")
+        .striped(true);
+    let held: Rc<RefCell<Option<MirroredState>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with_preset_resolved(
+        app,
+        r,
+        Box::new(move |window, cx| {
+            let parts = parts.clone();
+            let state = window.use_keyed_state("mirrored-stripes", cx, |window, cx| {
+                TableMirror::state(MirroredStripes { parts, selected }, window, cx)
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .w(px(150.))
+                .h(px(160.))
+                .flex()
+                .flex_col()
+                .child(
+                    TableMirror::data_table(&state, cx)
+                        .bordered(false)
+                        .stripe(true)
+                        .into_any_element(),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    let state = held.borrow().clone().expect("the table is drawn");
+    (cx, state)
+}
+
+/// The selected row's edges' logical y in the window unrounded, its
+/// body's top plus its index times the stated height less the scroll.
+fn unrounded_edges(cx: &mut VisualTestContext, state: &MirroredState, ix: usize) -> [f32; 2] {
+    cx.update(|_, cx| {
+        let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+        let body = f32::from(scroll.base_handle.bounds().top());
+        let offset = f32::from(scroll.base_handle.offset().y);
+        let height = f32::from(gpui_component::Size::Small.table_row_height());
+        let top = body + ix as f32 * height + offset;
+        [top, top + height]
+    })
+}
+
+/// #267 way (a), K747 to K752 and K715: a selected alternate row of a
+/// `TableMirror` tints the device row its edge cuts with kde-breeze's
+/// `list.selected_edge_fill` where the row covers more than half of it,
+/// the cover is no tie and gpui's first (at the top) or last (at the
+/// bottom) device row of the row is that cut device row, as Qt gives it to
+/// the row holding its centre; a tie is tinted at neither edge (limits,
+/// gpui round 28). Scrolled by part of a device pixel at 0.75 and 1.25,
+/// some edge tints at a cover that is no tie, some tie tints nothing, and
+/// every tint lies on the cut device row the selected row's fill holds.
+#[gpui::test]
+fn a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row(
+    base: &mut TestAppContext,
+) {
+    use native_theme::{ListKind, ListQuery, ListVariant, RowEdge, WidgetState};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.grid_shown = Some(false);
+    let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: true,
+    });
+    let Ok(Some(fill)) = crate::fill_of(&r.list.highlight(query), "list.highlight") else {
+        panic!("kde-breeze states the selection's fill");
+    };
+    let tints: Vec<Hsla> = r
+        .list
+        .selected_edge_fills
+        .iter()
+        .flat_map(|fills| fills.iter())
+        .map(|fill| crate::hsla(fill.focused))
+        .collect();
+    assert!(!tints.is_empty(), "kde-breeze states Q32's tints");
+    for scale in [0.75_f32, 1.25] {
+        let mut app = base.clone();
+        let (cx, state) = mirrored_stripes(&mut app, &r, 1, scale);
+        let (mut tinted, mut ties) = (0, 0);
+        let mut off = Vec::new();
+        for step in 0..8 {
+            if step > 0 {
+                let at = point(px(40.), px(60.));
+                cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+                cx.simulate_event(gpui::ScrollEvent {
+                    position: at,
+                    delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-1.))),
+                    ..Default::default()
+                });
+                redraw(cx);
+                cx.simulate_mouse_move(point(px(140.), px(200.)), None, gpui::Modifiers::default());
+                redraw(cx);
+            }
+            let [top, bottom] = unrounded_edges(cx, &state, 1);
+            let quads = cx.update(|window, _| scene_read::scene_quads(window));
+            let Some([first, end]) = quads
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(fill))
+                .map(|q| [q.bounds.top().0, q.bounds.bottom().0])
+                .next()
+            else {
+                panic!("at {scale}, step {step}: no selected row drawn");
+            };
+            let tint_at = |row: f32| {
+                quads
+                    .iter()
+                    .filter(|q| q.bounds.top().0 == row && q.bounds.size.height.0.round() == 1.0)
+                    .find_map(|q| q.background.as_solid().filter(|c| tints.contains(c)))
+            };
+            let share = |y: f32| scale * y - (scale * y).floor();
+            for (edge, y, cover, row) in [
+                (RowEdge::Top, top, 1.0 - share(top), first),
+                (RowEdge::Bottom, bottom, share(bottom), end - 1.0),
+            ] {
+                let tie = (cover * 100.0).round() == 50.0;
+                let cut = (scale * y).floor();
+                let want = (share(y) > 0.0 && !tie && row == cut)
+                    .then(|| r.list.selected_edge_fill(query, scale, edge, cover))
+                    .flatten()
+                    .map(crate::hsla);
+                let drawn = tint_at(row);
+                if drawn != want {
+                    off.push(format!(
+                        "{scale}, step {step}, {edge:?}: cover {cover}, cut {cut}, row {row}: \
+                         drawn {drawn:?}, want {want:?}"
+                    ));
+                }
+                if share(y) > 0.0 && tie {
+                    ties += 1;
+                }
+                if drawn.is_some() {
+                    tinted += 1;
+                }
+            }
+        }
+        assert!(off.is_empty(), "{off:#?}");
+        assert!(tinted > 0, "at {scale}: no edge tinted");
+        assert!(ties > 0, "at {scale}: no tie reached");
+    }
+}

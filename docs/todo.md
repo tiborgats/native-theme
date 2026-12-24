@@ -2600,36 +2600,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       size S; checked: K131, K132, K861, the measurement of 2026-12-15 (`kde-measure/lists-tables/`). Run: probe
       Q39: the popup's rows' `visualRect` against the grab, the item's text ink in the first and the second row,
       light, at 1 and 2; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
-      states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
-      and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an
-      edge cuts a device row, that device row goes to the selected row and no grid line takes it; a device row
-      goes to the row holding its centre, and to the upper row where that centre lies exactly on the edge (a tie:
-      a cover of 1/2 to the hundredth), so at a tie a top edge's device row is the neighbour's and only a bottom
-      edge's is looked up; at 0.7 a tie goes to either row and no entry states it (K752). Fill the selected row's
-      device row with `selected_edge_fill(query, scale, edge, cover)`: `edge` the selected row's `RowEdge::Top`
-      or `RowEdge::Bottom`, `cover` the selected row's share of that device row on the window's device grid, `y`
-      the edge's logical y from the window's top after scrolling (not the view's or the content's), the bottom
-      edge's `fract(s × y)`, the top edge's `1 − fract(s × y)`; for a shared edge of two selected rows the row
-      holding the centre's; the highlight's fill where it gives none; the gpui lane's own entry of the tint known
-      at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
-      round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
-      0.8.3.
-      *gpui round 26 (2026-12-24), not built:* in gpui no device row holds a row's edge: gpui lays a selected
-      odd row's box and its neighbours' on whole device rows at 0.9, 0.8, 0.75, 0.7, 0.6, 1.25 and 1.5, at rest
-      and scrolled by part of a device pixel (test `no_device_row_holds_a_selected_rows_edge`,
-      `widgets/tests/tables.rs`), so the edge's window y gives a cover of 0 or 1 at every edge, for which the
-      query states nothing. Two ways, to be decided: the cover from the row's place unrounded (the table's top
-      plus the row's index times the stated height, less the scroll), its tint on gpui's first or last device row
-      of the selected row, a correspondence no source states; or the difference filed under the limits row
-      'gpui lays each length on a device pixel' (class U), as KDE's tinted row is one gpui has no place for.
-      *gpui round 27 (2026-12-24), way (a) tried, not built:* its correspondence check failed. gpui 0.3.0 snaps a
-      box's edge by `round_half_toward_zero` (`util.rs`, `taffy.rs` `layout_bounds`, `window.rs`
-      `pixel_snap_point`), so at a tie its device row goes to the lower row, where Qt gives it to the upper (K715);
-      it also lays a row's height on whole device pixels, so at 0.75 and 1.25 a 30 px row is 22 and 37 device
-      rows and its box drifts from the unrounded edge (0.75: rows at 44 to 66 where the edges lie at 44.5 and 67);
-      and gpui exposes no unrounded place of the table's top, only its snapped one, with which s × y is whole at
-      rest at 0.9, 0.8, 0.7, 0.6 and 1.5 and no edge is cut. Waits for a decision (`reviews/report-gpui-27.md`).
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
@@ -4989,6 +4959,29 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > is plain text. A dialog whose title is a composed element (an icon beside the
       > text, say) has no name a screen reader can announce. Could `Dialog` take the
       > name on its own, used where the title gives none?
+- [ ] [toolkit] (limits, 2026-12-24: A selected alternate row's edge that cuts a device row in half draws that device)
+      native-theme-gpui README, Limits, *A selected row's edge tints*: a selected alternate row's edge that cuts a
+      device row in half draws that device row untinted, where `list.selected_edge_fill` states a bottom edge's tie
+      (K715, K748). gpui 0.3.0 snaps a layout box's edges halves toward zero (`taffy.rs`, `layout_bounds`,
+      `round_half_toward_zero`), giving that device row to the lower row where Qt gives it to the upper. Tried in
+      the connector: the tint at gpui's own device row, which then lies on the neighbour's row or at the selected
+      row's top where Qt draws the neighbour; left untinted. The request, not sent without the maintainer's
+      approval: a layout snap that gives a tie to the upper box. Crate: gpui; size -; checked: gpui 0.3.0
+      `taffy.rs` and `util.rs` read, the test
+      `a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row`; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: Where the rows' height times the scale is no whole number of device pixels)
+      native-theme-gpui README, Limits, *A selected row's edge tints*: where the rows' height times the scale is
+      no whole number of device pixels (30 at 0.75 and 1.25), a selected alternate row's edge that cuts a device
+      row Qt gives the row is drawn untinted where gpui lays the row off that device row (K747). gpui 0.3.0 snaps
+      each row's box on its own (`taffy.rs`, `layout_bounds`), so a row drifts from its unrounded place by up to a
+      device row: at 0.75 and 1.25 every bottom edge's box ends one or two device rows above its cut one. Tried in
+      the connector: the tint on the cut device row, which gpui then draws as the next row's. The request, not
+      sent without the maintainer's approval: rows laid at their unrounded places, or their edges given by the
+      application. Crate: gpui; size -; checked: gpui 0.3.0 `taffy.rs` read, the same test; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-24: A text area's caret hides 300 ms after each key's press, its blink taking a new
       phase) native-theme-gpui README, Limits, *The caret beyond its blink*: a text area's caret hides 300 ms after
       each key's press, its blink taking a new phase, where `text_area.caret_typing` `ShownAtPress` keeps the

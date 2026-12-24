@@ -910,6 +910,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   hand-off; a radio's dot motion, a switch's track during its slide and a
   held thumb's hover (gpui-component's springs and colours). These take
   Qt's rules under every theme until the model states each.
+- **A selected row's edge tints:** a selected alternate row of a striped
+  `TableMirror` table tints the device row its edge cuts by
+  `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
+  both give that device row to it (Qt to the row holding its centre, K715;
+  gpui to the box its layout snaps over it). At a tie, which gpui gives the
+  lower row and Qt the upper, and where the rows' height times the scale is
+  no whole number of device pixels (30 at 0.75 and 1.25), whose boxes gpui
+  snaps off their unrounded places, the device row is drawn in the
+  selection's fill or the neighbour's: GPUI Kit snaps every box halves
+  toward zero, each on its own. A table drawn by gpui-component's
+  `TableState` alone tints none, as the connector does not know its rows'
+  places.
 - **The caret beyond its blink:** a text area's caret takes gpui-base's
   blink at a key's press (shown 300 ms, then a new phase) where
   `text_area.caret_typing` `ShownAtPress` keeps Qt's blink's own phase

@@ -2248,17 +2248,27 @@ fn the_toolbar_is_padded_where_the_theme_states_none(cx: &mut TestAppContext) {
         margin.is_some(),
         "ios-13 states no container_margin, so the showcase's constant is measured twice"
     );
-    let (left, top) = inset(&mut cx);
+    // Inside the bar's own lines, which it draws on each side its stroke
+    // states (the datums decision §11).
+    let inside = |cx: &mut VisualTestContext| {
+        let (left, top) = inset(cx);
+        let line_left = layout_metric(cx, &showcase, toolbar_line_left);
+        let line_top = layout_metric(cx, &showcase, toolbar_line_top);
+        (line_left.map(|l| left - l), line_top.map(|l| top - l))
+    };
     assert_eq!(
-        (Some(left), Some(top)),
+        inside(&mut cx),
         (margin, margin),
         "ios-13 + nord: the toolbar is not padded by layout.container_margin"
     );
 
     install_unstated_layout(&mut cx, &showcase);
     assert_eq!(
-        inset(&mut cx),
-        (crate::demo::TOOLBAR_PADDING, crate::demo::TOOLBAR_PADDING),
+        inside(&mut cx),
+        (
+            Some(crate::demo::TOOLBAR_PADDING),
+            Some(crate::demo::TOOLBAR_PADDING)
+        ),
         "with neither the toolbar's padding nor container_margin stated, the toolbar is \
          not padded by the showcase's own TOOLBAR_PADDING"
     );
@@ -18258,6 +18268,30 @@ fn install_next_layout(
 /// The installed 0.8.0 theme's layout metric `build` reads
 /// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
 /// `section_gap`), as the pages read it.
+/// The width of a border side `geometry::toolbar` sets, none where it sets
+/// no side.
+fn border_side(side: Option<gpui::AbsoluteLength>) -> Option<Pixels> {
+    match side {
+        Some(gpui::AbsoluteLength::Pixels(width)) => Some(width),
+        Some(_) => None,
+        None => Some(px(0.)),
+    }
+}
+
+/// The toolbar's left line, `geometry::toolbar`'s, inside the bar.
+fn toolbar_line_left(r: &native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<Option<Pixels>> {
+    Ok(border_side(
+        native_theme_gpui::geometry::toolbar(r)?.border_widths.left,
+    ))
+}
+
+/// The toolbar's top line, `geometry::toolbar`'s, inside the bar.
+fn toolbar_line_top(r: &native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<Option<Pixels>> {
+    Ok(border_side(
+        native_theme_gpui::geometry::toolbar(r)?.border_widths.top,
+    ))
+}
+
 fn layout_metric(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,

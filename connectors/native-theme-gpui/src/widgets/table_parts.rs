@@ -35,17 +35,18 @@ thread_local! {
     static CURRENT_CELL: RefCell<CurrentCell> = RefCell::new(CurrentCell::default());
     /// Whether the row being rendered is disabled, whether its table draws
     /// it selected, and its window's scale ([`with_row`]).
-    static ROW: Cell<RowState> = const {
-        Cell::new(RowState {
+    static ROW: RefCell<RowState> = const {
+        RefCell::new(RowState {
             disabled: false,
             chosen: false,
             scale: None,
+            place: None,
         })
     };
 }
 
 /// What a [`super::TableMirror`] tells of the row it renders.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Default)]
 pub(super) struct RowState {
     /// Whether it is disabled ([`super::TableSource::row_disabled`]).
     pub(super) disabled: bool,
@@ -53,6 +54,33 @@ pub(super) struct RowState {
     pub(super) chosen: bool,
     /// The scale of the window it is drawn in, where known.
     pub(super) scale: Option<f32>,
+    /// Where it lies in its table's body, where known.
+    pub(super) place: Option<RowPlace>,
+}
+
+/// Where a row lies in its table's body: the body's scroll, whose
+/// viewport's top is the first row's top at rest, its index and the rows'
+/// stated height, from which its edges' logical places in the window are
+/// read unrounded ([`RowPlace::edges`]).
+#[derive(Clone)]
+pub(super) struct RowPlace {
+    pub(super) scroll: gpui::UniformListScrollHandle,
+    pub(super) ix: usize,
+    pub(super) height: Pixels,
+}
+
+impl RowPlace {
+    /// The row's top and bottom edges' logical y in the window, unrounded:
+    /// the body's top, plus the index times the rows' height, less the
+    /// scroll; `None` while the body's scroll is borrowed.
+    fn edges(&self) -> Option<[f32; 2]> {
+        let scroll = self.scroll.0.try_borrow().ok()?;
+        let body = f32::from(scroll.base_handle.bounds().top());
+        let offset = f32::from(scroll.base_handle.offset().y);
+        let height = f32::from(self.height);
+        let top = body + self.ix as f32 * height + offset;
+        Some([top, top + height])
+    }
 }
 
 /// What a press on a table's cell tells its [`super::TableMirror`], before
@@ -308,6 +336,9 @@ pub(super) struct TableLook {
     /// `list.interaction` stated `QtItemView`: the table's current cell and
     /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
     pub(super) qt_item_view: bool,
+    /// The list's datums, where it states a selected row's edge tints
+    /// (`list.selected_edge_fills`), which [`EdgeTints`] looks up.
+    edges: Option<Rc<native_theme::ListWidget>>,
 }
 
 impl TableLook {
@@ -480,6 +511,7 @@ impl TableLook {
             raster_rule: r.layout.raster_rule,
             qt_header_lines: l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped),
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
+            edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
     }
 }
@@ -903,13 +935,20 @@ impl TableParts {
     /// the scale's share, on the row's last device row (K508: #d3d6d9 at
     /// 0.75 for kde-breeze light's #c4c8cc); elsewhere it is component's
     /// whole line.
+    ///
+    /// In a [`super::TableMirror`] a selected alternate row of a striped
+    /// table tints the device row its edge cuts by
+    /// `list.selected_edge_fill` (K747 to K752) where Qt and gpui both give
+    /// that device row to it, its first at the top edge and its last at the
+    /// bottom; at a tie, and where gpui lays the row off its unrounded
+    /// place, it draws none (`EdgeTints`).
     pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return row;
         };
         let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
         let own = |ground: Ground| ground.alternate.filter(|_| striped).or(ground.ground);
-        let state = ROW.get();
+        let state = ROW.with_borrow(RowState::clone);
         // component's row line, `border_b_1`, is one device row below 1.
         let thin = state
             .scale
@@ -925,6 +964,7 @@ impl TableParts {
                         ground: Some(ground),
                         fill: None,
                         hover_fill: None,
+                        edges: None,
                     })
                 });
         }
@@ -938,6 +978,17 @@ impl TableParts {
             _ => (None, None),
         };
         let ground = self.ground(look, row_ix);
+        // A selected alternate row's edge device rows, where the theme
+        // states their tint (`list.selected_edge_fill`, K747 to K752).
+        let edges = state
+            .place
+            .zip(look.edges.clone())
+            .filter(|_| selected && striped && !self.disabled)
+            .map(|(place, list)| EdgeTints {
+                place,
+                list,
+                unfocused: self.unfocused,
+            });
         row.group(ROW_GROUP)
             .relative()
             .when(look.grid == Some(false), |row| row.border_b_0())
@@ -945,12 +996,13 @@ impl TableParts {
                 row.border_color(look.grid_colour)
             })
             .when(
-                ground.is_some() || fill.is_some() || hover_fill.is_some(),
+                ground.is_some() || fill.is_some() || hover_fill.is_some() || edges.is_some(),
                 |row| {
                     row.child(RowOver {
                         ground,
                         fill,
                         hover_fill,
+                        edges,
                     })
                 },
             )
@@ -967,7 +1019,7 @@ impl TableParts {
     ) -> Stateful<Div> {
         let state = RowState {
             scale: Some(window.scale_factor()),
-            ..ROW.get()
+            ..ROW.with_borrow(RowState::clone)
         };
         with_row(state, || self.row(row_ix, row, selected))
     }
@@ -1053,13 +1105,14 @@ impl TableParts {
 }
 
 /// What a row draws over component's fills and under its cells: a disabled
-/// view's ground, its selected fill, and under the pointer an enabled
-/// view's own ground over component's whole-row hover.
+/// view's ground, its selected fill and its edges' tints, and under the
+/// pointer an enabled view's own ground over component's whole-row hover.
 #[derive(IntoElement)]
 struct RowOver {
     ground: Option<Hsla>,
     fill: Option<Hsla>,
     hover_fill: Option<Hsla>,
+    edges: Option<EdgeTints>,
 }
 
 impl RenderOnce for RowOver {
@@ -1068,7 +1121,30 @@ impl RenderOnce for RowOver {
             ground,
             fill,
             hover_fill,
+            edges,
         } = self;
+        let tints = edges.map(|edges| {
+            canvas(
+                |_, _, _| {},
+                move |bounds, (), window, _| {
+                    let scale = window.scale_factor();
+                    let row = px(1.0 / scale);
+                    let [top, bottom] = edges.tints(bounds, scale);
+                    let width = bounds.size.width;
+                    if let Some(tint) = top {
+                        let first = Bounds::new(bounds.origin, gpui::size(width, row));
+                        window.paint_quad(gpui::fill(first, tint));
+                    }
+                    if let Some(tint) = bottom {
+                        let at = gpui::point(bounds.left(), bounds.bottom() - row);
+                        window
+                            .paint_quad(gpui::fill(Bounds::new(at, gpui::size(width, row)), tint));
+                    }
+                },
+            )
+            .absolute()
+            .size_full()
+        });
         let over = div()
             .absolute()
             .inset_0()
@@ -1076,11 +1152,74 @@ impl RenderOnce for RowOver {
             .group_hover(ROW_GROUP, move |style| match hover_fill {
                 Some(fill) => style.bg(fill),
                 None => style,
-            });
+            })
+            .children(tints);
         match ground {
             Some(ground) => div().absolute().inset_0().bg(ground).child(over),
             None => over,
         }
+    }
+}
+
+/// What a selected alternate row of a table tints its edge device rows by:
+/// the colour the theme states for the device row an edge cuts
+/// (`list.selected_edge_fill`, K747 to K752), from the edge's logical y in
+/// the window unrounded ([`RowPlace::edges`]). Qt gives a cut device row to
+/// the row holding its centre, the upper one at a tie (K715); gpui gives
+/// it to the row its layout snaps over it. A device row is tinted where
+/// the two give it to the selected row: its first device row at its top
+/// edge, its last at its bottom edge. A tie, which gpui's snap (halves
+/// toward zero) gives the other row, and a row gpui lays off its unrounded
+/// place where the rows' height is no whole number of device pixels, are
+/// drawn in the selection's fill (limits.md).
+struct EdgeTints {
+    place: RowPlace,
+    list: Rc<native_theme::ListWidget>,
+    unfocused: bool,
+}
+
+impl EdgeTints {
+    /// The tints of the row's first and last device rows at `scale`, the
+    /// row laid at `laid`: at the top edge the selected row's cover of the
+    /// device row it cuts is `1 - fract(s × y)`, at the bottom
+    /// `fract(s × y)`; an edge on a device edge cuts none, a tie is tinted
+    /// at neither edge, and a device row is tinted only where gpui's first
+    /// (last) device row of the row is the one the edge cuts.
+    fn tints(&self, laid: Bounds<Pixels>, scale: f32) -> [Option<Hsla>; 2] {
+        use native_theme::{ListKind, ListQuery, ListVariant, RowEdge};
+        let Some([top, bottom]) = self.place.edges() else {
+            return [None, None];
+        };
+        let state = if self.unfocused {
+            WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW
+        } else {
+            WidgetState::SELECTED
+        };
+        let query = ListQuery::new(state).variant(ListKind {
+            variant: ListVariant::Table,
+            alternate: true,
+        });
+        let share = |y: f32| {
+            let device = scale * y;
+            device - device.floor()
+        };
+        let cut = |y: f32| (scale * y).floor();
+        let look = |edge, cover: f32| {
+            self.list
+                .selected_edge_fill(query, scale, edge, cover)
+                .map(crate::hsla)
+        };
+        let tie = |cover: f32| (cover * 100.0).round() == 50.0;
+        let first = (f32::from(laid.top()) * scale).round();
+        let last = (f32::from(laid.bottom()) * scale).round() - 1.0;
+        let top_cover = 1.0 - share(top);
+        let at_top = (share(top) > 0.0 && !tie(top_cover) && first == cut(top))
+            .then(|| look(RowEdge::Top, top_cover))
+            .flatten();
+        let at_bottom = (share(bottom) > 0.0 && !tie(share(bottom)) && last == cut(bottom))
+            .then(|| look(RowEdge::Bottom, share(bottom)))
+            .flatten();
+        [at_top, at_bottom]
     }
 }
 

@@ -2902,7 +2902,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["status_bar.bar.stroke.color"],
-        "gpui: ThemeColor status_bar_border (colors.rs): the top edge (gpui-component/status_bar.rs:101, status_bar_border)",
+        "gpui: ThemeColor status_bar_border (colors.rs), the top edge's colour (gpui-component/status_bar.rs:101, status_bar_border); native_theme_gpui::geometry::status_bar draws status_bar.bar's stroke on each side it states and none on the others",
     ),
     (
         "",
@@ -3316,12 +3316,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["toolbar.bar(NONE).stroke.color"],
-        "gpui: toolbar.bar(NONE).stroke.color, native_theme_gpui::geometry::toolbar's bottom edge colour",
+        "gpui: toolbar.bar(NONE).stroke.color, native_theme_gpui::geometry::toolbar's edge colour, on each side the stroke states",
     ),
     (
         "",
         &["toolbar.bar(NONE).stroke.width"],
-        "gpui: toolbar.bar(NONE).stroke.width, native_theme_gpui::geometry::toolbar's bottom edge, inside the bar",
+        "gpui: toolbar.bar(NONE).stroke.width, native_theme_gpui::geometry::toolbar's edges, on each side the stroke states, inside the bar",
     ),
     (
         "",

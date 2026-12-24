@@ -1095,7 +1095,7 @@ pub fn toolbar(
         )
         .config(
             "edge",
-            "the bar's bottom rule, toolbar.bar(NONE)'s stroke, inside the bar: native_theme_gpui::geometry::toolbar draws it as the installed theme states it, and none at a width of 0",
+            "the bar's edges, toolbar.bar(NONE)'s stroke on each side it states and none on the others, inside the bar: native_theme_gpui::geometry::toolbar draws them as the installed theme states them",
         )
         .instance(
             "padding",

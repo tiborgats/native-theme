@@ -728,6 +728,17 @@ where a public call reaches it (`caret.shown_in_read_only`, `input.caret_typing`
 | gpui `widgets/text_field.rs`, a text area's caret | A text area's caret hides 300 ms after each key's press, its blink taking a new phase, where `text_area.caret_typing` `ShownAtPress` keeps the blink's own phase | U | Qt's `QTextEdit` shows the caret at a press and hides it at its blink's next turn (K807). gpui-base restarts the blink at every keystroke, shown for 300 ms (`input/base/blink_cursor.rs`, `BlinkCursor::pause`, from an interceptor `InputState::new_in_mode` installs), and its blink's phase is crate-private (`BlinkCursor`), so the connector can neither keep nor read it. Needs of GPUI Kit a way to keep the blink's phase at a keystroke | gpui | - | NEW | gpui-base 1.0.0 `input/base/blink_cursor.rs`, `input/base/state.rs` read | - |
 | gpui `widgets/text_field.rs`, the caret's direction flag | A line of both directions draws gpui-base's caret, with no flag, where `caret.direction_mark` `QtFlag` states Qt's flag | U | Qt draws one caret with a small flag toward the text's direction at its position in a line of both directions (K808). gpui-base paints the caret itself (`input/base/element.rs`, the caret's `paint_quad`) and whether it is shown in its blink is crate-private (`InputBaseState::show_cursor`, `BlinkCursor::visible`), so a flag the connector drew beside it could not blink with it. Needs of GPUI Kit a caret drawn by the application, or its blink's state | gpui | - | NEW | gpui-base 1.0.0 `input/base/element.rs`, `input/base/state.rs` read | - |
 
+## gpui's selected rows' edge tints (gpui round 28, 2026-12-24)
+
+Not read from a comment: kde-more.md K715 and K747 to K752 against gpui 0.3.0's layout, which the gpui connector
+follows where a `TableMirror` tells a row its place (#267 way (a)): a selected alternate row tints the device row its
+edge cuts only where Qt and gpui both give that device row to it.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui `widgets/table_parts.rs`, a selected row's edge at a tie | A selected alternate row's edge that cuts a device row in half draws that device row in the selection's fill or the neighbour's, not the tint `list.selected_edge_fill` states for a bottom edge's tie | U | Qt gives a device row an edge cuts in half to the upper row (K715, K748), so a selected row's bottom edge at a tie takes that device row, tinted, and its top edge leaves it to the neighbour. gpui snaps a layout box's edges halves toward zero (`taffy.rs`, `round_half_toward_zero`), so it gives that device row to the lower row: under a selected row's bottom tie to the neighbour, at its top tie to the selected row, whose first device row Qt draws in the neighbour's colour. The connector tints neither. Needs of GPUI Kit a layout snap that gives a tie to the upper box | gpui | - | NEW | gpui 0.3.0 `taffy.rs` `layout_bounds`, `util.rs` `round_half_toward_zero` read; the test `a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row` | - |
+| gpui `widgets/table_parts.rs`, a selected row's edge where s × the row's height is not whole | Where the rows' height times the scale is no whole number of device pixels (30 at 0.75 and 1.25), a selected alternate row's edge that cuts a device row Qt gives the row is drawn untinted where gpui lays the row off that device row | U | Qt places each row at its unrounded logical place, so the device row an edge cuts follows `fract(s × y)` (K747). gpui snaps each row's box on its own (`taffy.rs`, `layout_bounds`), so a row's box drifts from its unrounded place by up to a device row: at 0.75 and 1.25 a 30 px row's box is laid a device row short of the bottom edge's cut device row, which then belongs to the next row in gpui, and the connector leaves it untinted. Needs of GPUI Kit rows laid at their unrounded places, or their edges given by the application | gpui | - | NEW | gpui 0.3.0 `taffy.rs` `layout_bounds` read; the test `a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row`, at 0.75 and 1.25 every bottom edge laid one or two device rows above its cut one | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -739,10 +750,10 @@ it goes with, so it stands in no size column either.
 | E | 134 | 81 | 35 | 29 | 13 |
 | M | 27 | 21 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 51 | 47 | 0 | 0 | 0 |
+| U | 53 | 49 | 0 | 0 | 0 |
 | D | 84 | 71 | 14 | 0 | 0 |
 | F | 42 | 20 | 0 | 1 | 0 |
-| all | 343 | 240 | 66 | 32 | 14 |
+| all | 345 | 242 | 66 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
