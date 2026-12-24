@@ -5599,6 +5599,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       tests `a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`,
       `a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application`; release in the sorting: closed when
       iced can send an event to the application alone.
+- [ ] [toolkit] (limits, 2026-12-23: A window's own Alt-letter shortcut does not join a tie with a bar's title)
+      native-theme-iced `widgets::menu`, `Titles::mnemonic`: `[toolkit]`: KDE's window shortcut on a letter a bar's
+      title marks takes the first press (`activatedAmbiguously`) and the bar the next, in turn (K691, core's
+      `MnemonicControlKind::Shortcut`); iced keeps no list of an application's shortcuts, which read keys no widget
+      captured, so the connector's bar takes every Alt and letter its titles mark and the shortcut never fires
+      while the bar is shown and enabled. Ask iced for a way to list or register a window's shortcuts. Crate: iced;
+      size -; checked: probe Q24 (K691), iced_runtime 0.14.0 `UserInterface::update`; release in the sorting:
+      closed when iced lets a widget see the window's shortcuts.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
       native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
       keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
