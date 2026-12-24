@@ -504,6 +504,14 @@ not look for one.
       selection (the three agree, so no parity row shows it). The scroll bars already ask
       `UNFOCUSED_VIEW` (0.8.0 M5 P2). Ask the rows by the view's own focus where the
       toolkit reports it.
+- [ ] [error 0.8.4] A macOS list datum: an AppKit table view takes the keyboard focus at a
+      click, so its selection then draws focused. egui 0.38 gives no focus at a click (only
+      `TextEdit` and `DragValue` ask for it), so under every macOS preset, whose list states no
+      interaction, a clicked egui table holds no focus and draws its selection in the
+      `UNFOCUSED_VIEW` grey: egui's own, kept (datums-decision §12, 2026-12-24). The model
+      needs a datum that says the view takes the focus at a press (a `list.interaction`
+      variant, or a field of its own), measured on macOS, stated by the macOS presets, and
+      read by the three connectors.
 
 ### The tab gap, the check mark's line, the expander's structure, the text area (2026-09-28)
 
