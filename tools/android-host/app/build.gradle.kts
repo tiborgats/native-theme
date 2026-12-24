@@ -16,15 +16,17 @@ android {
         versionCode = 1
         versionName = "0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "COMPOSE_MATERIAL3", "\"${libs.versions.material3.get()}\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
-    val composeBom = platform(libs.compose.bom.beta)
+    val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
     implementation(libs.material3)
     implementation(libs.activity.compose)

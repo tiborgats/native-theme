@@ -1,20 +1,19 @@
-# The host's pinned build. Compose Material 3 is the release set's
-# (docs/todo_v0.7.1_model-completeness-ledger.md, *Release set*); the beta BOM
-# 2026.10.01 is the one that lists material3 1.5.0-beta02, with Compose
-# 1.13.0-beta02 (material3's own metadata requires Compose 1.12.0 or newer).
-# material3 requires compileSdk 37 and AGP 9.1.0 or newer; Compose 1.13.0-beta02
-# requires compileSdk 37.1.
+# The host's pinned build. Compose Material 3 is 1.5.0, the release the
+# Material facts cite (androidx 919e948e); the stable BOM 2026.11.01 is the
+# first that lists material3 1.5.0, with Compose 1.13.0 (material3 1.5.0's own
+# metadata requires Compose 1.12.0 or newer). material3 requires compileSdk 37
+# and AGP 9.1.0 or newer.
 [versions]
 agp = "9.5.0"
 kotlin = "2.4.21"
-compose-bom-beta = "2026.10.01"
-material3 = "1.5.0-beta02"
+compose-bom = "2026.11.01"
+material3 = "1.5.0"
 activity-compose = "1.13.0"
 androidx-test-runner = "1.7.0"
 androidx-test-ext-junit = "1.3.0"
 
 [libraries]
-compose-bom-beta = { module = "androidx.compose:compose-bom-beta", version.ref = "compose-bom-beta" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }

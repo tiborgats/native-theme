@@ -29,6 +29,10 @@ on:
         description: "The probe, winui-host and ios-host jobs' runner images, a JSON list (winui-host does nothing on macOS, ios-host nothing on Windows); the default is the 0.8.0 release set's"
         required: false
         default: '["macos-15", "macos-26", "windows-11-arm"]'
+      android_passes:
+        description: "The android-host job's passes (tools/android-host/run.sh's third argument: E-1 to E-4, P-1 to P-11), comma-separated without spaces; empty runs every pass"
+        required: false
+        default: ""
       kde_accent_pairs:
         description: "The kde-accent job's pairs file (scripts/measure_kde_accent.sh's pairs.tsv); the default is the KDE facts' accent run"
         required: false
@@ -838,20 +842,22 @@ jobs:
           name: kde-render
           path: kde-render-out
 
-  # The Android host (D2, D4, spike A): tools/android-host, a Kotlin Compose
-  # app on the release set's Compose Material 3, built with its pinned Gradle
-  # wrapper and run by tools/android-host/run.sh on the emulator under KVM
-  # (the udev rule GitHub documents for hardware acceleration), at the system
-  # image IMAGE names, twice from a cold boot: the PNGs of CaptureTest and an
+  # The Android host (D2, D4, spike A; the 0.8.5 probe passes): tools/android-host,
+  # a Kotlin Compose app on Compose Material 3 1.5.0, built with its pinned
+  # Gradle wrapper and run by tools/android-host/run.sh on the emulator under
+  # KVM (the udev rule GitHub documents for hardware acceleration), at the
+  # system image IMAGE names, twice from a cold boot: the passes the
+  # android_passes input selects (empty: all), their PNGs and TOML, and an
   # index of the versions; the two runs are compared.
   android-host:
     name: Android host
     if: inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',android-host,')
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 330
     env:
       IMAGE: "37.1"
       OUT: android-host-out
+      PASSES: ${{ inputs.android_passes }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -865,7 +871,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build, boot and capture
-        run: bash tools/android-host/run.sh "$IMAGE" "$OUT"
+        run: bash tools/android-host/run.sh "$IMAGE" "$OUT" "$PASSES"
       - name: Upload the captures
         if: always()
         uses: actions/upload-artifact@v7
