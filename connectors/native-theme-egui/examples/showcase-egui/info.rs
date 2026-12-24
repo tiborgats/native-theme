@@ -741,7 +741,7 @@ const TABLE_HEADER_SIDE: &str = "egui: per call, the side of a title, this paddi
      table::Look::title)";
 /// The route of the line between two titles.
 const TABLE_TITLE_LINE: &str = "egui: per call, the line between two titles, \
-     separator.thickness wide, from the header's top to the line under it \
+     list.header_separator(NONE).min_size[0] wide, from the header's top to the line under it \
      (native-theme-egui-widgets table::Look::title)";
 
 /// The route of a selected list row's `colors.selection.unfocused_background`, per call in

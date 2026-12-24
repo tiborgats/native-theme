@@ -7464,3 +7464,71 @@ platform (`native-theme/src/watch/`).
       ms apart, 16 of 16; the first hide 478 to 636 ms after a key's release; a key held 450 ms shown all along), so
       kde-breeze's `SolidUntilRelease` holds for the number field and no value per variant is needed; the docs of
       `InputWidget::caret_typing` and `CaretTyping::SolidUntilRelease` say so.
+
+- [x] [error 0.8.3] (sweep 1) egui-widgets' table draws the line between two column titles `separator.thickness`
+      wide (`table.rs`, `Themed::of` and the header's rest), the separator widget's line, where
+      `list.header_separator` states no width. Datum: the header separator's width on `list.header_separator` (its
+      stroke or `min_size`), measured on a `QHeaderView` section line (K152, K721 place it); the connectors read it.
+      gpui's `table_parts.rs` borrows the same. Crate: native-theme, then egui-widgets and gpui; size S; checked:
+      the sweep's site list, `widgets/list.rs`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, from core round 62's datum; test
+      `a_title_is_its_sections_state_and_its_line`, which asserts K818's 1):* the line between two column titles
+      is `list.header_separator(NONE).min_size[0]` wide (`table.rs`, `title_line`: the title's line, the rest of
+      the header's and the header's own share of a column line), no line where it is no length; kde-breeze
+      states 1 (kde-more.md K818). The separator widget's `separator.thickness` is no longer read there.
+
+- [x] [error 0.8.3] (sweep 2) egui-widgets' sort arrow takes `combo_box.chevron`'s size, shape and pen (`table.rs`,
+      `Themed::of`, `Look::title`, `arrow_room`), with `icon_width` and `fg_stroke` at the end, where
+      `list.sort_arrow` (an `IconStyle`) has its own `size` and `stroke_width` and only its colour is stated (K163,
+      K222). Datum: kde-breeze states `list.sort_arrow`'s size and pen from K163's measurement; the connector reads
+      them. Crate: native-theme, then egui-widgets; size S; checked: the sweep, `presets/kde.rs`'s sort arrow;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, from core round 62's datum; test `the_sort_arrow_takes_its_own_size`:
+      patched to 16 the arrow's ink grows by more than 4 against kde-breeze's, which stays under 14):* the sort arrow is drawn in
+      `list.sort_arrow`'s size and pen (`table.rs`, `Themed::of`), egui's `icon_width` and the scope's pen where
+      unstated; kde-breeze states 10 and 1.0 (kde-more.md K817), not the combo box chevron's 10 and 1.001.
+
+- [x] [error 0.8.3] (egui sweep 2) native-theme-egui draws a table's header, column, row and resize lines
+      `separator.thickness` wide (`style::roles::list`), the separator widget's width, as no datum states a grid
+      line's width. egui_extras' own lines are `Stroke::NONE` (egui-0.38.0 `src/style/table_style.rs`,
+      `TableStyle::default`), so its own width draws no grid and no header line at all, which K152 and K721 show
+      KDE drawing; the borrowed width stays until the datum lands. Datum: `list.grid_width` (probe Q37 measures it
+      on a `QTableView` grid and a `QHeaderView` section line); the connector reads it into
+      `visuals.table.{header,column,row,resize}_stroke.width`, and egui-widgets' table with it. Crate:
+      native-theme, then egui (and gpui's `table_parts.rs`); size S; checked: `style::roles::list`,
+      `mapping.toml`'s `separator.thickness` row; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, from core round 62's datums; tests
+      `stripes_and_grid_for_some_true_some_false_none`, the contract's T2 and T10):* the table's column, row and
+      resize lines take `list.grid_width` (K818: 1) and the line under the header
+      `list.header_separator(NONE).min_size[0]` (K818: 1), the part whose fill already gives its colour;
+      where a width is unstated, egui_extras' own, `Stroke::NONE` (egui-0.38.0 `src/style/table_style.rs`,
+      `TableStyle::default`); the resize line at rest is the column line, so that a resizable column sets aside the gap a fixed one does (egui_extras' `resolve_column_separators`), none where no width is stated. `separator.thickness`
+      writes the separator scope alone. The ruling named "the header's stated bottom stroke"; the line under
+      the header reads `list.header_separator`'s width, as core round 62's entry names it: `list.header(NONE)`'s
+      bottom side (kde.md B22, 1) states the same width, and the contract's splice test cannot state one side of
+      a stroke alone.
+
+- [x] [error 0.8.3] (egui sweep 3) native-theme-egui sets a check box's least row, `spacing.interact_size.y`, to
+      the indicator's width `checkbox.indicator(NONE).min_size[0]` where stated (`style::roles::checkbox`), a
+      width taken for a height; with none stated it keeps the base style's (`button.body(NONE).min_size[1]`).
+      Datum: a check box row's least height (probe Q37 measures a `QCheckBox`'s row), read into
+      `interact_size.y` in the check box scope, the base style's where unstated. Crate: native-theme, then egui;
+      size S; checked: `style::roles::checkbox`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, from core round 62's K824; tests `a_check_rows_height_is_its_containers`,
+      `checkbox_cell_writes_its_rows`, the contract's T2 and T10):* a check box's and a radio button's row,
+      `interact_size.y`, is the larger of `checkbox.container(NONE).min_size[1]` (`radio.container` for the radio)
+      and the label's line with the container's padding above and below (`style::roles::check_row`; kde-breeze:
+      at least 20, the line plus 2 and 2, K824's 22 at Qt's 18); where the theme states neither, egui's own,
+      `Spacing::default().interact_size.y` (egui-0.38.0 `src/style/spacing.rs`), never the indicator's width
+      nor the base's button height.
+
+- [x] [error 0.8.3] (KDE K818) The egui connector's table lines take `separator.thickness` (the egui sweep's 2): read
+      `list.grid_width` for the grid's rows and columns and `list.header_separator(NONE).min_size[0]` for the header's
+      lines (K818: 1 logical px), egui_extras' own where `None`. A check box's and a radio button's least row (3) is
+      `checkbox.container`'s and `radio.container`'s padding round the text line and their least size (K824: 22 = 2 +
+      18 + 2, at least 20), not the indicator's width; a pressed button's line (4) is `button.body(PRESSED)`'s (K825:
+      #3daee9 by the mouse, no ring), not the focused one's. Crate: egui; size S; checked: the egui sweep's findings 2
+      to 4, K818, K824, K825; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI):* the lines and the rows as the two entries `(egui sweep 2)` and
+      `(egui sweep 3)` above close them; a pressed button's line (4) is `button.body(PRESSED)`'s alone since egui
+      round AH (2d6bc2ace, egui's `active` entry), a keyboard focus left to the plugin's ring.

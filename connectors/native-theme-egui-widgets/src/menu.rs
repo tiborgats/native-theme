@@ -1629,10 +1629,14 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 .min_size(egui::vec2(0.0, height));
             let words = menu.item_label(q);
             // where the theme states `menu.label_centring` `OddPixelBelow`, the line's top on a
-            // whole point, a half the lower one (K181's `centerRect`); elsewhere egui's middle
+            // whole point, a half the lower one (K181's `centerRect`), in the room the item as
+            // laid leaves less its top padding at each end: egui's middle of the paddings moved
+            // down by half the bottom padding's excess over the top one, so `padding.top +
+            // floor((H - 2 * padding.top - L) / 2)`; elsewhere egui's middle
             let whole = menu.label_centring == Some(WholePixelCentring::OddPixelBelow);
+            let excess = 0.5 * (f32::from(margin.bottom) - f32::from(margin.top));
             let middle = |own: f32| match text::line_height(&words).filter(|_| whole) {
-                Some(high) => (own - 0.5 * high + 0.5).floor() + 0.5 * high,
+                Some(high) => (own - 0.5 * high + excess).floor() + 0.5 * high,
                 None => own,
             };
             let first = text::next_shape(ui);

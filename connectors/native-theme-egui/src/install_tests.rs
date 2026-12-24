@@ -4017,7 +4017,9 @@ mod t13_accessibility {
     /// room round the label's text line in a tab max(30, F + 8) high and that height
     /// (kde-more.md K252; `style::roles::tab_height`), the `Role::Expander` cells'
     /// `interact_size.y`, which kde-breeze states as the title's line with its padding above and
-    /// below, at least 20 (kde.md D24; kde-more.md K201), the
+    /// below, at least 20 (kde.md D24; kde-more.md K201), the `Role::Checkbox` and `Role::Radio`
+    /// cells' `interact_size.y`, which kde-breeze states as the label's line with the container's
+    /// padding above and below, at least 20 (kde-more.md K824; `style::roles::check_row`), the
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
     /// width of the lines under composed text, which is the field's text's underline
@@ -4042,9 +4044,11 @@ mod t13_accessibility {
                 let is_list_rows = match location {
                     Location::Cell(_, Role::ComboBox, _) => path == "spacing.combo_height",
                     Location::Cell(_, Role::ComboBoxList, _) => path == "spacing.interact_size.y",
-                    Location::Cell(_, Role::Tab | Role::Expander, _) => {
-                        path == "spacing.interact_size.y"
-                    }
+                    Location::Cell(
+                        _,
+                        Role::Tab | Role::Expander | Role::Checkbox | Role::Radio,
+                        _,
+                    ) => path == "spacing.interact_size.y",
                     _ => false,
                 };
                 let allowed = is_list_rows

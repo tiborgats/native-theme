@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 386, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 394, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1038,
+        1046,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -533,8 +533,8 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [29, 3, 51, 19],
         [8, 73, 47, 61],
-        [15, 134, 46, 84],
-        [3, 79, 47, 58],
+        [15, 140, 46, 84],
+        [3, 81, 47, 58],
         [5, 21, 27, 64],
         [0, 84, 39, 41],
     ];
@@ -1566,7 +1566,9 @@ const HOMES: &[&str] = &[
 /// enabled and disabled (K267, K275), unmappable widgets-crate, egui having no current item
 /// apart from its focus; and the nine of inline code's box and colour (`rich_text.code`,
 /// `rich_text.code_label.color`), direct, the base style's `visuals.code`; and the slider rail's
-/// radius (`slider.track(NONE).corners`), scoped. Each row has no `leaf` and notes why.
+/// radius (`slider.track(NONE).corners`), scoped; and a table's grid width and its header's
+/// line width (K818), scoped, egui_extras' own where unstated; and the six of a check box's
+/// and a radio button's row (K824), scoped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1982,4 +1984,15 @@ const MODEL_ONLY: &[&str] = &[
     // a tab label's own line box, which with its padding gives the tab's height (kde-more.md
     // K182, K252)
     "tab.label(NONE).line_height",
+    // a table's grid line width and its header's lines (kde-more.md K818)
+    "list.grid_width",
+    "list.header_separator(NONE).min_size[0]",
+    // a check box's and a radio button's row: the container's least height and its padding
+    // round the label's line (kde-more.md K824)
+    "checkbox.container(NONE).min_size[1]",
+    "checkbox.container(NONE).padding.top",
+    "checkbox.container(NONE).padding.bottom",
+    "radio.container(NONE).min_size[1]",
+    "radio.container(NONE).padding.top",
+    "radio.container(NONE).padding.bottom",
 ];

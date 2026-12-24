@@ -1130,7 +1130,7 @@ fn show_themed<R>(
         // states one (`Look::title`), so no pixel takes both: egui_extras draws the header's in
         // its cells from this colour, the gap's width kept; `body` gives the rows theirs back
         let column = table.column_stroke;
-        let lined = scope::length(r.separator.thickness).is_some()
+        let lined = title_line(r).is_some()
             && reads::fill_of(
                 &r.list.header_separator(query(WidgetState::NONE, false)),
                 "list.header_separator(NONE).fill",
@@ -2062,7 +2062,7 @@ fn rest_of_header(
         &r.list.header_separator(q),
         "list.header_separator(NONE).fill",
     );
-    if let Some(width) = scope::length(r.separator.thickness)
+    if let Some(width) = title_line(r)
         && let Some(fill) = separator.ok().flatten()
     {
         let x = if edge <= rest.left() {
@@ -2216,6 +2216,15 @@ fn query(state: WidgetState, alternate: bool) -> ListQuery {
     })
 }
 
+/// The width of the line between two column titles, `list.header_separator(NONE).min_size[0]`
+/// (kde-more.md K818: 1 logical px); `None` where the theme states no length there.
+fn title_line(r: &ResolvedTheme) -> Option<f32> {
+    r.list
+        .header_separator(query(WidgetState::NONE, false))
+        .min_size[0]
+        .and_then(scope::length)
+}
+
 /// The line box of `text` of the theme `r`: its own `line_height` where stated, else its size
 /// times `typography.line_height_multiplier`.
 fn line_box(r: &ResolvedTheme, text: &TextStyle) -> f32 {
@@ -2296,16 +2305,16 @@ struct Themed {
     /// `list.header_label(SELECTED)` (kde-more.md K248: bold), which a title's width is measured
     /// in whatever its state, so that nothing moves when it turns bold.
     selected_font: egui::FontId,
-    /// `separator.thickness`: the line between two titles; `None` where not a length.
+    /// The line between two titles ([`title_line`]); `None` where not a length.
     separator: Option<f32>,
     arrow: marks::Arrow,
-    /// The arrow's box, `combo_box.chevron(NONE)`'s size where stated.
+    /// The arrow's box, `list.sort_arrow(NONE)`'s size where stated (kde-more.md K817: 10).
     arrow_size: Option<f32>,
-    /// The arrow's box where the chevron states no size: egui's own icon, `spacing.icon_width`
-    /// (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's collapsing and combo
-    /// box arrows are drawn in).
+    /// The arrow's box where the sort arrow states no size: egui's own icon,
+    /// `spacing.icon_width` (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's
+    /// collapsing and combo box arrows are drawn in).
     icon_width: f32,
-    /// A line's pen where the chevron states none: the scope's own.
+    /// A line's pen where the sort arrow states none (K817: 1.0 where stated): the scope's own.
     pen: f32,
     /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
     /// lays below the titles' cells.
@@ -2314,7 +2323,7 @@ struct Themed {
 
 impl Themed {
     fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
-        let chevron = r.combo_box.chevron(WidgetState::NONE);
+        let sort = r.list.sort_arrow(query(WidgetState::NONE, false));
         let v = ui.visuals();
         let font = atlas
             .list_header_font(ui.ctx().theme())
@@ -2330,12 +2339,12 @@ impl Themed {
             text: v.text_color(),
             font,
             selected_font,
-            separator: scope::length(r.separator.thickness),
-            arrow: marks::Arrow::of(r, &chevron),
-            arrow_size: chevron
+            separator: title_line(r),
+            arrow: marks::Arrow::of(r, &sort),
+            arrow_size: sort
                 .stated
                 .contains(IconStated::SIZE)
-                .then_some(chevron.size)
+                .then_some(sort.size)
                 .and_then(scope::length),
             icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
@@ -2927,11 +2936,11 @@ impl Look {
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
     /// pressed or selected section's `list.header` fill (selected while the table's last pass
     /// showed a selected row); on a title that is not the first, the line between it and the
-    /// title before in `list.header_separator`'s fill, `separator.thickness` wide, ending at its
+    /// title before in `list.header_separator`'s fill, its `min_size[0]` wide, ending at its
     /// cell's leading edge, from the header's top to the line under it; with `sorted`,
     /// `marks.arrow` flush with the trailing padding, `list.sort_arrow_gap` from the title's
-    /// room, in the combo box chevron's size and stroke and `list.sort_arrow`'s colour (the
-    /// title's where unstated): up for an ascending sort where `list.ascending_arrow_up` is
+    /// room, in `list.sort_arrow`'s size, pen and colour (egui's icon size, the scope's pen and
+    /// the title's colour where unstated): up for an ascending sort where `list.ascending_arrow_up` is
     /// `Some(true)`, down where it is `Some(false)`, the descending one the other way, none
     /// where unstated. The cell takes the room its content and padding need. Reported to
     /// AccessKit as a column header with its sort.

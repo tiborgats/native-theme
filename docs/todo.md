@@ -2494,18 +2494,6 @@ unstated menu heading handed to egui's own label and separator, the spinner arc'
 fourth, the date picker's step icons, was undone in round AI and is filed below); each entry below needs a datum core does not have or a KDE
 measurement (probe Q37 measures them). No connector draws a stand-in for them beyond what it draws now.
 
-- [ ] [error 0.8.3] (sweep 1) egui-widgets' table draws the line between two column titles `separator.thickness`
-      wide (`table.rs`, `Themed::of` and the header's rest), the separator widget's line, where
-      `list.header_separator` states no width. Datum: the header separator's width on `list.header_separator` (its
-      stroke or `min_size`), measured on a `QHeaderView` section line (K152, K721 place it); the connectors read it.
-      gpui's `table_parts.rs` borrows the same. Crate: native-theme, then egui-widgets and gpui; size S; checked:
-      the sweep's site list, `widgets/list.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 2) egui-widgets' sort arrow takes `combo_box.chevron`'s size, shape and pen (`table.rs`,
-      `Themed::of`, `Look::title`, `arrow_room`), with `icon_width` and `fg_stroke` at the end, where
-      `list.sort_arrow` (an `IconStyle`) has its own `size` and `stroke_width` and only its colour is stated (K163,
-      K222). Datum: kde-breeze states `list.sort_arrow`'s size and pen from K163's measurement; the connector reads
-      them. Crate: native-theme, then egui-widgets; size S; checked: the sweep, `presets/kde.rs`'s sort arrow;
-      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (sweep 3) egui-widgets' open drop-down fades a row's image by `list.item_icon` (`combo_box.rs`,
       `list_row`), which no `combo_box` field names. Datum: a `combo_box` item icon field, or a documented fallback
       on one to `list.item_icon`. (The rows' text reads `combo_box.item_label` since egui round AH.) Crate:
@@ -2577,21 +2565,6 @@ The same sweep of native-theme-egui (`reviews/sweep-unsourced-egui.md`): egui ro
 from `slider.track(NONE).corners` (egui's own where unstated, never the base's button corners), gives egui's `active`
 entry a button's `PRESSED` outline alone (a keyboard focus is the install plugin's ring). Two need a datum:
 
-- [ ] [error 0.8.3] (egui sweep 2) native-theme-egui draws a table's header, column, row and resize lines
-      `separator.thickness` wide (`style::roles::list`), the separator widget's width, as no datum states a grid
-      line's width. egui_extras' own lines are `Stroke::NONE` (egui-0.38.0 `src/style/table_style.rs`,
-      `TableStyle::default`), so its own width draws no grid and no header line at all, which K152 and K721 show
-      KDE drawing; the borrowed width stays until the datum lands. Datum: `list.grid_width` (probe Q37 measures it
-      on a `QTableView` grid and a `QHeaderView` section line); the connector reads it into
-      `visuals.table.{header,column,row,resize}_stroke.width`, and egui-widgets' table with it. Crate:
-      native-theme, then egui (and gpui's `table_parts.rs`); size S; checked: `style::roles::list`,
-      `mapping.toml`'s `separator.thickness` row; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (egui sweep 3) native-theme-egui sets a check box's least row, `spacing.interact_size.y`, to
-      the indicator's width `checkbox.indicator(NONE).min_size[0]` where stated (`style::roles::checkbox`), a
-      width taken for a height; with none stated it keeps the base style's (`button.body(NONE).min_size[1]`).
-      Datum: a check box row's least height (probe Q37 measures a `QCheckBox`'s row), read into
-      `interact_size.y` in the check box scope, the base style's where unstated. Crate: native-theme, then egui;
-      size S; checked: `style::roles::checkbox`; release in the sorting: 0.8.3.
 
 ### Model: the sweeps' datums and probe Q37's chrome (2026-12-24)
 
@@ -2612,13 +2585,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       (F7; KDE has no themed one, K832), a table's footer (F8; K847) and the title bar's bottom line (F9;
       `window.title_bar` states none for kde-breeze until the asset run reads it, K848). Crate: gpui; size M; checked:
       the sweeps' findings, the datums' docs (core round 62); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K818) The egui connector's table lines take `separator.thickness` (the egui sweep's 2): read
-      `list.grid_width` for the grid's rows and columns and `list.header_separator(NONE).min_size[0]` for the header's
-      lines (K818: 1 logical px), egui_extras' own where `None`. A check box's and a radio button's least row (3) is
-      `checkbox.container`'s and `radio.container`'s padding round the text line and their least size (K824: 22 = 2 +
-      18 + 2, at least 20), not the indicator's width; a pressed button's line (4) is `button.body(PRESSED)`'s (K825:
-      #3daee9 by the mouse, no ring), not the focused one's. Crate: egui; size S; checked: the egui sweep's findings 2
-      to 4, K818, K824, K825; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K817) egui-widgets borrows values probe Q37 states (core round 62): the line between column
       titles from `list.header_separator(NONE).min_size[0]` (the egui-widgets sweep's 1; K818); the sort arrow's size
       and pen from `list.sort_arrow` (2; K817: 10, pen 1.0), not the combo box chevron's; the date table's colours as
@@ -2628,6 +2594,8 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       is stated); no wrapping where `segmented_control.wraps` is false (8; K829); the switch thumb's place from
       `switch.thumb_inset` (12; K830: flush). egui's own where a datum is `None`. Crate: egui-widgets; size M;
       checked: the egui-widgets sweep's findings 1, 2, 4, 6 to 8 and 12; release in the sorting: 0.8.3.
+      *Progress 2026-12-24 (egui round AI):* 1 and 2 built (the entries `(sweep 1)` and `(sweep 2)`, closed);
+      4, 6, 7, 8 and 12 open.
 - [ ] [error 0.8.3] (KDE K809) The iced connector borrows values probe Q37 states (core round 62): the bar title's
       corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
       (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the

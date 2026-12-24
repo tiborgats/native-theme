@@ -2122,6 +2122,23 @@ fn a_toggle_that_is_on_takes_no_other_states_pen() -> Result<(), String> {
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> Result<(), String> {
+    // The body overflows the 2 MiB stack a test thread gets by default in a debug build
+    // (SIGABRT, 2026-12-24, as `the_toggle_takes_the_checked_colours_alone`), so it runs on a
+    // thread given 16 MiB.
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(open_toggle_letters_its_label)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour`]'s body.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn open_toggle_letters_its_label() -> Result<(), String> {
     use crate::pages::basic::toggle_on_at;
     use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, TextPatch, ThemePatch, WidgetState,
@@ -4323,6 +4340,22 @@ fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), Str
 /// patched one and the label egui's selected button's, the suggested-action button's beside it.
 #[test]
 fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
+    // The body overflows the 2 MiB stack a test thread gets by default in a debug build
+    // (SIGABRT, 2026-12-24: `mapping::build::cell_source` laid on harnesses already 1.5 MiB
+    // deep); it passed with `RUST_MIN_STACK=268435456`, so it runs on a thread given 16 MiB.
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(toggle_takes_the_checked_colours_alone)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_toggle_takes_the_checked_colours_alone`]'s body.
+fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
     use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, ThemePatch, WidgetState};
     assert_eq!(
@@ -11047,14 +11080,13 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
         .ok_or_else(|| format!("no frame round the table {kind:?}'s title at {record:?}"))
 }
 
-/// Whether the theme `r` states the line between two titles of a table: `separator.thickness`
-/// and a `list.header_separator` fill (`table::Look::title`).
+/// Whether the theme `r` states the line between two titles of a table: a
+/// `list.header_separator` width and fill (`table::Look::title`).
 fn reads_separator(r: &native_theme::ResolvedTheme) -> bool {
-    r.separator.thickness > 0.0
-        && crate::demo::drawn_fill(&r.list.header_separator(native_theme::ListQuery::from(
-            native_theme::ListVariant::Table,
-        )))
-        .is_some()
+    let part = r.list.header_separator(native_theme::ListQuery::from(
+        native_theme::ListVariant::Table,
+    ));
+    part.min_size[0].is_some_and(|w| w > 0.0) && crate::demo::drawn_fill(&part).is_some()
 }
 
 /// The Data and Theme Map pages' tables (`table::Table`) are painted from the «list» scope's
@@ -12626,7 +12658,7 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 /// the header take a table's `list.header_separator` fill where the theme states it, the column line over
 /// the rows `list.grid_color`: kde-breeze light's Breeze `WindowText` at `frameContrast`,
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
-/// none, and every line is the grid's.
+/// no line's width, and draws none, egui_extras' own.
 #[test]
 fn the_table_headers_lines_take_the_header_separator_colour() {
     use native_theme::ListVariant;
@@ -12672,19 +12704,47 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                     && near(p[0].x.max(p[1].x), header.right())
             })
             .collect();
-        assert_eq!(under_header.len(), 1, "{preset}: the line under the header");
+        // adwaita states no line widths (`list.grid_width`, the header separator's `min_size`):
+        // egui_extras' own, `Stroke::NONE`, so no line at all
+        let lined = preset == "kde-breeze";
+        assert_eq!(
+            under_header.len(),
+            usize::from(lined),
+            "{preset}: the line under the header"
+        );
+        if !lined {
+            assert!(
+                segments.iter().all(|(p, s)| {
+                    p[0].x != p[1].x
+                        || s.color != grid
+                        || s.width == 0.0
+                        || p[0].x < header.left()
+                        || p[0].x > header.right()
+                        || p[0].y.max(p[1].y) < row.top()
+                        || p[0].y.min(p[1].y) > row.bottom()
+                }),
+                "{preset}: no column line"
+            );
+            continue;
+        }
         assert_eq!(
             under_header[0].1.color, head,
             "{preset}: the line under the header"
         );
         // a column line egui_extras draws as a segment, a line between two titles
         // `table::Look::title` fills as a rectangle as wide as the line
+        let title_width = r
+            .list
+            .header_separator(native_theme::ListQuery::from(ListVariant::Table))
+            .min_size[0];
+        assert!(title_width.is_some(), "{preset}: K818's width");
+        let Some(title_width) = title_width else {
+            continue;
+        };
         let thin: Vec<(egui::Rect, egui::Color32)> = flat_shapes(&harness)
             .into_iter()
             .filter_map(|s| match s {
-                egui::Shape::Rect(s)
-                    if s.fill.a() > 0 && s.rect.width() <= r.separator.thickness + 1e-3 =>
-                {
+                egui::Shape::Rect(s) if s.fill.a() > 0 && s.rect.width() <= title_width + 1e-3 => {
                     Some((s.rect, s.fill))
                 }
                 _ => None,
@@ -19191,7 +19251,9 @@ fn the_tables_routes_name_where_its_rows_and_grid_end() {
 /// The Basic page's table alone is egui_extras' (`table::Table`, in its `Role::List` scope): no
 /// other listed element of the page names a field of the list scope's `visuals.table`, the
 /// List's in that scope, every other in none, and the table's cell sides, header fill and the
-/// width of its grid's lines name the fields egui_extras draws them from.
+/// colour of the line under its header name the fields egui_extras draws them from. The lines'
+/// widths, `list.grid_width` and `list.header_separator(NONE).min_size[0]` (core round 62), are
+/// no homes of the table's elements yet (`docs/showcase-elements.toml`, the showcases' entry).
 #[test]
 fn the_basic_table_alone_names_the_table_style() {
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
@@ -19235,13 +19297,13 @@ fn the_basic_table_alone_names_the_table_style() {
         ),
         (
             "basic.table.frame",
-            "separator.thickness",
-            "visuals.table.header_stroke.width",
+            "list.header_separator(NONE).fill",
+            "visuals.table.header_stroke.color",
         ),
         (
             "basic.table.header",
-            "separator.thickness",
-            "visuals.table.header_stroke.width",
+            "list.header_separator(NONE).fill",
+            "visuals.table.header_stroke.color",
         ),
     ] {
         let how = crate::info::listed_how(&manifest, id, home, &list);

@@ -234,6 +234,12 @@ fn sides(part: &PartStyle, paths: [&'static str; 4]) -> Sides {
     }
 }
 
+/// A part's padding above and below, each with its home, where stated.
+fn row_padding(part: &PartStyle, [top, bottom]: [&'static str; 2]) -> [Read<f32>; 2] {
+    let [above, _, below, _] = padding_of(part);
+    [above.map(|v| (v, top)), below.map(|v| (v, bottom))]
+}
+
 /// Whether a part is drawn with a shadow: unless the theme states it has none (0.8.0 spec §5,
 /// `0.7.2`'s `border.shadow_enabled`: `false` is `SHADOWS` stated with no layer), or none egui
 /// draws (only inset layers).
@@ -1110,6 +1116,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
     let field = i.field(S::NONE);
     let k = &r.checkbox;
     let indicator = k.indicator(S::NONE);
+    let checkbox_container = k.container(S::NONE);
     let sb = &r.scrollbar;
     let sl = &r.slider;
     let p = &r.progress_bar;
@@ -1300,6 +1307,15 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             ],
             label: text(&k.label(S::NONE), "checkbox.label(NONE).size_px"),
             indicator: indicator.min_size[0].map(|v| (v, "checkbox.indicator(NONE).min_size[0]")),
+            row: checkbox_container.min_size[1]
+                .map(|v| (v, "checkbox.container(NONE).min_size[1]")),
+            row_padding: row_padding(
+                &checkbox_container,
+                [
+                    "checkbox.container(NONE).padding.top",
+                    "checkbox.container(NONE).padding.bottom",
+                ],
+            ),
             label_gap: Some((k.label_gap, "checkbox.label_gap")),
             disabled_opacity: opacity_at(k.disabled_opacity, "checkbox.disabled_opacity"),
             mark_room: MarkRoom::Padding(sides(
@@ -1564,6 +1580,9 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             grid_shown: l.grid_shown,
+            grid_width: l.grid_width.map(|v| (v, "list.grid_width")),
+            header_line_width: l.header_separator(table(S::NONE, false)).min_size[0]
+                .map(|v| (v, "list.header_separator(NONE).min_size[0]")),
             alternate_rows: l.alternate_rows,
         },
         separator: SeparatorCell {
@@ -1761,6 +1780,7 @@ fn radio_cell(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckboxCell {
     use WidgetState as S;
     let k = &r.radio;
     let indicator = k.indicator(S::NONE);
+    let container = k.container(S::NONE);
     let width = "radio.indicator(NONE).stroke.width";
     meet_stroke(&indicator, width, notes);
     let (line, align) = edge(&indicator);
@@ -1788,6 +1808,14 @@ fn radio_cell(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckboxCell {
         mark_width: [None; 3],
         label: text(&k.label(S::NONE), "radio.label(NONE).size_px"),
         indicator: indicator.min_size[0].map(|v| (v, "radio.indicator(NONE).min_size[0]")),
+        row: container.min_size[1].map(|v| (v, "radio.container(NONE).min_size[1]")),
+        row_padding: row_padding(
+            &container,
+            [
+                "radio.container(NONE).padding.top",
+                "radio.container(NONE).padding.bottom",
+            ],
+        ),
         label_gap: Some((k.label_gap, "radio.label_gap")),
         disabled_opacity: opacity_at(k.disabled_opacity, "radio.disabled_opacity"),
         mark_room: MarkRoom::Dot(

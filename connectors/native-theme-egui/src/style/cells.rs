@@ -125,6 +125,10 @@ pub(crate) struct CheckboxCell {
     pub mark_width: [Read<f32>; 3],
     pub label: Text,
     pub indicator: Read<f32>,
+    /// The row's least height, `container(NONE).min_size[1]`.
+    pub row: Read<f32>,
+    /// The container's padding above and below the label's line.
+    pub row_padding: [Read<f32>; 2],
     pub label_gap: Read<f32>,
     pub disabled_opacity: Read<f32>,
     /// The room between the mark and the box.
@@ -270,6 +274,10 @@ pub(crate) struct ListCell {
     pub table_padding: Sides,
     /// `list.grid_shown`: whether a table draws its row and column lines.
     pub grid_shown: Option<bool>,
+    /// `list.grid_width`: the width of a table's row and column lines.
+    pub grid_width: Read<f32>,
+    /// The width of the header's lines, `list.header_separator(NONE).min_size[0]`.
+    pub header_line_width: Read<f32>,
     /// `list.alternate_rows`: whether a table stripes its rows.
     pub alternate_rows: Option<bool>,
 }

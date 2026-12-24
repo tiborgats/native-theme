@@ -720,13 +720,17 @@ fn checkbox(
     override_font(s, k.label.size, cx, notes);
     if let Some((v, path)) = k.indicator {
         s.spacing.icon_width = length(path, v, own.spacing.icon_width, notes);
-        // The row: `Checkbox` and `RadioButton` take their minimum size from
-        // `Vec2::splat(interact_size.y)` (`widgets/checkbox.rs:85`, `widgets/radio_button.rs:54`),
-        // which the base style fills from `button.body(NONE).min_size[1]`. The model states no
-        // row height for either, so the floor is the indicator the theme states, and the row grows round a
-        // taller label as egui lays it out.
-        s.spacing.interact_size.y = s.spacing.icon_width;
     }
+    // The row: `Checkbox` and `RadioButton` take their minimum size from
+    // `Vec2::splat(interact_size.y)` (`widgets/checkbox.rs:85`, `widgets/radio_button.rs:54`),
+    // which the base style fills from `button.body(NONE).min_size[1]`, and lay the label with no
+    // margin of their own. The container states the row (K824): its least height, and its
+    // padding above and below round the label's line, so `interact_size.y` is the larger of the
+    // two and the row grows round a taller label as egui lays it out. Unstated, egui's own,
+    // `Spacing::default().interact_size.y` (egui-0.38.0 `src/style/spacing.rs`), never the
+    // indicator's width nor a button's height.
+    s.spacing.interact_size.y =
+        check_row(s, k, cx, notes).unwrap_or(egui::style::Spacing::default().interact_size.y);
     set_length(
         &mut s.spacing.icon_spacing,
         k.label_gap,
@@ -734,6 +738,34 @@ fn checkbox(
         notes,
     );
     set_opacity(s, k.disabled_opacity, own, notes);
+}
+
+/// A check box's or radio button's row as its container states it: the least height, and the
+/// label's line (epaint's row in the cell's label font, the Body slot where the theme states no
+/// size, and `extra_text_line_spacing`, as [`fit_row_padding`] measures it) with the padding
+/// above and below; the larger of what is stated, `None` where neither is.
+fn check_row(s: &egui::Style, k: &CheckboxCell, cx: &Cx<'_>, notes: &mut Vec<Note>) -> Option<f32> {
+    let own = egui::style::Spacing::default().interact_size.y;
+    let least = k.row.map(|(v, path)| length(path, v, own, notes));
+    let around = match (k.row_padding, cx.defs) {
+        ([Some((top, top_path)), Some((bottom, bottom_path))], Some(defs)) => {
+            let font = s
+                .override_font_id
+                .clone()
+                .or_else(|| s.text_styles.get(&TextStyle::Body).cloned());
+            font.and_then(|font| FontFamilies::row_height(cx.families, defs, &font))
+                .map(|line| {
+                    line + s.spacing.extra_text_line_spacing
+                        + length(top_path, top, 0.0, notes)
+                        + length(bottom_path, bottom, 0.0, notes)
+                })
+        }
+        _ => None,
+    };
+    match (least, around) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 /// A surface role's text (§6.1): `noninteractive`'s colour and the Body size.
@@ -1176,16 +1208,26 @@ fn list(
     let own_table = &own.visuals.table;
     let table = &mut s.visuals.table;
     set_color(&mut table.header_fill, l.table_header);
-    for (line, own_line, color) in [
+    // the lines' widths: the grid's `list.grid_width` and the header's line, whose colour is
+    // `list.header_separator`'s, its `min_size[0]` (K818); unstated, egui_extras' own, `Stroke::NONE`
+    // (egui-0.38.0 `src/style/table_style.rs`, `TableStyle::default`), never another widget's
+    for (line, own_line, color, width) in [
         (
             &mut table.header_stroke,
             own_table.header_stroke,
             l.table_header_line.or(l.grid),
+            l.header_line_width,
         ),
-        (&mut table.column_stroke, own_table.column_stroke, l.grid),
+        (
+            &mut table.column_stroke,
+            own_table.column_stroke,
+            l.grid,
+            l.grid_width,
+        ),
     ] {
         set_color(&mut line.color, color);
-        set_length(&mut line.width, src.separator.width, own_line.width, notes);
+        line.width = own_line.width;
+        set_length(&mut line.width, width, own_line.width, notes);
     }
     // the grid (0.8.3, E7): shown, the row lines are the column lines; hidden, neither is drawn;
     // unstated, egui's own row line and the column line as written above
@@ -1200,6 +1242,8 @@ fn list(
     if let Some(striped) = l.alternate_rows {
         table.striped = striped;
     }
+    // the resize line at rest is the column line, none where no width is stated, so a resizable
+    // column sets aside the gap a fixed one does
     table.resize_stroke = Some(table.column_stroke);
     // a row's fill is written as given (§6.1)
     let [hovered, selected] = l.table_row;
@@ -2720,7 +2764,8 @@ mod tests {
                 "{at}"
             );
             assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
-            // the row's floor is the indicator, not the base's button height
+            // the row is the container's least height with no fonts to lay the label's line
+            // on, else egui's own; never the indicator's width nor the base's button height
             let indicator = rest.min_size[0].map(clamp_length);
             assert_eq!(
                 c.spacing.icon_width,
@@ -2729,7 +2774,9 @@ mod tests {
             );
             assert_eq!(
                 c.spacing.interact_size.y,
-                indicator.unwrap_or(base.spacing.interact_size.y),
+                k.container(S::NONE).min_size[1]
+                    .map(clamp_length)
+                    .unwrap_or(egui::style::Spacing::default().interact_size.y),
                 "{at}"
             );
             assert_eq!(
@@ -4127,25 +4174,34 @@ mod tests {
         let mut notes = Vec::new();
         let base = base_of(scheme, &r, &mut notes);
         let own = scheme.default_style().visuals.table;
-        let mut table = |grid: Option<bool>, stripes: Option<bool>| {
+        let mut lines = |grid: Option<bool>, stripes: Option<bool>, widths: bool| {
             let mut src = cell_source(&r, &mut notes);
             src.list.grid_shown = grid;
             src.list.alternate_rows = stripes;
+            if !widths {
+                src.list.grid_width = None;
+                src.list.header_line_width = None;
+            }
             cell_from(scheme, Role::List, &base, &src, None, &mut notes)
                 .visuals
                 .table
         };
+        let mut table = |grid, stripes| lines(grid, stripes, true);
         let unstated = table(None, None);
         assert_eq!(unstated.row_stroke, own.row_stroke, "no grid stated");
         assert_eq!(unstated.striped, own.striped, "no stripes stated");
-        let grid = r.list.grid_color;
-        assert_eq!(
-            unstated.column_stroke.color,
-            crate::mapping::to_color32(grid)
-        );
+        let grid = crate::mapping::to_color32(r.list.grid_color);
+        assert_eq!(unstated.column_stroke.color, grid);
+        assert_eq!(unstated.resize_stroke, Some(unstated.column_stroke));
+        // K818: kde-breeze's grid and header lines are 1 wide
         let shown = table(Some(true), Some(true));
-        assert_eq!(shown.row_stroke, unstated.column_stroke, "a shown grid");
-        assert_eq!(shown.column_stroke, unstated.column_stroke);
+        assert_eq!(
+            shown.column_stroke,
+            egui::Stroke::new(1.0, grid),
+            "a shown grid"
+        );
+        assert_eq!(shown.row_stroke, shown.column_stroke, "a shown grid");
+        assert_eq!(shown.header_stroke.width, 1.0);
         assert_eq!(shown.resize_stroke, Some(shown.column_stroke));
         assert!(shown.striped);
         let hidden = table(Some(false), Some(false));
@@ -4153,15 +4209,60 @@ mod tests {
         assert_eq!(hidden.column_stroke, egui::Stroke::NONE);
         assert!(!hidden.striped);
         // kde-breeze states a shown grid and no stripes (K75, K76)
+        let mut more = Vec::new();
         let kde = cell_from(
             scheme,
             Role::List,
             &base,
-            &cell_source(&r, &mut notes),
+            &cell_source(&r, &mut more),
             None,
-            &mut notes,
+            &mut more,
         );
         assert_eq!(kde.visuals.table.row_stroke, shown.row_stroke);
         assert!(!kde.visuals.table.striped);
+        // no width stated: egui_extras' own, never the separator widget's
+        let bare = lines(Some(true), None, false);
+        assert_eq!(bare.column_stroke.width, own.column_stroke.width);
+        assert_eq!(bare.row_stroke.width, own.column_stroke.width);
+        assert_eq!(bare.header_stroke.width, own.header_stroke.width);
+    }
+
+    /// K824: kde-breeze's check box and radio button rows are the container's padding, 2 above
+    /// and 2 below, round the label's line, and at least its least height, 20; where the theme
+    /// states neither, egui's own row, never the indicator's width.
+    #[test]
+    fn a_check_rows_height_is_its_containers() {
+        let scheme = egui::Theme::Light;
+        let defs = egui::FontDefinitions::default();
+        let r = resolved(Preset::KdeBreeze, scheme);
+        let mut notes = Vec::new();
+        let base = base_of(scheme, &r, &mut notes);
+        for role in [Role::Checkbox, Role::Radio] {
+            let src = cell_source(&r, &mut notes);
+            let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
+            let font = c
+                .override_font_id
+                .clone()
+                .or_else(|| c.text_styles.get(&TextStyle::Body).cloned())
+                .expect("a label font");
+            let line = FontFamilies::row_height(None, &defs, &font).expect("a line")
+                + c.spacing.extra_text_line_spacing;
+            assert_eq!(
+                c.spacing.interact_size.y,
+                (line + 2.0 + 2.0).max(20.0),
+                "{role:?}"
+            );
+            let mut src = cell_source(&r, &mut notes);
+            for k in [&mut src.checkbox, &mut src.radio] {
+                k.row = None;
+                k.row_padding = [None, None];
+            }
+            let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
+            assert_eq!(
+                c.spacing.interact_size.y,
+                egui::style::Spacing::default().interact_size.y,
+                "{role:?}"
+            );
+        }
     }
 }

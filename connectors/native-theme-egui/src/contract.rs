@@ -819,6 +819,19 @@ fn number_at(c: &Combination, home: &str) -> Result<Option<f32>, String> {
     }
 }
 
+/// A table's column line width as `style::roles::list` writes it: `list.grid_width` where it is
+/// finite, else egui_extras' own column line.
+fn grid_width(c: &Combination) -> f32 {
+    let own = c.scheme.default_style().visuals.table.column_stroke.width;
+    convert::clamp_length(
+        c.resolved
+            .list
+            .grid_width
+            .filter(|w| w.is_finite())
+            .unwrap_or(own),
+    )
+}
+
 /// The outline colour `home` (a part's `stroke.color` under a query) states, as egui is handed
 /// it on an entry painting `fill`: composited over the fill where it is translucent and lies
 /// inside the box or across its edge (`stroke_color_over`, `style::line`); `None` where
@@ -2117,6 +2130,37 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => None,
             }
         }
+        // ---- K824: a check box's and a radio button's row (`style::roles::check_row`): the
+        // container's least height, or its padding round the label's line, the larger; unstated,
+        // egui's own ----
+        (Some(w @ ("checkbox" | "radio")), "normal", None, "spacing.interact_size.y") => {
+            let own = egui::style::Spacing::default().interact_size.y;
+            let sane = |v: f32, or: f32| convert::clamp_length(if v.is_finite() { v } else { or });
+            let least =
+                number_at(c, &format!("{w}.container(NONE).min_size[1]"))?.map(|v| sane(v, own));
+            let top = number_at(c, &format!("{w}.container(NONE).padding.top"))?;
+            let bottom = number_at(c, &format!("{w}.container(NONE).padding.bottom"))?;
+            let cell = cell().ok_or("a scoped sink")?;
+            let size = match &cell.override_font_id {
+                Some(font) => Some(font.size),
+                None => cell
+                    .text_styles
+                    .get(&egui::TextStyle::Body)
+                    .map(|font| font.size),
+            };
+            let around = match (top, bottom, size.and_then(|size| c.row_height_at(size))) {
+                (Some(top), Some(bottom), Some(line)) => Some(
+                    line + cell.spacing.extra_text_line_spacing
+                        + sane(top, 0.0)
+                        + sane(bottom, 0.0),
+                ),
+                _ => None,
+            };
+            Some(Val::F32(match (least, around) {
+                (Some(a), Some(b)) => a.max(b),
+                (a, b) => a.or(b).unwrap_or(own),
+            }))
+        }
         (Some("checkbox"), "normal", None, "spacing.icon_width_inner") => {
             let cell = cell().ok_or("a scoped sink")?;
             match sides_at(c, "checkbox.indicator(NONE)")? {
@@ -2525,9 +2569,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // the column lines; hidden, neither is drawn; unstated, as inherited ----
         (Some("list"), _, None, "visuals.table.striped") => r.list.alternate_rows.map(Val::Bool),
         (Some("list"), _, None, "visuals.table.row_stroke.width") => match r.list.grid_shown {
-            Some(true) => {
-                number_at(c, "separator.thickness")?.map(|w| Val::F32(convert::clamp_length(w)))
-            }
+            Some(true) => Some(Val::F32(grid_width(c))),
             Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
             None => None,
         },
@@ -2536,18 +2578,24 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             None => None,
         },
+        // the lines' widths: `list.grid_width` and the header's bottom line, else egui_extras'
+        // own, which the base style keeps
         (Some("list"), _, None, "visuals.table.column_stroke.width") => match r.list.grid_shown {
             Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
-            _ => number_at(c, "separator.thickness")?.map(|w| Val::F32(convert::clamp_length(w))),
+            _ => r.list.grid_width.map(|_| Val::F32(grid_width(c))),
         },
+        (Some("list"), _, None, "visuals.table.header_stroke.width") => {
+            let own = c.scheme.default_style().visuals.table.header_stroke.width;
+            number_at(c, "list.header_separator(NONE).min_size[0]")?
+                .map(|w| Val::F32(convert::clamp_length(if w.is_finite() { w } else { own })))
+        }
         (Some("list"), _, None, "visuals.table.column_stroke.color") => match r.list.grid_shown {
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             _ => colour_at(c, "list.grid_color")?.map(c32),
         },
         (Some("list"), _, None, "visuals.table.resize_stroke.width") => match r.list.grid_shown {
             Some(false) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
-            _ => number_at(c, "separator.thickness")?
-                .map(|w| Val::OptF32(Some(convert::clamp_length(w)))),
+            _ => Some(Val::OptF32(Some(grid_width(c)))),
         },
         (Some("list"), _, None, "visuals.table.resize_stroke.color") => match r.list.grid_shown {
             Some(false) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
