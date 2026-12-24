@@ -324,6 +324,21 @@ fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
             trigger.origin.x + trigger.size.width - px(inset),
             "the column arrow_inset from the field's edge"
         );
+        // K250, from the widget's edge: the column ends 2 in, its centre
+        // (the arrow's) 12, its leading edge 22.
+        let edge = bounds(cx, "dd").right();
+        let from_edge = |x: Pixels| f32::from(edge - x);
+        assert_eq!(from_edge(arrow.right()), 2.0, "K250: the column's end");
+        assert_eq!(
+            from_edge(arrow.center().x),
+            12.0,
+            "K250: the arrow's centre"
+        );
+        assert_eq!(
+            from_edge(arrow.left()),
+            22.0,
+            "K250: the column's leading edge"
+        );
     }
 }
 

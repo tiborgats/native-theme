@@ -206,6 +206,122 @@ fn push_buttons_sharing_a_letter_take_the_focus_in_turn(base: &mut TestAppContex
     assert_eq!(*log.borrow(), vec!["Gold"], "K623");
 }
 
+/// K662, K664: a check box and a radio button sharing a letter each take
+/// the focus alone on their turn, nothing toggled or checked, Space then
+/// acting on the one focused; K678: tabs of two tab bars sharing a letter
+/// are each made current in its own bar on their turns; a toolbar's button
+/// and a button with a menu take no key, so beside them a letter is
+/// another control's alone.
+#[gpui::test]
+fn sharers_take_their_turns_and_some_buttons_take_no_key(cx: &mut TestAppContext) {
+    let shown = Rc::new(Shown::default());
+    let wide = Rc::new(Cell::new(false));
+    let other = Rc::new(Cell::new(0_usize));
+    let log = Log::default();
+    let (state, checked, second, clicked) =
+        (shown.clone(), wide.clone(), other.clone(), log.clone());
+    let (cx, anchor) = stage(cx, &kde(), move |_, _| {
+        let (wrap, tab, wide, second) = (
+            state.clone(),
+            state.clone(),
+            checked.clone(),
+            second.clone(),
+        );
+        let (tool, menu, theme) = (clicked.clone(), clicked.clone(), clicked.clone());
+        div()
+            .child(
+                Checkbox::new("wrap")
+                    .label("&Wrap")
+                    .mnemonics()
+                    .checked(state.wrap.get())
+                    .on_change(move |on, _, _| wrap.wrap.set(*on)),
+            )
+            .child(
+                Radio::new("wide")
+                    .label("&Wide")
+                    .mnemonics()
+                    .checked(checked.get())
+                    .on_change(move |on, _, _| wide.set(*on)),
+            )
+            .child(
+                TabBar::new("first")
+                    .mnemonics()
+                    .child(Tab::new("&Alpha"))
+                    .child(Tab::new("&Beta"))
+                    .selected_index(state.tab.get())
+                    .on_click(move |ix, _, _| tab.tab.set(*ix)),
+            )
+            .child(
+                TabBar::new("second")
+                    .mnemonics()
+                    .child(Tab::new("&Cat"))
+                    .child(Tab::new("&Bird"))
+                    .selected_index(second.get())
+                    .on_click({
+                        let second = second.clone();
+                        move |ix, _, _| second.set(*ix)
+                    }),
+            )
+            .child(
+                Button::new("tool")
+                    .label("&Tool")
+                    .toolbar()
+                    .mnemonics()
+                    .on_click(move |_, _, _| tool.borrow_mut().push("Tool")),
+            )
+            .child(
+                Button::new("more")
+                    .label("&More")
+                    .mnemonics()
+                    .menu(|b| b)
+                    .on_click(move |_, _, _| menu.borrow_mut().push("More")),
+            )
+            .child(
+                Button::new("theme")
+                    .label("&Theme")
+                    .mnemonics()
+                    .on_click(move |_, _, _| theme.borrow_mut().push("Theme")),
+            )
+            .into_any_element()
+    });
+    key(cx, "alt-w");
+    assert!(!shown.wrap.get(), "K662: Wrap toggled on its turn");
+    assert!(
+        !cx.update(|window, _| anchor.is_focused(window)),
+        "K662: Wrap took no focus"
+    );
+    key(cx, "space");
+    assert!(shown.wrap.get(), "K662: Space did not reach Wrap");
+    key(cx, "alt-w");
+    assert!(!wide.get(), "K664: Wide checked on its turn");
+    key(cx, "space");
+    assert!(wide.get(), "K664: Space did not reach Wide");
+    key(cx, "alt-b");
+    assert_eq!(
+        (shown.tab.get(), other.get()),
+        (1, 0),
+        "K678: the first bar's turn"
+    );
+    key(cx, "alt-b");
+    assert_eq!(
+        (shown.tab.get(), other.get()),
+        (1, 1),
+        "K678: the second bar's turn"
+    );
+    key(cx, "alt-t");
+    assert_eq!(
+        *log.borrow(),
+        vec!["Theme"],
+        "a toolbar's button shared Alt+T"
+    );
+    key(cx, "alt-m");
+    assert_eq!(
+        *log.borrow(),
+        vec!["Theme"],
+        "a button with a menu took Alt+M"
+    );
+}
+
 /// K660: push buttons sharing a letter take their turns in the layout's
 /// order, as Qt's creation order was in every probe: a button hidden, as
 /// on a tab not shown, and shown again takes its first turn again before
