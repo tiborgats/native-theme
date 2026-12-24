@@ -3046,7 +3046,7 @@ fn panel<D: SearchableListDelegate>(
                 side.set(position.placement);
             }
         })
-        .child(QtPlaced(surface.into_any_element()));
+        .child(QtPlaced::new(surface));
     let layer = deferred(positioner).with_priority(gpui_base::POPUP_PRIORITY);
     #[cfg(feature = "gpui-fast")]
     let layer = if gpui_base::popups_beyond_window(cx) {

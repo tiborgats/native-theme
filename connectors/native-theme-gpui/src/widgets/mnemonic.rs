@@ -87,8 +87,9 @@ enum Last {
     Control(gpui::EntityId),
     /// The bar's title at this index.
     Title(usize),
-    /// The window's own shortcut on the letter ([`shortcut_on`]).
-    Shortcut,
+    /// The window's own shortcut on the letter at this index among those
+    /// taking it ([`shortcuts_on`]).
+    Shortcut(usize),
 }
 
 /// The application's mnemonics: every window's offers and bars, and each
@@ -940,22 +941,23 @@ pub(super) fn bar_titles(window: &Window, cx: &App) -> Rc<[MnemonicItem]> {
     bar_of(window, cx).map_or_else(|| Rc::from([]), |bar| bar.read(cx).mnemonic_titles())
 }
 
-/// Whether a binding of the application's keymap takes `keystroke` now,
-/// its action handled along the focus's path or globally, as gpui would run
-/// it (`Keymap::bindings_for_input` at the window's context stack,
-/// `Window::is_action_available`): the window's own shortcut on Alt and the
-/// letter, as a `QShortcut` of the window is (K691). `false` where the keymap
-/// cannot be read, being changed.
-fn shortcut_on(keystroke: &Keystroke, window: &Window, cx: &App) -> bool {
+/// How many bindings of the application's keymap take `keystroke` now,
+/// each action handled along the focus's path or globally, as gpui would
+/// run it (`Keymap::bindings_for_input` at the window's context stack,
+/// `Window::is_action_available`): the window's own shortcuts on Alt and
+/// the letter, each as a `QShortcut` of the window is (K691; two on one
+/// key, K699). None where the keymap cannot be read, being changed.
+fn shortcuts_on(keystroke: &Keystroke, window: &Window, cx: &App) -> usize {
     let keymap = cx.key_bindings();
     let Ok(keymap) = keymap.try_borrow() else {
-        return false;
+        return 0;
     };
     let (bindings, _) =
         keymap.bindings_for_input(std::slice::from_ref(keystroke), &window.context_stack());
     bindings
         .iter()
-        .any(|binding| window.is_action_available(binding.action(), cx))
+        .filter(|binding| window.is_action_available(binding.action(), cx))
+        .count()
 }
 
 /// Installs the interceptor once.
@@ -1036,18 +1038,19 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         MnemonicKey::Char { ch, .. } => ch.to_lowercase().next(),
         _ => None,
     };
-    // The window's own shortcut on the letter, after the controls: its turn
-    // comes after theirs and before the titles' (K691, K696 to K700).
-    let shortcut =
-        (!modal && letter.is_some() && shortcut_on(keystroke, window, cx)).then_some(offers.len());
-    if shortcut.is_some() {
-        controls.push(MnemonicControl::new(
-            letter,
-            true,
-            true,
-            MnemonicControlKind::Shortcut,
-        ));
-    }
+    // The window's own shortcuts on the letter, one member each, after the
+    // controls: their turns come after theirs and before the titles' (K691,
+    // K696 to K700).
+    let shortcuts = if !modal && letter.is_some() {
+        shortcuts_on(keystroke, window, cx)
+    } else {
+        0
+    };
+    let shortcut = |ix: usize| ix.checked_sub(offers.len()).filter(|&nth| nth < shortcuts);
+    controls.extend(
+        (0..shortcuts)
+            .map(|_| MnemonicControl::new(letter, true, true, MnemonicControlKind::Shortcut)),
+    );
     let held = letter.and_then(|letter| cx.try_global::<Mnemonics>()?.last.get(&letter).copied());
     let last = held.and_then(|held| match held {
         Last::Title(ix) => (ix < titles.len()).then_some(MnemonicTarget::Title(ix)),
@@ -1055,7 +1058,9 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
             .iter()
             .position(|offer| offer.entity_id() == id)
             .map(MnemonicTarget::Control),
-        Last::Shortcut => shortcut.map(MnemonicTarget::Control),
+        Last::Shortcut(nth) => {
+            (nth < shortcuts).then(|| MnemonicTarget::Control(offers.len().saturating_add(nth)))
+        }
     });
     let mut action = mnemonic_in_window(&controls, &titles, key, last);
     // A turn kept from sharers no longer here (another bar's, a control
@@ -1076,8 +1081,8 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
     let went = match action {
         // Activated, the key goes on to the binding, which runs it (K688,
         // K690); told it is ambiguous, the binding does not run (K691).
-        Some(MnemonicAction::Control(ix, effect)) if shortcut == Some(ix) => {
-            remember(Last::Shortcut, cx);
+        Some(MnemonicAction::Control(ix, effect)) if let Some(nth) = shortcut(ix) => {
+            remember(Last::Shortcut(nth), cx);
             return effect == MnemonicEffect::ActivateAmbiguously;
         }
         Some(MnemonicAction::OpenTitle(ix)) => match bar {

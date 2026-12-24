@@ -5787,19 +5787,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       core finding the system face that covers the character as fontconfig would; (2) a right to left or
       mixed label drawn whole: K711 and K713's pixels, but not an Arabic label's rows at its pieces' joins
       (K712, 0 to 5 px), which needs each piece shaped in its context; (3) a tab's split label (not
-      measured); (4) gpui-component's `GroupBox` takes no mnemonic, and it has no label with a buddy. Push
-      buttons (K707, K708), check boxes and radio buttons (K709) built in gpui round 25. Crate: gpui; size
+      measured); (4) gpui-component's `GroupBox` takes no mnemonic, and it has no label with a buddy; (5) a
+      label holding a combining mark, or a character shaped into several glyphs of one cluster, drawn whole,
+      its line not cut (how Qt splits it not measured). Push buttons (K707, K708), check boxes and radio
+      buttons (K709) built in gpui round 25; the turns' order under cached views (K660) in gpui round 26
+      (test `a_cached_view_drawn_again_keeps_its_controls_turns`). Crate: gpui; size
       M; checked: gpui 0.3.0 `text_system.rs`, K637 to K640, K670, K707 to K713; release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Right to left at the window's left edge the context menu slides in,
-      where KDE's flips to the pointer's right; at 1.25 it stands at the pointer's place, not at the pointer
-      rounded) gpui's `native_context_menu`, `menu.rs` `at_point`: (1) right to left at the left edge KDE's
-      menu flips to the pointer's right (K702), where gpui-base's `Positioner` slides it; (2) KDE's place is
-      the pointer's global logical position rounded (K701), one device row off at 1.25; (3) the window's
-      edges stand for the screen's. Built: the place below or above the pointer, the right-edge slide, the
-      outside press (K701, K703, K705, K706). Crate: gpui; size S; checked: probe Q27, gpui-base 1.0.0
-      `positioner.rs`, the test `a_context_menu_opens_as_kdes_does_at_the_pointer`; release in the sorting:
-      0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: The context menu meets the window's edges where KDE's meets the
+      screen's) gpui's `native_context_menu`, `menu.rs` `at_point`, `popup.rs` `QtPlaced::at_pointer`: the
+      window's edges stand for the screen's (K702, K703), gpui drawing the menu inside its window. Built:
+      the place below or above the pointer, the right-edge slide with no margin, the outside press (K701,
+      K703, K705, K706; gpui round 25); right to left at the left edge the flip to the pointer's right
+      (K702) and on X11 the pointer's global logical position rounded (K701; gpui round 26). Crate: gpui;
+      size S; checked: probe Q27, gpui-base 1.0.0 `positioner.rs`, the tests
+      `a_context_menu_opens_as_kdes_does_at_the_pointer`,
+      `a_context_menu_meets_the_windows_edges_as_kdes_meets_the_screens`,
+      `at_1_25_a_context_menu_stands_at_the_pointer_rounded_on_the_screen`; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: A letter, or Alt and a letter, that a bar's open menu passes on reaches
       no key handler of the window, where KDE's reaches the window's plain key handlers) gpui's menus: Qt
       sends such a key as a plain press to the menu, the bar and the window, no shortcut firing (KQ-25.2);

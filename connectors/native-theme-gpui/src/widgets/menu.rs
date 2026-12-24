@@ -412,10 +412,32 @@ impl MenuBuilder {
 /// ([`MenuBuilder::opened_at`]) has that row's corner there.
 pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
     if menu.read(cx).over.is_none() {
-        return popup_by(menu, at_point(at, cx));
+        return by_pointer(menu, at, true, cx);
     }
     let blocker = wheel_blocker(&menu);
     layer(div().child(blocker).child(CoveredBy::new(menu, at)))
+}
+
+/// `menu` placed at the pointer `at` as [`at_point`] lays it, open (taking
+/// input, as [`popup_by`]) or on its way out (as [`vanishing_by`]): where
+/// the theme places it as KDE's Qt does ([`placed_as_kdes`]), moved from
+/// there as [`QtPlaced::at_pointer`] says.
+fn by_pointer(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> AnyElement {
+    let positioner = at_point(at, cx);
+    if !placed_as_kdes(cx) {
+        return if open {
+            popup_by(menu, positioner)
+        } else {
+            vanishing_by(menu, positioner)
+        };
+    }
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let positioner = if open {
+        positioner.child(wheel_blocker(&menu))
+    } else {
+        positioner
+    };
+    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open)))
 }
 
 /// Where [`popup_at`] places a menu. Where the theme places a context menu
@@ -424,9 +446,11 @@ pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyEl
 /// it does not fit below (K703), slid back to the window's edge where it
 /// passes it on its end side (left to right at the right edge, K702), with
 /// no margin: Qt's menu reaches the screen's last column (K702) and flips
-/// only where it does not fit (K703). Right to left at the left edge KDE's
-/// flips it to the pointer's right (K702); gpui-base's `Positioner` slides
-/// it there (limits.md). Elsewhere gpui-base's own: its top start corner at
+/// only where it does not fit (K703). Right to left at the left edge,
+/// where gpui-base's `Positioner` slides it in, [`QtPlaced::at_pointer`]
+/// flips it to the pointer's right (K702), and on X11 rounds its place as
+/// Qt does (K701); the edges are the window's, where Qt's are the screen's
+/// (limits.md). Elsewhere gpui-base's own: its top start corner at
 /// `at` (its top right corner right to left), slid into the window and
 /// kept [`VIEWPORT_MARGIN`] from its edges.
 fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
@@ -470,7 +494,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
     leaving
         .shown(cx)
         .into_iter()
-        .map(|(menu, at)| vanishing_by(menu, at_point(at, cx)))
+        .map(|(menu, at)| by_pointer(menu, at, false, cx))
         .collect()
 }
 
@@ -478,7 +502,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
 fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(positioner.child(QtPlaced(menu.into_any_element())))
+    layer(positioner.child(QtPlaced::new(menu)))
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -497,7 +521,7 @@ fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
         positioner
             .occlude()
             .child(wheel_blocker(&menu))
-            .child(QtPlaced(menu.into_any_element())),
+            .child(QtPlaced::new(menu)),
     )
 }
 
@@ -614,7 +638,7 @@ impl CoveredBy {
         let laid = Laid::default();
         let popup = div()
             .flex()
-            .child(QtPlaced(menu.clone().into_any_element()))
+            .child(QtPlaced::new(menu.clone()))
             .child(laid.clone());
         Self {
             menu,
@@ -2362,7 +2386,7 @@ impl Render for Menu {
                     place
                         .margin(px(VIEWPORT_MARGIN))
                         .occlude()
-                        .child(QtPlaced(menu.clone().into_any_element())),
+                        .child(QtPlaced::new(menu.clone())),
                 )
                 .with_priority(POPUP_PRIORITY),
             )
@@ -3825,7 +3849,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             .leaving
             .shown(cx)
             .into_iter()
-            .map(|(menu, (at, drawn))| (vanishing_by(menu, at_point(at, cx)), drawn))
+            .map(|(menu, (at, drawn))| (by_pointer(menu, at, false, cx), drawn))
             .chain(held.menu.as_ref().map(|open| {
                 let (at, drawn) = open.place.clone();
                 (popup_at(open.menu.clone(), at, cx), drawn)
