@@ -4690,11 +4690,17 @@ fn context_place(pointer: Point, size: Size, bounds: Size, rtl: bool) -> Point {
 impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
     /// Whether the theme places a popup as KDE on X11
     /// (`layout.popup_placement` `GlobalRounded`), whose doc states where a
-    /// context menu opens, slides and flips (K701 to K703). The press
-    /// outside it (K705, K706) is taken on the same datum, which does not
-    /// state it yet (review 42, S1).
+    /// context menu opens, slides and flips (K701 to K703).
     fn kde(&self) -> bool {
         self.look.popup_placement == Some(native_theme::PopupPlacement::GlobalRounded)
+    }
+
+    /// Whether a press outside the open menu only closes it, used up,
+    /// reaching no widget under it (K705, K706). Taken for now on the
+    /// placement datum ([`Self::kde`]), whose doc does not state it; core
+    /// is to state it in a datum of its own (review 42, S1).
+    fn outside_press_only_closes(&self) -> bool {
+        self.kde()
     }
 
     /// The rows' box in the overlay laid out at `layout`: `iced_aw`'s
@@ -4970,7 +4976,7 @@ where
             .next()
             .is_some_and(|content| cursor.is_over(content.bounds()));
         if pressed && !inside {
-            if self.kde() {
+            if self.outside_press_only_closes() {
                 self.close_all(layout, cursor, renderer, clipboard, shell);
             } else {
                 self.inner

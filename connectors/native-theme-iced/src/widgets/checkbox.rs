@@ -1003,7 +1003,9 @@ where
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
             let mut spot = Spot::new(control, self.enabled());
             operation.custom(self.id.as_ref(), bounds, &mut spot);
-            if let Some(state) = state_mut::<State>(tree) {
+            if spot.set
+                && let Some(state) = state_mut::<State>(tree)
+            {
                 state.mnemonic = spot.effect;
             }
         }

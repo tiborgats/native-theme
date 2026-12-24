@@ -94,7 +94,7 @@ pub(crate) use mark::MarkPaint;
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
 pub use mnemonic::MnemonicLine;
-pub(crate) use mnemonic::{Dispatch, dispatch, dispatching};
+pub(crate) use mnemonic::{Dispatch, dispatch, dispatched, dispatching};
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;

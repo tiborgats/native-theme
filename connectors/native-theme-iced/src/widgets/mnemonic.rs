@@ -39,6 +39,10 @@ pub(crate) struct Spot {
     pub(crate) control: MnemonicControl,
     pub(crate) takes_focus: bool,
     pub(crate) effect: Option<MnemonicEffect>,
+    /// The control's effect is set anew, to [`Spot::effect`]: on a key
+    /// press [`dispatch`] clears every control's before it marks one, and
+    /// no other operation changes it.
+    pub(crate) set: bool,
 }
 
 impl Spot {
@@ -49,6 +53,7 @@ impl Spot {
             control,
             takes_focus,
             effect: None,
+            set: false,
         }
     }
 }
@@ -129,8 +134,7 @@ pub(crate) fn letter_of(ch: char) -> char {
 
 /// What the window's [`dispatch`] answered for the key press being handed
 /// to its widgets now: `None` where it asked nothing, the bar then asking
-/// core alone.
-#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
+/// core alone, and a `window_scale` inside the window asking nothing again.
 pub(crate) fn dispatched() -> Option<Option<MnemonicAction>> {
     DISPATCHED.with(Cell::get)
 }
@@ -181,6 +185,7 @@ impl Operation for Collect {
     fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
         if let Some(spot) = state.downcast_mut::<Spot>() {
             self.controls.push(spot.control);
+            spot.set = true;
         } else if let Some(bar) = state.downcast_mut::<BarSpot>() {
             self.open |= bar.open;
             if self.titles.is_none() {
@@ -219,6 +224,7 @@ impl Operation for Mark {
         if let Some(spot) = state.downcast_mut::<Spot>() {
             if self.seen == self.target {
                 spot.effect = Some(self.effect);
+                spot.set = true;
                 self.next = spot.takes_focus && self.focuses();
             }
             self.seen = self.seen.saturating_add(1);
@@ -267,13 +273,15 @@ pub(crate) fn dispatch(event: &Event, mut operate: impl FnMut(&mut dyn Operation
     else {
         return Dispatch::On;
     };
+    // Every key press clears the controls' marks, so that none outlives
+    // the press it was made for.
+    let mut collect = Collect::default();
+    operate(&mut collect);
     let Some(key @ MnemonicKey::Char { ch, alt: true, .. }) =
         mnemonic_key(key, modified_key, *modifiers)
     else {
         return Dispatch::On;
     };
-    let mut collect = Collect::default();
-    operate(&mut collect);
     if collect.controls.is_empty() || collect.open {
         return Dispatch::On;
     }

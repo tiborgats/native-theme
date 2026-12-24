@@ -247,6 +247,7 @@ pub(crate) fn on_window(
 /// decimal ([`device_scale`]), which [`on_window`] then puts at r(s × g)
 /// less W, g the rounded place on the screen; else r(v), as though the
 /// window started at the screen's origin.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn pointer_on_screen(point: Point, scale: f32) -> Point {
     let r = |v: f64| (v + 0.5).floor();
     let (ox, oy) = match origin() {
@@ -651,12 +652,18 @@ where
         });
         let _held = set(&FOCUS_HELD, held);
         // Alt and a letter across the window: the controls and the bar's
-        // titles marking it, as one window asks core.
-        let answer = match crate::widgets::dispatch(event, |operation| {
-            self.content
-                .as_widget_mut()
-                .operate(tree, layout, renderer, operation);
-        }) {
+        // titles marking it, as one window asks core; once, where a
+        // `window_scale` round this one has asked (review 42, S3).
+        let dispatched = if crate::widgets::dispatched().is_some() {
+            crate::widgets::Dispatch::On
+        } else {
+            crate::widgets::dispatch(event, |operation| {
+                self.content
+                    .as_widget_mut()
+                    .operate(tree, layout, renderer, operation);
+            })
+        };
+        let answer = match dispatched {
             crate::widgets::Dispatch::On => None,
             crate::widgets::Dispatch::UsedUp => {
                 shell.capture_event();

@@ -138,6 +138,26 @@ fn a_dialogs_letter_is_its_own_over_a_base_sharing_it() -> TestResult {
     Ok(())
 }
 
+/// Review 42, S3 (K621, K622): under nested `window_scale`s the window
+/// asks once per press, so two push buttons sharing a letter still take
+/// the focus in turn from the first.
+#[test]
+fn nested_window_scales_move_one_turn_per_press() -> TestResult {
+    let r = kde();
+    let column = iced_widget::Column::with_children(vec![
+        button(&r, "&Save", "save", true)?,
+        button(&r, "&Send", "send", true)?,
+    ]);
+    let inner = crate::widgets::window_scale(Some(1.0), column);
+    let mut window = Window::new(crate::widgets::window_scale(Some(1.0), inner), SIZE)?;
+    for want in ["save", "send", "save"] {
+        let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
+        assert_eq!(handled.published, 0, "{want}: none clicked");
+        assert_eq!(window.focused(), Some(widget::Id::new(want)), "{want}");
+    }
+    Ok(())
+}
+
 /// The window answers nothing where no control marks a letter, and a
 /// label's line shows while Alt is held under kde-breeze's
 /// `typography.mnemonic_underline` (K593, K628): the label's pixels change
