@@ -4374,6 +4374,77 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `button_background_is_the_flat_button_on_the_window` and
       `a_flat_button_and_every_state_keep_the_framed_resting_size`. The iced showcase's flat buttons call
       `styles::button_flat`.
+- [x] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
+      has style functions for the dialog and the tool bar an application builds, and none for these two, so
+      their stated look reaches nobody. Crate: iced; size S; checked: contract/homes.rs (`popover.*`,
+      `status_bar.*`: no row reads them); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (5fdc82ab8, 6b800eee2):* `widgets::Popover` and `widgets::status_bar` draw the theme's
+      popover and status bar (tests `it_comes_and_goes_under_each_theme`, `a_status_bar_draws_one_line`: kde-breeze's
+      line on the top edge alone, B19).
+- [x] [error 0.8.3] (limits L118) iced README, Limits: No entrance animation of a dialog. As in egui. Crate:
+      iced; size M; checked: snapshots dialog.entrance. Way round: a wrapper of our own that fades and scales
+      its content; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (d98c6490a):* `widgets::Dialog` comes in by `dialog.entrance` (test
+      `dialog_rises_and_fades_by_its_entrance`: kde-breeze's 36 px rise, its opacity at 50, 100 and 200 ms); a
+      `ScaleFade`, whose start size no theme states, is drawn as a fade (`a_scale_fade_is_drawn_as_a_fade`).
+- [x] [error 0.8.3] (limits L126) iced README, Limits: Buttons and sliders take no keyboard focus. An iced
+      application's buttons cannot be reached or seen focused by the keyboard, though every platform's can.
+      Crate: iced; size L; checked: iced_widget 0.14.2 button.rs (no `Focusable`), per contract/homes.rs. Way
+      round: a focusable wrapper of our own that draws the theme's ring; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (3c46513fc, 8a166eb9d):* `widgets::Button` and `widgets::Slider` take the keyboard focus
+      and draw the theme's ring (tests `a_focus_by_key_draws_the_focused_line_and_the_ring`,
+      `the_ring_shows_round_the_handle_for_a_focus_by_key`); iced's own button and slider keep the limit, as the
+      README says.
+- [x] [error 0.8.3] (limits L127) iced README, Limits: `ComboBox` shows no ring. The ring of a field does not
+      appear on it. Crate: iced; size M; checked: README; goes with the field below; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (ea5014f3f, 6d27978b0):* `widgets::ComboBox` draws the field's focus, fading from the
+      hovered line (test `the_focus_fade_starts_from_the_hovered_line`); iced's own `ComboBox` keeps the limit, as the
+      README says.
+- [x] [error 0.8.3] (limits L128) iced README, Limits: The caret blinks 500 ms on and off and never stops. The
+      user's blink time, and macOS's own, have no effect. Crate: iced; size L; checked: iced_widget 0.14.2
+      text_input.rs:1693. Way round: a text field of our own; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (79cbb98cb):* `widgets::TextField` and `widgets::TextArea` blink by `caret.blink_on_ms`,
+      `blink_off_ms` and `blink_timeout_ms` (test `caret_follows_the_themes_blink_where_iceds_differs`: hidden at 400
+      ms under 300/700 where iced shows it, steady after a 1000 ms time-out where iced hides it).
+- [x] [error 0.8.3] (limits L129) iced contract, `UNREAD_COLOURS`: The caret has the text's colour, selected
+      text keeps it, and no selection shows in a field without the focus. macOS's blue caret and Windows'
+      white selected text are missing. Crate: iced; size S; checked: contract/homes.rs (`colors.caret`,
+      `colors.text_selection.foreground`, `colors.selection.unfocused_background`); goes with the field above;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (79cbb98cb):* `widgets::TextField` and `widgets::TextArea` draw `colors.caret`, the
+      selected text's colour and a background window's selection (tests `caret_follows_blink_at_given_times`,
+      `selected_text_in_two_colours`, `selection_stays_readable_after_click_elsewhere`).
+- [x] [error 0.8.3] (limits L134) iced README, Limits: `iced_aw` draws a menu's highlight outline only under
+      `DrawPath::Backdrop`. Under `iced_aw`'s default path `styles::aw::menu` draws no highlight, under the
+      other it outlines the open title too. The showcase goes round it with a row of its own, which the
+      connector does not offer to applications. Crate: iced; size S; checked: mapping/styles/aw.rs; the
+      showcase's `menu_row` (class corrected 2026-12-14); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (0e11da7dc):* `widgets::menu`'s rows draw the highlight's fill and outline under every
+      path and are offered to applications (test `row_states_and_shortcut`: fill and outline per state off the
+      pixels); iced_aw's own limit stays as the README's text.
+- [x] [error 0.8.3] (limits L136) iced README, Limits: A button does not pass its state to an icon inside.
+      Icons keep one colour hovered, pressed and disabled. Crate: iced; size M; checked: contract/homes.rs
+      `TOOL_ICON`. Way round: an icon button of our own; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (3c46513fc, b375c30de):* `widgets::Button` colours an SVG icon by its state (tests
+      `an_icon_in_text_color_takes_the_states_colour`, `a_disabled_buttons_icon_is_its_grey_at_half`,
+      `a_hovered_tool_buttons_icon_of_one_colour_is_lightened`).
+- [x] [error 0.8.3] (limits L140) iced README, Fonts: A weight the family has no face of is drawn in another
+      family: on macOS bold text in Menlo. Bold titles of an application appear in a monospace font on a Mac
+      unless it copies two functions from the showcase. Crate: iced; size M; checked: README *Fonts*; showcase
+      `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in
+      gpui. backlog.md 5511 is their removal; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (1ace056f8):* the showcase's `drawable_font` and `register_weight` moved into the
+      connector (`font_database`; tests `a_weight_the_family_lacks_stays_in_the_family`,
+      `a_variable_face_gains_the_weights_its_axis_covers`); the README no longer names Menlo.
+- [x] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
+      and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
+      `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
+      one; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (eadc091a9, 8a166eb9d, ea5014f3f):* `widgets::Radio`, `widgets::Slider` and
+      `widgets::DropDown` draw their disabled looks (tests `disabled_radio_draws_disabled_parts`,
+      `a_disabled_slider_fades_over_its_backdrop`, the drop-down's `disabled`: `combo_box.field(DISABLED)`, no
+      shadow).
 
 ### Closed items from Limits: ROADMAP.md
 
@@ -5894,3 +5965,26 @@ platform (`native-theme/src/watch/`).
       `a_palette_recolours_the_button_set_and_the_alternate_rows`). `presets/kde.rs` cites every value: no
       `(uncited)` is left (N3, 180baafd2). `MotionPreference::Reduced` changes nothing, as no KDE source states a
       policy (the module text says so).
+
+### iced: a PickList cuts a long label without an ellipsis, and its menu rows run out of the menu
+
+- [x] [error 0.8.3] (backlog 5657) iced 0.14's `PickList` has no ellipsis and no wrapping setter (its public builders, iced_widget 0.14.2 `src/pick_list.rs:191-323`; no text ellipsis in iced_core 0.14.0, whose `text::Wrapping` is `None | Word | Glyph | WordOrGlyph`, `src/text.rs:179-193`). A label longer than the control is cut silently. The selected text is laid out one line tall with `Wrapping::Word` in the control's width less its padding, and only the first wrapped line is drawn. That room runs under the arrow, which is right-aligned at the right padding (`pick_list.rs:636-684`), so a long word or a line that fills the room has its last letters drawn under the arrow. The menu's rows are laid out at unlimited width (`bounds: Size::new(f32::INFINITY, ..)`, `src/overlay/menu.rs:557-575`), and while the menu does not scroll they are clipped only to the window's viewport, so a long row runs out of the menu and across whatever lies beside it; with more rows than fit it, its `Scrollable` clips them to the menu (`src/scrollable.rs:1186-1187`). Found in M9c CI2 (2026-10-24) under `scripts/run_in_runner_env.sh`: the iced showcase's Icon theme menu showed the system row's 335-character text across the content panel. Since then, short labels remove the case in practice: `IconSetChoice::System` reads `system (unavailable)` where the detection fails, and the reason is the drop-down's hover text and the Icons page's note. The case can still happen with an installed icon theme whose name is longer than the drop-down. Settle before 1.0: cut the label in the showcase itself, measured with iced's `Paragraph` at the picker's font, size and shaping in a room that leaves the arrow out and ended with "…", so the menu's rows are cut too; or ask iced upstream for an ellipsis or a wrapping setter on `PickList` and its `Menu`.
+  *Closed 2026-12-24, fixed (ea5014f3f):* `widgets::DropDown` cuts a long label with "…" in the room the arrow leaves,
+      and the showcase draws its drop-downs with it (test `a_long_label_ends_in_an_ellipsis`); iced's own `PickList`
+      keeps the limit, as the README says.
+
+### iced: a drop-down's highlighted first or last row paints over its frame
+
+- [x] [error 0.8.3] (backlog 5661) iced 0.14 draws a `PickList`'s or a `ComboBox`'s drop-down as its
+      panel and frame, then its rows over them in the same bounds, the first row at
+      the top edge and the last at the bottom (iced_widget 0.14.2
+      `src/overlay/menu.rs:312-330`, `:535-540`), and insets a highlighted row by the
+      frame's width on the left and the right only (`:546-547`, in the row's quad,
+      `:542-553`, which `:550` rounds with the panel's radius): a highlighted first
+      or last row covers the frame's top or bottom line. Since 0.7.1 the connector's
+      `styles::menu` frames the drop-down in `popover.border`, so the line exists on
+      every bundled preset but material-3; `overlay::menu::Style` has no row inset,
+      so the connector cannot change it. Read from the code, not rendered.
+  *Closed 2026-12-24, fixed (ea5014f3f):* `widgets::DropDown` and `widgets::ComboBox` keep a highlighted first or last
+      row inside the list's line (test `first_and_last_row_highlighted_leave_the_frame_whole`); iced's own `PickList`
+      and `ComboBox` keep it, as the README says.

@@ -5244,13 +5244,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       checked: `widgets::menu::context`'s doc; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
-- [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
-      has style functions for the dialog and the tool bar an application builds, and none for these two, so
-      their stated look reaches nobody. Crate: iced; size S; checked: contract/homes.rs (`popover.*`,
-      `status_bar.*`: no row reads them); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L118) iced README, Limits: No entrance animation of a dialog. As in egui. Crate:
-      iced; size M; checked: snapshots dialog.entrance. Way round: a wrapper of our own that fades and scales
-      its content; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L119) iced README, Limits: No colour of the window's title bar, only light or
       dark. The window system: winit hands iced a flag, and the system draws the bar. Crate: iced; size -;
       checked: iced_core 0.14.0 window/settings.rs, per contract/homes.rs; release in the sorting: 0.8.3.
@@ -5268,32 +5261,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       under it. The fill runs under the outline, as in gpui, where the same is an error with two ways round;
       nothing was tried here. Crate: iced; size M; checked: connectors/native-theme-iced/src/mapping.rs, the
       module text; not seen (class corrected 2026-12-14); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L126) iced README, Limits: Buttons and sliders take no keyboard focus. An iced
-      application's buttons cannot be reached or seen focused by the keyboard, though every platform's can.
-      Crate: iced; size L; checked: iced_widget 0.14.2 button.rs (no `Focusable`), per contract/homes.rs. Way
-      round: a focusable wrapper of our own that draws the theme's ring; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L127) iced README, Limits: `ComboBox` shows no ring. The ring of a field does not
-      appear on it. Crate: iced; size M; checked: README; goes with the field below; release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (limits L128) iced README, Limits: The caret blinks 500 ms on and off and never stops. The
-      user's blink time, and macOS's own, have no effect. Crate: iced; size L; checked: iced_widget 0.14.2
-      text_input.rs:1693. Way round: a text field of our own; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L129) iced contract, `UNREAD_COLOURS`: The caret has the text's colour, selected
-      text keeps it, and no selection shows in a field without the focus. macOS's blue caret and Windows'
-      white selected text are missing. Crate: iced; size S; checked: contract/homes.rs (`colors.caret`,
-      `colors.text_selection.foreground`, `colors.selection.unfocused_background`); goes with the field above;
-      release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (limits L130) iced README, Limits: `focus_ring` draws rings only. Windows' line under a
       focused field is not drawn. Crate: iced; size M; checked: windows.md D22; `focus_ring.rs` is ours and
       can draw a line; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L134) iced README, Limits: `iced_aw` draws a menu's highlight outline only under
-      `DrawPath::Backdrop`. Under `iced_aw`'s default path `styles::aw::menu` draws no highlight, under the
-      other it outlines the open title too. The showcase goes round it with a row of its own, which the
-      connector does not offer to applications. Crate: iced; size S; checked: mapping/styles/aw.rs; the
-      showcase's `menu_row` (class corrected 2026-12-14); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L136) iced README, Limits: A button does not pass its state to an icon inside.
-      Icons keep one colour hovered, pressed and disabled. Crate: iced; size M; checked: contract/homes.rs
-      `TOOL_ICON`. Way round: an icon button of our own; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (limits L137) iced README, Limits: `PickList` and `ProgressBar` have no least width. A
       drop-down is narrower than WinUI's 64, a progress bar than GNOME's 150. Crate: iced; size S; checked:
       windows.md U41; GNOME's 150 is the entry at 2295. The connector's `at_least` does it for a button;
@@ -5302,11 +5272,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       receiver. `contrast` is applied by `resolve`. `reduced_transparency` is read by no preset: whether a
       platform's controls change with it was not measured. Crate: iced; size S; checked: Run: `tools/os-probe`
       on macOS and Windows with the setting on (class corrected 2026-12-14); release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L140) iced README, Fonts: A weight the family has no face of is drawn in another
-      family: on macOS bold text in Menlo. Bold titles of an application appear in a monospace font on a Mac
-      unless it copies two functions from the showcase. Crate: iced; size M; checked: README *Fonts*; showcase
-      `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in
-      gpui. backlog.md 5511 is their removal; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: After a theme change a text that sets no font or size of its own keeps the
       start's) native-theme-iced README.md, *Fonts*: After a theme change a text that sets no font or size of
       its own keeps the start's (L141's leftover). `native_theme_iced::settings` gives iced the theme's body text as the default
@@ -5318,10 +5283,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       can change (`native_theme_iced::font`, `font_size`). Crate: iced; size -; checked: the two `create_renderer` read;
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
-      and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
-      `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
-      one; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-22: `[toolkit]`: `iced_aw`'s calendar has no year field) native-theme-iced
       README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar has no year field.
       KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241;
@@ -6398,22 +6359,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### egui: the font plan reads the light variant's families only
 - [ ] [error 0.8.3] (backlog 5654) Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
-
-### iced: a PickList cuts a long label without an ellipsis, and its menu rows run out of the menu
-- [ ] [error 0.8.3] (backlog 5657) iced 0.14's `PickList` has no ellipsis and no wrapping setter (its public builders, iced_widget 0.14.2 `src/pick_list.rs:191-323`; no text ellipsis in iced_core 0.14.0, whose `text::Wrapping` is `None | Word | Glyph | WordOrGlyph`, `src/text.rs:179-193`). A label longer than the control is cut silently. The selected text is laid out one line tall with `Wrapping::Word` in the control's width less its padding, and only the first wrapped line is drawn. That room runs under the arrow, which is right-aligned at the right padding (`pick_list.rs:636-684`), so a long word or a line that fills the room has its last letters drawn under the arrow. The menu's rows are laid out at unlimited width (`bounds: Size::new(f32::INFINITY, ..)`, `src/overlay/menu.rs:557-575`), and while the menu does not scroll they are clipped only to the window's viewport, so a long row runs out of the menu and across whatever lies beside it; with more rows than fit it, its `Scrollable` clips them to the menu (`src/scrollable.rs:1186-1187`). Found in M9c CI2 (2026-10-24) under `scripts/run_in_runner_env.sh`: the iced showcase's Icon theme menu showed the system row's 335-character text across the content panel. Since then, short labels remove the case in practice: `IconSetChoice::System` reads `system (unavailable)` where the detection fails, and the reason is the drop-down's hover text and the Icons page's note. The case can still happen with an installed icon theme whose name is longer than the drop-down. Settle before 1.0: cut the label in the showcase itself, measured with iced's `Paragraph` at the picker's font, size and shaping in a room that leaves the arrow out and ended with "…", so the menu's rows are cut too; or ask iced upstream for an ellipsis or a wrapping setter on `PickList` and its `Menu`.
-
-### iced: a drop-down's highlighted first or last row paints over its frame
-
-- [ ] [error 0.8.3] (backlog 5661) iced 0.14 draws a `PickList`'s or a `ComboBox`'s drop-down as its
-      panel and frame, then its rows over them in the same bounds, the first row at
-      the top edge and the last at the bottom (iced_widget 0.14.2
-      `src/overlay/menu.rs:312-330`, `:535-540`), and insets a highlighted row by the
-      frame's width on the left and the right only (`:546-547`, in the row's quad,
-      `:542-553`, which `:550` rounds with the panel's radius): a highlighted first
-      or last row covers the frame's top or bottom line. Since 0.7.1 the connector's
-      `styles::menu` frames the drop-down in `popover.border`, so the line exists on
-      every bundled preset but material-3; `overlay::menu::Style` has no row inset,
-      so the connector cannot change it. Read from the code, not rendered.
 
 ### iced: a drop-down on the popover's fill
 
