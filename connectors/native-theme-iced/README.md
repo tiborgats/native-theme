@@ -770,11 +770,13 @@ let controls: Column<'_, Message> = column![
   the window, beside its content. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
   application's (`widgets::Dialog` has them all).
-- `dialog_middle(panel)`, `dialog_header(r, title, close)` — where an
+- `dialog_middle(r, panel)`, `dialog_header(r, title, close)` — where an
   application's own dialog stands as `widgets::Dialog` does (K269): the
-  panel in the middle of all its room at `Math.round((room − size) / 2)`
-  each way, a whole pixel with the half rounded up, where iced's
-  centring leaves it on the half; the title at the header's leading end
+  panel in the middle of all its room, where the theme states Kirigami's
+  placement (`layout.overlay_dialog_placement`, kde-breeze's, K412) at
+  `Math.round((room − size) / 2)` each way, a whole pixel with the half
+  rounded up, where iced's centring leaves it on the half, else at the
+  exact half; the title at the header's leading end
   and the close button at its trailing one, `layout.widget_gap` apart at
   least, from right to left where the theme's direction is, the header as
   high as the higher of the two rounded up to a whole pixel, each centred
@@ -1433,8 +1435,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   without decorations: iced gives only a window's outer position; under
   Wayland nothing gives it), and is as many
   physical pixels wide and high as nearest its size, what is in it laid
-  in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
-  dialog stands in the middle of the window's size as KDE lays a window
+  in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); under
+  a theme that states Kirigami's placement (`layout.overlay_dialog_placement`)
+  a dialog stands in the middle of the window's size as KDE lays a window
   (801 is 802 at 0.6) where it covers the window, `window_scale`'s room,
   and in the middle of a smaller room as given, its border drawn as Qt Quick draws a rectangle's,
   over the part of each pixel it covers (K412, K269 (3)); a menu of

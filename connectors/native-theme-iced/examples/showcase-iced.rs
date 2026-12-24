@@ -3789,9 +3789,10 @@ fn view(state: &State) -> Element<'_, Message> {
         // under the dialog, and `opaque` keeps the pointer off it.
         Some(overlay) => stack![
             window,
-            opaque(native_theme_iced::widgets::dialog_middle(dialog(
-                state, overlay
-            )))
+            opaque(native_theme_iced::widgets::dialog_middle(
+                state.shown(),
+                dialog(state, overlay)
+            ))
         ]
         .into(),
         None => window.into(),
@@ -13606,7 +13607,8 @@ fn palette_groups(state: &State) -> Vec<(&'static str, Vec<PaletteEntry>)> {
 /// `dialog.panel.min_size[0]` wide and `dialog.panel.min_size[1]` tall; the
 /// title and the close button in `native_theme_iced::widgets::dialog_header`
 /// and the panel placed by `native_theme_iced::widgets::dialog_middle`, in
-/// whole pixels as Kirigami's (kde-more.md K269).
+/// whole pixels as Kirigami's where the theme states its placement
+/// (`layout.overlay_dialog_placement`, kde-more.md K269, K412).
 fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     let r = state.shown();
     let gap = Gaps::from_next(&r.layout);

@@ -930,14 +930,31 @@ fn placed_inset(
     ),
     Box<dyn std::error::Error>,
 > {
+    placed_under(&kde(), content, window, scale, inset)
+}
+
+/// [`placed_inset`] under the theme `r`.
+fn placed_under(
+    r: &ResolvedTheme,
+    content: f32,
+    window: Size,
+    scale: f32,
+    inset: Option<f32>,
+) -> Result<
+    (
+        crate::widgets::text_field::tests::Window<'static>,
+        Rectangle,
+        Rectangle,
+    ),
+    Box<dyn std::error::Error>,
+> {
     use crate::widgets::text_field::tests::Window;
-    let r = kde();
     let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
-        Ok(Button::new(&r, kind, text(label))?.on_press_maybe(Some(())))
+        Ok(Button::new(r, kind, text(label))?.on_press_maybe(Some(())))
     };
     let base = Space::new().width(Length::Fill).height(Length::Fill);
     let body = Space::new().width(content).height(content);
-    let dialog = Dialog::new(&r, base, body)?
+    let dialog = Dialog::new(r, base, body)?
         .title("Title")
         .footer([
             button(ButtonKind::Default, "OK")?,
@@ -1032,6 +1049,45 @@ fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
         }
     }
     assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
+/// Core round 44: Kirigami's placement holds only where the theme states it
+/// (`layout.overlay_dialog_placement`): under adwaita, which states none,
+/// the panel stands at the exact half of the window's room at every scale,
+/// the room taken as it is below scale 1 (799 stays 799 at 0.6, where
+/// kde-breeze's overlay is 798), not rounded up to a whole pixel.
+#[test]
+fn a_theme_stating_no_overlay_placement_centres_the_panel_as_iced() -> TestResult {
+    let r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        r.layout.overlay_dialog_placement, None,
+        "adwaita states none"
+    );
+    let mut odd = 0;
+    for (scale, window) in [
+        (0.6_f32, (799.0_f32, 599.0_f32)),
+        (0.6, (801.0, 601.0)),
+        (1.0, (801.0, 601.0)),
+        (1.0, (800.0, 600.0)),
+    ] {
+        let room = Size::new(window.0, window.1);
+        let (_, panel, _) = placed_under(&r, 101.0, room, scale, None)?;
+        let what = format!("{room:?} at {scale}: {panel:?}");
+        for (at, room, size) in [
+            (panel.x, room.width, panel.width),
+            (panel.y, room.height, panel.height),
+        ] {
+            assert_eq!(at, ((room - size) / 2.0).max(0.0), "{what}");
+            if at.fract() != 0.0 {
+                odd += 1;
+            }
+        }
+    }
+    assert!(
+        odd > 0,
+        "no case with an odd spare room, where the two rules differ"
+    );
     Ok(())
 }
 

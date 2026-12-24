@@ -13,9 +13,13 @@ use crate::widgets::dialog::{kirigami_middle, middle_down as down};
 /// Where [`Placed`] puts its parts.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Rule {
-    /// One part in the middle of all the room, as Kirigami's dialog panel
-    /// stands in its window.
-    Middle,
+    /// One part in the middle of all the room: as Kirigami's dialog panel
+    /// stands in its window where `kirigami`, the half rounded up to a
+    /// whole pixel; else at the exact half, as iced centres.
+    Middle {
+        /// Whether the theme states Kirigami's overlay placement.
+        kirigami: bool,
+    },
     /// A title at the leading end and a close button at the trailing one,
     /// `gap` apart at least, each centred down the higher of the two, which
     /// is rounded up to a whole pixel, in whole pixels: the title with the
@@ -49,7 +53,7 @@ where
 
     fn size(&self) -> Size<Length> {
         match self.rule {
-            Rule::Middle => Size::new(Length::Fill, Length::Fill),
+            Rule::Middle { .. } => Size::new(Length::Fill, Length::Fill),
             Rule::Header { .. } => Size::new(Length::Fill, Length::Shrink),
         }
     }
@@ -64,16 +68,23 @@ where
         let loose = limits.loose();
         let mut parts = self.parts.iter_mut().zip(&mut tree.children);
         match self.rule {
-            Rule::Middle => {
+            Rule::Middle { kirigami } => {
                 let Some((part, part_tree)) = parts.next() else {
                     return layout::Node::new(limits.resolve(own.width, own.height, Size::ZERO));
                 };
                 let part = part.as_widget_mut().layout(part_tree, renderer, &loose);
                 let inside = part.size();
                 let size = limits.resolve(own.width, own.height, inside);
+                let middle = |room: f32| {
+                    if kirigami {
+                        kirigami_middle(room)
+                    } else {
+                        (room / 2.0).max(0.0)
+                    }
+                };
                 let at = Point::new(
-                    kirigami_middle(size.width - inside.width),
-                    kirigami_middle(size.height - inside.height),
+                    middle(size.width - inside.width),
+                    middle(size.height - inside.height),
                 );
                 layout::Node::with_children(size, vec![part.move_to(at)])
             }

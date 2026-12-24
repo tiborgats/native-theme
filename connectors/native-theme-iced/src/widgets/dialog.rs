@@ -14,7 +14,10 @@ use iced_core::{
 };
 use iced_widget::Space;
 use native_theme::icons::IconSet;
-use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke, WidgetState};
+use native_theme::{
+    DialogEntranceStyle, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
+    WidgetState,
+};
 
 use super::appear::{Appear, Comings};
 use super::baseline::NOISE;
@@ -60,6 +63,12 @@ pub(crate) struct DialogLook {
     comings: Comings,
     /// How far below its place the panel stands at no opacity.
     rise: f32,
+    /// Whether the theme states Kirigami's placement of a dialog in its
+    /// window's overlay (`layout.overlay_dialog_placement`,
+    /// `RoundedHalfUp`: kde-more.md K412, K269 (3)): the overlay the
+    /// window as KDE holds it below scale 1, the panel at half the spare
+    /// room with the half up, its fill an item of Qt Quick's scene graph.
+    kirigami: bool,
 }
 
 /// The paddings of the header, the content and the footer.
@@ -171,6 +180,10 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
             Some(DialogEntranceStyle::FadeRise) => d.entrance_distance.unwrap_or_default(),
             _ => 0.0,
         },
+        kirigami: matches!(
+            r.layout.overlay_dialog_placement,
+            Some(OverlayDialogPlacement::RoundedHalfUp)
+        ),
     })
 }
 
@@ -200,10 +213,13 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// A dialog over `base`, the window it belongs to: the window dimmed by
 /// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
 /// content, which scrolls where it has no room, and a row of buttons.
-/// The panel stands half the room it leaves in from each edge in whole
-/// pixels, the half rounded up, and the title beside the close button
-/// half the header's room left below its top, the odd pixel above it, as
-/// Kirigami's (kde-more.md K269).
+/// The panel stands half the room it leaves in from each edge; where the
+/// theme states Kirigami's placement (`layout.overlay_dialog_placement`,
+/// kde-breeze's) in whole pixels, the half rounded up, in the window's
+/// overlay as KDE holds it below scale 1, its fill on the device pixels Qt
+/// Quick's scene graph gives it (kde-more.md K269, K412). The title beside
+/// the close button stands half the header's room left below its top, the
+/// odd pixel above it, as Kirigami's (K269).
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
@@ -523,16 +539,18 @@ where
 
     /// The panel in the middle of `room`, the dialog's: as large as its parts
     /// need within its sizes and the room, then each part in it. Where the
-    /// room is the window's, the room a [`crate::widgets::window_scale`]
-    /// round the dialog is given ([`crate::scale::window_size`]), below
-    /// scale 1 it is taken as KDE lays a window
-    /// ([`crate::scale::window_length`]), the overlay Kirigami places a
-    /// dialog in; a smaller room, which Kirigami has no counterpart of, is
-    /// taken as it is.
+    /// theme states Kirigami's overlay placement ([`DialogLook::kirigami`])
+    /// and the room is the window's, the room a
+    /// [`crate::widgets::window_scale`] round the dialog is given
+    /// ([`crate::scale::window_size`]), below scale 1 it is taken as KDE
+    /// lays a window ([`crate::scale::window_length`]), the overlay Kirigami
+    /// places a dialog in (K412); a smaller room, which Kirigami has no
+    /// counterpart of, and every room where the theme states no such
+    /// placement, is taken as it is.
     fn panel(&mut self, trees: &mut [Tree], renderer: &Renderer, room: Size) -> layout::Node {
         let scale = crate::scale::current();
         let room = match crate::scale::window_size() {
-            Some(window) if window == room => Size::new(
+            Some(window) if self.look.kirigami && window == room => Size::new(
                 crate::scale::window_length(room.width, scale),
                 crate::scale::window_length(room.height, scale),
             ),
@@ -658,7 +676,16 @@ where
             height - foot + below.top,
         );
         let footer = if look.rtl { mirrored(&footer) } else { footer };
-        let middle = |room: f32, panel: f32| kirigami_middle(room - panel);
+        // Kirigami's half up where the theme states its placement (K269);
+        // else the exact half, as iced's own containers centre.
+        let kirigami = look.kirigami;
+        let middle = |room: f32, panel: f32| {
+            if kirigami {
+                kirigami_middle(room - panel)
+            } else {
+                ((room - panel) / 2.0).max(0.0)
+            }
+        };
         layout::Node::with_children(
             Size::new(width, height),
             vec![
@@ -1083,10 +1110,15 @@ where
                     fill(renderer, covered, scrim);
                 }
                 renderer.with_translation(Vector::new(0.0, shift), |renderer| {
-                    // Kirigami's panel, an item of Qt Quick's scene graph.
-                    crate::scale::with_scene_graph(|| {
+                    // Kirigami's panel, an item of Qt Quick's scene graph,
+                    // where the theme states its placement (K412, K269 (3)).
+                    if self.look.kirigami {
+                        crate::scale::with_scene_graph(|| {
+                            paint_part(renderer, bounds, &self.look.panel);
+                        });
+                    } else {
                         paint_part(renderer, bounds, &self.look.panel);
-                    });
+                    }
                     let style = renderer::Style {
                         text_color: ink(self.look.panel.text.unwrap_or(style.text_color)),
                     };

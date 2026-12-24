@@ -413,24 +413,37 @@ fn an_icon_size_the_scale_takes_out_of_range_is_reported() -> TestResult {
 /// each way, the half rounded up, as Kirigami's dialog (K269: x 304.5 →
 /// 305, 303.5 → 304; y 240.5 → 241): K255's 192 x 119 panel in windows of
 /// 800 x 600, 801 x 601 and 799 x 599, under a
-/// [`crate::widgets::window_scale`] of 1 and of 2.
+/// [`crate::widgets::window_scale`] of 1 and of 2, under kde-breeze, which
+/// states Kirigami's placement (`layout.overlay_dialog_placement`); under
+/// adwaita, which states none, at the exact half (x 304, 304.5 and 303.5;
+/// y 240.5, 241 and 240).
 #[test]
 fn dialog_middle_rounds_the_half_up() -> TestResult {
+    let kde = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let adwaita = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.layout.overlay_dialog_placement, None);
     for scale in [1.0, 2.0] {
-        for (window, at) in [
-            (Size::new(800.0, 600.0), (304.0, 241.0)),
-            (Size::new(801.0, 601.0), (305.0, 241.0)),
-            (Size::new(799.0, 599.0), (304.0, 240.0)),
+        for (window, at, half) in [
+            (Size::new(800.0, 600.0), (304.0, 241.0), (304.0, 240.5)),
+            (Size::new(801.0, 601.0), (305.0, 241.0), (304.5, 241.0)),
+            (Size::new(799.0, 599.0), (304.0, 240.0), (303.5, 240.0)),
         ] {
-            let panel = Space::new().width(192.0).height(119.0);
-            let middle = crate::widgets::window_scale(Some(scale), dialog_middle(panel));
-            let window_box = Window::new(middle, window)?;
-            let panel = Layout::new(&window_box.node)
-                .children()
-                .next()
-                .ok_or("no panel")?
-                .bounds();
-            assert_eq!((panel.x, panel.y), at, "{window:?} at {scale}");
+            for (r, want) in [(&kde, at), (&adwaita, half)] {
+                let panel = Space::new().width(192.0).height(119.0);
+                let middle = crate::widgets::window_scale(Some(scale), dialog_middle(r, panel));
+                let window_box = Window::new(middle, window)?;
+                let panel = Layout::new(&window_box.node)
+                    .children()
+                    .next()
+                    .ok_or("no panel")?
+                    .bounds();
+                assert_eq!(
+                    (panel.x, panel.y),
+                    want,
+                    "{window:?} at {scale}, {:?}",
+                    r.layout.overlay_dialog_placement
+                );
+            }
         }
     }
     Ok(())

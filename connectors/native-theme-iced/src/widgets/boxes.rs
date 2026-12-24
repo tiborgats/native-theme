@@ -232,13 +232,16 @@ where
     )
 }
 
-/// `panel` in the middle of all the room it is given, as Kirigami's dialog
-/// stands in its window: half the room it leaves in from each edge, in
-/// whole logical pixels, the half rounded up (`Math.round((room − size) /
-/// 2)`, kde-more.md K269), where iced's centring stands it on the half.
-/// For a [`dialog`] panel of the application's own over its window;
-/// [`super::Dialog`] places its panel so itself.
+/// `panel` in the middle of all the room it is given, half the room it
+/// leaves in from each edge. Where `r` states Kirigami's placement of a
+/// dialog in its window (`layout.overlay_dialog_placement`, kde-breeze's)
+/// in whole logical pixels, the half rounded up (`Math.round((room − size)
+/// / 2)`, kde-more.md K269, K412), where iced's centring stands it on the
+/// half; else at the exact half, as iced centres. For a [`dialog`] panel of
+/// the application's own over its window; [`super::Dialog`] places its
+/// panel so itself.
 pub fn dialog_middle<'a, Message, Renderer>(
+    r: &ResolvedTheme,
     panel: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Element<'a, Message, Theme, Renderer>
 where
@@ -247,7 +250,12 @@ where
 {
     Element::new(placed::Placed {
         parts: vec![panel.into()],
-        rule: placed::Rule::Middle,
+        rule: placed::Rule::Middle {
+            kirigami: matches!(
+                r.layout.overlay_dialog_placement,
+                Some(native_theme::OverlayDialogPlacement::RoundedHalfUp)
+            ),
+        },
     })
 }
 
