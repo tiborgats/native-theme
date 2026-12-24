@@ -22512,7 +22512,7 @@ fn aw_tab_height(r: &native_theme::ResolvedTheme, padding: Padding) -> f32 {
 }
 
 /// How far the Extra page's menu panels lie from the item that opens them,
-/// and their rows and the context menu's entries from one another where
+/// and their rows from one another where
 /// `menu.panel(NONE).padding` states no top and bottom
 /// ([`aw_menu_row_gap`]) (unstated-sizes spec
 /// §3.1): the showcase's own, 2 px, as the model states no menu offset and
@@ -23309,8 +23309,8 @@ fn aw_menu_info(state: &State) -> String {
             (
                 "item height",
                 "menu_row_height: menu.item(NONE).max_size[1] where the theme \
-                 states it, on the item button of the drop-downs and the context \
-                 menu alike, its label centred in it, grown above a text scale of 1 \
+                 states it, on the item button of the drop-downs, its label \
+                 centred in it, grown above a text scale of 1 \
                  to hold its line and padding; else at least \
                  menu.item(NONE).min_size[1], grown to the line box and padding; \
                  else the row's content",
@@ -23375,11 +23375,15 @@ fn aw_menu_info(state: &State) -> String {
             ),
             (
                 "context menu",
-                "our own popup, drawn as the panel \
-                 (native_theme_iced::styles::aw::menu's menu_background, menu_border \
-                 and menu_shadow, menu_panel): menu.panel(NONE).fill \
-                 framed by menu.panel(NONE).stroke, else popover.panel.stroke, \
-                 padded by menu_popup_padding; its entries menu_row",
+                "native_theme_iced::widgets::menu::context: the connector's own \
+                 panel and rows, as its bar's menus draw them: the panel in \
+                 native_theme_iced::styles::aw::menu's menu_background and \
+                 menu_border (menu.panel(NONE).fill framed by \
+                 menu.panel(NONE).stroke, else popover.panel.stroke) with the \
+                 theme's shadow, painted by the crate's part painter and padded \
+                 as a bar's menu; its rows the connector's, menu.item and \
+                 menu.item_label in their states; as wide as its widest row, \
+                 its rows touching, with no gap",
             ),
         ],
         &[
@@ -23391,9 +23395,10 @@ fn aw_menu_info(state: &State) -> String {
             (
                 "panel offset",
                 "AW_MENU_GAP, 2px, the showcase's own: a menu's panel lies that far \
-                 from the item that opens it, and its rows and the context menu's \
-                 entries that far apart, none where menu.panel(NONE).padding \
-                 states its top and bottom (aw_menu_row_gap)",
+                 from the item that opens it, and its rows that far apart, none \
+                 where menu.panel(NONE).padding states its top and bottom \
+                 (aw_menu_row_gap); the context menu's panel opens with its \
+                 corner at the pointer, its rows touching",
             ),
             (
                 "menu width",
@@ -24274,9 +24279,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // least one, its content's height where it states neither.
     let item_pad = menu_row_padding(next);
     let row_height = menu_row_height(next, item_pad);
-    // A row of the page's menus, the drop-downs' and the context menu's
-    // alike, as gpui's context menu is a `PopupMenu` whose rows its
-    // drop-downs share (gpui-component 0.9.1 `menu/context_menu.rs`). A row
+    // A row of the page's drop-down menus; the context menu's rows are the
+    // connector's (`widgets::menu::context`). A row
     // of a stated height holds its label in the middle of it, as the
     // window's menu rows do and gpui's (`popup_menu.rs`, `items_center`).
     let menu_item = move |label: &'static str, chosen: String| -> Element<'_, Message> {
@@ -24413,9 +24417,15 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     .width(Fill);
     let context_underlay = probe(probes::AW_PANELS[0], Fill, context_underlay);
     // The window bar's titles, which share the context menu's letters
-    // (`fonts::mnemonic_in_context_menu`, K643): each holds entries.
-    let context_titles = WINDOW_MENU_LABELS
-        .into_iter()
+    // (`fonts::mnemonic_in_context_menu`, K643): each holds entries; none
+    // where the window draws no bar (review 41, minor 3).
+    let window_titles: &[&str] = if menus_in_window() {
+        &WINDOW_MENU_LABELS
+    } else {
+        &[]
+    };
+    let context_titles = window_titles
+        .iter()
         .map(|label| {
             let mark = native_theme::fonts::qt_mnemonic(label).map(|(mark, _)| mark);
             native_theme::fonts::MnemonicItem::new(mark, true, true)
@@ -41866,9 +41876,10 @@ mod tests {
 
     /// M9-090 (theme-data): the Extra page's menus are drawn as the theme's
     /// menus, as the chrome's are, on the installed 0.8.0 theme. Under
-    /// kde-breeze light, the menu bar's File title, the File menu's first
-    /// row and the context menu's first entry are each a menu row
-    /// ([`menu_row`], the title [`menu_title`]): no fill at rest, where a
+    /// kde-breeze light, the menu bar's File title and the File menu's first
+    /// row, each a menu row ([`menu_row`], the title [`menu_title`]), and
+    /// the context menu's first entry, the connector's row
+    /// (`widgets::menu::context`), are alike: no fill at rest, where a
     /// patch of `button.body(NONE).fill` filled it; a label that
     /// `menu.item_label(NONE).color` moves; under the pointer a fill of
     /// `menu.item(HOVER).fill` and a label `menu.item_label(HOVER).color`
@@ -41878,9 +41889,9 @@ mod tests {
     /// lies [`AW_MENU_GAP`] right of its row. Under kde-breeze the context
     /// entry is `menu.panel(NONE).padding`'s left and top plus the width of
     /// the panel's frame ([`menu_frame_width`]) in from its popup's corner,
-    /// read from the homes (3 + 1 = 4 px). The context menu's popup is the
-    /// menu's panel: `menu.panel(NONE).fill`, framed by the stroke of
-    /// [`menu_frame`], its first entry that padding in from its corner.
+    /// read from the homes (3 + 1 = 4 px). The context menu's panel is the
+    /// connector's: `menu.panel(NONE).fill`, framed by the panel's stroke,
+    /// its first entry that padding in from its corner.
     #[test]
     fn the_extra_menus_are_the_themes_menus() -> Result<(), String> {
         let mut state = extra_state("kde-breeze", AppColorMode::Light);
@@ -43019,8 +43030,9 @@ mod tests {
     /// M9-090, M9-097, M9-143 (info-truth): the Extra page's Widget Info
     /// says what the page draws, under kde-breeze light: the MenuBar's label
     /// colour is [`menu_row`]'s (the titles [`menu_title`]'s), the menus'
-    /// panel padding is [`menu_popup_padding`]'s and the context menu's popup
-    /// the panel's, with no `styles::button` named; the tabs' spacing is
+    /// panel padding is [`menu_popup_padding`]'s and the context menu is
+    /// `widgets::menu::context`'s panel and rows, as wide as its widest row
+    /// with no gap, with no `styles::button` named; the tabs' spacing is
     /// `tab.item_gap`; the Card's sections are padded inside
     /// `card.container(NONE).stroke.width`.
     #[test]
@@ -43055,10 +43067,11 @@ mod tests {
                 &menu,
                 "context menu",
                 &[
+                    "widgets::menu::context",
                     "menu.panel(NONE).fill",
                     "popover.panel.stroke",
-                    "menu_popup_padding",
-                    "menu_row",
+                    "widest row",
+                    "no gap",
                 ][..],
             ),
             (&menu, "bar padding", &["no frame"][..]),

@@ -5610,7 +5610,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)
       native-theme-iced `widgets::menu::context`: a context menu in KDE is a `QMenu`, which holds submenus as a bar's
       menu does (`QMenu::addMenu`), their keys there not measured (K684 to K687); `context` lays its rows in one
-      level (`iced_aw`'s `ContextMenu` holds one element) and draws a row that only opens a submenu disabled. Build
+      level (`iced_aw`'s `ContextMenu` holds one element) and draws a row with a submenu disabled, publishing nothing. Build
       the submenus on `iced_aw`'s `Menu` inside the popup, or as the bar's overlay opens them. Crate: iced; size M;
       checked: `widgets::menu::context`'s doc; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract

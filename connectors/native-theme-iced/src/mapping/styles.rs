@@ -2370,7 +2370,7 @@ pub fn expander(
 /// container's shadow is as `shadow` gives it where the frame is drawn.
 ///
 /// Below scale 1 iced lays a container's ground where it puts its quad, not
-/// on KDE's device span; [`crate::part_box`] of `expander.container(NONE)`
+/// on KDE's device span; [`crate::widgets::part_box`] of `expander.container(NONE)`
 /// draws the frame through the connector's painter, on the span.
 ///
 /// # Errors
@@ -2507,7 +2507,7 @@ pub fn pane_grid(
 /// pane leaves it bare.
 ///
 /// Below scale 1 iced lays a pane's fill where it puts its quad, not on
-/// KDE's device span; a pane's content in [`crate::part_box`] of the
+/// KDE's device span; a pane's content in [`crate::widgets::part_box`] of the
 /// window's frame, with no `Content::style`, is drawn through the
 /// connector's painter, on the span.
 ///
@@ -2676,7 +2676,7 @@ impl RoleColors {
 /// theme's parts `message` and `badge` instead.
 ///
 /// Below scale 1 iced lays a container's ground where it puts its quad, not
-/// on KDE's device span; [`crate::part_box`] of the part draws it through
+/// on KDE's device span; [`crate::widgets::part_box`] of the part draws it through
 /// the connector's painter, on the span.
 ///
 /// # Errors

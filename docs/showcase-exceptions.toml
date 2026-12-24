@@ -91,8 +91,10 @@ responsive = "builds its child from the size its parent gives it and draws that 
 sensor = "emits messages when content pops in and out of view; it paints nothing of its own (sensor.rs:1)"
 shader = "a custom shader widget for wgpu applications: it needs a rendering pipeline the application supplies (shader.rs:1)"
 
-# `iced_aw` widgets the showcase does not render. The connector's `iced_aw`
-# dependency enables none of these features, so they are not compiled either,
+# `iced_aw` widgets the showcase does not name: `context_menu`, which it
+# renders through the connector (below), and the others, which it does not
+# render. The connector's `iced_aw`
+# dependency enables none of the others' features, so they are not compiled either,
 # except `typed_input`: the connector enables `number_input`, whose feature
 # enables `typed_input` (iced_aw 0.14.1 Cargo.toml.orig:29). Most are widgets
 # native-theme models no counterpart for (spec §3a), so there is no style to

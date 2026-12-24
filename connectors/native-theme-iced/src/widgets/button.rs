@@ -1249,7 +1249,7 @@ struct State {
 /// status, the line for `FOCUS_VISIBLE` in their place, the status's
 /// shadows; the fill ending under an opaque line where the part's line
 /// lies at the state (the focused line's own while it shows), as
-/// [`crate::part_box`] draws the part.
+/// [`crate::widgets::part_box`] draws the part.
 fn body_look(
     style: &StyleFn<'_>,
     look: &ButtonLook,

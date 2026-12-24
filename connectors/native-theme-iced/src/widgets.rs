@@ -27,6 +27,7 @@ mod gray;
 mod group_box;
 mod list;
 mod mark;
+mod marked;
 #[cfg(test)]
 mod measured;
 #[cfg(feature = "iced_aw")]
@@ -165,11 +166,11 @@ pub(crate) fn pane_grid_lines_style(
 /// Each pane needs a fill of its own, or the line colour shows through it:
 /// give its `Content` [`crate::styles::pane`], or, for a pane whose fill
 /// lies on its device span below scale 1 as KDE lays it, no
-/// `Content::style` and its content in [`crate::part_box`] of the window's
+/// `Content::style` and its content in [`part_box`] of the window's
 /// frame (iced draws a `Content::style`'s fill where it puts its quad). A
 /// handle fill the theme leaves unstated draws no line at rest, as iced
 /// draws none (spec §10, rule 0). The fill under the grid is the crate's
-/// painter's, as [`crate::part_box`] draws a part.
+/// painter's, as [`part_box`] draws a part.
 ///
 /// Where the theme states `timings.drag_threshold_px`, a pane's drag
 /// starts only once the pointer lies more than it from the press, counted

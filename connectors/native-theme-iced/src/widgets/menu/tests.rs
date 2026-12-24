@@ -1,6 +1,6 @@
 use iced::advanced::renderer::Headless as _;
 use iced_core::Renderer as _;
-use native_theme::{Preset, ThemeContext};
+use native_theme::{Preset, TextStyle, ThemeContext};
 
 use super::*;
 use crate::scale::with_scale;
@@ -4408,6 +4408,42 @@ fn a_mark_kerns_by_core_s_rule() -> TestResult {
         !noisy.is_empty(),
         "no label's pieces sum other than its unsplit width"
     );
+    // Review 41, minor 5: the rule `TextLook::draw_marked` asks, on the
+    // widths it lays the pieces by, takes none of them as kerned.
+    let r = kde();
+    let text = TextLook {
+        font: Some(iced_core::Font::with_name("Noto Sans")),
+        ..TextLook::of(&r, &r.menu.item_label(WidgetState::NONE))
+    };
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let mut split = 0;
+    for pieces in [
+        &["F", "ile"][..],
+        &["E", "dit"],
+        &["V", "iew"],
+        &["H", "elp"],
+        &["N", "ew"],
+        &["O", "pen"],
+        &["Q", "uit"],
+        &["Re", "l", "oad"],
+        &["Comm", "a", "nd Palette"],
+        &["Toggle Side ", "P", "anel"],
+    ] {
+        let whole = pieces.concat();
+        let drawn: f32 = pieces
+            .iter()
+            .map(|piece| text.width(&renderer, piece))
+            .sum();
+        let unsplit = text.width(&renderer, &whole);
+        if drawn != unsplit {
+            split += 1;
+            assert!(
+                !text.mark_kerns(&renderer, &whole, drawn, unsplit),
+                "{whole}: drawn {drawn} against {unsplit} is no kerning"
+            );
+        }
+    }
+    assert!(split > 0, "no label drawn in pieces other than unsplit");
     match kerns("DejaVu Sans", &["T", "o"], "To")? {
         Some((kerned, _)) => assert_eq!(kerned, Some(true), "T&o"),
         None => println!("skipped T&o: DejaVu Sans not installed"),
@@ -4536,6 +4572,15 @@ fn context_window(r: &ResolvedTheme) -> Result<Window<'static>, Box<dyn std::err
         separator(r),
         Entry::mnemonic(r, "Select &all").on_press_maybe(Some(())),
     ];
+    context_window_of(r, entries)
+}
+
+/// A window of a context menu of `entries` over an empty underlay, the
+/// window bar's titles `&File`, `&Edit` and `&Help`.
+fn context_window_of(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'static, (), iced::Renderer>>,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
     let titles = ['F', 'E', 'H'].map(|mark| MnemonicItem::new(Some(mark), true, true));
     let underlay = iced_widget::container(iced_widget::Space::new())
         .width(Length::Fill)
@@ -4616,6 +4661,190 @@ fn a_context_menu_takes_its_letters_and_keys_as_kdes() -> TestResult {
     right_click(&mut window, place);
     assert_eq!(key_at(&mut window, Named::Escape, place), 0, "Escape");
     assert!(context_open(&mut window).is_none(), "closed by Escape");
+    Ok(())
+}
+
+/// Review 41, M1: Escape with a modifier held closes the context menu as
+/// `iced_aw` closes it, so the menu opened again is the connector's: its
+/// panel painted, a letter no row marks taken, Down and Return triggering.
+#[test]
+fn escape_with_a_modifier_leaves_the_context_menu_whole() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let panel = rgb(crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?);
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    for modifiers in [Modifiers::SHIFT, Modifiers::CTRL, Modifiers::ALT] {
+        right_click(&mut window, place);
+        assert!(context_open(&mut window).is_some(), "{modifiers:?}: open");
+        let escape = crate::widgets::drop_down::tests::held_key(
+            iced_core::keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+            modifiers,
+        );
+        let (captured, told) = send_told(&mut window, escape, at(place));
+        assert!(captured && told == 0, "{modifiers:?}+Escape closes it");
+        assert!(context_open(&mut window).is_none(), "{modifiers:?}: closed");
+    }
+    let bare = shot(&mut window, mouse::Cursor::Unavailable);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("a right click opens it again")?;
+    let first = *entries.first().ok_or("no row")?;
+    let (x, y) = ((first.x + 2.0) as u32, first.center_y() as u32);
+    let painted = shot(&mut window, mouse::Cursor::Unavailable);
+    let before = window.pixel(&bare, 1.0, x, y).ok_or("no pixel")?;
+    assert!(
+        !near(before, panel),
+        "the window under the panel is not its fill"
+    );
+    let now = window.pixel(&painted, 1.0, x, y).ok_or("no pixel")?;
+    assert!(
+        near(now, panel),
+        "{now:?}: the panel's fill {panel:?} is painted"
+    );
+    let (captured, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(place));
+    assert!(captured && told == 0, "x is taken by the menu");
+    assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+    assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
+    Ok(())
+}
+
+/// The row of `entries` a shot of the open context menu draws current, in
+/// `menu.item(HOVER).fill` over the panel, none where none is.
+fn lit_context_row(
+    window: &mut Window<'_>,
+    r: &ResolvedTheme,
+    entries: &[Rectangle],
+) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+    let hover_fill =
+        crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "fill")?.ok_or("no hover fill")?;
+    let panel = crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+    let lit = rgb(composite_over(hover_fill, panel));
+    let shot = shot(window, mouse::Cursor::Unavailable);
+    let mut found = None;
+    for (index, row) in entries.iter().enumerate() {
+        let pixel = window
+            .pixel(&shot, 1.0, (row.x + 7.0) as u32, row.center_y() as u32)
+            .ok_or("no pixel")?;
+        if near(pixel, lit) {
+            if found.is_some() {
+                return Err("two rows drawn current".into());
+            }
+            found = Some(index);
+        }
+    }
+    Ok(found)
+}
+
+/// Review 41, S1 (K643, K573 to K578): in a context menu rows sharing a
+/// letter become current in turn from none, wrapping, and Return triggers
+/// the current one; End, Home, Down, Up, Page Down and Page Up move the
+/// current row as in a bar's menu.
+#[test]
+fn a_context_menu_s_shared_letters_and_keys_move_its_current_row() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let made = || vec![row("&Delete"), row("&Duplicate"), row("&Copy")];
+    let mut window = context_window_of(&r, made())?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    assert_eq!(
+        lit_context_row(&mut window, &r, &entries)?,
+        None,
+        "none at first"
+    );
+    for want in [0, 1, 0] {
+        let (captured, told) = send_told(&mut window, letter("d", Modifiers::empty()), at(place));
+        assert!(captured && told == 0, "d triggers nothing");
+        assert_eq!(lit_context_row(&mut window, &r, &entries)?, Some(want), "d");
+    }
+    assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
+    assert!(context_open(&mut window).is_none(), "closed by Return");
+    right_click(&mut window, place);
+    for (key, want) in [
+        (Named::End, 2),
+        (Named::Home, 0),
+        (Named::ArrowDown, 1),
+        (Named::ArrowUp, 0),
+        (Named::PageDown, 2),
+        (Named::PageUp, 0),
+    ] {
+        assert_eq!(
+            key_at(&mut window, key, place),
+            0,
+            "{key:?} publishes nothing"
+        );
+        assert_eq!(
+            lit_context_row(&mut window, &r, &entries)?,
+            Some(want),
+            "{key:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Review 41, S1 (K643, K593): while Alt is held the context menu's marked
+/// letters are underlined: a shot with Alt held differs from the one at rest
+/// inside the marked row alone, under its label, and Alt let go draws it as
+/// at rest again.
+#[test]
+fn a_context_menu_underlines_its_marks_while_alt_is_held() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = kde();
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let alt = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let _ = send(&mut window, alt(Modifiers::ALT), at(place));
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    let copy = *entries.first().ok_or("no row")?;
+    let marked: Vec<Rectangle> = [0, 1, 3]
+        .iter()
+        .filter_map(|index| entries.get(*index).copied())
+        .collect();
+    let panel = rgb(crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?);
+    let label = text_color_of(&r.menu.item_label(WidgetState::NONE)).ok_or("no label colour")?;
+    let ink = rgb(composite_over(
+        label,
+        Color::from_rgb8(panel[0], panel[1], panel[2]),
+    ));
+    let (width, height) = (window.size.width as u32, window.size.height as u32);
+    let mut lined = 0;
+    for y in 0..height {
+        for x in 0..width {
+            let (Some(was), Some(now)) = (
+                window.pixel(&rest, 1.0, x, y),
+                window.pixel(&held, 1.0, x, y),
+            ) else {
+                return Err(format!("no pixel at {x}, {y}").into());
+            };
+            if was == now {
+                continue;
+            }
+            let point = Point::new(x as f32 + 0.5, y as f32 + 0.5);
+            assert!(
+                marked.iter().any(|row| row.contains(point)),
+                "{point:?} changed outside the marked rows"
+            );
+            if copy.contains(point) && near(was, panel) && near(now, ink) {
+                lined += 1;
+            }
+        }
+    }
+    assert!(lined > 0, "no line in the label's colour under Copy's C");
+    let _ = send(&mut window, alt(Modifiers::empty()), at(place));
+    assert_eq!(
+        shot(&mut window, mouse::Cursor::Unavailable),
+        rest,
+        "Alt let go"
+    );
     Ok(())
 }
 
