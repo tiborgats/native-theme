@@ -3116,10 +3116,9 @@ fn the_switch_track_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     );
 }
 
-/// docs/platform-facts.md §2.21: qqc2-desktop-style's handle is the 18 of the
+/// docs/platform-facts.md §2.21: KDE's switch handle is the 18 of the
 /// indicator on a 12-tall track, so it overhangs the track by 3 above and
-/// below and sits flush with the track's ends (`SwitchIndicator.qml:41-48`,
-/// `:65-76`, `:68`).
+/// below; that it sits flush with the track's ends is not measured.
 #[gpui::test]
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends(cx: &mut TestAppContext) {
     for checked in [false, true] {
@@ -3241,8 +3240,8 @@ fn switch_draws_the_stated_outlines(
     };
     let thumb = bounds(cx, "native-switch-thumb");
     assert_eq!(thumb.size.width, diameter, "{state}: the thumb's box");
-    // The thumb lies over the track's outline, as qqc2-desktop-style's
-    // handle lies over its track (SwitchIndicator.qml:38-79): gpui paints a
+    // The thumb lies over the track's outline, as KDE's handle lies over
+    // its track (not measured): gpui paints a
     // box's border after its children, so an outline on the track itself
     // would cross the thumb. Read from `scene_quads`, where a bordered
     // quad is one quad, not an interior piece with no border, by draw order

@@ -835,8 +835,8 @@ fn with_no_chaining_the_page_stays_at_an_inner_end(cx: &mut TestAppContext) {
 }
 
 /// The wheel over an inner area's bar moves the area, and at its end the
-/// page, as Qt's `QScrollBar::wheelEvent` leaves a wheel that moved nothing
-/// to the page (the G5 G6 review's fixes, item 3).
+/// page, as KDE's bar leaves a wheel that moved nothing to the page (not
+/// measured; the G5 G6 review's fixes, item 3).
 #[gpui::test]
 fn the_wheel_over_a_bar_at_its_end_moves_the_page(cx: &mut TestAppContext) {
     let (cx, outer, inner) = nested_window(cx, None, 2. * INNER);

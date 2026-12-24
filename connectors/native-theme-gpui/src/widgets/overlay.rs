@@ -995,7 +995,7 @@ const CLOSE: &str = "Close";
 
 /// The close button of an overlay, called `label`: a flat tool button with
 /// `window-close-symbolic`, and `window-close` while the pointer is on it
-/// (K136, K191; DialogHeaderTopContent.qml), each by its name; where the
+/// (K136, K191), each by its name; where the
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
 /// gpui-component's glyph where it has none of that either. With
 /// `takes_focus` it is a Tab stop, though a toolbar's button is none under

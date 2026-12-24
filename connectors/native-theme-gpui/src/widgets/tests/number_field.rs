@@ -602,8 +602,9 @@ fn a_held_arrow_follows_the_pointer(cx: &mut TestAppContext) {
 }
 
 /// K243: a held arrow that repeats, which the pointer left for the text,
-/// ends the hold, as Qt's `mouseMoveEvent` resets it once the repeat runs:
-/// coming onto the other arrow then gives no step and no repeat.
+/// ends the hold, as K243 reads a move off the box ending it (a move onto
+/// the text, inside the box, not measured): coming onto the other arrow
+/// then gives no step and no repeat.
 #[gpui::test]
 fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());

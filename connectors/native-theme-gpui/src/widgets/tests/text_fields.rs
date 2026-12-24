@@ -1318,6 +1318,101 @@ fn a_right_click_opens_the_themed_menu_with_components_rows(cx: &mut TestAppCont
     );
 }
 
+/// Review 25 S2: the field's own menu uses up the press outside it where
+/// the theme states `layout.context_menu_dismissal` `OutsidePressConsumed`
+/// (kde-breeze, K705, K706): a left press on a button beside the field
+/// closes the menu and does not click the button, and a right press on the
+/// field closes it and opens none. Under adwaita, which states no
+/// dismissal, the left press closes the menu and clicks the button.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn the_fields_menu_uses_up_the_press_outside_it_where_the_theme_states_it(cx: &mut TestAppContext) {
+    use native_theme::ContextMenuDismissal;
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let consumed =
+            r.layout.context_menu_dismissal == Some(ContextMenuDismissal::OutsidePressConsumed);
+        assert_eq!(
+            consumed,
+            preset == Preset::KdeBreeze,
+            "{preset:?}: precondition"
+        );
+        let clicks = Rc::new(std::cell::Cell::new(0_usize));
+        let counted = clicks.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("field-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("Hello")
+                });
+                let counted = counted.clone();
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(300.))
+                    .child(
+                        div().debug_selector(|| "beside".into()).child(
+                            Button::new("beside")
+                                .label("Beside")
+                                .on_click(move |_, _, _| counted.set(counted.get() + 1)),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| FIELD.into())
+                            .child(TextField::input(&state, Input::new(&state))),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let field = bounds(cx, FIELD);
+        let open = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+            menu_shown(cx);
+        };
+        open(cx, field.center());
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_some(),
+            "{preset:?}: the field's menu did not open"
+        );
+        let button = bounds(cx, "beside").center();
+        cx.simulate_click(button, gpui::Modifiers::default());
+        super::overlay::later(cx, 700);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_none(),
+            "{preset:?}: the left press outside left the menu open"
+        );
+        assert_eq!(
+            clicks.get(),
+            usize::from(!consumed),
+            "{preset:?}: the button's clicks after the press outside the menu"
+        );
+        // What a right press outside does where no dismissal is stated is
+        // gpui-base's, which no theme states.
+        if !consumed {
+            continue;
+        }
+        open(cx, field.center());
+        let Some(panel) = cx.debug_bounds("native-menu-panel-0") else {
+            panic!("{preset:?}: the field's menu did not open again");
+        };
+        let beside_it = gpui::point(field.left() + px(4.), field.center().y);
+        assert!(
+            !panel.contains(&beside_it),
+            "{preset:?}: the right press lands on the menu"
+        );
+        open(cx, beside_it);
+        super::overlay::later(cx, 700);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_none(),
+            "{preset:?}: a menu open after the right press outside it"
+        );
+    }
+}
+
 /// `TextField::context_menu`: the rows it adds follow component's in the
 /// themed menu and run their handlers; it may leave them out; and with no
 /// row left no menu opens.

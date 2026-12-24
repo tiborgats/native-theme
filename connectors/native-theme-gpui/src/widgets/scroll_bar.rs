@@ -865,8 +865,8 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let scrolled = px((-f32::from(at(handle.offset(), axis)) - f32::from(by))
                 .clamp(0., f32::from(extent)));
             let offset = scrolled_to(handle.offset(), axis, scrolled);
-            // At its end the bar leaves the wheel to the page, as Qt's
-            // `QScrollBar::wheelEvent` ignores a wheel that moved nothing.
+            // At its end the bar leaves the wheel to the page, as KDE's
+            // leaves a wheel that moved nothing (not measured).
             if offset != handle.offset() {
                 cx.stop_propagation();
                 handle.set_offset(offset);

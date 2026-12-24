@@ -29,8 +29,9 @@ use crate::Mapped;
 const PADDING: [f32; 4] = [4.0, 10.0, 4.0, 10.0];
 
 /// The space between the text and the remove button. No theme states it:
-/// KDE's, for every theme that states a tag (Kirigami's `smallSpacing`,
-/// kde-more.md K122; controls/Chip.qml at kirigami v6.33.0, `rightPadding`).
+/// KDE's, for every theme that states a tag (kde-more.md K122: 4 at an end
+/// beside an icon or the remove button; the space between the text and the
+/// button itself not measured).
 const REMOVE_GAP: Pixels = px(4.);
 
 /// The group the label takes its hovered and pressed colours from.

@@ -1256,8 +1256,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `geometry::button` and `geometry::toolbar_button_rest` lay the theme's margin
   round the frame (KDE's 1 a side) as gpui's margin, outside the Button's own
   box, which gpui tests a press against, so a press in the margin does not
-  reach the Button, where Qt's push and tool buttons take it (Qt's
-  `QPushButton::hitButton` tests the whole box); room inside that box would
+  reach the Button, where KDE's push and tool buttons take it (not
+  measured); room inside that box would
   put the Button's fill and border at its edge, and a wrapper round the
   Button with the margin as its padding and an `on_click` would take the
   press without the pressed look, which the Button draws from its own box

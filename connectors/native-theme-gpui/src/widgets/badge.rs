@@ -29,8 +29,8 @@ const MAX: usize = 99;
 const COUNT_OUT: f32 = 3.0;
 
 /// The space between the icon and the text. No theme states it: KDE's, for
-/// every theme that states a badge (kde-more.md K123; templates/Badge.qml at
-/// kirigami v6.33.0), and in gpui-component's `Tag` in its place.
+/// every theme that states a badge (kde-more.md K123, the icon 4 to the
+/// text), and in gpui-component's `Tag` in its place.
 const ICON_GAP: Pixels = px(4.);
 
 /// The text size of gpui-component's `Tag` at its default size, `text_xs`

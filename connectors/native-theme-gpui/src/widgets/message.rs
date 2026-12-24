@@ -28,8 +28,8 @@ const PADDING: [f32; 4] = [10.0, 16.0, 10.0, 16.0];
 
 /// How high a message is, in heights of its icon, up to which the icon is
 /// in its middle; in a higher one it keeps the place it has there. No theme
-/// states it: KDE's, for every theme that states a message
-/// (templates/InlineMessage.qml at kirigami v6.33.0, the states of `icon`).
+/// states it: taken as KDE's message's for every theme that states a
+/// message, not measured (no K row holds it; a probe is needed).
 const ICON_CENTRED_TO: f32 = 1.7;
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;

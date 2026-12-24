@@ -176,7 +176,7 @@ impl ValueText {
     /// while the value grows; on its right the bar's edge, on its left where
     /// `rtl`.
     fn draw(self, value: f32, rtl: bool) -> Div {
-        // Whole percents, as `QProgressBar::text` cuts them.
+        // Whole percents, as KDE's bar shows them (not measured).
         let text = format!("{}%", value as u32);
         self.font
             .text()

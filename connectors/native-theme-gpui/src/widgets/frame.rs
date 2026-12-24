@@ -245,9 +245,9 @@ impl FramePointer {
 /// An absolute box over the whole of its parent that lays the hitbox of
 /// `pointer` in its prepaint, so a frame sharing `pointer` and laid out
 /// after it answers the parent's whole region: a check box's indicator
-/// hovered and pressed with the pointer on the box or its label, as Qt's
-/// click rectangle is the indicator united with the text's
-/// (`SE_CheckBoxClickRect`, `QCheckBox::hitButton`).
+/// hovered and pressed with the pointer on the box or its label, as KDE's
+/// check box answers the pointer on its label (not measured; a probe is
+/// needed).
 pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
     let pointer = pointer.clone();
     canvas(

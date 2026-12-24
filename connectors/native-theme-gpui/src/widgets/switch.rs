@@ -1086,8 +1086,8 @@ impl Switch {
             .debug_selector(|| "native-switch-track".into())
             // A box of its own under the thumb: gpui paints a box's border
             // after its children, so on the track it would cross the thumb,
-            // which qqc2-desktop-style lays over its track's outline
-            // (SwitchIndicator.qml:38-79).
+            // which KDE's switch lays over its track's outline (not
+            // measured).
             .child(frames.track.absolute().top_0().left_0().size_full())
             .children(
                 frames
