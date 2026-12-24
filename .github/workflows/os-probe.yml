@@ -1404,15 +1404,16 @@ jobs:
             if [ -f "$out/probe.toml" ]; then echo "probe.toml written"; else echo "no probe.toml"; fi
           } > "$out/run.txt" 2>&1
           cat "$out/run.txt"
-      # Every macOS pass but sdk-headers captures with `screencapture` (a
-      # window's PNG, or a .mov recording); a pass where none of them was
+      # Every macOS pass but sdk-headers and interaction captures with
+      # `screencapture` (a window's PNG, or a .mov recording; interaction
+      # records what posted events did and takes no capture); a pass where none of them was
       # written is red, whatever the probe's exit status (run 45208260830's
       # macOS 26 controls job: 248 captures failed, the job green). A capture
       # is counted as a PNG that is not an offscreen render (those end in -1x
       # or -2x) and not a frame cut from a recording, or a .mov; the probe's
       # own failure messages ("screencapture …") are counted and printed.
       - name: Check that the captures were written (macOS)
-        if: runner.os == 'macOS' && matrix.pass != 'sdk-headers'
+        if: runner.os == 'macOS' && matrix.pass != 'sdk-headers' && matrix.pass != 'interaction'
         run: |
           captures=$(find os-probe-out \( -name '*.png' ! -name '*-1x.png' ! -name '*-2x.png' ! -path '*-frames/*' \) -o -name '*.mov' | wc -l | tr -d ' ')
           failures=$(grep -rhoE 'screencapture [^"]*' os-probe-out 2>/dev/null | grep -cE 'exited with|could not|cannot run|timed out|wrote no') || true
