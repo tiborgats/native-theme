@@ -5,7 +5,7 @@
 use iced_core::renderer::Quad;
 use iced_core::text::{self, Difference, paragraph};
 use iced_core::{Border, Color, Rectangle, border};
-use native_theme::{PartStated, PartStyle, TextStyle};
+use native_theme::{PartStated, PartStyle, RowEdge, TextStyle};
 
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
@@ -391,6 +391,104 @@ fn paint_row_in<Renderer: iced_core::Renderer>(
         crate::scale::with_item(clip, draw);
     } else {
         crate::scale::with_widget(clip, draw);
+    }
+}
+
+/// The device row that holds a selected row's `edge`, the edge lying at `y`
+/// in the coordinates the row draws in, at `scale`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct EdgeRow {
+    /// The device row's top, in the coordinates the row draws in.
+    pub(crate) top: f32,
+    /// The device row's height, one device pixel in logical ones.
+    pub(crate) height: f32,
+    /// The share of the device row the selected row covers.
+    pub(crate) cover: f32,
+}
+
+/// The device row holding `edge` of a selected row, the edge at `y` in the
+/// coordinates the row draws in, at `scale`: the edge's place counted from
+/// the window's top (`y` less the scroll areas' move, [`crate::scale::scrolled`])
+/// times the scale, the cover the bottom edge's fractional part, 1 less the
+/// top edge's. `None` where the edge lies on a device edge, or the device
+/// row is the neighbour's: its centre in the neighbour (a cover below 1/2),
+/// or on the edge at a top edge, where the tie goes to the upper row (probe
+/// Q32, K747, K748, K751; a cover is told at whole hundredths, as
+/// `ListWidget::selected_edge_fill` matches it).
+pub(crate) fn edge_row(y: f32, scale: f32, edge: RowEdge) -> Option<EdgeRow> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let moved = crate::scale::scrolled();
+    let s = crate::scale::device_scale(scale);
+    let place = s * f64::from(y - moved);
+    let row = place.floor();
+    let fraction = place - row;
+    let cover = match edge {
+        RowEdge::Bottom => fraction,
+        RowEdge::Top => 1.0 - fraction,
+        _ => return None,
+    };
+    let hundredths = (cover * 100.0).round();
+    let holds = hundredths < 100.0
+        && (hundredths > 50.0 || (hundredths == 50.0 && edge == RowEdge::Bottom));
+    holds.then(|| EdgeRow {
+        top: (row / s) as f32 + moved,
+        height: (1.0 / s) as f32,
+        cover: cover as f32,
+    })
+}
+
+/// `bounds` with its top and bottom on the device rows it holds the
+/// centres of at `scale`, a centre on an edge the upper row's
+/// ([`crate::scale::on_device_pixels`]), its sides along x as they lie.
+pub(crate) fn on_device_rows(bounds: Rectangle, scale: f32) -> Rectangle {
+    let rows = crate::scale::on_device_pixels(bounds, scale);
+    Rectangle {
+        y: rows.y,
+        height: rows.height,
+        ..bounds
+    }
+}
+
+/// Paints, over a selected row's `cell` drawn as its highlight, each of its
+/// two edge device rows ([`edge_row`]) in the colour `tint` gives for its
+/// edge and cover, none where it gives none; inside `view`, along x on the
+/// cell's device span below scale 1 ([`crate::scale::on_span`]).
+pub(crate) fn paint_edge_rows<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    cell: Rectangle,
+    view: Rectangle,
+    scale: f32,
+    tint: impl Fn(RowEdge, f32) -> Option<native_theme::Color>,
+) {
+    let span = crate::scale::on_span(cell, scale);
+    for (edge, y) in [
+        (RowEdge::Top, cell.y),
+        (RowEdge::Bottom, cell.y + cell.height),
+    ] {
+        let Some(row) = edge_row(y, scale, edge) else {
+            continue;
+        };
+        let Some(color) = tint(edge, row.cover) else {
+            continue;
+        };
+        let bounds = Rectangle {
+            x: span.x,
+            y: row.top,
+            width: span.width,
+            height: row.height,
+        };
+        if let Some(bounds) = bounds.intersection(&view) {
+            renderer.fill_quad(
+                Quad {
+                    bounds,
+                    snap: false,
+                    ..Quad::default()
+                },
+                ink(crate::to_color(color)),
+            );
+        }
     }
 }
 

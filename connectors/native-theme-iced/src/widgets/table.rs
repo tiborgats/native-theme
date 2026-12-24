@@ -18,19 +18,21 @@ use iced_core::{
 };
 use native_theme::{
     Direction, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle, ResolvedTheme,
-    TitleAlign, WidgetState,
+    RowEdge, TitleAlign, WidgetState,
 };
 
 use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
-use super::row::{Fitted, RowLook, fill_inside, inside, paint_cell, paint_row};
+use super::row::{
+    Fitted, RowLook, fill_inside, inside, on_device_rows, paint_cell, paint_edge_rows, paint_row,
+};
 use super::rows::{
-    Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
-    distinct, double_click, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
-    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
-    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button, reveal_wait,
-    scrolls, span_of, toggled, view_key,
+    Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
+    VIEW, Waited, distinct, double_click, double_ends_the_wait, ends_a_wait, focus_frame,
+    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_press, is_release,
+    is_space, keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button,
+    reveal_wait, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -455,6 +457,9 @@ pub(crate) struct TableLook {
     pub(crate) rows_across: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
+    /// The list, where it states the colours of a selected row's edge
+    /// device rows (`list.selected_edge_fills`), which [`edge_tint`] asks.
+    pub(crate) edge_fills: Option<Box<ListWidget>>,
     /// Each header state of [`header_states`].
     pub(crate) headers: Vec<HeaderPaint>,
     /// The headers' fades, where the theme states them.
@@ -662,6 +667,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         rows_across: l.rows_end_at_last_column == Some(false),
         stripes: l.alternate_rows.unwrap_or(false),
+        edge_fills: (enabled && l.selected_edge_fills.is_some()).then(|| Box::new(l.clone())),
         headers,
         header_fades: FadedPart::of(
             r,
@@ -699,6 +705,36 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         double_distance: r.timings.double_click_distance_px,
         reveal_wait: reveal_wait(r),
     })
+}
+
+/// A selected cell's state, as [`edge_tint`] asks it: whether its row is an
+/// alternate one, the pointer's state and the view's (indices into
+/// [`POINTER`] and [`VIEW`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Chosen {
+    pub(crate) alternate: bool,
+    pub(crate) pointer: usize,
+    pub(crate) view: usize,
+}
+
+/// The colour of the device row holding `edge` of a selected cell in the
+/// state `chosen` where its row covers `cover` of it, at `scale`:
+/// `list.selected_edge_fill` (probe Q32, K747 to K751), none where `look`
+/// states no edge fills (a disabled table's look states none: the list
+/// gives none for a disabled row) or the list gives none, the highlight's
+/// fill then kept.
+pub(crate) fn edge_tint(
+    look: &TableLook,
+    chosen: Chosen,
+    scale: f32,
+    edge: RowEdge,
+    cover: f32,
+) -> Option<native_theme::Color> {
+    let list = look.edge_fills.as_deref()?;
+    let flags = WidgetState::SELECTED
+        | POINTER.get(chosen.pointer).copied()?
+        | VIEW.get(chosen.view).copied()?;
+    list.selected_edge_fill(table_query(flags, chosen.alternate), scale, edge, cover)
 }
 
 /// `list.header_rest` at `query`, with the header's fill and stroke at
@@ -2717,17 +2753,54 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             .then(|| Rectangle::new(Point::new(from, last.y), Size::new(to - from, last.height)))
     }
 
+    /// A cell's row's own part (a stripe) and its highlight in `paint` on
+    /// `inside`, inside the view `clip` and the frame's inside `frame`. With
+    /// no grid drawn, where the theme states a selected row's edge rows
+    /// (`list.selected_edge_fills`, read with the grid off), above scale 1
+    /// on the device rows `inside` holds the centres of ([`on_device_rows`];
+    /// probe Q32, K751: at 1.25 and 1.5 no blend by coverage), and a
+    /// selected cell's, in the state `chosen`, then with its two edge
+    /// device rows in their tints ([`edge_tint`], K747).
+    fn paint_cell_parts(
+        &self,
+        renderer: &mut Renderer,
+        inside: Rectangle,
+        (clip, frame): (Rectangle, Rectangle),
+        paint: &RowPaint,
+        chosen: Option<Chosen>,
+    ) where
+        Renderer: iced_core::Renderer,
+    {
+        let look = &*self.look;
+        let scale = crate::scale::current();
+        let edges = look.edge_fills.is_some() && self.grid.is_none();
+        let laid = if edges && scale > 1.0 {
+            on_device_rows(inside, scale)
+        } else {
+            inside
+        };
+        if let Some(under) = &paint.under {
+            under.paint(renderer, laid, clip, frame, look.inner_radius);
+        }
+        paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
+        if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
+            paint_edge_rows(renderer, inside, view, scale, |edge, cover| {
+                edge_tint(look, chosen, scale, edge, cover)
+            });
+        }
+    }
+
     /// The part of a row beside its last column, `rest`, drawn as its cells
-    /// at rest in `paint`: its row's own part (a stripe), its highlight,
-    /// then the grid's line at its foot, inside the view `clip` and the
-    /// frame's inside `frame`.
+    /// at rest in `paint` ([`Self::paint_cell_parts`], a selected row's in
+    /// the state `chosen`), then the grid's line at its foot, inside the
+    /// view `clip` and the frame's inside `frame`.
     fn draw_rest(
         &self,
         renderer: &mut Renderer,
         rest: Rectangle,
-        clip: Rectangle,
-        frame: Rectangle,
+        (clip, frame): (Rectangle, Rectangle),
         paint: &RowPaint,
+        chosen: Option<Chosen>,
     ) where
         Renderer: iced_core::Renderer,
     {
@@ -2737,17 +2810,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             height: (rest.height - line).max(0.0),
             ..rest
         };
-        if let Some(under) = &paint.under {
-            under.paint(renderer, inside, clip, frame, look.inner_radius);
-        }
-        paint_cell(
-            renderer,
-            inside,
-            clip,
-            frame,
-            look.inner_radius,
-            &paint.look,
-        );
+        self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
         if let Some(line) = self.grid {
             let foot = Rectangle::new(
                 Point::new(rest.x, rest.y + rest.height - line),
@@ -3077,17 +3140,12 @@ where
                 let cell = column.bounds();
                 let lined = c != last || look.line_after_last;
                 let inside = self.cell_box(cell, lined);
-                if let Some(under) = &paint.under {
-                    under.paint(renderer, inside, clip, frame, look.inner_radius);
-                }
-                paint_cell(
-                    renderer,
-                    inside,
-                    clip,
-                    frame,
-                    look.inner_radius,
-                    &paint.look,
-                );
+                let selected = chosen.then_some(Chosen {
+                    alternate,
+                    pointer,
+                    view,
+                });
+                self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
                 if let (Some((element, child)), Some(content)) = (content, column.children().next())
                 {
                     element.as_widget().draw(
@@ -3135,7 +3193,12 @@ where
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
             let paint = cell_index(alternate, chosen, 0, view).and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
-                self.draw_rest(renderer, rest, clip, frame, paint);
+                let selected = chosen.then_some(Chosen {
+                    alternate,
+                    pointer: 0,
+                    view,
+                });
+                self.draw_rest(renderer, rest, (clip, frame), paint, selected);
             }
         }
     }

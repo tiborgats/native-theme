@@ -5399,3 +5399,210 @@ fn above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does() -> TestR
     }
     Ok(())
 }
+
+/// The colour probe Q32 read on the device row holding `edge` of a selected
+/// odd row of kde-breeze's light table with the grid off, the view without
+/// the focus, where the row covers `hundredths` of that device row at
+/// `scale`; none where this test states none. The neighbour's plain Base
+/// where the device row's centre lies in it, a top edge's tie too (K747,
+/// K748, K751); the plain fill at a bottom edge's tie at 1.25 and 1.5
+/// (K751); else the tints K748 and K751 quote.
+fn q32_light_unfocused(scale: f32, edge: RowEdge, hundredths: u32) -> Option<[u8; 3]> {
+    const BASE: [u8; 3] = [0xff, 0xff, 0xff];
+    const FILL: [u8; 3] = [0xc2, 0xe0, 0xf5];
+    if hundredths < 50 || (hundredths == 50 && edge == RowEdge::Top) {
+        return Some(BASE);
+    }
+    let read: [(f32, RowEdge, u32, [u8; 3]); 12] = [
+        (0.9, RowEdge::Top, 70, [0xc5, 0xe1, 0xf5]),
+        (0.9, RowEdge::Bottom, 70, [0xc5, 0xe2, 0xf5]),
+        (0.9, RowEdge::Top, 90, [0xc4, 0xe0, 0xf5]),
+        (0.9, RowEdge::Bottom, 90, [0xc5, 0xe1, 0xf5]),
+        (0.75, RowEdge::Top, 75, [0xc7, 0xe1, 0xf5]),
+        (0.75, RowEdge::Bottom, 75, [0xc7, 0xe2, 0xf5]),
+        (0.6, RowEdge::Top, 60, [0xc7, 0xe2, 0xf5]),
+        (0.6, RowEdge::Bottom, 60, [0xc8, 0xe3, 0xf5]),
+        (1.25, RowEdge::Top, 75, [0xc3, 0xe1, 0xf5]),
+        (1.25, RowEdge::Bottom, 75, [0xc3, 0xe1, 0xf5]),
+        (1.25, RowEdge::Bottom, 50, FILL),
+        (1.5, RowEdge::Bottom, 50, FILL),
+    ];
+    read.iter()
+        .find(|(at, side, cover, _)| *at == scale && *side == edge && *cover == hundredths)
+        .map(|(.., color)| *color)
+}
+
+/// A one-column table of kde-breeze, light, its grid off and its rows
+/// alternating, row 1 selected, `rows` rows in a view `height` high, the
+/// table `dy` below the window's top, at `scale`.
+fn edge_table(
+    dy: f32,
+    scale: f32,
+    rows: usize,
+    height: Length,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let r = kde();
+    let columns = vec![Column::new(label("Name")).width(Length::Fixed(100.0))];
+    let rows = (0..rows).map(|_| vec![label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, Some(1), |_| ())?
+        .grid(false)
+        .stripes(true)
+        .height(height)
+        .id(widget::Id::new(ID))
+        .into();
+    let shifted: El<'static> =
+        iced_widget::column![iced_widget::Space::new().height(dy), table].into();
+    Ok(Window::new(
+        crate::widgets::window_scale(Some(scale), shifted),
+        SIZE,
+    )?)
+}
+
+/// The selected row 1's cell in an [`edge_table`]'s `window`, in the
+/// cells' own coordinates (the column holds the spacer only where it is
+/// not void).
+fn selected_cell(window: &Window<'_>) -> Result<Rectangle, Box<dyn std::error::Error>> {
+    let table = Layout::new(&window.node)
+        .children()
+        .last()
+        .ok_or("no table")?;
+    Ok(body(table)
+        .and_then(|rows| rows.children().nth(1))
+        .and_then(|row| row.children().next())
+        .ok_or("no cell")?
+        .bounds())
+}
+
+/// The selected row's top and bottom edges in `window`, each with the
+/// device row that holds it and the row's cover there in hundredths, the
+/// edge at its logical place less `scrolled`, from the window's top; and
+/// the device column to read, inside the cell past its text.
+fn edge_rows_of(cell: Rectangle, scale: f32, scrolled: f32) -> (Vec<(RowEdge, u32, u32)>, u32) {
+    let s = crate::scale::device_scale(scale);
+    let rows = [
+        (RowEdge::Top, cell.y),
+        (RowEdge::Bottom, cell.y + cell.height),
+    ]
+    .into_iter()
+    .map(|(edge, y)| {
+        let place = s * f64::from(y - scrolled);
+        let fraction = place - place.floor();
+        let cover = if edge == RowEdge::Top {
+            1.0 - fraction
+        } else {
+            fraction
+        };
+        (edge, place.floor() as u32, (cover * 100.0).round() as u32)
+    })
+    .collect();
+    (rows, (s * f64::from(cell.x + 80.0)).floor() as u32)
+}
+
+/// #197, core round 54: the device row holding a selected alternate row's
+/// edge is the colour probe Q32 read for its scale, edge and cover, the
+/// cover counted from the window's top (K747, K748): the side matters (0.9
+/// cover 0.7 top #c5e1f5, bottom #c5e2f5); at 1.25 the tint at cover 0.75
+/// is the same on both sides, cover 0.25 the neighbour's, the tie at a
+/// bottom edge the plain fill; at 1.5 every edge row is the upper row's
+/// plain colour, a top edge's tie the neighbour's Base, not the highlight
+/// (K751). Each case of [`q32_light_unfocused`] is met at some offset.
+#[test]
+fn a_selected_alternate_row_s_edge_rows_are_q32_s() -> TestResult {
+    let mut met = Vec::new();
+    for scale in [0.9_f32, 0.75, 0.6, 1.25, 1.5] {
+        for dy in 0..10_u8 {
+            let mut window = edge_table(f32::from(dy), scale, 3, Length::Shrink)?;
+            let cell = selected_cell(&window)?;
+            let shot = window.shot(scale);
+            let (edges, x) = edge_rows_of(cell, scale, 0.0);
+            for (edge, row, cover) in edges {
+                if cover == 0 || cover == 100 {
+                    continue;
+                }
+                let Some(want) = q32_light_unfocused(scale, edge, cover) else {
+                    continue;
+                };
+                let got = window.pixel(&shot, scale, x, row);
+                assert_eq!(
+                    got,
+                    Some(want),
+                    "{scale}, dy {dy}, {edge:?} edge on device row {row}, cover {cover}"
+                );
+                met.push((scale, edge, cover));
+            }
+        }
+    }
+    for (scale, edge, cover) in [
+        (0.9, RowEdge::Top, 70),
+        (0.9, RowEdge::Bottom, 70),
+        (0.9, RowEdge::Top, 90),
+        (0.9, RowEdge::Bottom, 90),
+        (0.75, RowEdge::Top, 75),
+        (0.75, RowEdge::Bottom, 75),
+        (0.6, RowEdge::Top, 60),
+        (0.6, RowEdge::Bottom, 60),
+        (1.25, RowEdge::Top, 75),
+        (1.25, RowEdge::Bottom, 75),
+        (1.25, RowEdge::Top, 25),
+        (1.25, RowEdge::Bottom, 50),
+        (1.5, RowEdge::Top, 50),
+        (1.5, RowEdge::Bottom, 50),
+    ] {
+        assert!(
+            met.contains(&(scale, edge, cover)),
+            "{scale}, {edge:?} edge, cover {cover} not met"
+        );
+    }
+    Ok(())
+}
+
+/// #197: in a scrolled view the cover is counted from the window's top,
+/// the scroll taken off: the edge rows of the selected row read the tints
+/// for the covers its place in the window gives, which differ from those
+/// its place in the cells' own coordinates would give.
+#[test]
+fn a_scrolled_selected_row_s_edge_rows_are_counted_from_the_window() -> TestResult {
+    let scale = 0.9_f32;
+    let mut window = edge_table(0.0, scale, 8, Length::Fixed(100.0))?;
+    let table = Layout::new(&window.node)
+        .children()
+        .last()
+        .ok_or("no table")?;
+    let view = view_of(table).ok_or("no view")?;
+    let _ = send(&mut window, wheel_by(-5.0), at(view.center()));
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    let area = window
+        .tree
+        .children
+        .last()
+        .and_then(|table| table.children.last())
+        .ok_or("no area")?;
+    let scrolled = offset_of(area).ok_or("no scroll")?.y;
+    let cell = selected_cell(&window)?;
+    let (edges, x) = edge_rows_of(cell, scale, scrolled);
+    let (unscrolled, _) = edge_rows_of(cell, scale, 0.0);
+    assert_ne!(
+        edges.iter().map(|(.., cover)| *cover).collect::<Vec<_>>(),
+        unscrolled
+            .iter()
+            .map(|(.., cover)| *cover)
+            .collect::<Vec<_>>(),
+        "scrolled by {scrolled}: the same covers"
+    );
+    let shot = window.shot(scale);
+    let mut tinted = 0;
+    for (edge, row, cover) in edges {
+        if let Some(want) = q32_light_unfocused(scale, edge, cover) {
+            assert_eq!(
+                window.pixel(&shot, scale, x, row),
+                Some(want),
+                "scrolled by {scrolled}: {edge:?} edge on device row {row}, cover {cover}"
+            );
+            if cover > 50 {
+                tinted += 1;
+            }
+        }
+    }
+    assert!(tinted > 0, "scrolled by {scrolled}: no tinted edge read");
+    Ok(())
+}
