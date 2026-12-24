@@ -5610,18 +5610,19 @@ fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
-/// menu by 4 px, its top edge level with the item's; on X11 by 5 px, its first item level with
-/// the item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first
-/// item level with the item.
+/// menu by 4 px, its top edge level with the item's, from left to right; from right to left
+/// there no probe measured it, and none is stated; on X11 by 5 px, its first item level with the
+/// item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item
+/// level with the item.
 #[test]
 fn a_submenu_opens_where_the_session_places_it() {
     for (x11, direction, offset) in [
-        (None, Direction::Ltr, [-4.0, 0.0]),
-        (Some(false), Direction::Ltr, [-4.0, 0.0]),
-        (Some(true), Direction::Ltr, [-5.0, -4.0]),
-        (None, Direction::Rtl, [-4.0, 0.0]),
-        (Some(false), Direction::Rtl, [-4.0, 0.0]),
-        (Some(true), Direction::Rtl, [-4.0, -4.0]),
+        (None, Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(false), Direction::Ltr, Some([-4.0, 0.0])),
+        (Some(true), Direction::Ltr, Some([-5.0, -4.0])),
+        (None, Direction::Rtl, None),
+        (Some(false), Direction::Rtl, None),
+        (Some(true), Direction::Rtl, Some([-4.0, -4.0])),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(Preset::KdeBreeze)
@@ -5630,11 +5631,7 @@ fn a_submenu_opens_where_the_session_places_it() {
                     ..SystemOverrides::default()
                 })
                 .resolve(&ctx.with_direction(direction));
-            assert_eq!(
-                theme.menu.submenu_offset,
-                Some(offset),
-                "{x11:?} {direction:?}"
-            );
+            assert_eq!(theme.menu.submenu_offset, offset, "{x11:?} {direction:?}");
         }
     }
 }

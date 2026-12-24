@@ -88,9 +88,13 @@ impl QtMnemonicLine {
     /// not cut, and this is not to be called ([`qt_mark_kerns`] says which, within half a font
     /// unit): Noto Sans `&File` at a scale of 1.25 keeps its line's first
     /// column, 137, where a title edge at 137.5 lies; a mark whose pieces sum narrower keeps its
-    /// line whole in every host and at scales 1, 1.25 and 2 (K727). That the kerning, not the
-    /// label's overflow, is what makes Qt cut is the reading of QU's lines (every cut line's
-    /// glyphs moved, no uncut one's did).
+    /// line whole in every host and at scales 1, 1.25 and 2 (K727). That the kerning makes Qt cut
+    /// is the reading of QU's lines (every cut line's glyphs moved, no uncut one's did; K670) and
+    /// of probe Q35's titles, whose 8 bands of a mark that does not kern (Noto Sans `&File` at
+    /// 1.25) keep the column a cut at the rect would take (K786). The cut takes off only what
+    /// passes the rect: every cut band of Q35's titles passes the content's edge and none was cut
+    /// inside it (K787, which reads those titles' cuts as the overflow's; the two readings hold
+    /// together, a kerning mark's band cut where it passes the rect).
     ///
     /// A title's band (antialiased) starts no further left than `start` rounded to a whole
     /// pixel, painted whole from there: halves up (DejaVu Sans `&File`'s title edge at 137.5:

@@ -106,15 +106,28 @@ pub enum CaretDirectionMark {
     /// Qt's: one caret at every position, never a second one at a
     /// direction boundary, which in a line of both directions carries a
     /// small flag at its top pointing toward the text's direction at its
-    /// position; a line of one direction draws none. At the boundary the
+    /// position; a line of Latin alone draws none. At the boundary the
     /// caret stands where the text before it ends and the flag points that
-    /// text's way. At scale 1 the flag is a hollow wedge 2 px beyond the
-    /// stem, 3 rows high under the stem's top; at 2 a wedge 3 px beyond it
-    /// toward the right and a hollow one 4 px beyond it toward the left; in
-    /// the caret's colour (kde-more.md K808, probe Q36: a `QLineEdit` and a
-    /// `QTextEdit` holding Latin and Hebrew, every position, light and
-    /// dark). Not measured: fractional scales, a line of the other
-    /// direction alone, Arabic, Qt's visual cursor movement.
+    /// text's way. The flag's device pixels, in the caret's colour, `s` the
+    /// stem's left column and `t` its top row, columns inclusive:
+    ///
+    /// * **Scale 1**, toward the right a hollow `>` 2 px beyond the stem:
+    ///   (s + 1, t + 1), (s + 2, t + 2), (s + 1, t + 3); toward the left its
+    ///   mirror.
+    /// * **Scale 2** (a stem 2 px wide), toward the right a filled wedge
+    ///   3 px beyond the stem: row t − 1 columns s − 1 to s; t: s − 1 to
+    ///   s + 1; t + 1: s to s + 2; t + 2: s to s + 3; t + 3 and t + 4: s to
+    ///   s + 4; t + 5: s to s + 3; t + 6: s to s + 2; t + 7 and t + 8: s − 1
+    ///   to s + 1. Toward the left a hollow `<` 4 px beyond it: t − 1: s;
+    ///   t: s − 1 to s + 1; t + 1: s − 2 to s + 1; t + 2: s − 3, s − 2, s,
+    ///   s + 1; t + 3 and t + 4: s − 4, s − 3, s, s + 1; t + 5: s − 3, s − 2,
+    ///   s, s + 1; t + 6: s − 2 to s + 1; t + 7: s − 1 to s + 1.
+    ///
+    /// (kde-more.md K808, probe Q36: a `QLineEdit` and a `QTextEdit`
+    /// holding Latin and Hebrew, every position, light and dark; the plain
+    /// Latin line's caret with no flag, KQ-36.8.) Not measured: fractional
+    /// scales, a wholly right-to-left line, Arabic, Qt's visual cursor
+    /// movement.
     QtFlag,
 }
 

@@ -1279,6 +1279,15 @@ model, the platform presets and the three connectors
       keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
       caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
       K808; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K806) widgets/input.rs, `input.caret_typing` for the number field: K806 measured a
+      `QLineEdit` alone (solid while typed in, the blink restarting at each key's release), and `input` holds the
+      text field and the number field in one value, which the model cannot state apart, so kde-breeze's
+      `SolidUntilRelease` stands for a `QSpinBox`'s editor unmeasured; the doc of `InputWidget::caret_typing` and
+      of `CaretTyping::SolidUntilRelease` says so (core round 61). If the spin box differs, the model needs the
+      value per variant (additive). Crate: native-theme; size S; checked: K806, K807. Run: probe Q37 (asked for
+      it): Q36's `q36_cursor.py` typing set-up on a `QSpinBox` and a `QDoubleSpinBox`, presses 150 ms apart and a
+      key held 450 ms, the caret's frames against the release, light and dark, at 1 and 2; release in the sorting:
+      0.8.3.
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
@@ -2653,18 +2662,25 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
       do at a scrolled area's end and after a flick, under reduced motion too: the toolkits' sources, macOS by a
       recording; their presets' `layout.overscroll` follows. iOS and Material are 0.8.5's.
-- [ ] [error 0.8.3] (backlog 2600) **egui 0.37's submenu gap, for the facts.** A submenu opens egui's
-      2.0 points from its menu's frame (`MenuConfig::submenu_gap`, new in 0.37): a
-      field of the menu's configuration, not of the `Style`, so the mapping has no
-      row for it, and no theme value reaches it (the connector's README says so). No
-      platform fact gives a submenu's offset from its menu, and the model has no
-      leaf for it. Gather it, then a model leaf (E4).
-      *Core round 60 (2026-12-24):* measured for KDE (probe Q35, kde-more.md K775): Breeze's submenu overlaps its
-      menu by 5 px left to right and by 4 right to left on X11, its first row level with the item; under KWin
-      Wayland by 4, its top level with the item's (K481). The model's leaf is `menu.submenu_offset`: kde-breeze
-      states [-4, 0] under Wayland, [-5, -4] on X11 and [-4, -4] there from right to left (core round 60). Crate
-      work: the egui connector writes `MenuConfig::submenu_gap` from `menu.submenu_offset[0]` where a theme states
-      it, and its README's line goes; egui; size S. The other platforms' offsets were not read.
+- [ ] [error 0.8.3] (KDE K775) egui-widgets, verify the submenu's place: `menu::SubMenu` writes
+      `MenuConfig::submenu_gap` from `menu.submenu_offset[0]` and stands the submenu's panel
+      `menu.submenu_offset[1]` below the item's top where a theme states the offset, egui's 2-point gap where it
+      does not (its doc and the README's table say so). kde-breeze states [-4, 0] under KWin Wayland from left to
+      right (K481) and none from right to left there (not measured), [-5, -4] on X11 and [-4, -4] there from right
+      to left (K775: the submenu's window 5 px over its menu's right edge, 4 over its left one, its first row
+      level with the item). Check `SubMenu` against the X11 places from both directions and against an offset not
+      stated; egui's own `SubMenuButton`, outside the widgets crate, keeps egui's gap. Crate: egui-widgets; size
+      S; checked: K775, K481, `menu.submenu_offset`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K481) presets/kde.rs, `submenu_offset`: where a submenu opens from right to left
+      under KWin Wayland, Plasma 6.8's only session. Probe Q3 measured it there from left to right alone (K481,
+      K482: 4 px over the menu's right edge, its top level with the item's), and on X11 the two directions differ
+      by a pixel (K775: 5 over the right edge, 4 over the left one), so kde-breeze states none from right to left
+      there (`menu.submenu_offset` `None`, core round 61; X11's two places and Wayland's from left to right
+      stand). Crate: native-theme; size S; checked: K481, K482, K775, the test
+      `a_submenu_opens_where_the_session_places_it`. Run: probe Q3's KWin Wayland set-up (KWin 6.8.4, Qt 6.12.1)
+      with the application laid right to left, the submenu opened by Left and by the pointer, light and dark, at
+      1, 1.25, 1.5 and 2: the submenu's window against the menu's left edge and the item's top; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
       (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the
@@ -5166,16 +5182,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
       the resolver. The mark is the toolkit's under every set. Crate: gpui; size M; checked: README. Goes with
       the check mark of every platform, backlog.md 191; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L238) gpui README, Widgets, Disabled views: A disabled `List`, `Tree` or
-      `DataTable` still scrolls by the wheel. gpui-component's views have no disabled state; a disabled
-      `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel
-      scroll it was not read. Crate: gpui; size S; checked: Read: qtbase `QWidget::event` and
-      `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes
-      the wheel too; release in the sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K776): a disabled Qt view (a list, a table, a
-      tree, disabled itself or inside a disabled widget) is never scrolled by the wheel; on X the wheel goes on to
-      the `QScrollArea` round it, 60 a notch; `ListInteraction::QtItemView`'s doc states it. Crate work: gpui's
-      disabled `ViewFrame` takes the wheel from its view and passes it on, and the README's line goes; size S.
+- [ ] [error 0.8.3] (KDE K776) gpui, a disabled view and the wheel: in a disabled `ViewFrame` gpui-component's
+      `List`, `Tree` and `DataTable`, which have no disabled state, still scroll by the wheel; the frame takes
+      their presses and the focus, not the wheel (the README's Widgets, 'Disabled views': "the wheel still scrolls
+      it"). KDE's disabled view is never scrolled by the wheel, which goes on to the scroll area round it (K776,
+      probe Q35: a list, a table and a tree, disabled themselves or inside a disabled widget; on X the outer
+      `QScrollArea` scrolls 60 a notch); `ListInteraction::QtItemView`'s doc states it. Crate work: the disabled
+      `ViewFrame` takes the wheel from its view and passes it on to what is round it, and the README's line goes.
+      Crate: gpui; size S; checked: K776, limits.md L238; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
       README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
       fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner
@@ -5359,24 +5373,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *Core round 60 (2026-12-24):* K289 stands (probe Q35 had nothing to measure here): crate work, `TableMirror`
       keeps the current cell on its item through a sort, as Qt's current index and its selection follow it; then the
       limits row closes, class D; size S.
-- [ ] [error 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
-      disabled rows and Control keys beyond K274 to K277: Control with Page Up and Page Down, and a list's
-      Control with Home and End, select the row they reach alone, as the measured Control keys that reach
-      another row do (K277); Tab past two or more disabled rows side by side steps over them all, and
-      Shift+Tab with the last row disabled leaves the table; where every row after a removed current row is
-      disabled the nearest enabled row before it is made current. K274 to K277 measured the rest of the
-      disabled rows and the Control keys (the design ruling on disabled rows, its N rules); these cases follow
-      the measured rules and are said "not measured" in the crate's docs. Crate: gpui; size S; checked:
-      `widgets/current_item.rs`, `CurrentItem`, `CurrentItem::key_skipping` and
-      `CurrentItem::removed_skipping` docs; release in the sorting: 0.8.3. Measured since (51a324c7c):
-      kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
-      Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
-      case of a removed current row with only disabled rows after it was not looked up here.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K777): where every row after a removed current
-      row is disabled, the nearest enabled row before it becomes current and selected, whether the removed row was
-      selected or not, in `QListWidget`, `QTableWidget`, `QListView` and `QTableView`, as
-      `CurrentItem::removed_skipping` does. Crate work: the docs of `CurrentItem::key_skipping` and
-      `CurrentItem::removed_skipping` cite K290, K291 and K777 as measured; size S.
+- [ ] [error 0.8.3] (KDE K777) gpui, `CurrentItem`'s docs: `CurrentItem::key_skipping` and
+      `CurrentItem::removed_skipping` call their own rules "not measured" for cases KDE was measured in since,
+      each as the crate does it: Control with Page Up and Page Down and a list's Control with Home and End select
+      the row they reach alone (K290), Tab past two or more disabled rows side by side steps over them all and
+      Shift+Tab with the last row disabled leaves the table (K291), and where every row after a removed current
+      row is disabled the nearest enabled row before it becomes current and selected, whether the removed row was
+      selected or not (K777, probe Q35: `QListWidget`, `QTableWidget`, `QListView`, `QTableView`). Crate work: the
+      docs cite K290, K291 and K777 as measured; several rows removed at once, a page from a view scrolled part of
+      a row and the hovers the limits row names stay not measured. Crate: gpui; size S; checked: K290, K291, K777,
+      limits.md 'gpui's tables and lists, disabled rows, Control keys, removals, pages and hovers beyond K217 and
+      K274 to K277'; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
       arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
       them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
@@ -5522,46 +5529,25 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 at a scale the probes did not read, or with rows of
-      another height) egui-widgets, `date_picker`, the names' row: Below scale 1 at a scale the probes did not
-      read, or with rows of another height, the calendar's rows are laid at egui's row height, not at the height
-      of KDE's table. Where the probes read it (167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, for
-      rows 24 high at 1 as KDE's), the calendar lays its rows at KDE's table height (193e595bb, `row_height`).
-      At any other scale below 1, and under a theme whose rows are not 24 high (another font or text scale),
-      KDE's table was not measured; the pen's lower row, the line, the fill's last row and the tie columns
-      follow the calendar's own height (at the scales read, rows of 24 give 16 tie columns other than KDE's).
-      Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
-      `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
-      release: what a measurement must settle is settled before its release (the rationale's C14).
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K778): `KDatePicker` alone lays its table at
-      K488's rule, H = 7 (h + 6) + round(round(s Wh) / s) − Wh, at sixteen scales from 0.2 to 1 and Noto Sans 8, 10,
-      14 and 20 pt, and `KDateComboBox`'s popup at its hint 7 (h + 6) at every one (48 of 48 each), h the font's
-      height rounded; `DateTablePlacement::KDateTable`'s doc states both. Crate work: `date_picker` lays its rows at
-      H / 7 by whichever of the two the calendar stands for, at every scale and font; size S.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
-      interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
-      the current item whole one double-click interval later, by a rule partly not measured. Measured by
-      probes P1b and P17 (KP-16, KP-17) and built: counted from the press; a press of any button on a row
-      starting it, with Ctrl or Shift too, on the current row too, a second press anew, one on a disabled
-      row, under the rows or on no row not; any key the view receives while it holds the focus (one that
-      changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
-      focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
-      A key ends it as it goes down, its release does not (K444, probe G4). Not measured: a side bar's
-      rows (no wait); other intervals than 400 ms; the 57 to 147 ms the scroll came after the interval
-      offscreen. Crate: egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17, K444; the tests
-      `a_press_shows_its_row_whole_one_double_click_interval_later`,
-      `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
-      `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
-      `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
-      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
-      measured; release in the sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K779 to K781): KDE's page list waits as a list
-      does (a left, right or middle press starts it; a key ends it, the focus leaving by Tab does not), so 'a side
-      bar's rows (no wait)' is wrong; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key held
-      past the wait's end ends it at its press, a Shift held from before the press does not.
-      `SidebarInteraction::KPageView`'s and `ListInteraction::QtItemView`'s docs state it. Crate work: the side
-      bar's rows wait as the list's, the interval from `timings.double_click_ms`, and the README's 'not measured'
-      lines go; size S. The lag after the interval is its own entry below.
+- [ ] [error 0.8.3] (KDE K778) egui-widgets, the date picker's rows: `date_picker` lays its rows at KDE's table
+      height only at the scales the probes read before Q35 and for rows 24 high at 1 (193e595bb, `row_height`); at
+      any other scale below 1, and under a theme whose rows are not 24 high (another font or text scale), at
+      egui's row height. KDE's table is measured at every scale and font now (K778, probe Q35: `KDatePicker` alone
+      at K488's rule, H = 7 (h + 6) + round(round(s Wh) / s) − Wh, at sixteen scales from 0.2 to 1 and Noto Sans
+      8, 10, 14 and 20 pt; `KDateComboBox`'s popup at its hint 7 (h + 6) at every one; 48 of 48 each), as
+      `DateTablePlacement::KDateTable`'s doc states. Crate work: `date_picker` lays its rows at H / 7 by whichever
+      of the two the calendar stands for, at every scale and font. Crate: egui-widgets; size S; checked: K778,
+      K488, the test `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K779) egui-widgets, the side bar's wait: the list and the table wait one double-click
+      interval after a press on a row before showing the current row whole (K348, K303, K362, K363, K444; built),
+      the side bar's rows do not, and the README's Limits say "Not measured: a side bar's rows (they start no
+      wait), other intervals than 400 ms". KDE's page list waits as a list does (K779, probe Q35: a left, right or
+      middle press on a row starts it, a key ends it at its press, the focus leaving by Tab does not), at 200 and
+      1000 ms as at 400, counted from the press (K780), and a key held past the wait's end ends it at its press, a
+      Shift held from before the press not (K781); `SidebarInteraction::KPageView`'s doc states it. Crate work:
+      the side bar's rows wait as the list's, at `timings.double_click_ms`, and the README's 'not measured' words
+      for the side bar and the intervals go. Crate: egui-widgets; size S; checked: K779 to K781; release in the
+      sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole) the scroll's lag: probe
       Q35 saw the scroll come 54 to 339 ms after the double-click interval, offscreen and on xcb alike, the machine
       loaded (kde-more.md K780); whether the lag is Qt's (a second delay) or the load's was not read. Crate:
@@ -5945,10 +5931,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `fira_mono_s_tables_are_read_as_qt_reads_them_through_the_public_functions`,
       `a_push_button_centres_its_label_on_the_width_drawn` and
       `k708_k709_a_push_button_cuts_its_line_inside_its_edge_a_check_box_at_its_label`;
-      Run: QU's `sweep` at scale 1.25 with the pen x on a half pixel at 40 pt and more, a title whose
-      last letter kerns at its right edge, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
-      pair, `hintstyle` medium and full; release in
-      the sorting: 0.8.3.
+      probe Q35 ran QU's `sweep` at 1.25, 1.5 and 1.75 with the pen on a half pixel at 24 to 72 pt, titles whose
+      marked letter kerns at their right edge, faces with an odd thickness, with embedded bitmaps and with a
+      thickness of 0, and `hintstyle` medium and full (K783 to K788); release in the sorting: 0.8.3.
       *Core round 60 (2026-12-24):* probe Q35 (kde-more.md K783 to K788) read the rest: hinting medium and full
       (K783: the rule holds on Qt's whole-pixel metrics; what the functions lack is the entry [error 0.8.3] (KDE
       K783)), an odd thickness halved down (K784, built: `qt_mnemonic_line` answers it), a thickness of 0
@@ -5959,15 +5944,41 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       length and its start's binary magnitude), so `aliased_columns` keeps refusing it; a thickness of 0's rows and
       a negative one; how Qt takes a bitmap face's metrics; the 8 cut misses' cause (K786); a face with `hhea`'s
       pair alone; the hinted descent under a fallback face; a pen left of the window's edge; light at 1.5; disabled
-      labels; other faces and controls. Run: probe Q37 (the work folder's `prep/next-round-pending.md`).
+      labels; other faces and controls.
+      *Core round 61 (2026-12-24):* what is left, each with its run. Probe Q37 (the work folder's
+      `prep/next-round-pending.md`, its first candidate) settles one point alone: the first column at an exact half
+      under a wide aliased pen (K785). None of the others is in Q37: (1) a thickness of 0, whose rows FontAwesome's
+      ink hid (K784): QU's `sweep` with the marked piece a space (`& `) in FontAwesome at 1, 1.25 and 2; (2) a
+      negative thickness, which no installed face has (K784): the repository's Fira Mono with
+      `post.underlineThickness` set to -50, loaded by `QFontDatabase::addApplicationFontFromData`, through QU's
+      `sweep`; (3) how Qt takes a bitmap face's metrics, which `qt_line_ascent` and `qt_mnemonic_line` refuse
+      (AR PL New Sung follows the rule on Qt's own metrics, K784): QU's figures (`QFontMetricsF`'s ascent,
+      descent, `underlinePos` and `lineWidth`) of AR PL New Sung at QU's 35 sizes beside its tables as
+      `QRawFont::fontTable` gives them; (4) the cause of K786's 8 misses (Noto Sans `&File` at 1.25, a mark that
+      does not kern, K670): titles whose mark does not kern and whose band passes the content's edge, and titles
+      whose mark kerns with the band inside it, at 1, 1.25 and 2, light and dark; (5) a face with `hhea`'s pair
+      alone, which no installed face is (K788): the repository's Fira Mono with its OS/2 table cut to 77 bytes,
+      loaded as in (2); (6) the hinted descent under a fallback face: QU's `sweep` under `hintstyle` full of a
+      label whose marked letter Qt takes from a fallback face, its rows against that face's figures; (7) a pen left
+      of the window's edge: QU's `sweep` with the pen moved to device x -0.5 to -8 by `QPainter::translate`; (8)
+      light at 1.5: K786's `kernbig` titles in light at 1.5; (9) disabled labels: QU's widget lines with each
+      control disabled, light and dark, at 1 and 2; (10) other controls: a `QGroupBox`'s title and a `QTabBar`'s
+      tab with a mnemonic (K627 saw one solid row), QU's seven faces, at 1, 1.25 and 2; other faces than QU's seven
+      are QU's `sweep` on each family `QFontDatabase` lists (Q35's `faces` read 752 families' tables). No run reads
+      a file under /usr itself: (2) and (5) take the repository's font, the rest Qt's own API.
 - [ ] [error 0.8.3] (KDE K783) fonts/text_width/mnemonic_line.rs, what probe Q35 measured that the functions leave
       out: under hinting medium or full at scale 1 Qt's ascent and descent are each round(units × px / unitsPerEm)
       whole px, the position and `lineWidth` unchanged, and the rule's rows and columns hold with them (K783, 704 of
       704); `qt_line_ascent` and `qt_mnemonic_line` give light's metrics alone and take no hinting. A title's band
       (antialiased) is cut at the content's right edge too, rounded halves up as its left (K786: 376 of 384 so; the
       8 others Noto Sans `&File` at 1.25, whose mark does not kern, K670), which `QtMnemonicLine::cut_to_label`
-      refuses. Crate: native-theme; size S; checked: K783, K786, K787. Fix: the hinting as an input (additive), and
-      the right cut of an antialiased band where the mark kerns; release in the sorting: 0.8.3.
+      refuses. Which cuts: K787 found every cut band of Q35's titles passing the content's edge and none cut inside
+      it, and K670 (QU) and K786's 8 misses keep whole a band that passes the edge as the clip rounds it (halves
+      up) where the mark does not kern (Noto Sans `&File` at 1.25); both hold, so Qt cuts where the mark kerns, and
+      takes off only what passes the edge. Crate: native-theme;
+      size S; checked: K670, K783, K786, K787. Fix: the hinting as an input (additive), and the right cut of an
+      antialiased band where the mark kerns, at the content's right edge rounded halves up; release in the
+      sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
@@ -6102,52 +6113,36 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
-      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
-      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (K348, K303). Measured since by probes P1b and P17 (K362, K363): counted from the
-      press, anew at a second press, started by any press on a row (left with or without Control or Shift,
-      right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
-      focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
-      nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
-      nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
-      400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
+- [ ] [error 0.8.3] (KDE K779) iced, the side bar's wait: the list and the table wait one double-click interval
+      after a press on a row before showing the current row whole (K348, K362, K363; built: tests
       `a_press_shows_the_current_row_one_double_click_later`,
-      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
-      K363, the ruling on the probes P1 to P8 (§2.1, §5). Run: K363's set-up on a page list's rows, at
-      another interval, and with a key held past the end; release in the sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K779 to K781): KDE's page list waits as a list
-      does; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key ends it as it goes down, held
-      past the end or not, and a Shift held from before the press does not. Crate work: iced's `SideBar` waits as
-      its `List`, and the README's 'not measured' line goes; size S.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
-      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
-      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
-      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
-      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
-      item and under the items; release in the sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K789): KDE's page list's right and middle
+      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`), while a press on the `SideBar` scrolls
+      nothing, then or later, and the README says "Not measured: a side bar's rows (no wait); what ends the wait
+      at other intervals than 400 ms; whether KDE ends it at a key's press or its release". KDE's page list waits
+      as a list does (K779, probe Q35), at 200 and 1000 ms as at 400, counted from the press (K780), a key ending
+      it as it goes down, held past the wait's end or not, a Shift held from before the press not (K781). Crate
+      work: the `SideBar` waits as the `List`, and the README's 'not measured' words for those three go. Crate:
+      iced; size S; checked: K779 to K781; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K789) iced, the side bar's right and middle presses: the `SideBar` takes a right or a
+      middle press as a list's (K293, K300, measured on a list; test
+      `the_right_and_middle_buttons_press_as_a_lists`): it chooses the row and goes on to what is round the bar,
+      and the README says so "measured on a list, not on the page list". KDE's page list's right and middle
       presses choose the row, show its page and give the list the focus, as the left; a press under the rows gives
-      the focus and keeps the current row and its page. Crate work: check `SideBar` against K789 (a press under the
-      rows too) and say measured in the README; size S.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
-      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
-      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
-      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
-      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K790): in a `QListWidget` and a `QListView`
-      with a row current, Left and Right, with Control or not, change nothing and reach the window, light and dark,
-      both directions; a table moves its current cell's column first. Crate work: check iced's `List` against K790
-      and say measured in the README; size S.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
-      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
-      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
-      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
-      0.8.3.
-      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K791): Page Down and Page Up move the current
-      row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as Page Down, no page key
-      reaching the window (the FlatList and List faces). Crate work: iced's `SideBar` answers them so
-      (`key_target`); size S.
+      the focus and keeps the current row and its page; the right press also goes on as a context menu event
+      (K789, probe Q35). Crate work: check the `SideBar` against K789, a press under the rows too, and the README
+      names K789. Crate: iced; size S; checked: K789; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K790) iced, Left and Right with a row current: the `List` was built from K293 and K349,
+      which measured Left and Right, with Control and without, on a list with no row current (test
+      `from_no_current_row_left_and_right_choose_the_first`). With a row current KDE's list changes nothing at
+      Left and Right, with Control or not, and the keys reach the window, light and dark, both directions (K790,
+      probe Q35; a table moves its current cell's column first). Crate work: check the `List` against K790 and say
+      measured in the README. Crate: iced; size S; checked: K790; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K791) iced, the side bar's page keys: the `SideBar` answers Up, Down, Home and End alone
+      and leaves Page Up and Page Down to what is round the bar (`key_target`; the README: "KDE's page list's page
+      keys not measured, K278"). KDE's page list moves the current row by the rows wholly shown less one at Page
+      Down and Page Up, the page following, Ctrl+Page Down acting as Page Down, no page key reaching the window
+      (K791, probe Q35, the FlatList and List faces). Crate work: the `SideBar` answers them so, and the README's
+      line goes. Crate: iced; size S; checked: K791; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 
