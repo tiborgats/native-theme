@@ -1017,6 +1017,20 @@ pub(crate) fn bottom_line_width(part: &PartStyle) -> Option<f32> {
     })
 }
 
+/// The colour of the line along `part`'s bottom side, where its stroke is stated and paints
+/// there: a stroke on every side's colour, the bottom side's paint of one stated per side;
+/// `None` where the stroke is not stated or the bottom side has no paint.
+pub(crate) fn bottom_line_color(part: &PartStyle) -> Option<Rgba> {
+    if !part.stated.contains(PartStated::STROKE) {
+        return None;
+    }
+    match &part.stroke {
+        Stroke::None => None,
+        Stroke::Uniform { color, .. } => Some(rgba(*color)),
+        Stroke::Complex(sides) => sides.bottom.paint.fallback_color().map(rgba),
+    }
+}
+
 /// Whether `part` states a per-side stroke that draws a line on no side: no line at all.
 fn no_side_drawn(part: &PartStyle) -> bool {
     let Stroke::Complex(sides) = &part.stroke else {
@@ -1636,11 +1650,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 "list.header(NONE).fill",
                 notes,
             ),
-            table_header_line: fill(
-                &l.header_separator(table(S::NONE, false)),
-                "list.header_separator(NONE).fill",
-                notes,
-            ),
+            table_header_line: bottom_line_color(&l.header(table(S::NONE, false))),
             table_row: [
                 state_fill(
                     &l.highlight(table(S::HOVER, false)),

@@ -4659,7 +4659,6 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" },
   { path = "visuals.table.column_stroke.color", scope = "list" },
   { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_width is stated and list.grid_shown is not Some(false): the column line's" },
-  { path = "visuals.table.header_stroke.color", scope = "list", when = "the theme states no list.header_separator(NONE).fill" },
   { path = "visuals.table.row_stroke.color", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
 
@@ -4717,15 +4716,15 @@ verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_fill", scope = "list" }]
 
 ["list.header(NONE).stroke.color"]
-verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 had no header line of the header's own; the colour of the header's stroke, whose bottom side is the line under the header (kde.md B22), which egui_extras draws in its one header_stroke in list.header_separator(NONE).fill's colour (kde-breeze states the two alike)"
-sub_tag  = "egui-limited"
-upstream = "egui_extras: a header line colour of the header row's own beside TableStyle::header_stroke, which the 0.8.0 build fills from list.header_separator(NONE).fill"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line of the header's own; the colour of the line under the header, the bottom side of the header's stroke (kde.md B22; mapping::build::bottom_line_color), egui_extras' header_stroke, its line between the header and the body (egui-0.38.0 src/style/table_style.rs, TableStyle::header_stroke); unstated, egui_extras' own"
+probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
 
 ["list.header(NONE).stroke.width"]
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_stroke.width", scope = "list" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (kde.md B22, kde-more.md K818: 1 logical px); the width of the line under the header, the bottom side of the header's stroke (mapping::build::bottom_line_width), whose colour is list.header_separator(NONE).fill; unstated, egui_extras' own, Stroke::NONE, never the line between two titles (list.header_separator(NONE).min_size[0])"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (kde.md B22, kde-more.md K818: 1 logical px); the width of the line under the header, the bottom side of the header's stroke (mapping::build::bottom_line_width), whose colour is that side's (list.header(NONE).stroke.color); unstated, egui_extras' own, Stroke::NONE, never the line between two titles (list.header_separator(NONE).min_size[0])"
 probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
 
 ["list.header(NONE).min_size[1]"]
@@ -4773,10 +4772,11 @@ tested_by = "T18(a)"
 probe     = 700
 
 ["list.header_separator(NONE).fill"]
-leaf    = "list.header_separator_color"
-verdict = "scoped"
-sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
-note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so native-theme-egui-widgets' table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
+leaf     = "list.header_separator_color"
+verdict  = "unmappable"
+note     = "the colour of the line between two column titles, never the line under the header, which is list.header(NONE)'s bottom stroke (kde.md B22); the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
 
 ["list.rows_end_at_last_column"]
 verdict  = "unmappable"

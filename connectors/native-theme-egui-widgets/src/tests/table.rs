@@ -1400,7 +1400,10 @@ fn a_disabled_table_asks_every_part_disabled() -> TestResult {
                 _ => None,
             })
             .collect();
-        let under = between;
+        // the line under the header, the bottom side of the disabled header's stroke (kde.md B22)
+        let [_, _, under, _] = native_theme_egui::edge_strokes_of(&r.list.header(q(off, false)));
+        let under = under.ok_or("the line under the header")?.color;
+        assert!(lines.contains(&under), "{scheme:?}: no line in {under:?}");
         assert!(lines.contains(&grid), "{scheme:?}: no line in {grid:?}");
         let other: Vec<_> = lines
             .iter()
@@ -3955,6 +3958,33 @@ fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
     Ok(())
 }
 
+/// From right to left a resting handle is the column line where the theme states no grid width
+/// as well (decision §12): under adwaita, whose column line is egui_extras' own `Stroke::NONE`,
+/// it draws no line of egui's resting resize stroke, between two columns or at the table's edge.
+#[test]
+fn from_right_to_left_under_none_a_resting_handle_is_the_column_line() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::themed(&theme, Direction::Rtl, [column, column], None);
+    let (titles, _) = table.pass(idle());
+    let (_, out) = table.pass(idle());
+    for line in [first_handle(titles).x, titles[1].left()] {
+        let drawn = flat(&out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points, stroke }
+                    if points[0].x == points[1].x && (points[0].x - line).abs() < 1.0 =>
+                {
+                    Some(stroke)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(drawn, [], "{line} at rest");
+    }
+}
+
 /// A table of `columns` in `ctx` with `setup`, in a horizontal `ScrollArea` 200 wide at the
 /// window's right edge, scrolled to `offset` in this pass where given: its titles in the
 /// application's order and the scroll area's view.
@@ -5107,7 +5137,10 @@ fn window_right(ctx: &egui::Context) -> f32 {
 /// From right to left a column that takes the room the others leave is shared out of the view
 /// in every pass as egui_extras shares it from left to right, its right edge at the view's: after
 /// the view widens from one its least width overflowed, and after another theme, with another
-/// scroll bar, is installed (review E must-fix 1 (b), (c)).
+/// scroll bar, is installed (review E must-fix 1 (b), (c)). kde-breeze states the grid's width;
+/// adwaita does not, so its resize line at rest is egui's own from left to right and the column
+/// line from right to left (decision §12), and the rest differs by the two lines' widths, the
+/// 1 px the README's Limits name.
 #[test]
 fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
     use native_theme_egui::native_theme::Direction;
@@ -5123,13 +5156,27 @@ fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
         let adwaita = NtTheme::preset(Preset::Adwaita);
         atlas_of(&adwaita, |c| c.with_direction(direction)).install(&ctx);
         let other = settled(&ctx, columns, 400.0);
-        (narrow, wide, other, window_right(&ctx))
+        let mut lines = [0.0; 2];
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                let v = ui.visuals();
+                lines = [v.table.column_stroke.width, v.table_resize_stroke().width];
+            });
+        });
+        (narrow, wide, other, window_right(&ctx), lines)
     };
-    let (narrow, wide, other, right) = run(Direction::Rtl);
-    let (ltr_narrow, ltr_wide, ltr_other, ltr_right) = run(Direction::Ltr);
+    let (narrow, wide, other, right, _) = run(Direction::Rtl);
+    let (ltr_narrow, ltr_wide, ltr_other, ltr_right, [column, resize]) = run(Direction::Ltr);
     assert_eq!(narrow.1, ltr_narrow.1, "overflowing");
     assert_eq!(wide.1, ltr_wide.1, "widened");
-    assert_eq!(other.1, ltr_other.1, "in the other theme");
+    assert_eq!((column, resize), (0.0, 1.0), "adwaita's two lines");
+    let rest = |shared: &[f32]| shared.get(1).copied();
+    assert_eq!(
+        rest(&other.1).zip(rest(&ltr_other.1)).map(|(r, l)| r - l),
+        Some(resize - column),
+        "in the other theme, the line set aside"
+    );
+    assert_eq!(other.1.first(), ltr_other.1.first(), "the first column");
     assert_ne!(wide.1.get(1), other.1.get(1), "the themes set aside alike");
     // the first column as far in from the view's right edge as from its left left to right
     for ((titles, _), (ltr, _)) in [(wide, ltr_wide), (other, ltr_other)] {

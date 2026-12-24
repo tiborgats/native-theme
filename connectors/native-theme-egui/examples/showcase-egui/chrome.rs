@@ -246,10 +246,14 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
     let stated = bar
         .as_ref()
         .map_or([None; 4], native_theme_egui::padding_of);
+    // inside the lines the bar's frame draws on its sides, as the frame's own margin is
+    let lines = bar
+        .as_ref()
+        .map_or([None; 4], |bar| demo::bar_side_lines(bar, 2));
     seams.frame.inner_margin = demo::pad_unstated(
         seams.frame.inner_margin,
         stated,
-        [margin.unwrap_or(TOOLBAR_PADDING); 4],
+        demo::inside_lines([margin.unwrap_or(TOOLBAR_PADDING); 4], lines),
     );
     // Where the theme states the bar's height, `toolbar.bar(NONE).min_size[1]`, the bar stays
     // that tall: the toolbar scope's row (`interact_size.y`) is the stated height less the frame
@@ -938,10 +942,13 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
     let stated =
         demo::value(ui, |r| native_theme_egui::padding_of(&r.status_bar.bar)).unwrap_or([None; 4]);
     let (vertical, horizontal) = status_bar_padding(ui);
+    // inside the lines the bar's frame draws on its sides, as the frame's own margin is
+    let lines =
+        demo::value(ui, |r| demo::bar_side_lines(&r.status_bar.bar, 0)).unwrap_or([None; 4]);
     seams.frame.inner_margin = demo::pad_unstated(
         seams.frame.inner_margin,
         stated,
-        [vertical, horizontal, vertical, horizontal],
+        demo::inside_lines([vertical, horizontal, vertical, horizontal], lines),
     );
     let chosen = app.chosen_icons();
     let out = egui::Panel::bottom("status-bar")
@@ -1843,14 +1850,21 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
     .flatten();
     // The line the tabs stand on, the bottom side of `tab.bar(NONE).stroke` where the theme
     // states the bar's stroke (kde-breeze: 1 px in the frame's colour, kde-more.md K813), open
-    // under the selected tab (K249); where it states none, the separator's line,
-    // `separator.thickness` in `separator.color`, from edge to edge, as the gpui showcase's.
+    // under the selected tab inside its own side lines, which meet it (K249, K814: a tab
+    // 0..80 opens 1..78); where it states none, the separator's line, `separator.thickness` in
+    // `separator.color`, from edge to edge, as the gpui showcase's.
     let (width, colour, open) = match bar_line {
         Some(line) => {
             let line = line.unwrap_or(egui::Stroke::NONE);
+            let sides = demo::value(ui, |r| {
+                let [_, right, _, left] =
+                    native_theme_egui::edge_strokes_of(&r.tab.tab(WidgetState::SELECTED));
+                [left, right]
+            });
             let open = ui
                 .ctx()
-                .data(|d| d.get_temp::<egui::Rect>(demo::selected_tab_id("chrome.page_tabs")));
+                .data(|d| d.get_temp::<egui::Rect>(demo::selected_tab_id("chrome.page_tabs")))
+                .map(|tab| inside_side_lines(tab, sides));
             (line.width, line.color, open)
         }
         None => {
@@ -1890,6 +1904,21 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
     }
     app.registry
         .place_on(ui.ctx(), response.layer_id, "chrome.page_tabs.rule", rect);
+}
+
+/// `tab`'s columns inside its left and right `sides`' lines, where it has them.
+fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) -> egui::Rect {
+    let Some([left, right]) = sides else {
+        return tab;
+    };
+    let mut inside = tab;
+    if let Some(left) = left {
+        inside.min.x += left.width;
+    }
+    if let Some(right) = right {
+        inside.max.x -= right.width;
+    }
+    inside
 }
 
 /// The content: the central panel surface fed from `colors.window.background` and

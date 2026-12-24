@@ -1244,15 +1244,15 @@ fn list(
     let own_table = &own.visuals.table;
     let table = &mut s.visuals.table;
     set_color(&mut table.header_fill, l.table_header);
-    // the lines' widths: the grid's `list.grid_width` and the header's line, whose colour is
-    // `list.header_separator`'s, the bottom side of `list.header(NONE)`'s stroke (kde.md B22,
-    // K818); unstated, egui_extras' own, `Stroke::NONE`
+    // the lines: the grid's, `list.grid_width` wide, and the header's, the bottom side of
+    // `list.header(NONE)`'s stroke, its colour and width (kde.md B22, K818); unstated,
+    // egui_extras' own, `Stroke::NONE`
     // (egui-0.38.0 `src/style/table_style.rs`, `TableStyle::default`), never another widget's
     for (line, own_line, color, width) in [
         (
             &mut table.header_stroke,
             own_table.header_stroke,
-            l.table_header_line.or(l.grid),
+            l.table_header_line,
             l.header_line_width,
         ),
         (
@@ -3714,13 +3714,15 @@ mod tests {
             for (part, other) in parts.iter().zip(patched) {
                 assert_ne!(color(part)?, color(other)?, "{scheme:?}: the rule changes");
             }
-            let [
-                table_header,
-                table_line,
-                table_hovered,
-                table_selected,
-                table_stripe,
-            ] = patched.map(|part| PartPatch::new().fill(part.fill.clone()));
+            let [table_header, _, table_hovered, table_selected, table_stripe] =
+                patched.map(|part| PartPatch::new().fill(part.fill.clone()));
+            // the line under the header is the bottom side of the header's own stroke, not the
+            // separator's fill, which the table's rules leave as the plain list's
+            let line_color = hovered
+                .fill
+                .fallback_color()
+                .ok_or("kde-breeze states the hovered row's fill")?;
+            let table_header = table_header.stroke(Stroke::uniform(1.0, line_color));
             let row = l.row(S::NONE).padding;
             let padding = Edges::new(row.left, row.right, row.right, row.left);
             assert!(
@@ -3732,7 +3734,6 @@ mod tests {
                 .list(
                     rule(S::NONE)
                         .header(table_header)
-                        .header_separator(table_line)
                         .row(PartPatch::new().padding(padding)),
                 )
                 .list(rule(S::HOVER).highlight(table_hovered))

@@ -63,7 +63,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// `input.interaction`, the field binds no platform's rule: it holds the range and step the
 /// application gives, text counts as a number where Rust's `f64::from_str` reads one of the
 /// range, the application's [`Self::decimal_separator`] read as `.` first, and is unfinished
-/// otherwise, a group separator is no part of a number, nothing typed is refused or tidied, and
+/// otherwise, a group separator is no part of a number, a `.` the decimal separator is not
+/// leaves the text unfinished as a group separator does, nothing typed is refused or tidied, and
 /// Enter and Escape
 /// are egui's `TextEdit`'s, which let go of the focus. With [`Self::parse`] the text is the
 /// application's: a number where that reads one of the range, else unfinished. The response is
@@ -265,6 +266,13 @@ impl<'a> SpinBox<'a> {
         let read = match &self.parse {
             Some(parse) => of_range(parse(text)),
             None if self.qt => self.numbers().read(text),
+            // only the application's decimal separator is the point: a `.` it is not, or its
+            // group separator, leaves the text unfinished
+            None if (self.separator != '.' && text.contains('.'))
+                || (self.group != self.separator && text.contains(self.group)) =>
+            {
+                Reading::Unfinished
+            }
             None if self.separator == '.' => of_range(text.parse::<f64>().ok()),
             None => {
                 let text = text.replace(self.separator, ".");

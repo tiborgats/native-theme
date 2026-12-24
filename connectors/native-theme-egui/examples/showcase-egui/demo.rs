@@ -437,6 +437,54 @@ pub(crate) fn unstated_sides(padding: [Option<f32>; 4]) -> Option<String> {
     (!sides.is_empty()).then(|| sides.join(", "))
 }
 
+/// The widths of the lines a bar's frame draws side by side inside its margin, top, right,
+/// bottom and left, as the connector lays a toolbar's or a status bar's (its frame's margin
+/// grown by each, the install plugin drawing them): a stroke stated per side that
+/// `Stroke::prevailing` does not reduce, every corner between two sides whose lines differ
+/// square, and not a line on the `facing` side alone (top 0, right 1, bottom 2, left 3), which
+/// the panel's separator draws. `None` on a side with no such line, and on every side where
+/// the frame draws none.
+pub(crate) fn bar_side_lines(part: &native_theme::PartStyle, facing: usize) -> [Option<f32>; 4] {
+    let none = [None; 4];
+    let stated = part.stated.contains(native_theme::PartStated::STROKE);
+    if !stated || !matches!(part.stroke.prevailing(), native_theme::Stroke::Complex(_)) {
+        return none;
+    }
+    let sides = native_theme_egui::edge_strokes_of(part);
+    let drawn: Vec<usize> = (0..4)
+        .zip(sides)
+        .filter_map(|(at, side)| side.map(|_| at))
+        .collect();
+    if drawn.is_empty() || drawn == [facing] {
+        return none;
+    }
+    let Some([tl, tr, br, bl]) = native_theme_egui::corners_of(part) else {
+        return none;
+    };
+    let [top, right, bottom, left] = sides;
+    let square = |a: Option<egui::Stroke>, b: Option<egui::Stroke>, r: f32| a == b || r == 0.0;
+    let squares = square(top, left, tl)
+        && square(top, right, tr)
+        && square(bottom, right, br)
+        && square(bottom, left, bl);
+    if !squares {
+        return none;
+    }
+    sides.map(|side| side.map(|s| s.width))
+}
+
+/// `fill` with each side's line of `lines` added, where it has one: a fallback padding inside
+/// the lines a bar's frame draws ([`bar_side_lines`]).
+pub(crate) fn inside_lines(fill: [f32; 4], lines: [Option<f32>; 4]) -> [f32; 4] {
+    let mut out = fill;
+    for (side, line) in out.iter_mut().zip(lines) {
+        if let Some(line) = line {
+            *side += line;
+        }
+    }
+    out
+}
+
 /// `margin` with each side `padding` (top, right, bottom, left) leaves unstated set to that
 /// side of `fill`, as `convert::to_margin` sets a frame's margin, and each stated side as it
 /// is: a frame whose stated sides its surface already pads by takes a fallback on the others.
@@ -3342,6 +3390,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     if let Some(r) = flare {
                         ui.add_space(r);
                     }
+                    // a pass that shows no selected tab keeps none of an earlier pass's
+                    ui.ctx().data_mut(|d| {
+                        d.remove::<egui::Rect>(selected_tab_id(bar.element));
+                    });
                     let mut selected_tab = None;
                     // of the bar's tabs only the one left last fades out
                     let among = ui.scope_id().with(bar.kind);

@@ -5695,6 +5695,60 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
     Ok(())
 }
 
+/// A toolbar whose stated stroke is a line above and one below, which its frame draws side by
+/// side inside its margin (datums-decision §11), keeps that room under the showcase's own
+/// padding where the theme states none: macos-tahoe patched to a 2 px line on top and a 3 px
+/// one at the bottom, square corners, its first button `TOOLBAR_PADDING` in from the top line.
+#[test]
+fn an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines() -> Result<(), String> {
+    use crate::chrome::TOOLBAR_PADDING;
+    use native_theme::{
+        Color, Corners, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+        ToolbarPatch, ToolbarRule, WidgetPatchMap,
+    };
+    let side = |width: f32| StrokeSide {
+        width,
+        paint: Paint::Solid(Color::new(1.0, 0.0, 0.0, 1.0)),
+    };
+    let none = StrokeSide {
+        width: 0.0,
+        paint: Paint::None,
+    };
+    let stroke = Stroke::sides(
+        side(2.0),
+        none.clone(),
+        side(3.0),
+        none,
+        StrokeAlign::Inside,
+    );
+    let bar = PartPatch::new().stroke(stroke).corners(Corners::NONE);
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().toolbar(ToolbarPatch::new().rule(ToolbarRule::new().bar(bar))),
+    );
+    let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-tahoe", |r| {
+        (r.layout.container_margin.is_none()).then_some(patch)
+    })?;
+    assert!(
+        native_theme_egui::padding_of(&r.toolbar.bar(native_theme::WidgetState::NONE))
+            .iter()
+            .all(Option::is_none),
+        "macos-tahoe states no toolbar padding"
+    );
+    let bar = place_of(&harness, "chrome.toolbar");
+    let first = place_of(&harness, "chrome.toolbar.command_palette");
+    assert!(
+        (first.top() - bar.top() - 2.0 - TOOLBAR_PADDING).abs() < 0.5,
+        "the toolbar's first button is {} from the bar's top, not 2 + {TOOLBAR_PADDING}",
+        first.top() - bar.top()
+    );
+    assert!(
+        (first.left() - bar.left() - TOOLBAR_PADDING).abs() < 0.5,
+        "the toolbar's first button is {} from the bar's left, not {TOOLBAR_PADDING}",
+        first.left() - bar.left()
+    );
+    Ok(())
+}
+
 /// The macos-tahoe atlas the showcase installs, with its 0.8.0 themes' `layout.widget_gap` and
 /// `toolbar.item_gap` unstated, as no bundled preset leaves both (`OldAtlas::edited`), installed
 /// into `harness`: the case where the chrome's own constants for that role stand.
@@ -19293,10 +19347,11 @@ fn the_tables_routes_name_where_its_rows_and_grid_end() {
 
 /// The Basic page's table alone is egui_extras' (`table::Table`, in its `Role::List` scope): no
 /// other listed element of the page names a field of the list scope's `visuals.table`, the
-/// List's in that scope, every other in none, and the table's cell sides, header fill and the
-/// colour of the line under its header name the fields egui_extras draws them from. The lines'
-/// widths, `list.grid_width` (core round 62) and the bottom side of `list.header(NONE)`'s stroke, are
-/// no homes of the table's elements yet (`docs/showcase-elements.toml`, the showcases' entry).
+/// List's in that scope, every other in none, and the table's cell sides and header fill name the
+/// fields egui_extras draws them from. The lines' widths, `list.grid_width` (core round 62), and
+/// the line under the header, the bottom side of `list.header(NONE)`'s stroke, its colour and
+/// width, are no homes of the table's elements yet (`docs/showcase-elements.toml`, the
+/// showcases' entry); `list.header_separator(NONE).fill` is the line between two titles.
 #[test]
 fn the_basic_table_alone_names_the_table_style() {
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
@@ -19337,16 +19392,6 @@ fn the_basic_table_alone_names_the_table_style() {
             "basic.table.header",
             "list.header(NONE).fill",
             "visuals.table.header_fill",
-        ),
-        (
-            "basic.table.frame",
-            "list.header_separator(NONE).fill",
-            "visuals.table.header_stroke.color",
-        ),
-        (
-            "basic.table.header",
-            "list.header_separator(NONE).fill",
-            "visuals.table.header_stroke.color",
         ),
     ] {
         let how = crate::info::listed_how(&manifest, id, home, &list);
@@ -20480,7 +20525,8 @@ fn the_basic_edit_button_is_lettered_in_the_toolbars_checked_label() -> Result<(
 /// bar none, its first title at the bar's left edge (`menu_bar.bar(NONE).padding`, kde-more.md
 /// K809); the page tab row its first tab 1 in from its left edge (`tab.bar(NONE).padding`,
 /// K814); and the rule under the tabs the bottom side of `tab.bar(NONE).stroke`, 1 px in its
-/// colour (K813), open under the selected tab (K249), where adwaita, which states no bar
+/// colour (K813), open under the selected tab inside its own side lines, which meet it (K249,
+/// K814), where adwaita, which states no bar
 /// stroke, keeps the separator's line from edge to edge.
 #[test]
 fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
@@ -20529,17 +20575,34 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
         })
         .collect();
     assert!(!spans.is_empty(), "no rule drawn in {:?}", line.color);
+    // open inside the selected tab's own side lines, which meet the rule (K249, K814)
+    let [_, right_side, _, left_side] =
+        native_theme_egui::edge_strokes_of(&r.tab.tab(WidgetState::SELECTED));
+    let [left_side, right_side] = [left_side, right_side]
+        .map(|side| side.map(|s| s.width).filter(|w| *w > 0.0))
+        .map(|side| side.ok_or("kde-breeze states the selected tab's side lines"));
+    let (left_side, right_side) = (left_side?, right_side?);
+    let opening = egui::Rangef::new(basic.left() + left_side, basic.right() - right_side);
     for span in &spans {
-        let under = span.x_range().intersection(basic.x_range());
+        let under = span.x_range().intersection(opening);
         assert!(
             under.span() <= 0.0,
-            "the rule runs under the selected tab: {span:?}"
+            "the rule runs inside the selected tab's side lines: {span:?}"
+        );
+    }
+    for column in [
+        basic.left() + 0.5 * left_side,
+        basic.right() - 0.5 * right_side,
+    ] {
+        assert!(
+            spans.iter().any(|span| span.x_range().contains(column)),
+            "the rule meets the selected tab's side line at {column}: {spans:?} beside {basic:?}"
         );
     }
     let drawn: f32 = spans.iter().map(egui::Rect::width).sum();
     assert!(
-        (drawn + basic.x_range().intersection(rule.x_range()).span() - rule.width()).abs() < 0.5,
-        "the rule is open under the selected tab alone: {spans:?} beside {basic:?}"
+        (drawn + opening.intersection(rule.x_range()).span() - rule.width()).abs() < 0.5,
+        "the rule is open inside the selected tab alone: {spans:?} beside {basic:?}"
     );
 
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");

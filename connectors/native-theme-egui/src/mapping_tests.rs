@@ -548,8 +548,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(226));
-    assert_eq!(tags.get("egui-limited").copied(), Some(101));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(227));
+    assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),

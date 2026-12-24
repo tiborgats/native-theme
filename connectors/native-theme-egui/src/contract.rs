@@ -527,9 +527,9 @@ fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
     if let Some(native) = panel_line(c, home) {
         return Ok(native);
     }
-    if home == "list.header(NONE).stroke.width" {
+    if home == "list.header(NONE).stroke.width" || home == "list.header(NONE).stroke.color" {
         // the line under the table's header, its stroke's bottom side
-        // (`mapping::build::bottom_line_width`)
+        // (`mapping::build::bottom_line_width`, `bottom_line_color`)
         let header =
             c.resolved
                 .list
@@ -539,6 +539,10 @@ fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
                         alternate: false,
                     },
                 ));
+        if home.ends_with(".color") {
+            return Ok(crate::mapping::build::bottom_line_color(&header)
+                .map_or(Native::Null, |x| Native::Color(convert::to_color32(x))));
+        }
         return Ok(
             crate::mapping::build::bottom_line_width(&header).map_or(Native::Null, Native::Number)
         );
@@ -2616,13 +2620,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => None,
             }
         }
-        // ---- the table's line under its header (`style::roles::list`): its own colour where
-        // stated, else the grid's ----
+        // ---- the table's line under its header (`style::roles::list`): the bottom side of the
+        // header's stroke, else egui_extras' own ----
         (Some("list"), _, None, "visuals.table.header_stroke.color") => {
-            match colour_at(c, "list.header_separator(NONE).fill")? {
-                Some(x) => Some(c32(x)),
-                None => colour_at(c, "list.grid_color")?.map(c32),
-            }
+            colour_at(c, "list.header(NONE).stroke.color")?.map(c32)
         }
         // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
         // the column lines; hidden, neither is drawn; unstated, as inherited ----

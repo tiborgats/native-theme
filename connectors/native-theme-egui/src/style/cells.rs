@@ -281,8 +281,10 @@ pub(crate) struct ListCell {
     pub highlight: [Read<Rgba>; 2],
     pub item: Text,
     pub header_text: Option<Rgba>,
-    /// The table's header and its line under the header, at rest.
+    /// The table's header at rest.
     pub table_header: Option<Rgba>,
+    /// The colour of the line under the header, the bottom side of `list.header(NONE)`'s stroke
+    /// (`mapping::build::bottom_line_color`).
     pub table_header_line: Option<Rgba>,
     /// The table's hovered and selected row.
     pub table_row: [Option<Rgba>; 2],

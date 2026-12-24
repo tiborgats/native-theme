@@ -730,6 +730,17 @@ fn under_adwaita_the_applications_decimal_separator_is_read() {
         typing.value, 2.5,
         "a group separator is no part of a number under None"
     );
+    let adwaita = installed_still(&NtTheme::preset(Preset::Adwaita));
+    let mut typing = Typing::in_ctx(adwaita, (0.0..=10_000.0, 1, 1.5), Some((',', '.')));
+    typing.type_over("2,5");
+    assert_eq!(typing.value, 2.5, "the application's separator");
+    typing.type_over("1.000");
+    assert_eq!(
+        typing.value, 2.5,
+        "a group of `.` is no decimal point under None"
+    );
+    typing.type_over("1.5");
+    assert_eq!(typing.value, 2.5, "nor is a `.` alone");
 }
 
 #[test]

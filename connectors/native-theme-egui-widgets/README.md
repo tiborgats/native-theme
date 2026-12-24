@@ -487,6 +487,16 @@ egui_extras' own `TableBuilder::striped`.
   or lack it, stands at the right again a pass after the view's width or an
   automatic column's width changes; what a column's cells use is measured where
   they are laid through `Look::each_col`.
+- From right to left a table's resize line at rest is its column line, under
+  every theme. From left to right, where the theme states no grid width
+  (`list.grid_width`), it is egui's own (`Visuals::table_resize_stroke`, the
+  noninteractive line), which egui_extras sets aside after each resizable
+  column: egui has no right-to-left table, the mirror is this crate's, so under
+  such a theme a mirrored table sets aside less after each resizable column
+  than the same table from left to right, by the two lines' difference
+  (adwaita: 1 px, its column line being 0 px and egui's line 1 px), and its
+  columns share that much more of the view. Where the theme states the width,
+  the two are alike.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
 - Where the theme states Qt's view (`list.interaction` `qt_item_view`, or the

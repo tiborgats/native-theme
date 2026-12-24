@@ -2092,22 +2092,20 @@ fn rest_of_header(
 }
 
 /// The colours of a disabled table in the scope's `visuals`, each where stated: the header's fill
-/// and the line under it in `list.header(DISABLED)`'s and `list.header_separator(DISABLED)`'s,
-/// the grid's lines, and that one where no separator is stated, in `list.grid_color_disabled`.
+/// in `list.header(DISABLED)`'s and the line under it in the bottom side of its stroke (kde.md
+/// B22), and the grid's lines in `list.grid_color_disabled`.
 fn disabled(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
     let q = query(WidgetState::DISABLED, false);
     let grid = r.list.grid_color_disabled.map(reads::to_color32);
-    let header = reads::fill_of(&r.list.header(q), "list.header(NONE).fill");
-    let line = reads::fill_of(
-        &r.list.header_separator(q),
-        "list.header_separator(NONE).fill",
-    );
+    let part = r.list.header(q);
+    let header = reads::fill_of(&part, "list.header(NONE).fill");
+    let [_, _, line, _] = native_theme_egui::edge_strokes_of(&part);
     let table = &mut visuals.table;
     if let Some(fill) = header.ok().flatten() {
         table.header_fill = fill;
     }
-    if let Some(color) = line.ok().flatten().or(grid) {
-        table.header_stroke.color = color;
+    if let Some(line) = line {
+        table.header_stroke.color = line.color;
     }
     if let Some(color) = grid.filter(|_| !table.column_stroke.is_empty()) {
         let rows_too = table.row_stroke == table.column_stroke;

@@ -810,10 +810,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   width and solid colours, at least three of them one colour, is drawn as that
   uniform stroke (`Stroke::prevailing`). A line on one side of a panel, on the
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
-  bar's right or left), is drawn as the panel's separator line. On a window's,
-  dialog's, popover's, tooltip's or card's frame whose corners between two
-  differing sides are square, the install plugin draws each side's line, held
-  in the frame's inner margin. Any other
+  bar's right or left), is drawn as the panel's separator line. Any other
+  stroke a toolbar or a status bar states is drawn by the bar's frame, which
+  cuts none of its sides: a line on every side as the frame's outline, and
+  sided lines as on the frames below. On a window's, dialog's,
+  popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
+  whose corners between two differing sides are square, the install plugin
+  draws each side's line, held in the frame's inner margin. Any other
   per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
   the application paints itself, a text field in the frame of `input_frame`
   or `text_area_frame`, and the progress bar of `native-theme-egui-widgets`, draw it side by side
