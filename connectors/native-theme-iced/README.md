@@ -341,8 +341,15 @@ let controls: Column<'_, Message> = column![
   held, always or never as it says, and the keys work under each mode:
   Alt and a title's letter opens its menu with its first row current, and
   in an open menu a row's letter triggers it or opens its submenu. Where
-  it states none, no line shows and no key reacts. Without the opt-in a
-  label shows its `&` as written.
+  the theme states no mode, no line shows and no key reacts. A key an
+  open menu does not take is used up: it reaches no shortcut of the
+  application and no focused widget, as KDE hands it on as a plain key
+  that fires no shortcut (K605, K682, KQ-25.2); an application's own key
+  handler, which KDE's window would reach, is not reached either.
+  `mnemonic_bar_disabled` draws a disabled bar with marked titles: they
+  take no key, the letter going on to the window, and their marks are
+  underlined while Alt is held, greyed. Without the opt-in a label shows
+  its `&` as written.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,
@@ -807,8 +814,10 @@ let controls: Column<'_, Message> = column![
   takes the window's client origin on the screen in physical pixels too,
   where the application knows it (a window without decorations: iced's
   `window::position` times `window::scale_factor`, again at each
-  `window::Event::Moved`): below scale 1 a drop-down's list and a menu
-  then lie on the physical pixel KDE places them on under X11:
+  `window::Event::Moved`): where the theme's `layout.popup_placement` is
+  `PopupPlacement::GlobalRounded` (kde-breeze's), a drop-down's list and a
+  menu then lie, at every scale, on the physical pixel KDE places them on
+  under X11:
 
 ```rust,no_run
 use iced::widget::{Space, container};

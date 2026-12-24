@@ -360,7 +360,10 @@ impl TextLook {
     /// (20675/64 in its window), 12 px 13.140625, 15 px 16.3125. `top` is
     /// the top of the room the entry's stated paddings leave, `room` its
     /// height. `None` where the style states no baseline: the label is then
-    /// centred in the entry.
+    /// centred in the entry. A theme stating the baseline
+    /// (`TextStyle::centre_baseline`, kde-breeze's alone among the presets)
+    /// opts into this layout by that datum: it is Qt's, and a theme file
+    /// that restates the baseline takes it with it (review 40, minor 5).
     fn entry_middle<Renderer: text::Renderer>(
         &self,
         renderer: &Renderer,

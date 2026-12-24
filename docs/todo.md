@@ -5559,14 +5559,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       test `a_container_styles_ground_lies_where_iced_puts_its_quad`; release in the sorting: closed when iced
       places a container's quad on the device span KDE lays a child widget on. Entered as the row's own
       `[toolkit]`.
-- [ ] [toolkit] (limits, 2026-12-23: With a focused text field the bar takes the keys on a lit title)
+- [ ] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the window, a bar a key moved from a focused text field takes the keys on a lit title)
       native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed`: `[toolkit]`: the bar's keys are KDE's (iced
       round 38: K573 to K580, K629 to K635); with a focused text field KDE gives the bar no key on a title a
       move lit and two Escapes leave it lit (K568, K629); a widget of iced is handed no focus of another
-      (iced_core 0.14.0 `Widget::update`), so the connector's bar takes them where it holds the keyboard focus.
-      Crate: iced; size -; checked: probes Q14 and Q18; the tests
-      `a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus` and
-      `right_and_left_walk_the_titles_round_as_kdes`; release in the sorting: closed when iced tells a widget
+      (iced_core 0.14.0 `Widget::update`); under a `window_scale` round the window a key moving the bar gives it
+      no focus where another widget held it at the last key press (`scale::focus_held`, iced round 40, KQ-W-4,
+      K634); without one the bar takes them where it holds the keyboard focus. Crate: iced; size -; checked:
+      probes Q14 and Q18; the tests `a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus`,
+      `right_and_left_walk_the_titles_round_as_kdes` and `a_bar_moved_from_a_focused_field_takes_no_focus`; release in the sorting: closed when iced tells a widget
       whether another holds the focus. Entered as the row's own `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: Below a drag threshold of 15, iced's pane grid holds back a drag KDE starts)
       native-theme-iced src/widgets.rs, `pane_grid_lines`; `pane_drag::DragAfter`: `[toolkit]`: KDE starts a
@@ -5588,13 +5589,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K559). Ask iced for the client area's (inner) position. Crate: iced; size -; checked: K558, K559,
       KQ-W-5 to KQ-W-7; the test `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`; release in
       the sorting: closed when iced gives a window's inner position.
-- [ ] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the bar, a key a bar's open menu does not take is used up, not passed on to the window)
-      native-theme-iced `widgets::menu`, `scale::pass_by_menu`: `[toolkit]`: KDE's open menu of a menu bar passes a
-      key it does not take on to the bar and the window, not to the focused widget (core's `PassOn`: K580, K605,
-      K608, K682); iced 0.14 hands an uncaptured overlay event to every widget, a focused `text_input` typing it,
-      so the connector passes it on only where a `window_scale` wraps the window's widgets and keeps it from them;
-      elsewhere the menu uses it up. Ask iced for a way to send an event past the widgets to the application.
-      Crate: iced; size -; checked: the tests `a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`,
+- [ ] [toolkit] (limits, 2026-12-23: A key a bar's open menu does not take reaches no key handler of the application)
+      native-theme-iced `widgets::menu`, `Delayed::key`: `[toolkit]`: KDE hands such a key (core's `PassOn`) on as
+      a plain key press to the menu, the bar and the window, no shortcut firing and the focused field typing
+      nothing, where a window's own key handler would see it (probe Q25, KQ-25.2); iced 0.14 hands an uncaptured
+      overlay event to every widget, a focused `text_input` typing it, and to the application's shortcuts and
+      key subscription alike, so the menu captures it and no key handler of the application sees it. Ask iced
+      for a way to send an event past the widgets to the application alone. Crate: iced; size -; checked: the
+      tests `a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`,
       `a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application`; release in the sorting: closed when
       iced can send an event to the application alone.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)

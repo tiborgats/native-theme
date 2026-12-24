@@ -5127,3 +5127,18 @@ platform (`native-theme/src/watch/`).
       every scale (K558 at 1.25: B128,83 combo x 140, button y 185); other themes keep iced's place (tests
       `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`,
       `a_popup_is_iced_s_where_the_theme_states_no_placement`); the row is D.
+
+- [x] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the bar, a key a bar's open menu does not take is used up, not passed on to the window)
+      native-theme-iced `widgets::menu`, `scale::pass_by_menu`: `[toolkit]`: KDE's open menu of a menu bar passes a
+      key it does not take on to the bar and the window, not to the focused widget (core's `PassOn`: K580, K605,
+      K608, K682); iced 0.14 hands an uncaptured overlay event to every widget, a focused `text_input` typing it,
+      so the connector passes it on only where a `window_scale` wraps the window's widgets and keeps it from them;
+      elsewhere the menu uses it up. Ask iced for a way to send an event past the widgets to the application.
+      Crate: iced; size -; checked: the tests `a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`,
+      `a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application`; release in the sorting: closed when
+      iced can send an event to the application alone.
+  *Closed 2026-12-24, no longer a limit (iced round 41):* probe Q25 (KQ-25.2) found that KDE fires no shortcut
+      with such a key and the focused field types nothing, so the menu uses it up under every wrapper, as KDE's
+      (test `a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`); `scale::pass_by_menu` is gone; a window's
+      own key handler, which KDE's would reach, is the new `[toolkit]` (A key a bar's open menu does not take
+      reaches no key handler of the application); the row is D.
