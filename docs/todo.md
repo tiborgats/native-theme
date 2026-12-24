@@ -3264,12 +3264,22 @@ What is still open on the iced side:
 
 #### Research
 
+- [ ] [measure 0.8.3] (backlog 3649) kde-breeze's widget-level text pairs below WCAG AA: core round 50 computed
+      the 60 pairs of its colour roles alone (docs/archive/todo_closed.md), while the entry's examples of a data
+      error are widget-level: a tab's label on the tab's fill (`tab.label` on `tab.tab`, each state), a field's
+      placeholder on the field (`input.placeholder` on `input.field`). Left: every text-on-fill pair the model
+      states for kde-breeze, light and dark, at each state a rule names (a widget's label on its part's fill, a
+      translucent fill laid over the surface below it), each pair below 4.5 judged as Breeze's own colour or a
+      preset data error. Crate: native-theme; size S; checked: the colour roles' computation (core round 50), the
+      review of core round 50 (S4); release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (backlog 3649) The other desktops' text-on-background pairs below WCAG AA (the count of
       2026-09-20: 174 of 512 across 16 presets): KDE's part is settled (docs/archive/todo_closed.md, core round 50:
       33 of 60 kde-breeze pairs below 4.5, each Breeze's own colour or the model's required status default).
       Left: `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, computed the same way from their snapshots,
-      each pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`). Crate:
-      native-theme; size S; checked: the KDE computation; release in the sorting: 0.8.4.
+      each pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`); and the
+      bundled palettes (`Palette::BUNDLED_NAMES`) laid over a preset, as the 2026-09-20 count read them: `nord`
+      dark puts `input.placeholder_color` at 1.36 against the field. Crate: native-theme; size S; checked: the KDE
+      computation; release in the sorting: 0.8.4.
 - [ ] [measure 0.8.5] (backlog 3649) `ios-13`'s and `material-3`'s pairs, as the 0.8.4 entry above; material-3's
       `tab.active_text_color` on `tab.active_background` named there. Crate: native-theme; size S; checked: as the
       0.8.4 entry; release in the sorting: 0.8.5.
@@ -5293,6 +5303,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: An empty icon theme in the light scheme is not read) presets/kde.rs,
+      the empty `[Icons] Theme`: K726 read an empty `Theme=` in the dark scheme alone; kde-breeze lays `breeze` with
+      `follows_scheme` `Some(false)` in the light scheme by the same rule. Crate: native-theme; size S; checked:
+      K726, the tests `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours` and
+      `an_empty_kde_icon_theme_keeps_the_files_colours`. Run: Q29's icon case under `cfg-light`: an empty `Theme=`
+      against `Theme=breeze`, the monochrome and the colour icons' MD5s and colours; release in the sorting: 0.8.3.
 - [ ] [unknown] (limits, 2026-12-24: Qt's artificial bold over a face of 601 to 699) reader/kde.rs,
       `with_named_face`: probe Q29 (kde-more.md K723) read the bold over faces of 100 and 200 and the ExtraBold face
       plain; no installed face lies between 601 and 699, and making one would need a font file the probes do not
@@ -5988,6 +6004,38 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
       `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
       round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
+      `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
+      resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
+      it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
+      text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
+      round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (backlog 5481) The iced connector does not read `ResolvedTheme::rich_text`: the iced showcase
+      draws Markdown with inline code and lists (`markdown::Settings`, `MARKDOWN_SAMPLE` in
+      `connectors/native-theme-iced/examples/showcase-iced.rs`) in iced's own look. Pass `code`/`code_label`, the
+      bullet, the numbers and the quote into its Markdown style and settings where iced takes them, iced's own
+      where a part is unstated, and name what iced cannot take. Crate: iced; size S; checked: core round 50's
+      widget, the test `rich_text_is_qt_s_markdown_view`, the review of core round 50 (M1); release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: The end of a rich-text list's number column is not read)
+      presets/kde.rs, `rich_text`: K744 reads the numbers right-aligned, their right ink within one device pixel,
+      and the item's text at 44, but not the end of the box a number is aligned in, so `number_align` `End` is laid
+      against a column a connector chooses. Crate: native-theme; size S; checked: K744, the test
+      `rich_text_is_qt_s_markdown_view`. Run: a `QTextBrowser` list of "1." to "10." and of "100.", the markers'
+      ink against the item text's cursor and the list's indent, at 1 and 2; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A rich-text bullet's size and gap at another font are not read)
+      presets/kde.rs, `rich_text`: K743 reads the disc 6 x 6 and the gap 3 with Noto Sans 10 alone; kde-breeze
+      states them at every font. Crate: native-theme; size S; checked: K743. Run: Q31's bulleted list under a
+      kdeglobals font of 8, 14 and 20 pt, the disc's ink and the text's cursor, at 1 and 2; release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: Rich text right to left is not read) presets/kde.rs, `rich_text`:
+      K743 to K746 read a left-to-right document alone. Crate: native-theme; size S; checked: K743 to K746. Run:
+      Q31's document laid right to left (and a Hebrew or Arabic text): the bullet's and the numbers' side, the
+      numbers' alignment, a quote's margins; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A nested rich-text list is not read) presets/kde.rs, `rich_text`:
+      K743 and K744 read lists of one level. Crate: native-theme; size S; checked: K743 to K745. Run: Markdown
+      lists of two and three levels, bulleted and numbered, and a quote in a quote: each level's text cursor, its
+      marker's glyph and place; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from

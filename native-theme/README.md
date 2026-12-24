@@ -65,7 +65,7 @@ No feature flags are required to build bundled presets or palettes; enable
 
 ## Core concepts
 
-![Theme resolution pipeline: a Theme's layers (Preset, OS settings, palette and accent, patches and transforms) resolve with a ThemeContext into a ResolvedTheme of global tokens and 33 widgets](docs/assets/theme-pipeline.svg)
+![Theme resolution pipeline: a Theme's layers (Preset, OS settings, palette and accent, patches and transforms) resolve with a ThemeContext into a ResolvedTheme of global tokens and 34 widgets](docs/assets/theme-pipeline.svg)
 
 - **`Theme`** — a layered recipe evaluated only when resolved. Layers stack from
   lowest to highest priority: a `Preset`, optional OS settings
@@ -84,7 +84,7 @@ No feature flags are required to build bundled presets or palettes; enable
   `theme.resolve_current()`). Holds `colors`, `typography` (already scaled by
   `ctx.text_scale`), `icons`, `layout`, `timings`, `motion_tokens`,
   `focus_ring`, `caret`, `elevations`, `marks` (the check marks and arrows),
-  `window`, and the 33 widgets.
+  `window`, and the 34 widgets.
 - **Widget part queries** — stateful widgets are queried by state, variant,
   size, surface, position, or orientation:
   `resolved.button.body(WidgetState::HOVER)`,

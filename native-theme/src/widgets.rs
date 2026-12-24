@@ -891,7 +891,7 @@ impl TooltipWidget {
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
 /// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
 /// `marks`),
-/// `window` chrome, all 33 widgets, and any application custom tokens.
+/// `window` chrome, all 34 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

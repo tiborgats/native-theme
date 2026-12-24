@@ -13012,7 +13012,9 @@ fn an_expander_header_s_sides_are_breeze_s() -> TestResult {
                 "{direction:?}"
             );
             let gap = theme.expander.arrow_gap.ok_or("no arrow gap")?;
-            assert_eq!(left.max(right) + EXPANDER_ARROW_SIZE + gap, 24.0);
+            let arrow = theme.expander.arrow(WidgetState::NONE).size;
+            assert_eq!(arrow, 10.0);
+            assert_eq!(left.max(right) + arrow + gap, 24.0);
         }
     }
     Ok(())
@@ -13036,12 +13038,19 @@ fn rich_text_is_qt_s_markdown_view() {
                 .stated
                 .contains(PartStated::FILL | PartStated::STROKE)
         );
+        assert_eq!((r.code.padding.left, r.code.padding.right), (0.0, 0.0));
+        assert!(
+            r.code
+                .stated
+                .contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)
+        );
+        assert!(!r.code.stated.contains(PartStated::PADDING_TOP));
         assert_eq!(&*r.code_label.family, "Hack");
         assert_eq!(r.code_label.size_px, theme.typography.monospace.size_px);
         assert_eq!(r.code_label.color, text);
         assert_eq!(r.bullet.fill, Paint::Solid(text));
         assert_eq!(r.bullet.min_size, [Some(6.0), Some(6.0)]);
-        assert_eq!(r.bullet.corners, Corners::uniform(3.0));
+        assert_eq!(r.bullet.corners, Corners::pill());
         assert_eq!(r.bullet_gap, Some(3.0));
         assert_eq!(r.list_indent, Some(40.0));
         assert_eq!(r.number_align, Some(TitleAlign::End));
@@ -13061,6 +13070,18 @@ fn rich_text_is_qt_s_markdown_view() {
         assert_eq!(r.quote_label.style, FontStyle::Normal);
         assert_eq!(r.quote_label.color, text);
     }
+}
+
+/// kde-more.md K743: the bullet is a disc, so a corner scale leaves it a disc rather than turning
+/// it into a rounded square.
+#[test]
+fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
+    use crate::patch::ThemePatch;
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().corner_scale(0.5))
+        .resolve(&ThemeContext::light());
+    assert_eq!(theme.rich_text.bullet.corners, Corners::pill());
+    assert_eq!(theme.rich_text.bullet.min_size, [Some(6.0), Some(6.0)]);
 }
 
 /// kde.md D24: the expander header follows the UI font, the title's line and 2 above and below,
@@ -13612,8 +13633,10 @@ fn a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels() -> TestResu
     // device column, measured pixel; `base` where the pixel lies outside the clip, which must be
     // untouched exactly. Inside, each channel within one 8-bit step (Q30: Qt's own replay of the
     // recorded paint meets its grab within two; 19 of the 24 pixels here exact, 5 one step off in
-    // one channel). The far edge at a half, 277.5 at 1.25 and 331.5 at 1.5, tells the clip's
-    // rounding halves up from any other: pixel 277 inside, 278 outside.
+    // one channel). The near edge at a half, 152.5 (122 at 1.25), tells the clip's rounding
+    // halves up from halves to even: pixel 152 outside, 153 inside. The far edges at a half,
+    // 277.5 at 1.25 and 331.5 at 1.5, round to 278 and 332 either way: pixel 277 inside, 278
+    // outside.
     let q30 = [
         (1.25, [120.0, 220.0], [(149, base), (150, 0x81caf1)]),
         (1.25, [121.0, 220.0], [(150, base), (151, 0x6ac0ed)]),

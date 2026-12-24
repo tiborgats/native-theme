@@ -2884,6 +2884,10 @@ and many have since drifted, as the archive's [README](README.md) warns.
       such pair (error 4.26, success 2.87, info 2.49, `RequiredValue::DEFAULT_*_FOREGROUND`, KDE spec §2.1). None
       is a preset data error; the connectors must not override them. The other presets' part stands as
       `[measure 0.8.4] (backlog 3649)` and `[measure 0.8.5] (backlog 3649)`.
+      *Core round 51 (2026-12-24), the review of round 50 (S4):* this settles kde-breeze's colour roles alone. The
+      entry's own examples are widget-level pairs (a tab's label on its fill, a field's placeholder on the field),
+      which round 50 did not compute for kde-breeze; that part stands open as `[measure 0.8.3] (backlog 3649)`,
+      and the bundled palettes' part (`nord`'s placeholder at 1.36) is filed again in the 0.8.4 entry.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -6063,6 +6067,11 @@ platform (`native-theme/src/watch/`).
       `a_theme_file_states_rich_text`. Left, in docs/todo.md: the gpui connector's reading of it
       (`[error 0.8.3] (backlog 5481)`), the other desktops' values (`[error 0.8.4]`) and the phones'
       (`[error 0.8.5]`).
+      *Core round 51 (2026-12-24), the review of round 50 (M1, S3):* the KDE part was closed with parts left
+      unfiled, now filed in docs/todo.md: the egui and the iced connectors' reading of it (`[error 0.8.3] (backlog
+      5481)`), and what Q31 did not read as `[measure 0.8.3]` entries with their limits rows: the end of the
+      numbers' column, the bullet's size and gap at another font, right to left, nested lists. The bullet's corners
+      are `Corners::pill()` and inline code's side padding 0 (K746), the test `rich_text_is_qt_s_markdown_view`.
 
 ### Closed items from 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

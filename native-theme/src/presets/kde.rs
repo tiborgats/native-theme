@@ -12358,8 +12358,6 @@ fn calendar(
     calendar
 }
 
-/// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
-/// ForegroundActive (kde-more.md K117).
 /// Rich text in a Qt Widgets text view (`QTextBrowser` with Markdown, kde-more.md K192, K743 to
 /// K746, measured): inline code in the fixed font on the view's own background, no fill and no
 /// frame; a bullet a filled disc in the view's text colour; a number in the body font, its column
@@ -12370,8 +12368,14 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     let mut bullet = PartStyle::default();
     let mut quote = PartStyle::default();
     // `rich_text.code`: kde-more.md K192, K746 (measured): no fill, no frame; every pixel of the
-    // code's box with a one-colour neighbourhood is the view's Base, light and dark, scales 1 and 2
-    for prop in [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)] {
+    // code's box with a one-colour neighbourhood is the view's Base, light and dark, scales 1 and 2;
+    // no padding at its sides: the fragment's cursor runs from 41 to 72, its text's advance 31.25,
+    // its first ink at 41
+    for prop in [
+        PartProp::Fill(Paint::None),
+        PartProp::Stroke(Stroke::None),
+        PartProp::PaddingSides(Edges::ZERO, EdgeFlags::LEFT | EdgeFlags::RIGHT),
+    ] {
         code.apply(&prop);
     }
     // `rich_text.bullet`: kde-more.md K743 (measured): the disc's core pixels the palette's Text,
@@ -12379,7 +12383,7 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     for prop in [
         fill(c.view_foreground),
         PartProp::MinSize([Some(RICH_TEXT_BULLET_SIZE), Some(RICH_TEXT_BULLET_SIZE)]),
-        PartProp::Corners(Corners::uniform(RICH_TEXT_BULLET_SIZE / 2.0)),
+        PartProp::Corners(Corners::pill()),
     ] {
         bullet.apply(&prop);
     }
@@ -12415,6 +12419,8 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     rich_text
 }
 
+/// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
+/// ForegroundActive (kde-more.md K117).
 fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
     match kind {
         StatusKind::Error => c.error,

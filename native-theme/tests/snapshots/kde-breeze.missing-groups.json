@@ -7724,7 +7724,11 @@
     "origin": "native",
     "code": {
       "fill": "none",
-      "stroke": "none"
+      "stroke": "none",
+      "padding": {
+        "right": 0.0,
+        "left": 0.0
+      }
     },
     "code_label": {
       "family": "Hack",
@@ -7741,7 +7745,7 @@
     },
     "bullet": {
       "fill": "#fcfcfc",
-      "corners": 3.0,
+      "corners": "pill",
       "min_size": [
         6.0,
         6.0
