@@ -875,6 +875,9 @@ const EXPANDER_HEADER_HEIGHT: f32 = 44.0;
 // 45230061151, iOS 18.6, `run1/index.toml` the card render, view `0.1` `corner_radius_pt`,
 // `corner_curve` "continuous")
 const CARD_CORNER_RADIUS: f32 = 10.0;
+// `toolbar.bar.corners`: square, 0 (docs/todo_v0.8.3_correct-values-facts/ios.md row 72: "tab,
+// toolbar, list: 0")
+const TOOLBAR_CORNER_RADIUS: f32 = 0.0;
 // `expander.arrow_icon_size`: 0.7.2 ios-13.toml (uncited)
 const EXPANDER_ARROW_SIZE: f32 = 12.0;
 
@@ -1103,8 +1106,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         menu: menu(c, &colors, &typography),
         menu_bar: menu_bar(&colors),
         sidebar: sidebar(c, &colors, &typography, &layout),
-        toolbar: toolbar(&colors, &typography, &layout),
-        status_bar: status_bar(&colors, &typography, &layout),
+        toolbar: toolbar(&colors, &typography),
+        status_bar: status_bar(&colors, &typography),
         tooltip: tooltip(c, &colors, &typography, &layout),
         window: window(&colors, &typography, &layout),
         input: input(c, &colors, &typography, &layout, true),
@@ -2366,16 +2369,17 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
-/// is `defaults.background_color` where unstated) in the default border at
-/// the default radius (the default shadow); its text the UI font in the
-/// accent, the bar button item's tint; its
+/// is `defaults.background_color` where unstated) with square corners and
+/// no line stated; its text the UI font in the accent, the bar button item's
+/// tint; its
 /// buttons' icons at the toolbar's size (0.7.2: `toolbar.icon_size` is
 /// `defaults.icon_sizes.toolbar` where unstated).
-fn toolbar(roles: &ColorRoles, typography: &Typography, layout: &LayoutMetrics) -> ToolbarWidget {
+fn toolbar(roles: &ColorRoles, typography: &Typography) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
-        .base(border(roles, layout))
-        .base([corners(layout.corner_radius)])
+        // `toolbar.bar` stroke unstated: no row gives a toolbar's line, where 0.7.2 drew the
+        // default border all round
+        .base([corners(TOOLBAR_CORNER_RADIUS)])
         .build();
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(ICON_TOOLBAR)])
@@ -2397,20 +2401,13 @@ fn toolbar(roles: &ColorRoles, typography: &Typography, layout: &LayoutMetrics) 
 
 /// The status bar, synthesized: the window's background (0.7.2:
 /// `status_bar.background_color` is `defaults.background_color` where
-/// unstated) in the default border; its text the UI font.
-fn status_bar(
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> StatusBarWidget {
+/// unstated) with no line stated; its text the UI font.
+fn status_bar(roles: &ColorRoles, typography: &Typography) -> StatusBarWidget {
     let mut bar = PartStyle::default();
-    for prop in roles
-        .window
-        .background
-        .map(fill)
-        .into_iter()
-        .chain(border(roles, layout))
-    {
+    // `status_bar.bar` stroke unstated: iOS draws no status bar (ios.md, "Which source: WebKit or
+    // UIKit, per widget": "none: not drawn by iOS"), so no row gives its line, where 0.7.2 drew
+    // the default border all round
+    if let Some(prop) = roles.window.background.map(fill) {
         bar.apply(&prop);
     }
     StatusBarWidget::new(

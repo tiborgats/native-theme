@@ -7849,3 +7849,19 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       drawn only under `BreezeCut` (kde-breeze); elsewhere one part of its own length in the fill's corners, as iced's
       own bar. Tests `a_fill_shorter_than_high_is_cut_at_its_value`,
       `without_a_short_fill_a_short_fill_is_one_part`.
+- [x] [measure 0.8.3] (KDE K905) presets/kde.rs, an editable combo box's focus ring, what K905 left open: the
+      new datum `ComboBoxWidget::edit_focus` (core round 65) states kde-breeze's band 1 wide from the widget's
+      edge, the plain ring's colour, no inner line, and its inner edge's radius 5.5 from the fit at scale 1 (the
+      centre line 6.0), where the fit at 2 gave 6.5 (an inner edge of 6.0), steps of 0.5 over an 8 x 8 corner;
+      and no trigger, the band measured on a Tab focus alone, a click's focus not. Crate: native-theme; size S;
+      checked: K904, K905, K162. Run: the next probe, an editable `QComboBox` focused by Tab and by a click,
+      light and dark, 1, 1.25, 1.5 and 2, the band's radius fitted in steps of 0.1 over the whole corner; then
+      kde-breeze's radius and trigger from it; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 67; kde-more.md K948, K949, probe Q42):* the ring is the `QFocusFrame`'s
+      even-odd band, Highlight at alpha 0x4d, 2 wide from 1 outside the widget to 1 inside it, its inner edge rounded
+      by 5 and its outer by 7 at 1, 1.25, 1.5 and 2, the same path for the editable and the plain combo box and a
+      `QLineEdit` (K905's band 1 wide was its outer column, the inner one lying over the frame line); shown for a Tab
+      or Shift+Tab focus alone. kde-breeze's `combo_box.edit_focus` and `input.field`'s focus state it (offset -1
+      from the field, the whole widget; corners 5; `FocusTrigger::KeyboardOnly`). Tests
+      `an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read`,
+      `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.

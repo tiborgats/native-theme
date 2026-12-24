@@ -1913,11 +1913,7 @@
     "bar": {
       "base": {
         "fill": "#ffffff",
-        "stroke": {
-          "width": 0.5,
-          "color": "#c6c6c8"
-        },
-        "corners": 10.0
+        "corners": 0.0
       }
     },
     "button": {
@@ -1947,11 +1943,7 @@
   "status_bar": {
     "origin": "synthesized",
     "bar": {
-      "fill": "#ffffff",
-      "stroke": {
-        "width": 0.5,
-        "color": "#c6c6c8"
-      }
+      "fill": "#ffffff"
     },
     "label": {
       "family": "SF Pro",
