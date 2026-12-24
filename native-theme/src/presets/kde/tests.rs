@@ -13087,9 +13087,9 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
 /// Probe Q29 (kde-more.md K715 to K717, #197): below scale 1 the device row a selected
 /// alternate row's edge cuts, where it goes to that row, reads a tint of its own per scale, light
 /// and dark, with the view's focus and without it (the pixels of
-/// `out_q29_altrows_nogrid[_focus]_{light,dark}_x*.txt`); a selected plain row's, a list's, a
-/// hovered row's and any other scale's is the highlight's fill; under colours no probe read, none
-/// is stated.
+/// `out_q29_altrows_nogrid[_focus]_{light,dark}_x*.txt`); for a selected plain row, a list, a
+/// hovered, pressed, disabled or dragged row, one showing the keyboard focus or a drop target, and
+/// any other scale none is stated (not read); under colours no probe read, none is stated.
 #[test]
 fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
     use crate::query::ListKind;
@@ -13136,11 +13136,20 @@ fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
                 None,
                 "{scheme:?} {scale}"
             );
-            assert_eq!(
-                at(selected | WidgetState::HOVER, table(true)),
-                None,
-                "{scheme:?} {scale}"
-            );
+            for unread in [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::DISABLED,
+                WidgetState::FOCUS_VISIBLE,
+                WidgetState::DRAGGED,
+                WidgetState::DROP_TARGET,
+            ] {
+                assert_eq!(
+                    at(selected | unread, table(true)),
+                    None,
+                    "{scheme:?} {scale} {unread:?}"
+                );
+            }
             let plain = ListKind {
                 variant: ListVariant::Plain,
                 alternate: true,

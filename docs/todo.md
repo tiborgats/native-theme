@@ -2082,11 +2082,19 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       under Breeze's own colours alone) presets/kde.rs, `selected_edge_fills`: K715 to K717 (probe Q29) read the
       device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7 and 0.6, light and dark, with the
       focus and without it; kde-breeze states those colours (`ListWidget::selected_edge_fills`, core round 51).
-      Not read: other scales below 1, a hovered, pressed or disabled selected row, the focused view with the grid,
-      a custom scheme or accent. Crate: native-theme; size S; checked: K715 to K717, the test
-      `a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints`. Run: Q29's `q29_altrows.py` at 0.95, 0.85,
-      0.65 and 0.55, with `focus` and the grid, a selected row hovered and a disabled view's, and under a custom
-      Highlight; release in the sorting: 0.8.3.
+      Not read: other scales below 1, a hovered, pressed or disabled selected row, one showing the keyboard
+      focus, dragged or a drop target, the focused view with the grid, a custom scheme or accent; and, since every
+      run used one geometry (viewport at y 82, rows 30), only one cover per scale (0.9: 0.8 of the device row in
+      the selected row, the bottom edge; 0.8: 0.6, bottom; 0.75: 0.5, bottom; 0.7: 0.6, top; 0.6: 0.8, top), so
+      K715's "no blend by coverage" rests on two scales: another cover at a read scale, the other edge, two
+      adjacent selected rows, a hovered neighbour row, scales of 1 and above (which the type refuses,
+      `check::edge_fills`). Crate: native-theme; size S; checked: K715 to K717, the test
+      `a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints`, the review of core round 51 (S1). Run: Q29's
+      `q29_altrows.py` at 0.95, 0.85, 0.65 and 0.55, with `focus` and the grid, a selected row hovered, a hovered
+      neighbour, two adjacent rows selected, a disabled view's, under a custom Highlight; at each read scale the
+      viewport moved by logical y offsets (or scrolled by pixels) so both edges and several covers are read; at
+      1.25 and 1.5 (probe Q32 is reading the covers, the edges, adjacent rows, a hover and those two scales);
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: below scale 1
       kde-breeze states the colour of the device row holding a selected alternate row's edge of a table at each
       scale probe Q29 read (K715 to K717; core round 51), which gpui paints in the highlight's fill. Fill that
@@ -3300,13 +3308,19 @@ What is still open on the iced side:
       preset data error. Crate: native-theme; size S; checked: the colour roles' computation (core round 50), the
       review of core round 50 (S4); release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (backlog 3649) The other desktops' text-on-background pairs below WCAG AA (the count of
-      2026-09-20: 174 of 512 across 16 presets): KDE's part is settled (docs/archive/todo_closed.md, core round 50:
-      33 of 60 kde-breeze pairs below 4.5, each Breeze's own colour or the model's required status default).
-      Left: `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, computed the same way from their snapshots,
-      each pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`); and the
-      bundled palettes (`Palette::BUNDLED_NAMES`) laid over a preset, as the 2026-09-20 count read them: `nord`
-      dark puts `input.placeholder_color` at 1.36 against the field. Crate: native-theme; size S; checked: the KDE
-      computation; release in the sorting: 0.8.4.
+      2026-09-20: 174 of 512 across the 16 presets of 0.5.9, light and dark, nord among them): KDE's colour roles
+      are settled (docs/archive/todo_closed.md, core round 50: 33 of 60 kde-breeze pairs below 4.5, each Breeze's
+      own colour or the model's required status default); its widget-level pairs stand as `[measure 0.8.3]
+      (backlog 3649)` above. Left: for `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, light and dark,
+      the colour roles' pairs and every text-on-fill pair the model states, as the 0.8.3 entry words them (a
+      widget's label on its part's fill at each state a rule names, a field's placeholder on the field, a
+      translucent fill laid over the surface below it), each pair below 4.5 judged as the platform's own colour or
+      a preset data error (`preset-validator`); and the fifteen bundled palettes (`Palette::BUNDLED_NAMES`), each
+      laid with `Theme::with_palette` over each of those four presets and over `kde-breeze` in the palette's own
+      scheme, the same pairs: the 2026-09-20 count read them as presets of their own, where `nord` dark put
+      `input.placeholder_color` at 1.36 against the field. A palette's colours are no desktop's, KDE's included,
+      so they stand here with the other pairs that are not KDE's. Crate: native-theme; size S; checked: the KDE
+      computation, the review of core round 51 (S3, minor 4); release in the sorting: 0.8.4.
 - [ ] [measure 0.8.5] (backlog 3649) `ios-13`'s and `material-3`'s pairs, as the 0.8.4 entry above; material-3's
       `tab.active_text_color` on `tab.active_background` named there. Crate: native-theme; size S; checked: as the
       0.8.4 entry; release in the sorting: 0.8.5.

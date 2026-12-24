@@ -2656,3 +2656,66 @@ fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_fami
         assert_eq!(label(&theme, states), own, "{states:?}");
     }
 }
+
+/// A list's `selected_edge_fills` hold under the fills probe Q29 read them under (kde-more.md
+/// K715; the review of core round 51, S2): a patch that changes a table's view, row or highlight
+/// fill at rest takes kde-breeze's away, and the ones a patch stated itself where a later patch
+/// changes those fills again; a patch that states its own keeps them; one that leaves those fills
+/// as they are keeps kde-breeze's.
+#[test]
+fn a_patch_that_changes_a_table_s_fills_takes_the_edge_fills_away() {
+    use crate::query::ListKind;
+    let base = breeze();
+    let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: true,
+    });
+    assert!(base.list.selected_edge_fill(query, 0.75).is_some());
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let changing = |color| {
+        [
+            ListRule::new()
+                .states(WidgetState::SELECTED)
+                .highlight(fill(color)),
+            ListRule::new()
+                .states(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW)
+                .highlight(fill(color)),
+            ListRule::new().alternate(true).row(fill(color)),
+            ListRule::new()
+                .variant(ListVariant::Table)
+                .alternate(false)
+                .row(fill(color)),
+            ListRule::new().container(fill(color)),
+        ]
+    };
+    let own: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(0.75, GREEN, BLUE)]);
+    for (index, (rule, later)) in changing(RED).into_iter().zip(changing(GREEN)).enumerate() {
+        let theme = patched([ThemePatch::new().list(rule.clone())]);
+        assert_eq!(theme.list.selected_edge_fills, None, "{index}");
+        assert_eq!(theme.list.selected_edge_fill(query, 0.75), None, "{index}");
+        let stated = ThemePatch::new().widget_rules(
+            WidgetPatchMap::new()
+                .list(ListPatch::new().selected_edge_fills(own.clone()).rule(rule)),
+        );
+        let theme = patched([stated.clone()]);
+        assert_eq!(theme.list.selected_edge_fills, Some(own.clone()), "{index}");
+        let theme = patched([stated, ThemePatch::new().list(later)]);
+        assert_eq!(theme.list.selected_edge_fills, None, "{index}");
+    }
+    let leaving = [
+        ListRule::new().header(fill(RED)),
+        ListRule::new()
+            .states(WidgetState::SELECTED | WidgetState::HOVER)
+            .highlight(fill(RED)),
+        ListRule::new()
+            .variant(ListVariant::Plain)
+            .highlight(fill(RED)),
+    ];
+    for (index, rule) in leaving.into_iter().enumerate() {
+        let theme = patched([ThemePatch::new().list(rule)]);
+        assert_eq!(
+            theme.list.selected_edge_fills, base.list.selected_edge_fills,
+            "{index}"
+        );
+    }
+}
