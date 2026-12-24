@@ -192,9 +192,9 @@ pub enum CalendarInteraction {
     /// * **The day table's other keys** (K925), with Shift, Ctrl or Alt or
     ///   without: Minus is the day before and Plus the day after, the
     ///   keypad's too, and N today; Return and the keypad's Enter keep the
-    ///   date and report it chosen, as a click on it does; Page Up, Page
-    ///   Down, Home and End do nothing. The focus stays on the table after
-    ///   every key, and no key opens a popup.
+    ///   date and report it chosen (a click's signals were not measured);
+    ///   Page Up, Page Down, Home and End do nothing. The focus stays on the
+    ///   table after every key, and no key opens a popup.
     /// * **The month's menu** (K927): a press on the month's name, or Space
     ///   on it, opens a menu of the twelve months without check marks, the
     ///   current month its active item, the menu's left edge at the

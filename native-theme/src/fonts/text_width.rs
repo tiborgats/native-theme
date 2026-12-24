@@ -380,12 +380,15 @@ impl ItemChar {
 /// `W + 2s + 12` auto-raised, `s` from [`qt_space_advance`]), and a menu item its label, the
 /// `L` of [`MenuWidget::width_columns`](crate::MenuWidget::width_columns)' width rule. That `L`,
 /// `QFontMetrics::boundingRect(QRect(), Qt::TextSingleLine | Qt::TextShowMnemonic,
-/// text).width()`, is this width: K938 measured it as the ceiling of the float advance plus the
-/// last shaped glyph's right bearing where that is negative, rounded halves up, which is this
-/// rule's overhang, in 50 790 of 50 790 texts (3386 labels, keys, mnemonic forms, letter pairs
-/// and words ending in an overhanging glyph, in Noto Sans at 9, 10 and 11 pt and Hack and Noto
-/// Sans Italic at 10 pt, at scales 1, 1.25 and 2); where K257's fixture holds the same text in
-/// Noto Sans at the same size (42 texts, 378 widths at the three scales) the two widths agree.
+/// text).width()`, follows this rule: K938 measured it as the ceiling of the float advance plus
+/// the last shaped glyph's right bearing where that is negative, rounded halves up, in 50 790 of
+/// 50 790 texts (3386 labels, keys, mnemonic forms, letter pairs and words ending in an
+/// overhanging glyph, in Noto Sans at 9, 10 and 11 pt and Hack and Noto Sans Italic at 10 pt, at
+/// scales 1, 1.25 and 2), and where the glyph's box edge stands on a whole pixel, as it does in
+/// every one of those texts, that bearing is this rule's overhang. This function itself is tested
+/// on K257's texts alone; where K257's fixture holds the same text in Noto Sans at the same size
+/// (42 texts, 378 widths at the three scales), K938's width is K257's. K938's other texts, and
+/// Hack and Noto Sans Italic, were not run through it.
 ///
 /// `glyphs` is the text Qt shows, its mnemonics stripped
 /// ([`qt_strip_mnemonics`](super::qt_strip_mnemonics): the caller strips them before it shapes

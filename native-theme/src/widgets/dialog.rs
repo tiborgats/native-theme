@@ -44,6 +44,7 @@ pub enum DialogInteraction {
     /// * **Tab** (K234, K933) goes in the order the controls were made and
     ///   Shift+Tab the other way, each going round inside the dialog; the
     ///   focus never leaves it, and a dialog of one control keeps it there.
+    /// * **Escape** closes the dialog (K934).
     /// * **At close** (K934), by Escape or a button: the window the dialog
     ///   was opened from keeps the control that had the focus then as its own
     ///   focus control, so the focus is back on it as soon as that window is
@@ -59,8 +60,9 @@ pub enum DialogInteraction {
     ///
     /// * **No default button** (kde-more.md K377): none is drawn apart, and
     ///   [`DialogWidget::default_button`] names none.
-    /// * **The focus as the dialog opens** is on the dialog itself, on none
-    ///   of its controls (K234, K377).
+    /// * **The focus as the dialog opens the first time** is on the dialog
+    ///   itself, on none of its controls (K234, K377); opened again, see
+    ///   **At close** below.
     /// * **Enter and Return** press no button, with the focus on the dialog
     ///   or on a button the Tab key reached; in a text field they only
     ///   submit the field, and the dialog stays open (K234, K377).

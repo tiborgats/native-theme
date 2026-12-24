@@ -8951,12 +8951,13 @@ fn button(
     // `pushButtonSizeFromContents` at breeze v6.8.4; qfontmetrics.cpp, qpainter.cpp at qtbase
     // v6.12.1; `kde-measure/design-run-5/`)
     button.even_label_box = Some(true);
-    // `button.interaction`: kde-more.md K177 (measured: Space and Select press, Enter and Return
-    // only a dialog's push button, the action at the key's release), K234 (a check box passes
-    // Enter on to its dialog), K166 (measured: Space held draws the press without the hover line),
+    // `button.interaction`: kde-more.md K177 (measured: Space and Select press, the action at the
+    // key's release; Enter and Return press a dialog's push button, and a check box passes them
+    // on, only under `QDialog`, K234, where kde-breeze's dialog is Kirigami's, K377, under which
+    // they press no button), K166 (measured: Space held draws the press without the hover line),
     // K205, K731 (measured: a press focuses a push button and a check box), K272, K330 (a date
     // picker's tool buttons take no focus), K928 (measured: `KCollapsibleGroupBox`'s header acts at
-    // the press and takes the focus by Tab alone)
+    // the press, Space, Return and Enter at the key's press, and takes the focus by Tab alone)
     button.interaction = Some(ButtonInteraction::QAbstractButton);
     button
 }
@@ -11023,9 +11024,9 @@ fn progress_bar(
     // wider of the text and "100%", the text centred in it, mirrored right to left, the room kept
     // empty without a value
     bar.label_layout = Some(ProgressLabelLayout::QProgressBar);
-    // `progress_bar.short_fill`: kde-more.md K924 (measured, light and dark, 1 and 2, both
-    // directions): a fill up to the groove's thickness long is the thickness-long fill cut at its
-    // own length, a longer one the plain fill of its own length
+    // `progress_bar.short_fill`: kde-more.md K924 (measured, light and dark, 1 and 2, and right to
+    // left in light at 1, mirrored): a fill up to the groove's thickness long is the
+    // thickness-long fill cut at its own length, a longer one the plain fill of its own length
     bar.short_fill = Some(ProgressShortFill::BreezeCut);
     bar
 }

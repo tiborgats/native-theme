@@ -31,6 +31,17 @@ fn the_tool_bar_states_no_line_and_no_corners() {
     }
 }
 
+/// The status bar states no line: macOS has no window status-bar widget (platform-facts.md
+/// §2.14), so `← defaults.border` is no source for one.
+#[test]
+fn the_status_bar_states_no_line() {
+    for (preset, theme) in every_theme() {
+        let bar = &theme.status_bar.bar;
+        assert!(!bar.stated.contains(PartStated::STROKE), "{preset:?}");
+        assert_eq!(bar.stroke, Stroke::None, "{preset:?}");
+    }
+}
+
 #[test]
 fn the_presets_define_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);

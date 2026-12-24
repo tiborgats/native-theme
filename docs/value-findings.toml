@@ -26204,7 +26204,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "button.interaction"
 value = "q_abstract_button"
-source = "kde-more.md K177 (Space and Select press, Enter and Return only a dialog's push button, the action at the key's release), K234 (a check box passes Enter on to its dialog), K166 (Space held: the press without the hover line), K205, K731 (a press focuses a push button and a check box), K272, K330 (a date picker's tool buttons take none); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+source = "kde-more.md K177 (Space and Select press, the action at the key's release; Enter and Return press a dialog's push button, and a check box passes them on, only under QDialog, K234, where kde-breeze's dialog is Kirigami's, K377, under which they press no button), K166 (Space held: the press without the hover line), K205, K731 (a press focuses a push button and a check box), K272, K330 (a date picker's tool buttons take none), K928 (the expander's header at the press, Space, Return and Enter at the key's press, the focus by Tab alone); a behaviour of the toolkit, the same datum in both schemes (core rounds 65 and 67, the datums decision's §11)"
 
 [[entry]]
 row = "KDE K177"
@@ -26213,7 +26213,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "button.interaction"
 value = "q_abstract_button"
-source = "kde-more.md K177 (Space and Select press, Enter and Return only a dialog's push button, the action at the key's release), K234 (a check box passes Enter on to its dialog), K166 (Space held: the press without the hover line), K205, K731 (a press focuses a push button and a check box), K272, K330 (a date picker's tool buttons take none); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
+source = "kde-more.md K177 (Space and Select press, the action at the key's release; Enter and Return press a dialog's push button, and a check box passes them on, only under QDialog, K234, where kde-breeze's dialog is Kirigami's, K377, under which they press no button), K166 (Space held: the press without the hover line), K205, K731 (a press focuses a push button and a check box), K272, K330 (a date picker's tool buttons take none), K928 (the expander's header at the press, Space, Return and Enter at the key's press, the focus by Tab alone); a behaviour of the toolkit, the same datum in both schemes (core rounds 65 and 67, the datums decision's §11)"
 
 [[entry]]
 row = "KDE K234"

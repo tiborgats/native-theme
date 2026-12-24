@@ -2114,11 +2114,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#323232",
-      "stroke": {
-        "width": 0.5,
-        "color": "#ffffff19"
-      }
+      "fill": "#323232"
     },
     "label": {
       "family": "SF Pro",

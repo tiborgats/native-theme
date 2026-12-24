@@ -654,10 +654,11 @@ pub struct ScrollbarWidget {
     /// How the bar answers the pointer: a press on its groove, the focus a
     /// press gives and a held handle's look; `None` where no source states
     /// it (the toolkit's own). A connector runs the stated model whatever
-    /// the bar's look, and where it is `None` leaves the presses to its
-    /// toolkit's own bar (gpui-base's `Scrollbar` moves the handle's centre
-    /// to a press on the groove with no hold and focuses nothing; iced's
-    /// `Scrollable` takes no focus).
+    /// the bar's look, and where it is `None` leaves the presses to the
+    /// toolkit's own bar, whatever that toolkit does (of the audited
+    /// toolkits' bars, gpui-base's `Scrollbar` moves the handle's centre to
+    /// a press on the groove with no hold and focuses nothing, and iced's
+    /// `Scrollable` takes no focus; egui's was not recorded).
     pub interaction: Option<ScrollbarInteraction>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
@@ -1301,8 +1302,10 @@ pub struct TooltipWidget {
     /// next one comes quickly; `None` where no source states it (the
     /// toolkit's own). A connector closes its tooltips by the stated rule
     /// whatever timings the theme states, and where it is `None` leaves
-    /// them to its toolkit (egui hides a tooltip only after a click or a
-    /// scroll, `containers/tooltip.rs` `should_show_tooltip`).
+    /// them to the toolkit's own tooltips, whatever that toolkit does (of
+    /// the audited toolkits, egui hides a tooltip only after a click or a
+    /// scroll, `containers/tooltip.rs` `should_show_tooltip`; gpui's and
+    /// iced's were not recorded).
     pub dismissal: Option<TooltipDismissal>,
     /// The panel.
     pub panel: PartStyle,
