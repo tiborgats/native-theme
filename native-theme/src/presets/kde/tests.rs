@@ -12977,6 +12977,82 @@ fn an_expander_header_is_22_high_at_the_default_font() {
     }
 }
 
+/// Probe Q31 (kde-more.md K739 to K742, exceptions 951): the expander header's arrow stands
+/// centred in a 20 px box at the header's leading edge, so 5 before the 10 px arrow (U88's 9 to
+/// the title, whose origin is at 24), and no padding follows the title (at the least width the
+/// title is cut at the edge); right to left the exact mirror.
+#[test]
+fn an_expander_header_s_sides_are_breeze_s() -> TestResult {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for (direction, [left, right]) in
+            [(Direction::Ltr, [5.0, 0.0]), (Direction::Rtl, [0.0, 5.0])]
+        {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_direction(direction));
+            let header = theme.expander.header(WidgetState::NONE);
+            assert_eq!(
+                (header.padding.left, header.padding.right),
+                (left, right),
+                "{direction:?}"
+            );
+            assert!(
+                header
+                    .stated
+                    .contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT),
+                "{direction:?}"
+            );
+            let gap = theme.expander.arrow_gap.ok_or("no arrow gap")?;
+            assert_eq!(left.max(right) + EXPANDER_ARROW_SIZE + gap, 24.0);
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K192, K743 to K746 (measured, probe Q31; backlog 5481): rich text in a
+/// `QTextBrowser`: inline code in the fixed font (Hack) in Text, no fill and no frame; a bullet a
+/// 6 px filled disc in Text, 3 before the item's text; numbers in the body font, aligned at their
+/// column's end; the items' text and a quote's 40 in, the quote 40 from the right too, no line, no
+/// fill, its text the body's in Text, regular and upright.
+#[test]
+fn rich_text_is_qt_s_markdown_view() {
+    for (theme, text) in both_schemes().into_iter().zip([0x2326_29ff, 0xfcfc_fcff]) {
+        let text = srgb8(text);
+        let r = &theme.rich_text;
+        assert!(r.is_native());
+        assert_eq!(r.code.fill, Paint::None);
+        assert_eq!(r.code.stroke, Stroke::None);
+        assert!(
+            r.code
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE)
+        );
+        assert_eq!(&*r.code_label.family, "Hack");
+        assert_eq!(r.code_label.size_px, theme.typography.monospace.size_px);
+        assert_eq!(r.code_label.color, text);
+        assert_eq!(r.bullet.fill, Paint::Solid(text));
+        assert_eq!(r.bullet.min_size, [Some(6.0), Some(6.0)]);
+        assert_eq!(r.bullet.corners, Corners::uniform(3.0));
+        assert_eq!(r.bullet_gap, Some(3.0));
+        assert_eq!(r.list_indent, Some(40.0));
+        assert_eq!(r.number_align, Some(TitleAlign::End));
+        assert_eq!(r.number.family, theme.typography.body.family);
+        assert_eq!(r.number.color, text);
+        assert_eq!(r.quote.fill, Paint::None);
+        assert_eq!(r.quote.stroke, Stroke::None);
+        assert_eq!((r.quote.margin.left, r.quote.margin.right), (40.0, 40.0));
+        assert!(
+            r.quote
+                .stated
+                .contains(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
+        );
+        assert!(!r.quote.stated.contains(PartStated::MARGIN_TOP));
+        assert_eq!(r.quote_label.family, theme.typography.body.family);
+        assert_eq!(r.quote_label.weight, 400);
+        assert_eq!(r.quote_label.style, FontStyle::Normal);
+        assert_eq!(r.quote_label.color, text);
+    }
+}
+
 /// kde.md D24: the expander header follows the UI font, the title's line and 2 above and below,
 /// at least the check box's 20: 20 at a 7 pt body (line 13), 26 at a 12 pt one (16 px, line 22).
 #[test]

@@ -1,6 +1,6 @@
 //! The widgets of a resolved theme and the [`ResolvedTheme`] that holds them
 //! (spec §5): the first slice's six, `button`, `checkbox`, `radio`,
-//! `scrollbar`, `list` and `tooltip`, here, and the other 27 in the modules
+//! `scrollbar`, `list` and `tooltip`, here, and the other 28 in the modules
 //! below (`text_area` is an `InputWidget`).
 //!
 //! A ruled widget holds one rule set per part and answers a query with the
@@ -66,6 +66,7 @@ mod menu_bar;
 mod message;
 mod popover;
 mod progress_bar;
+mod rich_text;
 mod segmented_control;
 mod separator;
 mod sidebar;
@@ -93,6 +94,7 @@ pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
+pub use rich_text::RichTextWidget;
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarParts, SidebarWidget};
@@ -992,6 +994,8 @@ pub struct ResolvedTheme {
     pub breadcrumb: BreadcrumbWidget,
     /// The calendar, a date picker's month view.
     pub calendar: CalendarWidget,
+    /// Rich text: a document's inline code, list markers and block quotes.
+    pub rich_text: RichTextWidget,
     /// The application's own colour tokens (empty on the bundled presets).
     pub custom_colors: BTreeMap<String, Color>,
     /// The application's own metric tokens (empty on the bundled presets).

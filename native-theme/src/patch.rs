@@ -44,7 +44,7 @@ use super::style::{
 use super::typography::{MnemonicUnderline, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    TagWidget,
+    RichTextWidget, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1522,6 +1522,25 @@ widget_patch! {
 }
 
 widget_patch! {
+    static rich_text: RichTextWidget, RichTextPatch {
+        parts {
+            code: PartPatch,
+            code_label: TextPatch,
+            bullet: PartPatch,
+            number: TextPatch,
+            quote: PartPatch,
+            quote_label: TextPatch,
+        }
+        set {}
+        opt {
+            number_align: TitleAlign => none,
+            list_indent: f32 => size,
+            bullet_gap: f32 => size,
+        }
+    }
+}
+
+widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
@@ -1737,6 +1756,8 @@ sparse! {
         breadcrumb: all BreadcrumbPatch,
         /// `calendar`.
         calendar: all CalendarPatch,
+        /// `rich_text`.
+        rich_text: all RichTextPatch,
     }
 }
 
@@ -1748,7 +1769,7 @@ macro_rules! for_each_widget {
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
             popover dialog tooltip spinner splitter separator link group_box message tag badge
-            breadcrumb calendar
+            breadcrumb calendar rich_text
         )
     };
 }
@@ -2434,6 +2455,8 @@ impl Rescale {
         self.optional_padding(&mut theme.combo_box.row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
+        self.optional_gap(&mut theme.rich_text.list_indent);
+        self.optional_gap(&mut theme.rich_text.bullet_gap);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
         }
