@@ -268,9 +268,27 @@ $sets = @(
     @{ Name = 'L-ACC'; Writes = $accentKeys; Args = @('--expect-theme', 'light', '--require-accent', (Accent-Hex $accentValue)); Restart = $true }
 )
 
+# The out-of-box page comes back a few seconds after explorer restarts (run
+# 51630994831: it covered the host from set D on): its processes are watched
+# for the seconds given, at least once, and stopped as they appear.
+function Watch-Overlays([string] $settings, [int] $seconds) {
+    $start = Get-Date
+    do {
+        foreach ($name in 'WWAHost', 'UserOOBEBroker', 'CloudExperienceHostBroker') {
+            $found = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
+            if ($found.Count -gt 0) {
+                $found | Stop-Process -Force -ErrorAction SilentlyContinue
+                "stopped $name ($($found.Count)) at $([int]((Get-Date) - $start).TotalSeconds) s of the watch" | Add-Content -Path $settings
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    } while (((Get-Date) - $start).TotalSeconds -lt $seconds)
+}
+
 # Stops explorer and waits until the shell is back (Winlogon restarts it;
-# started here when it has not come back after 15 s), then stops the overlays
-# again. Each step goes to the set's settings.txt.
+# started here when it has not come back after 15 s), then watches for the
+# out-of-box page for 60 s and stops the overlays again. Each step goes to
+# the set's settings.txt.
 function Restart-Explorer([string] $settings) {
     $old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     "explorer before the restart: $($old -join ', '); tray window $([HostSettings]::TrayWindow())" | Add-Content -Path $settings
@@ -291,6 +309,7 @@ function Restart-Explorer([string] $settings) {
     while (-not [HostSettings]::TrayWindow() -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
     $new = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     "explorer after the restart: $($new -join ', '); tray window $([HostSettings]::TrayWindow())" | Add-Content -Path $settings
+    Watch-Overlays $settings 60
     Stop-Overlays
     $windows = @(Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.Name) '$($_.MainWindowTitle)'" })
     "windows after the restart: $($windows -join '; ')" | Add-Content -Path $settings
@@ -393,6 +412,7 @@ foreach ($set in $sets) {
 
     if (-not $skip) {
         foreach ($n in 1, 2) {
+            Watch-Overlays $settings 0
             $ok = Run-Host (Join-Path $setDir "run$n") (@('--set', $name) + $set.Args) 1000000 "$name run$n"
             if (-not $ok) { $failed = $true }
             if (-not $ok -and $name -eq 'L' -and $n -eq 1) { break }

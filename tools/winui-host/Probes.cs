@@ -12,7 +12,8 @@
 // S0, GetDpiForMonitor of the window's monitor. A read-back that differs from
 // what run.ps1 asks the host to check (--expect-theme,
 // --expect-reduced-transparency, --animations-off, --rtl) marks the run
-// failed: no pass runs, and the host exits 1.
+// failed: no pass runs, and the host exits 1; so does another window above
+// the host's at its client centre, at the start and after the passes.
 // Each pass writes [<pass>.<set>.<case>] tables. Bounds are effective pixels
 // relative to the window's content (RecordBounds) or to the element named;
 // the `_device` rectangles, the places and the pixels are device pixels of a
@@ -52,6 +53,7 @@ public partial class App
     private bool? systemDarkAtStart;
     private bool appThemeRequested;
     private string appThemeError = "";
+    private Toml.Section? settingsSection;
 
     // From App's constructor, the only place Application.RequestedTheme can be
     // set. Under a dark set whose system still reads light (the registry
@@ -134,6 +136,7 @@ public partial class App
     private bool RecordSettings()
     {
         Toml.Section section = toml.Add("[settings]");
+        settingsSection = section;
         section.Str("set", probeSet);
         section.Bool("right_to_left_requested", rightToLeft);
         section.Str("root_flow_direction", root!.FlowDirection.ToString());
@@ -218,6 +221,10 @@ public partial class App
 
         // The set's read-backs (probe-passes.md, S, "read back by").
         List<string> failures = new();
+        if (!RecordOnTop(section, "at_start"))
+        {
+            failures.Add("another window is above the host's at its client centre");
+        }
         string actualTheme = root.ActualTheme.ToString();
         string systemRead = systemDark is bool read ? (read ? "dark" : "light") : "unread";
         if (expectedTheme == "dark")
@@ -287,6 +294,36 @@ public partial class App
         return settable;
     }
 
+    // Whether the window at the host's client centre on the screen is the
+    // host's own (the out-of-box page, above every window, hid it from the
+    // captures in run 51630994831); when not, the window's process is named.
+    private bool RecordOnTop(Toml.Section section, string when)
+    {
+        IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        Native.POINT origin = new();
+        Native.ClientToScreen(hwnd, ref origin);
+        SizeInt32 client = window!.AppWindow.ClientSize;
+        Native.POINT centre = new() { X = origin.X + client.Width / 2, Y = origin.Y + client.Height / 2 };
+        IntPtr top = NativeProbe.GetAncestor(NativeProbe.WindowFromPoint(centre), NativeProbe.GA_ROOT);
+        bool own = top == hwnd;
+        section.Bool($"on_top_{when}", own);
+        if (!own)
+        {
+            NativeProbe.GetWindowThreadProcessId(top, out uint pid);
+            string name;
+            try
+            {
+                name = Process.GetProcessById((int)pid).ProcessName;
+            }
+            catch (Exception e)
+            {
+                name = $"process {pid} ({e.Message})";
+            }
+            section.Str($"covered_{when}_by", name);
+        }
+        return own;
+    }
+
     private async Task ProbePasses()
     {
         await ProbeGuarded("pw1", MenusPass);
@@ -304,6 +341,10 @@ public partial class App
         await ProbeGuarded("pw6_command_bar", CommandBarPass);
         await ProbeGuarded("pw6_tab_view", TabViewPass);
         await ProbeGuarded("pw6_expander", ExpanderPass);
+        if (settingsSection is not null && !RecordOnTop(settingsSection, "after_passes"))
+        {
+            errors.Add("settings: another window is above the host's at its client centre after the passes");
+        }
     }
 
     // A pass's failure is recorded and fails the run; the passes after it
@@ -699,6 +740,17 @@ internal static class NativeProbe
 
     [DllImport("user32.dll")]
     private static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+
+    public const uint GA_ROOT = 2;
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(Native.POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
     [DllImport("shcore.dll")]
     public static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
