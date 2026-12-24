@@ -20277,7 +20277,7 @@ reason = "partly: the 256-value function itself is not a value of the preset: th
 
 [[not_taken]]
 row = "KDE K269"
-reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it), the dialog's place in its parent (Math.round((parent - size) / 2), the half up) and the header title's odd pixel above beside the close button are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
+reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
 
 [[not_taken]]
 row = "KDE K270"
@@ -21894,3 +21894,23 @@ scheme = "dark"
 at = "layout.popup_placement"
 value = "global_rounded"
 source = "kde-more.md K558 (probe Q13, X11, scales 0.75 and 1.25: the popup's device position floor(s × g + 0.5) fits 24 of 24 popups, the window's device position plus the rounded offset misses 12 of 12 where the two differ) and K559 (Wayland under KWin: the popup's device origin r(s × p), the window's r(s × w)); measured in the light scheme, the dark one not run"
+
+# kde-more.md K412, K269 (3): a dialog's place in its window's overlay (0.8.3 core round 44)
+
+[[entry]]
+row = "KDE K412"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.overlay_dialog_placement"
+value = "rounded_half_up"
+source = "kde-more.md K412 (probe P21f, Kirigami Dialog in windows asked 799 x 599, 800 x 600 and 801 x 601, with and without its close button, scales 2 to 0.5: the overlay by rule A, r(r(s × L) / s), 48 of 48; the dialog at Math.round((overlay − dialog) / 2), 48 of 48; the panel's fill from ceil(s × (x + 1)) and ceil(s × (y + 1)), 48 of 48) and K269 (3) (scales 1 and 2: x 304.5 → 305, 303.5 → 304, the half up)"
+
+[[entry]]
+row = "KDE K412"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.overlay_dialog_placement"
+value = "rounded_half_up"
+source = "kde-more.md K412 (probe P21f, Kirigami Dialog in windows asked 799 x 599, 800 x 600 and 801 x 601, with and without its close button, scales 2 to 0.5: the overlay by rule A, r(r(s × L) / s), 48 of 48; the dialog at Math.round((overlay − dialog) / 2), 48 of 48; the panel's fill from ceil(s × (x + 1)) and ceil(s × (y + 1)), 48 of 48) and K269 (3) (scales 1 and 2); K334: the place Math.round((parent - size) / 2) also in the dark scheme at scales 1 and 2 (the overlay's rounding and the fill below 1 measured in the light one)"

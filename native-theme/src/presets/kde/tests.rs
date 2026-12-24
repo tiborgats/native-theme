@@ -9748,6 +9748,12 @@ fn the_small_fields_are_kde_s() {
             theme.layout.popup_placement,
             Some(crate::layout::PopupPlacement::GlobalRounded)
         );
+        // kde-more.md K412, K269 (3): Kirigami's dialog centred in its window's overlay on whole
+        // logical pixels, the half up.
+        assert_eq!(
+            theme.layout.overlay_dialog_placement,
+            Some(crate::layout::OverlayDialogPlacement::RoundedHalfUp)
+        );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;
         assert_eq!(stripes.map(|s| s.width), Some(14.0));
@@ -14518,4 +14524,64 @@ fn k215_paths_are_the_recorded_ones() {
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+}
+
+/// `OverlayDialogPlacement::RoundedHalfUp`'s rule as its doc states it gives the readings of
+/// kde-more.md K269 (3) and K412: K255's dialog 192 wide, 119 high with its close button and
+/// 110 without, in windows asked 800 x 600, 801 x 601 and 799 x 599.
+#[test]
+fn the_overlay_dialog_rule_gives_kirigami_s_readings() {
+    let r = |v: f64| (v + 0.5).floor();
+    let overlay = |s: f64, asked: f64| r(r(s * asked) / s);
+    let place = |s: f64, asked: f64, size: f64| r((overlay(s, asked) - size) / 2.0);
+    let fill = |s: f64, x: f64| (s * (x + 1.0)).ceil();
+    // K412: the overlay by K408's rule.
+    assert_eq!(
+        [
+            overlay(0.6, 801.0),
+            overlay(0.5, 801.0),
+            overlay(0.6, 799.0),
+            overlay(0.5, 799.0)
+        ],
+        [802.0, 802.0, 798.0, 800.0]
+    );
+    // K269 (3): the places at scales 1 and 2, and at 0.75 (K269's row of the batch).
+    for s in [1.0, 2.0, 0.75] {
+        let xs = [800.0, 801.0, 799.0].map(|w| place(s, w, 192.0));
+        let with_close = [600.0, 601.0, 599.0].map(|h| place(s, h, 119.0));
+        let without = [600.0, 601.0, 599.0].map(|h| place(s, h, 110.0));
+        assert_eq!(xs, [304.0, 305.0, 304.0], "x at {s}");
+        assert_eq!(
+            with_close,
+            [241.0, 241.0, 240.0],
+            "y with the close button at {s}"
+        );
+        assert_eq!(without, [245.0, 246.0, 245.0], "y without it at {s}");
+    }
+    // K269 (3) at scale 2: the fill from device column 610 at x 304, 612 at x 305; rows 484 at
+    // y 241, 482 at 240, 494 at 246.
+    assert_eq!(
+        [304.0, 305.0, 241.0, 240.0, 246.0].map(|v| fill(2.0, v)),
+        [610.0, 612.0, 484.0, 482.0, 494.0]
+    );
+    // K269's row of the batch: the fill's first column and row at 0.75 and 0.5.
+    let fills = |s: f64| {
+        let mut xs: Vec<f64> = [800.0, 801.0, 799.0]
+            .map(|w| fill(s, place(s, w, 192.0)))
+            .to_vec();
+        let mut ys: Vec<f64> = [119.0, 110.0]
+            .iter()
+            .flat_map(|&d| [600.0, 601.0, 599.0].map(|h| fill(s, place(s, h, d))))
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup();
+        ys.sort_by(f64::total_cmp);
+        ys.dedup();
+        (xs, ys)
+    };
+    assert_eq!(
+        fills(0.75),
+        (vec![229.0, 230.0], vec![181.0, 182.0, 185.0, 186.0])
+    );
+    assert_eq!(fills(0.5), (vec![153.0], vec![121.0, 122.0, 123.0, 124.0]));
 }

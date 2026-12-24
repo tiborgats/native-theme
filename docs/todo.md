@@ -2436,6 +2436,23 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       position; `ios-13`'s and `material`'s `layout.popup_placement` follows, `None` until then. Crate:
       native-theme; size S; checked: kde-more.md K558, K559; release in the sorting: 0.8.5.
 
+### Model: a dialog's place in its window's overlay (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K412) The other desktops' placement of a dialog drawn in its window (not a window of
+      its own) on whole pixels (`layout.overlay_dialog_placement`, `OverlayDialogPlacement`). KDE's is built:
+      Kirigami's `Dialog` stands in its window's overlay, the overlay the window's logical size as the window holds
+      it (`r(r(s × L) / s)`, K408's rule), the dialog at `r((overlay − dialog) / 2)` on whole logical pixels, the
+      half up, its panel's fill from the device pixel `ceil(s × (x + 1))` (K412, 48 of 48 each at scales 2 to 0.5;
+      K269 (3)), `RoundedHalfUp` in `presets/kde.rs` (core round 44). Left: how libadwaita's `AdwDialog`, WinUI's
+      `ContentDialog` and AppKit's sheet put an in-window dialog on whole pixels at an odd spare room and at a
+      fractional scale, by a capture per platform; their presets' `layout.overlay_dialog_placement` follows,
+      `None` until then. Crate: native-theme; size S; checked: kde-more.md K412, K269, the test
+      `a_patch_states_the_overlay_dialog_placement`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K412) iOS's and Material's placement of a dialog drawn in its window on whole pixels, as
+      the 0.8.4 entry above for the desktops: UIKit's alert and Compose's `AlertDialog` at an odd spare room and a
+      fractional scale; `ios-13`'s and `material`'s `layout.overlay_dialog_placement` follows, `None` until then.
+      Crate: native-theme; size S; checked: kde-more.md K412, K269; release in the sorting: 0.8.5.
+
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
 Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
