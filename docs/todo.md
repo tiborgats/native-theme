@@ -2158,18 +2158,6 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       other `TextOptions` fields and the two preferences egui cannot express
       are settled in the connector spec (§3.4, §5.10, §14 items 41–42).
 
-- [ ] [error 0.8.3] (backlog 2577) **A widget font's own family is drawn in the body's face.** The egui
-      connector draws every theme font but `defaults.mono_font` in the light variant's
-      `defaults.font` face, so a widget font that states a family of its own is drawn in
-      the body's family. The KDE reader states `menu.font` and `toolbar.font` from
-      `menuFont` and `toolBarFont`, and the Windows reader `window.title_bar_font`,
-      `menu.font`, `tooltip.font` and `status_bar.font` from `NONCLIENTMETRICS`. The route
-      would be a `FontFamily::Name` per family, which the connector never emits: epaint
-      panics at a `Name` a style names before `set_fonts` binds it
-      (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1, and §14 item 8, which
-      records the limit). It waits for an epaint hook or a `FontId` that can name a family
-      with no registered key. Ledger M9-157 carries the evidence; the egui showcase names
-      the face drawn (`DrawnFamily::OtherFont`, M9c T10 fix round 1, 79769ea9).
 - [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
@@ -2185,23 +2173,6 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       connectors take the value as stated (egui: `menu::SubMenu`, test
       `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: K481 to K483;
       release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
-      `RangeSlider` paints its handles through egui's own slider code
-      (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the
-      limit the widgets crate's `Slider` exists to lift for a single value; the egui
-      showcase's Widget Info on the Range page says so. A range slider in the
-      widgets crate would draw both knobs from `slider.thumb_color`
-      (`docs/archive/todo_v0.7.2_egui-0.37-rationale.md`, E10).
-- [ ] [error 0.8.3] (backlog 2613) **native-theme-egui-widgets' drop-down measures its text part with
-      `ButtonStyle`'s framed margin.** `ComboBox` takes the room the frame takes as
-      `button_padding` with the resting stroke and expansion applied without a
-      layout shift (`connectors/native-theme-egui-widgets/src/combo_box.rs`,
-      `ComboBox::show_ui`). It does not handle `visuals.button_frame == false`,
-      where egui's `ButtonStyle` uses `Frame::new()` with no margin
-      (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`). It
-      also uses the resting stroke and expansion where egui uses the current
-      state's; the two differ only where a theme varies them by state. Found in
-      0.7.2's E-B review (2026-11-18).
 - [ ] [error 0.8.4] (backlog 2623) **egui's check-box radius cap.** egui 0.37 draws a check box's
       corners at most `round(0.3 × icon_width)`
       (`egui-0.37.0/src/theme/default_style.rs:194-197`), and no `Style` value lifts
@@ -2249,54 +2220,6 @@ As under *KDE: the batch measurement's rows the core still builds* (Core API): e
 kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batch-triage.md or
 reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's head dbdcee5bf.
 
-- [ ] [error 0.8.3] (KDE K282) egui, marks: Shift with a key is measured, MATCH, where `Rows::row`'s doc says
-      "Shift with another key than Tab, not measured, acts as the key alone" (K282). Decided:
-      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K286) egui, verify (K355): replaced rows keep the body's scroll offset (clamped to
-      the rows left); the focus coming back by Tab with no current cell makes the first enabled row's first
-      cell current, unselected, and scrolls nothing; Down then selects the next row. Decided:
-      reviews/design-probes-p1p8.md §3.3 item 6. Lane: egui; no file of the crate cites K355 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K287) egui, marks: the row made current where every row after a removed current row
-      is disabled is measured, MATCH (K287), where `Table::rows_removed`'s doc says "where every row after
-      them is disabled, not measured, the nearest before them that is not". Decided:
-      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K289) egui, a sort or a move (M14, K289): `Table::rows_reordered`, told in the pass
-      after the change with `rows_key` kept: the current item and a pending choice move with the item; nothing
-      is chosen anew and nothing scrolls; shown in the showcase if its table sorts. Decided:
-      reviews/design-batch-triage.md §2.3, §3.3 item 4. Lane: egui; no `rows_reordered` in the crate at
-      dbdcee5bf (gpui's part is built, a04a93673, iced's 801977a41).
-- [ ] [error 0.8.3] (KDE K290) egui, marks: Ctrl with PageDown and PageUp is measured, MATCH (K290), where
-      `Rows::row`'s doc says "Ctrl with PageDown or PageUp is not measured, the same rule applied"; the
-      showcase list's Ctrl keys already match. Decided: reviews/design-batch-triage.md §3.3 item 10. Lane:
-      egui.
-- [ ] [error 0.8.3] (KDE K291) egui, marks: Tab and Shift+Tab past two or more disabled rows side by side, and
-      Shift+Tab wrapping onto a disabled last row, are measured, MATCH (K291), where `Rows::row`'s doc says
-      "not measured, the same rule applied". Decided: reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K293) egui, verify (K349): the showcase's `list_keys` with no current item: Left,
-      Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each select the first enabled
-      row; its "plain ones not measured" mark goes. Decided: reviews/design-probes-p1p8.md §3.3 item 7. Lane:
-      egui; the triage's part (§3.3 item 3) is built (c2ce5bae1), and no file of the crate cites K349 at
-      dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K298) egui, verify (K354): tests of `Table::rows_removed` with blocks: the place
-      above the view (the new current row n rows above it); the block starting before the current row; and the
-      place past the new last row (K298: row 9 current with row 10 disabled of 12, the view at the top; K354:
-      rows 20 to 29 and rows 5 to 22 of 40), which must end at the new end and leave no reveal pending; per
-      pixel, in the test's own row heights: the place cut at the top is brought to the top, wholly shown
-      nothing, below its bottom to the view's bottom; a fix only if one fails. Decided:
-      reviews/design-probes-p1p8.md §3.3 item 3. Lane: egui; the triage's verify of X1 is built (eca82470b)
-      and the probe ruling's X1 sentence (§3.3 item 4, dbdcee5bf); at dbdcee5bf K354 is cited, by its draft name, in the
-      doc and the README alone, by no test.
-- [ ] [error 0.8.3] (KDE K304) egui, verify: a disabled row's icon against the row's colours (M27, K304; the
-      model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.3 item 9. Lane:
-      egui; no file of the crate cites K304 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K308) egui, verify: a selected cell leaves the grid line as it is (M31, K308).
-      Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites K308 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K310) egui, verify: one check at scale 2 (M33, K310), where the harness can draw at
-      2. Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites
-      K310 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K319) egui, verify: a disabled box fades as an enabled one (M41, K319), where the
-      crate draws the check fade. Decided: reviews/design-batch-triage.md §3.3 item 9. Lane: egui; no file of
-      the crate cites K319 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K323) egui, after the core's `TextWidthFace` for a variable face at its default
       instance (the core's entry of K323): `fonts/bounding.rs` as gpui's `widgets/bounding.rs`: no fallback
       for a variable face whose asked weight and slant are the face's own; a text with a bidi control takes
@@ -2329,25 +2252,10 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       position to the pixel grid in places: there the limits row L-5 (class U) in the probe ruling's wording.
       Decided: reviews/design-batch-triage.md §3.3 item 5, refined by reviews/design-probes-p1p8.md §3.3 item
       5 and §5 (L-5). Lane: egui.
-- [ ] [error 0.8.3] (KDE K326) egui's date picker (`date_picker.rs`, `date_picker/grid.rs`): a Sunday that is
-      today keeps the holiday colour #800000, bold, where KDE's paint order puts it over today's #9b59b6;
-      verify, fix if today's colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane:
-      egui; no file of the crate cites K326 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K327) egui's date picker: the line under the names ends by K334's device-pixel rule,
-      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
-      Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8 (as gpui's item 12). Lane: egui; no file of
-      the crate cites K327 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K328) egui's date picker compared with the row and built where it differs: the
       arrows' hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup
       is open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8.
       Lane: egui; no file of the crate cites K328 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K330) egui's date picker, verify: after a click on the month's or the year's arrow
-      the focus goes to the day grid (M52, K330: KDE's press gives no widget the focus). Decided:
-      reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane: egui; no file of the crate cites K330
-      at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K336) egui, verify: the widgets' number field (`spin_box.rs`) against K270 and the
-      row (M58, K336; Qt Quick's `SpinBox` differs, and the crate follows Qt Widgets). Decided:
-      reviews/design-batch-triage.md §2.14, §2.17, §3.3 item 9. Lane: egui; no file of the crate cites K336 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
       (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
       drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
@@ -6456,7 +6364,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       `the_basic_lists_scroll_bar_keeps_inside_the_frames_corners`. Items (3) and (4) stay.
 
 ### egui: the font plan reads the light variant's families only
-- [ ] [error 0.8.3] (backlog 5654) Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
 
 ### iced: a PickList cuts a long label without an ellipsis, and its menu rows run out of the menu
 - [ ] [error 0.8.3] (backlog 5657) iced 0.14's `PickList` has no ellipsis and no wrapping setter (its public builders, iced_widget 0.14.2 `src/pick_list.rs:191-323`; no text ellipsis in iced_core 0.14.0, whose `text::Wrapping` is `None | Word | Glyph | WordOrGlyph`, `src/text.rs:179-193`). A label longer than the control is cut silently. The selected text is laid out one line tall with `Wrapping::Word` in the control's width less its padding, and only the first wrapped line is drawn. That room runs under the arrow, which is right-aligned at the right padding (`pick_list.rs:636-684`), so a long word or a line that fills the room has its last letters drawn under the arrow. The menu's rows are laid out at unlimited width (`bounds: Size::new(f32::INFINITY, ..)`, `src/overlay/menu.rs:557-575`), and while the menu does not scroll they are clipped only to the window's viewport, so a long row runs out of the menu and across whatever lies beside it; with more rows than fit it, its `Scrollable` clips them to the menu (`src/scrollable.rs:1186-1187`). Found in M9c CI2 (2026-10-24) under `scripts/run_in_runner_env.sh`: the iced showcase's Icon theme menu showed the system row's 335-character text across the content panel. Since then, short labels remove the case in practice: `IconSetChoice::System` reads `system (unavailable)` where the detection fails, and the reason is the drop-down's hover text and the Icons page's note. The case can still happen with an installed icon theme whose name is longer than the drop-down. Settle before 1.0: cut the label in the showcase itself, measured with iced's `Paragraph` at the picker's font, size and shaping in a room that leaves the arrow out and ended with "…", so the menu's rows are cut too; or ask iced upstream for an ellipsis or a wrapping setter on `PickList` and its `Menu`.

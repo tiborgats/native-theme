@@ -2142,6 +2142,154 @@ and many have since drifted, as the archive's [README](README.md) warns.
       drag, by a time constant where Qt Quick's flick slows at a constant 1500 px/s² (K80), has no field:
       limits.md's row of 2026-12-23, class U, with its `[toolkit]` entry. What is left, the other desktops' bounce
       and momentum, stands in docs/todo.md as `[measure 0.8.4] (backlog 2589)`.
+- [x] [error 0.8.3] (backlog 2577) **A widget font's own family is drawn in the body's face.** The egui
+      connector draws every theme font but `defaults.mono_font` in the light variant's
+      `defaults.font` face, so a widget font that states a family of its own is drawn in
+      the body's family. The KDE reader states `menu.font` and `toolbar.font` from
+      `menuFont` and `toolBarFont`, and the Windows reader `window.title_bar_font`,
+      `menu.font`, `tooltip.font` and `status_bar.font` from `NONCLIENTMETRICS`. The route
+      would be a `FontFamily::Name` per family, which the connector never emits: epaint
+      panics at a `Name` a style names before `set_fonts` binds it
+      (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1, and §14 item 8, which
+      records the limit). It waits for an epaint hook or a `FontId` that can name a family
+      with no registered key. Ledger M9-157 carries the evidence; the egui showcase names
+      the face drawn (`DrawnFamily::OtherFont`, M9c T10 fix round 1, 79769ea9).
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 5d870e3a5 (E2) gives each family,
+      weight and slant that is not its chain's a `FontFamily::Name` of its own, served by a font provider the
+      install plugin registers before a style names it (`native_theme_egui::fonts`), so a widget font that states
+      a family of its own is drawn in it. Test `a_menu_font_of_another_family_is_the_face_the_galley_uses`.
+- [x] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
+      `RangeSlider` paints its handles through egui's own slider code
+      (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the
+      limit the widgets crate's `Slider` exists to lift for a single value; the egui
+      showcase's Widget Info on the Range page says so. A range slider in the
+      widgets crate would draw both knobs from `slider.thumb_color`
+      (`docs/archive/todo_v0.7.2_egui-0.37-rationale.md`, E10).
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 7b6fe9d63 (E6) adds
+      `slider::RangeSlider` to native-theme-egui-widgets, both knobs drawn from `slider.thumb(state)`. Test
+      `the_knobs_of_a_range_fade_apart` (d5228cacc), each knob's line colour per state.
+- [x] [error 0.8.3] (backlog 2613) **native-theme-egui-widgets' drop-down measures its text part with
+      `ButtonStyle`'s framed margin.** `ComboBox` takes the room the frame takes as
+      `button_padding` with the resting stroke and expansion applied without a
+      layout shift (`connectors/native-theme-egui-widgets/src/combo_box.rs`,
+      `ComboBox::show_ui`). It does not handle `visuals.button_frame == false`,
+      where egui's `ButtonStyle` uses `Frame::new()` with no margin
+      (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`). It
+      also uses the resting stroke and expansion where egui uses the current
+      state's; the two differ only where a theme varies them by state. Found in
+      0.7.2's E-B review (2026-11-18).
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* f40021750 (E5): `scope::button_margin`
+      takes no margin where `visuals.button_frame` is false and the current state's stroke and expansion. Test
+      `the_drop_down_measures_its_text_in_the_frame_egui_draws`, hovered and with `button_frame` off.
+- [x] [error 0.8.3] (KDE K282) egui, marks: Shift with a key is measured, MATCH, where `Rows::row`'s doc says
+      "Shift with another key than Tab, not measured, acts as the key alone" (K282). Decided:
+      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* bfd5dc27c drops the "not measured"
+      mark: `Rows::row`'s doc and the README say Shift with another key acts as the key alone (K282). Tests
+      `alt_keys_are_left_and_shift_moves` (Shift+Down as Down) and
+      `the_lists_left_and_right_with_a_current_item_do_nothing` (the showcase).
+- [x] [error 0.8.3] (KDE K286) egui, verify (K355): replaced rows keep the body's scroll offset (clamped to
+      the rows left); the focus coming back by Tab with no current cell makes the first enabled row's first
+      cell current, unselected, and scrolls nothing; Down then selects the next row. Decided:
+      reviews/design-probes-p1p8.md §3.3 item 6. Lane: egui; no file of the crate cites K355 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* e5d5f8a88. Test
+      `rows_replaced_keep_the_offset_and_the_focus_back_scrolls_nothing`, both bodies (K355).
+- [x] [error 0.8.3] (KDE K287) egui, marks: the row made current where every row after a removed current row
+      is disabled is measured, MATCH (K287), where `Table::rows_removed`'s doc says "where every row after
+      them is disabled, not measured, the nearest before them that is not". Decided:
+      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* bfd5dc27c drops the "not measured"
+      mark from `Table::rows_removed`'s doc (K287) and builds the case. Test
+      `a_removal_with_every_row_after_it_disabled_goes_back`.
+- [x] [error 0.8.3] (KDE K289) egui, a sort or a move (M14, K289): `Table::rows_reordered`, told in the pass
+      after the change with `rows_key` kept: the current item and a pending choice move with the item; nothing
+      is chosen anew and nothing scrolls; shown in the showcase if its table sorts. Decided:
+      reviews/design-batch-triage.md §2.3, §3.3 item 4. Lane: egui; no `rows_reordered` in the crate at
+      dbdcee5bf (gpui's part is built, a04a93673, iced's 801977a41).
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 6d7aa068b adds
+      `Table::rows_reordered`: the current item and a pending choice move with the item, nothing is chosen anew
+      and nothing scrolls. Test `rows_reordered_move_the_current_item_and_scroll_nothing`. The showcase's table
+      does not sort, so it shows nothing of it.
+- [x] [error 0.8.3] (KDE K290) egui, marks: Ctrl with PageDown and PageUp is measured, MATCH (K290), where
+      `Rows::row`'s doc says "Ctrl with PageDown or PageUp is not measured, the same rule applied"; the
+      showcase list's Ctrl keys already match. Decided: reviews/design-batch-triage.md §3.3 item 10. Lane:
+      egui.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* bfd5dc27c drops the "not measured"
+      mark from `Rows::row`'s doc and the README (K290). Test
+      `the_lists_eight_keys_with_no_current_item_choose_the_first_enabled_row` presses the showcase list's
+      Ctrl+PageUp and Ctrl+PageDown.
+- [x] [error 0.8.3] (KDE K291) egui, marks: Tab and Shift+Tab past two or more disabled rows side by side, and
+      Shift+Tab wrapping onto a disabled last row, are measured, MATCH (K291), where `Rows::row`'s doc says
+      "not measured, the same rule applied". Decided: reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* bfd5dc27c. Test
+      `tab_passes_several_disabled_rows_as_kde_measured`.
+- [x] [error 0.8.3] (KDE K293) egui, verify (K349): the showcase's `list_keys` with no current item: Left,
+      Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each select the first enabled
+      row; its "plain ones not measured" mark goes. Decided: reviews/design-probes-p1p8.md §3.3 item 7. Lane:
+      egui; the triage's part (§3.3 item 3) is built (c2ce5bae1), and no file of the crate cites K349 at
+      dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 1e75ca36b drops the "plain ones not
+      measured" mark from the showcase's `list_keys`. Test
+      `the_lists_eight_keys_with_no_current_item_choose_the_first_enabled_row`.
+- [x] [error 0.8.3] (KDE K298) egui, verify (K354): tests of `Table::rows_removed` with blocks: the place
+      above the view (the new current row n rows above it); the block starting before the current row; and the
+      place past the new last row (K298: row 9 current with row 10 disabled of 12, the view at the top; K354:
+      rows 20 to 29 and rows 5 to 22 of 40), which must end at the new end and leave no reveal pending; per
+      pixel, in the test's own row heights: the place cut at the top is brought to the top, wholly shown
+      nothing, below its bottom to the view's bottom; a fix only if one fails. Decided:
+      reviews/design-probes-p1p8.md §3.3 item 3. Lane: egui; the triage's verify of X1 is built (eca82470b)
+      and the probe ruling's X1 sentence (§3.3 item 4, dbdcee5bf); at dbdcee5bf K354 is cited, by its draft name, in the
+      doc and the README alone, by no test.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* e5d5f8a88 ends a removal whose place
+      lies past the new last row at the new end (a NaN scroll before). Tests
+      `a_removal_whose_place_lies_past_the_new_last_row_ends_at_the_new_end` (K298's case, K354's blocks of 40,
+      one starting before the current row) and `a_removal_in_a_view_at_part_of_a_row_scrolls_by_pixels` (per
+      pixel).
+- [x] [error 0.8.3] (KDE K304) egui, verify: a disabled row's icon against the row's colours (M27, K304; the
+      model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.3 item 9. Lane:
+      egui; no file of the crate cites K304 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 66a343f65, verified, no code change.
+      Test `a_disabled_rows_picture_is_qts_disabled_icon`.
+- [x] [error 0.8.3] (KDE K308) egui, verify: a selected cell leaves the grid line as it is (M31, K308).
+      Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites K308 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 6460a3f12, verified. Test
+      `a_selected_row_leaves_the_grid_as_it_is`.
+- [x] [error 0.8.3] (KDE K310) egui, verify: one check at scale 2 (M33, K310), where the harness can draw at
+      2. Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites
+      K310 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 6460a3f12: a table without the focus
+      draws its hover from the Inactive group. Test `the_hover_at_scale_2_is_breezes`, seen failing without the
+      change.
+- [x] [error 0.8.3] (KDE K319) egui, verify: a disabled box fades as an enabled one (M41, K319), where the
+      crate draws the check fade. Decided: reviews/design-batch-triage.md §3.3 item 9. Lane: egui; no file of
+      the crate cites K319 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 6460a3f12, verified. Test
+      `a_disabled_box_fades_as_an_enabled_one`.
+- [x] [error 0.8.3] (KDE K326) egui's date picker (`date_picker.rs`, `date_picker/grid.rs`): a Sunday that is
+      today keeps the holiday colour #800000, bold, where KDE's paint order puts it over today's #9b59b6;
+      verify, fix if today's colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane:
+      egui; no file of the crate cites K326 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 75cad18d4, verified. Test
+      `a_sunday_that_is_today_keeps_the_holiday_colour`.
+- [x] [error 0.8.3] (KDE K327) egui's date picker: the line under the names ends by K334's device-pixel rule,
+      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
+      Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8 (as gpui's item 12). Lane: egui; no file of
+      the crate cites K327 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 1e798b531 ends the line under the
+      names by K334's rule (test `the_names_ground_and_line_end_where_kdes_do`); d3c334bac swaps the arrows right
+      to left (test `right_to_left_every_part_mirrors_at_every_scale`).
+- [x] [error 0.8.3] (KDE K330) egui's date picker, verify: after a click on the month's or the year's arrow
+      the focus goes to the day grid (M52, K330: KDE's press gives no widget the focus). Decided:
+      reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane: egui; no file of the crate cites K330
+      at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 75cad18d4, verified. Test
+      `a_click_on_an_arrow_leaves_the_focus_in_the_days`.
+- [x] [error 0.8.3] (KDE K336) egui, verify: the widgets' number field (`spin_box.rs`) against K270 and the
+      row (M58, K336; Qt Quick's `SpinBox` differs, and the crate follows Qt Widgets). Decided:
+      reviews/design-batch-triage.md §2.14, §2.17, §3.3 item 9. Lane: egui; no file of the crate cites K336 at dbdcee5bf.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 47669cdb3, verified. Tests
+      `an_emptied_field_keeps_escape_and_gives_the_number_back_as_the_focus_leaves` and
+      `escape_in_a_dialogs_number_closes_it_and_sets_the_typed_value`.
 
 ### Closed items from native-theme-gpui connector
 
@@ -5763,3 +5911,10 @@ platform (`native-theme/src/watch/`).
       `a_palette_recolours_the_button_set_and_the_alternate_rows`). `presets/kde.rs` cites every value: no
       `(uncited)` is left (N3, 180baafd2). `MotionPreference::Reduced` changes nothing, as no KDE source states a
       policy (the module text says so).
+
+### egui: the font plan reads the light variant's families only
+- [x] [error 0.8.3] (backlog 5654) Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 5d870e3a5 (E2, "in all four themes")
+      builds the font plan from the requests of every variant (`mapping.rs`, `FontPlan::from_system_for`), not
+      from the light variant alone. Test `a_dark_variant_with_another_family_is_drawn_in_it`.
+
