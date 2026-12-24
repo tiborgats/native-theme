@@ -5693,12 +5693,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       scale (KQ-29.16; test `in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels`);
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: The tint of the device row holding a selected row's edge below 1
-      is known at 0.75 and 0.6 alone) gpui, the selected row's edge below 1, other scales: K508 reads that
-      device row lighter than the highlight at 0.75 (#c5e2f5) and 0.6 (#c7e2f5), against #c2e0f5, with no
-      rule for another scale; gpui lays the edge on a whole device pixel and paints the whole highlight.
-      Crate: gpui; size S; checked: K508 read. Run: KDE's `QTableWidget`, a row selected, at 0.5, 0.7, 0.8
-      and 0.9: the device row of the selected row's lower and upper edges; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: At 1 and above the selected tab's fill runs under its whole line)
       gpui's `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1,
       K440), its fill ending at the pen's centre line, as the connector lays it below 1; at 1 and above, where

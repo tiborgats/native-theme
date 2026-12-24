@@ -5475,6 +5475,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       right or middle presses on two rows a pair with no double click. Tests `presses_pair_by_qts_two_levels`
       (`current_item.rs`) and `presses_pair_by_qts_two_levels_in_a_table` (`widgets/tests/tables_mirror.rs`)
       hold the sequences, gpui round 26. limits.md's row is class F.
+- [x] [measure 0.8.3] (limits, 2026-12-23: The tint of the device row holding a selected row's edge below 1
+      is known at 0.75 and 0.6 alone) gpui, the selected row's edge below 1, other scales: K508 reads that
+      device row lighter than the highlight at 0.75 (#c5e2f5) and 0.6 (#c7e2f5), against #c2e0f5, with no
+      rule for another scale; gpui lays the edge on a whole device pixel and paints the whole highlight.
+      Crate: gpui; size S; checked: K508 read. Run: KDE's `QTableWidget`, a row selected, at 0.5, 0.7, 0.8
+      and 0.9: the device row of the selected row's lower and upper edges; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured:* probe Q29 (KQ-29.1 to 29.3, K715 to K717) and probe Q32 (K747 to K752)
+      read the edge's device row at 0.9, 0.8, 0.75, 0.7, 0.6, 1.25 and 1.5: the row holding its centre takes
+      it, a selected odd row with alternating colours and no grid a tint per scale, edge and cover, which
+      kde-breeze states (`ListWidget::selected_edge_fill`, core round 54), the plain fill without alternating
+      colours, the grid's line with the grid. In gpui no device row holds a row's edge (test
+      `no_device_row_holds_a_selected_rows_edge`, gpui round 26); what gpui draws for it is the gpui
+      `[error 0.8.3] (KDE K715)` entry's. limits.md's row is class E, already in that entry.
 
 ### Closed items from Limits: ROADMAP.md
 
