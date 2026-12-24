@@ -88,7 +88,7 @@ use native_theme::{
 };
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
-use native_theme_iced::widgets::{Checked, TextLine, own_colors_icon};
+use native_theme_iced::widgets::{Checked, RichText, TextLine, own_colors_icon};
 use native_theme_iced::{AccessibilityPreferences, at_least_axes};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
 // the Theme menu's name of a mode, its `label` the command palette's.
@@ -21925,12 +21925,18 @@ const MARKDOWN_SAMPLE: &str = "\
 `iced_widget::markdown` parses its input once and renders the items every
 frame with a `Settings` value. The showcase builds that value from the
 resolved theme: heading sizes from `text_scale`, the base size from
-`typography.body`, code size from `typography.monospace` and the link
-colour below from `link.label(NONE).color`.
+`typography.body`, a code block's from `typography.monospace` and the link
+colour below from `link.label(NONE).color`; `widgets::RichText` draws the
+inline code, the list markers and the quotes in the theme's `rich_text`.
 
 - headings, lists and rules come from the parser
 - [a link, in the platform's own link colour](https://github.com/tiborgats/native-theme)
-- inline `code` and code blocks share the monospace weight
+- inline `code` in `rich_text.code_label`, on `rich_text.code`'s box
+
+1. a number in `rich_text.number`
+2. at its column's `number_align` side
+
+> A block quote on `rich_text.quote`'s box, in `quote_label`'s text.
 
 ```rust
 let settings = markdown::Settings::with_text_size(size, style);
@@ -22208,10 +22214,57 @@ fn markdown_info(state: &State) -> String {
     );
     let body = themed_font_row("typography.body", &next.typography.body);
     let code = themed_font_row("typography.monospace", &next.typography.monospace);
+    let rich = &next.rich_text;
+    let text_colour = state.current_theme.extended_palette().background.base.text;
+    let boxed = matches!(rich.bullet.min_size, [Some(_), Some(_)]);
+    let bullet = match native_theme_iced::fill_of(&rich.bullet, "rich_text.bullet.fill") {
+        Ok(Some(fill)) if boxed => Paint::leaf("bullets", "rich_text.bullet.fill", fill),
+        _ => Paint::leaf(
+            "bullets",
+            "rich_text.bullet.fill or min_size unstated: iced's own •, in the text's colour",
+            text_colour,
+        ),
+    };
+    let numbers = match (
+        rich.list_indent,
+        native_theme_iced::text_color_of(&rich.number),
+    ) {
+        (Some(_), Some(colour)) => Paint::leaf("numbers", "rich_text.number.color", colour),
+        (Some(_), None) => Paint::leaf(
+            "numbers",
+            "rich_text.number.color unstated: the text's colour",
+            text_colour,
+        ),
+        (None, _) => Paint::leaf(
+            "numbers",
+            "rich_text.list_indent unstated: iced's own numbers, in the text's colour",
+            text_colour,
+        ),
+    };
+    let quote = match native_theme_iced::text_color_of(&rich.quote_label) {
+        Some(colour) => Paint::leaf("quote", "rich_text.quote_label.color", colour),
+        None => Paint::leaf(
+            "quote",
+            "rich_text.quote_label.color unstated: the text's colour",
+            text_colour,
+        ),
+    };
+    let inline_code = match native_theme_iced::text_color_of(&rich.code_label) {
+        Some(colour) => Paint::leaf("inline code", "rich_text.code_label.color", colour),
+        None => Paint::leaf(
+            "inline code",
+            "rich_text.code_label.color unstated: typography.monospace.color, else the text's",
+            native_theme_iced::text_color_of(&next.typography.monospace).unwrap_or(text_colour),
+        ),
+    };
     widget_tooltip(
         "Markdown",
         &[
             link,
+            bullet,
+            numbers,
+            quote,
+            inline_code,
             // Markdown states no colour of its own, so iced paints it with
             // the slot `Base::base` hands every inheriting widget
             // (`iced_core` theme.rs:334); the connector sets that slot from
@@ -22231,23 +22284,39 @@ fn markdown_info(state: &State) -> String {
                 "typography.body: the model names no role between section_heading \
                  and body text",
             ),
-            ("code", &code),
+            ("code block", &code),
+            (
+                "rich text",
+                "widgets::RichText: the bullets rich_text.bullet's box, \
+                 bullet_gap before the text; each item's text list_indent in; \
+                 the numbers in rich_text.number's font at number_align's \
+                 side; a quote on rich_text.quote's box in quote_label's \
+                 font; inline code on rich_text.code's box in code_label's \
+                 font; each iced's own where unstated",
+            ),
         ],
         &[
             (
                 "block spacing",
                 "Settings::spacing is iced's own, derived from the native base \
                  size. It is not layout.widget_gap: iced reuses the one number \
-                 as the gap between blocks, as 0.6 and 0.75 of itself inside \
-                 lists, and as a list's horizontal indent (markdown.rs:1230, \
-                 :1364-1374)",
+                 as the gap between blocks and inside lists (iced's own lists \
+                 0.6 and 0.75 of it, widgets::RichText's the whole), and as a \
+                 list's horizontal indent where rich_text.list_indent is \
+                 unstated (markdown.rs:1230, :1364-1374)",
             ),
             (
                 "code surface",
-                "the model states none, so none is drawn round inline code or \
-                 a code block, where iced's own are black in every theme \
-                 (Style::from_palette, container::dark); the code is in the \
-                 text's colour",
+                "a code block's: the model states none, so none is drawn, \
+                 where iced's own is black in every theme (Style::from_palette, \
+                 container::dark); inline code's is rich_text.code's, none \
+                 where unstated",
+            ),
+            (
+                "inline code size",
+                "iced's markdown::Style takes no size for inline code: it is \
+                 drawn at its paragraph's size, rich_text.code_label's size \
+                 not read",
             ),
             (
                 "font weight",
@@ -22283,7 +22352,9 @@ fn markdown_settings(
     let style = markdown::Style {
         font: body_font,
         // No surface round a code span, as round a code block
-        // ([`RoleHeadings`]), in its text style's colour, else the text's.
+        // ([`RoleHeadings`]), in its text style's colour, else the text's:
+        // the showcase's own, which `RichText::style` lays the theme's
+        // `rich_text.code` and `code_label` over where stated.
         inline_code_highlight: iced::advanced::text::Highlight {
             background: Color::TRANSPARENT.into(),
             border: iced::Border::default(),
@@ -22383,6 +22454,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
     // ---- Markdown ----
 
     let (md_settings, headings) = markdown_settings(next, &state.current_theme);
+    let viewer = RichText::new(next, headings);
 
     let link_line = match &state.markdown_link {
         Some(uri) => format!("Last link clicked: {uri}"),
@@ -22397,13 +22469,23 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
                 probes::GRAPHICS_MARKDOWN,
                 Fill,
                 themed_card(next, || {
-                    container(markdown::view_with(
-                        state.markdown_content.items(),
-                        md_settings,
-                        &headings,
-                    ))
-                    .padding(card_padding(next))
-                    .width(Fill)
+                    // The theme's rich text in a form iced cannot draw
+                    // (`Unmapped`): the document is not drawn and a line
+                    // names the part.
+                    let document = match &viewer {
+                        Ok(viewer) => markdown::view_with(
+                            state.markdown_content.items(),
+                            markdown::Settings {
+                                style: viewer.style(md_settings.style),
+                                ..md_settings
+                            },
+                            viewer,
+                        ),
+                        Err(unmapped) => text(format!("The Markdown is not drawn: {unmapped}"))
+                            .body(next)
+                            .into(),
+                    };
+                    container(document).padding(card_padding(next)).width(Fill)
                 }),
             ),
             caption_text(state, link_line, None),
@@ -27755,8 +27837,9 @@ mod tests {
 
         let (nth_item, url) = markdown_link();
         assert_eq!(state.markdown_link, None, "nothing has been clicked yet");
+        let indent = state.shown().rich_text.list_indent;
         let messages = drive(&mut state, |ui| {
-            let bounds = markdown_item_bounds(ui, nth_item);
+            let bounds = markdown_item_bounds(ui, nth_item, indent);
             ui.point_at(bounds.center());
             let _ = ui.simulate(iced_test::simulator::click());
         });
@@ -30374,27 +30457,54 @@ mod tests {
         (nth, &line[start..end])
     }
 
-    /// The bounds of the `nth` list item `markdown::view` lays out.
+    /// The bounds of the `nth` list item of the Markdown, `indent` the
+    /// theme's `rich_text.list_indent`.
     ///
     /// A link lives in a `rich_text` span, and `rich_text` implements no
-    /// `Widget::operate`, so no selector can see it. What `markdown` does
-    /// expose is the row it puts each list item in: a bullet `text` followed
-    /// by the item's own container. Counting the bullets picks the item out.
-    fn markdown_item_bounds(ui: &mut Simulator<'_, Message>, nth: usize) -> Rectangle {
-        let mut bullets = 0usize;
+    /// `Widget::operate`, so no selector can see it. What the viewer does
+    /// expose is the row it puts each list item in: a marker followed by the
+    /// item's own container. The marker is iced's bullet `text`, or, where
+    /// the theme states an indent, `widgets::RichText`'s column of that width
+    /// in the Markdown's card; the item is the first container right of it.
+    /// Counting the markers picks the item out.
+    fn markdown_item_bounds(
+        ui: &mut Simulator<'_, Message>,
+        nth: usize,
+        indent: Option<f32>,
+    ) -> Rectangle {
+        let card = probe_bounds(ui, probes::GRAPHICS_MARKDOWN);
+        let mut markers = 0usize;
+        let mut marker: Option<Rectangle> = None;
         let found = ui.find(move |candidate: Candidate<'_>| -> Option<Rectangle> {
             match candidate {
                 Candidate::Text {
                     content: "\u{2022}",
+                    bounds,
                     ..
                 } => {
-                    bullets += 1;
+                    markers += 1;
+                    marker = Some(bounds);
                     None
                 }
                 Candidate::Container {
-                    visible_bounds: Some(bounds),
+                    bounds,
+                    visible_bounds: Some(shown),
                     ..
-                } if bullets == nth => Some(bounds),
+                } => {
+                    let right_of = |m: Rectangle| bounds.x >= m.x + m.width - 0.01;
+                    match marker {
+                        Some(m) if markers == nth && right_of(m) => return Some(shown),
+                        _ => {}
+                    }
+                    let column = indent.is_some_and(|indent| {
+                        (bounds.width - indent).abs() < 0.01 && card.contains(bounds.center())
+                    });
+                    if column && markers < nth {
+                        markers += 1;
+                        marker = Some(bounds);
+                    }
+                    None
+                }
                 _ => None,
             }
         });
@@ -34254,7 +34364,7 @@ mod tests {
             &'static str,
             &'static str,
         );
-        let rows: [Row; 8] = [
+        let rows: [Row; 12] = [
             (
                 "Canvas",
                 canvas_info,
@@ -34310,6 +34420,34 @@ mod tests {
                 probes::GRAPHICS_MARKDOWN,
                 "extended.background.base.text, from colors.window.foreground",
                 "colors.window.foreground",
+            ),
+            (
+                "Markdown",
+                markdown_info,
+                probes::GRAPHICS_MARKDOWN,
+                "rich_text.bullet.fill",
+                "rich_text.bullet.fill",
+            ),
+            (
+                "Markdown",
+                markdown_info,
+                probes::GRAPHICS_MARKDOWN,
+                "rich_text.number.color",
+                "rich_text.number.color",
+            ),
+            (
+                "Markdown",
+                markdown_info,
+                probes::GRAPHICS_MARKDOWN,
+                "rich_text.quote_label.color",
+                "rich_text.quote_label.color",
+            ),
+            (
+                "Markdown",
+                markdown_info,
+                probes::GRAPHICS_MARKDOWN,
+                "rich_text.code_label.color",
+                "rich_text.code_label.color",
             ),
         ];
         let state = page_state("kde-breeze", Tab::Graphics);

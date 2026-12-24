@@ -6282,13 +6282,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
       text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
       round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (backlog 5481) The iced connector does not read `ResolvedTheme::rich_text`: the iced showcase
-      draws Markdown with inline code and lists (`markdown::Settings`, `MARKDOWN_SAMPLE` in
-      `connectors/native-theme-iced/examples/showcase-iced.rs`) in iced's own look. Pass `code`/`code_label`, the
-      bullet, the numbers and the quote into its Markdown style and settings where iced takes them, iced's own
-      where a part is unstated, and name what iced cannot take. Crate: iced; size S; checked: core round 50's
-      widget, the test `rich_text_is_qt_s_markdown_view`, the review of core round 50 (M1); release in the
-      sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-24: The end of a rich-text list's number column is not read)
       presets/kde.rs, `rich_text`: K744 reads the numbers right-aligned, their right ink within one device pixel,
       and the item's text at 44, but not the end of the box a number is aligned in, so `number_align` `End` is laid

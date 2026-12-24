@@ -6463,6 +6463,19 @@ platform (`native-theme/src/watch/`).
       5481)`), and what Q31 did not read as `[measure 0.8.3]` entries with their limits rows: the end of the
       numbers' column, the bullet's size and gap at another font, right to left, nested lists. The bullet's corners
       are `Corners::pill()` and inline code's side padding 0 (K746), the test `rich_text_is_qt_s_markdown_view`.
+- [x] [error 0.8.3] (backlog 5481) The iced connector does not read `ResolvedTheme::rich_text`: the iced showcase
+      draws Markdown with inline code and lists (`markdown::Settings`, `MARKDOWN_SAMPLE` in
+      `connectors/native-theme-iced/examples/showcase-iced.rs`) in iced's own look. Pass `code`/`code_label`, the
+      bullet, the numbers and the quote into its Markdown style and settings where iced takes them, iced's own
+      where a part is unstated, and name what iced cannot take. Crate: iced; size S; checked: core round 50's
+      widget, the test `rich_text_is_qt_s_markdown_view`, the review of core round 50 (M1); release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24 (iced round 45, 99fbfaa9e and the showcase's commit):* `widgets::RichText` (feature
+      `markdown`) draws the bullets, the numbers and the quotes as `rich_text` states them and `RichText::style`
+      lays `code`'s box and `code_label`'s font and colour over a `markdown::Style`, iced's own where a part is
+      unstated; the showcase draws its Markdown with it, its sample holding a numbered list and a quote, and its
+      Widget Info names the parts; what iced cannot take is named in the README's Limits (inline code's size, the
+      paragraph's) and in the viewer's documentation (iced lays a document left to right alone).
 
 ### Closed items from 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

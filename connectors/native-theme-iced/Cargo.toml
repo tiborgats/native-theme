@@ -113,7 +113,7 @@ name = "showcase-iced"
 # opens, closes and places them with `iced_aw`'s `MenuBar`. The showcase's
 # own `#[cfg(test)]` module (spec §6.2) runs under `cargo test` with that
 # feature; scripts/check_release.sh and CI run it so, and check that it ran.
-required-features = ["widgets", "spinner", "system-fonts", "advanced-shaping", "iced_aw"]
+required-features = ["widgets", "spinner", "system-fonts", "advanced-shaping", "markdown", "iced_aw"]
 test = true
 
 [dev-dependencies]
