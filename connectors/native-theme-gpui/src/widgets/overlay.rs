@@ -4,7 +4,7 @@
 //! opened after it, and gpui-component's own overlays with the same title,
 //! body and buttons where there is none.
 
-mod centred;
+pub(super) mod centred;
 mod sheet;
 mod toast;
 
@@ -27,10 +27,10 @@ use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_
 use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
-    PartStated, PartStyle, ResolvedTheme,
+    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
 };
 
-use centred::Centred;
+use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
 use super::frame::{Fade, Motion};
@@ -258,6 +258,10 @@ pub struct DialogLook {
     /// Whether it stands in the middle of the window, `dialog.placement`;
     /// else a tenth of the window down, as gpui-component's.
     pub centred: bool,
+    /// How a centred panel is put on whole pixels: Kirigami's overlay rule
+    /// where the theme states `layout.overlay_dialog_placement`
+    /// `RoundedHalfUp` (K412), else half the spare room as gpui lays it.
+    centring: Centring,
     panel: PartStyle,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
@@ -419,6 +423,13 @@ impl DialogLook {
                 .transpose()?,
             width_from_content: d.width_from_content == Some(true),
             centred,
+            centring: match r.layout.overlay_dialog_placement {
+                Some(OverlayDialogPlacement::RoundedHalfUp) => Centring::Overlay {
+                    line: [bands.left, bands.top],
+                },
+                None => Centring::Half,
+                Some(_) => return Err(Unmapped("layout.overlay_dialog_placement")),
+            },
             panel: d.panel.clone(),
             padding,
             bands,
@@ -1229,7 +1240,8 @@ impl DialogLayer {
                 ..Style::default()
             };
             // Placed by its box at rest: its rise moves it from there.
-            let panel = Centred::new(div().flex().flex_none().child(panel), room, true, true);
+            let panel = Centred::new(div().flex().flex_none().child(panel), room, true, true)
+                .by(look.centring);
             return Some(base.popup(panel).into_any_element());
         }
         let down = f32::from(view.height) / 10.0 + lower;

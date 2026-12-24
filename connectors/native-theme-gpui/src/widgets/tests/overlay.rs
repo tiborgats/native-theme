@@ -1627,19 +1627,116 @@ fn half_up(spare: f32) -> f32 {
     (spare / 2.0 + 0.5).floor()
 }
 
-/// K269 (3): a centred panel stands at `Math.round((parent − size) / 2)`
-/// on each axis, a whole logical pixel with the half rounded up, at scales
-/// 1 and 2, in windows whose spare room is odd on each axis and even.
+/// K412 and K269 (3), through `layout.overlay_dialog_placement`
+/// `RoundedHalfUp`'s rule (core round 44): K255's dialog, 192 x 119 with its
+/// close button and 192 x 110 without, in windows asked 800 x 600, 801 x 601
+/// and 799 x 599, which the platform makes `r(s × asked)` device pixels and
+/// gpui holds as that over `s`: at 0.75 it stands at x 304, 305, 304 and y
+/// 241, 241, 240 (with the button), 245, 246, 245 (without), its fill from
+/// device column 229, 230 and row 182, 185, 186, 181 (`ceil(s × (x + 1))`);
+/// at 0.5 the windows asked 801 and 799 are 802 and 800 (K412: 48 of 48 by
+/// the rule), so x 304, 305, 304, y 241, 242, 241 and 245, 246, 245.
+#[test]
+fn the_overlay_place_is_k412s() {
+    use crate::widgets::frame::snapped_stroke;
+    use crate::widgets::overlay::centred::{overlay_place, overlay_start};
+    let held = |asked: f32, scale: f32| (scale * asked + 0.5).floor() / scale;
+    for (scale, sizes) in [
+        (
+            0.75_f32,
+            [
+                (800.0, 192.0, 304.0),
+                (801.0, 192.0, 305.0),
+                (799.0, 192.0, 304.0),
+                (600.0, 119.0, 241.0),
+                (601.0, 119.0, 241.0),
+                (599.0, 119.0, 240.0),
+                (600.0, 110.0, 245.0),
+                (601.0, 110.0, 246.0),
+                (599.0, 110.0, 245.0),
+            ],
+        ),
+        (
+            0.5,
+            [
+                (800.0, 192.0, 304.0),
+                (801.0, 192.0, 305.0),
+                (799.0, 192.0, 304.0),
+                (600.0, 119.0, 241.0),
+                (601.0, 119.0, 242.0),
+                (599.0, 119.0, 241.0),
+                (600.0, 110.0, 245.0),
+                (601.0, 110.0, 246.0),
+                (599.0, 110.0, 245.0),
+            ],
+        ),
+    ] {
+        for (asked, own, want) in sizes {
+            let at = overlay_place(held(asked, scale), own, scale);
+            assert_eq!(at, want, "{scale}: {own} in a window asked {asked}");
+        }
+    }
+    // gpui's box starts where its line of whole device pixels ends at
+    // Kirigami's fill.
+    let fill = |scale: f32, asked: f32, own: f32| {
+        let x = overlay_place(held(asked, scale), own, scale);
+        overlay_start(x, 1.0, scale) + snapped_stroke(1.0, scale) * scale
+    };
+    let column = |scale| [800.0, 801.0, 799.0].map(|asked| fill(scale, asked, 192.0));
+    let rows = |scale| {
+        [(600.0, 119.0), (601.0, 119.0), (599.0, 119.0)]
+            .into_iter()
+            .chain([(600.0, 110.0), (601.0, 110.0), (599.0, 110.0)])
+            .map(|(asked, own)| fill(scale, asked, own))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        column(0.75),
+        [229.0, 230.0, 229.0],
+        "K269 (3): the fill's first column at 0.75"
+    );
+    assert_eq!(
+        rows(0.75),
+        [182.0, 182.0, 181.0, 185.0, 186.0, 185.0],
+        "K269 (3): the fill's first row at 0.75"
+    );
+    assert_eq!(
+        column(0.5),
+        [153.0; 3],
+        "K269 (3): the fill's column at 0.5"
+    );
+    assert_eq!(
+        rows(0.5),
+        [121.0, 122.0, 121.0, 123.0, 124.0, 123.0],
+        "K269 (3): the fill's rows at 0.5, 121 to 124"
+    );
+}
+
+/// K269 (3), K412: a centred panel stands at `Math.round((overlay − size)
+/// / 2)` on each axis, a whole logical pixel with the half rounded up, the
+/// overlay the window's size as the window holds it, at scales 1 and 2, in
+/// windows whose spare room is odd on each axis and even; at 0.75 and 0.5,
+/// where gpui starts it on a whole device pixel, where its fill begins at
+/// `ceil(s × (x + 1))` behind its line of whole device pixels.
 #[gpui::test]
 fn a_centred_panel_stands_on_a_whole_pixel_the_half_rounded_up(cx: &mut TestAppContext) {
+    use crate::widgets::overlay::centred::{overlay_place, overlay_start};
     let r = kde();
+    let [top, _, _, left] = crate::widgets::button::bands_inside(&r.dialog.panel, "dialog.panel")
+        .map(Option::unwrap_or_default);
+    let line = [left, top];
+    assert_eq!(line, [1.0, 1.0], "K412's line of 1");
     assert_eq!(
         r.dialog.placement,
         Some(native_theme::DialogPlacement::Centered)
     );
+    assert_eq!(
+        r.layout.overlay_dialog_placement,
+        Some(native_theme::OverlayDialogPlacement::RoundedHalfUp)
+    );
     install(cx, &r);
     let mut odd = [false; 2];
-    for scale in [1.0, 2.0] {
+    for scale in [1.0, 2.0, 0.75, 0.5] {
         for area in [size(px(1000.), px(800.)), size(px(1001.), px(801.))] {
             let (mut window, _) = root_window(cx, area);
             window.simulate_scale_factor_change(scale);
@@ -1659,17 +1756,48 @@ fn a_centred_panel_stands_on_a_whole_pixel_the_half_rounded_up(cx: &mut TestAppC
                     panel.top() - view.top(),
                 ),
             ];
+            let mut fills = [0.0_f32; 2];
             for (axis, (room, own, at)) in axes.into_iter().enumerate() {
                 let spare = f32::from(room) - f32::from(own);
                 if spare.rem_euclid(2.0) == 1.0 {
                     odd[axis] = true;
                 }
-                assert_eq!(
-                    f32::from(at),
-                    half_up(spare),
-                    "at {scale} in {area:?}, axis {axis}: {panel:?}"
+                let x = overlay_place(f32::from(room), f32::from(own), scale);
+                if scale >= 1.0 {
+                    assert_eq!(x, half_up(spare), "a whole room at {scale}");
+                }
+                let start = overlay_start(x, line[axis], scale);
+                if scale >= 1.0 {
+                    assert_eq!(start, x * scale, "a whole place at {scale}");
+                }
+                assert!(
+                    (f32::from(at) * scale - start).abs() < 1e-3,
+                    "at {scale} in {area:?}, axis {axis}: {panel:?} not from device {start}"
                 );
+                fills[axis] = (scale * (x + line[axis])).ceil();
             }
+            // The panel's line and fill as painted: the fill from K412's
+            // `ceil(s × (x + 1))`.
+            let origin = [panel.left(), panel.top()].map(|v| (f32::from(v) * scale).round());
+            let painted = window.update(|window, _| {
+                super::scene_read::scene_quads(window)
+                    .into_iter()
+                    .find_map(|q| {
+                        let at = [q.bounds.origin.x.0, q.bounds.origin.y.0];
+                        let lined = q.border_widths.left.0 > 0.0 && q.border_widths.top.0 > 0.0;
+                        (lined && at.map(f32::round) == origin).then(|| {
+                            [
+                                at[0] + q.border_widths.left.0,
+                                at[1] + q.border_widths.top.0,
+                            ]
+                        })
+                    })
+            });
+            assert_eq!(
+                painted,
+                Some(fills),
+                "K412 at {scale} in {area:?}: the fill's first device column and row"
+            );
         }
     }
     assert_eq!(odd, [true, true], "an odd spare on each axis");

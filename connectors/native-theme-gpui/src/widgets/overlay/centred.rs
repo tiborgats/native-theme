@@ -7,8 +7,12 @@ use gpui::{
     Pixels, Style, Window, point, px,
 };
 
+use crate::widgets::frame::snapped_stroke;
+
 /// `child` in a box of `style`, centred on the axes `across` (x) and
-/// `down` (y) at `Math.round((room − size) / 2)` from the box's start: a
+/// `down` (y) as its [`Centring`] says; by [`Centring::Device`] at
+/// `Math.round((room − size) / 2)` from the box's start, the room read on
+/// device pixels: a
 /// whole logical pixel, the half rounded up, so an odd spare pixel lies
 /// before the child (left, above) at every scale (kde-more.md K269 (3):
 /// the panel of a Kirigami `Dialog` in its window; (4): the title in the
@@ -24,6 +28,22 @@ pub(super) struct Centred {
     style: Style,
     across: bool,
     down: bool,
+    way: Centring,
+}
+
+/// How [`Centred`] puts its child on whole pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Centring {
+    /// The spare room read back on device pixels, then halved, the half up
+    /// (a dialog's title beside its close button, K269 (4)).
+    Device,
+    /// A dialog in its window's overlay, Kirigami's
+    /// (`OverlayDialogPlacement::RoundedHalfUp`; [`overlay_start`]), its
+    /// panel's line `line` wide on the start side across and down.
+    Overlay { line: [f32; 2] },
+    /// Half the spare room, which gpui lays on a device pixel: where the
+    /// theme states no rule.
+    Half,
 }
 
 impl Centred {
@@ -33,8 +53,44 @@ impl Centred {
             style,
             across,
             down,
+            way: Centring::Device,
         }
     }
+
+    /// The same, put on whole pixels by `way`.
+    pub(super) fn by(mut self, way: Centring) -> Self {
+        self.way = way;
+        self
+    }
+}
+
+/// Where a dialog of size `own` stands in its window's overlay, from its
+/// start, at `scale`, by `OverlayDialogPlacement::RoundedHalfUp`'s doc
+/// (kde-more.md K412, K269 (3)): the overlay is the window's logical size as
+/// the window holds it, `L' = r(r(s × room) / s)`, and the dialog stands at
+/// `r((L' − own) / 2)`, `r(v) = floor(v + 0.5)`. `room` is the window's
+/// logical size as gpui holds it, its device size over the scale.
+pub(in crate::widgets) fn overlay_place(room: f32, own: f32, scale: f32) -> f32 {
+    let r = |v: f32| (v + 0.5).floor();
+    let held = r(r(scale * room) / scale);
+    r((held - own) / 2.0)
+}
+
+/// The device pixel where gpui starts the box of a dialog placed by
+/// [`overlay_place`] at `x`, whose line on that side is `line` logical
+/// pixels wide: Kirigami's panel's fill begins at `ceil(s × (x + line))`
+/// (K412, a line of 1), and gpui draws the line [`snapped_stroke`]'s whole
+/// device pixels wide from the box's start, so the box starts that much
+/// before the fill. gpui lays an element's start on a whole device pixel
+/// (`Window::layout_bounds`, `pixel_snap_point`), where Kirigami's starts at
+/// `s × x`, the line there a partly covered device pixel.
+pub(in crate::widgets) fn overlay_start(x: f32, line: f32, scale: f32) -> f32 {
+    let line = line.max(0.0);
+    // `s × (x + line)` is a whole number at scales such as 0.9 where `f32`
+    // lands just above it: a millionth of a pixel is no column.
+    let fill = (f64::from(scale) * f64::from(x + line) - 1e-6).ceil();
+    let stroke = f64::from(snapped_stroke(line, scale) * scale);
+    (fill - stroke.round()) as f32
 }
 
 impl gpui::Element for Centred {
@@ -76,16 +132,29 @@ impl gpui::Element for Centred {
         let laid = window.layout_bounds(*child);
         // The room and the child are laid on device pixels; the spare room
         // between them is read back on them.
-        let place = |centred: bool, start: Pixels, room: Pixels, at: Pixels, own: Pixels| {
-            let (start, at) = (f32::from(start), f32::from(at));
-            if !centred {
-                return 0.0;
-            }
-            let spare = ((f32::from(room) - f32::from(own)) * scale).round() / scale;
-            start + (spare / 2.0 + 0.5).floor() - at
-        };
+        let way = self.way;
+        let place =
+            |centred: bool, axis: usize, start: Pixels, room: Pixels, at: Pixels, own: Pixels| {
+                let (start, at) = (f32::from(start), f32::from(at));
+                if !centred {
+                    return 0.0;
+                }
+                let (room, own) = (f32::from(room), f32::from(own));
+                let from_start = match way {
+                    Centring::Device => {
+                        let spare = ((room - own) * scale).round() / scale;
+                        (spare / 2.0 + 0.5).floor()
+                    }
+                    Centring::Overlay { line } => {
+                        overlay_start(overlay_place(room, own, scale), line[axis], scale) / scale
+                    }
+                    Centring::Half => (room - own) / 2.0,
+                };
+                start + from_start - at
+            };
         let x = place(
             self.across,
+            0,
             bounds.left(),
             bounds.size.width,
             laid.left(),
@@ -93,6 +162,7 @@ impl gpui::Element for Centred {
         );
         let y = place(
             self.down,
+            1,
             bounds.top(),
             bounds.size.height,
             laid.top(),
