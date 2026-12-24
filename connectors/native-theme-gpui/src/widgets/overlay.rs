@@ -27,7 +27,7 @@ use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_
 use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
-    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
+    DialogTitlePlacement, OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
 };
 
 use centred::{Centred, Centring};
@@ -262,6 +262,10 @@ pub struct DialogLook {
     /// where the theme states `layout.overlay_dialog_placement`
     /// `RoundedHalfUp` (K412), else half the spare room as gpui lays it.
     centring: Centring,
+    /// How the title beside the close button is put on whole pixels:
+    /// Kirigami's rule where the theme states `dialog.title_placement`
+    /// `RoundedHalfUp` (K269 (4)), else half the spare room as gpui lays it.
+    title_centring: Centring,
     panel: PartStyle,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
@@ -429,6 +433,11 @@ impl DialogLook {
                 },
                 None => Centring::Half,
                 Some(_) => return Err(Unmapped("layout.overlay_dialog_placement")),
+            },
+            title_centring: match d.title_placement {
+                Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device,
+                None => Centring::Half,
+                Some(_) => return Err(Unmapped("dialog.title_placement")),
             },
             panel: d.panel.clone(),
             padding,
@@ -1393,7 +1402,7 @@ impl Panel<'_> {
                 .flex()
                 .flex_row_dir(cx)
                 .items_center()
-                .child(Centred::new(title, column, false, true))
+                .child(Centred::new(title, column, false, true).by(look.title_centring))
                 .children(close)
                 .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
         });

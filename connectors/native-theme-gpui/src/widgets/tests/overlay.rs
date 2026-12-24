@@ -1837,6 +1837,33 @@ fn the_title_beside_the_close_button_has_the_odd_pixel_above(cx: &mut TestAppCon
     }
 }
 
+/// The rule of K269 (4) is Kirigami's: where the theme states no
+/// `dialog.title_placement` the title beside the close button takes half
+/// the spare room as gpui lays it, 4.5 below the button's top at scale 2,
+/// not the whole 5.
+#[gpui::test]
+fn without_the_stated_placement_the_title_takes_half_the_spare_room(cx: &mut TestAppContext) {
+    let mut r = kde();
+    assert_eq!(
+        r.dialog.title_placement,
+        Some(native_theme::DialogTitlePlacement::RoundedHalfUp),
+        "precondition"
+    );
+    r.dialog.title_placement = None;
+    let (mut cx, _) = themed(cx, &r);
+    cx.simulate_scale_factor_change(2.0);
+    open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+    settle(&mut cx);
+    let close = bounds(&mut cx, "native-dialog-close");
+    let title = bounds(&mut cx, "native-dialog-title");
+    assert_eq!(
+        (close.size.height, title.size.height),
+        (px(34.), px(25.)),
+        "precondition"
+    );
+    assert_eq!(title.top() - close.top(), px(4.5));
+}
+
 /// K334 (4): the title beside the close button stands at y 8 +
 /// ceil((34 - h) / 2) from the panel's outer top, h the title's height, at
 /// the heights K334 measured from 7 to 14 pt (18, 21, 22, 28, 29, 33, 35:

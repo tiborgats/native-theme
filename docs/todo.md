@@ -2109,12 +2109,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       pixels, as the 0.8.4 entry above for the desktops: UIKit's and Compose's dialogs, where they have such a
       button; `ios-13`'s and `material`'s `dialog.title_placement` follows, `None` until then. Crate:
       native-theme; size S; checked: kde-more.md K269, K334; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K269) The gpui connector's dialog header centres the title beside the close button by
-      Kirigami's rule (`Centred`, the odd pixel above) under every preset, not where `dialog.title_placement` is
-      `RoundedHalfUp`, which kde-breeze alone states (core round 54); gate the rule on the field, the toolkit's
-      own centring where it is `None`. Crate: gpui; size S; checked: core round 54's field, the code read
-      (`widgets/overlay.rs`, the header's `Centred::new(title, column, false, true)`); release in the sorting:
-      0.8.3.
 - [ ] [error 0.8.3] (KDE K269) The egui connector's dialog (egui-widgets `dialog::Dialog`, `half_up`) centres
       the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
       hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's

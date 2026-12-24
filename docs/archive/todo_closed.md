@@ -6730,3 +6730,17 @@ platform (`native-theme/src/watch/`).
       `a_palette_recolours_the_button_set_and_the_alternate_rows`). `presets/kde.rs` cites every value: no
       `(uncited)` is left (N3, 180baafd2). `MotionPreference::Reduced` changes nothing, as no KDE source states a
       policy (the module text says so).
+
+### Closed items from Model: a dialog's title beside its close button (2026-12-24)
+- [x] [error 0.8.3] (KDE K269) The gpui connector's dialog header centres the title beside the close button by
+      Kirigami's rule (`Centred`, the odd pixel above) under every preset, not where `dialog.title_placement` is
+      `RoundedHalfUp`, which kde-breeze alone states (core round 54); gate the rule on the field, the toolkit's
+      own centring where it is `None`. Crate: gpui; size S; checked: core round 54's field, the code read
+      (`widgets/overlay.rs`, the header's `Centred::new(title, column, false, true)`); release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed:* the header's title is put on whole pixels by Kirigami's rule only where
+      `dialog.title_placement` is `RoundedHalfUp` (`DialogLook::title_centring`, `widgets/overlay.rs`), gpui's
+      half of the spare room where it is `None`; a placement the connector does not know is reported unmapped.
+      Tests `the_title_beside_the_close_button_has_the_odd_pixel_above`, `..._stands_at_k334s_place` and
+      `without_the_stated_placement_the_title_takes_half_the_spare_room` (`widgets/tests/overlay.rs`), gpui
+      round 26.
