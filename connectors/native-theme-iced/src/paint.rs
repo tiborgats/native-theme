@@ -1604,6 +1604,33 @@ fn lined_cuts(bounds: Rectangle, depths: [f32; 4], drawn: [bool; 4]) -> Vec<Rect
 /// centre line `inset` inside the edge where the part states it, over
 /// what is drawn, its alphas times `opacity`: a band of its width along the
 /// inside of the edge, whatever its alignment ([`under_line`]).
+/// The box, its radii and the layer a border band `band` wide (the line's
+/// band at the scale, [`band`]) is drawn on, of a part on `bounds` with
+/// corners of `radii` whose line's centre lies `inset` inside its edge:
+/// under the part's clip ([`crate::scale::clip`]) a band that reaches
+/// outside the box is drawn whole, its centre `inset` inside the edge, as
+/// the border of the box grown to the band's outer edge, in a layer cut to
+/// the clip's box on whole device pixels at `scale`, so that the mask, not
+/// the box's edge, cuts it where that edge is off the device pixels; else
+/// `bounds` and `radii` themselves, in no layer of their own.
+fn clipped_band(
+    bounds: Rectangle,
+    radii: [f32; 4],
+    band: f32,
+    inset: Option<f32>,
+    scale: f32,
+) -> (Rectangle, [f32; 4], Option<Rectangle>) {
+    match (inset, crate::scale::clip()) {
+        (Some(inset), Some(clip)) if inset < band / 2.0 => {
+            let out = band / 2.0 - inset;
+            let radii = radii.map(|r| if r > 0.0 { r + out } else { 0.0 });
+            let layer = crate::scale::on_device_pixels(clip, scale);
+            (grown(bounds, [out; 4]), radii, Some(layer))
+        }
+        _ => (bounds, radii, None),
+    }
+}
+
 fn stroke<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1626,21 +1653,8 @@ fn stroke<Renderer: iced_core::Renderer>(
             scale,
         ) => {}
         Lines::Uniform { width, color, .. } => {
-            // Under the part's clip a band that reaches outside the box is
-            // drawn whole, its centre `inset` inside the edge, as the border
-            // of the box grown to its outer edge, in a layer cut to the
-            // clip's box on whole device pixels, so that the mask, not the
-            // box's edge, cuts it where that edge is off the device pixels.
-            let (bounds, radii, layer) = match (inset, crate::scale::clip()) {
-                (Some(inset), Some(clip)) if inset < width / 2.0 => {
-                    let out = width / 2.0 - inset;
-                    let radii = radii.map(|r| if r > 0.0 { r + out } else { 0.0 });
-                    let layer = crate::scale::on_device_pixels(clip, scale);
-                    (grown(bounds, [out; 4]), radii, Some(layer))
-                }
-                _ => (bounds, radii, None),
-            };
             let (width, share) = band(*width, scale);
+            let (bounds, radii, layer) = clipped_band(bounds, radii, width, inset, scale);
             let [top_left, top_right, bottom_right, bottom_left] = radii;
             let border = Border {
                 width,

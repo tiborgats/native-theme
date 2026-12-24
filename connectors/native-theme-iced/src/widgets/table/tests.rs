@@ -5400,6 +5400,76 @@ fn above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does() -> TestR
     Ok(())
 }
 
+/// The header's bottom row as the table draws it, column by column, is
+/// G10's right to left from 10 at 1.5 (probe Q29, K721,
+/// `out_q29_header_rtl_at10_light_x1.5`: sections 102 and 97 wide in a
+/// header 260 by 30 at window (10, 20); device row 73 holds the rest's
+/// line #e6e6e6 on columns 15 to 106, the fill #fcfcfc on 107, the
+/// sections' line #d1d2d2 on 108 to 252, the fill on 253, the line on 254
+/// to 404), so the painter's own arguments (the rects shown, the cut, the
+/// rest's extra column right to left) are those rule R was read with.
+#[test]
+fn right_to_left_at_1_5_the_drawn_bottom_row_is_g10_s() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let columns = vec![
+        Column::new(label("Name")).width(Length::Fixed(102.0)),
+        Column::new(label("Size")).width(Length::Fixed(97.0)),
+    ];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+    let placed: El<'static> = iced_widget::container(table)
+        .padding(iced_core::Padding {
+            top: 18.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 8.0,
+        })
+        .width(Length::Fixed(272.0))
+        .into();
+    let scale = 1.5_f32;
+    let mut window = Window::new(crate::widgets::window_scale(Some(scale), placed), SIZE)?;
+    let table = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no table")?;
+    let sections: Vec<Rectangle> = table
+        .children()
+        .take(2)
+        .map(|section| section.bounds())
+        .collect();
+    let left = sections.iter().map(|s| s.x).fold(f32::INFINITY, f32::min);
+    let right = sections
+        .iter()
+        .map(|s| s.x + s.width)
+        .fold(f32::NEG_INFINITY, f32::max);
+    assert_eq!(
+        (left, right, sections.first().map(|s| (s.y, s.height))),
+        (71.0, 270.0, Some((20.0, 30.0))),
+        "the sections laid as G10's: {sections:?}"
+    );
+    let shot = window.shot(scale);
+    let [line, rest, bare] = [[0xd1, 0xd2, 0xd2], [0xe6, 0xe6, 0xe6], [0xfc, 0xfc, 0xfc]];
+    let read = [
+        (15, 107, rest),
+        (107, 108, bare),
+        (108, 253, line),
+        (253, 254, bare),
+        (254, 405, line),
+    ];
+    // One step of blending arithmetic is allowed: the columns are the test.
+    for (from, to, [r, g, b]) in read {
+        for column in from..to {
+            let got = window.pixel(&shot, scale, column, 73);
+            assert!(
+                near(got, Color::from_rgb8(r, g, b), 1.0),
+                "column {column} of device row 73: {got:?}, read #{r:02x}{g:02x}{b:02x}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The colour probe Q32 read on the device row holding `edge` of a selected
 /// odd row of kde-breeze's light table with the grid off, the view without
 /// the focus, where the row covers `hundredths` of that device row at

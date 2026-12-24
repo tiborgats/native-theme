@@ -4820,8 +4820,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-24, fixed (9d00515e0; review 43, M1):* `widgets::date_picker` lays `iced_aw`'s `DatePicker` by the
       theme's direction: from right to left its calendar's layout mirrored, every part at x' = W - x - w, drawn
       with the month's and the year's arrows back at their sides, so the ◀ at a row's left end goes to the next
-      month or year (K235); the test `from_right_to_left_the_calendar_is_mirrored_as_kdes` at 1, 1.25, 1.5 and 2.
-      `iced_aw`'s own `DatePicker` keeps the limit, as the README says. limits.md's row is class D.
+      month or year (K235); the test `from_right_to_left_the_calendar_is_mirrored_as_kdes` compares the logical
+      layout, which `window_scale` does not change, so its four scales (1, 1.25, 1.5 and 2) prove nothing of
+      K357's device columns (review 44, minor 3). `iced_aw`'s own `DatePicker` keeps the limit, as the README says. limits.md's row is class D.
 
 ### Closed items from Limits: ROADMAP.md
 

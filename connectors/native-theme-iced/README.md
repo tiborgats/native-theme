@@ -389,7 +389,9 @@ let controls: Column<'_, Message> = column![
   to its buddy, none to a disabled one (K620, K658); `TabBar::mnemonic`'s
   letters choose their tabs, the focus kept, the current tab's taking the
   key alone (K624, K649). A control in an overlay is one of the window's,
-  after the controls under it in a tie. Another toolkit's disabled widget
+  in a tie at the place of the widget that opens it, where that widget's
+  operation hands its content (`iced_aw`'s `ContextMenu`), otherwise
+  after the controls under it. Another toolkit's disabled widget
   is passed over or focused as iced's operations meet it; a group box that
   can be checked is not built; an application's own Alt shortcut never
   joins a tie, iced keeping no list of them.

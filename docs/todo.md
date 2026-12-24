@@ -2171,6 +2171,19 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
       Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 
+### iced: a header's Qt lines gated on the data's shape (2026-12-24)
+
+- [ ] [error 0.8.3] (KDE K721) The iced connector draws a table header's lines by `QHeaderView`'s rules wherever the
+      data has their shape, not where a datum names them: rule R above scale 1 (`rule_r`, `section_line_at`,
+      `bottom_line_at`: Qt's aliased line on the device pixels whose centre lies in (s (x - 1/2), s (x + 1/2)],
+      K721) wherever a header states its bottom line drawn inside, and `MIRRORED_ONE_RIGHT` (a section drawn one
+      column right of its mirrored place right to left, K454) wherever `list.header_separator` states a colour,
+      as at scale 2 before iced round 44. In the snapshots only kde-breeze states either, so no preset is drawn
+      wrongly today, but a theme file that states a header separator gets Qt's rule. Gate both on the core datum
+      that names Qt's aliased header lines (core round 55 adds it), as the connector principle asks; change
+      nothing before it. Crate: iced; size S; checked: review of iced round 44 (minor 4), the code read; release in
+      the sorting: 0.8.3.
+
 ### Model: a part's clip on whole device pixels (2026-12-24)
 
 - [ ] [error 0.8.3] (KDE K449) The gpui connector does not read `PartStyle::clip`: kde-breeze's table cells state
@@ -5250,8 +5263,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (`CheckableGroupBox`, K619) is not built, the connector having none; a disabled widget not of this crate (a
       push button, check box, radio button or text field of it hands `Disabled`) is passed over or focused as
       iced's operations meet it, where Qt's stops a group box's letter and gives a label's nothing; a tie follows
-      iced's layout order, an overlay's controls after the window's, core's the order of making (the same in every
-      probe); the showcase shows no control with a mnemonic yet, so its controls show no line while Alt is held,
+      iced's layout order, an overlay's controls at the place of the widget that opens it where that widget's
+      operation hands its content (`iced_aw`'s `ContextMenu`), otherwise after the window's, core's the order of
+      making (the same in every probe); the showcase shows no control with a mnemonic yet, so its controls show no line while Alt is held,
       where KDE's do (review 42, S5). Crate: iced; size S; checked: design-mnemonics.md section 4, slice 2; release
       in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)

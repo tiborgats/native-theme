@@ -5656,3 +5656,37 @@ fn a_square_part_fades_as_its_pixels_at_rest() -> Result<(), String> {
     assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
+
+/// Review 44's question: where the part painter's own path does not draw
+/// a clipped part's uniform line (`qt_part` gives up where core lays
+/// nothing for a path or the cells are too many), `stroke` draws its band
+/// with its centre at the stated inset at every scale: below 1 the band
+/// one device pixel wide ([`band`]), so the box grows by half that band
+/// less the inset, not by half the line's own width. At 0.75 a 1 px line
+/// at the inset 0 is 4/3 wide, the box 2/3 out; at 1 and 2 half a pixel.
+#[test]
+fn a_clipped_band_has_its_centre_at_the_inset() {
+    let bounds = Rectangle::new(Point::new(10.0, 20.0), Size::new(100.0, 30.0));
+    for scale in [0.6_f32, 0.75, 0.9, 1.0, 1.25, 2.0] {
+        for inset in [0.0_f32, 0.25] {
+            let (width, _) = band(1.0, scale);
+            let (grown, _, layer) = crate::scale::with_clip(Some(bounds), || {
+                clipped_band(bounds, [0.0; 4], width, Some(inset), scale)
+            });
+            let what = format!("at {scale}, inset {inset}");
+            assert!(layer.is_some(), "{what}: no layer");
+            for (outer, edge, inward) in [
+                (grown.x, bounds.x, 1.0),
+                (grown.y, bounds.y, 1.0),
+                (grown.x + grown.width, bounds.x + bounds.width, -1.0),
+                (grown.y + grown.height, bounds.y + bounds.height, -1.0),
+            ] {
+                let centre = outer + inward * width / 2.0;
+                assert!(
+                    (centre - (edge + inward * inset)).abs() < 1e-4,
+                    "{what}: the band's centre {centre} against the edge {edge}"
+                );
+            }
+        }
+    }
+}
