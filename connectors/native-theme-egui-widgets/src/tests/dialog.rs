@@ -355,6 +355,65 @@ fn the_panel_and_the_title_stand_on_whole_points_the_half_up() -> TestResult {
     Ok(())
 }
 
+/// Review AF minor 5, core round 54: a title beside the close button stands by
+/// `dialog.title_placement`. Where the theme states `RoundedHalfUp` (kde-breeze; adwaita by a
+/// patch) the close button moves the title down by whole points, the odd point of the spare
+/// height above it (K269), at scales 1 and 2; where it states none (kde-breeze with the datum
+/// taken away; adwaita, its close button stated by a patch), egui's own centring, which at
+/// scale 2 moves it half a point less on the odd spare height kde-breeze's 25 high and adwaita's
+/// 23 high titles leave beside the button's box of 34.
+#[test]
+fn the_title_beside_the_close_button_stands_by_the_title_placement() -> TestResult {
+    let closes = "[widgets.dialog]\nclose_button = true\n";
+    let placed = format!("{closes}title_placement = \"rounded_half_up\"\n");
+    let pairs = [
+        (
+            "kde-breeze",
+            NtTheme::preset(Preset::KdeBreeze),
+            NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.dialog.title_placement = None),
+        ),
+        (
+            "adwaita",
+            patched_theme(Preset::Adwaita, &placed),
+            patched_theme(Preset::Adwaita, closes),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for ppp in [1.0_f32, 2.0] {
+        for (name, stated, unstated) in &pairs {
+            // how much lower the title stands with the close button than without it
+            let mut downs = [0.0; 2];
+            for (theme, down) in [stated, unstated].into_iter().zip(&mut downs) {
+                let mut tops = [0.0; 2];
+                for (closes, top) in [true, false].into_iter().zip(&mut tops) {
+                    let mut stage = Stage::of(theme);
+                    stage.ctx.set_pixels_per_point(ppp);
+                    stage.closes = closes;
+                    let shown = stage.settled();
+                    let panel = shown.place()?;
+                    let title = shown.text("Title").ok_or("no title")?;
+                    *top = title.top() - panel.top();
+                }
+                *down = tops[0] - tops[1];
+            }
+            let [kirigami, egui] = downs;
+            if !close_to(kirigami, kirigami.round()) {
+                wrong.push(format!(
+                    "{name} at {ppp}: Kirigami's title {kirigami} lower"
+                ));
+            }
+            if ppp == 2.0 && !close_to(kirigami - egui, 0.5) {
+                wrong.push(format!(
+                    "{name} at {ppp}: egui's centring {egui} lower, Kirigami's {kirigami}, want \
+                     half a point less"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// K412, K408 (core round 44): where the theme states `layout.overlay_dialog_placement`
 /// `RoundedHalfUp` (kde-breeze), the panel stands at half the spare room of the overlay as the
 /// window holds it, `r(r(s × L) / s)`, the half rounded up: a window 302 x 452 device pixels at 0.75

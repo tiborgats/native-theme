@@ -2045,6 +2045,20 @@ and many have since drifted, as the archive's [README](README.md) warns.
       edges; seen failing first with the helper left out: #3daee9 where Q32 reads #42b0e9);
       `below_one_the_rows_meet_on_whole_device_rows` (K508) takes the tints away, as it reads the plain fills.
 
+### Closed items from Model: a dialog's title beside its close button (2026-12-24)
+- [x] [error 0.8.3] (KDE K269) The egui connector's dialog (egui-widgets `dialog::Dialog`, `half_up`) centres
+      the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
+      hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's
+      field, the code read; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG, review AF minor 5):* `dialog::title_line` lays a title beside the
+      close button by Kirigami's rule (whole points, the odd point above) only where the theme states
+      `dialog.title_placement` `RoundedHalfUp`, else by egui's own centring down the line. Test
+      `the_title_beside_the_close_button_stands_by_the_title_placement` (kde-breeze, and adwaita with the close
+      button and the placement stated by a patch, against each without the placement: at scale 2 egui's
+      centring half a point higher; seen failing first with the rule under every theme: 5 and 6 both ways);
+      `the_panel_and_the_title_stand_on_whole_points_the_half_up` keeps K269's 5 under kde-breeze.
+
+
 
 
 
@@ -2505,6 +2519,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       the faces the connector assembles. Tests `hinting_none_turns_eguis_hinting_off` and
       `every_hinting_but_none_draws_the_same_pixels` (the decided equivalence). Antialiasing and subpixel
       order egui cannot express (mapping.md).
+- [x] [error 0.8.3] (egui review AF minor 5, 2026-12-24: a Kirigami title rule under every preset)
+      native-theme-egui-widgets `dialog::Dialog` (`title_line`): a title beside the close button is laid on the
+      line's top and half the room it leaves, the odd point above, a whole point at every scale (kde-more.md K255,
+      K269: Kirigami's title 25 high beside the 34 of the close button's box stands 5 below its top), under every
+      preset, where egui's own centring would stand it on the half point. No datum of the model states this
+      rule, so it is a KDE rule applied where no theme states it. Left: a datum that states the title's place
+      beside the close button (core), read by the dialog where stated and egui's centring elsewhere, and the
+      other presets' values where their platforms state one. Crates: native-theme and egui-widgets; size S;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG):* core round 54 states the datum (`DialogWidget::title_placement`,
+      `DialogTitlePlacement::RoundedHalfUp`, kde-breeze alone), and the dialog reads it: the entry
+      *(KDE K269) The egui connector's dialog* in *Closed items from Model: a dialog's title beside its close
+      button (2026-12-24)* says how and by which test.
 
 ### Closed items from native-theme-gpui connector
 

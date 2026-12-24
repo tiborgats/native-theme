@@ -12,8 +12,8 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonOrder, DialogEntranceStyle, Direction, Edges, IconStated, IconStyle,
-    OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated, WidgetState,
+    DialogButtonOrder, DialogEntranceStyle, DialogTitlePlacement, Direction, Edges, IconStated,
+    IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
@@ -46,9 +46,9 @@ use width::{Needs, Width};
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
 /// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]; a title
-/// beside it is centred in the button's box with the odd point above (K269). That Kirigami rule
-/// holds under every preset, as no datum states it: a known error, filed for 0.8.3 in
-/// `docs/todo.md`. While the body scrolls, `dialog.area_line` is drawn under the header
+/// beside it is centred in the button's box, where the theme states `dialog.title_placement`
+/// `RoundedHalfUp` on whole points with the odd point above, as Kirigami's (K269), elsewhere by
+/// egui's own centring. While the body scrolls, `dialog.area_line` is drawn under the header
 /// and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
@@ -1074,14 +1074,30 @@ fn title_line(
         // the line as high as the close button's box makes it
         let high = ui.min_rect().height().max(row.y);
         let title = title.map(|(title, height)| {
-            // on the line's top and half the room it leaves below that, the odd point above, a
-            // whole point at every scale (kde-more.md K255, K269: Kirigami's title 25 high beside
-            // the 34 of the close button's box stands 5 below its top), where egui's centring
-            // puts it on the half; the casts saturate
+            let atlas = ThemeAtlas::from_ctx(ui.ctx());
+            let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+            let rounded_half_up = r.as_ref().is_some_and(|r| {
+                r.dialog.title_placement == Some(DialogTitlePlacement::RoundedHalfUp)
+            });
+            // where the theme states `dialog.title_placement` `RoundedHalfUp`, on the line's top
+            // and half the room it leaves below that, the odd point above, a whole point at every
+            // scale (kde-more.md K255, K269: Kirigami's title 25 high beside the 34 of the close
+            // button's box stands 5 below its top), where egui's centring puts it on the half;
+            // elsewhere egui's own centring down the line; the casts saturate
             let above = half_up(high - height).max(0.0);
-            let start =
-                egui::Layout::from_main_dir_and_cross_align(from_start.main_dir, egui::Align::Min);
+            let cross = if rounded_half_up {
+                egui::Align::Min
+            } else {
+                egui::Align::Center
+            };
+            let start = egui::Layout::from_main_dir_and_cross_align(from_start.main_dir, cross);
             let add = |ui: &mut egui::Ui| {
+                if !rounded_half_up {
+                    let line = egui::vec2(ui.available_width(), high);
+                    return ui
+                        .allocate_ui_with_layout(line, start, |ui| ui.add(title))
+                        .inner;
+                }
                 ui.with_layout(start, |ui| {
                     let room = egui::Margin {
                         top: above as i8,
@@ -1094,8 +1110,6 @@ fn title_line(
                 })
                 .inner
             };
-            let atlas = ThemeAtlas::from_ctx(ui.ctx());
-            let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
             let shown = text::settled(ui, r.map(|r| &r.dialog.title), add);
             shown.intrinsic_size().unwrap_or(shown.rect.size()).x
         });
