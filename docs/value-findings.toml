@@ -22009,3 +22009,23 @@ scheme = "dark"
 at = "list.header_line_placement"
 value = "aliased_clipped"
 source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 a direction, the bottom line 24 of 24), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped); measured in the light scheme, the dark one not run"
+
+# kde-more.md K215, K448, K388, K389, K393 to K398, K409, K252: Qt's raster paint engine (0.8.3 core round 56)
+
+[[entry]]
+row = "KDE K252"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.raster_rule"
+value = "qt_raster"
+source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K252 (scales 1, 1.25, 1.5 and 2, light and dark: an aliased pen of 1 on the device pixels whose centre lies in its logical box times s, 128 of 128)"
+
+[[entry]]
+row = "KDE K252"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.raster_rule"
+value = "qt_raster"
+source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128); K388's, K389's and K393's to K398's rows name no scheme"

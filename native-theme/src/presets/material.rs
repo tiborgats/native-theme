@@ -1262,6 +1262,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         popup_placement: None,
         context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     let direction = ctx.direction;
     ResolvedTheme {

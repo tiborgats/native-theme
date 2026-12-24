@@ -2090,28 +2090,48 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 Found in core round 55 by reading the lanes' connector code (`v0.8.3-gpui`, `v0.8.3-egui`, `v0.8.3-iced`; the
 connectors not changed) for a Qt or KDE pixel rule a connector applies by the shape of the theme's data and not by a
 datum that names it, as the header lines were (above). The rules gated by a datum already (`popup_placement`,
-`context_menu_dismissal`, `overlay_dialog_placement` through iced's `look.kirigami`, `title_placement`) are not
-listed.
+`context_menu_dismissal`, `overlay_dialog_placement` through iced's `look.kirigami`) are not listed;
+`title_placement`'s datum exists and egui does not gate on it yet, which its own `(KDE K269)` entry holds.
 
-- [ ] [error 0.8.3] (KDE K252) The model names no datum for Qt's raster engine, and the three connectors paint
-      with it under every preset wherever a line's or a part's shape calls for it. Below scale 1 a pen narrower
-      than a device pixel is drawn as Qt's thin pen, one device pixel on `floor(s × centre)` at `width × s` of
-      its alpha (rule A and PEN of the ruling on scales below 1; K252, K152, K164, K239, K394 to K417): gpui
-      `widgets/frame.rs` `thin_pen` (separators, underlines, slider marks, tables), egui `pixels::thin_strokes`
-      (the plugin's `output_hook` lays every stroke of the pass so while a theme's atlas is installed, Qt's thin
-      line drawer's passes through `native_theme::qt_pen_path`), iced `paint.rs` `thin_pen`; and iced's
-      `paint.rs` `qt_part` paints a part's brush and pen by Qt's raster engine (`native_theme::qt_fill_path`,
-      `qt_pen_path`; K215, K448) wherever the window's scale is stated (`scale::stated`). The gate is a stroke's
-      width times the scale, or the stated scale: an Adwaita, Windows or macOS theme gets Qt's pixels. Add a
-      datum that names the raster rule (kde-breeze stating Qt's, every other preset `None` until 0.8.4 and 0.8.5
-      measure theirs) and gate these paths on it. Not small: it reaches every connector's paint path. Crate:
-      native-theme, gpui, egui, iced; size M; checked: the code read; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K252) The other desktops' raster rule, how their painter lays a part's fill and its
+      lines on device pixels at every scale (`layout.raster_rule`, `RasterRule`). KDE's is built: Qt's raster
+      paint engine, the brush filled to the pen's centre line (K215, K448), below 1 the thin pen, an aliased pen
+      of 1 one device pixel on `floor(s × c)` at alpha `s` (K389, K393 to K398, K404) and an antialiased one a
+      box one device pixel wide at alpha `s` (K388), inside the widget's device span (K409), at 1 and above an
+      aliased pen on the device pixels whose centre lies in its logical box times `s` (K252), `QtRaster` in
+      `presets/kde.rs` (core round 56). Left: how GTK's renderer (GSK), Direct2D under WinUI and Core Graphics
+      lay a hairline and a framed part's fill at fractional scales and below 1, by a capture per platform; their
+      presets' `layout.raster_rule` follows, `None` until then. Crate: native-theme; size M; checked: kde-more.md
+      K215, K252, K388, K389, the test `a_patch_states_the_raster_rule`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K252) iOS's and Material's raster rule, as the 0.8.4 entry above for the desktops: Core
+      Animation's and Compose's (Skia's) hairlines and fills at the phones' scales; `ios-13`'s and `material`'s
+      `layout.raster_rule` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K252;
+      release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K252) The gpui connector paints with Qt's thin pen under every preset: below scale 1 a
+      pen narrower than a device pixel is drawn as one device pixel on `floor(s × centre)` at `width × s` of its
+      alpha (`widgets/frame.rs` `thin_pen`: separators, underlines, slider marks, tables; K252, K152, K164, K239,
+      K394 to K417) wherever a stroke's width times the scale calls for it, so an Adwaita, Windows or macOS theme
+      gets Qt's pixels. Gate it on `layout.raster_rule` being `RasterRule::QtRaster`, which kde-breeze alone
+      states (core round 56), the toolkit's own strokes where it is `None`. Crate: gpui; size S; checked: core
+      round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a
+      theme's atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
+      `native_theme::qt_pen_path`; K252, K388, K389), under every preset, as the gpui entry above; gate it on
+      `layout.raster_rule`. Crate: egui; size S; checked: core round 56's field, the code read on `v0.8.3-egui`
+      (core round 55); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K252) The iced connector draws Qt's thin pen (`paint.rs` `thin_pen`) by a stroke's width
+      times the scale, and paints a part's brush and pen by Qt's raster engine (`paint.rs` `qt_part`, through
+      `native_theme::qt_fill_path` and `qt_pen_path`; K215, K448) wherever the window's scale is stated
+      (`scale::stated`), under every preset, as the gpui entry above; gate both on `layout.raster_rule`. Crate:
+      iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core round 55); release in
+      the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
       shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
-      equal but its bottom 0), egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate them on the
-      raster datum of the entry above, or on one of the tab's own. Crate: gpui, egui; size S once that datum
-      exists; checked: the code read; release in the sorting: 0.8.3.
+      equal but its bottom 0), egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate them on
+      `layout.raster_rule` being `RasterRule::QtRaster` (core round 56), Qt's thin drawer being that rule's
+      below 1. Crate: gpui, egui; size S; checked: core round 56's field, the code read; release in the sorting:
+      0.8.3.
 - [ ] [error 0.8.3] (KDE K334) A date table's names' ground and the line under it end, at scale 1 and above, on
       `QCalendarWidget`'s last device column (column j painted where `j + 0.5 <= s × E`, K334 (1), K356, K357),
       under every preset whose calendar states the names' ground: gpui `widgets/date_field.rs`

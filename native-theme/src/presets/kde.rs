@@ -239,8 +239,8 @@ use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
-    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide,
-    TitleAlign,
+    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
+    TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -6697,6 +6697,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // logical pixels, its fill from ceil(s × (x + 1)) (48 of 48 each, scales 2 to 0.5, light;
         // the place in dark at 1 and 2, K334)
         overlay_dialog_placement: Some(OverlayDialogPlacement::RoundedHalfUp),
+        // kde-more.md K215, K448 (measured: the brush filled to the pen's centre line, scales 1
+        // and 2 and 2 to 0.2), K389, K388, K393 to K398 (measured: below 1 Qt's thin pen, one
+        // device pixel on floor(s × c) at alpha s aliased, at 0.9 to 0.2), K252 (measured: an
+        // aliased pen at 1, 1.25, 1.5 and 2), K409 (the widget's device span below 1): Qt's
+        // raster paint engine under Breeze
+        raster_rule: Some(RasterRule::QtRaster),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
     // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme); in

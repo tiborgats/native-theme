@@ -1256,6 +1256,7 @@ spelling_error = "#00ff00"
 scroll_edge_fade = true
 scroll_chaining = false
 overscroll = true
+raster_rule = "qt_raster"
 
 [marks]
 check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
@@ -1560,6 +1561,24 @@ fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {
     Ok(())
 }
 
+/// `layout.raster_rule` read from a theme file over a base that states none; a file that
+/// states a thin separator alone does not state it.
+#[test]
+fn a_theme_file_states_the_raster_rule() -> TestResult {
+    let file = "name = \"raster\"\nbase = \"adwaita\"\n\n[layout]\nraster_rule = \"qt_raster\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.raster_rule,
+        Some(crate::RasterRule::QtRaster)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.raster_rule, None);
+    let thin = "name = \"thin\"\nbase = \"adwaita\"\n\n[widgets.separator]\nthickness = 0.5\n";
+    let resolved = Theme::from_toml(thin)?.resolve_current();
+    assert_eq!(resolved.layout.raster_rule, None);
+    Ok(())
+}
+
 #[test]
 fn every_new_key_reads_and_applies() -> TestResult {
     let resolved = Theme::from_toml(NEW_KEYS)?.resolve_current();
@@ -1575,6 +1594,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
     assert_eq!(resolved.layout.scroll_chaining, Some(false));
     assert_eq!(resolved.layout.overscroll, Some(true));
+    assert_eq!(
+        resolved.layout.raster_rule,
+        Some(crate::RasterRule::QtRaster)
+    );
     assert_eq!(
         resolved.marks.check,
         Some(MarkShape::Lines {

@@ -233,7 +233,8 @@
     "cursor_theme": null,
     "popup_placement": null,
     "context_menu_dismissal": null,
-    "overlay_dialog_placement": null
+    "overlay_dialog_placement": null,
+    "raster_rule": null
   },
   "timings": {
     "tooltip_show_ms": 0,

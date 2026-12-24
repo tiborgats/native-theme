@@ -1269,6 +1269,41 @@ fn a_patch_states_the_overlay_dialog_placement() {
     );
 }
 
+/// `layout.raster_rule`: kde-breeze states it (K215, K448, K389, K393 to K398, K252), every
+/// other preset states none, a preset that states none takes it from a patch, and a patch that
+/// states nothing, or a stroke's width alone, leaves it.
+#[test]
+fn a_patch_states_the_raster_rule() {
+    assert_eq!(patched([]).layout.raster_rule, Some(RasterRule::QtRaster));
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.layout.raster_rule, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .layout
+            .raster_rule
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(adwaita(ThemePatch::new().layout(LayoutPatch::new())), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().separator(SeparatorPatch::new().thickness(0.5))
+            )
+        ),
+        None
+    );
+    assert_eq!(
+        adwaita(ThemePatch::new().layout(LayoutPatch::new().raster_rule(RasterRule::QtRaster))),
+        Some(RasterRule::QtRaster)
+    );
+}
+
 /// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
 /// states none, a preset that states none takes it from a patch, and a patch that states nothing
 /// leaves it.

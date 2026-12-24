@@ -9919,6 +9919,11 @@ fn the_small_fields_are_kde_s() {
             theme.layout.overlay_dialog_placement,
             Some(crate::layout::OverlayDialogPlacement::RoundedHalfUp)
         );
+        // kde-more.md K215, K448, K389, K393 to K398, K252: Qt's raster paint engine.
+        assert_eq!(
+            theme.layout.raster_rule,
+            Some(crate::layout::RasterRule::QtRaster)
+        );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;
         assert_eq!(stripes.map(|s| s.width), Some(14.0));

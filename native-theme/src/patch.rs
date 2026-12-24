@@ -20,7 +20,8 @@ use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide,
+    TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1046,7 +1047,8 @@ impl ColorPatch {
 
 sparse! {
     /// A sparse [`LayoutMetrics`]: the scrolling behaviour, the popups' and
-    /// overlay dialogs' placement and the context menu's dismissal it states.
+    /// overlay dialogs' placement, the context menu's dismissal and the
+    /// raster rule it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1060,6 +1062,8 @@ sparse! {
         context_menu_dismissal: opt ContextMenuDismissal,
         /// `overlay_dialog_placement`.
         overlay_dialog_placement: opt OverlayDialogPlacement,
+        /// `raster_rule`.
+        raster_rule: opt RasterRule,
     }
 }
 
@@ -1078,6 +1082,7 @@ impl LayoutPatch {
             &mut layout.overlay_dialog_placement,
             self.overlay_dialog_placement,
         );
+        set_some(&mut layout.raster_rule, self.raster_rule);
     }
 }
 
@@ -1842,6 +1847,7 @@ finite_without_numbers!(
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
+    RasterRule,
     ContextMenuDismissal,
     PartClip,
     SpinnerKind,

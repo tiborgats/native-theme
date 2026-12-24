@@ -240,7 +240,8 @@
     "cursor_theme": null,
     "popup_placement": "global_rounded",
     "context_menu_dismissal": "outside_press_consumed",
-    "overlay_dialog_placement": "rounded_half_up"
+    "overlay_dialog_placement": "rounded_half_up",
+    "raster_rule": "qt_raster"
   },
   "timings": {
     "tooltip_show_ms": 700,

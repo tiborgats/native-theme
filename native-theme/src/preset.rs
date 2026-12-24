@@ -1144,6 +1144,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             popup_placement: None,
             context_menu_dismissal: None,
             overlay_dialog_placement: None,
+            raster_rule: None,
         },
         timings: UiTimings {
             tooltip_show_ms: None,

@@ -51,6 +51,63 @@ pub struct LayoutMetrics {
     /// How a dialog drawn in its window's overlay (not a window of its own)
     /// is centred on whole pixels; `None` where no source states it.
     pub overlay_dialog_placement: Option<OverlayDialogPlacement>,
+    /// How the toolkit's painter lays a part's fill and its lines on device
+    /// pixels, its rasteriser and its pen at every scale; `None` where no
+    /// source states it (the toolkit's own). A connector paints by its rule
+    /// where it is stated, whatever the scale or a stroke's width, and not
+    /// where it is `None`.
+    pub raster_rule: Option<RasterRule>,
+}
+
+/// How the toolkit's painter lays a part's fill and its lines on device
+/// pixels ([`LayoutMetrics::raster_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum RasterRule {
+    /// Qt 6's raster paint engine, as Breeze paints with it (Qt 6.12.1,
+    /// offscreen; `s` the scale, `c` a pen's centre in logical pixels):
+    ///
+    /// * **A part's brush and pen**, one path drawn with both: the brush
+    ///   fills the path to the pen's centre line by its area's coverage
+    ///   ([`qt_fill_path`](crate::qt_fill_path)), the pen strokes the path
+    ///   ([`qt_pen_path`](crate::qt_pen_path)), the thin drawer where its
+    ///   width times `s` is at most 1 and the wide pen's outline above
+    ///   (kde-more.md K215: the fill to the centre line 0 steps of 255 from
+    ///   Breeze's own call in 73 cases of 25 parts, light and dark, at
+    ///   scales 1 and 2; K448: the scroll bar's thumb, the fill to the
+    ///   centre line, 22 of 22 rows within 2 steps at 2 to 0.2, light and
+    ///   dark).
+    /// * **Below scale 1, the thin pen.** An aliased pen of one logical pixel
+    ///   lays one device pixel on `floor(s × c)`, at `s` of its alpha (K389:
+    ///   within 0.3 to 1.5 steps at every offset, at 0.9 to 0.2; the tab's
+    ///   underline K252 and K164, 32 of 32 at 0.9 to 0.3 and 8 of 8 at 0.9
+    ///   to 0.2, K393, K396; its ends `floor(s × L)` to `floor(s × R)`, K394;
+    ///   the slider's tick marks, 96 of 96 at 0.9 to 0.4, K395; the tool
+    ///   bar's separator K239, both directions at 0.9 to 0.2, K397; the
+    ///   expander's focus line and the table's grid K152, K398; the tree
+    ///   header's lines at 0.5, K404). An antialiased pen of one logical
+    ///   pixel is a box one device pixel wide at `s` of its alpha centred on
+    ///   `s × c`, each device pixel taking the box's share of it (K388: within
+    ///   1.0 to 1.8 steps at 0.9 to 0.2, 16 offsets each); a frame's pen lies
+    ///   half a pixel inside its edge (K390). Each is drawn inside its
+    ///   widget's device span, `r(s × x)` to `r(s × (x + w)) − 1` for a
+    ///   widget at `x`, `w` wide, `r(v)` being `floor(v + 0.5)` (K409, 894 of
+    ///   896), so a line on a device row outside it is not drawn (K416,
+    ///   K417).
+    /// * **At scale 1 and above**, an aliased pen of one logical pixel on the
+    ///   logical row `Y`, from column `x0` to column `x1`, covers the device
+    ///   pixels whose centre lies inside `[x0 − 1/2, x1 + 1/2] × [Y − 1/2,
+    ///   Y + 1/2]` times `s`, square ends, no antialiasing (K252: the tab's
+    ///   underline, 128 of 128 at 1, 1.25, 1.5 and 2, light and dark).
+    ///
+    /// Not measured: scales between those read, a pen of another width than
+    /// 1 and Breeze's 1.001 logical pixels, and a stroke of Qt Quick's.
+    QtRaster,
 }
 
 /// How a dialog centred in its window's overlay is put on whole pixels,
