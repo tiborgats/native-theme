@@ -1140,6 +1140,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             cursor_size_px: None,
             cursor_theme: None,
             popup_placement: None,
+            context_menu_dismissal: None,
             overlay_dialog_placement: None,
         },
         timings: UiTimings {

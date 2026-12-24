@@ -390,6 +390,7 @@ fn stated_bits_follow_the_applied_properties() {
         PartProp::Fades(None),
         PartProp::Cursor(Cursor::Pointer),
         PartProp::StrokeInset(0.5),
+        PartProp::Clip(PartClip::DevicePixelBox),
     ];
     let all: RuleSet<PartStyle, PartProp> = RuleSet::new(
         PartStyle::default(),

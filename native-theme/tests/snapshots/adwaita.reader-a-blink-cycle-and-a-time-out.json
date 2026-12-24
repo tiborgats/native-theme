@@ -232,6 +232,7 @@
     "cursor_size_px": null,
     "cursor_theme": null,
     "popup_placement": null,
+    "context_menu_dismissal": null,
     "overlay_dialog_placement": null
   },
   "timings": {

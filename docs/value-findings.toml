@@ -11086,8 +11086,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#3daee9cc" }
-source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive, focusColor). Measured kde-measure/fill-extent/ out_table_probe_x{1,2}.txt (light): the edge pixel #8fd0f2 / #8ecff2 at scale 1, one device pixel #58b9ec at 2, recomputed #8ed0f2 and #58b9ec; dark: out_fill_dark_x{1,2}, 'table cell hover', the fill under the whole line 0 steps from Breeze"
+value = { width = 1.0, color = "#3daee9cc" }
+source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive, focusColor). Measured kde-measure/fill-extent/ out_table_probe_x{1,2}.txt (light): the edge pixel #8fd0f2 / #8ecff2 at scale 1, one device pixel #58b9ec at 2, recomputed #8ed0f2 and #58b9ec; dark: out_fill_dark_x{1,2}, 'table cell hover', the fill under the whole line 0 steps from Breeze; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K217"
@@ -11095,8 +11095,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#3daee9cc" }
-source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive, focusColor). Measured kde-measure/fill-extent/ out_table_probe_x{1,2}.txt (light): the edge pixel #8fd0f2 / #8ecff2 at scale 1, one device pixel #58b9ec at 2, recomputed #8ed0f2 and #58b9ec; dark: out_fill_dark_x{1,2}, 'table cell hover', the fill under the whole line 0 steps from Breeze"
+value = { width = 1.0, color = "#3daee9cc" }
+source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive, focusColor). Measured kde-measure/fill-extent/ out_table_probe_x{1,2}.txt (light): the edge pixel #8fd0f2 / #8ecff2 at scale 1, one device pixel #58b9ec at 2, recomputed #8ed0f2 and #58b9ec; dark: out_fill_dark_x{1,2}, 'table cell hover', the fill under the whole line 0 steps from Breeze; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K217"
@@ -11104,8 +11104,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#c2e0f5cc" }
-source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour the Inactive Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive: colorGroup, focusColor): #c2e0f5 / #1b4155, drawn so under a list's row in an unfocused view with 0 steps from Breeze (kde-measure/fill-extent/ out_fill_{light,dark}_x{1,2}, 'list row hover unfocused'); an unfocused table's cell itself not measured"
+value = { width = 1.0, color = "#c2e0f5cc" }
+source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour the Inactive Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive: colorGroup, focusColor): #c2e0f5 / #1b4155, drawn so under a list's row in an unfocused view with 0 steps from Breeze (kde-measure/fill-extent/ out_fill_{light,dark}_x{1,2}, 'list row hover unfocused'); an unfocused table's cell itself not measured; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K217"
@@ -11113,8 +11113,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#1c4155cc" }
-source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour the Inactive Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive: colorGroup, focusColor): #c2e0f5 / #1b4155, drawn so under a list's row in an unfocused view with 0 steps from Breeze (kde-measure/fill-extent/ out_fill_{light,dark}_x{1,2}, 'list row hover unfocused'); an unfocused table's cell itself not measured; core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits"
+value = { width = 1.0, color = "#1c4155cc" }
+source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour the Inactive Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive: colorGroup, focusColor): #c2e0f5 / #1b4155, drawn so under a list's row in an unfocused view with 0 steps from Breeze (kde-measure/fill-extent/ out_fill_{light,dark}_x{1,2}, 'list row hover unfocused'); an unfocused table's cell itself not measured; core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K219"
@@ -11338,8 +11338,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#e4e5e7cc" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured; core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
+value = { width = 1.0, color = "#e4e5e7cc" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured; core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K219"
@@ -11347,8 +11347,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#1e2224cc" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured; core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
+value = { width = 1.0, color = "#1e2224cc" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured; core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K219"
@@ -20012,8 +20012,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#3daee9cc" }
-source = "kde-more.md K267 (extended, dark): a focused view's hover box, the fill #204357 1 inside the cell with a line on its edge #3694c5 (top and left) / #3592c3 (bottom and right) in a list, the table's on the cell's edge #2c6e91 / #2b6d91; the preset's Highlight #3daee9 at 0.3 (0x4d) over Base #141618 gives (32.38, 67.9, 87.11), its 1 px line at 0.8 (0xcc), centred, over half the fill (54.04, 148.19, 197.51), within one 8-bit step of the top and left #3694c5 (the bottom and right #3592c3 lies up to 2.5 steps off this formula, not reproduced here), the table's 0.5 px line over the whole fill (43.83, 110.34, 145.47), within one step of both (computed, the core tests' formulas); k267_ext.py, out_k267x_dark_x1_hover"
+value = { width = 1.0, color = "#3daee9cc" }
+source = "kde-more.md K267 (extended, dark): a focused view's hover box, the fill #204357 1 inside the cell with a line on its edge #3694c5 (top and left) / #3592c3 (bottom and right) in a list, the table's on the cell's edge #2c6e91 / #2b6d91; the preset's Highlight #3daee9 at 0.3 (0x4d) over Base #141618 gives (32.38, 67.9, 87.11), its 1 px line at 0.8 (0xcc), centred, over half the fill (54.04, 148.19, 197.51), within one 8-bit step of the top and left #3694c5 (the bottom and right #3592c3 lies up to 2.5 steps off this formula, not reproduced here), the table's 0.5 px line over the whole fill (43.83, 110.34, 145.47), within one step of both (computed, the core tests' formulas); k267_ext.py, out_k267x_dark_x1_hover; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[not_taken]]
 row = "KDE K267"
@@ -20575,8 +20575,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#e4e5e7cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
+value = { width = 1.0, color = "#e4e5e7cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -20584,8 +20584,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#1e2224cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
+value = { width = 1.0, color = "#1e2224cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -20629,8 +20629,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#e4e5e7cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
+value = { width = 1.0, color = "#e4e5e7cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -20638,8 +20638,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#1e2224cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
+value = { width = 1.0, color = "#1e2224cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -20683,8 +20683,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#c2e0f5cc" }
-source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas)"
+value = { width = 1.0, color = "#c2e0f5cc" }
+source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -20692,8 +20692,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#1c4155cc" }
-source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas); core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits"
+value = { width = 1.0, color = "#1c4155cc" }
+source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas); core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits; core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -20719,8 +20719,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#3daee9cc" }
-source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas)"
+value = { width = 1.0, color = "#3daee9cc" }
+source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K275"
@@ -21665,8 +21665,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(HOVER; variant=Table).stroke_inset"
-value = 0.25
-source = "kde-more.md K217: the 1 px pen centred on the cell's edge, clipped to the cell, so a 0.5 line on the edge, its centre 0.25 inside (measured: one device pixel #58b9ec at scale 2); probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): the hovered cell's pen 1.0 centred on the cell's edge, clipped to the cell, so 0 to 0.5 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.0
+source = "kde-more.md K217: the 1 px pen centred on the cell's edge, clipped to the cell, so a 0.5 line on the edge, its centre 0.25 inside (measured: one device pixel #58b9ec at scale 2); probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): the hovered cell's pen 1.0 centred on the cell's edge, clipped to the cell, so 0 to 0.5 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K308"
@@ -21674,8 +21674,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(SELECTED; variant=Table).stroke_inset"
-value = 0.25
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.0
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K308"
@@ -21683,8 +21683,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(SELECTED|UNFOCUSED_VIEW; variant=Table).stroke_inset"
-value = 0.25
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.0
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K217"
@@ -21692,8 +21692,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER; variant=Table).stroke_inset"
-value = 0.25
-source = "kde-more.md K217: the 1 px pen centred on the cell's edge, clipped to the cell, so a 0.5 line on the edge, its centre 0.25 inside (measured: one device pixel #58b9ec at scale 2); probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): the hovered cell's pen 1.0 centred on the cell's edge, clipped to the cell, so 0 to 0.5 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.0
+source = "kde-more.md K217: the 1 px pen centred on the cell's edge, clipped to the cell, so a 0.5 line on the edge, its centre 0.25 inside (measured: one device pixel #58b9ec at scale 2); probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): the hovered cell's pen 1.0 centred on the cell's edge, clipped to the cell, so 0 to 0.5 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K308"
@@ -21701,8 +21701,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(SELECTED; variant=Table).stroke_inset"
-value = 0.25
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.0
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
 
 [[entry]]
 row = "KDE K308"
@@ -21710,8 +21710,27 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(SELECTED|UNFOCUSED_VIEW; variant=Table).stroke_inset"
-value = 0.25
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.0
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39); core round 49 (egui review AE, S2): stated as Qt draws it, the pen of 1 at the inset 0 under the cell's clip (`clip` device_pixel_box, kde-more.md K449, probe G8), the clip leaving its inner half"
+
+
+[[entry]]
+row = "KDE K449"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.highlight(HOVER; variant=Table).clip"
+value = "device_pixel_box"
+source = "kde-more.md K449 (probe G8, offscreen, a QTableWidget's hovered cell at scales 2 to 0.2, light and dark): one antialiased drawRect of the cell's rect, pen of width 1, the painter's clip the cell's rect on whole device pixels r(a) to r(b) - 1, 1,024 of 1,024 edges within 2 steps; K217 (scale 0.75: the row the cell's top crosses, device 22.5, shows no pen) (0.8.3 core round 49, egui review AE, S2)"
+
+[[entry]]
+row = "KDE K449"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.highlight(HOVER; variant=Table).clip"
+value = "device_pixel_box"
+source = "kde-more.md K449 (probe G8, offscreen, a QTableWidget's hovered cell at scales 2 to 0.2, light and dark): one antialiased drawRect of the cell's rect, pen of width 1, the painter's clip the cell's rect on whole device pixels r(a) to r(b) - 1, 1,024 of 1,024 edges within 2 steps; K217 (scale 0.75: the row the cell's top crosses, device 22.5, shows no pen) (0.8.3 core round 49, egui review AE, S2)"
 
 [[entry]]
 row = "KDE K215"
@@ -21894,6 +21913,26 @@ scheme = "dark"
 at = "layout.popup_placement"
 value = "global_rounded"
 source = "kde-more.md K558 (probe Q13, X11, scales 0.75 and 1.25: the popup's device position floor(s × g + 0.5) fits 24 of 24 popups, the window's device position plus the rounded offset misses 12 of 12 where the two differ) and K559 (Wayland under KWin: the popup's device origin r(s × p), the window's r(s × w)); measured in the light scheme, the dark one not run"
+
+# kde-more.md K705, K706: a press outside an open context menu (0.8.3 core round 49)
+
+[[entry]]
+row = "KDE K705"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.context_menu_dismissal"
+value = "outside_press_consumed"
+source = "kde-more.md K705, K706 (probe Q27, X11 under Xvfb, scales 1 and 1.25, both directions: a right or a left press outside an open context menu closes it and is used up, the press and its release reaching no widget, no menu opened at its point, a push button under it neither pressed nor clicked)"
+
+[[entry]]
+row = "KDE K705"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.context_menu_dismissal"
+value = "outside_press_consumed"
+source = "kde-more.md K705, K706 (probe Q27, X11 under Xvfb, scales 1 and 1.25, both directions: a right or a left press outside an open context menu closes it and is used up, the press and its release reaching no widget, no menu opened at its point, a push button under it neither pressed nor clicked); measured in the light scheme, the dark one not run"
 
 # kde-more.md K412, K269 (3): a dialog's place in its window's overlay (0.8.3 core round 44)
 

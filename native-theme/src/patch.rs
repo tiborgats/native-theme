@@ -18,9 +18,9 @@ use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::layout::LayoutMetrics;
 use super::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement,
-    TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -39,7 +39,7 @@ use super::rules::{
 };
 use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
-    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::typography::{MnemonicUnderline, Typography};
 use super::widgets::{
@@ -488,6 +488,8 @@ sparse! {
         /// `stroke_inset`: the stroke's centre line this far inside the
         /// outline, finite and `>= 0.0`.
         stroke_inset: opt f32,
+        /// `clip`: where the fill and the stroke are cut.
+        clip: opt PartClip,
         /// `corners`.
         corners: opt Corners,
         /// `shadows`.
@@ -532,6 +534,7 @@ impl PartPatch {
             self.fill.clone().map(PartProp::Fill),
             self.stroke.clone().map(PartProp::Stroke),
             self.stroke_inset.map(PartProp::StrokeInset),
+            self.clip.map(PartProp::Clip),
             self.corners.map(PartProp::Corners),
             self.shadows.clone().map(PartProp::Shadows),
             self.opacity.map(PartProp::Opacity),
@@ -1042,8 +1045,8 @@ impl ColorPatch {
 // ---------------------------------------------------------------------------
 
 sparse! {
-    /// A sparse [`LayoutMetrics`]: the scrolling
-    /// behaviour and the popups' and overlay dialogs' placement it states.
+    /// A sparse [`LayoutMetrics`]: the scrolling behaviour, the popups' and
+    /// overlay dialogs' placement and the context menu's dismissal it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1053,6 +1056,8 @@ sparse! {
         overscroll: opt bool,
         /// `popup_placement`.
         popup_placement: opt PopupPlacement,
+        /// `context_menu_dismissal`.
+        context_menu_dismissal: opt ContextMenuDismissal,
         /// `overlay_dialog_placement`.
         overlay_dialog_placement: opt OverlayDialogPlacement,
     }
@@ -1065,6 +1070,10 @@ impl LayoutPatch {
         set_some(&mut layout.scroll_chaining, self.scroll_chaining);
         set_some(&mut layout.overscroll, self.overscroll);
         set_some(&mut layout.popup_placement, self.popup_placement);
+        set_some(
+            &mut layout.context_menu_dismissal,
+            self.context_menu_dismissal,
+        );
         set_some(
             &mut layout.overlay_dialog_placement,
             self.overlay_dialog_placement,
@@ -1807,6 +1816,8 @@ finite_without_numbers!(
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
+    ContextMenuDismissal,
+    PartClip,
     SpinnerKind,
     TitleAlign,
 );
@@ -2045,7 +2056,7 @@ impl Finite for PartProp {
                 .iter()
                 .flat_map(|fades| fades.iter())
                 .all(|fade| fade.transition.all_finite()),
-            Self::Cursor(_) => true,
+            Self::Cursor(_) | Self::Clip(_) => true,
             Self::StrokeInset(inset) => inset.is_finite(),
         }
     }
@@ -3508,8 +3519,9 @@ pub(crate) mod check {
             .union(PartStated::RIPPLE)
             .union(PartStated::MIN_SIZE)
             .union(PartStated::MAX_SIZE)
-            .union(PartStated::STROKE_INSET);
-        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size, max_size and stroke_inset are not mixed \
+            .union(PartStated::STROKE_INSET)
+            .union(PartStated::CLIP);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size, max_size, stroke_inset and clip are not mixed \
              between two looks";
         fn none(self) -> bool {
             self.is_empty()

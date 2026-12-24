@@ -4776,7 +4776,8 @@ fn the_settled_values_are_kde_s() {
 
 /// The room the parity exceptions call unstated, as kde-breeze states it: the segmented control
 /// with no track (kde-more.md K18), its segments sharing one line (K19) and padded 5 inside it
-/// (K27); a menu-bar title padded 6 above and below and 10 at the sides (kde.md U63); a menu
+/// (K27); a menu-bar title padded 6 above and below (kde.md U63) and 10 at the sides
+/// (platform-facts.md §2.6); a menu
 /// separator's line 4 inside the items' width with 2 above and below (K86, K87); the expander's
 /// arrow before the title, 9 from it, the content 20 in, no frame (U87 to U90).
 #[test]
@@ -7321,6 +7322,31 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
     }
 }
 
+/// backlog 1005 (kde-more.md K121): a KDE status colour is a text and line colour, so each role's
+/// `standalone`, the colour as text on the window and the view, is the role's colour itself, and
+/// its `foreground`, text on the solid colour, is left unstated (above): #da4453, #f67400,
+/// #27ae60 and #3daee9 in Breeze Light.
+#[test]
+fn a_kde_status_colour_is_its_own_text_colour() {
+    for theme in both_schemes() {
+        let roles = &theme.colors;
+        for (name, role) in [
+            ("error", &roles.error),
+            ("warning", &roles.warning),
+            ("success", &roles.success),
+            ("info", &roles.info),
+        ] {
+            assert_eq!(role.standalone, Some(role.fill), "{name}");
+        }
+    }
+    let [light, _] = both_schemes();
+    let roles = &light.colors;
+    assert_eq!(
+        [&roles.error, &roles.warning, &roles.success, &roles.info].map(|r| rgb8(r.fill)),
+        [0xda4453, 0xf67400, 0x27ae60, 0x3daee9]
+    );
+}
+
 /// kde-more.md K244: a disabled spinner is the Window set's Disabled text in the grey of
 /// Kirigami's shader, half opaque: 160.9 and 105.7, on the window #c8c8c9 and #444647 within a
 /// step (the shader's grey and its blend are the GPU's, in 8 bits, where the test composites the
@@ -9646,7 +9672,17 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
             HALF => half,
             whole_or_none => whole_or_none,
         };
-        let line_part = if width < 1.0 { half } else { 255 };
+        // the band on the edge's pixel at scale 1, the part of it outside the box cut where the
+        // part states its clip
+        let inset = part.stroke_inset.unwrap_or(width / 2.0);
+        let outer = inset - width / 2.0;
+        let outer = if part.clip == Some(PartClip::DevicePixelBox) {
+            outer.max(0.0)
+        } else {
+            outer
+        };
+        let inner = (inset + width / 2.0).min(1.0);
+        let line_part = if inner - outer < 1.0 { half } else { 255 };
         edge8(ground, fill, line, fill_part, line_part).ok_or("no pixel")
     };
     let list = |state| ListQuery::from(ListVariant::Plain).state(state);
@@ -9778,6 +9814,11 @@ fn the_small_fields_are_kde_s() {
         assert_eq!(
             theme.layout.popup_placement,
             Some(crate::layout::PopupPlacement::GlobalRounded)
+        );
+        // kde-more.md K705, K706: a press outside an open context menu closes it, used up.
+        assert_eq!(
+            theme.layout.context_menu_dismissal,
+            Some(crate::layout::ContextMenuDismissal::OutsidePressConsumed)
         );
         // kde-more.md K412, K269 (3): Kirigami's dialog centred in its window's overlay on whole
         // logical pixels, the half up.
@@ -13192,10 +13233,11 @@ fn every_fill_ends_where_its_painter_ends_it() {
     }
 }
 
-/// Core C12.3 (design run 13, Q3; kde-more.md K217): Breeze centres a table cell's pen on the
-/// cell's edge and the view clips it to the cell, so a hovered, unselected cell shows half the pen,
-/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell shows the
-/// same half of the row's line, the colour of its fill (probe FP2). No rule is dead.
+/// Core C12.3 (design run 13, Q3; kde-more.md K217, K449; round 49): Breeze centres a table
+/// cell's pen of 1 on the cell's edge and the view clips it to the cell, so a hovered, unselected
+/// cell shows half the pen over a fill that covers the whole cell, in a row's colours; a selected
+/// cell shows the same half of the row's line, the colour of its fill (probe FP2). The part
+/// states the pen, at the inset 0, and the clip. No rule is dead.
 #[test]
 fn a_table_cell_s_hover_line_is_half_the_pen() {
     let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
@@ -13219,7 +13261,7 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
             assert_eq!(
                 Some(cell(state).stroke),
                 outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
-                    0.5,
+                    1.0,
                     line,
                     StrokeAlign::Inside
                 )),
@@ -13236,7 +13278,7 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
             assert_eq!(
                 Some(cell(state).stroke),
                 outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
-                    0.5,
+                    1.0,
                     line,
                     StrokeAlign::Inside
                 )),
@@ -13246,6 +13288,12 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
         for state in [hover, pressed, unfocused | hover, selected | hover] {
             assert_eq!(cell(state).corners, Corners::NONE, "{scheme:?} {state:?}");
             assert_eq!(cell(state).margin, Edges::ZERO, "{scheme:?} {state:?}");
+            assert_eq!(cell(state).stroke_inset, Some(0.0), "{scheme:?} {state:?}");
+            assert_eq!(
+                cell(state).clip,
+                Some(PartClip::DevicePixelBox),
+                "{scheme:?} {state:?}"
+            );
         }
         let dead: Vec<_> = theme
             .dead_rules()
@@ -13304,10 +13352,103 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
     let (fill, line, align) = looks(&cell)?;
     let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
-    assert_eq!(width, 0.5);
-    for (covered, measured) in [(HALF, 0x8fd0f2), (255, 0x58b9ec)] {
+    let inset = cell.stroke_inset.ok_or("no inset")?;
+    assert_eq!(cell.clip, Some(PartClip::DevicePixelBox));
+    // the stated band at an edge on a whole device pixel, cut by the clip at the edge, the share
+    // of the edge's pixel it covers at each scale: K217's pixels at 1 and 2, its scale row's at
+    // 0.75 and 0.5 (s / 2)
+    for (scale, measured) in [
+        (1.0, 0x8fd0f2),
+        (2.0, 0x58b9ec),
+        (0.75, 0x9bd5f3),
+        (0.5, 0xa9dbf5),
+    ] {
+        let band = [scale * (inset - width / 2.0), scale * (inset + width / 2.0)];
+        let share = (band[1].min(1.0) - band[0].max(0.0)).max(0.0);
+        let covered = (share * 255.0).round() as u32;
         let pixel = edge8(base, fill, line, fill_coverage(align), covered).ok_or("no pixel")?;
-        assert_eq!(pixel, measured, "{covered}: {pixel:06x}");
+        assert_eq!(pixel, measured, "{scale}: {covered} {pixel:06x}");
+    }
+    Ok(())
+}
+
+/// Core round 49 (egui review AE, S2; kde-more.md K217, K449): a hovered table cell laid as Qt's
+/// raster lays the stated part, the brush and then the pen of the stated width on the path the
+/// stated inset gives, both under the clip [`PartClip::DevicePixelBox`] of the cell's box
+/// ([`qt_clip_rect`]), gives K217's edge pixel at scales 1 and 2 and its scale row's at 0.75 and
+/// 0.5, the thin drawer's at 1 and below and the wide pen's at 2. The pixel outside the edge keeps
+/// the view's base: the pen's outer passes are cut. At 0.75 the cell's top falls on device row
+/// 22.5 and row 22 shows no pen and no fill (K217's scale row: #ffffff).
+#[test]
+fn a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels() -> TestResult {
+    let [light, _] = both_schemes();
+    let base = rgb8(light.colors.view.background.ok_or("no view")?);
+    assert_eq!(base, 0xffffff);
+    let cell = light
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    assert_eq!(cell.clip, Some(PartClip::DevicePixelBox));
+    let fill = solid(&cell.fill).ok_or("no solid fill")?;
+    let line = outline_color(&cell.stroke).ok_or("no uniform line")?;
+    let width = f64::from(uniform_width(&cell.stroke).ok_or("no uniform line")?);
+    let inset = f64::from(cell.stroke_inset.ok_or("no inset")?);
+    let [fill8, line8] = [fill, line].map(|c| crate::qt_raster_source8(c, 1.0));
+    let (fill8, line8) = (
+        fill8.ok_or("no fill source")?,
+        line8.ok_or("no line source")?,
+    );
+    let cell_box = [4.0, 30.0, 100.0, 30.0];
+    let [x, y, w, h] = cell_box;
+    let mut outline = crate::QtPath::default();
+    outline.add_rect(cell_box);
+    let mut pen_path = crate::QtPath::default();
+    pen_path.add_rect([x + inset, y + inset, w - 2.0 * inset, h - 2.0 * inset]);
+    let device = crate::DevicePixels::new(0, 0, 299, 199);
+    let [r, g, b] = [16, 8, 0].map(|shift| ((base >> shift) & 0xff) as u8);
+    for (scale, measured) in [
+        (1.0, 0x8fd0f2),
+        (2.0, 0x58b9ec),
+        (0.75, 0x9bd5f3),
+        (0.5, 0xa9dbf5),
+    ] {
+        let clip = crate::qt_clip_rect(&outline, scale, [0.0; 2], device).ok_or("no clip")?;
+        let brush =
+            crate::qt_fill_path(&outline, crate::QtFillRule::OddEven, scale, [0.0; 2], clip)
+                .ok_or("no brush")?;
+        let pen = crate::qt_pen_path(
+            &pen_path,
+            scale,
+            [0.0; 2],
+            width,
+            crate::QtPenJoin::default(),
+            device,
+            clip,
+        )
+        .ok_or("no pen")?;
+        let pixel = |column: i64, row: i64| -> Result<u32, &'static str> {
+            let filled = crate::qt_raster_composite([r, g, b], fill8, brush.passes_at(column, row))
+                .ok_or("no fill pixel")?;
+            let [r, g, b] = pen
+                .composite(filled, line8, column, row)
+                .ok_or("no pen pixel")?;
+            Ok(u32::from_be_bytes([0, r, g, b]))
+        };
+        let edge = (scale * x) as i64;
+        let row = (scale * (y + h / 2.0)) as i64;
+        assert_eq!(pixel(edge, row)?, measured, "{scale}: the left edge");
+        assert_eq!(
+            pixel(edge - 1, row)?,
+            base,
+            "{scale}: outside the left edge"
+        );
+        if scale == 0.75 {
+            let column = (scale * (x + w / 2.0)) as i64;
+            assert_eq!(
+                pixel(column, 22)?,
+                0xffffff,
+                "0.75: the row the top crosses"
+            );
+        }
     }
     Ok(())
 }
@@ -14540,9 +14681,9 @@ fn k215_paths_are_the_recorded_ones() {
             let cell = theme
                 .list
                 .highlight(ListQuery::from(ListVariant::Table).state(state));
-            let band = match (&cell.stroke, cell.stroke_inset) {
-                (Stroke::Uniform { width, .. }, Some(inset)) => {
-                    Some([inset - width / 2.0, inset + width / 2.0])
+            let band = match (&cell.stroke, cell.stroke_inset, cell.clip) {
+                (Stroke::Uniform { width, .. }, Some(inset), Some(PartClip::DevicePixelBox)) => {
+                    Some([(inset - width / 2.0).max(0.0), inset + width / 2.0])
                 }
                 _ => None,
             };

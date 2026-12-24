@@ -296,9 +296,9 @@ pub use geometry::{
 };
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -364,8 +364,8 @@ pub use rules::{
 pub use style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
     FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
-    PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
-    indicator_passes, scrollbar_thumb_line_states,
+    PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
     Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextRendering, Typography,

@@ -13,7 +13,7 @@ use super::query::{
 };
 use super::style::{
     FACE_PROPS, FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated,
-    IconStyle, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    IconStyle, PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::window::EdgeFlags;
 
@@ -58,6 +58,8 @@ pub enum PartProp {
     Cursor(Cursor),
     /// `stroke_inset`: the stroke's centre line this far inside the outline.
     StrokeInset(f32),
+    /// `clip`: where the fill and the stroke are cut.
+    Clip(PartClip),
 }
 
 /// One property of a [`TextStyle`], as a rule states it.
@@ -998,6 +1000,10 @@ fn apply_part(style: &mut PartStyle, prop: &PartProp, mark: StateMark) {
         PartProp::StrokeInset(v) => {
             style.stroke_inset = Some(*v);
             PartStated::STROKE_INSET
+        }
+        PartProp::Clip(v) => {
+            style.clip = Some(*v);
+            PartStated::CLIP
         }
     };
     style.stated |= bits.difference(SIZE_BITS);

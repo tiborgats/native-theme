@@ -772,7 +772,7 @@ impl<'de> Deserialize<'de> for WidgetState {
 
 /// Each property bit of a part and its name, in bit order: a part patch's key
 /// (a side of a padding or a margin as `padding_top`, …).
-const PART_PROPERTY_NAMES: [(PartStated, &str); 22] = [
+const PART_PROPERTY_NAMES: [(PartStated, &str); 23] = [
     (PartStated::FILL, "fill"),
     (PartStated::STROKE, "stroke"),
     (PartStated::CORNERS, "corners"),
@@ -795,6 +795,7 @@ const PART_PROPERTY_NAMES: [(PartStated, &str); 22] = [
     (PartStated::MAX_SIZE, "max_size"),
     (PartStated::FADES, "fades"),
     (PartStated::STROKE_INSET, "stroke_inset"),
+    (PartStated::CLIP, "clip"),
 ];
 
 /// The names of the properties set, in bit order (`["fill", "stroke"]`).
@@ -1100,6 +1101,9 @@ impl Serialize for PartStyle {
         }
         if has(PartStated::STROKE_INSET) {
             map.serialize_entry("stroke_inset", &self.stroke_inset)?;
+        }
+        if has(PartStated::CLIP) {
+            map.serialize_entry("clip", &self.clip)?;
         }
         if has(PartStated::CORNERS) {
             map.serialize_entry("corners", &self.corners)?;

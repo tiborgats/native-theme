@@ -312,7 +312,7 @@ sub_field_inheritance = true   # None sub-fields inherit independently
 fallback = "defaults.text_color"
 macos    = "preset"
 windows  = "defaults.text_color"
-kde      = "reader"                    # [Colors:View] DecorationFocus (platform-facts.md §2.4, caret_color), which the KDE reader writes (kde/colors.rs, the Input block); kde-breeze states none, so without the reader the fallback applies; not the ring, which is the selection colour at 0.3
+kde      = "preset"                    # [Colors:View] ForegroundNormal, the text colour (platform-facts.md §2.4, caret_color; kde.md D32, R4: measured), which kde-breeze states as the View set's text; the reader writes no caret colour
 gnome    = "input.font.color"  # currentColor (libadwaita 1.10.0 _entries.scss:11); adwaita states it
 
 [per_platform."scrollbar.track_color"]
