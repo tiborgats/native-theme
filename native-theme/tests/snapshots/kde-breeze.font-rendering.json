@@ -238,7 +238,8 @@
     "overscroll": false,
     "cursor_size_px": null,
     "cursor_theme": null,
-    "popup_placement": "global_rounded"
+    "popup_placement": "global_rounded",
+    "overlay_dialog_placement": "rounded_half_up"
   },
   "timings": {
     "tooltip_show_ms": 700,

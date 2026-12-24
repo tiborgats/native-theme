@@ -231,7 +231,8 @@
     "overscroll": null,
     "cursor_size_px": null,
     "cursor_theme": null,
-    "popup_placement": null
+    "popup_placement": null,
+    "overlay_dialog_placement": null
   },
   "timings": {
     "tooltip_show_ms": 800,
