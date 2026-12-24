@@ -409,6 +409,58 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
     Ok(())
 }
 
+/// K266's odd point below is the theme's `toolbar.item_centring`: adwaita lays a widget 31 high
+/// in `button::in_tool_margin` in a row of 48 by egui's own centring of the row, not on
+/// floor(spare / 2) below its top; with `odd_pixel_below` stated by a patch, there.
+#[test]
+fn a_tool_box_stands_odd_point_below_where_the_theme_states_it() -> TestResult {
+    let mut tops = Vec::new();
+    for stated in [false, true] {
+        let toml = if stated {
+            "[widgets.toolbar]\nitem_centring = \"odd_pixel_below\"\n"
+        } else {
+            "[widgets.toolbar]\n"
+        };
+        let theme = patched_theme(Preset::Adwaita, toml);
+        let m = crate::button::tool_margin(&light(&theme))
+            .map_err(|home| format!("{home} is not a length"))?;
+        let ctx = installed(&theme);
+        let (row, high) = (48.0, 31.0);
+        let mut got = None;
+        for _ in 0..3 {
+            let _ = pass(&ctx, idle(), |ui| {
+                let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    ui.spacing_mut().interact_size.y = row;
+                    let shown = ui.horizontal(|ui| {
+                        crate::button::in_tool_margin(ui, |ui| {
+                            ui.allocate_exact_size(egui::vec2(20.0, high), egui::Sense::click())
+                                .0
+                        })
+                    });
+                    (shown.response.rect, shown.inner)
+                });
+                got = Some(bar.inner);
+            });
+        }
+        let (bar, widget) = got.ok_or("no pass")?;
+        let spare = row - high - f32::from(m.top + m.bottom);
+        assert!(
+            spare % 2.0 == 1.0,
+            "an odd spare height, else this proves nothing: {spare}"
+        );
+        let above = widget.top() - f32::from(m.top) - bar.top();
+        let floor = (spare / 2.0).floor();
+        assert_eq!(
+            stated,
+            (above - floor).abs() < 0.001,
+            "stated {stated}: {above} below"
+        );
+        tops.push(above);
+    }
+    assert_ne!(tops[0], tops[1], "{tops:?}");
+    Ok(())
+}
+
 /// A tool box whose room in the row is no whole number of points keeps its button where the
 /// whole points put it, floor(spare / 2) below the row's top, the part of a point left below it
 /// inside the box: egui's centring of the row has no box shorter than the row to move. A widget

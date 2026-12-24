@@ -4,7 +4,7 @@ use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    StyleQuery, TextStated, TextStyle, WidgetState,
+    StyleQuery, TextStated, TextStyle, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -613,7 +613,8 @@ struct ToolRow {
     now: f32,
 }
 
-/// `add`, a tool button, laid inside `margin` as [`in_margin`] lays it; in a row its box is
+/// `add`, a tool button, laid inside `margin` as [`in_margin`] lays it; in a row, where the theme
+/// states `toolbar.item_centring` `OddPixelBelow` (elsewhere the row's own centring), its box is
 /// grown to the row's height, the room it adds above the button half of it rounded down to a
 /// whole point, so the odd point is below (kde-more.md K266), the rest below it, a part of a
 /// point that is left inside the box under the button, and the row's own centring
@@ -630,7 +631,12 @@ fn in_tool_box<R>(
     margin: egui::Margin,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    if !ui.layout().is_horizontal() {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let odd_below = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .is_some_and(|r| r.toolbar.item_centring == Some(WholePixelCentring::OddPixelBelow));
+    if !ui.layout().is_horizontal() || !odd_below {
         return in_margin(ui, margin, add);
     }
     let ctx = ui.ctx().clone();

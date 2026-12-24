@@ -2459,10 +2459,6 @@ data's shape, or under every preset, on the datum.
       `boxes/tool.rs`). Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
-      Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
-      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
-      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K181) The other desktops' centring of a menu item's label (`menu.label_centring`). KDE's is
       built: `WholePixelCentring::OddPixelBelow`, a menu item's label at `4 + floor((max(L, 20) + 1 − L) / 2)` (K181,
       twelve fonts) (core round 57). Left: how GTK's, WinUI's and AppKit's menus place a label at an odd spare height,
@@ -2553,10 +2549,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K178) iOS's and Material's check mark's reveal, as the 0.8.4 entry above for the desktops:
       UIKit's and Compose's check marks; `ios-13`'s and `material`'s `checkbox.check_reveal` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K178; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K178) egui-widgets draws the check mark along its lines under every preset whose mark it
-      draws (`check_box.rs`, `marks::along`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
-      round 57), the toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field,
-      the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K178) The iced connector does so wherever a mark shape and a check fade are stated
       (`widgets/checkbox.rs` `draw_indicator`, `widgets/mark.rs` `drawn_along`). Gate it on `checkbox.check_reveal`,
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S;

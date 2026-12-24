@@ -2153,6 +2153,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       plugin's and the README's *A long press* cite K759, and the connectors' `[measure 0.8.3]` entry of the
       source citations dropped its long-press item.
 
+### Closed items from Model: the interaction and placement datums of the sweep (2026-12-24)
+- [x] [error 0.8.3] (KDE K178) egui-widgets draws the check mark along its lines under every preset whose mark it
+      draws (`check_box.rs`, `marks::along`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
+      round 57), the toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field,
+      the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `without_the_reveal_stated_the_whole_mark_fades_in`):* the check
+      box draws its mark along (`marks::along`) only where `checkbox.check_reveal` is `DrawnAlong`; elsewhere
+      the whole mark fades in at the fade's opacity. The test is kde-breeze with the datum taken away (no other
+      preset states the stated mark and the indicator's fade this path needs); not run with the gate taken
+      away, the K178 test `checking_draws_the_mark_along_and_fades_it_in` holds the drawn case.
+- [x] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
+      Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
+      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
+      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `a_tool_box_stands_odd_point_below_where_the_theme_states_it`):*
+      `button::in_tool_box`, which `in_tool_margin` and a `ButtonKind::Tool` button lay in, grows a tool box to its
+      row with the odd point below only where `toolbar.item_centring` is `OddPixelBelow`; elsewhere the box is
+      its margin's and the row's own centring places it. The test: adwaita, a widget 31 high in a row of 48,
+      and adwaita with the centring stated by a patch; not run with the gate taken away.
+
+
 
 
 
