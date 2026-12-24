@@ -3093,11 +3093,12 @@ each identical line for line.
   after a title's, K660 to K666; probe Q22 controls with two titles, a disabled title, radio buttons of two groups, tabs
   of two tab widgets and Alt+letter in another title's open menu, K675 to K683; probe Q23 the active entry above,
   between or below a letter's sharers in an open menu, K684 to K687; probe Q24 the bar hidden, disabled and shown
-  again, and a window's shortcut on Alt and a letter, K688 to K692). Still `None` in
+  again, and a window's shortcut on Alt and a letter, K688 to K692; probe Q25 the bar enabled again, and letters with
+  a menu open, a window's shortcut's among them, K693 to K695). Still `None` in
   `fonts::mnemonic_in_window`: a disabled title whose menu holds no entries, a tie whose last press is not one of its
   sharers, a window's shortcut beside another control marking its letter or disabled; in `mnemonic_in_open_menu`: Alt and Shift with a letter, several enabled entries sharing a letter where the
   active entry is a disabled entry marking it, Alt with a letter several entries, a disabled entry, both an entry and a title, or
-  neither mark, Alt with a letter one title alone marks whose menu holds no entries.
+  neither mark, Alt with a letter one disabled title alone marks whose menu holds no entries.
 
 ### Section 36's rows by their draft numbers
 
@@ -3587,3 +3588,52 @@ Alt+H first).
 | KQ-24.3 | K690 |
 | KQ-24.4 | K691 |
 | KQ-24.5 | K692 |
+
+## 45. Probe Q25: the menu bar disabled and enabled again; Alt and a letter, and plain letters, with a menu open
+
+Measured 2026-12-24 (run 1 00:52:40 to 00:59:20 CET, run 2 01:02:03 to 01:08:23 CET, the run logs' `date` lines), Qt
+6.12.1, PySide6 6.12.1, the style `breeze`, `QT_QPA_PLATFORMTHEME=kde`, xdotool 4.20260303.1; black box only, no Qt,
+KDE or FreeType source read (D10). Run as Q24 (section 44): nice 19, idle I/O, `env -i` inside its own
+`dbus-run-session`, private HOME and XDG folders under `q25/`, a private Xvfb :89 (2400 x 1600 x 24, **no window
+manager**), real XTest input by xdotool; Q17's dark kdeglobals, Noto Sans 10, breezerc absent (mode default), **dark,
+scale 1 only**. Every `err_*` file empty, every probe exit 0 (88 processes: 44 scenarios, each run twice); run 1 and
+run 2 agree line for line in all 44 (`summary.txt`). Rows K693 to K695, the probe's KQ-25.1 to KQ-25.3 in that order
+(`kde-measure/batch/q25-rows.md`).
+
+**Set-up.** Files in `kde-measure/q25/` (runner `q25_xrun.sh`, probe `q25.py` case `scn`, run script `runA.sh`,
+`summarize.py`, `summary.txt`, `compare_q24.py` / `compare_q24.txt`; outputs
+`out_q25_scn_<scenario>_dark_x1_default[_run2].txt`). Q24's window (section 44): a `QMainWindow`, bar `&File`
+[`&New`, `&Open`], `&Edit`, `&Help`, **lit** (Edit and Help without entries) or **ent** (`&Edit` [`&Undo`], `&Help`
+[`&About`]), a `&Find` `QPushButton`, a `QLineEdit`, a window `QShortcut` Alt+E; `isNativeMenuBar()` False at start in
+all 44; the focus on the button or on the line edit; a state record 400 ms after every step, with every
+`ShortcutOverride`, `Shortcut` and `KeyPress` event and its receiver. Scenarios `d:<bar>:<variant>:<focus>`: a start
+grab, `menuBar().setEnabled(False)`; `reen`: while disabled Alt+F, Esc, Esc, Alt+E, Esc, Esc (one press of each
+letter), then `setEnabled(True)` and at once Q24's list (Alt+F, Esc, Esc, Alt+F, Esc, Esc, Alt+E, Esc, Esc, Alt+E, Esc,
+Esc, Alt+H, Esc, Esc); `reen_late`: the same, 800 ms after `setEnabled(True)`; `reen_bare`: no press while disabled.
+Scenarios `m:<bar>:<open>:<key>:<focus>`: File's menu opened by **alt** (Alt+F, the Find turn, Esc, Esc, Alt+F) or by a
+**click** on the File title; one test key, Alt+E, e, Alt+F or f; Esc, Esc; a tail Alt+F, Esc, Esc, Alt+E, Esc, Esc.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K693 | `menu_bar` disabled by `menuBar().setEnabled(False)` (shown), then enabled again by `setEnabled(True)` (Q24's window: bar `&File` [`&New`, `&Open`], `&Edit`, `&Help`, with and without entries in Edit / Help, a `&Find` push button, a window `QShortcut` Alt+E; focus on the button or on a line edit) | Alt+letter at once after `setEnabled(True)`, after 800 ms, after presses made while disabled | **While disabled** (Alt+F once, Alt+E once): **each step equals K690's** (Alt+F: `Shortcut` not ambiguous to `button-Find`, Find `clicked`, the focus unchanged; Alt+E: not ambiguous to the QShortcut, `activated`; no `Shortcut` event to the bar, no menu). **Enabled again, the bar takes its letters at once**: in `reen` (no wait), `reen_late` (800 ms) and `reen_bare` (no press while disabled) **every step after `setEnabled(True)` equals the control K691** (Q24's `shown` output for the same bar and focus) **line for line**: state, the `Shortcut` and `KeyPress` receivers, and each title's pixels against the enabled start grab (Alt+F press 1 ambiguous to Find, the focus moves to Find; press 2 ambiguous to the bar, File's menu, `&New` active, File's rect 1214 px; Alt+E press 1 `activatedAmbiguously`, press 2 the bar: ent Edit's menu (`&Undo`), lit Edit lit with no menu (1298 px); Alt+H not ambiguous to the bar). **The presses while disabled do not move the turns**: one press of each letter while disabled, and still each tie's first press after `setEnabled(True)` goes to its non-bar owner (as with none, `reen_bare`) | measured, `out_q25_scn_d:{lit,ent}:{reen,reen_late,reen_bare}:{button,field}_*` (12 scenarios x 2 runs); compared step by step with `q24/out_q24_scn_{lit,ent}:{shown,disabled}:{button,field}_dark_x1_default.txt` (`compare_q24.txt`: 0 differing steps in 24 comparisons) (probe Q25; beside K690, K691, K692; slice core, 1) | the doc of `fonts::mnemonic_in_window`, core round 43: shown again (K692) or enabled again (K693) the bar takes its letters at once, the presses made while it was hidden or disabled no tie's turns, the caller dropping a `last` kept from them; whether a turn taken before the hide or the disable survives it not measured; test `a_bar_enabled_again_takes_its_letters_at_once` | **new**: re-enabled, the bar is the control at once; a disabled bar's presses are no tie's turns. This also covers what K692's `reshow_used` could not show (there two presses per letter while hidden, which leave a two-member tie's turn in place either way) for a disabled bar; for a hidden bar one press per letter was not measured | - |
+| K694 | File's menu open (`ent` and `lit` bars), opened by Alt+F on the bar's turn (after Find's, K691) or by a left click on the File title | Alt+E (the letter of the window's QShortcut and of Edit), plain e, Alt+F, plain f (File's own letter; no entry of File's menu marks e or f) | **Each of the four: nothing happens, the menu stays open.** The `ShortcutOverride` and then the `KeyPress` (text "e" / "f", with Alt 0x8000000 for Alt+letter) go to **`menu:FileWindow`, `menu:File`, the `QMenuBar`, the window**, in that order; **no `Shortcut` event anywhere: the QShortcut fires neither `activated` nor `activatedAmbiguously`**, Find is not clicked, no entry triggered; **Edit's menu does not open** (Alt+E, ent bar too), **File's menu does not close** on Alt+F or f; the bar's `activeAction` stays `&File`; the menu's `activeAction` stays **`&New`** (opened by Alt+F) or **None** (opened by a click); the focus widget unchanged (Find after the Alt+F opening, which moved it there; the line edit stays focused after a click opening), the line edit gets no text. The Alt press itself goes to `menu:FileWindow` and `menu:File` only. **The first Escape goes to the menu and closes it** (`activeAction` None, no popup); the second to the focus widget and its parents | measured, `out_q25_scn_m:{lit,ent}:{alt,click}:{alte,e,altf,f}:{button,field}_*` (32 scenarios x 2 runs) (probe Q25; beside K653, K682, K691; slice core, 1, 2) | `fonts::mnemonic_in_open_menu`, core round 43: e, f and Alt+F `PassOn` as before; Alt+E with one enabled title whose menu holds no entries (lit) now `PassOn` (was `None`; a disabled such title still `None`, not measured); `MnemonicAction::PassOn`'s doc: from a bar's open menu a plain key press to the bar and the window, reaching no shortcut and no focused widget; a connector whose toolkit delivers shortcuts and key handlers by one route does not deliver it to the application and records that a window's plain key handler, which Qt reaches, is not reached (a limits row per connector); test `a_letter_no_entry_marks_goes_on_from_an_open_menu_and_moves_no_turn` | **new**: with a menu open the window's Alt+letter shortcuts and the bar's titles take no letter, and a letter no entry marks does nothing | the open menu stays as it is; the shortcut sharing a title's letter does not fire |
+| K695 | the same, the ties' turns after the menu is closed (the tail Alt+F, Esc, Esc, Alt+E, Esc, Esc) | the owner of each tie's next press | **In all 32 scenarios the tail's Alt+F is ambiguous to `button-Find` (the focus moves to Find) and its Alt+E ambiguous to the QShortcut (`activatedAmbiguously`)**: the Alt+F or Alt+E pressed inside the menu was no turn of its tie (after a click opening, an Alt+F in the menu counted as Find's turn would give the tail's Alt+F to the bar; it went to Find); after the Alt+F opening the bar had had Alt+F's last turn, and the tail's goes to Find, as in K691's alternation | measured, the same files, `[tail ...]` steps (probe Q25; beside K691, K692; slice core) | `MnemonicTarget`'s and `fonts::mnemonic_in_window`'s docs, core round 43: a press into an open menu names no target (`MnemonicAction::target` `None`) and the caller keeps the letter's `last` as it was; test `a_letter_no_entry_marks_goes_on_from_an_open_menu_and_moves_no_turn` | **new**: presses delivered to an open menu leave the ties' turns as they were (confirms K654, K675) | - |
+
+**Not measured** (the probe's list):
+
+- Dark, scale 1, default mode only; X11 on Xvfb with no window manager; Wayland not measured.
+- Item 1: "at once" as in Q24: the first xdotool press started right after `setEnabled(True)` returned (after one record
+  step of 1 ms), with the event loop running only while xdotool ran.
+- A hidden bar (K692) with one press per letter while hidden; only the disabled bar was measured so.
+- Only File's menu was opened: a menu whose entry marks e or f, Edit's or Help's menu open, a submenu, and a key with the
+  mouse moved over another title were not measured; nor a press Qt delivers before the menu has finished opening (each
+  key 400 ms after the opening); nor Alt and a letter that only a window's shortcut marks, no title, with a menu open
+  (`fonts::mnemonic_in_open_menu` answers `None`).
+
+### Section 45's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| KQ-25.1 | K693 |
+| KQ-25.2 | K694 |
+| KQ-25.3 | K695 |
