@@ -154,6 +154,58 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     Ok(())
 }
 
+/// Under no `combo_box.interaction` (adwaita) the open list moves as iced's
+/// own `ComboBox` moves its list's hovered option (iced_widget 0.14.2
+/// `src/combo_box.rs`, `update`): Down from no row to the first, Up on the
+/// first to the last and Down on the last to the first, a held key's
+/// repeats moving too, Tab as Down and Shift+Tab as Up, Shift+Down not at
+/// all; Enter takes the row.
+#[test]
+fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestResult {
+    use crate::widgets::drop_down::tests::held_key;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.combo_box.interaction, None);
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let _ = letter(&mut window, "b");
+    assert!(is_open(&window), "typing opens the list");
+    let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
+    let none = keyboard::Modifiers::default();
+    let shift = keyboard::Modifiers::SHIFT;
+    for (named, repeat, modifiers, want) in [
+        (key::Named::ArrowDown, false, none, Some(0)),
+        (key::Named::ArrowUp, false, none, Some(2)),
+        (key::Named::ArrowDown, true, none, Some(0)),
+        (key::Named::ArrowDown, true, none, Some(1)),
+        (key::Named::Tab, false, none, Some(2)),
+        (key::Named::Tab, false, shift, Some(1)),
+        (key::Named::ArrowUp, true, shift, Some(0)),
+        (key::Named::Tab, false, none, Some(1)),
+    ] {
+        let event = held_key(keyboard::Key::Named(named), None, repeat, modifiers);
+        let what = format!("{named:?}, repeat {repeat}, {modifiers:?}");
+        assert!(
+            send(&mut window, event, mouse::Cursor::Unavailable),
+            "{what} taken"
+        );
+        assert_eq!(current(&window), want, "{what}");
+    }
+    let event = held_key(
+        keyboard::Key::Named(key::Named::ArrowDown),
+        None,
+        false,
+        shift,
+    );
+    let _ = send(&mut window, event, mouse::Cursor::Unavailable);
+    assert_eq!(current(&window), Some(1), "Shift+Down");
+    let _ = named(&mut window, key::Named::Enter);
+    assert_eq!(*picked.borrow(), ["Banana"]);
+    Ok(())
+}
+
 /// The combo box's list leaves as the drop-down's: closed by Enter it is
 /// still there at 100 ms, gone at 600; a Space, an arrow or an Enter pressed
 /// meanwhile is the field's, not the list's, and takes no row.
@@ -380,7 +432,7 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
     let ours = combo_box(&r, &all, "", &typed, &picked)?;
     let look = drop_down_look(&r)?;
     let column_width = look.column.ok_or("no arrow column")?;
-    let ours = crate::widgets::window_scale(Some(1.0), ours);
+    let ours = crate::widgets::window_scale_ruled(Some(1.0), r.layout.raster_rule, ours);
     let mut window = Window::new(framed(ours, None), SIZE)?;
     window.focus(ID);
     let at = field(&window).ok_or("no field")?;
@@ -423,7 +475,7 @@ fn arrow_ink(stated: bool) -> TestResult {
     let look = drop_down_look(&r)?;
     let column_width = look.column.ok_or("no arrow column")?;
     let ours = if stated {
-        crate::widgets::window_scale(Some(1.0), ours)
+        crate::widgets::window_scale_ruled(Some(1.0), r.layout.raster_rule, ours)
     } else {
         ours.into()
     };
@@ -665,7 +717,10 @@ fn an_editable_combo_box_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
 fn an_edit_height_inside_the_padding_is_unmapped() -> TestResult {
     let r = kde();
     let line = crate::widgets::text_field::theme_text_line(&r).ok_or("no text line")?;
-    let padding = crate::input_padding(&r)?;
+    let padding = crate::mapping::padding_inside(
+        &r.combo_box.field(WidgetState::NONE),
+        iced_widget::text_input::DEFAULT_PADDING,
+    );
     let around = padding.top + padding.bottom;
     let options = fruit();
     for (height, drawn) in [

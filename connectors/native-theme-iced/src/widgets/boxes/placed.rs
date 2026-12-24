@@ -8,23 +8,31 @@ use iced_core::{
     overlay, renderer,
 };
 
-use crate::widgets::dialog::{kirigami_middle, middle_down as down};
+use crate::widgets::dialog::{kirigami_middle, title_down as down};
 
 /// Where [`Placed`] puts its parts.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Rule {
-    /// One part in the middle of all the room, as Kirigami's dialog panel
-    /// stands in its window.
-    Middle,
+    /// One part in the middle of all the room: as Kirigami's dialog panel
+    /// stands in its window where `kirigami`, the half rounded up to a
+    /// whole pixel; else at the exact half, as iced centres.
+    Middle {
+        /// Whether the theme states Kirigami's overlay placement.
+        kirigami: bool,
+    },
     /// A title at the leading end and a close button at the trailing one,
-    /// `gap` apart at least, each centred down the higher of the two, which
-    /// is rounded up to a whole pixel, in whole pixels: the title with the
-    /// odd pixel above it, the button with it below.
+    /// `gap` apart at least, each centred down the higher of the two: where
+    /// `half_up`, that height rounded up to a whole pixel and each part in
+    /// whole pixels, the title with the odd pixel above it, the button with
+    /// it below; else at the exact half, as iced centres.
     Header {
         /// Whether the leading end is the right one.
         rtl: bool,
         /// The least room between the title and the button.
         gap: f32,
+        /// Whether the theme states Kirigami's title placement
+        /// (`dialog.title_placement`, `RoundedHalfUp`).
+        half_up: bool,
     },
 }
 
@@ -49,7 +57,7 @@ where
 
     fn size(&self) -> Size<Length> {
         match self.rule {
-            Rule::Middle => Size::new(Length::Fill, Length::Fill),
+            Rule::Middle { .. } => Size::new(Length::Fill, Length::Fill),
             Rule::Header { .. } => Size::new(Length::Fill, Length::Shrink),
         }
     }
@@ -64,20 +72,27 @@ where
         let loose = limits.loose();
         let mut parts = self.parts.iter_mut().zip(&mut tree.children);
         match self.rule {
-            Rule::Middle => {
+            Rule::Middle { kirigami } => {
                 let Some((part, part_tree)) = parts.next() else {
                     return layout::Node::new(limits.resolve(own.width, own.height, Size::ZERO));
                 };
                 let part = part.as_widget_mut().layout(part_tree, renderer, &loose);
                 let inside = part.size();
                 let size = limits.resolve(own.width, own.height, inside);
+                let middle = |room: f32| {
+                    if kirigami {
+                        kirigami_middle(room)
+                    } else {
+                        (room / 2.0).max(0.0)
+                    }
+                };
                 let at = Point::new(
-                    kirigami_middle(size.width - inside.width),
-                    kirigami_middle(size.height - inside.height),
+                    middle(size.width - inside.width),
+                    middle(size.height - inside.height),
                 );
                 layout::Node::with_children(size, vec![part.move_to(at)])
             }
-            Rule::Header { rtl, gap } => {
+            Rule::Header { rtl, gap, half_up } => {
                 let (Some((title, title_tree)), Some((close, close_tree))) =
                     (parts.next(), parts.next())
                 else {
@@ -88,7 +103,8 @@ where
                 let room = loose.max_width((loose.max().width - beside).max(0.0));
                 let title = title.as_widget_mut().layout(title_tree, renderer, &room);
                 let (t, c) = (title.size(), close.size());
-                let height = t.height.max(c.height).ceil();
+                let higher = t.height.max(c.height);
+                let height = if half_up { higher.ceil() } else { higher };
                 let size =
                     limits.resolve(own.width, own.height, Size::new(t.width + beside, height));
                 let (title_x, close_x) = if rtl {
@@ -99,8 +115,8 @@ where
                 layout::Node::with_children(
                     size,
                     vec![
-                        title.move_to(Point::new(title_x, down(height - t.height, true))),
-                        close.move_to(Point::new(close_x, down(height - c.height, false))),
+                        title.move_to(Point::new(title_x, down(height - t.height, true, half_up))),
+                        close.move_to(Point::new(close_x, down(height - c.height, false, half_up))),
                     ],
                 )
             }

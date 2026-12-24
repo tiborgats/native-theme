@@ -14,12 +14,14 @@ use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
     Theme, Vector, Widget, alignment, keyboard, mouse, overlay, renderer, svg, text, touch, window,
 };
+use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
     Corners, Direction, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle,
     WidgetState, indicator_passes,
 };
 
 use super::mark::{MarkPaint, Turn, Written};
+use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, Motion, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
@@ -244,6 +246,11 @@ pub(crate) struct ToggleLook {
     /// The check box's marks, on and mixed, where the theme states a shape
     /// [`super::mark()`] draws.
     pub(crate) marks: [Option<Written>; 2],
+    /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
+    /// along its lines while the check changes, the partial mark only at
+    /// the end (K178); else either mark shows whole, at the change's share
+    /// of its opacity.
+    pub(crate) drawn_along: bool,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The rings go round the indicator, whose part states its own focus;
@@ -547,6 +554,11 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         gap,
         dot,
         marks,
+        drawn_along: control == Control::Checkbox
+            && matches!(
+                r.checkbox.check_reveal,
+                Some(native_theme::MarkReveal::DrawnAlong)
+            ),
         rings: (
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
@@ -615,6 +627,8 @@ pub struct Checkbox<'a, Message, Renderer> {
     backdrop: Option<Color>,
     id: Option<widget::Id>,
     look: Arc<ToggleLook>,
+    /// The letter its label marks ([`Self::mnemonic`]).
+    mnemonic: Option<char>,
 }
 
 impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
@@ -641,6 +655,28 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
             backdrop: None,
             id: None,
             look: Arc::new(look),
+            mnemonic: None,
+        })
+    }
+
+    /// [`Self::new`] showing `label`, whose marked letter takes Alt and it
+    /// across the window under a [`super::window_scale`], as
+    /// `native_theme::fonts::mnemonic_in_window` has it: the box toggles
+    /// and takes the focus, or, where controls share the letter, takes the
+    /// focus alone on its turn (kde-more.md K617, K621, K622).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn mnemonic(r: &ResolvedTheme, label: MnemonicLine, checked: Checked) -> Mapped<Self>
+    where
+        Message: 'a,
+        Renderer: text::Renderer<Font = iced_core::Font> + 'a,
+    {
+        let key = label.key();
+        Ok(Self {
+            mnemonic: key,
+            ..Self::new(r, label, checked)?
         })
     }
 
@@ -698,6 +734,8 @@ pub struct Radio<'a, Message, Renderer> {
     backdrop: Option<Color>,
     id: Option<widget::Id>,
     look: Arc<ToggleLook>,
+    /// The letter its label marks ([`Self::mnemonic`]).
+    mnemonic: Option<char>,
 }
 
 impl<'a, Message, Renderer> Radio<'a, Message, Renderer> {
@@ -721,6 +759,29 @@ impl<'a, Message, Renderer> Radio<'a, Message, Renderer> {
             backdrop: None,
             id: None,
             look: Arc::new(look),
+            mnemonic: None,
+        })
+    }
+
+    /// [`Self::new`] showing `label`, whose marked letter takes Alt and it
+    /// across the window under a [`super::window_scale`], as
+    /// `native_theme::fonts::mnemonic_in_window` has it: a button that is
+    /// not selected sends its message and takes the focus, a selected one
+    /// takes the focus, and, where controls share the letter, it takes the
+    /// focus alone on its turn (kde-more.md K618, K621, K622).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn mnemonic(r: &ResolvedTheme, label: MnemonicLine, selected: bool) -> Mapped<Self>
+    where
+        Message: 'a,
+        Renderer: text::Renderer<Font = iced_core::Font> + 'a,
+    {
+        let key = label.key();
+        Ok(Self {
+            mnemonic: key,
+            ..Self::new(r, label, selected)?
         })
     }
 
@@ -759,6 +820,8 @@ struct Toggle<'a, Message, Renderer> {
     backdrop: Option<Color>,
     id: Option<widget::Id>,
     look: Arc<ToggleLook>,
+    /// The letter its label marks, which takes Alt and it across the window.
+    mnemonic: Option<char>,
 }
 
 /// The control's own state: pressed, its focus, the pointer's index at the
@@ -772,12 +835,15 @@ struct State {
     pointer: Option<usize>,
     indicator: IndicatorFades,
     container: Fades,
+    /// What Alt and the label's letter does to it, marked by the window
+    /// (`super::mnemonic::dispatch`) and taken on the same key press.
+    mnemonic: Option<MnemonicEffect>,
 }
 
 /// Whether `named` clicks a focused check box, radio button or switch:
-/// Space and Select, Qt's `ButtonPressKeys` (`QPlatformTheme::themeHint`,
-/// which plasma-integration does not override), on which
-/// `QAbstractButton` acts at the key's release. Enter is not one: it goes
+/// Space and Select, Qt's `ButtonPressKeys`, as KDE's platform theme
+/// gives them, on which `QAbstractButton` acts at the key's release
+/// (K177). Enter is not one: it goes
 /// on to the dialog's default button.
 pub(crate) fn is_click_key(named: keyboard::key::Named) -> bool {
     matches!(
@@ -863,6 +929,7 @@ where
             pointer: None,
             indicator: IndicatorFades::default(),
             container: Fades::default(),
+            mnemonic: None,
         })
     }
 
@@ -936,9 +1003,25 @@ where
         operation: &mut dyn Operation,
     ) {
         let bounds = layout.bounds();
-        if self.enabled()
-            && let Some(state) = state_mut::<State>(tree)
-        {
+        if let Some(mark) = self.mnemonic {
+            let kind = match self.control {
+                Control::Checkbox => MnemonicControlKind::CheckBox,
+                Control::Radio => MnemonicControlKind::Radio {
+                    checked: self.check > 0,
+                },
+            };
+            let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
+            let mut spot = Spot::new(control, self.enabled(), owner(tree, 0));
+            operation.custom(self.id.as_ref(), bounds, &mut spot);
+            if spot.set
+                && let Some(state) = state_mut::<State>(tree)
+            {
+                state.mnemonic = spot.effect;
+            }
+        }
+        if !self.enabled() {
+            operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
+        } else if let Some(state) = state_mut::<State>(tree) {
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
         }
         operation.container(self.id.as_ref(), bounds);
@@ -972,6 +1055,23 @@ where
         let before = state.focus;
         if let Some(key) = key_or_pointer(event) {
             state.focus.key_last = key;
+        }
+        // Alt and the label's letter, as the window marked it: toggled,
+        // checked or focused, the focus shown as a key's (K617, K618).
+        if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
+            && let Some(effect) = state.mnemonic.take()
+        {
+            if publishes(effect)
+                && let Some(message) = &self.message
+            {
+                shell.publish(message.clone());
+            }
+            if state.focus.field {
+                state.focus.by_key = true;
+            }
+            shell.capture_event();
+            shell.request_redraw();
+            return;
         }
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
@@ -1215,11 +1315,13 @@ where
 /// own where the theme states no shape for the checked one) in the mark's
 /// colour, else `text_color`, or the radio button's dot.
 ///
-/// While the check changes, `c` of the way on: towards checked the mark is
-/// drawn along its lines ([`Written::drawn_along`]) at `c` of its opacity
-/// (iced's own glyph, whole, at `c` of its colour's alpha); towards
-/// partially checked there is no mark yet, towards off there is none
-/// (K178); the dot is `c` of its size at opacity `c` both ways (K179).
+/// While the check changes, `c` of the way on: where the theme states
+/// `checkbox.check_reveal` `DrawnAlong`, towards checked the mark is drawn
+/// along its lines ([`Written::drawn_along`]) at `c` of its opacity
+/// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
+/// partially checked there is no mark yet (K178); where it states none,
+/// either mark is drawn whole at `c` of its opacity; towards off there is
+/// none; the dot is `c` of its size at opacity `c` both ways (K179).
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1251,13 +1353,18 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             let color = look.mark.over(text_color);
             match (toggle.marks.first().and_then(Option::as_ref), changing) {
                 (Some(mark), Some(c)) => {
-                    mark.drawn_along(c).draw(
-                        renderer,
-                        bounds.center(),
-                        color,
-                        Some(look.mark.opacity.map_or(c, |own| own * c)),
-                        *viewport,
-                    );
+                    let opacity = Some(look.mark.opacity.map_or(c, |own| own * c));
+                    if toggle.drawn_along {
+                        mark.drawn_along(c).draw(
+                            renderer,
+                            bounds.center(),
+                            color,
+                            opacity,
+                            *viewport,
+                        );
+                    } else {
+                        mark.draw(renderer, bounds.center(), color, opacity, *viewport);
+                    }
                 }
                 (Some(mark), None) => {
                     mark.draw(
@@ -1273,17 +1380,16 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Checkbox, 2) => {
-            if changing.is_none()
+            let opacity = match changing {
+                None => Some(look.mark.opacity),
+                Some(_) if toggle.drawn_along => None,
+                Some(c) => Some(Some(look.mark.opacity.map_or(c, |own| own * c))),
+            };
+            if let Some(opacity) = opacity
                 && let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
             {
                 let color = look.mark.over(text_color);
-                mark.draw(
-                    renderer,
-                    bounds.center(),
-                    color,
-                    look.mark.opacity,
-                    *viewport,
-                );
+                mark.draw(renderer, bounds.center(), color, opacity, *viewport);
             }
         }
         (Control::Radio, _) => {
@@ -1350,6 +1456,7 @@ where
             backdrop: checkbox.backdrop,
             id: checkbox.id,
             look: checkbox.look,
+            mnemonic: checkbox.mnemonic,
         })
     }
 }
@@ -1369,6 +1476,7 @@ where
             backdrop: radio.backdrop,
             id: radio.id,
             look: radio.look,
+            mnemonic: radio.mnemonic,
         })
     }
 }

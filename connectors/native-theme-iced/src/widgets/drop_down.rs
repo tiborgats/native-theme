@@ -174,9 +174,14 @@ pub(crate) struct DropDownLook {
     pub(crate) baseline: Option<Baseline>,
     /// `typography.line_height_multiplier`.
     pub(crate) multiplier: f32,
-    /// `typography.font_whole_pixels`: line boxes on whole pixels, as Qt's
+    /// `typography.font_whole_pixels` where the theme measures as Qt does
+    /// ([`bounding::whole_pixels`]): line boxes on whole pixels, as Qt's
     /// font metrics give them.
     pub(crate) whole_pixels: bool,
+    /// Whether the theme measures text as Qt's `QFontMetrics` does
+    /// ([`bounding::qt_metrics`]): only there the widest row is K251's
+    /// bounding width.
+    pub(crate) qt_metrics: bool,
     /// `combo_box.disabled_opacity` where below 1, and the window's colour
     /// it fades over.
     pub(crate) fade: Option<(f32, Option<Color>)>,
@@ -194,6 +199,10 @@ pub(crate) struct DropDownLook {
     /// window too (`combo_box.list_enter_reaches_parent`): not where the
     /// theme leaves it unstated.
     pub(crate) enter_passes: bool,
+    /// `combo_box.interaction` `QComboBox`: the keys of the box, closed and
+    /// open, plain and editable, run as Qt's (K185); else it binds none,
+    /// as iced's `PickList` and its menu take no key.
+    pub(crate) qt_keys: bool,
     /// The context's direction is right to left: the arrow stands at the
     /// left, the text at the right.
     pub(crate) rtl: bool,
@@ -448,6 +457,10 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     Ok(DropDownLook {
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
+        qt_keys: matches!(
+            c.interaction,
+            Some(native_theme::ComboBoxInteraction::QComboBox)
+        ),
         rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
@@ -485,7 +498,8 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         text_line: crate::stated_line(&c.label(WidgetState::NONE)),
         baseline: Baseline::of(&c.label(WidgetState::NONE)),
         multiplier: r.typography.line_height_multiplier,
-        whole_pixels: r.typography.font_whole_pixels == Some(true),
+        whole_pixels: bounding::whole_pixels(r),
+        qt_metrics: bounding::qt_metrics(r),
         fade,
         list: list_look(r)?,
         edit_arrow: [
@@ -1301,6 +1315,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     keys: ListKeys,
     /// Whether the Enter that chose a row passes on to the window.
     enter_passes: bool,
+    /// Whether the list takes Qt's keys ([`DropDownLook::qt_keys`]).
+    qt_keys: bool,
     /// The rows whose Enter the list keeps all the same ([`DropDown::asks`]).
     asks: &'b [bool],
 }
@@ -1412,6 +1428,7 @@ where
             widest: *widest,
             keys,
             enter_passes: look.enter_passes,
+            qt_keys: look.qt_keys,
             asks,
         }
     }
@@ -1517,6 +1534,47 @@ pub(crate) fn row_for_key(
             _ => None,
         }
     }
+}
+
+/// The row of a list of `count` rows that `key` moves the row `current` to,
+/// with Shift held where `shift`, as iced's own `ComboBox` moves its list's
+/// hovered option (iced_widget 0.14.2 `src/combo_box.rs`, `update`): Up,
+/// and Tab with Shift, to the row above, from the first to the last; Down
+/// without Shift, and Tab without it, to the row below, from the last to
+/// the first; from no row to the first; every press, a held key's repeats
+/// too. `None` for another key; `Some(None)` where the list has no rows,
+/// whose key iced's list takes all the same.
+pub(crate) fn iced_row_for_key(
+    count: usize,
+    current: Option<usize>,
+    key: &keyboard::Key,
+    shift: bool,
+) -> Option<Option<usize>> {
+    use keyboard::key::Named;
+    let keyboard::Key::Named(named) = key else {
+        return None;
+    };
+    let up = match named {
+        Named::ArrowUp => true,
+        Named::Tab => shift,
+        Named::ArrowDown if !shift => false,
+        _ => return None,
+    };
+    let Some(last) = count.checked_sub(1) else {
+        return Some(None);
+    };
+    Some(Some(match current {
+        None => 0,
+        Some(row) if up => {
+            if row == 0 {
+                last
+            } else {
+                row.saturating_sub(1)
+            }
+        }
+        Some(row) if row >= last => 0,
+        Some(row) => row.saturating_add(1).min(last),
+    }))
 }
 
 impl<'b, T, Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
@@ -1645,10 +1703,33 @@ where
         }
         let bounds = layout.bounds();
         if let Event::Keyboard(keyboard::Event::KeyPressed {
-            key, text, repeat, ..
+            key,
+            text,
+            repeat,
+            modifiers,
+            ..
         }) = event
+            && (self.qt_keys || self.keys == ListKeys::Arrows)
         {
+            // Where the theme states no combo box model, the editable combo
+            // box's open list takes the keys iced's own `ComboBox` gives its
+            // list, as it moves by them ([`iced_row_for_key`]), and the
+            // drop-down's none, as iced's `PickList`'s menu takes none.
+            if !self.qt_keys
+                && !matches!(key, keyboard::Key::Named(Named::Enter))
+                && let Some(row) =
+                    iced_row_for_key(self.texts.len(), self.current.get(), key, modifiers.shift())
+            {
+                if row.is_some() {
+                    self.current.set(row);
+                    self.reveal(layout, renderer);
+                }
+                shell.request_redraw();
+                shell.capture_event();
+                return;
+            }
             let handled = match key {
+                _ if !self.qt_keys && !matches!(key, keyboard::Key::Named(Named::Enter)) => false,
                 // Enter and Return choose the current row and close. Where
                 // the theme says so they still reach the window, as Qt's
                 // popup passes them on to its combo box's parent (K185),
@@ -2109,15 +2190,17 @@ where
             state.measured_at = Some(scale);
         }
         let mut widest: f32 = 0.0;
-        // K250's widest text, each as Qt measures it (K251), else its
-        // advance.
+        // K250's widest text, each as Qt measures it (K251) where the theme
+        // measures as `QFontMetrics` does, else its advance.
         let mut widest_qt: f32 = 0.0;
         let texts = state.measured.iter_mut().zip(state.widths.iter_mut());
         for ((plain, qt), content) in texts.zip(contents) {
             if plain.update(line_text(content, size, line, font)) {
                 *qt = None;
             }
-            if self.look.text_end_room.is_some() && qt.is_none() {
+            if self.look.text_end_room.is_none() || !self.look.qt_metrics {
+                *qt = None;
+            } else if qt.is_none() {
                 *qt = Some(bounding::text_width(plain.raw(), scale));
             }
             widest = widest.max(plain.min_width());
@@ -2126,14 +2209,15 @@ where
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };
         let width = match self.look.text_end_room {
-            Some(room) if self.texts.is_empty() => {
-                // Qt's text of no rows: 7 times the advance of "x", in
-                // whole pixels as `QFontMetrics` gives it (K250).
+            Some(room) if self.texts.is_empty() && self.look.qt_metrics => {
+                // Qt's text of no rows where the theme measures as
+                // `QFontMetrics` does: 7 times the advance of "x", in whole
+                // pixels (K250, K762).
                 let x = <Renderer::Paragraph as text::Paragraph>::with_text(line_text(
                     "x", size, line, font,
                 ));
-                let x = text::Paragraph::min_width(&x);
-                leading + widest_qt.max(7.0 * x.round()) + room
+                let x = text::Paragraph::min_width(&x).round();
+                leading + widest_qt.max(7.0 * x) + room
             }
             Some(room) => leading + widest_qt + room,
             None => widest + pad.left + pad.right + column,
@@ -2237,6 +2321,7 @@ where
                 repeat,
                 ..
             }) if self.enabled
+                && self.look.qt_keys
                 && state.focus.field
                 && !state.list.open
                 && !shell.is_event_captured() =>

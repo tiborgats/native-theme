@@ -319,8 +319,8 @@ fn focused(tree: &Tree) -> bool {
 /// `blink_off_ms` is 0, and shown for good once `blink_timeout_ms` has
 /// passed. While the window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
-/// (`colors.selection`'s, each, where the theme leaves them unstated), and no
-/// caret shows. The theme's focus ring is drawn round the area while it
+/// (the focused selection's, each, where the theme leaves them unstated, as
+/// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
 /// holds the focus, so it needs no ring round it.
 ///
 /// Escape is left to the area's parent, as Qt's text edits leave it: the
@@ -392,13 +392,19 @@ where
         // Breeze 6.8.4, Qt 6.12.1). No binding takes the key, so iced
         // passes it on. iced's area also starts a line at Ctrl+Enter; Qt's
         // passes Ctrl+keypad Enter on, and a dialog takes Ctrl+Return before
-        // it, to press its default button (K585).
+        // it, to press its default button (K585). Both only where the
+        // theme states `text_area.interaction` `QLineEdit`; else iced's own
+        // bindings.
+        let qt = matches!(
+            r.text_area.interaction,
+            Some(native_theme::InputInteraction::QLineEdit)
+        );
         let editor = TextEditor::new(content)
-            .key_binding(|press| {
+            .key_binding(move |press| {
                 let ctrl = press.modifiers.control();
                 text_editor::Binding::from_key_press(press).filter(|binding| match binding {
-                    text_editor::Binding::Unfocus => false,
-                    text_editor::Binding::Enter => !ctrl,
+                    text_editor::Binding::Unfocus => !qt,
+                    text_editor::Binding::Enter => !qt || !ctrl,
                     _ => true,
                 })
             })

@@ -32,6 +32,8 @@ enum Msg {
     Edited(iced_widget::text_editor::Action),
     /// A number the number field sent.
     Number(i32),
+    /// The button of a row of roles at this index pressed.
+    Role(usize),
 }
 
 /// The application: what its view shows and what it was sent.
@@ -96,7 +98,7 @@ impl App {
             Msg::Typed(text) => self.typed.clone_from(text),
             Msg::Number(number) => self.number = *number,
             Msg::Edited(action) => self.area.perform(action.clone()),
-            Msg::Inner | Msg::Submitted | Msg::Picked(_) => {}
+            Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Role(_) => {}
         }
         self.log.push(message);
     }
@@ -930,14 +932,31 @@ fn placed_inset(
     ),
     Box<dyn std::error::Error>,
 > {
+    placed_under(&kde(), content, window, scale, inset)
+}
+
+/// [`placed_inset`] under the theme `r`.
+fn placed_under(
+    r: &ResolvedTheme,
+    content: f32,
+    window: Size,
+    scale: f32,
+    inset: Option<f32>,
+) -> Result<
+    (
+        crate::widgets::text_field::tests::Window<'static>,
+        Rectangle,
+        Rectangle,
+    ),
+    Box<dyn std::error::Error>,
+> {
     use crate::widgets::text_field::tests::Window;
-    let r = kde();
     let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
-        Ok(Button::new(&r, kind, text(label))?.on_press_maybe(Some(())))
+        Ok(Button::new(r, kind, text(label))?.on_press_maybe(Some(())))
     };
     let base = Space::new().width(Length::Fill).height(Length::Fill);
     let body = Space::new().width(content).height(content);
-    let dialog = Dialog::new(&r, base, body)?
+    let dialog = Dialog::new(r, base, body)?
         .title("Title")
         .footer([
             button(ButtonKind::Default, "OK")?,
@@ -1032,6 +1051,45 @@ fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
         }
     }
     assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
+/// Core round 44: Kirigami's placement holds only where the theme states it
+/// (`layout.overlay_dialog_placement`): under adwaita, which states none,
+/// the panel stands at the exact half of the window's room at every scale,
+/// the room taken as it is below scale 1 (799 stays 799 at 0.6, where
+/// kde-breeze's overlay is 798), not rounded up to a whole pixel.
+#[test]
+fn a_theme_stating_no_overlay_placement_centres_the_panel_as_iced() -> TestResult {
+    let r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        r.layout.overlay_dialog_placement, None,
+        "adwaita states none"
+    );
+    let mut odd = 0;
+    for (scale, window) in [
+        (0.6_f32, (799.0_f32, 599.0_f32)),
+        (0.6, (801.0, 601.0)),
+        (1.0, (801.0, 601.0)),
+        (1.0, (800.0, 600.0)),
+    ] {
+        let room = Size::new(window.0, window.1);
+        let (_, panel, _) = placed_under(&r, 101.0, room, scale, None)?;
+        let what = format!("{room:?} at {scale}: {panel:?}");
+        for (at, room, size) in [
+            (panel.x, room.width, panel.width),
+            (panel.y, room.height, panel.height),
+        ] {
+            assert_eq!(at, ((room - size) / 2.0).max(0.0), "{what}");
+            if at.fract() != 0.0 {
+                odd += 1;
+            }
+        }
+    }
+    assert!(
+        odd > 0,
+        "no case with an odd spare room, where the two rules differ"
+    );
     Ok(())
 }
 
@@ -1181,6 +1239,42 @@ fn the_title_beside_the_close_button_lies_as_kirigamis_at_every_size() {
         let head = f32::max(h, CLOSE);
         assert_eq!(8.0 + middle_down(head - h, true), y, "h {h}");
         assert_eq!(8.0 + middle_down(head - CLOSE, false), 8.0, "h {h}: close");
+        assert_eq!(
+            8.0 + title_down(head - h, true, true),
+            y,
+            "h {h}: title_down"
+        );
+    }
+}
+
+/// kde-more.md K754 (review 45, M1): beside the close button, 34 high at y
+/// 8, a title of the fractional heights 24.2, 24.6, 25.01, 25.4, 25.5,
+/// 25.9, 26.5, 27.3 and 30.7 lies at y 13, 13, 12, 12, 12, 12, 12, 11 and
+/// 10 where the theme states `RoundedHalfUp`: 8 + r((34 − h) / 2), not
+/// 8 + ceil((34 − h) / 2), which gives 13 at 25.01 to 25.9 and 12 at 27.3;
+/// the close button stays at 8. Where the theme states no placement it is
+/// at the exact half.
+#[test]
+fn a_title_of_a_fractional_height_lies_as_k754_read() {
+    const CLOSE: f32 = 34.0;
+    for (h, y) in [
+        (24.2_f32, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ] {
+        assert_eq!(8.0 + title_down(CLOSE - h, true, true), y, "h {h}");
+        assert_eq!(8.0 + title_down(0.0, false, true), 8.0, "h {h}: close");
+        assert_eq!(
+            title_down(CLOSE - h, true, false),
+            (CLOSE - h) / 2.0,
+            "h {h}"
+        );
     }
 }
 
@@ -1338,6 +1432,25 @@ fn escape_in_a_text_area_dismisses_at_once() -> TestResult {
             assert_eq!(stage.focused()?, ids(["area"]), "the area keeps it");
         }
     }
+    Ok(())
+}
+
+/// Where the theme states no text edit model (`text_area.interaction`
+/// unstated, kde-breeze's other data kept), the text area takes Escape as
+/// iced's `TextEditor` binds it: it gives up the focus and, as iced's
+/// editor does not capture that key (iced_widget 0.14.2
+/// `src/text_editor.rs`, `update`), the dialog round it closes too.
+#[test]
+fn escape_in_a_text_area_with_no_interaction_stated_is_iceds() -> TestResult {
+    let mut r = kde();
+    r.text_area.interaction = None;
+    let mut app = App::new(r, Content::Area);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    assert_eq!(stage.focused()?, ids(["area"]), "precondition");
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    assert_ne!(stage.focused()?, ids(["area"]), "the area gave it up");
     Ok(())
 }
 
@@ -2228,6 +2341,134 @@ fn a_space_that_fills_parts_the_buttons() -> TestResult {
     Ok(())
 }
 
+/// A row of roles given as Cancel, Apply, OK and Help, Help marked the
+/// default where the theme states none.
+fn roled(app: &App) -> Mapped<View<'_>> {
+    use native_theme::DialogButtonRole as Role;
+    let r = &app.r;
+    let buttons = [
+        DialogButton::new(Role::Reject, "Cancel").id("Cancel"),
+        DialogButton::new(Role::Apply, "Apply").id("Apply"),
+        DialogButton::new(Role::Accept, "OK").id("OK"),
+        (DialogButton::new(Role::Help, "Help").id("Help")).default_where_unstated(true),
+    ];
+    Ok(Dialog::new(r, app.window()?, app.body()?)?
+        .buttons(r, &buttons, Msg::Role)?
+        .on_dismiss(Msg::Away)
+        .open(app.open)
+        .id("dialog")
+        .into())
+}
+
+/// K375, K376: a row of roles under kde-breeze stands in its roles'
+/// order, Help, OK, Apply, Cancel, one block at the footer's trailing end:
+/// in a footer padded 8, boxes 84 wide 6 apart, the i-th from the
+/// trailing end 8 + 84 + 90 i from the panel's trailing edge; from right
+/// to left an exact mirror, the same widths. A press sends the button's
+/// index in the application's order.
+#[test]
+fn a_row_of_roles_stands_in_the_theme_s_order_at_its_end() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = Model::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        assert_eq!(r.dialog.button_gap, 6.0);
+        let mut stage = Stage::of(App::new(r, Content::Box(500.0, 20.0)), roled)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        let at = panel(&mut stage)?;
+        for (i, name) in ["Cancel", "Apply", "OK", "Help"].into_iter().enumerate() {
+            let bounds = stage.bounds(name)?;
+            assert_eq!(bounds.size(), Size::new(84.0, 34.0), "{direction:?} {name}");
+            let from_end = match direction {
+                Direction::Rtl => bounds.x - at.x,
+                _ => at.x + at.width - bounds.x - bounds.width,
+            };
+            let want = 8.0 + 90.0 * i as f32;
+            assert!(
+                (from_end - want).abs() < 1.0,
+                "{direction:?} {name}: {from_end}"
+            );
+        }
+        let cancel = stage.bounds("Cancel")?;
+        stage.click(cancel.center())?;
+        assert_eq!(stage.log(), [Msg::Role(0)], "{direction:?}");
+    }
+    Ok(())
+}
+
+/// `dialog.button_align`: at the footer's start, its middle or its end,
+/// the end where the theme names none; the start the right one from right
+/// to left.
+#[test]
+fn a_row_of_roles_stands_where_the_theme_aligns_it() -> TestResult {
+    for (align, direction) in [
+        (Some(DialogButtonAlign::Start), Direction::Ltr),
+        (Some(DialogButtonAlign::Start), Direction::Rtl),
+        (Some(DialogButtonAlign::Center), Direction::Ltr),
+        (None, Direction::Ltr),
+    ] {
+        let mut r = Model::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        r.dialog.button_align = align;
+        let mut stage = Stage::of(App::new(r, Content::Box(500.0, 20.0)), roled)?;
+        let at = panel(&mut stage)?;
+        let (help, cancel) = (stage.bounds("Help")?, stage.bounds("Cancel")?);
+        let (first, last) = match direction {
+            Direction::Rtl => (cancel.x, help.x + help.width),
+            _ => (help.x, cancel.x + cancel.width),
+        };
+        let (before, after) = (first - at.x, at.x + at.width - last);
+        let case = format!("{align:?} {direction:?}");
+        match (align, direction) {
+            (Some(DialogButtonAlign::Start), Direction::Ltr) => {
+                assert!((before - 8.0).abs() < 1.0, "{case}: {before}");
+            }
+            (Some(DialogButtonAlign::Start), _) => {
+                assert!((after - 8.0).abs() < 1.0, "{case}: {after}");
+            }
+            (Some(DialogButtonAlign::Center), _) => {
+                assert!((before - after).abs() < 1.0, "{case}: {before} {after}");
+            }
+            _ => assert!((after - 8.0).abs() < 1.0, "{case}: {after}"),
+        }
+    }
+    Ok(())
+}
+
+/// The default button of a row of roles, which Enter that the focused
+/// field takes not presses: none under kde-breeze (`dialog.default_button`
+/// `None`, K377); the first button of the role it names (OK, the
+/// accepting one, K374); the application's (Help) where it states none.
+#[test]
+fn a_row_of_roles_takes_the_theme_s_default_button() -> TestResult {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
+    let kde_default = kde().dialog.default_button;
+    assert_eq!(kde_default, Some(DialogDefaultButton::None));
+    for (default, want) in [
+        (kde_default, Vec::new()),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Accept)),
+            vec![Msg::Role(2)],
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Yes)),
+            Vec::new(),
+        ),
+        (None, vec![Msg::Role(3)]),
+    ] {
+        let mut r = kde();
+        r.dialog.default_button = default;
+        let mut stage = Stage::of(App::new(r, Content::Form), roled)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.key(Named::Enter)?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), want, "{default:?}");
+    }
+    Ok(())
+}
+
 /// At text scale 2 in a narrow window the buttons that do not fit go to
 /// further rows: each is as large as with room for all, inside the panel,
 /// the rows at its trailing end and the gap apart, and each is pressed.
@@ -2464,6 +2705,7 @@ fn every_preset_has_a_dialog() -> TestResult {
             None if what == "unstated" => [255; 3],
             None => return Err(format!("{what}: no fill").into()),
         };
+        let iced_escape = r.input.interaction.is_none();
         let mut stage = Stage::settled(App::new(r, Content::Form))?;
         let at = panel(&mut stage)?;
         assert!(
@@ -2475,6 +2717,12 @@ fn every_preset_has_a_dialog() -> TestResult {
         let inner = stage.bounds("inner")?;
         let beside = stage.px(inner.x + 118.0, inner.center_y());
         assert_between(beside, fill, fill, 1.0, &what);
+        if iced_escape {
+            // iced's own field takes the first Escape and gives up the
+            // focus; Qt's passes it on (K264), where the theme states so.
+            stage.key(Named::Escape)?;
+            assert_eq!(stage.log(), [], "{what}: the field's Escape");
+        }
         stage.key(Named::Escape)?;
         assert_eq!(stage.log(), [Msg::Away], "{what}");
     }

@@ -47,6 +47,10 @@ pub(crate) struct ProgressBarLook {
     padding: [f32; 4],
     /// The bar fills from right to left.
     rtl: bool,
+    /// `progress_bar.label_layout` `QProgressBar`: the text's box as wide
+    /// as the wider of it and "100%" on whole pixels, as high as "100%",
+    /// the groove on a whole pixel in it (K237).
+    qt_label: bool,
 }
 
 /// The [`ProgressBarLook`] of a theme `r`'s bar, `enabled` or not.
@@ -107,6 +111,10 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         padding: padding_of(&track).map(Option::unwrap_or_default),
         rtl: r.context.direction == Direction::Rtl,
         track: Look::of(&track, "progress_bar.track", None)?,
+        qt_label: matches!(
+            bar.label_layout,
+            Some(native_theme::ProgressLabelLayout::QProgressBar)
+        ),
     })
 }
 
@@ -187,13 +195,15 @@ impl ProgressBar {
 
     /// The value's text, "40%" (KDE's bars show it), in
     /// `progress_bar.label`: at the bar's end, at its start under a theme
-    /// read from right to left, centred in a box as wide as the wider of it
-    /// and "100%", the groove `progress_bar.label_gap` from the box and the
-    /// box `progress_bar.label_end_inset` from the bar's edge (none where
-    /// the theme leaves them unstated). The bar is then as high as the text
-    /// where that is higher than the groove, which lies in the middle. An
-    /// empty text keeps its room; a bar whose value is unknown shows none
-    /// and keeps none. The text's font is the theme's with the
+    /// read from right to left, the groove `progress_bar.label_gap` from
+    /// the text's box and the box `progress_bar.label_end_inset` from the
+    /// bar's edge (none where the theme leaves them unstated). Where the
+    /// theme states `progress_bar.label_layout` `QProgressBar` (K237), the
+    /// box is as wide as the wider of the text and "100%", on whole pixels,
+    /// the text centred in it, and an empty text keeps its room; else the
+    /// box is the text's own. The bar is then as high as the text where
+    /// that is higher than the groove, which lies in the middle. A bar
+    /// whose value is unknown shows none and keeps none. The text's font is the theme's with the
     /// `system-fonts` feature, the renderer's own without it.
     #[must_use]
     pub fn label(self, label: impl Into<String>) -> Self {
@@ -413,13 +423,19 @@ where
             let groove = layout::Node::new(size);
             return layout::Node::with_children(size, vec![groove]);
         };
-        // The whole text's box on whole pixels, as Qt's font metrics give it.
-        let whole = line.size_of(WHOLE, renderer);
         let own = self
             .label
             .as_deref()
             .map_or(Size::ZERO, |own| line.size_of(own, renderer));
-        let room = whole.width.max(own.width).ceil();
+        // Qt's box: the whole text's on whole pixels, as Qt's font metrics
+        // give it (K237); else the text's own.
+        let whole = if look.qt_label {
+            line.size_of(WHOLE, renderer)
+        } else {
+            own
+        };
+        let room = whole.width.max(own.width);
+        let room = if look.qt_label { room.ceil() } else { room };
         let height = look.height.max(whole.height);
         let size = limits.resolve(self.width, height, Size::new(0.0, height));
         let [gap, inset] = look.label_room;
@@ -439,9 +455,10 @@ where
             start + (room - text.size().width) / 2.0,
             (size.height - text.size().height) / 2.0,
         );
+        let down = (size.height - look.height) / 2.0;
         let groove = layout::Node::new(Size::new(width, look.height)).move_to(Point::new(
             if look.rtl { size.width - width } else { 0.0 },
-            ((size.height - look.height) / 2.0).floor(),
+            if look.qt_label { down.floor() } else { down },
         ));
         layout::Node::with_children(size, vec![groove, text.move_to(at)])
     }

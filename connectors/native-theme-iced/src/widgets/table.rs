@@ -18,19 +18,21 @@ use iced_core::{
 };
 use native_theme::{
     Direction, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle, ResolvedTheme,
-    TitleAlign, WidgetState,
+    RowEdge, TitleAlign, WidgetState,
 };
 
 use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
-use super::row::{Fitted, RowLook, fill_inside, inside, paint_cell, paint_row};
+use super::row::{
+    Fitted, RowLook, fill_inside, inside, on_device_rows, paint_cell, paint_edge_rows, paint_row,
+};
 use super::rows::{
-    Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
-    distinct, double_click, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
+    Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
+    VIEW, Waited, chooses, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
     focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
-    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button, reveal_wait,
-    scrolls, span_of, toggled, view_key,
+    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, pairing_button,
+    reveal_wait, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -88,16 +90,38 @@ const HEADER_FLAGS: [WidgetState; 3] = [
 /// 14 of 14 readings).
 const MIRRORED_ONE_RIGHT: f32 = 1.0;
 
-/// Whether a header's line `width` wide lies half its width left of and
-/// above its place at the scale drawn at now: above 1, where half of it is
-/// a whole number of device pixels, as Qt's aliased line of a logical
-/// pixel covers device [2x − 1, 2x + 1) at 2 (K163 left to right, K454
-/// right to left: the separators, the line after the last section and the
-/// bottom line). Not read at any other scale above 1.
-fn left_by_half(width: f32) -> bool {
-    let scale = crate::scale::current();
-    let half = device_scale(scale) * f64::from(width) / 2.0;
-    scale > 1.0 && half > 0.0 && half.fract() == 0.0
+/// The device pixels along one axis, the first and the end (not in it), that
+/// a header's line covering the logical pixels [`from`, `to`) at scale 1
+/// covers at `scale` above 1, by rule R (probe Q29, K721: F5's and G10's
+/// header at 1.25, 1.5, 1.75, 2, 3 and 4, both directions; the separators
+/// 12 of 12 a direction, the bottom line 24 of 24): Qt's aliased line
+/// covers the device pixels whose centre lies in (s (from − 1/2), s (to −
+/// 1/2)], s the stated decimal ([`device_scale`]), half a logical pixel up
+/// and left of its place; at 2 the line on column x covers device [2x − 1,
+/// 2x + 1) (K163 left to right, K454 right to left). Read with lines a
+/// logical pixel wide.
+fn rule_r(from: f32, to: f32, scale: f32) -> (f64, f64) {
+    let s = device_scale(scale);
+    let first = |at: f32| (s * (f64::from(at) - 0.5) - 0.5).floor() + 1.0;
+    (first(from), first(to))
+}
+
+/// `pixels`, device pixels from the first to the end, cut to the device
+/// span of a rect `length` long from `at` at `scale`, as `QHeaderView` clips
+/// a section's painting to its rect: from r(s × `at`) to r(s × (`at` +
+/// `length`)) (K721: right to left the inner line begins at r(s × its
+/// drawn left), each section's bottom line at r(s × its left)).
+fn cut_to(pixels: (f64, f64), at: f32, length: f32, scale: f32) -> (f64, f64) {
+    let (first, end) = span(at, length, scale);
+    (pixels.0.max(first), pixels.1.min(end))
+}
+
+/// `pixels`, device pixels from the first to the end, as a logical place
+/// and length at `scale`; `None` where they hold no pixel.
+fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
+    let s = device_scale(scale);
+    let (first, end) = pixels;
+    (end > first).then(|| ((first / s) as f32, ((end - first) / s) as f32))
 }
 
 /// Where the line `width` wide of the header's section `section` stands,
@@ -115,20 +139,48 @@ fn left_by_half(width: f32) -> bool {
 /// cut to that rect, below scale 1 only where the column the pen takes lies
 /// in the rect's device span (the fraction of s × place below one half);
 /// the last section's on the column left of its rect, the header's empty
-/// rest's last, uncut. In both directions, where half the line is a whole
-/// number of device pixels ([`left_by_half`]), Qt's aliased line lies half
-/// its width left of its column, cut to the rect as above (at 2: K163, left
-/// to right, sections from 0 of 100, the lines on device 197 to 198 and 397
-/// to 398, the rest's on 599 to 600; K454, right to left, the outer line
-/// on 141 to 142, the inner cut to 338). `None` where the line is cut away.
+/// rest's last, uncut. Above scale 1 on the device pixels rule R gives for
+/// that column ([`rule_r`]), cut to the rect as above: the inner line right
+/// to left begins at r(s × its drawn left), wholly cut away at 1.5 from 10
+/// (K721: sections 102 and 97 from 10 and 13 at 1.25 to 4; at 2 K163,
+/// left to right, sections from 0 of 100, the lines on device 197 to 198
+/// and 397 to 398, the rest's on 599 to 600; K454, right to left, the outer
+/// line on 141 to 142, the inner cut to 338). `None` where the line is cut
+/// away. All of this where `qt` (`list.header_line_placement`
+/// `AliasedClipped`); elsewhere the line stands at the section's trailing
+/// edge, inside it where a section follows, at every scale, uncut and not
+/// moved.
 fn section_line_at(
     section: Rectangle,
     width: f32,
     rtl: bool,
     inner: bool,
+    qt: bool,
 ) -> Option<(f32, f32, PenAt)> {
     let scale = crate::scale::current();
-    let left_by_half = left_by_half(width);
+    let right = section.x + section.width;
+    if !qt {
+        let x = match (rtl, inner) {
+            (false, true) => right - width,
+            (false, false) => right,
+            (true, _) => section.x,
+        };
+        return Some((x, width, PenAt::Drawn));
+    }
+    if scale > 1.0 {
+        let (from, rect) = match (rtl, inner) {
+            (false, true) => (right - width, Some((section.x, section.width))),
+            (false, false) => (right, None),
+            (true, false) => (section.x, None),
+            (true, true) => {
+                let x = section.x + MIRRORED_ONE_RIGHT;
+                (x, Some((x, section.width)))
+            }
+        };
+        let pixels = rule_r(from, from + width, scale);
+        let pixels = rect.map_or(pixels, |(at, length)| cut_to(pixels, at, length, scale));
+        return on_device(pixels, scale).map(|(x, wide)| (x, wide, PenAt::Drawn));
+    }
     let shown = |x: f32, from: f32, to: f32| match thin_pen(width, x, scale) {
         Some((pixel, _)) if scale < 1.0 => {
             let (first, end) = span(from, to - from, scale);
@@ -136,78 +188,97 @@ fn section_line_at(
         }
         _ => Some((x, width, PenAt::Drawn)),
     };
-    let right = section.x + section.width;
     match (rtl, inner) {
-        (false, true) if left_by_half => Some((right - width - width / 2.0, width, PenAt::Drawn)),
         (false, true) => shown(right - width, section.x, right),
-        (false, false) if left_by_half => Some((right - width / 2.0, width, PenAt::Drawn)),
         (false, false) => Some((right, width, PenAt::Drawn)),
-        (true, false) if left_by_half => Some((section.x - width / 2.0, width, PenAt::Drawn)),
         (true, false) => Some((section.x, width, PenAt::Drawn)),
         (true, true) => {
             let x = section.x + MIRRORED_ONE_RIGHT;
-            if left_by_half {
-                Some((x, width / 2.0, PenAt::Drawn))
-            } else {
-                shown(x, x, right + MIRRORED_ONE_RIGHT)
-            }
+            shown(x, x, right + MIRRORED_ONE_RIGHT)
         }
     }
 }
 
-/// `part` as a header's section or its empty rest on `drawn` paints it, and
-/// its bottom line apart where [`left_by_half`] holds for it: the part
-/// without that line, and the line half its width up and left of its place,
-/// [w / 2 left of `drawn`'s left, its right less w / 2) by [its bottom less
-/// 3w / 2, its bottom less w / 2), uncut (K163 at 2: device rows 57 and 58
-/// of a header 30 high, row 59 bare; K454 right to left: rows 97 and 98
-/// of one at 70). A section cuts it to its rect, which leaves its last
-/// device column bare (K163: 199 and 399; K454: 143 and 337); the rest
-/// does not (K163: from 599). Else `part` itself and no line.
-fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
-    if !part.look.bottom_line_width().is_some_and(left_by_half) {
+/// `part` as a header's section or its empty rest on `drawn` (on the
+/// window's device grid) paints it, and above scale 1 its bottom line apart:
+/// the part without that line, and the line on the device pixels
+/// [`bottom_line_at`] gives, cut to `drawn` where `cut`, where `qt`
+/// (`list.header_line_placement` `AliasedClipped`). At 1 and below, and
+/// where not `qt`, `part` itself and no line.
+fn halved_bottom(
+    part: &Fitted,
+    drawn: Rectangle,
+    cut: bool,
+    qt: bool,
+) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
+    if !qt || crate::scale::current() <= 1.0 || part.look.bottom_line_width().is_none() {
         return (Cow::Borrowed(part), None);
     }
     let (look, line) = part.look.clone().without_bottom_line();
-    match line {
-        Some((width, color)) => {
-            let half = width / 2.0;
-            let line = Rectangle {
-                x: drawn.x - half,
-                y: drawn.y + drawn.height - width - half,
-                width: drawn.width,
-                height: width,
-            };
-            let part = Fitted {
-                look,
-                corners: part.corners,
-            };
-            (Cow::Owned(part), Some((line, color)))
-        }
-        _ => (Cow::Borrowed(part), None),
-    }
+    let line = line.and_then(|(width, color)| Some((bottom_line_at(drawn, width, cut)?, color)));
+    let part = Fitted {
+        look,
+        corners: part.corners,
+    };
+    (Cow::Owned(part), line)
 }
 
-/// How far above the bottom of `part`, a header's section or its empty rest,
-/// its bottom line starts at the scale drawn at now ([`halved_bottom`]),
-/// which is where a header's line over it ends: at 1 and above, where the
-/// two cross, `QHeaderView`'s pixel is the line's colour once, and on the
-/// rest's line the rest's own paler bottom line alone (K163 left to right:
-/// at 1 column 99 rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2
-/// column 198 rows 0 to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58
-/// #e6e6e6; K454 the same right to left at 1 and 2). 0 without a bottom
-/// line, and below 1, where KDE's antialiased lines add where they cross
-/// (K454 at 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec
-/// beside it and the separator #dbdcdc above it).
-fn above_bottom_line(part: &Fitted) -> f32 {
+/// Where the bottom line `width` wide of a header's section or its empty
+/// rest on `drawn` (on the window's device grid) lies at the scale drawn at
+/// now above 1, as `QHeaderView` draws it, by rule R ([`rule_r`]): its rows
+/// those of the part's last logical row, its columns those of a line from
+/// the part's first column to its last, cut to `drawn`'s device span where
+/// `cut` (K721, 24 of 24 readings: a header 30 high at y 20 on rows 61
+/// at 1.25, 73 at 1.5, 85 and 86 at 1.75, 97 and 98 at 2, 146 to 148 at 3,
+/// 194 to 197 at 4; each section's segment from r(s × its left), which
+/// leaves a device column bare after a section; left to right the empty
+/// rest's from the first column of the line after the last section; at 2
+/// K163 and K454). A section cuts it, the rest left to right does not; the
+/// rest right to left begins with the header, whose device span cuts it.
+/// `None` where the line holds no device pixel.
+fn bottom_line_at(drawn: Rectangle, width: f32, cut: bool) -> Option<Rectangle> {
+    let scale = crate::scale::current();
+    let bottom = drawn.y + drawn.height;
+    let columns = rule_r(drawn.x, drawn.x + drawn.width, scale);
+    let columns = if cut {
+        cut_to(columns, drawn.x, drawn.width, scale)
+    } else {
+        columns
+    };
+    let (x, wide) = on_device(columns, scale)?;
+    let (y, high) = on_device(rule_r(bottom - width, bottom, scale), scale)?;
+    Some(Rectangle {
+        x,
+        y,
+        width: wide,
+        height: high,
+    })
+}
+
+/// How far above `bottom`, the bottom of `part`, a header's section or its
+/// empty rest, its bottom line starts at the scale drawn at now
+/// ([`bottom_line_at`]), which is where a header's line over it ends: at 1
+/// and above, where the two cross, `QHeaderView`'s pixel is the line's
+/// colour once, and on the rest's line the rest's own paler bottom line
+/// alone (K163 left to right: at 1 column 99 rows 0 to 29 #d1d2d2, column
+/// 300 row 29 #e6e6e6; at 2 column 198 rows 0 to 58 #d1d2d2, row 59 bare,
+/// column 599 rows 57 and 58 #e6e6e6; K454 the same right to left at 1 and
+/// 2; K721 at 1.25 to 4: each separator down to the row above the
+/// bottom line, which covers its columns). 0 without a bottom line, and
+/// below 1, where KDE's antialiased lines add where they cross (K454 at
+/// 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec beside it and
+/// the separator #dbdcdc above it). Where not `qt`
+/// (`list.header_line_placement` unstated) the line's width at every
+/// scale: the separator ends where the bottom line begins.
+fn above_bottom_line(part: &Fitted, bottom: f32, qt: bool) -> f32 {
+    let scale = crate::scale::current();
     match part.look.bottom_line_width() {
-        Some(width) if crate::scale::current() >= 1.0 => {
-            if left_by_half(width) {
-                width + width / 2.0
-            } else {
-                width
-            }
+        Some(width) if !qt => width,
+        Some(width) if scale > 1.0 => {
+            let (first, _) = rule_r(bottom - width, bottom, scale);
+            bottom - (first / device_scale(scale)) as f32
         }
+        Some(width) if scale >= 1.0 => width,
         _ => 0.0,
     }
 }
@@ -403,6 +474,9 @@ pub(crate) struct TableLook {
     pub(crate) rows_across: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
+    /// The list, where it states the colours of a selected row's edge
+    /// device rows (`list.selected_edge_fills`), which [`edge_tint`] asks.
+    pub(crate) edge_fills: Option<Box<ListWidget>>,
     /// Each header state of [`header_states`].
     pub(crate) headers: Vec<HeaderPaint>,
     /// The headers' fades, where the theme states them.
@@ -433,8 +507,18 @@ pub(crate) struct TableLook {
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
-    /// The double-click interval of a press on a cell:
-    /// `timings.double_click_ms`, none where the theme states none.
+    /// Whether the header lays its lines and its sections as
+    /// `QHeaderView` does (`list.header_line_placement` `AliasedClipped`:
+    /// K721's rule R and cuts, K454's one column right).
+    pub(crate) qt_lines: bool,
+    /// The theme states Qt's item view model (`list.interaction`
+    /// `QtItemView`): the current cell's keys, Space, Tab along the cells,
+    /// the wait after a press and Qt's pairing of presses; else the table
+    /// binds no key, a press on a cell chooses its row, and a double click
+    /// is iced's own click's ([`super::rows::pairing`]).
+    pub(crate) qt: bool,
+    /// The double-click interval of a press on a cell
+    /// ([`super::rows::pairing`]).
     pub(crate) double_click: Option<Duration>,
     /// How far a second press may lie from the first along each axis for a
     /// double click: `timings.double_click_distance_px`
@@ -460,6 +544,11 @@ pub(crate) struct TableLook {
 /// sort arrow points and leaves its shape or its size unstated.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
     let l = &r.list;
+    let qt = matches!(
+        l.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let (double_click, double_distance) = super::rows::pairing(r, qt);
     let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
     let (frame_homes, header_homes, separator_homes) = if enabled {
@@ -610,6 +699,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         rows_across: l.rows_end_at_last_column == Some(false),
         stripes: l.alternate_rows.unwrap_or(false),
+        edge_fills: (enabled && l.selected_edge_fills.is_some()).then(|| Box::new(l.clone())),
         headers,
         header_fades: FadedPart::of(
             r,
@@ -643,10 +733,45 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
         ),
         rtl: r.context.direction == Direction::Rtl,
-        double_click: double_click(r),
-        double_distance: r.timings.double_click_distance_px,
-        reveal_wait: reveal_wait(r),
+        qt_lines: matches!(
+            l.header_line_placement,
+            Some(native_theme::HeaderLinePlacement::AliasedClipped)
+        ),
+        qt,
+        double_click,
+        double_distance,
+        reveal_wait: reveal_wait(r, qt),
     })
+}
+
+/// A selected cell's state, as [`edge_tint`] asks it: whether its row is an
+/// alternate one, the pointer's state and the view's (indices into
+/// [`POINTER`] and [`VIEW`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Chosen {
+    pub(crate) alternate: bool,
+    pub(crate) pointer: usize,
+    pub(crate) view: usize,
+}
+
+/// The colour of the device row holding `edge` of a selected cell in the
+/// state `chosen` where its row covers `cover` of it, at `scale`:
+/// `list.selected_edge_fill` (probe Q32, K747 to K751), none where `look`
+/// states no edge fills (a disabled table's look states none: the list
+/// gives none for a disabled row) or the list gives none, the highlight's
+/// fill then kept.
+pub(crate) fn edge_tint(
+    look: &TableLook,
+    chosen: Chosen,
+    scale: f32,
+    edge: RowEdge,
+    cover: f32,
+) -> Option<native_theme::Color> {
+    let list = look.edge_fills.as_deref()?;
+    let flags = WidgetState::SELECTED
+        | POINTER.get(chosen.pointer).copied()?
+        | VIEW.get(chosen.view).copied()?;
+    list.selected_edge_fill(table_query(flags, chosen.alternate), scale, edge, cover)
 }
 
 /// `list.header_rest` at `query`, with the header's fill and stroke at
@@ -847,8 +972,9 @@ where
 /// last one's. A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
-/// sends [`Table::on_sort`]'s message (`QHeaderView::mouseReleaseEvent`
-/// flips the sort indicator only there).
+/// sends [`Table::on_sort`]'s message (KDE's header flips its sort only
+/// there, as read and not measured: the `[measure 0.8.3] (KDE K243)`
+/// entry, item 7).
 ///
 /// A cell is drawn as a list's row is, by the crate's row painter, queried
 /// as a table: `list.row` where it states a fill or a line (an alternate
@@ -866,12 +992,10 @@ where
 /// alone. Every second row is striped where
 /// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
 /// the columns leave free goes to the `Fill` columns; where there are none
-/// it is left free, as a `QTableView` leaves it (its header does not
-/// stretch its last section: qheaderview.cpp `stretchLastSection`, "The
-/// default value is false", which qtableview.cpp `QTableViewPrivate::init`
-/// keeps, where qtreeview.cpp `QTreeViewPrivate::initialize` sets it true,
-/// at qtbase v6.12.1) and iced's own table does; [`Table::stretch_last`]
-/// gives it to the last column. Each row then ends at the last column, the
+/// it is left free, as a `QTableView` leaves it (K256: a table's columns
+/// narrower than the view leave an empty part, where a tree's last column
+/// stretches to the viewport's edge as made) and iced's own table does;
+/// [`Table::stretch_last`] gives it to the last column. Each row then ends at the last column, the
 /// view beside it the frame's fill, as Breeze's (K256), where
 /// `list.rows_end_at_last_column` is unstated or `true`; where it is `false`
 /// each row runs on to the view's far edge, its stripe, its highlight and
@@ -1075,7 +1199,7 @@ where
     /// for one removed above the view, by n for n, and also where the
     /// current row lay below the view and at least as many rows were
     /// removed before it as the view shows whole (where every row after it
-    /// is disabled, the nearest before it, not measured); in a disabled
+    /// is disabled, the nearest enabled row before it, K777); in a disabled
     /// table too (K288); where
     /// none
     /// of the rows is kept, none is current until a key (K273 (5)), and the
@@ -1623,9 +1747,13 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = state
-            .current
-            .row(self.selected, self.rows(), &state.focus)?;
+        let row = if self.look.qt {
+            state
+                .current
+                .row(self.selected, self.rows(), &state.focus)?
+        } else {
+            self.selected.filter(|row| *row < self.count)?
+        };
         Some((row, state.column.min(last)))
     }
 
@@ -1666,6 +1794,9 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         let Some(last_column) = self.headers.len().checked_sub(1) else {
             return Step::Pass;
         };
+        if !self.look.qt {
+            return Step::Pass;
+        }
         let tab = tab_key(event);
         let moving = side_key(event).is_some() || view_key(event).is_some() || tab.is_some();
         let disabled = &self.shared.disabled;
@@ -2035,9 +2166,11 @@ where
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
         self.shared.doubled.set(false);
-        let candidate = state
-            .current
-            .double_candidate(self.look.double_click, self.look.double_distance);
+        let candidate = state.current.double_candidate(
+            self.look.double_click,
+            self.look.double_distance,
+            self.look.qt,
+        );
         (self.shared.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);
@@ -2116,16 +2249,17 @@ where
             // header (K293, K300) and go on to the application, as KDE's
             // view sends its context menu event; outside the table they
             // leave its focus (not measured).
-            _ if !on_header && is_press(event) => {
+            _ if self.look.qt && !on_header && is_press(event) => {
                 if over && (self.shared.hit.get() || !shell.is_event_captured()) {
                     empty_press = pressed_cell.is_none() && !doubled;
                     state.focus.focus();
                 }
             }
             // A press on the header with any button gives the view the
-            // focus; one of another button goes on to the application.
+            // focus, where the view runs Qt's model; one of another button
+            // goes on to the application.
             Event::Mouse(mouse::Event::ButtonPressed(_))
-                if on_header && !shell.is_event_captured() =>
+                if self.look.qt && on_header && !shell.is_event_captured() =>
             {
                 state.focus.focus();
                 empty_press = true;
@@ -2134,8 +2268,9 @@ where
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
                 if state.pressed.is_some() =>
             {
-                // QHeaderView::mouseReleaseEvent flips the sort only where
-                // the release falls on the section pressed.
+                // The sort flips only where the release falls on the
+                // section pressed (the `[measure 0.8.3] (KDE K243)` entry,
+                // item 7).
                 let released = !matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
                 if released
                     && let Some(i) = state.pressed.filter(|i| hovered == Some(*i))
@@ -2162,8 +2297,9 @@ where
             // shown at the place it held before the removal (K275 (7), K277
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
-            // (K288).
-            if pressed_cell.is_none()
+            // (K288), under Qt's item view model alone.
+            if self.look.qt
+                && pressed_cell.is_none()
                 && !doubled
                 && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
             {
@@ -2183,13 +2319,16 @@ where
             state.current.press(timed);
             shell.request_redraw();
         }
-        if is_press(event) {
+        // Qt pairs every press the view hears, in it or out of it; iced's
+        // click is made of presses over the widget alone (iced_core 0.14.0
+        // `mouse::click`).
+        if chooses(event, self.look.qt) && (self.look.qt || over) {
             let first = self.shared.double.get();
             let place = match first {
                 Some(first) if doubled => first.place,
                 _ => pressed_cell,
             };
-            let button = press_button(event);
+            let button = pairing_button(event, self.look.qt);
             (state.current).pressed_any(place, button, cursor.position(), first.is_some());
             if self.look.double_click.is_some() {
                 shell.request_redraw();
@@ -2239,16 +2378,25 @@ where
             state.shown = Some(shown);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
-            match self.look.double_click.zip(self.look.reveal_wait) {
-                Some(times) => match state.current.waited(*now, times, held.0) {
-                    Some(Waited::Until(end)) => shell.request_redraw_at(end),
-                    Some(Waited::Ended) => {
-                        ended = self.current(state).map(|(row, _)| (row, None));
+            match (self.look.double_click, self.look.reveal_wait) {
+                (Some(interval), wait) => {
+                    // Where no wait follows a press, the frames still tell
+                    // the double click's interval, and a wait another theme
+                    // started ends.
+                    if wait.is_none() {
+                        state.current.unwait();
                     }
-                    None => {}
-                },
+                    let times = (interval, wait.unwrap_or_default());
+                    match state.current.waited(*now, times, held.0) {
+                        Some(Waited::Until(end)) => shell.request_redraw_at(end),
+                        Some(Waited::Ended) => {
+                            ended = self.current(state).map(|(row, _)| (row, None));
+                        }
+                        None => {}
+                    }
+                }
                 // A theme that states no interval ends a wait another started.
-                None => state.current.unwait(),
+                (None, _) => state.current.unwait(),
             }
             if let Some(part) = &self.look.header_fades {
                 let selected = self.has_selection();
@@ -2371,12 +2519,20 @@ where
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
+            // `QHeaderView` draws a section right to left one column right
+            // of its mirrored place (K454), where the theme lays a header's
+            // lines as it does.
+            let one_right = if look.rtl && look.qt_lines {
+                MIRRORED_ONE_RIGHT
+            } else {
+                0.0
+            };
             // The rest of the whole strip, not of the part shown; right to
             // left one column wider, to where the sections are drawn
             // (K454: the empty area (0, 0, 62, 30) before a section
             // mirrored to 61).
             let rest = self.rest(layout, whole).map(|rest| Rectangle {
-                width: rest.width + if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 },
+                width: rest.width + one_right,
                 ..rest
             });
             renderer.with_layer(strip, |renderer| {
@@ -2387,13 +2543,24 @@ where
                     // sections, no line (K454: `fillRect (0, 0, W, 30)`).
                     let rest_line = match rest {
                         Some(rest) => {
-                            let (part, line) = halved_bottom(&look.rest, rest);
+                            let shown = Rectangle {
+                                x: rest.x - scrolled,
+                                ..rest
+                            };
+                            let (part, line) =
+                                halved_bottom(&look.rest, shown, look.rtl, look.qt_lines);
                             part.paint(renderer, rest, clip, frame, look.inner_radius);
-                            line
+                            line.map(|(line, color)| {
+                                let line = Rectangle {
+                                    x: line.x + scrolled,
+                                    ..line
+                                };
+                                (line, color)
+                            })
                         }
-                        None if look.rtl => {
+                        None if one_right > 0.0 => {
                             let first_column = Rectangle {
-                                width: MIRRORED_ONE_RIGHT,
+                                width: one_right,
                                 ..whole
                             };
                             let (fill, _) = look.rest.look.clone().without_bottom_line();
@@ -2431,9 +2598,7 @@ where
                             },
                             _ => &paint.part,
                         };
-                        // `QHeaderView` draws a section right to left one
-                        // column right of its mirrored place (K454).
-                        let shift = if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 };
+                        let shift = one_right;
                         let drawn = Rectangle {
                             x: section.x + shift,
                             ..section
@@ -2442,21 +2607,35 @@ where
                         // The line between two sections stands over the
                         // first's bottom line, the one after the last over
                         // the rest's.
-                        let foot = above_bottom_line(if inner { part } else { &look.rest });
-                        let (part, bottom) = halved_bottom(part, drawn);
-                        part.paint(renderer, drawn, clip, frame, look.inner_radius);
-                        if let Some((line, color)) = bottom
-                            && let Some(line) = line.intersection(&drawn)
-                        {
-                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
-                        }
-                        // The line is placed where the window shows it, the
-                        // header scrolled with the cells: its pixels are
-                        // the window's.
+                        let foot = above_bottom_line(
+                            if inner { part } else { &look.rest },
+                            section.y + section.height,
+                            look.qt_lines,
+                        );
+                        // The lines are placed where the window shows them,
+                        // the header scrolled with the cells: their pixels
+                        // are the window's.
                         let shown = Rectangle {
                             x: section.x - scrolled,
                             ..section
                         };
+                        let (part, bottom) = halved_bottom(
+                            part,
+                            Rectangle {
+                                x: drawn.x - scrolled,
+                                ..drawn
+                            },
+                            true,
+                            look.qt_lines,
+                        );
+                        part.paint(renderer, drawn, clip, frame, look.inner_radius);
+                        if let Some((line, color)) = bottom {
+                            let line = Rectangle {
+                                x: line.x + scrolled,
+                                ..line
+                            };
+                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                        }
                         // The line after the last section is the empty
                         // rest's own, in the rest's state (F5, K429).
                         let color = if inner {
@@ -2466,8 +2645,13 @@ where
                         };
                         if let Some(color) = color
                             && (inner || rest.is_some())
-                            && let Some((x, wide, at)) =
-                                section_line_at(shown, look.section_line, look.rtl, inner)
+                            && let Some((x, wide, at)) = section_line_at(
+                                shown,
+                                look.section_line,
+                                look.rtl,
+                                inner,
+                                look.qt_lines,
+                            )
                         {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
@@ -2643,17 +2827,56 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             .then(|| Rectangle::new(Point::new(from, last.y), Size::new(to - from, last.height)))
     }
 
+    /// A cell's row's own part (a stripe) and its highlight in `paint` on
+    /// `inside`, inside the view `clip` and the frame's inside `frame`. With
+    /// no grid drawn, under Qt's raster rule (`layout.raster_rule`,
+    /// [`crate::scale::qt_raster`]) above scale 1 on the device rows
+    /// `inside` holds the centres of ([`on_device_rows`]; probe Q32, K751:
+    /// at 1.25 and 1.5 no blend by coverage, read with the grid off), and,
+    /// where the theme states a selected row's edge rows
+    /// (`list.selected_edge_fills`), a selected cell's, in the state
+    /// `chosen`, then with its two edge device rows in their tints
+    /// ([`edge_tint`], K747).
+    fn paint_cell_parts(
+        &self,
+        renderer: &mut Renderer,
+        inside: Rectangle,
+        (clip, frame): (Rectangle, Rectangle),
+        paint: &RowPaint,
+        chosen: Option<Chosen>,
+    ) where
+        Renderer: iced_core::Renderer,
+    {
+        let look = &*self.look;
+        let scale = crate::scale::current();
+        let edges = look.edge_fills.is_some() && self.grid.is_none();
+        let laid = if self.grid.is_none() && crate::scale::qt_raster() && scale > 1.0 {
+            on_device_rows(inside, scale)
+        } else {
+            inside
+        };
+        if let Some(under) = &paint.under {
+            under.paint(renderer, laid, clip, frame, look.inner_radius);
+        }
+        paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
+        if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
+            paint_edge_rows(renderer, inside, view, scale, |edge, cover| {
+                edge_tint(look, chosen, scale, edge, cover)
+            });
+        }
+    }
+
     /// The part of a row beside its last column, `rest`, drawn as its cells
-    /// at rest in `paint`: its row's own part (a stripe), its highlight,
-    /// then the grid's line at its foot, inside the view `clip` and the
-    /// frame's inside `frame`.
+    /// at rest in `paint` ([`Self::paint_cell_parts`], a selected row's in
+    /// the state `chosen`), then the grid's line at its foot, inside the
+    /// view `clip` and the frame's inside `frame`.
     fn draw_rest(
         &self,
         renderer: &mut Renderer,
         rest: Rectangle,
-        clip: Rectangle,
-        frame: Rectangle,
+        (clip, frame): (Rectangle, Rectangle),
         paint: &RowPaint,
+        chosen: Option<Chosen>,
     ) where
         Renderer: iced_core::Renderer,
     {
@@ -2663,17 +2886,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             height: (rest.height - line).max(0.0),
             ..rest
         };
-        if let Some(under) = &paint.under {
-            under.paint(renderer, inside, clip, frame, look.inner_radius);
-        }
-        paint_cell(
-            renderer,
-            inside,
-            clip,
-            frame,
-            look.inner_radius,
-            &paint.look,
-        );
+        self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
         if let Some(line) = self.grid {
             let foot = Rectangle::new(
                 Point::new(rest.x, rest.y + rest.height - line),
@@ -2893,7 +3106,7 @@ where
             state.pressed = None;
             state.toggles = None;
         } else if !shell.is_event_captured() {
-            if is_press(event) {
+            if chooses(event, self.look.qt) {
                 let double = (hit.zip(self.shared.double.get()))
                     .is_some_and(|(cell, first)| first.takes(cell));
                 state.toggles = None;
@@ -2917,8 +3130,9 @@ where
                     // the cell current (K271 (3)), at the release on the
                     // row, as KDE's views of one chosen row do
                     // (SingleSelection: probe G6, K447; probe Q11, K554),
-                    // as iced's do not.
-                    state.toggles = (control && Some(r) == self.selected).then_some(r);
+                    // as iced's do not: where the view runs Qt's model.
+                    state.toggles =
+                        (self.look.qt && control && Some(r) == self.selected).then_some(r);
                     self.shared.hit.set(true);
                     if keeps_press(event) {
                         shell.capture_event();
@@ -3003,17 +3217,12 @@ where
                 let cell = column.bounds();
                 let lined = c != last || look.line_after_last;
                 let inside = self.cell_box(cell, lined);
-                if let Some(under) = &paint.under {
-                    under.paint(renderer, inside, clip, frame, look.inner_radius);
-                }
-                paint_cell(
-                    renderer,
-                    inside,
-                    clip,
-                    frame,
-                    look.inner_radius,
-                    &paint.look,
-                );
+                let selected = chosen.then_some(Chosen {
+                    alternate,
+                    pointer,
+                    view,
+                });
+                self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
                 if let (Some((element, child)), Some(content)) = (content, column.children().next())
                 {
                     element.as_widget().draw(
@@ -3061,7 +3270,12 @@ where
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
             let paint = cell_index(alternate, chosen, 0, view).and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
-                self.draw_rest(renderer, rest, clip, frame, paint);
+                let selected = chosen.then_some(Chosen {
+                    alternate,
+                    pointer: 0,
+                    view,
+                });
+                self.draw_rest(renderer, rest, (clip, frame), paint, selected);
             }
         }
     }

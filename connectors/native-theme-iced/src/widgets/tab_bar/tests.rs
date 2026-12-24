@@ -642,7 +642,9 @@ fn a_disabled_bar_asks_every_part_so() -> TestResult {
 
 /// The arrow keys choose the selected tab's neighbour on every press,
 /// repeats too, stopping at the ends, and from right to left Left and
-/// Right change places (`QTabBar::keyPressEvent`, qtbase v6.12.1); Space
+/// Right change places (K231; a repeat taken as a press was read in Qt's
+/// code, not measured: the `[measure 0.8.3]` entry of claims read in Qt's
+/// code); Space
 /// and Enter are not taken.
 #[test]
 fn arrows_move_the_selection() -> TestResult {
@@ -800,7 +802,9 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
 /// (K252's spans 21, 23, 27, 27 at 7 to 10 pt are a tab 255 wide, its
 /// centre on a half pixel). That width is skipped, with a line "skipped:
 /// ... not static Noto Sans Regular", where the face is not static Noto
-/// Sans Regular; the rest is asserted in any face.
+/// Sans Regular; the rest is asserted in any face. Drawn under kde-breeze's
+/// raster rule (`layout.raster_rule`, Qt's), as its
+/// [`crate::widgets::window_scale_ruled`] states it.
 #[test]
 fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
     use native_theme::{FontSize, OsFont, SystemOverrides};
@@ -879,7 +883,9 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
             ));
         }
         for scale in [1.0_f32, 1.25, 1.5, 2.0] {
-            let shot = crate::scale::with_scale(Some(scale), || window.shot(scale));
+            let shot = crate::scale::with_raster(r.layout.raster_rule, || {
+                crate::scale::with_scale(Some(scale), || window.shot(scale))
+            });
             // The device pixels whose centre lies in (from, to] times the
             // scale.
             let inside = |from: f32, to: f32| {
@@ -943,7 +949,10 @@ pub(crate) const K257: [(f32, [f32; 3]); 9] = [
 /// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt
 /// and scales 1, 1.25 and 2, the bar laid out under a
 /// [`crate::widgets::window_scale`]; skipped where the face is not static
-/// Noto Sans Regular.
+/// Noto Sans Regular. The same where the theme states
+/// `typography.text_metrics` `QtFontMetrics` and no
+/// `typography.font_whole_pixels` (review 45, S1): the width is the
+/// metrics' rule, not the whole pixels'.
 #[test]
 fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
     if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
@@ -951,8 +960,12 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
         return Ok(());
     }
     let mut wrong = Vec::new();
-    for (points, widths) in K257 {
-        let r = crate::widgets::drop_down::tests::kde_at_points(points);
+    for ((points, widths), whole) in K257
+        .into_iter()
+        .flat_map(|reading| [(reading, Some(true)), (reading, None)])
+    {
+        let mut r = crate::widgets::drop_down::tests::kde_at_points(points);
+        r.typography.font_whole_pixels = whole;
         let style = r.tab.label(WidgetState::NONE);
         for scale in [1.0_f32, 1.25, 2.0] {
             let labels: Vec<El<'static>> = LABELS
@@ -983,12 +996,68 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
                 .collect();
             if found != want {
                 wrong.push(format!(
-                    "{points} pt at {scale}: (label, tab) {found:?}, Qt {want:?} ({tabs:?})"
+                    "{points} pt at {scale}, whole pixels {whole:?}: (label, tab) {found:?}, Qt \
+                     {want:?} ({tabs:?})"
                 ));
             }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A theme that does not measure text as `QFontMetrics` does
+/// (`typography.text_metrics` unstated, kde-breeze's other data kept, its
+/// whole pixels among them) lays a tab's label as wide as the label laid
+/// alone, not Qt's natural width (K257), at scales 1 and 1.25.
+#[test]
+fn a_tabs_label_is_its_own_width_where_the_theme_measures_not_as_qt() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    let mut unlike_qt = false;
+    for (points, widths) in K257 {
+        let mut r = crate::widgets::drop_down::tests::kde_at_points(points);
+        r.typography.text_metrics = None;
+        let style = r.tab.label(WidgetState::NONE);
+        for scale in [1.0_f32, 1.25] {
+            let labels: Vec<El<'static>> = LABELS
+                .iter()
+                .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
+                .collect();
+            let bar = TabBar::new(&r, labels, 0, |_| ())?.width(Length::Fixed(400.0));
+            let window = Window::new(
+                crate::widgets::window_scale(Some(scale), framed(bar, None)),
+                SIZE,
+            )?;
+            let found: Vec<f32> = Layout::new(&window.node)
+                .children()
+                .next()
+                .map(|bar| {
+                    bar.children()
+                        .filter_map(|tab| tab.children().next().map(|l| l.bounds().width))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut own = Vec::new();
+            for text in LABELS {
+                let alone: El<'static> = crate::widgets::TextLine::new(&r, &style, text).into();
+                let alone = Window::new(crate::widgets::window_scale(Some(scale), alone), SIZE)?;
+                own.push(Layout::new(&alone.node).bounds().width);
+            }
+            unlike_qt |= own.iter().zip(widths).any(|(own, qt)| *own != qt);
+            if found != own {
+                wrong.push(format!("{points} pt at {scale}: {found:?}, alone {own:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(
+        unlike_qt,
+        "no label's own width differs from Qt's: the test tells nothing"
+    );
     Ok(())
 }
 
@@ -1249,8 +1318,9 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
     Ok(())
 }
 
-/// The wheel over the strip chooses tabs, as `QTabBar::wheelEvent` does
-/// under Breeze: a whole line, up or left the tab before, down or right
+/// The wheel over the strip chooses tabs, as `TabBar`'s doc states (not
+/// measured, the `[measure 0.8.3] (KDE K243)` entry, item 6): a whole
+/// line, up or left the tab before, down or right
 /// the one after, not swapped from right to left, stopping at the ends; a
 /// turn up or down is kept at an end, one sideways passes on, and lines
 /// add up to whole ones; a touchpad's stroke on a strip that cannot move

@@ -223,7 +223,7 @@ impl Written {
     /// The mark as it stands `progress` of the way to being drawn, as Qt
     /// draws Breeze's check mark (K178): its lines along
     /// `min(1, progress · w)` of their length, `w` their width in logical
-    /// pixels, as a dash pattern counts in widths of the pen (`qpen.cpp`);
+    /// pixels, as a dash pattern counts in widths of the pen (K178);
     /// boxes whole.
     pub(crate) fn drawn_along(&self, progress: f32) -> Self {
         let whole = self.clone();
@@ -251,7 +251,8 @@ impl Written {
     /// `Svg::color`'s alpha (iced_wgpu 0.14.0 `src/image/vector.rs`,
     /// iced_tiny_skia 0.14.1 `src/vector.rs`), so a translucent colour's
     /// alpha goes into the opacity. Lines with square ends drawn whole, where
-    /// [`crate::scale::window_scale`] states the scale, are laid as Qt's pen
+    /// [`crate::scale::window_scale_ruled`] states the scale and Qt's raster
+    /// rule ([`crate::scale::qt_raster`]), are laid as Qt's pen
     /// lays them ([`crate::paint::qt_polylines`]), centred
     /// on that square at their own size: tiny-skia strokes a line wider
     /// than a pixel, Breeze's 1.001 arrow pen among them, as a filled path,
@@ -271,6 +272,7 @@ impl Written {
         let opacity = opacity.unwrap_or(own.opacity);
         if self.whole
             && crate::scale::stated().is_some()
+            && crate::scale::qt_raster()
             && let MarkShape::Lines {
                 lines,
                 round_ends: false,

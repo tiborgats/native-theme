@@ -579,15 +579,13 @@ pub(crate) fn date_picker_from(
     }
 }
 
-/// [`crate::styles::aw::color_picker`] of what it reads: the panel, and the
-/// line and corners of its bars.
+/// [`crate::styles::aw::color_picker`] of what it reads: the panel.
 pub(crate) fn color_picker_from(
     panel: &BoxSource,
-    bar: &BoxSource,
 ) -> impl Fn(&Theme, Status) -> iced_aw::style::color_picker::Style + Clone + use<> {
     use iced_aw::style::color_picker::{Style, primary};
 
-    let (panel, bar) = (*panel, *bar);
+    let panel = *panel;
 
     move |theme, status| {
         let iced = primary(theme, status);
@@ -597,40 +595,25 @@ pub(crate) fn color_picker_from(
             iced.border_width,
             iced.border_radius,
         ));
-        let (_, bar_border_color, bar_border_width, bar_border_radius) = bar.or((
-            iced.background,
-            iced.bar_border_color,
-            iced.bar_border_width,
-            iced.bar_border_radius,
-        ));
-        let stated = Style {
+        let (border_color, border_width) = match status {
+            Status::Focused => (iced.border_color, iced.border_width),
+            _ => (border_color, border_width),
+        };
+        Style {
             background,
             border_radius,
             border_width,
             border_color,
-            bar_border_radius,
-            bar_border_width,
-            bar_border_color,
-        };
-        match status {
-            Status::Focused => Style {
-                border_width: iced.border_width,
-                border_color: iced.border_color,
-                bar_border_width: iced.bar_border_width,
-                bar_border_color: iced.bar_border_color,
-                ..stated
-            },
-            _ => stated,
+            ..iced
         }
     }
 }
 
-/// [`crate::styles::aw::time_picker`] of what it reads: the panel, the text
-/// on it and the clock's hand.
+/// [`crate::styles::aw::time_picker`] of what it reads: the panel and the
+/// text on it.
 pub(crate) fn time_picker_from(
     panel: &BoxSource,
     label: Option<Color>,
-    hand: Color,
 ) -> impl Fn(&Theme, Status) -> iced_aw::style::time_picker::Style + Clone + use<> {
     use iced_aw::style::time_picker::{Style, primary};
 
@@ -662,7 +645,7 @@ pub(crate) fn time_picker_from(
             },
             clock_number_background: iced.clock_number_background,
             clock_dots_color: iced.clock_dots_color,
-            clock_hand_color: hand,
+            clock_hand_color: iced.clock_hand_color,
             clock_hand_width: iced.clock_hand_width,
         }
     }

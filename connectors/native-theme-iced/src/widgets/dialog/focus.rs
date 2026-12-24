@@ -412,8 +412,13 @@ impl Operation for Covered<'_> {
 
     fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
         // A push button's word is about the focus that would follow, a
-        // field's of its caret about the one before it.
-        let is_kept = state.is::<PushButton>() || self.owed.is_none() && state.is::<CaretPlace>();
+        // field's of its caret about the one before it; a covered control
+        // or bar takes no Alt and letter, so joins no letter's owners
+        // (review 42, M1).
+        let is_kept = state.is::<PushButton>()
+            || self.owed.is_none() && state.is::<CaretPlace>()
+            || state.is::<crate::widgets::mnemonic::Spot>()
+            || state.is::<crate::widgets::mnemonic::BarSpot>();
         if !is_kept && !meet_no_ends(state) {
             self.operation.custom(id, bounds, state);
         }

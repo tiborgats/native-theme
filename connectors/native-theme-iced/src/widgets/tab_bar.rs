@@ -16,7 +16,11 @@ use native_theme::{
     Direction, FocusKind, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
 };
 
+use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
+
+use super::MnemonicLine;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
+use super::mnemonic::{Spot, owner};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
@@ -143,12 +147,17 @@ pub(crate) struct TabBarLook {
     /// The context's direction is right to left: the first tab stands
     /// right-most.
     pub(crate) rtl: bool,
-    /// `typography.font_whole_pixels`: a label is as wide as Qt's font
-    /// metrics give it (K180), its text's natural width (K257,
-    /// [`super::drop_down::bounding::natural_width`]) where it is a
-    /// [`super::TextLine`] or iced's `text` read so, else its advance
-    /// rounded up to a whole pixel.
+    /// `typography.font_whole_pixels` where the theme measures as Qt does
+    /// ([`super::drop_down::bounding::whole_pixels`]): a label's advance is
+    /// rounded up to a whole pixel (K180) where it is no text read as
+    /// [`Self::qt_metrics`] reads one.
     pub(crate) whole_pixels: bool,
+    /// The theme measures text as Qt does (`typography.text_metrics`
+    /// `QtFontMetrics`, [`super::drop_down::bounding::qt_metrics`]): a
+    /// label is as wide as its text's natural width (K257,
+    /// [`super::drop_down::bounding::natural_width`]) where it is a
+    /// [`super::TextLine`] or iced's `text` read so.
+    pub(crate) qt_metrics: bool,
 }
 
 impl TabBarLook {
@@ -289,7 +298,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
-        whole_pixels: r.typography.font_whole_pixels == Some(true),
+        whole_pixels: super::drop_down::bounding::whole_pixels(r),
+        qt_metrics: super::drop_down::bounding::qt_metrics(r),
     })
 }
 
@@ -456,8 +466,9 @@ fn reveal_start(
 /// room changes, and scrolls a tab at a time under a touchpad's sideways
 /// stroke. Choosing a tab moves nothing (K57).
 ///
-/// The wheel over the strip chooses tabs, as `QTabBar::wheelEvent` does
-/// under Breeze: each whole line, either way, chooses the tab before the
+/// The wheel over the strip chooses tabs (as read of KDE's tab bar, not
+/// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6, holds the
+/// probe): each whole line, either way, chooses the tab before the
 /// selected one where it turns up or left and the one after it where it
 /// turns down or right, stopping at the ends, not swapped from right to
 /// left; a wheel turned up or down is kept by the bar even at an end, one
@@ -465,12 +476,12 @@ fn reveal_start(
 /// scroll the strip where they run sideways and it can move that way
 /// (swapped from right to left), and pass on otherwise.
 ///
-/// A press on a tab chooses it at the press, as `QTabBar` does
-/// (`SH_TabBar_SelectMouseType`). The bar is one Tab stop, which a press
-/// does not give (`QTabBar` takes the focus by Tab alone, K168); while it
-/// holds the focus Left and Right choose the neighbour of the selected tab,
-/// on every press, repeats too, stopping at the ends, swapped from right to
-/// left, as `QTabBar::keyPressEvent` does, and no other key is taken. The
+/// A press on a tab chooses it at the press (not measured: the same entry,
+/// item 6). The bar is one Tab stop, which a press does not give
+/// (`QTabBar` takes the focus by Tab alone, K168); while it holds the focus
+/// Left and Right choose the neighbour of the selected tab, on every press,
+/// repeats too, stopping at the ends, swapped from right to left, and no
+/// other key is taken (K231). The
 /// focus shows on the selected tab as `tab.tab(SELECTED | FOCUSED)`'s
 /// indicator says, else the theme's `focus_ring`: an `Underline` as a line
 /// under the label (its box the label's bounds, each edge moved outward to
@@ -486,6 +497,8 @@ fn reveal_start(
 /// colour where it states none of its own.
 pub struct TabBar<'a, Message, Renderer> {
     labels: Vec<Element<'a, Message, Theme, Renderer>>,
+    /// The letter each tab's label marks ([`TabBar::mnemonic`]).
+    keys: Vec<Option<char>>,
     trailing: Option<Element<'a, Message, Theme, Renderer>>,
     selected: usize,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
@@ -519,6 +532,7 @@ where
     ) -> Mapped<Self> {
         Ok(Self {
             labels,
+            keys: Vec::new(),
             trailing: None,
             selected,
             on_select: Box::new(on_select),
@@ -592,13 +606,45 @@ where
     }
 }
 
+impl<'a, Message, Renderer> TabBar<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::text::Renderer<Font = iced_core::Font> + 'a,
+{
+    /// [`TabBar::new`] whose tabs' titles are read as Qt reads a tab's
+    /// title with mnemonics ([`super::MnemonicLine`]). Under a
+    /// [`super::window_scale`] Alt and a tab's letter choose the tab, the
+    /// focus staying where it was; the current tab's takes the key and
+    /// nothing changes; tabs sharing a letter with other controls are chosen
+    /// on their turn (`native_theme::fonts::MnemonicEffect::ShowTab` and
+    /// `Nothing`, K624, K649, K678). A disabled bar's tabs take no letter.
+    ///
+    /// # Errors
+    ///
+    /// As [`TabBar::new`].
+    pub fn mnemonic(
+        r: &ResolvedTheme,
+        labels: Vec<MnemonicLine>,
+        selected: usize,
+        on_select: impl Fn(usize) -> Message + 'a,
+    ) -> Mapped<Self> {
+        let keys = labels.iter().map(MnemonicLine::key).collect();
+        let labels = labels.into_iter().map(Element::from).collect();
+        Ok(Self {
+            keys,
+            ..Self::new(r, labels, selected, on_select)?
+        })
+    }
+}
+
 /// The bar's own state: its focus, the tab the pointer holds pressed, the
 /// first tab the strip shows, the last it can show first, and the
 /// selection, room and tab widths it was last revealed for, the pixels a touchpad has
 /// moved the strip by since the last tab it scrolled, the wheel's lines
 /// since the last step it took, the strip's view in the bar's coordinates,
-/// what was shown at the last redraw, each tab's fades, and the labels'
-/// natural widths.
+/// what was shown at the last redraw, each tab's fades, the labels'
+/// natural widths, and the tab the window's mnemonics marked for the key
+/// press being handled, with its effect (`super::mnemonic::dispatch`).
 struct State {
     focus: Focus,
     pressed: Option<usize>,
@@ -611,6 +657,7 @@ struct State {
     shown: Option<Shown>,
     fades: Vec<Fades>,
     natural: NaturalWidths,
+    mnemonic: Option<(usize, MnemonicEffect)>,
 }
 
 /// What a redraw showed: the tab hovered, the tab pressed, the focus.
@@ -833,6 +880,7 @@ where
             shown: None,
             fades: Vec::new(),
             natural: NaturalWidths::default(),
+            mnemonic: None,
         })
     }
 
@@ -883,7 +931,7 @@ where
                 .map(|state| &mut state.natural),
             tree::State::None => None,
         }
-        .filter(|_| look.whole_pixels);
+        .filter(|_| look.qt_metrics);
         if let Some(natural) = natural.as_deref_mut() {
             natural.truncate(count);
         }
@@ -993,6 +1041,29 @@ where
         operation: &mut dyn Operation,
     ) {
         let count = self.labels.len();
+        let (place, _) = owner(tree, 0);
+        if self.keys.iter().any(Option::is_some)
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            let (mut marked, mut set) = (None, false);
+            for (index, key) in self.keys.iter().enumerate() {
+                let Some(key) = key else {
+                    continue;
+                };
+                let current = index == self.selected;
+                let kind = MnemonicControlKind::Tab { current };
+                let control = MnemonicControl::new(Some(*key), self.enabled, true, kind);
+                let mut spot = Spot::new(control, false, (place, index));
+                operation.custom(self.id.as_ref(), layout.bounds(), &mut spot);
+                set |= spot.set;
+                if let Some(effect) = spot.effect {
+                    marked = Some((index, effect));
+                }
+            }
+            if set {
+                state.mnemonic = marked;
+            }
+        }
         if self.enabled
             && let Some(state) = state_mut::<State>(tree)
         {
@@ -1047,6 +1118,19 @@ where
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
+        }
+        // Alt and a tab's letter, as the window marked it: the tab chosen,
+        // the focus kept; the current tab's takes the key alone (K624,
+        // K649).
+        if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
+            && let Some((index, effect)) = state.mnemonic.take()
+        {
+            if effect == MnemonicEffect::ShowTab && self.enabled && index != self.selected {
+                shell.publish((self.on_select)(index));
+            }
+            shell.capture_event();
+            shell.request_redraw();
+            return;
         }
         if !self.enabled {
             state.focus.unfocus();
@@ -1130,8 +1214,8 @@ where
                     shell.capture_event();
                 }
                 // A wheel's lines choose a tab, a touchpad's pixels scroll
-                // the strip, as `QTabBar::wheelEvent` does under Breeze
-                // (`SH_TabBar_AllowWheelScrolling`, QCommonStyle's true).
+                // the strip (not measured: the `[measure 0.8.3] (KDE K243)`
+                // entry, item 6).
                 Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Lines { x, y },
                 }) if over_view => {

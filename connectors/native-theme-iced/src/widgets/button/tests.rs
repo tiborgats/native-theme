@@ -859,7 +859,7 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// once; Escape, or the focus leaving, while it is held lets it go
 /// unclicked (`QAbstractButton`, all-lanes item 8: Breeze draws the
 /// pressed fill from `State_Sunken`). The expander's header still toggles
-/// at the press, as `KCollapsibleGroupBox::keyPressEvent` does.
+/// at the press (the `[measure 0.8.3] (KDE K243)` entry, item 8).
 #[test]
 fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
     let r = kde();
@@ -1238,8 +1238,9 @@ fn tabbed(window: &mut Window<'_>) {
     let _ = window.redraw_at(Instant::now());
 }
 
-/// The expander's header on kde-breeze, as KCollapsibleGroupBox: Tab
-/// reaches it, Space and Enter each toggle it once.
+/// The expander's header on kde-breeze, as KDE's expander header (not
+/// measured: the `[measure 0.8.3] (KDE K243)` entry, item 8): Tab reaches
+/// it, Space and Enter each toggle it once.
 #[test]
 fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult {
     let r = kde();
@@ -1346,8 +1347,8 @@ fn the_expander_underline_is_keyboard_only() -> TestResult {
 }
 
 /// The expander's header toggles at the pointer's press, the release
-/// doing nothing, and the press gives it no focus, as
-/// `KCollapsibleGroupBox::mousePressEvent` and its `Qt::TabFocus`.
+/// doing nothing, and the press gives it no focus, as KDE's expander
+/// header (not measured: the `[measure 0.8.3] (KDE K243)` entry, item 8).
 #[test]
 fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     let r = kde();
@@ -1369,8 +1370,8 @@ fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     Ok(())
 }
 
-/// The expander's header toggles at a press of any button, as
-/// `KCollapsibleGroupBox::mousePressEvent`, which checks none.
+/// The expander's header toggles at a press of any button (the
+/// `[measure 0.8.3] (KDE K243)` entry, item 8).
 #[test]
 fn the_expander_header_toggles_at_any_buttons_press() -> TestResult {
     let r = kde();
@@ -1725,6 +1726,39 @@ fn k266s_text_tool_buttons_at_other_fonts() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A theme that states no `toolbar.item_centring` (kde-breeze's other data
+/// kept) centres a tool item lower than its row at the exact half of the
+/// room left, as iced's row centres, not K266's whole pixels: at 9 pt the
+/// text buttons 29 high stand 8.5 down beside the 34 px icon button, the
+/// icon button 6 down. Skipped where the face is not static Noto Sans
+/// Regular.
+#[test]
+fn a_tool_item_is_centred_at_the_exact_half_where_no_centring_is_stated() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut r = crate::widgets::drop_down::tests::kde_at_points(9.0);
+    let stated = k266_boxes(&k266_window_in(&r, true, false, 1.0)?, 5)?;
+    r.toolbar.item_centring = None;
+    let (bar, buttons) = k266_boxes(&k266_window_in(&r, true, false, 1.0)?, 5)?;
+    assert_eq!(bar, stated.0, "the bar's height stays");
+    let tops: Vec<f32> = buttons.iter().map(|b| b.y).collect();
+    let heights: Vec<f32> = buttons.iter().map(|b| b.height).collect();
+    let stated_tops: Vec<f32> = stated.1.iter().map(|b| b.y).collect();
+    assert_eq!(stated_tops.first(), Some(&6.0), "{stated_tops:?}");
+    assert!(
+        stated_tops.iter().skip(1).all(|y| *y == 8.0),
+        "{stated_tops:?}"
+    );
+    assert_eq!(tops.first(), Some(&6.0), "{tops:?}");
+    for (y, h) in tops.iter().zip(&heights).skip(1) {
+        assert_eq!(*y, 6.0 + (34.0 - h) / 2.0, "{tops:?} {heights:?}");
+    }
+    assert!(tops.iter().any(|y| y.fract() != 0.0), "{tops:?}");
     Ok(())
 }
 

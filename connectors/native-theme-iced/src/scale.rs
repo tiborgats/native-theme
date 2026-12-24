@@ -4,7 +4,7 @@
 //! hands it in through [`window_scale`], which [`window_scale_changes`]
 //! tells it when to ask again.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
@@ -15,7 +15,7 @@ use iced_core::{
     mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
-use native_theme::PopupPlacement;
+use native_theme::{PopupPlacement, RasterRule};
 
 /// The scale drawn at where no [`window_scale`] states one: the spec's I1
 /// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
@@ -37,17 +37,14 @@ thread_local! {
     /// Whether a widget round which the innermost [`window_scale`] takes a
     /// key press now held the keyboard focus before it ([`focus_held`]).
     static FOCUS_HELD: Cell<Option<bool>> = const { Cell::new(None) };
-    /// Whether an overlay of a [`window_scale`]'s content takes an event
-    /// now ([`pass_by_menu`]).
-    static IN_OVERLAY: Cell<bool> = const { Cell::new(false) };
-    /// The key presses an open menu of a menu bar passed on past itself and
-    /// the window's widgets, oldest first ([`pass_by_menu`]).
-    static PASSED: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     /// The box of the KDE widget whose parts are being painted, where its
     /// painter states one ([`with_widget`]).
     static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
     /// Whether that box is an item view's row or cell ([`with_item`]).
     static ITEM: Cell<bool> = const { Cell::new(false) };
+    /// The box of the part being painted whose theme cuts its fill and
+    /// its stroke to it on whole device pixels ([`with_clip`]).
+    static CLIP: Cell<Option<Rectangle>> = const { Cell::new(None) };
     /// The last scale [`device_scale`] was asked for and its decimal.
     static DECIMAL: Cell<(f32, f64)> = const { Cell::new((1.0, 1.0)) };
     /// Whether the frame being painted is a view's whose line lies in a
@@ -56,6 +53,9 @@ thread_local! {
     /// Whether the part being painted is one Qt Quick's scene graph draws
     /// ([`with_scene_graph`]).
     static SCENE_GRAPH: Cell<bool> = const { Cell::new(false) };
+    /// The theme's raster rule (`layout.raster_rule`), as the innermost
+    /// [`window_scale_ruled`] states it ([`qt_raster`]).
+    static RASTER: Cell<Option<RasterRule>> = const { Cell::new(None) };
     /// The room the innermost [`window_scale`] laying out now is given, the
     /// window's where it wraps the window's view ([`window_size`]).
     static WINDOW: Cell<Option<Size>> = const { Cell::new(None) };
@@ -89,6 +89,31 @@ pub(crate) fn scene_graph() -> bool {
     SCENE_GRAPH.with(Cell::get)
 }
 
+/// Whether the part painter lays what it draws as Qt's raster engine and
+/// its thin pen do: where the innermost [`window_scale_ruled`] drawing or
+/// taking an event now states [`RasterRule::QtRaster`] (kde-breeze's
+/// `layout.raster_rule`; kde-more.md K215, K252, K388, K389, K409). Where
+/// it states none, or a [`window_scale`] or [`window_scale_at`] wraps what
+/// is drawn, iced's own drawing is used: no Qt pen, brush or thin pen, and
+/// no cut to a widget's device span.
+pub(crate) fn qt_raster() -> bool {
+    matches!(RASTER.with(Cell::get), Some(RasterRule::QtRaster))
+}
+
+/// `draw` with the raster rule `rule` stated ([`qt_raster`]), restored
+/// after it as [`with_scale`] does.
+#[cfg(test)]
+pub(crate) fn with_raster<R>(rule: Option<RasterRule>, draw: impl FnOnce() -> R) -> R {
+    with(&RASTER, rule, draw)
+}
+
+/// [`with_scale`] with Qt's raster rule stated too, as kde-breeze's
+/// [`window_scale_ruled`] states them.
+#[cfg(test)]
+pub(crate) fn with_qt_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
+    with_raster(Some(RasterRule::QtRaster), || with_scale(scale, draw))
+}
+
 /// `draw` of a frame whose per-side line lies in a column of its own,
 /// outside the view's child, restored after it as [`with_scale`] does:
 /// K167's page list, whose frame is its last logical column beside its
@@ -115,50 +140,9 @@ pub(crate) fn keeps_one_focus() -> bool {
 /// widgets round which the innermost [`window_scale`] takes it now (iced's
 /// own text input among them): `None` where no [`window_scale`] wraps them
 /// or the event is no key press.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn focus_held() -> Option<bool> {
     FOCUS_HELD.with(Cell::get)
-}
-
-/// Sends the key press `event`, which an open menu of a menu bar does not
-/// take, on past the menu to the window, a window's shortcut there taking
-/// it, as KDE's (core's `MnemonicAction::PassOn` from
-/// `fonts::mnemonic_in_open_menu`: K605, K682, its focused field staying
-/// empty): the menu leaves it uncaptured and the [`window_scale`] its
-/// overlay is of hands it to none of its widgets, so no focused field types
-/// it and no other widget takes it. False, sent nowhere, where the menu is
-/// no overlay of a [`window_scale`]'s content: the caller then uses it up.
-pub(crate) fn pass_by_menu(event: &Event) -> bool {
-    if !IN_OVERLAY.with(Cell::get) {
-        return false;
-    }
-    PASSED
-        .try_with(|passed| match passed.try_borrow_mut() {
-            Ok(mut passed) => {
-                passed.push(event.clone());
-                true
-            }
-            Err(_) => false,
-        })
-        .unwrap_or(false)
-}
-
-/// Whether an open menu passed the key press `event` on past the window's
-/// widgets ([`pass_by_menu`]), forgetting it and every press passed before
-/// it: iced hands a batch's events to the overlays before the widgets, in
-/// order, and each one the menu left uncaptured to the widgets.
-fn passed_by_menu(event: &Event) -> bool {
-    PASSED
-        .try_with(|passed| match passed.try_borrow_mut() {
-            Ok(mut passed) => match passed.iter().position(|held| held == event) {
-                Some(at) => {
-                    passed.drain(..=at);
-                    true
-                }
-                None => false,
-            },
-            Err(_) => false,
-        })
-        .unwrap_or(false)
 }
 
 /// The scale the innermost [`window_scale`] drawing or taking an event now
@@ -214,9 +198,10 @@ pub(crate) fn with_item<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
     with(&ITEM, true, || with(&WIDGET, Some(bounds), draw))
 }
 
-/// The box [`with_widget`] states now, where one does.
+/// The box [`with_widget`] states now, where one does and [`qt_raster`]
+/// holds: a widget's painting is cut to its device span by Qt's rule only.
 pub(crate) fn widget() -> Option<Rectangle> {
-    WIDGET.with(Cell::get)
+    WIDGET.with(Cell::get).filter(|_| qt_raster())
 }
 
 /// Whether the box [`widget`] gives is an item's ([`with_item`]).
@@ -227,10 +212,37 @@ pub(crate) fn item() -> bool {
 /// `bounds`, in the window less the scroll areas' move along y
 /// ([`scrolled`]), cut to its device span at `scale` below 1 ([`span`]) on
 /// both axes, the move put back: what KDE paints of a widget there, a
-/// child's painting clipped to it (rule CHILD). `bounds` itself at 1 and
-/// above, or where the scale is not finite and above 0.
+/// child's painting clipped to it (rule CHILD), under Qt's raster rule
+/// ([`qt_raster`]). `bounds` itself at 1 and above, where the scale is not
+/// finite and above 0, or where no such rule is stated.
 pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
-    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0 && qt_raster()) {
+        return bounds;
+    }
+    on_device_pixels(bounds, scale)
+}
+
+/// `draw` with `clip` stated as the box of the part being painted whose
+/// theme cuts its fill and its stroke to it on whole device pixels
+/// (`PartClip::DevicePixelBox`; [`on_device_pixels`]), none where `None`,
+/// restored after it as [`with_scale`] does.
+pub(crate) fn with_clip<R>(clip: Option<Rectangle>, draw: impl FnOnce() -> R) -> R {
+    with(&CLIP, clip, draw)
+}
+
+/// The box [`with_clip`] states now, where one does.
+pub(crate) fn clip() -> Option<Rectangle> {
+    CLIP.with(Cell::get)
+}
+
+/// `bounds`, in the window less the scroll areas' move along y
+/// ([`scrolled`]), on whole device pixels at `scale` ([`span`]: each edge
+/// times the scale, rounded halves away from zero), the move put back: the
+/// box a part's `PartClip::DevicePixelBox` cuts its painting to, as Qt's
+/// painter takes the clip of a rectangle (`native_theme::qt_clip_rect`).
+/// `bounds` itself where the scale is not finite and above 0.
+pub(crate) fn on_device_pixels(bounds: Rectangle, scale: f32) -> Rectangle {
+    if !(scale.is_finite() && scale > 0.0) {
         return bounds;
     }
     let moved = scrolled();
@@ -285,6 +297,27 @@ pub(crate) fn on_window(
         width: logical(device(bounds.width)),
         height: logical(device(bounds.height)),
     }
+}
+
+/// `point`, a place in the window laid out now, rounded to a whole logical
+/// pixel as Qt rounds the pointer's place on the screen, r(v) =
+/// floor(v + 0.5) (kde-more.md K701): where a [`window_scale_at`] states
+/// the window's device origin W, r(W / s + v) less r(W / s), s the stated
+/// decimal ([`device_scale`]), which [`on_window`] then puts at r(s × g)
+/// less W, g the rounded place on the screen; else r(v), as though the
+/// window started at the screen's origin.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
+pub(crate) fn pointer_on_screen(point: Point, scale: f32) -> Point {
+    let r = |v: f64| (v + 0.5).floor();
+    let (ox, oy) = match origin() {
+        Some((ox, oy)) if scale.is_finite() && scale > 0.0 => {
+            let s = device_scale(scale);
+            (ox / s, oy / s)
+        }
+        _ => (0.0, 0.0),
+    };
+    let round = |v: f32, o: f64| (r(o + f64::from(v)) - r(o)) as f32;
+    Point::new(round(point.x, ox), round(point.y, oy))
 }
 
 /// The logical length of a window `length` long at `scale` below 1 as KDE
@@ -443,7 +476,8 @@ pub fn window_scale_changes() -> Subscription<window::Id> {
 /// than the left gives a widget the focus, as one on a
 /// [`crate::widgets::Table`]'s header does, or the wheel does, as over a
 /// [`crate::widgets::NumberField`], it takes the focus from the widget that
-/// held it.
+/// held it. It states no raster rule: the part painter draws as iced does,
+/// with no Qt pixel; [`window_scale_ruled`] states the theme's.
 pub fn window_scale<'a, Message, Renderer>(
     scale: Option<f32>,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -453,6 +487,42 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     window_scale_at(scale, None, content)
+}
+
+/// [`window_scale`] with the theme's raster rule stated beside the scale:
+/// `raster_rule`, the resolved theme's `layout.raster_rule`. Under
+/// [`RasterRule::QtRaster`] (kde-breeze) the part painter lays a part's
+/// brush and pen as Qt's raster engine does (kde-more.md K215, K448), a
+/// line narrower than a device pixel as Qt's thin pen (K389, K388, K252,
+/// K164), and below scale 1 a widget's painting inside its device span
+/// (K409); arrows drawn with Qt's pen (K160). Where it is `None` (every
+/// other preset), as under [`window_scale`], iced draws them its own way.
+///
+/// ```rust,ignore
+/// // In view(id):
+/// native_theme_iced::window_scale_ruled(
+///     state.scales.get(&id).copied(),
+///     state.resolved.layout.raster_rule,
+///     content,
+/// )
+/// ```
+pub fn window_scale_ruled<'a, Message, Renderer>(
+    scale: Option<f32>,
+    raster_rule: Option<RasterRule>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(WindowScale {
+        scale: Stated {
+            scale,
+            origin: None,
+            raster: raster_rule,
+        },
+        content: content.into(),
+    })
 }
 
 /// [`window_scale`] of a window whose client area's first device pixel on
@@ -481,22 +551,66 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Element::new(WindowScale {
-        scale: Stated { scale, origin },
+        scale: Stated {
+            scale,
+            origin,
+            raster: None,
+        },
         content: content.into(),
     })
 }
 
-/// What a [`window_scale_at`] states: the window's scale and its client
-/// area's device origin on the screen.
+/// [`window_scale_at`] and [`window_scale_ruled`] in one: the window's
+/// scale, its client area's first device pixel on the screen where the
+/// application knows it, and the theme's raster rule, for an application
+/// that knows its window's origin under a theme that states the rule (each
+/// of the two alone states the other as unknown).
+///
+/// ```rust,ignore
+/// // In view(id):
+/// native_theme_iced::window_scale_ruled_at(
+///     state.scales.get(&id).copied(),
+///     state.origins.get(&id).copied(),
+///     state.resolved.layout.raster_rule,
+///     content,
+/// )
+/// ```
+pub fn window_scale_ruled_at<'a, Message, Renderer>(
+    scale: Option<f32>,
+    origin: Option<Point>,
+    raster_rule: Option<RasterRule>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(WindowScale {
+        scale: Stated {
+            scale,
+            origin,
+            raster: raster_rule,
+        },
+        content: content.into(),
+    })
+}
+
+/// What a [`window_scale_at`], a [`window_scale_ruled`] or a
+/// [`window_scale_ruled_at`] states: the
+/// window's scale, its client area's device origin on the screen and the
+/// theme's raster rule.
 #[derive(Clone, Copy, Debug)]
 struct Stated {
     scale: Option<f32>,
     origin: Option<Point>,
+    raster: Option<RasterRule>,
 }
 
 /// `draw` with `stated` stated, as [`with_scale`] states the scale.
 fn with_stated<R>(stated: Stated, draw: impl FnOnce() -> R) -> R {
-    with(&ORIGIN, stated.origin, || with_scale(stated.scale, draw))
+    with(&RASTER, stated.raster, || {
+        with(&ORIGIN, stated.origin, || with_scale(stated.scale, draw))
+    })
 }
 
 /// The device pixel the client area of the window being laid out, drawn or
@@ -669,9 +783,6 @@ where
     ) {
         let scale = self.scale;
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
-        if key && passed_by_menu(event) {
-            return;
-        }
         let held = key.then(|| {
             let mut focused = Focused::default();
             self.content
@@ -680,6 +791,74 @@ where
             focused.0.contains(&true)
         });
         let _held = set(&FOCUS_HELD, held);
+        // Alt and a letter across the window: the controls and the bar's
+        // titles marking it, in its widgets and then in its overlays, as one
+        // window asks core; once, where a `window_scale` round this one has
+        // asked (review 42, S3).
+        let window = std::ptr::from_ref::<Tree>(tree).addr();
+        let deferred = key && crate::widgets::deferred(event, window);
+        let size = viewport.size();
+        let dispatched = if crate::widgets::dispatched().is_some() {
+            crate::widgets::Dispatch::On
+        } else {
+            crate::widgets::dispatch(event, |operation| {
+                self.content
+                    .as_widget_mut()
+                    .operate(tree, layout, renderer, operation);
+                if let Some(overlay) = self.content.as_widget_mut().overlay(
+                    tree,
+                    layout,
+                    renderer,
+                    viewport,
+                    Vector::ZERO,
+                ) {
+                    let mut overlay = overlay::Nested::new(scaled(scale, window, overlay));
+                    let node = overlay.layout(renderer, size);
+                    overlay.operate(Layout::new(&node), renderer, operation);
+                }
+            })
+        };
+        let answer = match dispatched {
+            crate::widgets::Dispatch::On => None,
+            crate::widgets::Dispatch::UsedUp => {
+                shell.capture_event();
+                return;
+            }
+            crate::widgets::Dispatch::Taken => {
+                shell.capture_event();
+                shell.request_redraw();
+                return;
+            }
+            crate::widgets::Dispatch::Answered(action) => Some(action),
+        };
+        if answer.is_some() {
+            shell.request_redraw();
+        }
+        let _answered = answer.map(crate::widgets::dispatching);
+        // The press an overlay held back goes to the overlays first, as
+        // iced hands it, now that the window marked its control.
+        if deferred {
+            let _forwarding = crate::widgets::forwarding();
+            if let Some(overlay) =
+                self.content
+                    .as_widget_mut()
+                    .overlay(tree, layout, renderer, viewport, Vector::ZERO)
+            {
+                let mut overlay = overlay::Nested::new(scaled(scale, window, overlay));
+                let node = overlay.layout(renderer, size);
+                overlay.update(
+                    event,
+                    Layout::new(&node),
+                    cursor,
+                    renderer,
+                    clipboard,
+                    shell,
+                );
+            }
+            if shell.is_event_captured() {
+                return;
+            }
+        }
         let mut content = (&mut self.content, tree);
         let left = one_focus(
             &mut content,
@@ -724,28 +903,38 @@ where
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let scale = self.scale;
+        let window = std::ptr::from_ref::<Tree>(tree).addr();
         self.content
             .as_widget_mut()
             .overlay(tree, layout, renderer, viewport, translation)
-            .map(|content| scaled(scale, content))
+            .map(|content| scaled(scale, window, content))
     }
 }
 
-/// `content`, an overlay, drawn with `scale` stated.
+/// `content`, an overlay of the window whose tree lies at `window`, drawn
+/// with `scale` stated.
 fn scaled<'a, Message, Renderer>(
     scale: Stated,
+    window: usize,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 ) -> overlay::Element<'a, Message, Theme, Renderer>
 where
     Renderer: iced_core::Renderer + 'a,
     Message: 'a,
 {
-    overlay::Element::new(Box::new(ScaledOverlay { scale, content }))
+    overlay::Element::new(Box::new(ScaledOverlay {
+        scale,
+        window,
+        content,
+    }))
 }
 
 /// An overlay of [`window_scale`]'s content.
 struct ScaledOverlay<'a, Message, Renderer> {
     scale: Stated,
+    /// The address of the window's tree, which the overlay's held presses
+    /// are kept under (`widgets::defers`).
+    window: usize,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 }
 
@@ -792,6 +981,15 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // Alt and a letter a control in the overlay marks: the window under
+        // it asks first, with the overlay's controls, and hands it the press.
+        if crate::widgets::defers(event, self.window, |operation| {
+            self.content
+                .as_overlay_mut()
+                .operate(layout, renderer, operation);
+        }) {
+            return;
+        }
         let scale = self.scale;
         let left = one_focus(
             &mut self.content,
@@ -802,12 +1000,10 @@ where
                     .operate(layout, renderer, operation);
             },
             |content| {
-                with(&IN_OVERLAY, true, || {
-                    with_stated(scale, || {
-                        content
-                            .as_overlay_mut()
-                            .update(event, layout, cursor, renderer, clipboard, shell);
-                    });
+                with_stated(scale, || {
+                    content
+                        .as_overlay_mut()
+                        .update(event, layout, cursor, renderer, clipboard, shell);
                 });
             },
         );
@@ -832,11 +1028,11 @@ where
         layout: Layout<'b>,
         renderer: &Renderer,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let scale = self.scale;
+        let (scale, window) = (self.scale, self.window);
         self.content
             .as_overlay_mut()
             .overlay(layout, renderer)
-            .map(|content| scaled(scale, content))
+            .map(|content| scaled(scale, window, content))
     }
 
     fn index(&self) -> f32 {
@@ -1016,5 +1212,63 @@ mod tests {
         let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
         assert_eq!(seen.get(), Some((76.0, 50.0)));
         assert_eq!(origin(), None);
+    }
+
+    /// A widget inside a [`window_scale_ruled_at`] is laid out with both
+    /// its origin and Qt's raster rule stated, neither stated after it; one
+    /// inside a [`window_scale_at`] with its origin and no rule.
+    #[test]
+    fn a_window_scale_ruled_at_states_its_origin_and_its_rule() {
+        type Heard = Option<(Option<(f64, f64)>, bool)>;
+        struct Seen(Rc<Cell<Heard>>);
+        impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Seen
+        where
+            Renderer: iced_core::Renderer,
+        {
+            fn size(&self) -> Size<Length> {
+                Size::new(Length::Shrink, Length::Shrink)
+            }
+
+            fn layout(
+                &mut self,
+                _tree: &mut Tree,
+                _renderer: &Renderer,
+                _limits: &layout::Limits,
+            ) -> layout::Node {
+                self.0.set(Some((origin(), qt_raster())));
+                layout::Node::new(Size::ZERO)
+            }
+
+            fn draw(
+                &self,
+                _tree: &Tree,
+                _renderer: &mut Renderer,
+                _theme: &Theme,
+                _style: &renderer::Style,
+                _layout: Layout<'_>,
+                _cursor: mouse::Cursor,
+                _viewport: &Rectangle,
+            ) {
+            }
+        }
+        let limits = layout::Limits::new(Size::ZERO, Size::new(10.0, 10.0));
+        let seen = Rc::new(Cell::new(None));
+        let probe: Element<'_, (), Theme, ()> = Element::new(Seen(Rc::clone(&seen)));
+        let mut element = window_scale_ruled_at(
+            Some(0.75),
+            Some(Point::new(76.2, 49.8)),
+            Some(RasterRule::QtRaster),
+            probe,
+        );
+        let mut tree = Tree::new(&element);
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some((Some((76.0, 50.0)), true)));
+        assert_eq!((origin(), qt_raster()), (None, false));
+
+        let probe: Element<'_, (), Theme, ()> = Element::new(Seen(Rc::clone(&seen)));
+        let mut element = window_scale_at(Some(0.75), Some(Point::new(76.2, 49.8)), probe);
+        let mut tree = Tree::new(&element);
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some((Some((76.0, 50.0)), false)));
     }
 }

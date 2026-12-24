@@ -46,6 +46,9 @@ not look for one.
       `XftAntialias` / `XftSubPixel` in `kdeglobals`, GNOME's
       `org.gnome.desktop.interface font-hinting` / `font-antialiasing`,
       Windows ClearType, macOS font smoothing.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced maps none of `typography.rendering`: its
+      texts are always hinted, whatever `typography.rendering.hinting` states (README *Limits*). Left for iced: a
+      mapping, or a trial and a limits row saying why none.
 
       Since 0.7.1 native-theme reads no X resource: its font DPI is 96 on every Linux
       desktop, where it read `Xft.dpi` before
@@ -157,6 +160,10 @@ not look for one.
       *0.8.3 (2026-12-24):* KDE's part is built: the model states a mark's shape (`marks.rs`, `MarkShape`), and
       kde-breeze states Breeze's check mark as `Lines` and its mixed mark as `Boxes` (`presets/kde.rs`, `Marks`);
       the connectors' gating is core round 57's K178 entries. Left: WinUI 3's, libadwaita's and AppKit's marks.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's stated mark from its points (2a72d3899, eadc091a9; tests
+      `mark_svg_holds_the_points`, `mark_pixels_follow_the_points`). Left: the other connectors' parts and the
+      other desktops' marks (0.8.4, 0.8.5).
 
 ### Slider: the thumb's outline or shadow
 
@@ -1249,6 +1256,10 @@ model, the platform presets and the three connectors
       the egui connector writes as `visuals.text_cursor.stroke.width`; KDE's caret changes at once (K51). Left: the
       2 px of macOS (0.8.4), iOS and Material (0.8.5), and the four other parts above, which the sorting counts as
       wishes (backlog.md 1649) and for which kde-more.md holds no K row of KDE's read-only, secondary or typing caret.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done in iced: `caret.width` is drawn by
+      `widgets::TextField` and `TextArea` (79cbb98cb, c227546ef; test `caret_is_as_wide_as_the_theme_states`).
+      Left: the blink style, a read-only field's caret, a secondary caret and a caret kept solid while typing, for
+      which the model has no field.
       *Core round 60 (2026-12-24):* probe Q36 read KDE's (kde-more.md K803 to K808): a read-only `QLineEdit` and
       `QTextEdit` draw no caret (K803); the caret is the palette's Text, 1 device px at 1 and 2 at 2, on or off with
       no fade (K804), blinking about 500 ms a phase (K805); a `QLineEdit` keeps it solid while typed in, its blink
@@ -1279,6 +1290,12 @@ model, the platform presets and the three connectors
       keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
       caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
       K808; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (iced round 47):* `caret.shown_in_read_only` `Some(false)` holds already: the
+      connector has no read-only field (a `widgets::TextField` or `TextArea` with no `on_input` is disabled and
+      takes no focus, so it draws no caret). Not built: `input.caret_typing` and `text_area.caret_typing`
+      (`widgets::TextField` and `TextArea` restart the blink at each change of text, cursor or focus, through a
+      held key too), size S, and `caret.direction_mark` (`QtFlag`, a flag on the caret the connector paints over
+      iced's, from the paragraph's run direction at the cursor), size M; both next round.
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
@@ -1566,6 +1583,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       other platforms' shortcut colours (MAC-MN04, W1-048, MAT-M4) stay open.
       *0.8.3 (2026-12-24):* nothing of KDE's is left: kde-breeze states `menu.shortcut` in its four states
       (`MENU_SHORTCUT_ALPHA`); left: MAC-MN04 and W1-048 (0.8.4) and MAT-M4 (0.8.5).
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: `widgets::menu`'s
+      rows draw `menu.shortcut` at rest, hovered, pressed and disabled (0e11da7dc; test
+      `row_states_and_shortcut`). Left: the other desktops' shortcut colours (0.8.4) and the other connectors'
+      parts.
 - [ ] [error 0.8.4] (backlog 2122) **The focus ring's keyboard rule on GNOME and macOS.**
       `defaults.focus_ring_keyboard_only` is unset for adwaita and the macOS presets
       (`docs/platform-facts.md`, `focus_ring_keyboard_only`). GNOME shows its ring for
@@ -1663,6 +1684,9 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       *0.8.3 (2026-12-24):* KDE's part is built: the field is `toolbar.button_takes_focus`, kde-breeze states
       `Some(false)`, and gpui (showcase `info/buttons.rs`), egui-widgets (`button.rs`) and iced
       (`widgets/button.rs`) read it; left: the four other platforms' facts.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: a
+      `widgets::Button` of the toolbar kind is no Tab stop under `toolbar.button_takes_focus` `Some(false)`
+      (3c46513fc; test `tab_reaches_buttons_in_order_passing_a_tool_button_over`). Left: egui's and gpui's parts.
 
 ### Dialog: the platform's vertical placement
 
@@ -1685,6 +1709,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       *0.8.3 (2026-12-24):* KDE's part is built: `DialogWidget::placement` (kde-breeze `Centered`), which gpui's
       `mapping/builders.rs` reads, and `layout.overlay_dialog_placement`, read by all three connectors; the
       "not `#[non_exhaustive]`" above is of 0.7.x. Left: the other platforms' rows.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: `widgets::Dialog`
+      stands its panel where `layout.overlay_dialog_placement` states (c3210a264, 1452750e2; tests
+      `dialog_middle_rounds_the_half_up`, `a_theme_stating_no_overlay_placement_centres_the_panel_as_iced`). Left:
+      the other connectors' parts.
 
 ### Values the v0.7.1 gap map found against their sources
 
@@ -1895,6 +1923,10 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       and size* (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T3).
       *0.8.3 (2026-12-24):* KDE's part is built: kde-breeze states Breeze's mixed mark (`presets/kde.rs`,
       `Marks::mixed`, `MarkShape::Boxes`); left: the other desktops' marks.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's `marks.mixed`, three 2 by 2 squares (eadc091a9, 2a72d3899; test
+      `mark_svg_holds_the_points`: the squares at x 3, 7, 11, y 7). Left: gpui's part and the other desktops
+      (0.8.4, 0.8.5).
 
 ### platform-facts: what reveals a hidden Windows scroll bar
 
@@ -2002,12 +2034,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
       `list.header_line_placement`. Crate: egui-widgets; size S; checked: core round 55's field, the code read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K721) The iced connector's table header (`widgets/table.rs`: `rule_r`, `cut_to`,
-      `section_line_at`, `halved_bottom`, `bottom_line_at`, `above_bottom_line`, `MIRRORED_ONE_RIGHT`) draws
-      K721's rule R, the cut to a section's device span and K454's one column right wherever the header's bottom
-      line is drawn inside or `list.header_separator`'s fill is stated (iced review 44, minor 4), as the gpui
-      entry above; gate them on `list.header_line_placement`. Crate: iced; size S; checked: core round 55's
-      field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 
 ### Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
 
@@ -2050,14 +2076,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       round 57, W1), under every preset, as the gpui entry above; gate them on `layout.raster_rule`. Crate: egui; size
       S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round 55); release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K252) The iced connector draws Qt's thin pen (`paint.rs` `thin_pen`) by a stroke's width
-      times the scale, and paints a part's brush and pen by Qt's raster engine (`paint.rs` `qt_part`, through
-      `native_theme::qt_fill_path` and `qt_pen_path`; K215, K448) wherever the window's scale is stated
-      (`scale::stated`), `paint.rs` `body` and its lined-cut branch by `scale::widget()`, `widgets/row.rs`
-      `paint_list_row` on whole device rows, and `widgets/mark.rs` its marks through `paint::qt_polylines` by
-      `scale::stated()` (core round 57, W1), under every preset, as the gpui entry above; gate them all on
-      `layout.raster_rule`. Crate: iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core
-      rounds 55 and 57); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K252) egui-widgets strokes Breeze's marks with Qt's pen join (`marks.rs` `MITRE_LIMIT`, the
       mitre cut at twice the width, and `clipped`; K36, K42) under every preset; gate them on `layout.raster_rule`
       being `RasterRule::QtRaster`, egui's own join where it is `None` (core round 57, W1). Crate: egui-widgets; size
@@ -2101,22 +2119,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       `typography.font_whole_pixels` is `true`, a field that states the size's rounding alone; gate them on
       `typography.text_metrics`, as the egui entry above. Crate: gpui; size S; checked: core round 56's field, the
       code read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K251) The iced connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
-      `widgets/drop_down.rs` takes K251's bounding width wherever `combo_box.text_end_room` is stated
-      (`look.text_end_room`), and its empty width by K762's rule; `widgets/tab_bar.rs` K257's natural width wherever
-      `typography.font_whole_pixels` is `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui
-      entry above. Crate: iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the
-      sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K251) The iced connector sizes a tool button's label and a segment by Qt's font metrics by
-      the data's shape (review 56, S3): `widgets/button.rs` builds `label_spaces` from `toolbar.button_label_spaces`
-      and `typography.font_whole_pixels`, and `widgets/button/spaced.rs` `Spaced` sizes the button by K257's natural
-      width and K258's space; `widgets/segmented.rs` `whole_pixels` lays a label as wide as its advance rounded up to
-      a whole pixel (K180) wherever `font_whole_pixels` is `true`; `widgets/drop_down.rs` `multiplied` and
-      `widgets/marked.rs` `TextLook::line` lay line boxes on whole pixels "as Qt's font metrics give them".
-      `font_whole_pixels` states neither a measure nor a whole-pixel layout (core round 56). Gate them on
-      `typography.text_metrics` being `TextMetrics::QtFontMetrics`, the toolkit's own where it is `None`. Crate: iced;
-      size S; checked: core round 56's field, the code read on `v0.8.3-iced` and `origin/v0.8.3-iced` (review 56);
-      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K667) The other desktops' mnemonic line on device pixels, where their toolkits draw
       one (`typography.mnemonic_line`, `MnemonicLinePlacement`). KDE's is built: Qt's band from the face's
       underline position and thickness under the unrounded baseline, antialiased on a menu bar's title and solid
@@ -2133,11 +2135,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       `underline` draws it wherever `typography.mnemonic_underline` shows the line (`line_shown`) and the core reads
       the face, a behaviour datum the `windows-11` preset will state in 0.8.4. Crate: egui-widgets; size S; checked:
       core round 56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K667) iced: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
-      round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
-      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/marked.rs`
-      `qt_line_of` draws it wherever a label's `centre_baseline` and the window's scale are stated. Crate: iced; size
-      S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K667) gpui: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
       round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
       kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/mnemonic.rs`
@@ -2198,9 +2195,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
       hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's
       field, the code read; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K269) The iced connector's dialog (`widgets::Dialog`, `dialog_header`) centres the
-      title beside the close button by Kirigami's rule under every preset, as the gpui entry above. Crate: iced;
-      size S; checked: core round 54's field, the code read; release in the sorting: 0.8.3.
 
 ### Model: the interaction and placement datums of the sweep (2026-12-24)
 
@@ -2233,10 +2227,6 @@ data's shape, or under every preset, on the datum.
       (`plugin.rs` `plugin::raise_passes`). Gate it on `list.interaction`, which kde-breeze alone states (core round
       57), the toolkit's own where it is `None`. Crate: egui; size S; checked: core round 57's field, the site read on
       `v0.8.3-egui` (split from the egui-widgets entry in core round 58); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K267) The iced connector's rows do so under every preset (`widgets/rows.rs` `LastPress`,
-      `Candidate`, `list.rs`, `table.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round
-      57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
       `SidebarInteraction::KPageView`, KPageView's list: Enter and Return activate and leave it unselected, Space
       selects again (core round 57). Left: how GTK's sidebars (`AdwNavigationSplitView`), WinUI's `NavigationView` and
@@ -2255,10 +2245,6 @@ data's shape, or under every preset, on the datum.
       `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K278) The iced connector's side bar does so under every preset (`side_bar.rs`). Gate it on
-      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K555) The other desktops' menu's keys and pointer (`menu.interaction`). KDE's is built:
       `MenuInteraction::QMenu`, QMenu's keys and pointer, right to left as K630 reads (core round 57). Left: how GTK's
       `GtkPopoverMenu`, WinUI's `MenuFlyout` and AppKit's `NSMenu` answer the keys and the pointer, by a capture or a
@@ -2283,10 +2269,6 @@ data's shape, or under every preset, on the datum.
       on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K555) The iced connector's menu does so under every preset (`widgets/menu.rs`). Gate it on
-      `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
-      iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`;
-      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K185) The other desktops' combo box's keys and open list (`combo_box.interaction`). KDE's
       is built: `ComboBoxInteraction::QComboBox`, its keys closed and open (K185), the open list's one current row
       (K132), which stays current when the pointer leaves the list, Return choosing it (K760, probe Q34) (core round
@@ -2308,11 +2290,6 @@ data's shape, or under every preset, on the datum.
       `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K185) The iced connector's drop-down does so under every preset (`widgets/drop_down.rs`: its
-      keys, Down, Up, Page Down, Page Up, Home and End, and its `current` row, the row the pointer was last on;
-      checked in core round 57, the sweep had not listed it). Gate it on `combo_box.interaction`, which kde-breeze
-      alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round
-      57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K264) The other desktops' text field's and number field's keys (`input.interaction`). KDE's
       is built: `InputInteraction::QLineEdit`, Escape (K264, K270), a spin box's keys, ends and selection (K243) and
       the text side (K246) (core round 57). Left: how GTK's `GtkEntry` and `GtkSpinButton`, WinUI's `TextBox` and
@@ -2340,13 +2317,6 @@ data's shape, or under every preset, on the datum.
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
       checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K264) The iced connector's text area and number field do so under every preset
-      (`widgets/text_area.rs`, `widgets/mark/number.rs`, which cites K270, `number_field/numbers.rs` and the mirrored
-      widgets). The number-field code of the three crates cites no validator or locale row (K243, K270, and K161, K46,
-      K203 for sizes and fades). Gate the number field on `input.interaction` and the text area on
-      `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
-      `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K503) The other desktops' extra wait before a view scrolls a partly shown row whole
       (`timings.row_reveal_extra_ms`). KDE's is built: 100 ms after the double-click interval (K503, K362; core round
       57). Left: whether GTK's, WinUI's and AppKit's views wait at all before such a scroll, by a recording per
@@ -2363,9 +2333,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [error 0.8.3] (KDE K503) egui-widgets' reader of `row_reveal_wait_ms` (`views.rs` `reveal_wait`) gets `None`
       there too; check it as the gpui entry above (core round 57, N6; split per crate in core round 58). Crate:
       egui-widgets; size S; checked: core round 57's method; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K503) The iced connector's readers of `row_reveal_wait_ms` (`rows.rs`, `table.rs`) get
-      `None` there too; check them as the gpui entry above (core round 57, N6; split per crate in core round 58).
-      Crate: iced; size S; checked: core round 57's method; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
       release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
       GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
@@ -2393,10 +2360,6 @@ data's shape, or under every preset, on the datum.
       preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
       (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
       sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K266) The iced connector does so under every preset (`boxes.rs` `tool_item`, `tool_bar`,
-      `boxes/tool.rs`). Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
       Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
@@ -2416,10 +2379,6 @@ data's shape, or under every preset, on the datum.
       `menu.label_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K181) The iced connector does so under every preset (`widgets/marked.rs` `entry_middle`), the
-      same check as the egui-widgets entry above. Gate it on `menu.label_centring`, which kde-breeze alone states
-      (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the
-      sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K123) The other desktops' badge's icon-to-text gap (`badge.icon_text_gap`). KDE's is built
       (core round 57; kde-more.md K123). Left: libadwaita's, WinUI's and AppKit's, where they have the widget, by a
       capture per platform; their presets' `badge.icon_text_gap` follows, `None` until then. Crate: native-theme; size
@@ -2474,10 +2433,6 @@ data's shape, or under every preset, on the datum.
       kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
       core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K237) The iced connector does so under every preset (`widgets/progress_bar.rs` `WHOLE` and
-      the layout). Gate it on `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
       `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
@@ -2495,20 +2450,10 @@ data's shape, or under every preset, on the datum.
       draws (`check_box.rs`, `marks::along`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
       round 57), the toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field,
       the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K178) The iced connector does so wherever a mark shape and a check fade are stated
-      (`widgets/checkbox.rs` `draw_indicator`, `widgets/mark.rs` `drawn_along`). Gate it on `checkbox.check_reveal`,
-      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S;
-      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
       (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
       round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K764) The iced connector cuts a list row's highlight to whole device rows below scale 1 under
-      every preset (`widgets/row.rs` `paint_list_row`); gate the cut on the highlight's stated `clip` being
-      `PartClip::DevicePixelBox`, which kde-breeze's plain list states since core round 57 (K451, K764, K765), as its
-      table did. Crate: iced; size S; checked: core round 57's preset value, the site `prep/datums-decision.md` names
-      (W5); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K558) The gpui connector's menu places a popup at a point (`menu.rs` `at_point`, `popup_at`)
       by KDE's rules under every preset: it chooses `Positioner::side`, which flips the menu above the pointer where
       it does not fit below (K703) and keeps a 4 px margin, both KDE's; the corner at the pointer and the slide at the
@@ -2669,9 +2614,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
 - [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
       as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
-      as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
-      release in the sorting: 0.8.3.
 
 ### Model: a selected row's edge on a device row (2026-12-24)
 
@@ -2712,17 +2654,70 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
       round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
       0.8.3.
+- [ ] [error 0.8.3] (KDE K152) The gpui showcase's Basic table lays its header and its rows 24 high under
+      kde-breeze, which states a table's rows 30 high, the grid line included (`presets/kde.rs` `TABLE_ROW_HEIGHT`,
+      the table variant's `list.row` least height; kde-more.md K152), where iced lays them 30 and egui 30 apart:
+      in the layout dumps of the parity run of iced round 46 (the gpui showcase of `v0.8.3-merge` at 23b6e20e1,
+      kde-breeze light and dark, at rest and with the Theme menu open) `basic.table.header.h` and `row_1.h` are
+      24, `basic.table.frame.h` 74 against iced's 94, and `basic.column_5.h` 426 against 446. The cause in the gpui
+      connector or showcase was not read; build the gpui lane's head first, as the binary may lag it. Read
+      `list.row(NONE)`'s least height for a table's rows, and lay the header as the other two showcases do.
+      Crate: gpui; size S; checked: the review of iced round 46 (M4), the dumps named, the parity group of
+      `kde-breeze:basic.column_5.h` in `docs/showcase-exceptions.toml`, which goes with this entry; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
       neighbour's and only a bottom edge's is looked up; at 0.7 a tie goes to either row and no entry states it,
       K752). Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
-      cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
-      neighbour's and only a bottom edge's is looked up; at 0.7 a tie goes to either row and no entry states it,
-      K752): it draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
-      Crate: iced; size S; checked: core round 54's query; release in the sorting: 0.8.3.
+
+### iced: claims read in Qt's and KDE's code, not measured (2026-12-24)
+
+- [ ] [measure 0.8.3] (KDE K243) native-theme-iced: under rule D10 the connector cites no Qt, KDE or Kirigami
+      source; these claims of its code were read there and no K row states them, so each wants a probe (core to
+      batch them). (1) `NumberField`: a touchpad's scroll counts 12 of a notch's 120 parts for each logical pixel
+      (`NOTCH_PIXELS`, Wayland; K243 read a high-resolution wheel's parts adding up, not a touchpad); the room
+      of 4 beside the widest number is 2 for the caret and 2 a line edit keeps (`TEXT_ROOM`; K161 reads the 60
+      it makes at 0 to 100, not the split); the width is made for at most 18 characters of a range's ends
+      (`WIDEST`); typed text is judged as `QSpinBox` and `QDoubleSpinBox` judge it beyond K336's "4x" (the
+      signs, group separators and where they are taken, `GROUPED_FROM` 1000, the decimals, an intermediate
+      text), a number rounded to the decimals and a digit past them refused (`NumberField::decimals`), and an
+      exponent read (`decimal`: `e` or `E`, a sign, a digit at least; `1e2` pasted is 100). (2) `fade::mix`: `KColorUtils::mix` clamps each channel to 0 to 1 and gives a transparent colour
+      where the mixed alpha is not above 0 (K199 reads the mix premultiplied). (3) Qt's `QEasingCurve` follows
+      Penner's `easeInOutSine` and `easeInOutQuad`, and its `easeOutExpo` is 1.001 (1 - 2^(-10t)). (4) A
+      table's Page Up and Page Down measure from the selected row's rectangle less its grid line (`key_target`;
+      K296 and K472 read the pages, not a case where the line decides the row: rows 30 high in a view 299 high,
+      Page Up from row 20, row 10 with the grid, 11 without), from the row's last pixel row one above its foot
+      (`QT_RECT_BOTTOM`). (5) A bar's menus (`widgets::menu`): one
+      current row, drawn pressed while the button is down whichever row the press went down on; a release
+      over another row that acts acts and closes the menus, over a separator or a disabled row nothing, over
+      no row closes them without acting, from a submenu to its parent closes them, into an open submenu
+      nothing; a press of any button or a finger outside every open menu and the bar closes them up to the
+      bar and goes no further (K705 and K706 read a context menu's, not a bar's). (6) `TabBar`: a held arrow
+      key's repeats move as presses (K231 reads the presses); the wheel's whole lines choose the tab before or
+      after, stopping at the ends, not swapped from right to left, kept at an end where turned up or down, a
+      touchpad's pixels scrolling the strip; a press chooses a tab at the press, not at the release. (7)
+      `Table`: a click on a header sorts only where the release falls on the section pressed. (8) The expander's
+      header (`Button::expander_header`): Space toggles it at the key's press, not its release; a press of any
+      pointer button toggles it at the press and gives it no focus, its release doing nothing; Tab alone gives it
+      the focus (K201 reads its focus line, not its keys or presses). Crate:
+      native-theme (facts), iced; size M;
+      checked: the coordinator's D10 grep at origin/v0.8.3-iced (19 sites) and the other `qtbase v` citations
+      of the crate, each replaced by its K row where one states the claim (K177, K178, K243, K251, K256,
+      K271, K296, K472, platform-facts.md §2.21) or softened to this entry (iced round 45); review 45's M3
+      sites (iced round 46): Escape in a field and in a spin box to K264, K359 and K270, a wheel's notch to
+      K243, the table's keys to K271 and K296, the decimals, the exponent, `QT_RECT_BOTTOM`, the tab bar's
+      wheel and press and the header's release softened to this entry; the egui review's `Class::method` grep
+      (iced round 46): the expander header's press and Space softened to (8), the fade's mix test to (2). Run: a
+      probe of
+      `QSpinBox` under a touchpad on Wayland and at range ends of 19 and more characters, typed text with
+      signs, separators, decimals and exponents; `KColorUtils::mix` at alpha 0 and with channels out of
+      range; the three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a
+      bar's menu pressed and released over each kind of row and pressed outside; a tab bar's held arrow key,
+      its wheel and a touchpad over it, and a press on a tab; a header pressed on one section and released on
+      another; a `KCollapsibleGroupBox` given Space, Tab and a press of each pointer button; release in the
+      sorting: 0.8.3.
+
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
 
@@ -2735,8 +2730,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
       Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
-      Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
@@ -3899,6 +3892,26 @@ What is still open on the iced side:
       `menu.font.color` on `MenuBar` (`menu_bar::Style` has no text colour);
       `list.row_height` is reachable only indirectly, as the vertical padding
       of `SelectionList::new_with`.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Most receivers now exist in iced's own widgets
+      (README *Limits*): the scroll handle's least length (`widgets::scroll`), the table's style
+      (`widgets::Table`), the tick marks (`widgets::Slider`), the tab's least size (`widgets::TabBar`), the side
+      bar's and list's corners, the menu's text colours, the progress bar's least width, the tooltip's widest, the
+      pane lines at rest, the font family. Left for iced: each traced to its test, and `list.row_height` checked.
+      *iced, 2026-12-24 (iced round 47), each receiver traced to its test:* the scroll handle's least length
+      (`scrollbar.thumb` least length, `widgets::scroll`): `the_handle_is_its_share` (at least 20 for content 100
+      times the view); the tick marks (`widgets::Slider`, `slider.tick_length`): `a_mark_under_each_value_at_the_handles_centre`;
+      the tab's least size (`widgets::TabBar`): `the_bar_is_as_tall_as_breeze_states` (30 high, 80 wide, U64,
+      U65); the tooltip's widest (`tooltip.panel.max_size[0]`): `the_panel_is_its_text_padding_and_line` (wider
+      than 264 wraps, U43); the progress bar's least width (`progress_bar.track.min_size[0]`, read in
+      `widgets/progress_bar.rs` and tested by nothing until now): the new `a_bar_is_at_least_its_stated_least_width`;
+      the menu's text colours: `row_states_and_shortcut` (`menu.item_label`, `menu.shortcut` by state); the list's
+      corners: `a_highlight_is_rounded_only_at_the_frames_corners`; the font family:
+      `a_held_family_keeps_the_theme_family_and_weight` and the other `font_database.rs` tests; the pane grid's
+      lines: `a_pane_grid_keeps_iceds_own_per_property` covers the hovered and picked split only, so "the pane
+      lines at rest" has no test of its own here, and the table's style and the side bar's corners were not
+      traced to a test this round. `list.row_height` is no field of the 0.8 model: a row's least height is
+      `list.row(NONE).min_size[1]`, which `widgets::List` reads (`widgets/list.rs`, the row's `min_height`):
+      `kde_rows_are_24_and_26_with_an_icon`; `SelectionList::new_with`'s padding is no longer the way.
 - [ ] [error 0.8.3] (backlog 3622) iced_aw 0.14.1 defects found by the showcase self-tests, worth filing:
       `ContextMenu::operate` hands the open popup the underlay's layout
       (`context_menu.rs:176-200`), which panics any `iced_test` selector
@@ -4832,17 +4845,6 @@ kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batc
 reviews/design-probes-p1p8.md, the figures in the row. Read at the iced lane's head 80417e307; the rest of
 iced's parts of those rows is built.
 
-- [ ] [error 0.8.3] (KDE K323) iced, after the core's `TextWidthFace` for a variable face at its default
-      instance (the core's entry of K323): the drop-down (`drop_down`) and the README's wording take the
-      variable face and the bidi-control bound, as gpui's `widgets/bounding.rs`. Decided:
-      reviews/design-batch-triage.md §3.4 item 4. Lane: iced.
-- [ ] [error 0.8.3] (KDE K323) iced, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
-      text item by item, so the drop-down (`drop_down/bounding.rs`) measures its text through
-      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its items `fonts::qt_text_items`'s (the core, round 24: byte ranges where
-      Qt's split was measured, `None` for a text outside it), each item shaped alone (no kerning across a
-      cut) and U+200F and U+200E given the space glyph at no advance, as that function's doc requires; as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
-      76 against 77 at 13 px). Lane: iced; at 0d6326c3a its `drop_down/bounding.rs` passes the text as one
-      item.
 - [ ] [error 0.8.3] (KDE K66) iced, the dialog's button row along its footer: a footer that takes each button's
       role (`DialogButtonRole`), text and, where the application names one, icon, beside `Dialog::footer`
       (`widgets/dialog.rs`), which stays, as `dialog_button_order()` does; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
@@ -4859,6 +4861,18 @@ iced's parts of those rows is built.
       K376). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
       default button). Lane: iced; no file of the crate reads `button_roles`, `button_places`, `button_align` or `default_button` (the core's part
       built in core round 25).
+      *iced, 2026-12-24 (iced round 47):* the widget's part is built: `Dialog::buttons(r, &buttons, on_press)`
+      with `DialogButton` (role, label, the application's icon and id, `default_where_unstated`), the order of
+      `button_places` (else the application's), `button_align` read for `footer` and `buttons` alike, the
+      default button as `default_button` states it (tests `a_row_of_roles_stands_in_the_theme_s_order_at_its_end`,
+      84 x 34 boxes 8 + 90 i from the trailing edge both ways, `a_row_of_roles_stands_where_the_theme_aligns_it`,
+      `a_row_of_roles_takes_the_theme_s_default_button`). Left: the showcase's demo, as the iced showcase has no
+      dialog with a button row (its Command Palette, Preferences and About dialogs have none) and the parity run
+      compares the three showcases' dumps by element, so the demo comes with egui's and gpui's (their K66 entries
+      are open); and K377's focus, which this does not build: Kirigami's dialog opens with the focus on no button
+      and Return on a button Tab reached does nothing, where `Dialog` opens on its first control and a push
+      button takes Return (K234, K584 to K586, Qt Widgets' dialog); which of the two kde-breeze's dialog follows
+      wants a datum or a ruling.
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (K350): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
@@ -5629,6 +5643,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       marks. Every preset but none states the marks' length, and no connector draws a mark. Crate:
       egui-widgets, gpui, iced; size M; checked: snapshots slider.tick_length in all seven; no reader of it in
       the three connectors. A setting of our own sliders; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::Slider` draws
+      the marks at `slider.tick_length` (8a166eb9d; tests `a_mark_under_each_value_at_the_handles_centre`,
+      `marks_on_each_side_and_none_outside_the_range`, `marks_above_alone_take_their_stated_length`). Left:
+      egui-widgets' and gpui's parts.
 - [ ] [error 0.8.4] (limits L84) egui README, Limits: A button's image has the label's colour; the application
       loads the icon per state. Icons do not follow the stated colour by themselves. Crate: egui; size S;
       checked: README *Buttons*; goes with the button above; release in the sorting: 0.8.4.
@@ -5947,20 +5965,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       there is U + s (Highlight − U) over that pixel (K441, 71 of 72). The connector draws neither the tab's
       outline below the bar nor the base line so. Crate: iced; size M; checked: probe G1, `out_g1_tabbase_*`,
       `out_g1_tab1.txt` (K440, K441); K252; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Above scale 1 a header's lines lie half a logical pixel up and left
-      at 2 alone) native-theme-iced src/widgets/table.rs, `section_line_at`, `halved_bottom`: K163 (left to
-      right) and probe G10 (K454, right to left) read `QHeaderView` at 2: Qt's aliased 1 px line covers
-      device [2x − 1, 2x + 1), so each separator lies half a logical pixel left of its column (K163: 197 to 198
-      and 397 to 398, the rest's line 599 to 600; K454: 141 to 142 for 71, the inner one cut to 338) and
-      the bottom line half a logical pixel up, cut to each section (K163: rows 57 and 58, columns 199 and 399
-      bare; K454: rows 97 and 98, columns 143 and 337 bare); the connector draws so in both directions
-      where half the line is a whole number of physical pixels, at 4 too, unread. At 1.25, 1.5, 1.75 and 3 no
-      reading places the lines. Run: F5's and G10's set-up at 1.25, 1.5, 1.75, 3 and 4, both directions.
-      Crate: iced; size S; checked: K163; probe G10 (K454); the tests
-      `a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them`,
-      `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
-      `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
-      0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
       native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
       whole device rows. Probe G3 (K443): KDE places the heading's ink continuously, its first row
@@ -6004,14 +6008,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       test `a_container_styles_ground_lies_where_iced_puts_its_quad`; release in the sorting: closed when iced
       places a container's quad on the device span KDE lays a child widget on. Entered as the row's own
       `[toolkit]`.
-- [ ] [toolkit] (limits, 2026-12-23: With a focused text field the bar takes the keys on a lit title)
+- [ ] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the window, a bar a key moved from a focused text field takes the keys on a lit title)
       native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed`: `[toolkit]`: the bar's keys are KDE's (iced
       round 38: K573 to K580, K629 to K635); with a focused text field KDE gives the bar no key on a title a
       move lit and two Escapes leave it lit (K568, K629); a widget of iced is handed no focus of another
-      (iced_core 0.14.0 `Widget::update`), so the connector's bar takes them where it holds the keyboard focus.
-      Crate: iced; size -; checked: probes Q14 and Q18; the tests
-      `a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus` and
-      `right_and_left_walk_the_titles_round_as_kdes`; release in the sorting: closed when iced tells a widget
+      (iced_core 0.14.0 `Widget::update`); under a `window_scale` round the window a key moving the bar gives it
+      no focus where another widget held it at the last key press (`scale::focus_held`, iced round 40, KQ-W-4,
+      K634); without one the bar takes them where it holds the keyboard focus. Crate: iced; size -; checked:
+      probes Q14 and Q18; the tests `a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus`,
+      `right_and_left_walk_the_titles_round_as_kdes` and `a_bar_moved_from_a_focused_field_takes_no_focus`; release in the sorting: closed when iced tells a widget
       whether another holds the focus. Entered as the row's own `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: Below a drag threshold of 15, iced's pane grid holds back a drag KDE starts)
       native-theme-iced src/widgets.rs, `pane_grid_lines`; `pane_drag::DragAfter`: `[toolkit]`: KDE starts a
@@ -6033,29 +6038,47 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K559). Ask iced for the client area's (inner) position. Crate: iced; size -; checked: K558, K559,
       KQ-W-5 to KQ-W-7; the test `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`; release in
       the sorting: closed when iced gives a window's inner position.
-- [ ] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the bar, a key a bar's open menu does not take is used up, not passed on to the window)
-      native-theme-iced `widgets::menu`, `scale::pass_by_menu`: `[toolkit]`: KDE's open menu of a menu bar passes a
-      key it does not take on to the bar and the window, not to the focused widget (core's `PassOn`: K580, K605,
-      K608, K682); iced 0.14 hands an uncaptured overlay event to every widget, a focused `text_input` typing it,
-      so the connector passes it on only where a `window_scale` wraps the window's widgets and keeps it from them;
-      elsewhere the menu uses it up. Ask iced for a way to send an event past the widgets to the application.
-      Crate: iced; size -; checked: the tests `a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`,
+- [ ] [toolkit] (limits, 2026-12-23: A key a bar's open menu does not take reaches no key handler of the application)
+      native-theme-iced `widgets::menu`, `Delayed::key`: `[toolkit]`: KDE hands such a key (core's `PassOn`) on as
+      a plain key press to the menu, the bar and the window, no shortcut firing and the focused field typing
+      nothing, where a window's own key handler would see it (probe Q25, KQ-25.2); iced 0.14 hands an uncaptured
+      overlay event to every widget, a focused `text_input` typing it, and to the application's shortcuts and
+      key subscription alike, so the menu captures it and no key handler of the application sees it. Ask iced
+      for a way to send an event past the widgets to the application alone. Crate: iced; size -; checked: the
+      tests `a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`,
       `a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application`; release in the sorting: closed when
       iced can send an event to the application alone.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
-      native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
-      keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
-      is not wrapped by the connector's bar, so no key reaches its rows. Crate: iced; size M; checked: probe
-      Q19 (K643); `Titles` and `Delayed` wrap `bar` and `mnemonic_bar` alone; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: A window's own Alt-letter shortcut does not join a tie with a bar's title)
+      native-theme-iced `widgets::menu`, `Titles::mnemonic`: `[toolkit]`: KDE's window shortcut on a letter a bar's
+      title marks takes the first press (`activatedAmbiguously`) and the bar the next, in turn (K691, core's
+      `MnemonicControlKind::Shortcut`); iced keeps no list of an application's shortcuts, which read keys no widget
+      captured, so the connector's bar takes every Alt and letter its titles mark and the shortcut never fires
+      while the bar is shown and enabled; beside the window's controls too (K696 to K700: the shortcut's turn
+      after the controls', before the titles'), the window's dispatch asking core with the controls and titles
+      alone (iced round 42). Ask iced for a way to list or register a window's shortcuts. Crate: iced;
+      size -; checked: probe Q24 (K691), probe Q28 (K696 to K700), iced_runtime 0.14.0 `UserInterface::update`;
+      release in the sorting: closed when iced lets a widget see the window's shortcuts.
+- [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
+      native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
+      radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with
+      a buddy (`MnemonicLine::buddy`, `FocusBuddy`, K620, K658), tabs (`TabBar::mnemonic`, `ShowTab`, `Nothing`,
+      K624, K649, K678) and controls in overlays (iced round 44). Open: a group box that can be checked
+      (`CheckableGroupBox`, K619) is not built, the connector having none; a disabled widget not of this crate (a
+      push button, check box, radio button or text field of it hands `Disabled`) is passed over or focused as
+      iced's operations meet it, where Qt's stops a group box's letter and gives a label's nothing; a tie follows
+      iced's layout order, an overlay's controls at the place of the widget that opens it where that widget's
+      operation hands its content (`iced_aw`'s `ContextMenu`), otherwise after the window's, core's the order of
+      making (the same in every probe); the showcase shows no control with a mnemonic yet, so its controls show no line while Alt is held,
+      where KDE's do (review 42, S5). Crate: iced; size S; checked: design-mnemonics.md section 4, slice 2; release
+      in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)
+      native-theme-iced `widgets::menu::context`: a context menu in KDE is a `QMenu`, which holds submenus as a bar's
+      menu does (`QMenu::addMenu`), their keys there not measured (K684 to K687); `context` lays its rows in one
+      level (`iced_aw`'s `ContextMenu` holds one element) and draws a row with a submenu disabled, publishing nothing. Build
+      the submenus on `iced_aw`'s `Menu` inside the popup, or as the bar's overlay opens them. Crate: iced; size M;
+      checked: `widgets::menu::context`'s doc; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
-- [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
-      has style functions for the dialog and the tool bar an application builds, and none for these two, so
-      their stated look reaches nobody. Crate: iced; size S; checked: contract/homes.rs (`popover.*`,
-      `status_bar.*`: no row reads them); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L118) iced README, Limits: No entrance animation of a dialog. As in egui. Crate:
-      iced; size M; checked: snapshots dialog.entrance. Way round: a wrapper of our own that fades and scales
-      its content; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L119) iced README, Limits: No colour of the window's title bar, only light or
       dark. The window system: winit hands iced a flag, and the system draws the bar. Crate: iced; size -;
       checked: iced_core 0.14.0 window/settings.rs, per contract/homes.rs; release in the sorting: 0.8.3.
@@ -6063,6 +6086,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       stroke is `Unmapped`. As in gpui: Windows' darker edge is missing, a line on one side is not drawn.
       Crate: iced; size M; checked: README. Way round: lines of our own over the widget; release in the
       sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done: `part_box` and the crate's widgets draw a
+      line on each side as stated (cb206dabe; tests `one_side_draws_one_quad`,
+      `a_side_meeting_a_rounded_corner_draws_no_line`). Left: iced's own widgets drawn through `styles::*` keep
+      one colour and width (`Stroke::prevailing`), a line on one side drawn as none; Windows' edge is 0.8.4.
 - [ ] [error 0.8.4] (limits L121) iced README, Limits: Continuous corners are drawn as circles. As in gpui.
       Crate: iced; size L; checked: iced's canvas can draw the curve (not tried); release in the sorting:
       0.8.4.
@@ -6073,32 +6100,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       under it. The fill runs under the outline, as in gpui, where the same is an error with two ways round;
       nothing was tried here. Crate: iced; size M; checked: connectors/native-theme-iced/src/mapping.rs, the
       module text; not seen (class corrected 2026-12-14); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L126) iced README, Limits: Buttons and sliders take no keyboard focus. An iced
-      application's buttons cannot be reached or seen focused by the keyboard, though every platform's can.
-      Crate: iced; size L; checked: iced_widget 0.14.2 button.rs (no `Focusable`), per contract/homes.rs. Way
-      round: a focusable wrapper of our own that draws the theme's ring; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L127) iced README, Limits: `ComboBox` shows no ring. The ring of a field does not
-      appear on it. Crate: iced; size M; checked: README; goes with the field below; release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (limits L128) iced README, Limits: The caret blinks 500 ms on and off and never stops. The
-      user's blink time, and macOS's own, have no effect. Crate: iced; size L; checked: iced_widget 0.14.2
-      text_input.rs:1693. Way round: a text field of our own; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L129) iced contract, `UNREAD_COLOURS`: The caret has the text's colour, selected
-      text keeps it, and no selection shows in a field without the focus. macOS's blue caret and Windows'
-      white selected text are missing. Crate: iced; size S; checked: contract/homes.rs (`colors.caret`,
-      `colors.text_selection.foreground`, `colors.selection.unfocused_background`); goes with the field above;
-      release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (stale audit; each test named run green):* Done: the crate's painter ends the fill where
+      the line's alignment says, at a translucent line's inner edge (72769ab02; test
+      `a_buttons_fill_ends_where_its_parts_line_lies`). Left: iced's own widgets drawn through `styles::*` on
+      tiny-skia may still show the fill under a translucent outline (README *Limits*).
 - [ ] [error 0.8.4] (limits L130) iced README, Limits: `focus_ring` draws rings only. Windows' line under a
       focused field is not drawn. Crate: iced; size M; checked: windows.md D22; `focus_ring.rs` is ours and
       can draw a line; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L134) iced README, Limits: `iced_aw` draws a menu's highlight outline only under
-      `DrawPath::Backdrop`. Under `iced_aw`'s default path `styles::aw::menu` draws no highlight, under the
-      other it outlines the open title too. The showcase goes round it with a row of its own, which the
-      connector does not offer to applications. Crate: iced; size S; checked: mapping/styles/aw.rs; the
-      showcase's `menu_row` (class corrected 2026-12-14); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L136) iced README, Limits: A button does not pass its state to an icon inside.
-      Icons keep one colour hovered, pressed and disabled. Crate: iced; size M; checked: contract/homes.rs
-      `TOOL_ICON`. Way round: an icon button of our own; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (limits L137) iced README, Limits: `PickList` and `ProgressBar` have no least width. A
       drop-down is narrower than WinUI's 64, a progress bar than GNOME's 150. Crate: iced; size S; checked:
       windows.md U41; GNOME's 150 is the entry at 2295. The connector's `at_least` does it for a button;
@@ -6107,11 +6115,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       receiver. `contrast` is applied by `resolve`. `reduced_transparency` is read by no preset: whether a
       platform's controls change with it was not measured. Crate: iced; size S; checked: Run: `tools/os-probe`
       on macOS and Windows with the setting on (class corrected 2026-12-14); release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L140) iced README, Fonts: A weight the family has no face of is drawn in another
-      family: on macOS bold text in Menlo. Bold titles of an application appear in a monospace font on a Mac
-      unless it copies two functions from the showcase. Crate: iced; size M; checked: README *Fonts*; showcase
-      `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in
-      gpui. backlog.md 5511 is their removal; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: After a theme change a text that sets no font or size of its own keeps the
       start's) native-theme-iced README.md, *Fonts*: After a theme change a text that sets no font or size of
       its own keeps the start's (L141's leftover). `native_theme_iced::settings` gives iced the theme's body text as the default
@@ -6123,10 +6126,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       can change (`native_theme_iced::font`, `font_size`). Crate: iced; size -; checked: the two `create_renderer` read;
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
-      and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
-      `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
-      one; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-22: `[toolkit]`: `iced_aw`'s calendar has no year field) native-theme-iced
       README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar has no year field.
       KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241;
@@ -6182,6 +6181,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       1 px (K94). Crate: iced; size -; checked: iced_winit 0.14.1 `src/window.rs`, the preedit's quads, read; the
       ruling on the class (d) items, reviews/design-d-items.md, item 15; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: A context menu slides and flips at the window's edges, not the screen's)
+      native-theme-iced src/widgets/menu.rs, `context_place`: KDE's context menu is a window of its own and slides
+      and flips at the screen's edges (K702, K703), past its window's; iced 0.14 lays an overlay out with its
+      window's size as the bounds and draws it inside the window, and `iced_aw`'s `ContextMenu` is one, so the
+      connector applies the rule at the window's edges. Crate: iced; size -; checked: K702, K703; iced_runtime
+      0.14 `user_interface.rs`, the overlay's `layout`, read; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13): no popup window of
+      its own for a widget in iced 0.14 (`window::open` opens top-level windows).
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
@@ -6568,6 +6575,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       of a theme that states `segment_gap` are the crate's own parts and end it where `align` says (a guard:
       `a_segments_fill_ends_at_its_lines_inner_edge`); those of a theme without one, a menu bar's title and
       an expander's header draw no line (review 27, S2).
+      *iced, 2026-12-24 (stale audit; each test named run green):* In iced, closed for `widgets::Button`,
+      `widgets::TextField` and the segments (test `a_segments_fill_ends_at_its_lines_inner_edge`). Left for iced:
+      `TextArea`, the number field and iced's and iced_aw's own widgets, which keep the toolkit's end (README).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
@@ -6623,9 +6633,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
       double-click press (K549, K550); a right or middle double click leaves the first press's wait
       running (K552); Control and a double click on the chosen row clear its choice at the first release,
-      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Not measured: a second press on
-      another cell of a table's row and one with Control or Shift held; a fourth press, left then right
-      orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
+      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Probe Q29 (K728, K729), built:
+      a fourth press pairs with the third, a double click ending the third's wait; a press on another cell
+      of a table's row, more than 5 px off, is a plain press, with Control or Shift held too, the wait run
+      from it; a right press after a left starts its own wait; left then right at one point, and a right or
+      middle press on two rows within 3 px, are no double click of the view, the wait run from the second
+      (test `a_fourth_press_another_cell_and_a_right_press_as_probe_q29_reads_them`; Control's and Shift's
+      choice on another cell, K728's, not tested). Not measured: two taps of a finger (XTest has no
+      touch device). Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
@@ -6815,19 +6830,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the focus and keeps the current row and its page; the right press also goes on as a context menu event
       (K789, probe Q35). Crate work: check the `SideBar` against K789, a press under the rows too, and the README
       names K789. Crate: iced; size S; checked: K789; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K790) iced, Left and Right with a row current: the `List` was built from K293 and K349,
-      which measured Left and Right, with Control and without, on a list with no row current (test
-      `from_no_current_row_left_and_right_choose_the_first`). With a row current KDE's list changes nothing at
-      Left and Right, with Control or not, and the keys reach the window, light and dark, both directions (K790,
-      probe Q35; a table moves its current cell's column first). Crate work: check the `List` against K790 and say
-      measured in the README. Crate: iced; size S; checked: K790; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K791) iced, the side bar's page keys: the `SideBar` answers Up, Down, Home and End alone
-      and leaves Page Up and Page Down to what is round the bar (`key_target`; the README: "KDE's page list's page
-      keys not measured, K278"). KDE's page list moves the current row by the rows wholly shown less one at Page
-      Down and Page Up, the page following, Ctrl+Page Down acting as Page Down, no page key reaching the window
-      (K791, probe Q35, the FlatList and List faces). Crate work: the `SideBar` answers them so, and the README's
-      line goes. Crate: iced; size S; checked: K791; release in the sorting: 0.8.3.
-
+      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10, Q11 and Q29. Run: two taps of a finger; release in the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K779 to K781): KDE's page list waits as a list
+      does; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key ends it as it goes down, held
+      past the end or not, and a Shift held from before the press does not. Crate work: iced's `SideBar` waits as
+      its `List` already (iced round 24 on); the README's lines stand.
+- [ ] [error 0.8.3] (KDE K790) iced's `List` keeps Left and Right with a row current, where KDE's list passes them
+      on: probe Q35 (kde-more.md K790, core round 60) reads Left and Right, with Control or not, in a `QListWidget`
+      and a `QListView` with a row current changing nothing and reaching the window, light and dark, both
+      directions, a table moving its current cell's column first. `widgets::List` keeps them and changes nothing
+      (`Panel::update`, K468's reading of the focus kept). Pass them on under `list.interaction` `QtItemView`,
+      with no row current as K293 and K349 read it. Crate: iced; size S; checked: limits.md's `side_key` row, the
+      test `from_no_current_row_left_and_right_choose_the_first`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K791) iced's `SideBar` takes Ctrl+Page Up and Ctrl+Page Down as nothing, where KDE's page
+      list takes them as Page Up and Page Down: probe Q35 (kde-more.md K791, core round 60) reads Page Down and Page
+      Up moving the current row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as
+      Page Down, and no page key reaching the window (the FlatList and List faces); `key_target` moves the page
+      keys alone, Control changing nothing (K469). Crate: iced; size S; checked: limits.md's `key_target` row,
+      the test `page_keys_move_by_the_whole_rows_shown_less_one`; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 
@@ -6850,11 +6870,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `App::set_text_rendering_mode` would let the connector obey it. iced and egui cannot draw LCD text at
       all (U for them). Size M; checked: gpui-pre 0.3.16 app.rs:2106; no `text_rendering` read in the
       connectors; todo.md *Font rendering preferences*; release in the sorting: 0.8.3+0.8.4.
-- [ ] [error 0.8.3] (exceptions 182) `adwaita:chrome.menu.theme.x` and 1 more: iced's menu panel starts left
-      of its title by the popup's padding. Upstream, workaround possible: give the menu no side padding and
-      inset each row inside its own element, which iced_aw takes as any element (not tried). Size M; checked:
-      iced_aw 0.14.1 menu_tree.rs: setters `max_width, width, spacing, offset, padding`; `Item::new(impl
-      Into<Element>)`; release in the sorting: 0.8.3+0.8.4.
 - [ ] [error 0.8.3] (exceptions 189) `kde-breeze:chrome.menu.theme.light.h`: the group's reason in
       `docs/showcase-exceptions.toml`, "no preset states the room round a menu separator", is no longer true for
       kde-breeze: it states the room since 180baafd2 (`MENU_SEPARATOR_MARGIN`, `MENU_SEPARATOR_LINE_HEIGHT`;
@@ -6925,11 +6940,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       text engine's own rounding. Below the widget, by the sorting (class U), until a trial says so. Size -;
       checked: gpui-pre 0.3.16 style.rs:554-556; epaint 0.38.0 text_layout.rs:686; iced's side not re-read;
       release in the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 400) `kde-breeze:basic.page.h` and 3 more: iced's Basic tabs are taller than
-      the platform's (about 37 px where Breeze states 30), since iced_aw's TabBar adds 5 px and a line height
-      of its own. Upstream, workaround possible: the showcase's page tabs are a row of its own already; use it
-      here (as 993). Size M; checked: showcase-iced.rs `aw_tab_height`, `tab_row`; the figures are the
-      reason's; release in the sorting: 0.8.3+0.8.4.
 - [ ] [error 0.8.3] (exceptions 409) `menu@kde-breeze:chrome.side_panel.settings.mode.border` and 6 more: no
       defect of its own: goes when the menus agree (182, 189) and the shadows are stated (gnome.md 3.21,
       kde.md B20, material.md C10). Two keys (`chrome.page_tabs.basic.fill`) carry a note "undecided" since
@@ -7016,6 +7026,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       says the mark fills the box on three platforms. The values are to be collected; no fact row names them.
       Size M; checked: snapshots checkbox.checkmark: colour and stroke only; platform-facts.md §2.5; release
       in the sorting: 0.8.3+0.8.5.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's mark at its stated size 16 (K36, K37; test
+      `mark_svg_holds_the_points`), so "iced draws egui's tick" no longer holds. Left: egui's tick and
+      material-3's part (0.8.5); the group stands until a parity run of the three showcases' dumps.
 - [ ] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
       is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
       and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
@@ -7133,6 +7147,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
       expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27; release in the
       sorting: 0.8.3+0.8.4.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: iced draws Breeze's
+      chevron (2a72d3899; see backlog 821), so "iced and egui fill a triangle" no longer holds for iced. Left:
+      egui's triangle; the group stands until a parity run of the three showcases' dumps.
 - [ ] [error 0.8.3] (exceptions 972) `kde-breeze:basic.expander.more.title.y`: the reason speaks of
       material-3, the key is kde-breeze's; kde.md D24 changes the header there. Size S; checked: keys read;
       release in the sorting: 0.8.3.
@@ -7140,16 +7157,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       showcases draw; the sub-pixel phase kept as the group's other reason until a capture shows the cause.
 - [ ] [error 0.8.5] (exceptions 978) `material-3:basic.table.heading.y`: no defect of its own: goes when the
       expander above it agrees (937). Size S; checked: reason read; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (exceptions 993) `adwaita:basic.tabs.bar.h` and 5 more: as 400: iced's Basic tabs are
-      taller than stated. Size S; checked: as 400; release in the sorting: 0.8.3+0.8.4.
 - [ ] [error 0.8.5] (exceptions 1004) `material-3:chrome.side_panel.inspector_tabs.theme.x` and 3 more:
       material-3 states no space between tabs, and egui then leaves 6 px where the two others leave none; the
       preset should state it. Size S; checked: snapshots tab.item_gap null; material.md has no row; release in
       the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 1013) `adwaita:basic.tabs.bar.w` and 3 more: as 400: iced's tabs are 66 px
-      wide where Adwaita states 64 (gnome.md 2.33 makes it 54). Size S; checked: as 400; the figures are the
-      reason's; release in the sorting: 0.8.4.
-
 ### Showcase exceptions: [gpui]
 
 - [ ] [error 0.8.4] (exceptions 30) AttachmentActions: no sample shows it: the action buttons of an
@@ -7282,6 +7293,125 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
 
 
+### iced: values without a source (sweep, 2026-12-24)
+
+The sweep of native-theme-iced for values with no source (reviews/sweep-unsourced-iced.md, K1 to K11 reach
+kde-breeze, O1 to O14 other themes). Built in iced round 47: K1's corners (a bar title rounded by
+`menu_bar.item(NONE).corners`), K6 (an editable combo box's text in `combo_box.field(NONE)`'s padding), K10 (the
+time picker's hand and the colour picker's bars `iced_aw`'s own), K11 (the accent and secondary status
+containers iced's own class's border), O2 (a menu panel's padding no longer the popover's), O7 (a bar title's
+looks from `menu_bar` alone, else iced's flat button's), O9 (the step arrows no longer the combo box's chevron)
+and O10 (an unfocused text selection no longer a list's). The entries below need a datum, a measurement or a
+ruling.
+
+- [ ] [error 0.8.3] (KDE, sweep K1) A menu bar title's text at rest has no datum: kde-breeze's
+      `menu_bar.item_label` base states no colour, so `widgets::menu::bar` draws the title at rest in iced's flat
+      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). The datum:
+      `menu_bar.item_label(NONE).color` in kde-breeze, light and dark, from probe Q37 (a `QMenuBar`'s title at
+      rest). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K1; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K2) A menu row's gap between label and shortcut is `layout.widget_gap`, the gap
+      between widgets: `widgets::menu`'s `menu_look` measures a menu's width with it, and stands it before the
+      submenu arrow where no `menu.arrow_column` is stated. The datum: a menu label-to-shortcut gap, from probe
+      Q37 (`QMenu` popups whose rows have shortcuts of several widths, `sizeHint().width()` less the label, the
+      shortcut, the paddings and the arrow column). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md
+      K2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K3) A sorted column's arrow is drawn at the combo box's chevron size and stroke:
+      `widgets::table`'s `table_look` writes `marks.arrow` at `combo_box.chevron(NONE)`'s, where kde-breeze's
+      `list.sort_arrow` states its colour alone. The datum: `list.sort_arrow` size and stroke width, from probe
+      Q37 (a `QHeaderView` with `setSortIndicatorShown(true)` under Breeze, the arrow's pixel box and line at 1
+      and 2). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K3; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K4) A table's grid lines and the lines between its header sections take the
+      separator widget's width (`separator.thickness`): `widgets::table`'s `table_look`, `grid_width` and
+      `section_line`. K152 is cited for their fill only. The datum: the list's grid and header-section line
+      width (for example `list.header_separator.min_size`), or the K row that measured the 1 px lines, from probe
+      Q37. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K4; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K5) A dialog's gap between its title and its close button is
+      `layout.widget_gap`: `widgets::dialog`'s `Paddings::of` and `title_gap`, read by `boxes.rs`
+      `dialog_header`; the title's room ends there, so it decides where a long title is cut. The datum: a dialog
+      title-to-close gap, from probe Q37 (the Kirigami dialog of K255 and K269 with a title long enough to
+      elide: the title's trailing edge against the button's leading edge). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md K5; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE, sweep K6) Where an editable combo box's text stands is not measured: since iced round
+      47 `widgets::ComboBox` lays it in `combo_box.field(NONE)`'s padding and line (kde-breeze 4.999 and 1 at the
+      leading edge; before, the text field's 7 and 1), and K254 measures the editable box's height and frame
+      rows alone. Probe Q37: an editable `QComboBox`'s `lineEdit().geometry()` and the caret's `cursorRect()` at
+      the start, plain against editable, offscreen Breeze; where it differs, a `combo_box` datum for the
+      editable field's text room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K6; release in
+      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K7) A drop-down's and a pick list's placeholder takes the text field's colour
+      (`input.placeholder(NONE)`, kde-breeze #707d8a): `widgets::drop_down`'s `drop_down_look` and
+      `mapping/styles.rs` `pick_list_source`; the model's combo box has no placeholder part. The datum: a combo
+      box placeholder colour, from probe Q37 (`QComboBox::setPlaceholderText`'s colour, light and dark, under
+      Breeze). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K7; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K8) A combo box's popup row takes the list widget's parts where `combo_box.list`
+      is stated: `widgets::drop_down`'s `list_look` merges `combo_box.item` over `list.highlight` and `list.row`
+      (kde-breeze's rows get the highlight's `stroke_inset` 0.5005, its `DevicePixelBox` clip and its 0 ms
+      transition, and their text `list.item_label(NONE)` where `combo_box.item_label` states none); the site
+      cites K132 for the margins alone. The datum: what `combo_box.item` and `combo_box.item_label` state of
+      the rows, or the K row that measured the popup's rows as an item view's, from probe Q37. Crate: iced; size
+      S; checked: reviews/sweep-unsourced-iced.md K8; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K9) The `iced_aw` date picker's panel is the menu's (`menu.panel(NONE)`, else
+      `popover.panel`): `mapping/styles/aw.rs` `date_picker`. The datum: a calendar panel's fill, line and
+      corners, from K187 and K241's `KPopupFrame` round `KDatePicker` (probe Q37). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md K9; release in the sorting: 0.8.3.
+- [ ] [error 0.8.4] (sweep O1) A menu row's corners are the panel's where `menu.item` states none:
+      `widgets::menu`'s `menu_look`, the `row` closure; it reaches every preset but kde-breeze. The datum:
+      `menu.item` corners in each desktop preset (the phones' in 0.8.5). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md O1, limits L133; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O3) A menu separator's height is the separator widget's (`separator.thickness`) where
+      `menu.separator(NONE).min_size[1]` is unstated: `widgets::menu`'s `menu_look`; every preset but
+      kde-breeze. The datum: `menu.separator` least height in each desktop preset (the phones' in 0.8.5).
+      Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O3; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O4) With `menu.section` unstated a menu heading borrows its room from the item and
+      the separator (the item's top and bottom padding, the separator's side margins, `separator.margin[3]` as
+      its gap, the item's least height): `widgets::menu`'s `menu_look`; every preset but kde-breeze. The datum:
+      `menu.section` in each desktop preset (the phones' in 0.8.5), else iced's own (no heading room). Crate:
+      iced; size S; checked: reviews/sweep-unsourced-iced.md O4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
+      (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
+      `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the
+      0.8.0 spec's §5 (notes to the table, the menu's popup frame) and platform-facts §2.6 (the popup border is
+      §2.16's), so round 47 left it. Wants a ruling: the model inherits the popover's frame into the menu's,
+      or the connector draws `iced_aw`'s own. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O5;
+      release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O6) A menu's columns borrow sizes where unstated: the icon's side the label's size,
+      the submenu arrow's side the label's size, the check column the check box's side plus
+      `menu.icon_text_gap`, the gap before the arrow `layout.widget_gap` (sweep K2): `widgets::menu`; every
+      preset but kde-breeze. The datum: `menu.submenu_arrow` size and `menu.check_column` in each desktop preset
+      (the phones' in 0.8.5). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O6; release in the
+      sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O8) An unstated drop-down list is drawn as a menu: where `combo_box.list` is
+      unstated, `widgets::drop_down`'s `list_look` and `appear.rs` `Comings::list` take `menu.panel` (with the
+      popover's stroke), `menu.item`, `menu.item_label`, the item's padding and the menu panel's transition;
+      every preset but kde-breeze. The fix: iced's own `PickList` menu, or a `combo_box.list` datum in each
+      desktop preset (the phones' in 0.8.5). Not built in round 47: the list is `ListOverlay`'s own, so iced's
+      menu is a second drawing path (size M). Crate: iced; size M; checked: reviews/sweep-unsourced-iced.md O8;
+      release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O11) The arc spinner's sweep and speed are egui's: `spinner.rs` `SWEEP_DEGREES` 240
+      and `PERIOD_MS` one turn a second, cited to egui 0.36.2's `Spinner`, where no kind or period is stated;
+      adwaita, ios-13, macOS, material-3 and windows-11. The fix: a spinner sweep datum and each platform's
+      period, or `iced_aw`'s own `Spinner`, which is an orbiting dot, not an arc, so it changes the widget drawn;
+      not built in round 47. Crate: iced; size M; checked: reviews/sweep-unsourced-iced.md O11; release in the
+      sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O12) Unstated segment corners are computed concentric (`toolkit/styles.rs`
+      `segment_from`, `inner(a, b)`: the outline's radius less its width and the larger padding), the
+      connector's own rule; ios-13, both macOS, material-3 and windows-11. The datum:
+      `segmented_control.segment` corners in each preset (the phones' in 0.8.5). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md O12; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O13) Without `dialog.header_padding` and `footer_padding`, a dialog's header, content
+      and footer stand `layout.widget_gap` apart: `widgets::dialog`'s `Paddings::laid`; every preset but
+      kde-breeze. The datum: the dialog paddings in each desktop preset (the phones' in 0.8.5). Crate: iced;
+      size S; checked: reviews/sweep-unsourced-iced.md O13; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O14) An unstated `combo_box.arrow_inset` places a plain combo box's arrow column the
+      field's trailing padding from its edge (`mapping.rs` `combo_box_padding_with`, `drop_down.rs` `column_in`),
+      where the model's doc says the line's width. It reaches no bundled preset since round 47 (windows-11's
+      trailing padding is 0, so its padding is the line; the editable box now reads `combo_box.field`'s padding,
+      sweep K6). Not built in round 47: iced's `PickList` lays its label up to the arrow by its one padding, so
+      the arrow at the line takes the label's room with it, and the label's end the doc states needs the
+      connector's own label room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O14; release in
+      the sorting: 0.8.4.
+
+
 ## Post-1.0
 
 ### Mobile readers
@@ -7323,17 +7453,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
       `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
       connector lays them too.
-- [ ] [error 0.8.3] (backlog 5481) The iced connector does not read `ResolvedTheme::rich_text`: the iced showcase
-      draws Markdown with inline code and lists (`markdown::Settings`, `MARKDOWN_SAMPLE` in
-      `connectors/native-theme-iced/examples/showcase-iced.rs`) in iced's own look. Pass `code`/`code_label`, the
-      bullet, the numbers and the quote into its Markdown style and settings where iced takes them, iced's own
-      where a part is unstated, and name what iced cannot take. Crate: iced; size S; checked: core round 50's
-      widget, the test `rich_text_is_qt_s_markdown_view`, the review of core round 50 (M1); release in the
-      sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* `rich_text` states besides `layout` (`RichTextLayout::QTextDocument`: markers by
-      the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
-      `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
-      connector lays them too.
 - [ ] [measure 0.8.3] (limits, 2026-12-24: Rich text's right-to-left bullet) presets/kde.rs, `rich_text`;
       widgets/rich_text.rs, `RichTextLayout::QTextDocument`: probe Q35 read a right-to-left bullet's ink at 354 to 360
       beside a text ending at 352 (kde-more.md K794) but fitted no rule for its place; probe Q37 read the disc 2 to 3
@@ -7346,6 +7465,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `RichTextLayout::QTextDocument`'s doc holds as data, no rule fitted (core round 63). Run: a later probe: K841's items with each text's advance in 1/64 px
       beside the disc's first device column, at the fonts K793 read, to fit the column's rule; release in the sorting:
       0.8.3.
+      widgets/rich_text.rs, `RichTextLayout::QTextDocument`: probe Q35 read a right-to-left bullet's ink at 354 to
+      360 beside a text ending at 352 (kde-more.md K794) but fitted no rule for its place, and did not read four
+      levels and more, a quote holding a list, Arabic, or a bullet's height off its line (K793, K796). Crate:
+      native-theme; size S; checked: K792 to K796, the test `rich_text_s_markers_follow_q35_s_rules`. Run: probe Q37
+      (the work folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K797) The space between a rich-text document's blocks outside a list is not the theme's in
+      iced: kde-breeze states `rich_text.block_spacing` (one block margin, floor(pixel size / 2), K797 to K801), which
+      `widgets::RichText` lays inside the lists it lays alone; the space between the document's other blocks
+      (paragraphs, headings, quotes, code blocks) is the application's `markdown::Settings::spacing`, and the iced
+      showcase passes iced's own (`Settings::with_text_size`). iced reuses that one number as a list's padding where
+      `list_indent` is unstated and as the gap before a number's item text, so a `RichText` method that gives the
+      document's settings the block spacing moves those too: say which of them follow it. Crate: iced; size S;
+      checked: core round 60's `RichTextWidget::block_spacing` doc, the test
+      `list_items_stand_one_block_margin_apart`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from
@@ -7492,25 +7625,9 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 ### egui: the font plan reads the light variant's families only
 - [ ] [error 0.8.3] (backlog 5654) Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
 
-### iced: a PickList cuts a long label without an ellipsis, and its menu rows run out of the menu
-- [ ] [error 0.8.3] (backlog 5657) iced 0.14's `PickList` has no ellipsis and no wrapping setter (its public builders, iced_widget 0.14.2 `src/pick_list.rs:191-323`; no text ellipsis in iced_core 0.14.0, whose `text::Wrapping` is `None | Word | Glyph | WordOrGlyph`, `src/text.rs:179-193`). A label longer than the control is cut silently. The selected text is laid out one line tall with `Wrapping::Word` in the control's width less its padding, and only the first wrapped line is drawn. That room runs under the arrow, which is right-aligned at the right padding (`pick_list.rs:636-684`), so a long word or a line that fills the room has its last letters drawn under the arrow. The menu's rows are laid out at unlimited width (`bounds: Size::new(f32::INFINITY, ..)`, `src/overlay/menu.rs:557-575`), and while the menu does not scroll they are clipped only to the window's viewport, so a long row runs out of the menu and across whatever lies beside it; with more rows than fit it, its `Scrollable` clips them to the menu (`src/scrollable.rs:1186-1187`). Found in M9c CI2 (2026-10-24) under `scripts/run_in_runner_env.sh`: the iced showcase's Icon theme menu showed the system row's 335-character text across the content panel. Since then, short labels remove the case in practice: `IconSetChoice::System` reads `system (unavailable)` where the detection fails, and the reason is the drop-down's hover text and the Icons page's note. The case can still happen with an installed icon theme whose name is longer than the drop-down. Settle before 1.0: cut the label in the showcase itself, measured with iced's `Paragraph` at the picker's font, size and shaping in a room that leaves the arrow out and ended with "…", so the menu's rows are cut too; or ask iced upstream for an ellipsis or a wrapping setter on `PickList` and its `Menu`.
-
-### iced: a drop-down's highlighted first or last row paints over its frame
-
-- [ ] [error 0.8.3] (backlog 5661) iced 0.14 draws a `PickList`'s or a `ComboBox`'s drop-down as its
-      panel and frame, then its rows over them in the same bounds, the first row at
-      the top edge and the last at the bottom (iced_widget 0.14.2
-      `src/overlay/menu.rs:312-330`, `:535-540`), and insets a highlighted row by the
-      frame's width on the left and the right only (`:546-547`, in the row's quad,
-      `:542-553`, which `:550` rounds with the panel's radius): a highlighted first
-      or last row covers the frame's top or bottom line. Since 0.7.1 the connector's
-      `styles::menu` frames the drop-down in `popover.border`, so the line exists on
-      every bundled preset but material-3; `overlay::menu::Style` has no row inset,
-      so the connector cannot change it. Read from the code, not rendered.
-
 ### iced: a drop-down on the popover's fill
 
-- [ ] [error 0.8.3] (backlog 5674) `docs/platform-facts.md` §2.16 puts a drop-down with the popover
+- [ ] [error 0.8.4] (backlog 5674) `docs/platform-facts.md` §2.16 puts a drop-down with the popover
       ("Popover / Dropdown"), and Breeze fills a combo box's popup with the window
       colour (measured on its view, §2.16's KDE `background_color` cell). Since
       0.7.1 the iced connector's `styles::menu` frames a `PickList`'s or a
@@ -7527,6 +7644,17 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       not read. On kde-breeze the drop-down so lies four to five levels from
       Breeze's combo popup (#f4f5f5 against #eff0f1 in light, #1c1f22 against
       #202326 in dark).
+      *iced, 2026-12-24 (stale audit; each test named run green):* `widgets::DropDown` draws kde-breeze's
+      `combo_box.list` as a view's field (test `list_stated_and_unstated` holds its width and rows, not its fill).
+      Left for iced: a test of the list's fill against Breeze's popup (#eff0f1 / #202326), and iced's own
+      `PickList` and `ComboBox`, which `styles::menu` still fills with the menu's colour.
+      *iced, 2026-12-24 (iced round 46): the KDE part is built; moved to 0.8.4.* K131 corrects this entry's Breeze
+      figure: Breeze fills a combo box's popup with the menu's panel, #f4f5f5 / #1c1f22, measured on the painted
+      panel (the #eff0f1 / #202326 read before was the list's transparent inside), so kde-breeze's
+      `combo_box.list` and iced's own `PickList` and `ComboBox` through `styles::menu` (`menu.panel`, filled from
+      the same scheme colour as the list in kde-breeze's builder) are Breeze's (test `a_kde_list_is_filled_as_breezes_popup`, light and dark). Left, for the other desktops:
+      a highlighted row stated against the popover's fill (the adwaita dark contrast above), and libadwaita's
+      dropdown row read.
 
 ### Documentation audit of 0.7.1: what needs more than a text edit
 - [ ] [error 0.8.4] (backlog 5693) `menu.border.corner_radius` means two things: KDE's is a hovered
@@ -7736,6 +7864,10 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       scale of elevations, so `elevations` stays empty. Not measured: the half pixel by which `BoxShadowRenderer` may
       place a menu's or tooltip's shadow off (kde-more.md §1, "only a capture can show it"). Left: the other
       platforms' geometry.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: `part_box` draws
+      every shadow layer kde-breeze states (K1, K6, K7; cb206dabe; tests `shadow_outside_the_panel`,
+      `a_submenus_shadow_is_k1s_over_its_parent_too`); `styles::*` keep one outer layer (README). Left: the other
+      connectors' parts.
 
 ### 0.8.0's presets: the macOS generation without the `macos` feature (2026-11-24)
 

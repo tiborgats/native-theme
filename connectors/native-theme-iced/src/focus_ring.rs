@@ -202,9 +202,11 @@ impl UnderlineLook {
     /// the colour's alpha, [`thin_pen`]'s, from the column that holds the
     /// box's left edge to the one that holds its right edge (probes P18 and
     /// P21d, K252 and K341, at every scale from 0.9 to 0.2), its row the
-    /// line's at scale 1. Below scale 1 the clip is the widget's device span
-    /// ([`span`]): the line shows only where its row lies in it (K201, K205,
-    /// and K341's end at the bar's edge). `None` where nothing of it falls
+    /// line's at scale 1. Below scale 1, under Qt's raster rule
+    /// ([`crate::scale::qt_raster`], `layout.raster_rule` `QtRaster`), the
+    /// clip is the widget's device span ([`span`]): the line shows only
+    /// where its row lies in it (K201, K205, and K341's end at the bar's
+    /// edge); elsewhere the clip's edges are rounded as the line's. `None` where nothing of it falls
     /// inside the clip, or the scale is not finite and above 0.
     pub(crate) fn line(
         &self,
@@ -249,7 +251,7 @@ impl UnderlineLook {
                 self.color,
             ),
         };
-        let ((first, last), (upper, lower)) = if scale < 1.0 {
+        let ((first, last), (upper, lower)) = if scale < 1.0 && crate::scale::qt_raster() {
             let (first, last) = span(clip.x, clip.width, scale);
             let (upper, lower) = span(clip.y, clip.height, scale);
             ((first as f32, last as f32), (upper as f32, lower as f32))
@@ -772,7 +774,7 @@ mod tests {
     use super::*;
     use iced_core::Point;
     use iced_core::widget::Widget;
-    use native_theme::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
+    use native_theme::{FocusTrigger, Preset, RasterRule, ResolvedTheme, Stroke, ThemeContext};
 
     use crate::{Mapped, ring_look, ring_stroke};
 
@@ -1601,6 +1603,12 @@ mod tests {
     /// and #96cfed at 0.5, P18's pixels.
     #[test]
     fn an_underline_below_a_pixel_is_one_row_at_its_share() {
+        crate::scale::with_raster(Some(RasterRule::QtRaster), underlines_below_a_pixel);
+    }
+
+    /// [`an_underline_below_a_pixel_is_one_row_at_its_share`] under Qt's
+    /// raster rule, as kde-breeze states it.
+    fn underlines_below_a_pixel() {
         let clip = Rectangle::new(Point::ORIGIN, Size::new(300.0, 60.0));
         let text =
             |bottom: f32| Rectangle::new(Point::new(26.0, bottom - 14.0), Size::new(28.0, 14.0));
@@ -1674,6 +1682,12 @@ mod tests {
     /// 0.75, 0.7, 0.6, 0.5.
     #[test]
     fn the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes() {
+        crate::scale::with_raster(Some(RasterRule::QtRaster), expander_lines_below_a_pixel);
+    }
+
+    /// [`the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes`]
+    /// under Qt's raster rule, as kde-breeze states it.
+    fn expander_lines_below_a_pixel() {
         let title = Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0));
         let open = Rectangle::new(Point::ORIGIN, Size::new(300.0, 100.0));
         let line = underline(2.0);

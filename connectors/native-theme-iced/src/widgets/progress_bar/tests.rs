@@ -181,6 +181,33 @@ fn a_share_is_held_to_the_bar() -> TestResult {
     Ok(())
 }
 
+/// Backlog 3606: a bar is at least `progress_bar.track`'s least width
+/// (`min_size[0]`) wide where the theme states one, also where it is given
+/// less, and as wide as it is given where it is given more.
+#[test]
+fn a_bar_is_at_least_its_stated_least_width() -> TestResult {
+    use native_theme::{PartPatch, ProgressBarRule, ThemePatch};
+    let least = PartPatch::new().min_size([Some(150.0), None]);
+    let patch = ThemePatch::new().progress_bar(ProgressBarRule::new().track(least));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(progress_bar_look(&r, true)?.min_width, Some(150.0));
+    for (given, want) in [(50.0, 150.0), (180.0, 180.0)] {
+        let bar = ProgressBar::new(&r, Some(0.5))?.width(Length::Fixed(given));
+        let element: crate::widgets::text_field::tests::El<'_> =
+            iced_widget::row![bar, iced_widget::Space::new()].into();
+        let window = Window::new(element, Size::new(WIDTH, 20.0))?;
+        let groove = iced_core::Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        assert_eq!(groove.width, want, "given {given}");
+    }
+    Ok(())
+}
+
 /// A bar's groove, its text's box, the room that text takes and the bar's
 /// height ([`laid`]).
 type Laid = (Rectangle, Option<Rectangle>, f32, f32);
@@ -234,6 +261,33 @@ fn the_value_s_text_stands_at_the_bar_s_end() -> TestResult {
     let (groove, text, _, height) = laid(&ltr, None, "7%")?;
     assert_eq!((groove.width, groove.height, height), (280.0, 6.0, 6.0));
     assert!(text.is_none(), "a busy bar's text");
+    Ok(())
+}
+
+/// A theme that states no `progress_bar.label_layout` (kde-breeze's other
+/// data kept) lays the value's text in a box of its own width, not
+/// "100%"'s (K237 is Qt's): "7%"'s groove ends 4 before the text, which
+/// ends 2 before the bar's edge, and an empty text keeps no room.
+#[test]
+fn a_bar_s_text_has_its_own_box_where_no_label_layout_is_stated() -> TestResult {
+    let mut r = kde();
+    r.progress_bar.label_layout = None;
+    let bar = ProgressBar::new(&r, Some(0.07))?.label("7%");
+    let line = bar.look.label.clone();
+    let window = Window::new(bar.into(), Size::new(280.0, 40.0))?;
+    let own = line.size_of("7%", &window.renderer).width;
+    let whole = line.size_of("100%", &window.renderer).width;
+    assert!(own < whole, "7% {own}, 100% {whole}");
+    let mut parts = Layout::new(&window.node).children();
+    let groove = parts.next().ok_or("no groove")?.bounds();
+    let text = parts.next().ok_or("no text")?.bounds();
+    assert_eq!(groove.width, 280.0 - own - 6.0);
+    assert!(
+        (text.center_x() - (278.0 - own / 2.0)).abs() < 0.01,
+        "{text:?}"
+    );
+    let (groove, _, _, _) = laid(&r, Some(0.07), "")?;
+    assert_eq!(groove.width, 280.0 - 6.0, "an empty text");
     Ok(())
 }
 

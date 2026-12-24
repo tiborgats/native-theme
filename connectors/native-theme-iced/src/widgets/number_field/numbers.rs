@@ -1,7 +1,8 @@
 //! The numbers a [`NumberField`](super::NumberField) goes through: its
 //! range, its step, and how a number is written and read, typed text
-//! judged as Qt's spin boxes judge it (qtbase v6.12.1
-//! `src/widgets/widgets/qspinbox.cpp`, `validateAndInterpret`).
+//! judged as Qt's spin boxes were read to judge it: K336 measured a letter
+//! after a number refused ("4x" keeps "4"); the rest of the rule is not
+//! measured (the `[measure 0.8.3]` entry of claims read in Qt's code).
 
 use std::fmt::Display;
 use std::str::FromStr;
@@ -32,9 +33,8 @@ pub trait Counted: Copy + PartialOrd + Display + FromStr {
 }
 
 /// How far from zero a range reaches where Qt's spin box reads typed text
-/// with group separators in it (`QSpinBoxPrivate::validateAndInterpret`,
-/// `QDoubleSpinBoxPrivate::validateAndInterpret`, qtbase v6.12.1, read for
-/// behaviour alone).
+/// with group separators in it, as Qt was read to; not measured (the
+/// `[measure 0.8.3]` entry of claims read in Qt's code).
 pub(super) const GROUPED_FROM: i16 = 1000;
 
 macro_rules! integers {
@@ -113,6 +113,9 @@ pub(super) struct Numbers<T> {
     decimals: Option<usize>,
     separator: char,
     group: Option<char>,
+    /// Whether typed text is judged as Qt's spin box judges it; else as
+    /// iced_aw's `NumberInput` does ([`Self::read`]).
+    qt: bool,
 }
 
 /// What typed text is to the range, as Qt's validator judges it.
@@ -121,7 +124,8 @@ pub(super) enum Reading<T> {
     /// A number of the range (Qt's `Acceptable`).
     Number(T),
     /// No number of the range, which further typing can still make one
-    /// (`Intermediate`).
+    /// (`Intermediate`). Judged as iced_aw's: the empty text, or a `-`
+    /// alone, which stands for zero.
     Unfinished,
     /// What no further typing makes a number of the range (`Invalid`): the
     /// field keeps the text it had.
@@ -142,6 +146,7 @@ impl<T: FieldNumber> Numbers<T> {
             decimals,
             separator,
             group: None,
+            qt: true,
         };
         numbers.low = numbers.clamped(numbers.rounded(low));
         numbers.high = numbers.clamped(numbers.rounded(high));
@@ -153,6 +158,18 @@ impl<T: FieldNumber> Numbers<T> {
     pub(super) fn grouped(mut self, group: char) -> Self {
         self.group = (group != self.separator).then_some(group);
         self
+    }
+
+    /// These numbers' typed text judged as Qt's spin box judges it where
+    /// `qt`, else as iced_aw's `NumberInput` does.
+    pub(super) fn judged_as_qt(mut self, qt: bool) -> Self {
+        self.qt = qt;
+        self
+    }
+
+    /// Whether typed text is judged as Qt's spin box judges it.
+    pub(super) fn is_qt(&self) -> bool {
+        self.qt
     }
 
     /// The range's ends, the lower one first.
@@ -207,9 +224,13 @@ impl<T: FieldNumber> Numbers<T> {
     /// caret moved back by what was dropped before it; and in a float, where
     /// the separator was typed just before another (the caret between the
     /// two), the second removed, so typing the separator on the separator
-    /// steps over it. The text and the caret, in graphemes.
+    /// steps over it. The text and the caret, in graphemes. Judged as
+    /// iced_aw's, the text and the caret as the edit left them.
     pub(super) fn tidied(&self, text: &str, caret: usize) -> (String, usize) {
         use unicode_segmentation::UnicodeSegmentation as _;
+        if !self.qt {
+            return (text.to_owned(), caret);
+        }
         let all: Vec<&str> = text.graphemes(true).collect();
         let blank = |grapheme: &&&str| grapheme.chars().all(char::is_whitespace);
         let dropped = all.iter().take_while(blank).count();
@@ -238,12 +259,54 @@ impl<T: FieldNumber> Numbers<T> {
     /// judges it: a number of the range, unfinished (further typing can
     /// still make one), or refused. Whole numbers as `QSpinBox`'s, floats as
     /// `QDoubleSpinBox`'s; the group separator is read where the range
-    /// reaches [`GROUPED_FROM`] from zero.
+    /// reaches [`GROUPED_FROM`] from zero. Where these numbers are not
+    /// judged as Qt's ([`Self::judged_as_qt`]), as iced_aw's `NumberInput`
+    /// judges an edit ([`Self::read_parsed`]).
     pub(super) fn read(&self, text: &str) -> Reading<T> {
-        if T::WHOLE {
+        if !self.qt {
+            self.read_parsed(text)
+        } else if T::WHOLE {
             self.read_whole(text)
         } else {
             self.read_decimal(text)
+        }
+    }
+
+    /// `text` judged as iced_aw's `NumberInput` judges the text an edit
+    /// leaves (iced_aw 0.14.1 `src/widget/number_input.rs`, `update`'s
+    /// `check_value`): a number of the range where `T::from_str` reads one;
+    /// else the empty text, and `-` where the range holds a number below
+    /// zero, taken as zero ([`Reading::Unfinished`]); else refused. The
+    /// text is read with the field's separator in the place of `.`, a `.`
+    /// in it refused where that is another, and more characters after the
+    /// separator than the decimals are refused; the group separator is not
+    /// read.
+    fn read_parsed(&self, text: &str) -> Reading<T> {
+        if text.is_empty() || (text == "-" && self.low < T::ZERO) {
+            return Reading::Unfinished;
+        }
+        let d = self.separator;
+        if d != '.' && text.contains('.') {
+            return Reading::Refused;
+        }
+        if let Some((_, after)) = text.split_once(d)
+            && self
+                .decimals
+                .is_some_and(|most| after.chars().count() > most)
+        {
+            return Reading::Refused;
+        }
+        let read = if d == '.' {
+            text.parse::<T>()
+        } else {
+            text.replace(d, ".").parse::<T>()
+        };
+        match read {
+            Ok(number) if number.is_finite() && self.holds(number) => {
+                // No sign before a zero.
+                Reading::Number(if number == T::ZERO { T::ZERO } else { number })
+            }
+            _ => Reading::Refused,
         }
     }
 
@@ -328,8 +391,9 @@ impl<T: FieldNumber> Numbers<T> {
         self.ranged(number)
     }
 
-    /// `text` read as a decimal number, as Qt's `QLocale::toDouble` reads
-    /// one: an optional `+` or `-`, digits, and the separator with digits
+    /// `text` read as a decimal number, as KDE's spin box reads one (not
+    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 1): an
+    /// optional `+` or `-`, digits, and the separator with digits
     /// after it, a digit at least; then an exponent where one is written,
     /// `e` or `E`, an optional sign and a digit at least.
     fn decimal(&self, text: &str) -> Option<T> {
@@ -607,7 +671,8 @@ mod tests {
         assert_eq!(whole.tidied("1..5", 2), ("1..5".to_owned(), 2));
     }
 
-    /// A float reads an exponent, as Qt's `QLocale::toDouble` does: a
+    /// A float reads an exponent, as `decimal` states (not measured: the
+    /// `[measure 0.8.3] (KDE K243)` entry, item 1): a
     /// pasted `1e2` in a range holding 100 is 100, `1E+2` and `+1e2` too;
     /// typed key by key it is refused at `1e`, which no rule keeps
     /// unfinished, as are `1e+` and `e2`, and so is a number beyond the

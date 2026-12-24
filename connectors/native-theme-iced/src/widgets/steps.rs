@@ -67,24 +67,20 @@ pub(crate) fn step_arrow_fades(r: &ResolvedTheme) -> Option<FlagRuns<IconStated>
 }
 
 /// The arrows `marks.arrow` gives a number field, up and down, at
-/// `input.step_arrow(NONE)`'s size and stroke width, each
-/// `combo_box.chevron(NONE)`'s where unstated; `None` where the theme states
-/// no arrow, or no size or stroke for it, or the arrow is a shape
-/// [`super::mark()`] cannot draw.
+/// `input.step_arrow(NONE)`'s size and stroke width; `None` where the theme
+/// states no arrow, or no size for it, or the arrow is a shape
+/// [`super::mark()`] cannot draw: the renderer's chevrons stand there, not
+/// another widget's arrow.
 pub(crate) fn step_arrows(r: &ResolvedTheme) -> Option<[Written; 2]> {
     let shape = r.marks.arrow.as_ref()?;
-    let parts = [
-        r.input.step_arrow(WidgetState::NONE),
-        r.combo_box.chevron(WidgetState::NONE),
-    ];
-    let size = parts
-        .iter()
-        .find(|part| part.stated.contains(IconStated::SIZE))
-        .map(|part: &IconStyle| part.size)?;
-    let stroke = parts
-        .iter()
-        .find(|part| part.stated.contains(IconStated::STROKE_WIDTH))
-        .and_then(|part| part.stroke_width);
+    let part: IconStyle = r.input.step_arrow(WidgetState::NONE);
+    let size = part
+        .stated
+        .contains(IconStated::SIZE)
+        .then_some(part.size)?;
+    let stroke = part
+        .stroke_width
+        .filter(|_| part.stated.contains(IconStated::STROKE_WIDTH));
     Some([
         Written::at(shape, size, stroke, Turn::Up).ok()?,
         Written::at(shape, size, stroke, Turn::Down).ok()?,

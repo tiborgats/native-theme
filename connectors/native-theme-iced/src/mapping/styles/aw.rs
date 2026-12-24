@@ -692,9 +692,9 @@ pub fn date_picker(
 }
 
 /// The platform's own panel for `ColorPicker::style(..)`: `popover.panel`'s
-/// fill, line and corners, its bars in `input.field(NONE)`'s line and
-/// corners. Its saturation and its hue area take that line's colour alone:
-/// `iced_aw` draws their outline square and 2 px wide. What the picker
+/// fill, line and corners. Its bars, its saturation and its hue area are
+/// `iced_aw`'s own: no part of the model is a colour picker's, and KDE has
+/// none in the picker's form. What the picker
 /// focuses by its own keys is drawn in `iced_aw`'s own line
 /// (`Status::Focused`), and the marks of its two buttons need `iced_aw`'s
 /// font, which the application loads (`.font(iced_aw::ICED_AW_FONT_BYTES)`).
@@ -709,23 +709,14 @@ pub fn date_picker(
 pub fn color_picker(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::color_picker::Style + Clone + use<>> {
-    let field = box_source(
-        &r.input.field(WidgetState::NONE),
-        [
-            "input.field(NONE).fill",
-            "input.field(NONE).stroke.color",
-            "input.field(NONE).stroke.width",
-            "input.field(NONE).corners",
-        ],
-    )?;
-    Ok(old::color_picker_from(&popover_source(r)?, &field))
+    Ok(old::color_picker_from(&popover_source(r)?))
 }
 
 /// The platform's own panel for `TimePicker::style(..)`: `popover.panel`'s
-/// fill, line and corners, `popover.text`'s colour for its text and the
-/// clock's numbers, and `colors.selection.background` for the clock's hand.
-/// The hand's width, the dots, and the number chosen with the fill under it
-/// are `iced_aw`'s own, and so is the line of what the picker focuses by its
+/// fill, line and corners, and `popover.text`'s colour for its text and the
+/// clock's numbers. The hand, the dots, and the number chosen with the fill
+/// under it are `iced_aw`'s own, as no part of the model is a clock's, and
+/// so is the line of what the picker focuses by its
 /// own keys (`Status::Focused`). Its arrows and the marks of its two buttons
 /// need `iced_aw`'s font, which the application loads
 /// (`.font(iced_aw::ICED_AW_FONT_BYTES)`). KDE has no clock face: its time
@@ -745,7 +736,6 @@ pub fn time_picker(
     Ok(old::time_picker_from(
         &popover_source(r)?,
         text_color_of(&r.popover.text),
-        to_color(r.colors.selection.background),
     ))
 }
 

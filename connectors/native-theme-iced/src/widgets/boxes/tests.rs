@@ -413,24 +413,37 @@ fn an_icon_size_the_scale_takes_out_of_range_is_reported() -> TestResult {
 /// each way, the half rounded up, as Kirigami's dialog (K269: x 304.5 →
 /// 305, 303.5 → 304; y 240.5 → 241): K255's 192 x 119 panel in windows of
 /// 800 x 600, 801 x 601 and 799 x 599, under a
-/// [`crate::widgets::window_scale`] of 1 and of 2.
+/// [`crate::widgets::window_scale`] of 1 and of 2, under kde-breeze, which
+/// states Kirigami's placement (`layout.overlay_dialog_placement`); under
+/// adwaita, which states none, at the exact half (x 304, 304.5 and 303.5;
+/// y 240.5, 241 and 240).
 #[test]
 fn dialog_middle_rounds_the_half_up() -> TestResult {
+    let kde = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let adwaita = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.layout.overlay_dialog_placement, None);
     for scale in [1.0, 2.0] {
-        for (window, at) in [
-            (Size::new(800.0, 600.0), (304.0, 241.0)),
-            (Size::new(801.0, 601.0), (305.0, 241.0)),
-            (Size::new(799.0, 599.0), (304.0, 240.0)),
+        for (window, at, half) in [
+            (Size::new(800.0, 600.0), (304.0, 241.0), (304.0, 240.5)),
+            (Size::new(801.0, 601.0), (305.0, 241.0), (304.5, 241.0)),
+            (Size::new(799.0, 599.0), (304.0, 240.0), (303.5, 240.0)),
         ] {
-            let panel = Space::new().width(192.0).height(119.0);
-            let middle = crate::widgets::window_scale(Some(scale), dialog_middle(panel));
-            let window_box = Window::new(middle, window)?;
-            let panel = Layout::new(&window_box.node)
-                .children()
-                .next()
-                .ok_or("no panel")?
-                .bounds();
-            assert_eq!((panel.x, panel.y), at, "{window:?} at {scale}");
+            for (r, want) in [(&kde, at), (&adwaita, half)] {
+                let panel = Space::new().width(192.0).height(119.0);
+                let middle = crate::widgets::window_scale(Some(scale), dialog_middle(r, panel));
+                let window_box = Window::new(middle, window)?;
+                let panel = Layout::new(&window_box.node)
+                    .children()
+                    .next()
+                    .ok_or("no panel")?
+                    .bounds();
+                assert_eq!(
+                    (panel.x, panel.y),
+                    want,
+                    "{window:?} at {scale}, {:?}",
+                    r.layout.overlay_dialog_placement
+                );
+            }
         }
     }
     Ok(())
@@ -471,6 +484,59 @@ fn dialog_headers_title_has_the_odd_pixel_above() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// Kirigami's title placement holds only where the theme states it
+/// (`dialog.title_placement`): under adwaita, which states none, the title
+/// 25 high beside the close button 34 high stands at the exact half, 4.5
+/// down, and a header of parts 34.5 and 25 high is 34.5 high, its button
+/// 4.75 down, not rounded to whole pixels; kde-breeze's, which states it,
+/// stands 5 down.
+#[test]
+fn dialog_headers_title_is_kirigamis_only_where_stated() -> TestResult {
+    for (preset, want) in [(Preset::Adwaita, 4.5), (Preset::KdeBreeze, 5.0)] {
+        let r = Model::preset(preset).resolve(&ThemeContext::light());
+        let header = dialog_header(
+            &r,
+            Space::new().width(40.0).height(25.0),
+            Space::new().width(34.0).height(34.0),
+        );
+        let window = Window::new(header, Size::new(200.0, 100.0))?;
+        let title = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no title")?
+            .bounds();
+        assert_eq!(title.y, want, "{preset:?}");
+    }
+    // K754 (review 45, M1): a title 25.5 high beside 34 stands 4 down under
+    // kde-breeze, r(8.5 / 2), not ceil(8.5 / 2) = 5; 4.25 under adwaita.
+    for (preset, want) in [(Preset::Adwaita, 4.25), (Preset::KdeBreeze, 4.0)] {
+        let r = Model::preset(preset).resolve(&ThemeContext::light());
+        let header = dialog_header(
+            &r,
+            Space::new().width(40.0).height(25.5),
+            Space::new().width(34.0).height(34.0),
+        );
+        let window = Window::new(header, Size::new(200.0, 100.0))?;
+        let title = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no title")?
+            .bounds();
+        assert_eq!(title.y, want, "{preset:?}: 25.5 high");
+    }
+    let r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let header = dialog_header(
+        &r,
+        Space::new().width(40.0).height(34.5),
+        Space::new().width(34.0).height(25.0),
+    );
+    let window = Window::new(header, Size::new(200.0, 100.0))?;
+    let row = Layout::new(&window.node);
+    let close = row.children().nth(1).ok_or("no close button")?.bounds();
+    assert_eq!((row.bounds().height, close.y), (34.5, 4.75));
     Ok(())
 }
 

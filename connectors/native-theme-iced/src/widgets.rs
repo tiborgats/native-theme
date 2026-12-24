@@ -17,6 +17,8 @@ mod baseline;
 mod blink;
 mod boxes;
 mod button;
+#[cfg(feature = "iced_aw")]
+mod calendar;
 mod checkbox;
 mod combo_box;
 mod dialog;
@@ -27,16 +29,20 @@ mod gray;
 mod group_box;
 mod list;
 mod mark;
+mod marked;
 #[cfg(test)]
 mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
 #[cfg(test)]
 mod mirrored;
+mod mnemonic;
 mod number_field;
 mod pane_drag;
 mod popover;
 mod progress_bar;
+#[cfg(feature = "markdown")]
+mod rich_text;
 mod row;
 mod rows;
 mod scroll;
@@ -54,7 +60,9 @@ mod text_line;
 mod tooltip;
 
 pub use crate::paint::part_box;
-pub use crate::scale::{window_scale, window_scale_at, window_scale_changes};
+pub use crate::scale::{
+    window_scale, window_scale_at, window_scale_changes, window_scale_ruled, window_scale_ruled_at,
+};
 pub use appear::transitions_unmapped;
 pub use boxes::{
     card, close_button, dialog, dialog_header, dialog_middle, status_bar, tool_bar, tool_item,
@@ -69,6 +77,8 @@ pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
 };
+#[cfg(feature = "iced_aw")]
+pub use calendar::date_picker;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
@@ -76,13 +86,13 @@ pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
 pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
-pub use dialog::{Dialog, dialog_button_icon};
+pub use dialog::{Dialog, DialogButton, dialog_button_icon};
 pub use drop_down::DropDown;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
-pub use group_box::group_box;
+pub use group_box::{group_box, group_box_mnemonic};
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
@@ -91,11 +101,17 @@ pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
+pub use mnemonic::MnemonicLine;
+pub(crate) use mnemonic::{
+    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
+};
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;
+#[cfg(feature = "markdown")]
+pub use rich_text::RichText;
 pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
@@ -165,11 +181,11 @@ pub(crate) fn pane_grid_lines_style(
 /// Each pane needs a fill of its own, or the line colour shows through it:
 /// give its `Content` [`crate::styles::pane`], or, for a pane whose fill
 /// lies on its device span below scale 1 as KDE lays it, no
-/// `Content::style` and its content in [`crate::part_box`] of the window's
+/// `Content::style` and its content in [`part_box`] of the window's
 /// frame (iced draws a `Content::style`'s fill where it puts its quad). A
 /// handle fill the theme leaves unstated draws no line at rest, as iced
 /// draws none (spec §10, rule 0). The fill under the grid is the crate's
-/// painter's, as [`crate::part_box`] draws a part.
+/// painter's, as [`part_box`] draws a part.
 ///
 /// Where the theme states `timings.drag_threshold_px`, a pane's drag
 /// starts only once the pointer lies more than it from the press, counted

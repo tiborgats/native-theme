@@ -128,10 +128,12 @@ where
 /// in it (a group at each end with a space between): the bar's row is as
 /// high as its highest tool item, and every tool item is that high, as
 /// Qt's tool bar gives its items one rect, its button at its own height
-/// half the room left below the row's top in whole pixels, the odd one
+/// half the room left below the row's top; where the theme states
+/// `toolbar.item_centring` `OddPixelBelow`, in whole pixels, the odd one
 /// below it (K266: a text-only button 30 high at 8 down beside a 22 px icon
 /// button 34 high at 6 down at 10 pt under kde-breeze, the bar 46; text
-/// buttons alone 42; at 9 pt 29 at 8 down). An item not wrapped in a
+/// buttons alone 42; at 9 pt 29 at 8 down), else at the exact half, as
+/// iced's row centres. An item not wrapped in a
 /// [`tool_item`] does not count to the row's height and stands where its
 /// row puts it. A vertical rule between the items (`rule::vertical`, whose
 /// height is `Fill`) may stand in any of the rows, at the bar's row height,
@@ -157,17 +159,25 @@ where
         Edge::Bottom,
         "toolbar.bar(NONE)",
         &r.toolbar.button_label(WidgetState::NONE),
-        Element::new(tool::Exact(content.into())),
+        Element::new(tool::Exact(
+            content.into(),
+            matches!(
+                r.toolbar.item_centring,
+                Some(native_theme::WholePixelCentring::OddPixelBelow)
+            ),
+        )),
     )
 }
 
 /// `item` as an item of a [`tool_bar`]'s row: inside a [`tool_bar`], as
 /// high as the bar's row, the height of its highest tool item, whatever row
 /// in the bar holds it, `item` at its own height in it, half the room left
-/// below the row's top in whole logical pixels and the odd one below
-/// `item`, as Qt places a tool button in its tool bar's row (K266: at 9 pt
-/// a text-only button 29 high at 8 down in the row of 34, not 8.5; at
-/// 13.5 pt the 22 px icon button 34 high at 7 down in the row of 37). Its
+/// below the row's top; where the bar's theme states
+/// `toolbar.item_centring` `OddPixelBelow`, in whole logical pixels and
+/// the odd one below `item`, as Qt places a tool button in its tool bar's
+/// row (K266: at 9 pt a text-only button 29 high at 8 down in the row of
+/// 34, not 8.5; at 13.5 pt the 22 px icon button 34 high at 7 down in the
+/// row of 37), else at the exact half. Its
 /// height is `Length::Shrink`: the rows holding it need no height of their
 /// own. Outside a [`tool_bar`] it is `item` as it is, at its own height,
 /// where its row puts it. The room above and below `item` is no part of
@@ -232,13 +242,16 @@ where
     )
 }
 
-/// `panel` in the middle of all the room it is given, as Kirigami's dialog
-/// stands in its window: half the room it leaves in from each edge, in
-/// whole logical pixels, the half rounded up (`Math.round((room − size) /
-/// 2)`, kde-more.md K269), where iced's centring stands it on the half.
-/// For a [`dialog`] panel of the application's own over its window;
-/// [`super::Dialog`] places its panel so itself.
+/// `panel` in the middle of all the room it is given, half the room it
+/// leaves in from each edge. Where `r` states Kirigami's placement of a
+/// dialog in its window (`layout.overlay_dialog_placement`, kde-breeze's)
+/// in whole logical pixels, the half rounded up (`Math.round((room − size)
+/// / 2)`, kde-more.md K269, K412), where iced's centring stands it on the
+/// half; else at the exact half, as iced centres. For a [`dialog`] panel of
+/// the application's own over its window; [`super::Dialog`] places its
+/// panel so itself.
 pub fn dialog_middle<'a, Message, Renderer>(
+    r: &ResolvedTheme,
     panel: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Element<'a, Message, Theme, Renderer>
 where
@@ -247,7 +260,12 @@ where
 {
     Element::new(placed::Placed {
         parts: vec![panel.into()],
-        rule: placed::Rule::Middle,
+        rule: placed::Rule::Middle {
+            kirigami: matches!(
+                r.layout.overlay_dialog_placement,
+                Some(native_theme::OverlayDialogPlacement::RoundedHalfUp)
+            ),
+        },
     })
 }
 
@@ -255,11 +273,14 @@ where
 /// `close` (a [`close_button`]) at its trailing one, from right to left
 /// where `r`'s direction is, the title's room ending `layout.widget_gap`
 /// before the button, as [`super::Dialog`] keeps them apart; as high as the
-/// higher of the two rounded up to a whole logical pixel, each centred
-/// down it in whole logical pixels: the title with the odd pixel above it, as
-/// Kirigami's beside its close button (kde-more.md K269: 25 high beside
-/// 34, 5 below the row's top, not 4.5), the close button with it below.
-/// [`super::Dialog`] lays its header so itself.
+/// higher of the two, each centred down it. Where the theme states
+/// Kirigami's title placement (`dialog.title_placement`, `RoundedHalfUp`)
+/// the height is rounded up to a whole logical pixel and each part stands
+/// on a whole one: the title with the odd pixel above it, as Kirigami's
+/// beside its close button (kde-more.md K269: 25 high beside 34, 5 below
+/// the row's top, not 4.5), the close button with it below; else each at
+/// the exact half, as iced centres. [`super::Dialog`] lays its header so
+/// itself.
 pub fn dialog_header<'a, Message, Renderer>(
     r: &ResolvedTheme,
     title: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -274,6 +295,7 @@ where
         rule: placed::Rule::Header {
             rtl: r.context.direction == native_theme::Direction::Rtl,
             gap: super::dialog::title_gap(r),
+            half_up: super::dialog::title_half_up(r),
         },
     })
 }

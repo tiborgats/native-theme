@@ -3,11 +3,11 @@ use iced::{Font, Pixels};
 use iced_core::Renderer as _;
 use iced_core::layout::Limits;
 use iced_core::{Widget, image};
-use native_theme::{Color as ModelColor, Corners, StrokeAlign, StrokeSide};
+use native_theme::{Color as ModelColor, Corners, RasterRule, StrokeAlign, StrokeSide};
 
 use super::*;
 use crate::shadow::tests::{Case, kde_cases, margin, physical, reference_of, sampled};
-use crate::widgets::window_scale;
+use crate::widgets::{window_scale, window_scale_ruled};
 
 type El = Element<'static, (), Theme, iced::Renderer>;
 
@@ -433,6 +433,19 @@ fn two_trees_drawn_alternately_each_meet_s4() {
     }
 }
 
+thread_local! {
+    /// The passes [`lay`] is handed while [`passes_laid`] records them.
+    pub(super) static LAID: std::cell::RefCell<Option<Vec<shadow::Pass>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The passes `draw` hands [`lay`], in order.
+pub(crate) fn passes_laid(draw: impl FnOnce()) -> Vec<shadow::Pass> {
+    LAID.with_borrow_mut(|laid| *laid = Some(Vec::new()));
+    draw();
+    LAID.with_borrow_mut(Option::take).unwrap_or_default()
+}
+
 /// What a [`Recorder`] was asked to fill, in order.
 #[derive(Default)]
 pub(crate) struct Recorder(pub(crate) Vec<(Quad, Background)>);
@@ -484,11 +497,25 @@ fn recorded(mut element: Element<'_, (), Theme, Recorder>, size: Size) -> Vec<(Q
 /// A part box of `part` on a 100 × 40 box at (10, 10), drawn on a
 /// [`Recorder`].
 fn quads_of(part: &PartStyle, wrap: Option<f32>) -> Vec<(Quad, Background)> {
+    quads_ruled(part, wrap, None)
+}
+
+/// [`quads_of`], the scale stated with the raster rule `rule` by
+/// [`window_scale_ruled`], or by [`window_scale`] itself where `rule` is
+/// `None`.
+fn quads_ruled(
+    part: &PartStyle,
+    wrap: Option<f32>,
+    rule: Option<RasterRule>,
+) -> Vec<(Quad, Background)> {
     let content = iced_widget::Space::new().width(100.0).height(40.0);
     let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
     let padded = iced_widget::container(boxed).padding(10.0);
     let element = match wrap {
-        Some(scale) => window_scale(Some(scale), padded),
+        Some(scale) => match rule {
+            Some(_) => window_scale_ruled(Some(scale), rule, padded),
+            None => window_scale(Some(scale), padded),
+        },
         None => padded.into(),
     };
     recorded(element, Size::new(120.0, 60.0))
@@ -1149,9 +1176,18 @@ fn no_quad_reaches_outside_the_box() {
 /// its share, placed by its middle floor(s × (X + 0.5)), X its column in the
 /// window, from right to left too (K256), also in a scroll area moved by a
 /// pixel; a line placed where it is drawn is not, and Mid #c4c8cc over
-/// white shows P18's #d3d6d9 at 0.75 and #e2e4e6 at 0.5 (K152, K239).
+/// white shows P18's #d3d6d9 at 0.75 and #e2e4e6 at 0.5 (K152, K239). All
+/// under Qt's raster rule, as kde-breeze states it.
 #[test]
 fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
+    crate::scale::with_raster(
+        Some(RasterRule::QtRaster),
+        pen_lines_on_the_pixel_holding_them,
+    );
+}
+
+/// The body of [`a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it`].
+fn pen_lines_on_the_pixel_holding_them() {
     let rows = |c: f32, scale: f32| thin_pen(1.0, c, scale).map(|(row, _)| row);
     let marks = [
         (0.9_f32, [9.0, 41.0, 73.0]),
@@ -1259,7 +1295,10 @@ fn a_header_separator_below_a_pixel_lies_where_qheaderview_draws_it() {
     for (scale, columns) in read {
         for (x, column) in [111.0, 209.0, 114.0, 212.0].into_iter().zip(columns) {
             let line = Rectangle::new(Point::new(x, 0.0), Size::new(1.0, 30.0));
-            let (thin, share) = pen_line(line, true, PenAt::Drawn, scale).unwrap_or_default();
+            let (thin, share) = crate::scale::with_raster(Some(RasterRule::QtRaster), || {
+                pen_line(line, true, PenAt::Drawn, scale)
+            })
+            .unwrap_or_default();
             assert_eq!(
                 ((thin.x * scale).round(), share),
                 (column, scale),
@@ -1290,7 +1329,8 @@ fn a_tab_line_below_a_pixel_is_one_row_at_its_share() {
         };
         for (scale, row) in [0.8_f32, 0.75, 0.5].into_iter().zip(rows) {
             let strip = iced_widget::container(indicator_line(look)).padding(3.0);
-            let quads = recorded(window_scale(Some(scale), strip), Size::new(100.0, 30.0));
+            let ruled = window_scale_ruled(Some(scale), Some(RasterRule::QtRaster), strip);
+            let quads = recorded(ruled, Size::new(100.0, 30.0));
             let [(line, Background::Color(color))] = quads.as_slice() else {
                 panic!("one quad at {scale}: {quads:?}")
             };
@@ -2303,7 +2343,10 @@ fn a_grid_below_a_pixel_lies_on_its_middle_both_ways() {
         ] {
             for (x, want) in columns.into_iter().zip(want) {
                 let line = Rectangle::new(Point::new(x, 0.0), Size::new(1.0, 30.0));
-                let (line, _) = pen_line(line, true, PenAt::Middle, scale).unwrap_or_default();
+                let (line, _) = crate::scale::with_raster(Some(RasterRule::QtRaster), || {
+                    pen_line(line, true, PenAt::Middle, scale)
+                })
+                .unwrap_or_default();
                 assert_eq!((line.x * scale).round(), want, "{order} {x} at {scale}");
             }
         }
@@ -2618,9 +2661,10 @@ fn a_scroll_bar_thumb_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
 /// high at y 12 at 0.9 and 35 high at y 4 at 0.6 paints the rows K254's
 /// readings give, s × y + 0.2 to s × y + 29.2 and s × y − 0.4 to
 /// s × y + 19.6 (`out_p21f_combo_table.txt`), and nothing on the row
-/// before or after them; a hovered table cell's half pen (K217: 0.5 wide
-/// inside, #3daee9 at alpha 0.8 over #c4e6f8) is Qt's 1 px pen on the edge
-/// cut to the cell: on an edge on a whole device pixel #9bd5f3 at 0.75 and
+/// before or after them; a hovered table cell's pen (K217, K449: 1 wide on
+/// its edge, #3daee9 at alpha 0.8 over #c4e6f8, under the cell's own clip
+/// on whole device pixels) is Qt's 1 px pen on the edge cut to the cell,
+/// no widget stated: on an edge on a whole device pixel #9bd5f3 at 0.75 and
 /// #a9dbf5 at 0.5, nothing before it, and on a top on device 22.5 at 0.75
 /// no pen and no fill on row 22, the fill alone on row 23.
 #[test]
@@ -2675,7 +2719,7 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
         let canvas = Size::new(440.0, 400.0);
         let mut renderer = renderer();
         renderer.reset(Rectangle::with_size(canvas));
-        crate::scale::with_scale(Some(scale), || {
+        crate::scale::with_qt_scale(Some(scale), || {
             crate::scale::with_widget(bounds, || paint_part(&mut renderer, bounds, &look));
         });
         let wide = (canvas.width * scale).round() as usize;
@@ -2690,6 +2734,7 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
             .collect();
         assert_eq!(painted, (rows.0..=rows.1).collect::<Vec<_>>(), "at {scale}");
     }
+    // The cell's own clip (K449) cuts it, no widget stated.
     let cell = Rectangle::new(Point::new(8.0, 30.0), Size::new(100.0, 30.0));
     let hovered = |name, across, upright, read: Read| FrameEdge {
         name,
@@ -2699,7 +2744,7 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
         bounds: cell,
         across,
         upright,
-        whole: true,
+        whole: false,
         alpha: 0.8,
         align: StrokeAlign::Inside,
         read,
@@ -2721,9 +2766,18 @@ fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
             &[(0.75, &[(22, WHITE), (23, 0xc4e6f8)])],
         ),
     ];
-    let misses = frame_misses(&edges, |edge| edge_part(edge, 0.5))?;
+    let misses = frame_misses(&edges, |edge| clipped(edge_part_at(edge, 1.0, Some(0.0))))?;
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
+}
+
+/// `part` with its fill and stroke cut to its box on whole device pixels
+/// (`PartClip::DevicePixelBox`), as kde-breeze's table cell states it
+/// (K217, K449).
+fn clipped(mut part: PartStyle) -> PartStyle {
+    part.clip = Some(native_theme::PartClip::DevicePixelBox);
+    part.stated |= PartStated::CLIP;
+    part
 }
 
 /// Per scale, the device pixels across a [`FrameEdge`] and KDE's colours.
@@ -2834,9 +2888,9 @@ fn frame_misses(
     Ok(misses)
 }
 
-/// The RGBA pixels of `look` painted on `bounds` at `scale` over `ground`,
-/// in the `widget` its painter states if any, and how many pixels wide a
-/// row of them is.
+/// The RGBA pixels of `look` painted on `bounds` at `scale` over `ground`
+/// under Qt's raster rule, as kde-breeze states it, in the `widget` its
+/// painter states if any, and how many pixels wide a row of them is.
 fn part_shot(
     look: &Look,
     bounds: Rectangle,
@@ -2862,7 +2916,7 @@ fn part_shot_by(
     let canvas = Size::new(440.0 / scale, 400.0 / scale);
     let mut renderer = renderer();
     renderer.reset(Rectangle::with_size(canvas));
-    crate::scale::with_scale(Some(scale), || match widget {
+    crate::scale::with_qt_scale(Some(scale), || match widget {
         Some(widget) => crate::scale::with_widget(widget, || {
             paint(&mut renderer, bounds, look);
         }),
@@ -3080,7 +3134,8 @@ fn below_one_a_part_narrower_than_its_pen_is_still_drawn() -> Mapped<()> {
 
 /// K217's hovered cell's pen below scale 1 (probe G8, K449): Qt's 1 px
 /// pen at alpha 0.8 on the cell's edge, T cut to the cell's device span
-/// r(a)..r(b) − 1. Over white, without the fill, the inner pixel of an
+/// r(a)..r(b) − 1 by the cell's own clip (`PartClip::DevicePixelBox`), no
+/// widget stated. Over white, without the fill, the inner pixel of an
 /// edge on a whole device pixel holds the pen at alpha 0.36, 0.32, 0.30,
 /// 0.28, 0.24, 0.20 at 0.9 to 0.5; at 0.75 a right edge on device x.5 at
 /// 0.6, a left edge on x.25 at 0.45, and one on x.5 nothing (its pixel
@@ -3091,17 +3146,18 @@ fn a_hovered_cells_pen_below_a_pixel_is_t_cut_to_the_cell() -> Mapped<()> {
     let mut part = PartStyle::default();
     let pen = rgb(0x3daee9);
     part.stroke = Stroke::uniform_aligned(
-        0.5,
+        1.0,
         ModelColor::new(pen.r, pen.g, pen.b, 0.8),
         StrokeAlign::Inside,
     );
-    part.stated = PartStated::STROKE;
-    let look = Look::of(&part, "test", None)?;
+    part.stroke_inset = Some(0.0);
+    part.stated = PartStated::STROKE | PartStated::STROKE_INSET;
+    let look = Look::of(&clipped(part), "test", None)?;
     // The red channel over white of the pen at `alpha`.
     let red = |alpha: f32| 255.0 - (255.0 - 61.0) * alpha;
     let mut misses = Vec::new();
     let mut check = |cell: Rectangle, scale: f32, column: usize, alpha: f32| {
-        let (rgba, wide) = part_shot(&look, cell, Some(cell), scale, WHITE);
+        let (rgba, wide) = part_shot(&look, cell, None, scale, WHITE);
         let row = ((cell.y + cell.height / 2.0) * scale) as usize;
         let got = rgba.get((row * wide + column) * 4).copied().map(f32::from);
         if got.is_none_or(|got| (got - red(alpha)).abs() > 2.0) {
@@ -3141,7 +3197,8 @@ fn a_hovered_cells_pen_below_a_pixel_is_t_cut_to_the_cell() -> Mapped<()> {
 /// alpha times its share of that pixel (design run 13), the fill ending by
 /// the width stated: down the middle of the top side, each device pixel's
 /// cell is the band's alpha by the part of the pixel the band covers, over
-/// the fill by the part the fill covers.
+/// the fill by the part the fill covers. Under Qt's raster rule, as
+/// kde-breeze states it.
 #[test]
 fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
     let line = ModelColor::new(0.2, 0.3, 0.4, 0.8);
@@ -3152,7 +3209,7 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
     let overlap = |j: f64, from: f64, to: f64| ((j + 1.0).min(to) - j.max(from)).max(0.0);
     for (scale, share) in [(1.0_f32, 0.5), (1.25, 0.625), (2.0, 1.0)] {
         let s = f64::from(scale);
-        let quads = quads_of(&part, Some(scale));
+        let quads = quads_ruled(&part, Some(scale), Some(RasterRule::QtRaster));
         let (top, x) = (10.0 * s, (60.0 * s).floor() + 0.5);
         for j in [
             top.floor() - 1.0,
@@ -3181,6 +3238,55 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
             );
         }
     }
+}
+
+/// A theme that states no raster rule (adwaita, every preset but
+/// kde-breeze) gets iced's own pixels at 0.75: a part's fill and its line 1
+/// wide are quads, the line's border 1 logical pixel wide at its own alpha,
+/// and nothing is laid by Qt's raster engine or its thin pen; the same part
+/// under kde-breeze's rule is laid by Qt's pen (K388, K389). A tree wrapped
+/// by [`window_scale`], which states no rule, draws no Qt pixel at 0.75, 1
+/// and 2 either.
+#[test]
+fn a_theme_with_no_raster_rule_gets_iceds_own_pixels() {
+    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(r.layout.raster_rule, None);
+    let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(kde.layout.raster_rule, Some(RasterRule::QtRaster));
+    let line = ModelColor::new(0.2, 0.3, 0.4, 0.8);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::WHITE);
+    part.stroke = Stroke::uniform_aligned(1.0, line, StrokeAlign::Inside);
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    let mut quads = Vec::new();
+    let laid = passes_laid(|| quads = quads_ruled(&part, Some(0.75), r.layout.raster_rule));
+    assert!(laid.is_empty(), "{laid:?}");
+    let borders: Vec<_> = quads
+        .iter()
+        .filter(|(quad, _)| quad.border.width > 0.0)
+        .map(|(quad, _)| (quad.border.width, quad.border.color.a))
+        .collect();
+    assert_eq!(borders, vec![(1.0, 0.8)], "{quads:?}");
+    let ruled = passes_laid(|| {
+        let _ = quads_ruled(&part, Some(0.75), kde.layout.raster_rule);
+    });
+    assert!(
+        ruled
+            .iter()
+            .any(|pass| matches!(pass.qt, Some(shadow::Qt::Pen { .. }))),
+        "{ruled:?}"
+    );
+    for scale in [0.75_f32, 1.0, 2.0] {
+        let laid = passes_laid(|| {
+            let _ = quads_of(&part, Some(scale));
+        });
+        assert!(laid.is_empty(), "window_scale at {scale}: {laid:?}");
+    }
+    assert_eq!(thin_pen(1.0, 26.0, 0.75), None);
+    let qt = crate::scale::with_raster(kde.layout.raster_rule, || thin_pen(1.0, 26.0, 0.75));
+    assert_eq!(qt, Some((19.0, 0.75)), "K164's line at 0.75");
 }
 
 /// A look faded as one over a backdrop shows, at every alignment of its
@@ -3270,7 +3376,7 @@ fn below_one_a_fading_part_in_layers_lies_on_its_span() -> Mapped<()> {
     for scale in [0.9_f32, 0.75, 0.6, 0.5] {
         let mut renderer = renderer();
         renderer.reset(canvas);
-        let layered = crate::scale::with_scale(Some(scale), || {
+        let layered = crate::scale::with_qt_scale(Some(scale), || {
             crate::scale::with_widget(bounds, || {
                 crate::opacity::with_opacity(0.5, || {
                     paint_part_layered(&mut renderer, bounds, &look, canvas)
@@ -3350,7 +3456,7 @@ fn below_one_a_fading_part_with_an_inner_shadow_lies_on_its_span() -> Mapped<()>
     for scale in [0.9_f32, 0.75, 0.6, 0.5] {
         let mut renderer = renderer();
         renderer.reset(canvas);
-        crate::scale::with_scale(Some(scale), || {
+        crate::scale::with_qt_scale(Some(scale), || {
             crate::scale::with_widget(bounds, || {
                 crate::opacity::with_opacity(0.5, || paint_part(&mut renderer, bounds, &look))
             })
@@ -4282,7 +4388,12 @@ fn left_edge_of(
 /// half-way along its straight side (kde-more.md K172); a side bar
 /// row under the pointer with and without the view's focus (K167); a
 /// pressed tag, one tone at 2 too, as its fill ends at the line's inner
-/// edge (K216); a table's cell under the pointer, half the pen (K217).
+/// edge (K216); a table's cell under the pointer, the pen of 1 on its edge
+/// cut by the cell's clip on whole device pixels (K217, K449): its inner
+/// half at 1 and 2, Qt's 1 px pen at 0.75 and 0.5, and at 1.25 on an edge
+/// at device 151.25 the band's 0.875 of pixel 151, which the clip's mask
+/// holds whole (probe Q30, K735), the pixel outside the edge the view's
+/// base.
 #[test]
 fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str> {
     use native_theme::{ListQuery, ListVariant, Preset, ThemeContext};
@@ -4343,8 +4454,95 @@ fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str>
     let cell = r
         .list
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
-    assert_edge(&cell, base, 1.0, &[0x8fd0f2], "a cell", square);
-    assert_edge(&cell, base, 2.0, &[0x58b9ec], "a cell", square);
+    assert_eq!(cell.clip, Some(native_theme::PartClip::DevicePixelBox));
+    assert_eq!(base, Color::WHITE);
+    let look = Look::of(&cell, "list.highlight", None).map_err(|_| "the cell")?;
+    // A left edge on a whole device pixel at 1, 2, 0.75 and 0.5; at 1.25 on
+    // device 151.25 (K735), which the clip's mask holds from 151: that
+    // pixel keeps the band's own coverage, 0.875 of it.
+    for (x, scale, want) in [
+        (8.0, 1.0, 0x8fd0f2),
+        (8.0, 2.0, 0x58b9ec),
+        (8.0, 0.75, 0x9bd5f3),
+        (8.0, 0.5, 0xa9dbf5),
+        (121.0, 1.25, 0x6ac0ed),
+    ] {
+        let bounds = Rectangle::new(Point::new(x, 20.0), Size::new(100.0, 30.0));
+        let (rgba, wide) = part_shot(&look, bounds, None, scale, 0xffffff);
+        let row = ((bounds.y + bounds.height / 2.0) * scale) as usize;
+        let edge = (x * scale) as usize;
+        for (column, want, what) in [
+            (edge - 1, 0xffffff_u32, "outside the edge"),
+            (edge, want, "on the edge"),
+        ] {
+            let start = (row * wide + column) * 4;
+            let got = rgba.get(start..start + 3).unwrap_or_default();
+            let [_, red, green, blue] = want.to_be_bytes();
+            let near = got.len() == 3
+                && got
+                    .iter()
+                    .zip([red, green, blue])
+                    .all(|(got, want)| got.abs_diff(want) <= 2);
+            assert!(
+                near,
+                "a cell at {scale}, {what}: {got:02x?}, not {want:06x}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// With no scale stated a hovered table cell's pen of 1 on its edge is cut
+/// by the cell's clip on whole device pixels as under a stated one (K449;
+/// review 43, S1): on a cell from 10.3 to 110.3 the mask holds pixels 10
+/// to 109, so pixels 9 and 110 keep the view's base, and pixels 11 and 108,
+/// which the pen's band does not reach, are the cell's inside.
+#[test]
+fn with_no_scale_stated_a_cells_pen_is_cut_by_its_clip() -> Result<(), &'static str> {
+    use native_theme::{ListQuery, ListVariant, Preset, ThemeContext};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let base = r.colors.view.background.map(to_color).ok_or("view")?;
+    assert_eq!(base, Color::WHITE);
+    let cell = r
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    assert_eq!(cell.clip, Some(native_theme::PartClip::DevicePixelBox));
+    let look = Look::of(&cell, "list.highlight", None).map_err(|_| "the cell")?;
+    let bounds = Rectangle::new(Point::new(10.3, 20.0), Size::new(100.0, 30.0));
+    let canvas = Size::new(200.0, 80.0);
+    let mut renderer = renderer();
+    renderer.reset(Rectangle::with_size(canvas));
+    assert_eq!(crate::scale::stated(), None);
+    paint_part(&mut renderer, bounds, &look);
+    let physical = Size::new(canvas.width as u32, canvas.height as u32);
+    let rgba = renderer.screenshot(physical, 1.0, Color::WHITE);
+    let pixel = |x: usize| {
+        let start = (35 * canvas.width as usize + x) * 4;
+        rgba.get(start..start + 3)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default()
+    };
+    let inside = pixel(60);
+    let near = |got: &[u8], want: &[u8]| {
+        got.len() == 3
+            && got
+                .iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(*want) <= 2)
+    };
+    for x in [9, 110] {
+        assert!(near(&pixel(x), &[0xff; 3]), "pixel {x}: {:02x?}", pixel(x));
+    }
+    for x in [11, 108] {
+        assert!(
+            near(&pixel(x), &inside),
+            "pixel {x}: {:02x?}, not the inside {inside:02x?}",
+            pixel(x)
+        );
+    }
+    for x in [10, 109] {
+        assert!(!near(&pixel(x), &inside), "pixel {x}: the pen");
+    }
     Ok(())
 }
 
@@ -5041,8 +5239,8 @@ pub(crate) fn painted(
 }
 
 /// `element`, `bounds`'s size, drawn on `renderer` at `bounds`'s place in a
-/// window at `scale` ([`window_scale`]), on a canvas 80 logical pixels
-/// square.
+/// window at `scale` under Qt's raster rule ([`window_scale_ruled`]), on a
+/// canvas 80 logical pixels square.
 fn draw_at(
     renderer: &mut iced::Renderer,
     element: Element<'_, (), Theme, iced::Renderer>,
@@ -5055,8 +5253,9 @@ fn draw_at(
         left: bounds.x,
         ..iced_core::Padding::ZERO
     };
-    let mut element: Element<'_, (), Theme, iced::Renderer> = window_scale(
+    let mut element: Element<'_, (), Theme, iced::Renderer> = window_scale_ruled(
         Some(scale),
+        Some(RasterRule::QtRaster),
         iced_widget::container(element).padding(padding),
     );
     let mut tree = Tree::new(&element);
@@ -5077,8 +5276,9 @@ fn draw_at(
     );
 }
 
-/// `element` drawn on `renderer` from `at` in a window at `scale`
-/// ([`window_scale`]), on a canvas 80 logical pixels square, and the box
+/// `element` drawn on `renderer` from `at` in a window at `scale` under
+/// Qt's raster rule ([`window_scale_ruled`]), on a canvas 80 logical pixels
+/// square, and the box
 /// of every node of its layout, the window's first.
 fn draw_from(
     renderer: &mut iced::Renderer,
@@ -5098,8 +5298,9 @@ fn draw_from(
         left: at.x,
         ..iced_core::Padding::ZERO
     };
-    let mut element: Element<'_, (), Theme, iced::Renderer> = window_scale(
+    let mut element: Element<'_, (), Theme, iced::Renderer> = window_scale_ruled(
         Some(scale),
+        Some(RasterRule::QtRaster),
         iced_widget::container(element).padding(padding),
     );
     let mut tree = Tree::new(&element);
@@ -5322,7 +5523,7 @@ fn a_container_styles_ground_lies_where_iced_puts_its_quad() -> Result<(), Strin
                 iced_widget::container::draw_background(renderer, &style, bounds);
             })?;
             let ours = painted(name, scale, bounds, |renderer| {
-                crate::scale::with_scale(Some(scale), || {
+                crate::scale::with_qt_scale(Some(scale), || {
                     crate::scale::with_widget(bounds, || paint_part(renderer, bounds, &look));
                 });
             })?;
@@ -5402,7 +5603,7 @@ fn whole_canvas(
     let mut renderer = renderer_of(backend).ok_or_else(|| format!("no {backend} renderer"))?;
     let canvas = Rectangle::with_size(Size::new(80.0, 80.0));
     renderer.reset(canvas);
-    let layered = crate::scale::with_scale(Some(scale), || {
+    let layered = crate::scale::with_qt_scale(Some(scale), || {
         crate::scale::with_widget(bounds, || {
             crate::opacity::with_opacity(opacity, || {
                 paint_part_layered(&mut renderer, bounds, look, canvas)
@@ -5537,4 +5738,38 @@ fn a_square_part_fades_as_its_pixels_at_rest() -> Result<(), String> {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
+}
+
+/// Review 44's question: where the part painter's own path does not draw
+/// a clipped part's uniform line (`qt_part` gives up where core lays
+/// nothing for a path or the cells are too many), `stroke` draws its band
+/// with its centre at the stated inset at every scale: below 1 the band
+/// one device pixel wide ([`band`]), so the box grows by half that band
+/// less the inset, not by half the line's own width. At 0.75 a 1 px line
+/// at the inset 0 is 4/3 wide, the box 2/3 out; at 1 and 2 half a pixel.
+#[test]
+fn a_clipped_band_has_its_centre_at_the_inset() {
+    let bounds = Rectangle::new(Point::new(10.0, 20.0), Size::new(100.0, 30.0));
+    for scale in [0.6_f32, 0.75, 0.9, 1.0, 1.25, 2.0] {
+        for inset in [0.0_f32, 0.25] {
+            let (width, _) = band(1.0, scale);
+            let (grown, _, layer) = crate::scale::with_clip(Some(bounds), || {
+                clipped_band(bounds, [0.0; 4], width, Some(inset), scale)
+            });
+            let what = format!("at {scale}, inset {inset}");
+            assert!(layer.is_some(), "{what}: no layer");
+            for (outer, edge, inward) in [
+                (grown.x, bounds.x, 1.0),
+                (grown.y, bounds.y, 1.0),
+                (grown.x + grown.width, bounds.x + bounds.width, -1.0),
+                (grown.y + grown.height, bounds.y + bounds.height, -1.0),
+            ] {
+                let centre = outer + inward * width / 2.0;
+                assert!(
+                    (centre - (edge + inward * inset)).abs() < 1e-4,
+                    "{what}: the band's centre {centre} against the edge {edge}"
+                );
+            }
+        }
+    }
 }

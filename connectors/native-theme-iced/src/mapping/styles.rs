@@ -2370,7 +2370,7 @@ pub fn expander(
 /// container's shadow is as `shadow` gives it where the frame is drawn.
 ///
 /// Below scale 1 iced lays a container's ground where it puts its quad, not
-/// on KDE's device span; [`crate::part_box`] of `expander.container(NONE)`
+/// on KDE's device span; [`crate::widgets::part_box`] of `expander.container(NONE)`
 /// draws the frame through the connector's painter, on the span.
 ///
 /// # Errors
@@ -2507,7 +2507,7 @@ pub fn pane_grid(
 /// pane leaves it bare.
 ///
 /// Below scale 1 iced lays a pane's fill where it puts its quad, not on
-/// KDE's device span; a pane's content in [`crate::part_box`] of the
+/// KDE's device span; a pane's content in [`crate::widgets::part_box`] of the
 /// window's frame, with no `Content::style`, is drawn through the
 /// connector's painter, on the span.
 ///
@@ -2669,14 +2669,15 @@ impl RoleColors {
 /// `warning`, `danger`) with the role's fill and the text on it
 /// ([`StatusRole`]), in the theme's corners and line: a status's
 /// `message.container` of its kind (`colors.error`'s of
-/// `StatusKind::Error`), the accent's and the secondary role's the card's
-/// (`card.container(NONE)`, as [`container_card`] reads it), each iced's
-/// own container's, square and no line, where the theme states it not. A
+/// `StatusKind::Error`), each iced's own class's where the theme states it
+/// not; the accent's and the secondary role's iced's own, as no part of the
+/// model is theirs: no line and corners of 2 (iced_widget 0.14.2
+/// `src/container.rs`, `style`, `border::rounded(2)`). A
 /// message's box of its own, its icon and its text, or a badge, read the
 /// theme's parts `message` and `badge` instead.
 ///
 /// Below scale 1 iced lays a container's ground where it puts its quad, not
-/// on KDE's device span; [`crate::part_box`] of the part draws it through
+/// on KDE's device span; [`crate::widgets::part_box`] of the part draws it through
 /// the connector's painter, on the span.
 ///
 /// # Errors
@@ -2695,16 +2696,26 @@ pub fn container_status(
         StatusRole::Danger => Some(StatusKind::Error),
     };
     let outline = match kind {
-        Some(kind) => outline_or_iced!(r.message.container(kind), "message.container")?,
-        None => outline_or_iced!(r.card.container(WidgetState::NONE), "card.container(NONE)")?,
+        Some(kind) => part_outline!(r.message.container(kind), "message.container")?,
+        None => PartOutline {
+            stroke: None,
+            radius: None,
+        },
     };
     Ok(move |theme: &Theme| {
         let (fill, text) = colors.on(theme.extended_palette());
+        let iced = match role {
+            StatusRole::Accent => iced_widget::container::primary(theme),
+            StatusRole::Secondary => iced_widget::container::secondary(theme),
+            StatusRole::Success => iced_widget::container::success(theme),
+            StatusRole::Warning => iced_widget::container::warning(theme),
+            StatusRole::Danger => iced_widget::container::danger(theme),
+        };
         iced_widget::container::Style {
             background: Some(iced_core::Background::Color(fill)),
             text_color: Some(text),
-            border: outline.over(fill),
-            ..iced_widget::container::Style::default()
+            border: outline.or(iced.border).over(fill),
+            ..iced
         }
     })
 }

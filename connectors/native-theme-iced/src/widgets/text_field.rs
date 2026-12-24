@@ -57,13 +57,12 @@ pub(crate) struct TextLook {
     /// `colors.text_selection.foreground`.
     pub(crate) selected: Color,
     /// The selection's fill while the window is in the background:
-    /// `colors.text_selection.unfocused_background`; where the theme leaves
-    /// that unstated, `colors.selection.unfocused_background`, as the model
-    /// does not yet inherit the one from the other; the focused fill,
-    /// `colors.text_selection.background`, where neither is stated, which
-    /// is iced's own behaviour (iced draws one selection colour whatever
-    /// the window's focus): the toolkit's own where the theme states none,
-    /// rule 0 (0.8.0 spec §10).
+    /// `colors.text_selection.unfocused_background`; the focused fill,
+    /// `colors.text_selection.background`, where it is unstated, which is
+    /// iced's own behaviour (iced draws one selection colour whatever the
+    /// window's focus): the toolkit's own where the theme states none, rule
+    /// 0 (0.8.0 spec §10). A list's selection (`colors.selection`) is not a
+    /// text's.
     pub(crate) unfocused_background: Color,
     /// The selected text's colour then, the same way from
     /// `unfocused_foreground`, else `colors.text_selection.foreground`.
@@ -83,22 +82,13 @@ pub(crate) fn text_look(r: &ResolvedTheme) -> Mapped<TextLook> {
         Some(_) => return Err(Unmapped("caret.width")),
     };
     let text = &r.colors.text_selection;
-    let view = &r.colors.selection;
     Ok(TextLook {
         caret: to_color(r.colors.caret),
         caret_width,
         blink: Blink::of(&r.caret),
         selected: to_color(text.foreground),
-        unfocused_background: to_color(
-            text.unfocused_background
-                .or(view.unfocused_background)
-                .unwrap_or(text.background),
-        ),
-        unfocused_foreground: to_color(
-            text.unfocused_foreground
-                .or(view.unfocused_foreground)
-                .unwrap_or(text.foreground),
-        ),
+        unfocused_background: to_color(text.unfocused_background.unwrap_or(text.background)),
+        unfocused_foreground: to_color(text.unfocused_foreground.unwrap_or(text.foreground)),
     })
 }
 
@@ -394,8 +384,8 @@ where
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
 /// has passed, as GTK keeps it. While the window is in the background a
 /// selection keeps its place, in `colors.text_selection.unfocused_background`
-/// and `unfocused_foreground` (`colors.selection`'s, each, where the theme
-/// leaves them unstated), and no caret shows. The theme's focus ring is
+/// and `unfocused_foreground` (the focused selection's, each, where the
+/// theme leaves them unstated, as iced draws it), and no caret shows. The theme's focus ring is
 /// drawn round the field while it holds the focus, as
 /// [`crate::focus_rings_with`] draws it, so it needs no ring round it.
 ///
@@ -428,6 +418,9 @@ where
     place: Option<FieldText>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
+    /// `input.interaction` `QLineEdit`: Escape passes on, as Qt's line
+    /// edit leaves it (K264); else iced's field takes it.
+    qt_escape: bool,
 }
 
 impl<'a, Message, Renderer> TextField<'a, Message, Renderer>
@@ -469,6 +462,10 @@ where
             place: FieldText::of(&r.input),
             ring,
             key_ring,
+            qt_escape: matches!(
+                r.input.interaction,
+                Some(native_theme::InputInteraction::QLineEdit)
+            ),
         })
     }
 
@@ -863,6 +860,10 @@ where
         let Some(child) = tree.children.first_mut() else {
             return;
         };
+        if self.on_input.is_none() {
+            let mut disabled = super::mnemonic::Disabled(self.id.clone());
+            operation.custom(self.id.as_ref(), layout.bounds(), &mut disabled);
+        }
         Widget::operate(&mut self.input, child, layout, renderer, operation);
         if let Some(input) = state_mut::<text_input::State<Renderer::Paragraph>>(child) {
             let mut place = CaretPlace {
@@ -904,9 +905,11 @@ where
             }
         }
         // iced's field gives up the focus at Escape and keeps the key; Qt's
-        // passes it on, to a dialog that it closes (`QWidgetLineControl::
-        // processKeyEvent`, `QDialog::keyPressEvent`, Qt 6.12.1).
+        // passes it on, to a dialog that it closes (kde-more.md K264, K359:
+        // a line edit ignores Escape, one press closes its `QDialog`), where
+        // the theme states `input.interaction` `QLineEdit`.
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
+            && self.qt_escape
             && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
         {
             return;

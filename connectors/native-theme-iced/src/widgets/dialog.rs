@@ -14,7 +14,10 @@ use iced_core::{
 };
 use iced_widget::Space;
 use native_theme::icons::IconSet;
-use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke, WidgetState};
+use native_theme::{
+    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle, Direction,
+    Edges, OverlayDialogPlacement, ResolvedTheme, Stroke, WidgetState,
+};
 
 use super::appear::{Appear, Comings};
 use super::baseline::NOISE;
@@ -56,10 +59,24 @@ pub(crate) struct DialogLook {
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
     button_gap: f32,
+    /// Where the buttons stand along the footer (`dialog.button_align`):
+    /// the trailing end where the theme states none.
+    button_align: Option<DialogButtonAlign>,
     rtl: bool,
     comings: Comings,
     /// How far below its place the panel stands at no opacity.
     rise: f32,
+    /// Whether the theme states Kirigami's placement of a dialog in its
+    /// window's overlay (`layout.overlay_dialog_placement`,
+    /// `RoundedHalfUp`: kde-more.md K412, K269 (3)): the overlay the
+    /// window as KDE holds it below scale 1, the panel at half the spare
+    /// room with the half up, its fill an item of Qt Quick's scene graph.
+    kirigami: bool,
+    /// Whether the theme states Kirigami's placement of the title beside
+    /// the close button (`dialog.title_placement`, `RoundedHalfUp`:
+    /// kde-more.md K269 (4), K334 (4)): each in whole pixels, the title
+    /// with the odd one above it.
+    title_half_up: bool,
 }
 
 /// The paddings of the header, the content and the footer.
@@ -165,13 +182,28 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         margin: d.window_margin.unwrap_or_default().max(0.0),
         from_content: d.width_from_content != Some(false),
         button_gap: d.button_gap,
+        button_align: d.button_align,
         rtl: r.context.direction == Direction::Rtl,
         comings: Comings::dialog(r),
         rise: match d.entrance {
             Some(DialogEntranceStyle::FadeRise) => d.entrance_distance.unwrap_or_default(),
             _ => 0.0,
         },
+        kirigami: matches!(
+            r.layout.overlay_dialog_placement,
+            Some(OverlayDialogPlacement::RoundedHalfUp)
+        ),
+        title_half_up: title_half_up(r),
     })
+}
+
+/// Whether `r` states Kirigami's placement of a dialog's title beside its
+/// close button (`dialog.title_placement`).
+pub(super) fn title_half_up(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.dialog.title_placement,
+        Some(native_theme::DialogTitlePlacement::RoundedHalfUp)
+    )
 }
 
 /// The icon of a dialog's accepting button (`accept`), or of the one that
@@ -200,10 +232,15 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// A dialog over `base`, the window it belongs to: the window dimmed by
 /// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
 /// content, which scrolls where it has no room, and a row of buttons.
-/// The panel stands half the room it leaves in from each edge in whole
-/// pixels, the half rounded up, and the title beside the close button
-/// half the header's room left below its top, the odd pixel above it, as
-/// Kirigami's (kde-more.md K269).
+/// The panel stands half the room it leaves in from each edge; where the
+/// theme states Kirigami's placement (`layout.overlay_dialog_placement`,
+/// kde-breeze's) in whole pixels, the half rounded up, in the window's
+/// overlay as KDE holds it below scale 1, its fill on the device pixels Qt
+/// Quick's scene graph gives it (kde-more.md K269, K412). The title beside
+/// the close button stands half the header's room left below its top;
+/// where the theme states Kirigami's title placement
+/// (`dialog.title_placement`), on a whole pixel, the odd one above it, as
+/// Kirigami's (K269 (4)).
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
@@ -319,8 +356,10 @@ where
     }
 
     /// The buttons under the content, from the leading one to the trailing
-    /// one, `dialog.button_gap` apart at the panel's trailing end: under a
-    /// right-to-left theme at its left, the first one rightmost. Those that
+    /// one, `dialog.button_gap` apart at the end `dialog.button_align`
+    /// names (its start, its middle or its end), the panel's trailing end
+    /// where it names none: under a right-to-left theme the ends swap, the
+    /// first button rightmost. Those that
     /// do not fit beside the others go to a further row, as far below as the
     /// buttons are apart. A space that fills parts the buttons before it
     /// from those after it and does not widen the panel.
@@ -337,6 +376,59 @@ where
         ));
         self.has_footer = true;
         self
+    }
+
+    /// The buttons under the content by their roles, laid as
+    /// [`Self::footer`] lays its own, in the order the theme gives the
+    /// roles (`DialogWidget::button_places`; kde-breeze's Help, Reset,
+    /// Yes, No, the accepting buttons, Apply, Discard, the rejecting ones
+    /// and the application's own actions last, kde-more.md K375, K378),
+    /// else in the order of `buttons`. Each is a [`ButtonKind::Plain`]
+    /// push button of its label, its icon before it where the application
+    /// names one; a press sends `on_press` with the button's index in
+    /// `buttons`. The default button, drawn as `button.body(DEFAULT)`,
+    /// which Enter presses ([`ButtonKind::Default`]): none where the theme
+    /// states none (`dialog.default_button` `None`, kde-breeze's: Return
+    /// and Enter press nothing, K377); where it names a role, the first of
+    /// `buttons` of that role, none where none is (K374); where it states
+    /// none, the one the application marks
+    /// ([`DialogButton::default_where_unstated`]). Escape and a press
+    /// outside the panel send [`Self::on_dismiss`]'s message, as without
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] where the theme states the push button's or the
+    /// default button's style in a form iced cannot draw.
+    pub fn buttons(
+        self,
+        r: &ResolvedTheme,
+        buttons: &[DialogButton],
+        on_press: impl Fn(usize) -> Message,
+    ) -> Mapped<Self> {
+        let (order, default) = role_row(r, buttons);
+        let label_style = r.button.label(WidgetState::NONE);
+        let mut row = Vec::with_capacity(order.len());
+        for index in order {
+            let Some(button) = buttons.get(index) else {
+                continue;
+            };
+            let kind = if default == Some(index) {
+                ButtonKind::Default
+            } else {
+                ButtonKind::Plain
+            };
+            let label = TextLine::new(r, &label_style, button.label.clone());
+            let mut made = Button::new(r, kind, label)?.on_press_maybe(Some(on_press(index)));
+            if let Some(icon) = &button.icon {
+                made = made.icon(icon.clone());
+            }
+            if let Some(id) = &button.id {
+                made = made.id(id.clone());
+            }
+            row.push(Element::from(made));
+        }
+        Ok(self.footer(row))
     }
 
     /// The message Escape, a press and release outside the panel and, where
@@ -364,6 +456,83 @@ where
         self.id = Some(id.into());
         self
     }
+}
+
+/// A button of a [`Dialog`]'s row of roles ([`Dialog::buttons`]): its
+/// role, which gives its place where the theme states the roles' order,
+/// its label and, where the application names one, its icon.
+#[derive(Clone, Debug)]
+pub struct DialogButton {
+    role: DialogButtonRole,
+    label: String,
+    icon: Option<Icon>,
+    id: Option<widget::Id>,
+    default: bool,
+}
+
+impl DialogButton {
+    /// A button of `role` showing `label`.
+    #[must_use]
+    pub fn new(role: DialogButtonRole, label: impl Into<String>) -> Self {
+        Self {
+            role,
+            label: label.into(),
+            icon: None,
+            id: None,
+            default: false,
+        }
+    }
+
+    /// The icon before the label. No theme datum names a role's icon:
+    /// `dialog.button_icons` names OK's and Cancel's alone
+    /// ([`dialog_button_icon`]), and the accepting role holds OK and Save
+    /// alike.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The button's id, for an operation.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// Whether the button is the dialog's default one where the theme
+    /// states no default button (`dialog.default_button` unstated); the
+    /// first one marked is.
+    #[must_use]
+    pub fn default_where_unstated(mut self, default: bool) -> Self {
+        self.default = default;
+        self
+    }
+}
+
+/// The indices into `buttons` from the row's leading end to its trailing
+/// one ([`Dialog::buttons`]), and the default button's index, where there
+/// is one: `DialogWidget::button_places` where it places every button,
+/// else the application's order; the default button as
+/// `dialog.default_button` states it, the application's where it states
+/// none.
+pub(super) fn role_row(r: &ResolvedTheme, buttons: &[DialogButton]) -> (Vec<usize>, Option<usize>) {
+    let roles: Vec<DialogButtonRole> = buttons.iter().map(|button| button.role).collect();
+    let order = r
+        .dialog
+        .button_places(&roles)
+        .map(|places| places.main)
+        .filter(|main| main.len() == buttons.len())
+        .unwrap_or_else(|| (0..buttons.len()).collect());
+    let marked = || buttons.iter().position(|button| button.default);
+    let default = match r.dialog.default_button {
+        Some(DialogDefaultButton::None) => None,
+        Some(DialogDefaultButton::Role(role)) => {
+            buttons.iter().position(|button| button.role == role)
+        }
+        _ => marked(),
+    };
+    (order, default)
 }
 
 /// What a [`Dialog`] keeps from view to view.
@@ -474,6 +643,22 @@ pub(super) fn middle_down(spare: f32, odd_above: bool) -> f32 {
     down.max(0.0)
 }
 
+/// How far down a title (`odd_above`) or the close button beside it stands
+/// in a header `spare` higher than it, where the theme states Kirigami's
+/// title placement (`half_up`, `dialog.title_placement` `RoundedHalfUp`,
+/// K269 (4)): the title `r(spare / 2)`, `r(v)` being `floor(v + 0.5)`,
+/// [`kirigami_middle`], the same as `ceil((b − ceil(h)) / 2)` beside a box
+/// `b` high, on a fractional height `h` too (K754: h 24.2 to 30.7 beside 34,
+/// 432 of 432), the close button [`middle_down`] with the odd pixel below;
+/// else at the exact half, as iced centres.
+pub(super) fn title_down(spare: f32, odd_above: bool, half_up: bool) -> f32 {
+    match (half_up, odd_above) {
+        (true, true) => kirigami_middle(spare),
+        (true, false) => middle_down(spare, false),
+        (false, _) => (spare / 2.0).max(0.0),
+    }
+}
+
 /// Whether the content laid out at `body` is higher than its view.
 fn scrolls(body: Layout<'_>) -> bool {
     body.children().next().is_some_and(|view| {
@@ -523,16 +708,18 @@ where
 
     /// The panel in the middle of `room`, the dialog's: as large as its parts
     /// need within its sizes and the room, then each part in it. Where the
-    /// room is the window's, the room a [`crate::widgets::window_scale`]
-    /// round the dialog is given ([`crate::scale::window_size`]), below
-    /// scale 1 it is taken as KDE lays a window
-    /// ([`crate::scale::window_length`]), the overlay Kirigami places a
-    /// dialog in; a smaller room, which Kirigami has no counterpart of, is
-    /// taken as it is.
+    /// theme states Kirigami's overlay placement ([`DialogLook::kirigami`])
+    /// and the room is the window's, the room a
+    /// [`crate::widgets::window_scale`] round the dialog is given
+    /// ([`crate::scale::window_size`]), below scale 1 it is taken as KDE
+    /// lays a window ([`crate::scale::window_length`]), the overlay Kirigami
+    /// places a dialog in (K412); a smaller room, which Kirigami has no
+    /// counterpart of, and every room where the theme states no such
+    /// placement, is taken as it is.
     fn panel(&mut self, trees: &mut [Tree], renderer: &Renderer, room: Size) -> layout::Node {
         let scale = crate::scale::current();
         let room = match crate::scale::window_size() {
-            Some(window) if window == room => Size::new(
+            Some(window) if self.look.kirigami && window == room => Size::new(
                 crate::scale::window_length(room.width, scale),
                 crate::scale::window_length(room.height, scale),
             ),
@@ -640,10 +827,12 @@ where
                 width - pad.right - part
             }
         };
-        // A part centred down the header in whole pixels: the title with
-        // the odd one above it, the close button with it below.
+        // A part centred down the header, where the theme states Kirigami's
+        // placement in whole pixels: the title with the odd one above it,
+        // the close button with it below.
+        let half_up = look.title_half_up;
         let beside_top = |part: f32, odd_above: bool| {
-            above.top + middle_down(head - above.y() - part, odd_above)
+            above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
         let title_at = Point::new(
             across(above, title.size().width, true),
@@ -653,12 +842,26 @@ where
             across(above, close.size().width, false),
             beside_top(close.size().height, false),
         );
-        let footer_at = Point::new(
-            across(below, footer.size().width, false),
-            height - foot + below.top,
-        );
+        let footer_width = footer.size().width;
+        let footer_x = match look.button_align {
+            Some(DialogButtonAlign::Start) => across(below, footer_width, true),
+            Some(DialogButtonAlign::Center) => {
+                below.left + ((width - below.x() - footer_width) / 2.0).max(0.0)
+            }
+            _ => across(below, footer_width, false),
+        };
+        let footer_at = Point::new(footer_x, height - foot + below.top);
         let footer = if look.rtl { mirrored(&footer) } else { footer };
-        let middle = |room: f32, panel: f32| kirigami_middle(room - panel);
+        // Kirigami's half up where the theme states its placement (K269);
+        // else the exact half, as iced's own containers centre.
+        let kirigami = look.kirigami;
+        let middle = |room: f32, panel: f32| {
+            if kirigami {
+                kirigami_middle(room - panel)
+            } else {
+                ((room - panel) / 2.0).max(0.0)
+            }
+        };
         layout::Node::with_children(
             Size::new(width, height),
             vec![
@@ -1083,10 +1286,15 @@ where
                     fill(renderer, covered, scrim);
                 }
                 renderer.with_translation(Vector::new(0.0, shift), |renderer| {
-                    // Kirigami's panel, an item of Qt Quick's scene graph.
-                    crate::scale::with_scene_graph(|| {
+                    // Kirigami's panel, an item of Qt Quick's scene graph,
+                    // where the theme states its placement (K412, K269 (3)).
+                    if self.look.kirigami {
+                        crate::scale::with_scene_graph(|| {
+                            paint_part(renderer, bounds, &self.look.panel);
+                        });
+                    } else {
                         paint_part(renderer, bounds, &self.look.panel);
-                    });
+                    }
                     let style = renderer::Style {
                         text_color: ink(self.look.panel.text.unwrap_or(style.text_color)),
                     };

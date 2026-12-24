@@ -1,6 +1,6 @@
 use iced::advanced::renderer::Headless as _;
 use iced_core::Renderer as _;
-use native_theme::{Preset, ThemeContext};
+use native_theme::{Preset, TextStyle, ThemeContext};
 
 use super::*;
 use crate::scale::with_scale;
@@ -889,8 +889,9 @@ fn a_row_acts_while_another_submenu_stays() -> TestResult {
 }
 
 /// The row under the pointer is drawn pressed while the button is down
-/// (`QMenu::initStyleOption`, qtbase v6.12.1: the current row, whichever the
-/// press went down on), from the press on and no longer than to the release:
+/// (as `QMenu` was read to draw its current row, whichever the press went
+/// down on; not measured: the `[measure 0.8.3]` entry of claims read in
+/// Qt's code), from the press on and no longer than to the release:
 /// a row pressed while another's submenu waits to close, a row the pointer
 /// was dragged to and a row that opens a submenu, whose arrow kde-breeze
 /// states a colour for (K43).
@@ -1031,6 +1032,69 @@ fn a_disabled_bar_asks_every_title_so() -> TestResult {
     Ok(())
 }
 
+/// K690 (core round 42): a disabled bar takes no letter, Alt and a title's
+/// letter going on past it, uncaptured, and opening nothing; its titles'
+/// marked characters are underlined while Alt is held, in the disabled
+/// title's colour, as an enabled bar's (K609), through a view too.
+#[test]
+fn a_disabled_bar_s_letters_go_on_its_lines_shown_while_alt_is_held() -> TestResult {
+    use crate::widgets::drop_down::tests::over;
+    use iced_core::keyboard::Modifiers;
+    let r = kde();
+    let disabled = WidgetState::DISABLED;
+    let fill = crate::fill_of(&r.menu_bar.bar(disabled), "fill")?.ok_or("no bar fill")?;
+    let label = text_color_of(&r.menu_bar.item_label(disabled)).ok_or("no label colour")?;
+    let under = rgb(over(Color::WHITE, fill));
+    let ink = rgb(over(over(Color::WHITE, fill), label));
+    let made = || mnemonic_bar_disabled(&r, vec!["&File", "&Edit"]);
+    let mut window = Window::new(framed(made()?, None), SIZE)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let off = Point::new(300.0, 300.0);
+    for key in ["f", "e"] {
+        assert!(
+            !send(&mut window, letter(key, Modifiers::ALT), at(off)),
+            "Alt+{key} goes on"
+        );
+        assert_eq!(open(&mut window).len(), 0, "Alt+{key} opens nothing");
+    }
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let alt = Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::ALT));
+    assert!(!send(&mut window, alt, at(off)), "Alt goes on");
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    window.rebuild(framed(made()?, None));
+    assert_eq!(
+        shot(&mut window, mouse::Cursor::Unavailable),
+        held,
+        "Alt held through a view"
+    );
+    let mut changed = 0;
+    for y in file.y as u32..(file.y + file.height) as u32 {
+        for x in file.x as u32..(file.x + file.width) as u32 {
+            let (was, now) = (
+                window.pixel(&rest, 1.0, x, y),
+                window.pixel(&held, 1.0, x, y),
+            );
+            let (Some(was), Some(now)) = (was, now) else {
+                return Err(format!("no pixel at {x}, {y}").into());
+            };
+            if was == now {
+                continue;
+            }
+            changed += 1;
+            let between = (0..3).all(|c| {
+                let (lo, hi) = (under[c].min(ink[c]), under[c].max(ink[c]));
+                (lo.saturating_sub(2)..=hi.saturating_add(2)).contains(&now[c])
+            });
+            assert!(
+                between,
+                "{now:?} at {x}, {y} is not the disabled label {ink:?} over the bar {under:?}"
+            );
+        }
+    }
+    assert!(changed > 0, "no line under File with Alt held");
+    Ok(())
+}
+
 /// What an operation over the open menu records: each entry's id with its
 /// box, and the texts the operation is handed in it.
 #[derive(Default)]
@@ -1143,19 +1207,160 @@ fn an_operation_finds_entries_by_id() -> TestResult {
     Ok(())
 }
 
+/// K181's rows at 8, 9, 10 and 12 pt (the text line 15, 17, 18 and 22
+/// high, its top 7, 6, 5 and 4 below the item's): a kde-breeze item's
+/// label stands so (`menu.label_centring` `OddPixelBelow`), and under other
+/// paddings by the datum's formula, the room the row less its top padding
+/// at each end, the odd pixel below; with the datum
+/// unstated, kde-breeze's other data kept, its line lies at the exact half
+/// of the room the paddings leave, half a pixel higher where that room is
+/// odd. Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let window = bar_of(&kde(), file_rows(&kde()))?;
+    let renderer = &window.renderer;
+    for (points, line, top) in [
+        (8.0, 15.0_f32, 7.0_f32),
+        (9.0, 17.0, 6.0),
+        (10.0, 18.0, 5.0),
+        (12.0, 22.0, 4.0),
+    ] {
+        let mut r = crate::widgets::drop_down::tests::kde_at_points(points);
+        let item = Rectangle::new(Point::ORIGIN, Size::new(200.0, line.max(20.0) + 9.0));
+        let look = menu_look(&r)?;
+        assert_eq!(
+            look.label.line(look.label.size(renderer)),
+            line,
+            "{points} pt"
+        );
+        let middle = look.text_middle(renderer, &look.label, item);
+        assert!(
+            (middle - (top + line / 2.0)).abs() < 1.0 / 64.0,
+            "{points} pt: {middle}"
+        );
+        // Other paddings, 2 above and 8 below: the room is the row less the
+        // top padding at each end (core round 60's formula, K181).
+        let mut other = menu_look(&r)?;
+        other.padding.top = 2.0;
+        other.padding.bottom = 8.0;
+        let tall = Rectangle::new(Point::ORIGIN, Size::new(200.0, line.max(20.0) + 10.0));
+        let middle = other.text_middle(renderer, &other.label, tall);
+        let top = 2.0 + ((tall.height - 4.0 - line) / 2.0).floor();
+        assert!(
+            (middle - (top + line / 2.0)).abs() < 1.0 / 64.0,
+            "{points} pt, padding 2 and 8: {middle}"
+        );
+        r.menu.label_centring = None;
+        let look = menu_look(&r)?;
+        let middle = look.text_middle(renderer, &look.label, item);
+        let half = 4.0 + (line.max(20.0) - line) / 2.0;
+        assert!(
+            (middle - (half + line / 2.0)).abs() < 1.0 / 64.0,
+            "{points} pt, unstated: {middle}"
+        );
+    }
+    Ok(())
+}
+
+/// The menus run KDE's keys only where the theme states `menu.interaction`
+/// `QMenu` (kde-breeze): not with it unstated, kde-breeze's other data
+/// kept, nor under Adwaita.
+#[test]
+fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
+    let r = kde();
+    assert!(menu_look(&r)?.qt_keys);
+    let mut plain = kde();
+    plain.menu.interaction = None;
+    assert!(!menu_look(&plain)?.qt_keys);
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(!menu_look(&adwaita)?.qt_keys);
+    Ok(())
+}
+
+/// Review 46, S4: under Adwaita, which states no menu model, none of
+/// Qt's bindings act. With File's menu open by a click, Down, Up, End, a
+/// row's letter with Alt and without, Return and Escape make no row
+/// current, trigger nothing and leave the menu open, as `iced_aw`'s
+/// `MenuBar` takes no key (iced_aw 0.14.1 `src/widget/menu/`); a context
+/// menu's letters, Down and Return do nothing either, the menu open, and
+/// Escape closes it, as `iced_aw`'s context menu does (iced_aw 0.14.1
+/// `src/widget/overlay/context_menu.rs`, `update`).
+#[test]
+fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.menu.interaction, None);
+    let (mut window, titles) = q15_bar(&r, false)?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    assert_eq!(open(&mut window).len(), 1, "File's menu open");
+    for key in [Named::ArrowDown, Named::ArrowUp, Named::End, Named::Enter] {
+        assert_eq!(key_at(&mut window, key, file), 0, "{key:?}");
+        assert_eq!(current(&window)?, (Vec::new(), None), "{key:?}");
+        assert_eq!(open(&mut window).len(), 1, "{key:?} leaves it open");
+    }
+    for modifiers in [Modifiers::empty(), Modifiers::ALT] {
+        assert_eq!(typed_at(&mut window, letter("n", modifiers), file), 0);
+        assert_eq!(current(&window)?, (Vec::new(), None), "{modifiers:?}+n");
+        assert_eq!(open(&mut window).len(), 1, "{modifiers:?}+n");
+    }
+    assert_eq!(key_at(&mut window, Named::Escape, file), 0, "Escape");
+    assert_eq!(open(&mut window).len(), 1, "Escape leaves the bar's menu");
+
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    assert!(
+        context_open(&mut window).is_some(),
+        "a right click opens it"
+    );
+    for (key, modifiers) in [("p", Modifiers::empty()), ("a", Modifiers::ALT)] {
+        let (_, told) = send_told(&mut window, letter(key, modifiers), at(place));
+        assert_eq!(told, 0, "{modifiers:?}+{key}");
+        assert!(context_open(&mut window).is_some(), "{modifiers:?}+{key}");
+    }
+    for key in [Named::ArrowDown, Named::Enter] {
+        assert_eq!(key_at(&mut window, key, place), 0, "{key:?}");
+        assert!(
+            context_open(&mut window).is_some(),
+            "{key:?} leaves it open"
+        );
+    }
+    assert_eq!(key_at(&mut window, Named::Escape, place), 0, "Escape");
+    assert!(context_open(&mut window).is_none(), "closed by Escape");
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
-/// is drawn in the label's colour at rest.
+/// is drawn at rest in the title's own label colour, and where the theme
+/// states none (kde-breeze's `menu_bar.item_label` base) in iced's own flat
+/// button's, not in a menu row's.
 #[test]
 fn tab_stops_at_no_title() -> TestResult {
+    use iced_widget::button::Status;
     let r = kde();
     let mut window = bar_of(&r, file_rows(&r))?;
     window.operate_chained(iced_core::widget::operation::focusable::focus_next());
     assert_eq!(window.focused(), None);
     let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
-    let label = text_color_of(&r.menu.item_label(WidgetState::NONE)).ok_or("no label")?;
+    let own = iced_widget::button::text(&Theme::Light, Status::Active).text_color;
+    assert_eq!(style(&Theme::Light, Status::Active).text_color, own);
+    let stated = native_theme::Color::rgb(0.25, 0.5, 0.75);
+    let rule =
+        native_theme::MenuBarRule::new().item_label(native_theme::TextPatch::new().color(stated));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().menu_bar(rule))
+        .resolve(&ThemeContext::light());
+    let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
     assert_eq!(
-        style(&Theme::Light, iced_widget::button::Status::Active).text_color,
-        label
+        style(&Theme::Light, Status::Active).text_color,
+        crate::to_color(stated)
     );
     Ok(())
 }
@@ -1945,8 +2150,9 @@ fn a_click_on_a_row_closes_the_menu() -> TestResult {
 }
 
 /// A press of any button or of a finger outside every open menu and the bar
-/// closes the menus at the press, as `QMenu::mousePressEvent` hides them up
-/// to the bar (qtbase v6.12.1 `hideUpToMenuBar`).
+/// closes the menus at the press up to the bar, as `QMenu` was read to;
+/// not measured for a bar's menus (K705 and K706 measured a context
+/// menu's; the `[measure 0.8.3]` entry of claims read in Qt's code).
 #[test]
 fn a_press_outside_the_menus_closes_them() -> TestResult {
     let r = kde();
@@ -1973,8 +2179,9 @@ fn a_press_outside_the_menus_closes_them() -> TestResult {
 }
 
 /// A click in an open menu on none of its items closes the menus without
-/// acting, as `QMenu::mouseReleaseEvent` (qtbase v6.12.1) does on a release
-/// over no action: in the panel's side padding beside a disabled row, a
+/// acting, as `QMenu` was read to on a release over no action (not
+/// measured: the `[measure 0.8.3]` entry of claims read in Qt's code): in
+/// the panel's side padding beside a disabled row, a
 /// separator, a row that publishes and a submenu's row, in the panel's top
 /// padding, and above a submenu's first row; a click on a separator or a
 /// disabled row keeps them open, as Qt's over such an action.
@@ -2072,8 +2279,8 @@ fn drag(window: &mut Window<'_>, down: Point, up: Point) -> usize {
     .1
 }
 
-/// A press released elsewhere does as `QMenu::mouseReleaseEvent` and
-/// `QMenuPrivate::mouseEventTaken` (qtbase v6.12.1) do: in the press's
+/// A press released elsewhere does as `QMenu` was read to (not measured:
+/// the `[measure 0.8.3]` entry of claims read in Qt's code): in the press's
 /// menu over another row that publishes, that row acts and the menus
 /// close; over a separator or a disabled row nothing happens; from a
 /// submenu to its parent menu the menus close without acting; from the
@@ -3040,6 +3247,7 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
         )
         .map_err(|e| format!("{e:?}"))?;
         let field = iced_widget::text_input("", "")
+            .id(widget::Id::new("field"))
             .on_input(|_| ())
             .width(200.0);
         let column = iced_widget::column![element, field].spacing(40.0);
@@ -3069,19 +3277,40 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
             !with_field,
             "{with_field}: the bar's focus"
         );
+        // Review 40, minor 3: the further Escape is the field's, which it
+        // unfocuses (iced's text input captures it), or the bar's, kept.
+        let focused = window.focused().is_some();
+        assert_eq!(focused, with_field, "{with_field}: the field's focus kept");
+        let escape = crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+        );
+        let (captured, _) = send_told(&mut window, escape, at(file));
+        assert!(captured, "{with_field}: the further Escape is taken");
+        assert!(
+            window.focused().is_none(),
+            "{with_field}: the further Escape reaches the field"
+        );
+        assert_eq!(
+            bar_focus(&window)?,
+            !with_field,
+            "{with_field}: the bar keeps its focus"
+        );
     }
     Ok(())
 }
 
-/// K605, K682, K580, K608 (core round 41's `PassOn`): in a window a
-/// [`crate::window_scale`] wraps, a key `File`'s open menu does not take,
-/// Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an `x` no
-/// entry marks, goes on past the menu to the window, uncaptured, so a
-/// window's shortcut may take it, and not to the focused field, which
-/// types nothing; the menu stays open with its current row. Once Escape
-/// has closed the menu the field, focused all along, types `x`.
+/// K605, K682, K580, K608 (core's `PassOn`; probe Q25, KQ-25.2): in a
+/// window a [`crate::window_scale`] wraps, a key `File`'s open menu does
+/// not take, Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an
+/// `x` no entry marks, reaches no shortcut of the application and no
+/// focused widget: it is used up, captured, so the application sees no
+/// key and the focused field types nothing; the menu stays open with its
+/// current row. Once Escape has closed the menu the field, focused all
+/// along, types `x`.
 #[test]
-fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
+fn a_key_a_bar_s_open_menu_does_not_take_reaches_nothing() -> TestResult {
     use iced_core::keyboard::Modifiers;
     use iced_core::keyboard::key::Named;
     let r = kde();
@@ -3114,7 +3343,7 @@ fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
         ("x", Modifiers::empty()),
     ] {
         let (captured, told) = send_told(&mut window, letter(key, modifiers), at(file));
-        assert!(!captured, "{key} {modifiers:?}: goes on to the window");
+        assert!(captured, "{key} {modifiers:?}: the application sees no key");
         assert_eq!(told, 0, "{key} {modifiers:?}: the field types nothing");
         assert_eq!(
             open_title(&window)?,
@@ -3758,10 +3987,9 @@ fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
 /// K580, K642 (the egui review's cross-lane check 2): Alt and a bar
 /// title's letter, Alt+H for Help, in File's open menu and in Recent's
 /// open submenu, takes nothing there, nothing triggered, every menu kept
-/// open; in a window no [`crate::window_scale`] wraps, the key cannot be
-/// kept from a focused field on its way to the window, so it is used up:
-/// captured ([`a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`]
-/// has it go on).
+/// open; the key is used up, captured, as in a window a
+/// [`crate::window_scale`] wraps
+/// ([`a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`]).
 #[test]
 fn a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application() -> TestResult {
     use iced_core::keyboard::Modifiers;
@@ -3817,6 +4045,50 @@ fn only_the_opt_in_reads_a_label_s_marks() -> TestResult {
         1,
         "Save's s"
     );
+    Ok(())
+}
+
+/// A theme that places no mnemonic line as Qt's band
+/// (`typography.mnemonic_line` unstated, kde-breeze's other data kept)
+/// draws the connector's own line under `&File`'s title at a stated scale
+/// 1: a line, but not K671's two antialiased rows 22 and 23 of the title.
+/// Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn a_theme_that_states_no_qt_band_draws_its_own_line() -> TestResult {
+    use native_theme::MnemonicUnderline;
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let scale = 1.0_f32;
+    let mut shots = Vec::new();
+    for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+        let mut r = in_mode(kde(), Some(mode));
+        r.typography.mnemonic_line = None;
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element =
+            mnemonic_bar(&r, vec![("&File", vec![row("&New")])]).map_err(|e| format!("{e:?}"))?;
+        let element = crate::window_scale(Some(scale), framed(element, None));
+        let mut window = Window::new(element, SIZE)?;
+        let file = *titles(&window).first().ok_or("no File")?;
+        let shot = shot_at(&mut window, scale);
+        shots.push((shot, file, window));
+    }
+    let [(lined, file, window), (bare, ..)] = &shots[..] else {
+        return Err("two modes".into());
+    };
+    let (x0, y0) = (file.x as u32, file.y as u32);
+    let mut rows: Vec<u32> = (20..file.height as u32)
+        .filter(|y| {
+            (0..file.width as u32).any(|x| {
+                window.pixel(lined, scale, x0 + x, y0 + y)
+                    != window.pixel(bare, scale, x0 + x, y0 + y)
+            })
+        })
+        .collect();
+    rows.dedup();
+    assert!(!rows.is_empty(), "no line under File");
+    assert_ne!(rows, vec![22, 23], "Qt's band where the theme states none");
     Ok(())
 }
 
@@ -4131,6 +4403,19 @@ fn an_open_columns_line_is_drawn_on_the_certain_columns() -> TestResult {
     assert!(!line.antialiased, "an entry's line is aliased");
     (line.left, line.right) = (137.5, 150.25);
     assert_eq!(certain_columns(&line), Some(138..150), "137.5 to 150.25");
+    // Review 40, minor 2: and it is drawn there, on core's rows.
+    let rows = line.aliased_rows().ok_or("no rows")?;
+    let mut recorder = crate::paint::tests::Recorder::default();
+    let clip = Rectangle::with_size(Size::new(400.0, 800.0));
+    draw_qt_line(&mut recorder, (line, 1.25), Color::BLACK, clip);
+    let drawn: Vec<Rectangle> = recorder.0.iter().map(|(quad, _)| quad.bounds).collect();
+    let want = Rectangle {
+        x: 138.0 / 1.25,
+        y: rows.start as f32 / 1.25,
+        width: 12.0 / 1.25,
+        height: (rows.end - rows.start) as f32 / 1.25,
+    };
+    assert_eq!(drawn, [want], "drawn on columns 138 to 149");
     (line.left, line.right) = (137.3, 150.25);
     assert_eq!(
         certain_columns(&line),
@@ -4236,6 +4521,18 @@ fn a_kerned_marks_line_is_cut_at_the_label() -> TestResult {
     Ok(())
 }
 
+/// Review 40, minor 3 (K670): a title's line, its pieces centred, is cut at
+/// the same rect as an entry's, from the label's start to its laid-out width
+/// rounded up; a label aligned to its end is cut nowhere, not measured.
+#[test]
+fn a_kerned_mark_s_line_is_cut_at_the_rounded_label() -> TestResult {
+    for place in [Place::Centre, Place::Start] {
+        assert_eq!(place.label(10.0, 33.2), Some((10.0, 44.0)), "{place:?}");
+    }
+    assert_eq!(Place::End.label(10.0, 33.2), None);
+    Ok(())
+}
+
 /// Review 39 S1, K670: whether a mark kerns is core's `qt_mark_kerns` on
 /// the face the label is shaped in, not an exact comparison of two float
 /// sums: Noto Sans `&File`'s pieces, `F` and `ile`, sum to the unsplit
@@ -4263,15 +4560,80 @@ fn a_mark_kerns_by_core_s_rule() -> TestResult {
         if families.iter().any(|drawn_in| drawn_in != family) {
             return Ok(None);
         }
-        Ok(Some(mark_kerns(&paragraph, drawn, paragraph.min_width())))
+        let unsplit = paragraph.min_width();
+        Ok(Some((
+            mark_kerns(&paragraph, drawn, unsplit),
+            drawn != unsplit,
+        )))
     };
     assert_eq!(
-        kerns("Noto Sans", &["F", "ile"], "File")?,
+        kerns("Noto Sans", &["F", "ile"], "File")?.map(|(kerned, _)| kerned),
         Some(Some(false)),
         "&File"
     );
+    // Review 40, minor 1: labels whose pieces' sum is not the unsplit
+    // width, which an exact comparison would take as kerned, are not.
+    let mut noisy = Vec::new();
+    for pieces in [
+        &["F", "ile"][..],
+        &["E", "dit"],
+        &["V", "iew"],
+        &["H", "elp"],
+        &["N", "ew"],
+        &["O", "pen"],
+        &["Q", "uit"],
+        &["Re", "l", "oad"],
+        &["Comm", "a", "nd Palette"],
+        &["Toggle Side ", "P", "anel"],
+    ] {
+        let whole = pieces.concat();
+        if let Some((kerned, true)) = kerns("Noto Sans", pieces, &whole)? {
+            assert_eq!(kerned, Some(false), "{whole}: noise is no kerning");
+            noisy.push(whole);
+        }
+    }
+    assert!(
+        !noisy.is_empty(),
+        "no label's pieces sum other than its unsplit width"
+    );
+    // Review 41, minor 5: the rule `TextLook::draw_marked` asks, on the
+    // widths it lays the pieces by, takes none of them as kerned.
+    let r = kde();
+    let text = TextLook {
+        font: Some(iced_core::Font::with_name("Noto Sans")),
+        ..TextLook::of(&r, &r.menu.item_label(WidgetState::NONE))
+    };
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let mut split = 0;
+    for pieces in [
+        &["F", "ile"][..],
+        &["E", "dit"],
+        &["V", "iew"],
+        &["H", "elp"],
+        &["N", "ew"],
+        &["O", "pen"],
+        &["Q", "uit"],
+        &["Re", "l", "oad"],
+        &["Comm", "a", "nd Palette"],
+        &["Toggle Side ", "P", "anel"],
+    ] {
+        let whole = pieces.concat();
+        let drawn: f32 = pieces
+            .iter()
+            .map(|piece| text.width(&renderer, piece))
+            .sum();
+        let unsplit = text.width(&renderer, &whole);
+        if drawn != unsplit {
+            split += 1;
+            assert!(
+                !text.mark_kerns(&renderer, &whole, drawn, unsplit),
+                "{whole}: drawn {drawn} against {unsplit} is no kerning"
+            );
+        }
+    }
+    assert!(split > 0, "no label drawn in pieces other than unsplit");
     match kerns("DejaVu Sans", &["T", "o"], "To")? {
-        Some(kerned) => assert_eq!(kerned, Some(true), "T&o"),
+        Some((kerned, _)) => assert_eq!(kerned, Some(true), "T&o"),
         None => println!("skipped T&o: DejaVu Sans not installed"),
     }
     Ok(())
@@ -4382,5 +4744,767 @@ fn the_line_follows_the_mode_and_alt() -> TestResult {
             .any(|x| pixel(bare, x, y) != pixel(lined, x, y))),
         "File's title draws its line"
     );
+    Ok(())
+}
+
+/// A window of a [`context`] menu over the whole window, of `&Copy`,
+/// `&Paste` and `Select &all`, a separator between the second and the
+/// third, a bar titled `&File`, `&Edit` and `&Help` beside it, each with
+/// entries.
+fn context_window(r: &ResolvedTheme) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let entries = vec![
+        Entry::mnemonic(r, "&Copy")
+            .id(widget::Id::new("copy"))
+            .on_press_maybe(Some(())),
+        Entry::mnemonic(r, "&Paste").on_press_maybe(Some(())),
+        separator(r),
+        Entry::mnemonic(r, "Select &all").on_press_maybe(Some(())),
+    ];
+    context_window_of(r, entries)
+}
+
+/// A window of a context menu of `entries` over an empty underlay, the
+/// window bar's titles `&File`, `&Edit` and `&Help`.
+fn context_window_of(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'static, (), iced::Renderer>>,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let titles = ['F', 'E', 'H'].map(|mark| MnemonicItem::new(Some(mark), true, true));
+    let underlay = iced_widget::container(iced_widget::Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(r, underlay, entries, titles.to_vec())?.id(widget::Id::new("panel"));
+    Ok(Window::new(Element::from(menu), SIZE)?)
+}
+
+/// The open context menu's rows' box and each entry, as laid out; `None`
+/// where it is closed.
+fn context_open(window: &mut Window<'_>) -> Option<(Rectangle, Vec<Rectangle>)> {
+    let viewport = Rectangle::with_size(window.size);
+    let mut overlay = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    )?;
+    let node = overlay
+        .as_overlay_mut()
+        .layout(&window.renderer, window.size);
+    let content = Layout::new(&node).children().next()?;
+    Some((
+        content.bounds(),
+        content.children().map(|entry| entry.bounds()).collect(),
+    ))
+}
+
+/// The context menu opened by a press of the right button at `point`.
+fn right_click(window: &mut Window<'_>, point: Point) {
+    hover(window, point);
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Right),
+        mouse::Event::ButtonReleased(mouse::Button::Right),
+    ] {
+        let _ = send(window, Event::Mouse(event), at(point));
+    }
+}
+
+/// A context menu takes its keys as KDE's (K643): a letter no row marks and
+/// Alt with a bar title's letter, the title's menu holding entries, do
+/// nothing and go no further, the menu open; a row's letter, with Alt or
+/// not, triggers it and closes the menu; Down and Return trigger the current
+/// row; Escape closes the menu, publishing nothing; Ctrl and a letter go
+/// on, not measured. A press of the right button opens it at the pointer.
+#[test]
+fn a_context_menu_takes_its_letters_and_keys_as_kdes() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    assert!(context_open(&mut window).is_none(), "closed at first");
+    right_click(&mut window, place);
+    let (panel, _) = context_open(&mut window).ok_or("a right click opens it")?;
+    assert_eq!(panel.position(), place, "at the pointer");
+    for (key, modifiers, what) in [
+        ("x", Modifiers::empty(), "a letter no row marks"),
+        ("f", Modifiers::ALT, "Alt and File's letter"),
+    ] {
+        let (captured, told) = send_told(&mut window, letter(key, modifiers), at(place));
+        assert!(captured, "{what} goes no further");
+        assert_eq!(told, 0, "{what} publishes nothing");
+        assert!(context_open(&mut window).is_some(), "{what} keeps it open");
+    }
+    let (captured, told) = send_told(&mut window, letter("c", Modifiers::CTRL), at(place));
+    assert!(!captured && told == 0, "Ctrl+c goes on");
+    for (key, modifiers) in [("p", Modifiers::empty()), ("a", Modifiers::ALT)] {
+        let (captured, told) = send_told(&mut window, letter(key, modifiers), at(place));
+        assert!(captured && told == 1, "{key} triggers its row");
+        assert!(context_open(&mut window).is_none(), "{key} closes it");
+        right_click(&mut window, place);
+    }
+    assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+    assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
+    assert!(context_open(&mut window).is_none(), "closed by Return");
+    right_click(&mut window, place);
+    assert_eq!(key_at(&mut window, Named::Escape, place), 0, "Escape");
+    assert!(context_open(&mut window).is_none(), "closed by Escape");
+    Ok(())
+}
+
+/// Review 41, M1: Escape with a modifier held closes the context menu as
+/// `iced_aw` closes it, so the menu opened again is the connector's: its
+/// panel painted, a letter no row marks taken, Down and Return triggering;
+/// each modifier in a window of its own, the menu checked after each
+/// (review 42, minor 3).
+#[test]
+fn escape_with_a_modifier_leaves_the_context_menu_whole() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let panel = rgb(crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?);
+    let place = Point::new(100.0, 80.0);
+    for modifiers in [Modifiers::SHIFT, Modifiers::CTRL, Modifiers::ALT] {
+        let mut window = context_window(&r)?;
+        right_click(&mut window, place);
+        assert!(context_open(&mut window).is_some(), "{modifiers:?}: open");
+        let escape = crate::widgets::drop_down::tests::held_key(
+            iced_core::keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+            modifiers,
+        );
+        let (captured, told) = send_told(&mut window, escape, at(place));
+        assert!(captured && told == 0, "{modifiers:?}+Escape closes it");
+        assert!(context_open(&mut window).is_none(), "{modifiers:?}: closed");
+        let bare = shot(&mut window, mouse::Cursor::Unavailable);
+        right_click(&mut window, place);
+        let (_, entries) = context_open(&mut window).ok_or("a right click opens it again")?;
+        let first = *entries.first().ok_or("no row")?;
+        let (x, y) = ((first.x + 2.0) as u32, first.center_y() as u32);
+        let painted = shot(&mut window, mouse::Cursor::Unavailable);
+        let before = window.pixel(&bare, 1.0, x, y).ok_or("no pixel")?;
+        assert!(
+            !near(before, panel),
+            "{modifiers:?}: the window under the panel is not its fill"
+        );
+        let now = window.pixel(&painted, 1.0, x, y).ok_or("no pixel")?;
+        assert!(
+            near(now, panel),
+            "{modifiers:?}: {now:?}, the panel's fill {panel:?} is painted"
+        );
+        let (captured, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(place));
+        assert!(
+            captured && told == 0,
+            "{modifiers:?}: x is taken by the menu"
+        );
+        assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+        assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
+    }
+    Ok(())
+}
+
+/// Review 41, minor 2 (review 42, minor 2): a context menu's row holding
+/// a submenu, which `context` does not open, publishes nothing, though it
+/// was given a message: a click on it, and its letter.
+#[test]
+fn a_context_row_with_a_submenu_publishes_nothing() -> TestResult {
+    let r = kde();
+    let entries = vec![
+        Entry::mnemonic(&r, "&Recent")
+            .on_press_maybe(Some(()))
+            .submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(())),
+    ];
+    let mut window = context_window_of(&r, entries)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    let recent = *entries.first().ok_or("no row")?;
+    assert_eq!(click(&mut window, recent.center()), 0, "a click on Recent");
+    if context_open(&mut window).is_none() {
+        right_click(&mut window, place);
+    }
+    let (_, told) = send_told(
+        &mut window,
+        letter("r", iced_core::keyboard::Modifiers::empty()),
+        at(place),
+    );
+    assert_eq!(told, 0, "Recent's letter");
+    assert!(
+        context_open(&mut window).is_some(),
+        "open after Recent's letter"
+    );
+    Ok(())
+}
+
+/// The row of `entries` a shot of the open context menu draws current, in
+/// `menu.item(HOVER).fill` over the panel, none where none is.
+fn lit_context_row(
+    window: &mut Window<'_>,
+    r: &ResolvedTheme,
+    entries: &[Rectangle],
+) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+    let hover_fill =
+        crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "fill")?.ok_or("no hover fill")?;
+    let panel = crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+    let lit = rgb(composite_over(hover_fill, panel));
+    let shot = shot(window, mouse::Cursor::Unavailable);
+    let mut found = None;
+    for (index, row) in entries.iter().enumerate() {
+        let pixel = window
+            .pixel(&shot, 1.0, (row.x + 7.0) as u32, row.center_y() as u32)
+            .ok_or("no pixel")?;
+        if near(pixel, lit) {
+            if found.is_some() {
+                return Err("two rows drawn current".into());
+            }
+            found = Some(index);
+        }
+    }
+    Ok(found)
+}
+
+/// Review 41, S1 (K643, K573 to K578): in a context menu rows sharing a
+/// letter become current in turn from none, wrapping, and Return triggers
+/// the current one; End, Home, Down, Up, Page Down and Page Up move the
+/// current row as in a bar's menu.
+#[test]
+fn a_context_menu_s_shared_letters_and_keys_move_its_current_row() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let made = || vec![row("&Delete"), row("&Duplicate"), row("&Copy")];
+    let mut window = context_window_of(&r, made())?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    assert_eq!(
+        lit_context_row(&mut window, &r, &entries)?,
+        None,
+        "none at first"
+    );
+    for want in [0, 1, 0] {
+        let (captured, told) = send_told(&mut window, letter("d", Modifiers::empty()), at(place));
+        assert!(captured && told == 0, "d triggers nothing");
+        assert_eq!(lit_context_row(&mut window, &r, &entries)?, Some(want), "d");
+    }
+    assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
+    assert!(context_open(&mut window).is_none(), "closed by Return");
+    right_click(&mut window, place);
+    for (key, want) in [
+        (Named::End, 2),
+        (Named::Home, 0),
+        (Named::ArrowDown, 1),
+        (Named::ArrowUp, 0),
+        (Named::PageDown, 2),
+        (Named::PageUp, 0),
+    ] {
+        assert_eq!(
+            key_at(&mut window, key, place),
+            0,
+            "{key:?} publishes nothing"
+        );
+        assert_eq!(
+            lit_context_row(&mut window, &r, &entries)?,
+            Some(want),
+            "{key:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Review 41, S1 (K643, K593): while Alt is held the context menu's marked
+/// letters are underlined: a shot with Alt held differs from the one at rest
+/// inside the marked row alone, under its label, and Alt let go draws it as
+/// at rest again.
+#[test]
+fn a_context_menu_underlines_its_marks_while_alt_is_held() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = kde();
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let alt = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let _ = send(&mut window, alt(Modifiers::ALT), at(place));
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    let copy = *entries.first().ok_or("no row")?;
+    let marked: Vec<Rectangle> = [0, 1, 3]
+        .iter()
+        .filter_map(|index| entries.get(*index).copied())
+        .collect();
+    let panel = rgb(crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?);
+    let label = text_color_of(&r.menu.item_label(WidgetState::NONE)).ok_or("no label colour")?;
+    let ink = rgb(composite_over(
+        label,
+        Color::from_rgb8(panel[0], panel[1], panel[2]),
+    ));
+    let (width, height) = (window.size.width as u32, window.size.height as u32);
+    let mut lined = 0;
+    for y in 0..height {
+        for x in 0..width {
+            let (Some(was), Some(now)) = (
+                window.pixel(&rest, 1.0, x, y),
+                window.pixel(&held, 1.0, x, y),
+            ) else {
+                return Err(format!("no pixel at {x}, {y}").into());
+            };
+            if was == now {
+                continue;
+            }
+            let point = Point::new(x as f32 + 0.5, y as f32 + 0.5);
+            assert!(
+                marked.iter().any(|row| row.contains(point)),
+                "{point:?} changed outside the marked rows"
+            );
+            if copy.contains(point) && near(was, panel) && near(now, ink) {
+                lined += 1;
+            }
+        }
+    }
+    assert!(lined > 0, "no line in the label's colour under Copy's C");
+    let _ = send(&mut window, alt(Modifiers::empty()), at(place));
+    assert_eq!(
+        shot(&mut window, mouse::Cursor::Unavailable),
+        rest,
+        "Alt let go"
+    );
+    Ok(())
+}
+
+/// A context menu acts on a release of the left button as a bar's menu
+/// ([`Record::release`]): a click on the separator keeps it open, a click
+/// on a row publishes its message and closes it; an operation finds its
+/// panel as drawn by its id and its first row by its own.
+#[test]
+fn a_context_menu_s_click_and_ids_are_a_bar_menu_s() -> TestResult {
+    let r = kde();
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let separator = *entries.get(2).ok_or("no separator")?;
+    assert_eq!(click(&mut window, separator.center()), 0, "the separator");
+    assert!(
+        context_open(&mut window).is_some(),
+        "open after the separator"
+    );
+    let found = operated(&mut window)?;
+    let named = |id: &'static str| {
+        (found.boxes.iter())
+            .find(|(each, _)| each.as_ref() == Some(&widget::Id::new(id)))
+            .map(|(_, bounds)| *bounds)
+    };
+    let panel = named("panel").ok_or("no panel")?;
+    let copy = named("copy").ok_or("no Copy")?;
+    let look = menu_look(&r)?;
+    let [left, _] = look.inset;
+    let ([top, _], _) = look.pads(0);
+    assert_eq!(
+        (copy.x - panel.x, copy.y - panel.y),
+        (left, top),
+        "Copy inside the panel's padding and line"
+    );
+    let first = *entries.first().ok_or("no row")?;
+    assert_eq!(click(&mut window, first.center()), 1, "Copy's message");
+    assert!(context_open(&mut window).is_none(), "closed by Copy");
+    Ok(())
+}
+
+/// Probe Q27's placements of a context menu 76 x 153 on a screen 1600 x
+/// 1000 at scale 1, and 1280 x 800 logical at 1.25, the pointer's device
+/// point taken over 1.25 there (kde-more.md K701 to K703): the menu's logical
+/// corner, from the panel's first device pixel at 1 and from the menu's
+/// logical position the rows state at 1.25.
+#[test]
+fn a_context_menu_is_placed_as_kdes() {
+    let menu = Size::new(76.0, 153.0);
+    let one = Size::new(1600.0, 1000.0);
+    let device = |x: f32, y: f32| Point::new(x / 1.25, y / 1.25);
+    let scaled = Size::new(1280.0, 800.0);
+    for (pointer, screen, rtl, want, row) in [
+        (Point::new(400.0, 300.0), one, false, (400.0, 300.0), "K701"),
+        (Point::new(401.0, 302.0), one, false, (401.0, 302.0), "K701"),
+        (Point::new(400.0, 300.0), one, true, (324.0, 300.0), "K701"),
+        (Point::new(401.0, 302.0), one, true, (325.0, 302.0), "K701"),
+        (device(401.0, 302.0), scaled, false, (321.0, 242.0), "K701"),
+        (device(400.0, 300.0), scaled, true, (244.0, 240.0), "K701"),
+        (device(401.0, 302.0), scaled, true, (245.0, 242.0), "K701"),
+        (
+            Point::new(1560.0, 300.0),
+            one,
+            false,
+            (1524.0, 300.0),
+            "K702",
+        ),
+        (
+            Point::new(1599.0, 300.0),
+            one,
+            false,
+            (1524.0, 300.0),
+            "K702",
+        ),
+        (
+            device(1560.0, 300.0),
+            scaled,
+            false,
+            (1204.0, 240.0),
+            "K702",
+        ),
+        (Point::new(40.0, 300.0), one, true, (40.0, 300.0), "K702"),
+        (
+            Point::new(1599.0, 300.0),
+            one,
+            true,
+            (1523.0, 300.0),
+            "K702",
+        ),
+        (Point::new(400.0, 980.0), one, false, (400.0, 827.0), "K703"),
+        (Point::new(400.0, 999.0), one, false, (400.0, 846.0), "K703"),
+        (device(400.0, 998.0), scaled, false, (320.0, 645.0), "K703"),
+        (
+            Point::new(1560.0, 980.0),
+            one,
+            false,
+            (1524.0, 827.0),
+            "K703",
+        ),
+        (
+            Point::new(1560.0, 980.0),
+            one,
+            true,
+            (1484.0, 827.0),
+            "K703",
+        ),
+        (Point::new(40.0, 980.0), one, true, (40.0, 827.0), "K703"),
+    ] {
+        assert_eq!(
+            context_place(pointer, menu, screen, rtl),
+            Point::new(want.0, want.1),
+            "{row}: {pointer:?} on {screen:?}, right to left {rtl}"
+        );
+    }
+}
+
+/// The open context menu stands where [`context_place`] puts it: right
+/// of the pointer left to right, left of it right to left, slid in at its
+/// own side's edge, flipped at the opposite edge and at the bottom.
+#[test]
+fn a_context_menu_opens_at_the_pointer_by_the_direction() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for (r, right_to_left) in [(kde(), false), (rtl, true)] {
+        let mut window = context_window(&r)?;
+        right_click(&mut window, Point::new(100.0, 80.0));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let size = panel.size();
+        assert!(
+            size.width < 200.0 && size.height < 200.0,
+            "{size:?}: room on either side of the pointers below"
+        );
+        let edge = SIZE.width - 5.0;
+        let bottom = SIZE.height - 5.0;
+        let cases = if right_to_left {
+            [
+                ((250.0, 80.0), (250.0 - size.width, 80.0)),
+                ((5.0, 80.0), (5.0, 80.0)),
+                ((edge, 80.0), (edge - size.width, 80.0)),
+                ((250.0, bottom), (250.0 - size.width, bottom - size.height)),
+            ]
+        } else {
+            [
+                ((100.0, 80.0), (100.0, 80.0)),
+                ((5.0, 80.0), (5.0, 80.0)),
+                ((edge, 80.0), (SIZE.width - size.width, 80.0)),
+                ((100.0, bottom), (100.0, bottom - size.height)),
+            ]
+        };
+        for ((x, y), (want_x, want_y)) in cases {
+            let escape = crate::widgets::drop_down::tests::held_key(
+                keyboard::Key::Named(keyboard::key::Named::Escape),
+                None,
+                false,
+                keyboard::Modifiers::empty(),
+            );
+            let _ = send(&mut window, escape, mouse::Cursor::Unavailable);
+            assert!(
+                context_open(&mut window).is_none(),
+                "closed before ({x}, {y})"
+            );
+            right_click(&mut window, Point::new(x, y));
+            let (panel, _) = context_open(&mut window).ok_or("not open")?;
+            assert_eq!(
+                (panel.x, panel.y),
+                (want_x, want_y),
+                "right to left {right_to_left}: the pointer at ({x}, {y})"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Review 42, S2 (K701): the pointer's place is rounded on the screen.
+/// At 1.25 in a window whose client area starts at device x 102, a press
+/// at device x 503 on the screen (logical 320.8 in the window) is at the
+/// screen's logical r(402.4) = 402, the window's 402 less r(81.6) = 82, so
+/// the menu stands at 320, where rounded in the window it would stand at
+/// 321; with no origin stated, the window's rounding, 321.
+#[test]
+fn a_context_menu_rounds_the_pointer_on_the_screen() -> TestResult {
+    let r = kde();
+    for (origin, want) in [(Some(Point::new(102.0, 0.0)), 320.0), (None, 321.0)] {
+        let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+        let underlay = iced_widget::container(iced_widget::Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let menu = context(&r, underlay, entries, Vec::new())?;
+        let scaled = crate::widgets::window_scale_at(Some(1.25), origin, menu);
+        let mut window = Window::new(scaled, SIZE)?;
+        right_click(&mut window, Point::new(320.8, 80.0));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        assert_eq!((panel.x, panel.y), (want, 80.0), "origin {origin:?}");
+    }
+    Ok(())
+}
+
+/// A press outside the open context menu closes it and goes no further
+/// (K705, K706): a right press opens no menu at its point, a left
+/// press over a button under it neither presses nor clicks the button.
+#[test]
+fn a_press_outside_a_context_menu_only_closes_it() -> TestResult {
+    let r = kde();
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let underlay = iced_widget::button(iced_widget::Space::new())
+        .on_press(())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    let away = Point::new(400.0, 300.0);
+    assert_eq!(
+        click(&mut window, away),
+        1,
+        "the button under the menu acts"
+    );
+    for button in [mouse::Button::Right, mouse::Button::Left] {
+        right_click(&mut window, Point::new(100.0, 80.0));
+        assert!(context_open(&mut window).is_some(), "{button:?}: open");
+        hover(&mut window, away);
+        let (captured, told) = send_told(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonPressed(button)),
+            at(away),
+        );
+        assert!(captured && told == 0, "{button:?}: the press is the menu's");
+        assert!(context_open(&mut window).is_none(), "{button:?}: closed");
+        let (_, told) = send_told(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonReleased(button)),
+            at(away),
+        );
+        assert_eq!(told, 0, "{button:?}: the release clicks nothing");
+        assert!(
+            context_open(&mut window).is_none(),
+            "{button:?}: no menu again"
+        );
+    }
+    Ok(())
+}
+
+/// The press outside follows `layout.context_menu_dismissal`, not the
+/// placement: kde-breeze with the dismissal unstated hands a left press
+/// outside on to the button under the menu; adwaita stating
+/// `OutsidePressConsumed` uses it up.
+#[test]
+fn the_outside_press_follows_the_dismissal_datum() -> TestResult {
+    let mut kde_unstated = kde();
+    kde_unstated.layout.context_menu_dismissal = None;
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.layout.context_menu_dismissal, None, "adwaita");
+    adwaita.layout.context_menu_dismissal =
+        Some(native_theme::ContextMenuDismissal::OutsidePressConsumed);
+    for (r, told, what) in [
+        (kde_unstated, 1, "kde unstated"),
+        (adwaita, 0, "adwaita stating"),
+    ] {
+        let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+        let underlay = iced_widget::button(iced_widget::Space::new())
+            .on_press(())
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let menu = context(&r, underlay, entries, Vec::new())?;
+        let mut window = Window::new(Element::from(menu), SIZE)?;
+        right_click(&mut window, Point::new(100.0, 80.0));
+        assert!(context_open(&mut window).is_some(), "{what}: open");
+        assert_eq!(
+            click(&mut window, Point::new(400.0, 300.0)),
+            told,
+            "{what}: the button under the menu"
+        );
+        assert!(context_open(&mut window).is_none(), "{what}: closed");
+    }
+    Ok(())
+}
+
+/// Review 43, minor 1: the dismissal datum speaks of the mouse's buttons
+/// alone and no reading measured a finger, so under kde-breeze's
+/// `OutsidePressConsumed` a finger's press outside the open menu is
+/// `iced_aw`'s: it closes the menu and goes on to the button under it,
+/// which a tap there then clicks, where a left click is used up.
+#[test]
+fn a_fingers_press_outside_is_iced_aws() -> TestResult {
+    let r = kde();
+    assert_eq!(
+        r.layout.context_menu_dismissal,
+        Some(native_theme::ContextMenuDismissal::OutsidePressConsumed)
+    );
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let underlay = iced_widget::button(iced_widget::Space::new())
+        .on_press(())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    right_click(&mut window, Point::new(100.0, 80.0));
+    assert!(context_open(&mut window).is_some(), "open");
+    let away = Point::new(400.0, 300.0);
+    let finger = Event::Touch(touch::Event::FingerPressed {
+        id: touch::Finger(0),
+        position: away,
+    });
+    let (_, pressed) = send_told(&mut window, finger, at(away));
+    let lifted = Event::Touch(touch::Event::FingerLifted {
+        id: touch::Finger(0),
+        position: away,
+    });
+    let (_, lifted) = send_told(&mut window, lifted, at(away));
+    assert_eq!(pressed + lifted, 1, "the button under the menu");
+    assert!(context_open(&mut window).is_none(), "closed");
+    right_click(&mut window, Point::new(100.0, 80.0));
+    assert!(context_open(&mut window).is_some(), "open again");
+    assert_eq!(click(&mut window, away), 0, "a left click used up");
+    Ok(())
+}
+
+/// Under a theme that does not place popups as KDE (adwaita states no
+/// `layout.popup_placement`) `iced_aw` places the context menu, flipped to
+/// the pointer's left at the right edge, and a left press outside it goes
+/// on to the button under it.
+#[test]
+fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.layout.popup_placement, None, "adwaita states none");
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let underlay = iced_widget::button(iced_widget::Space::new())
+        .on_press(())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    let edge = Point::new(SIZE.width - 5.0, 80.0);
+    right_click(&mut window, edge);
+    let (panel, _) = context_open(&mut window).ok_or("not open")?;
+    assert_eq!(
+        (panel.x, panel.y),
+        (edge.x - panel.width, edge.y),
+        "flipped to the pointer's left"
+    );
+    let away = Point::new(100.0, 300.0);
+    assert_eq!(click(&mut window, away), 1, "the press reaches the button");
+    assert!(context_open(&mut window).is_none(), "closed");
+    Ok(())
+}
+
+/// Review 42, M2 (K692, K693, KQ-25.1): Alt+F pressed twice while the bar
+/// is disabled clicks `&Find`, alone, each time; those presses are no tie's
+/// turns, so with the bar enabled again the first Alt+F is Find's turn
+/// again: it takes the focus and opens no menu.
+#[test]
+fn presses_while_the_bar_is_disabled_take_no_turn() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let off = Point::new(380.0, 380.0);
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let find = || -> Result<El<'static>, crate::Unmapped> {
+        let line =
+            crate::widgets::MnemonicLine::new(&r, &r.button.label(WidgetState::NONE), "&Find");
+        Ok(
+            crate::widgets::Button::mnemonic(&r, crate::widgets::ButtonKind::Plain, line)?
+                .id(widget::Id::new("find"))
+                .on_press_maybe(Some(()))
+                .into(),
+        )
+    };
+    let page = |bar: El<'static>| -> Result<El<'static>, crate::Unmapped> {
+        Ok(crate::widgets::window_scale(
+            Some(1.0),
+            iced_widget::column![bar, find()?],
+        ))
+    };
+    let disabled = mnemonic_bar_disabled(&r, vec!["&File"])?;
+    let mut window = Window::new(page(disabled)?, SIZE)?;
+    let alt_f = || letter("f", Modifiers::ALT);
+    for press in 1..=2 {
+        assert_eq!(
+            typed_at(&mut window, alt_f(), off),
+            1,
+            "press {press}: Find alone, clicked"
+        );
+    }
+    window.rebuild(page(mnemonic_bar(&r, vec![("&File", vec![row("&New")])])?)?);
+    assert_eq!(typed_at(&mut window, alt_f(), off), 0, "nothing clicked");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("find")),
+        "Find's turn first"
+    );
+    assert_eq!(open_title(&window)?, None, "no menu");
+    Ok(())
+}
+
+/// K622, K654, K661: a push button `&Find` and the bar's title `&File`
+/// share F under a `window_scale`: the control takes its turn first (the
+/// focus, nothing clicked), then the title (its menu opens), and after the
+/// title's menu is closed by Escape the control's turn comes again.
+#[test]
+fn a_bar_s_titles_and_the_window_s_buttons_share_a_letter() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(380.0, 380.0);
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let bar = mnemonic_bar(
+        &r,
+        vec![("&File", vec![row("&New")]), ("&Edit", vec![row("&Undo")])],
+    )?;
+    let line = crate::widgets::MnemonicLine::new(&r, &r.button.label(WidgetState::NONE), "&Find");
+    let find = crate::widgets::Button::mnemonic(&r, crate::widgets::ButtonKind::Plain, line)?
+        .id(widget::Id::new("find"))
+        .on_press_maybe(Some(()));
+    let page = iced_widget::column![bar, find];
+    let mut window = Window::new(crate::widgets::window_scale(Some(1.0), page), SIZE)?;
+    let alt_f = || letter("f", Modifiers::ALT);
+    assert_eq!(
+        typed_at(&mut window, alt_f(), off),
+        0,
+        "Find: nothing clicked"
+    );
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("find")),
+        "Find focused"
+    );
+    assert_eq!(open_title(&window)?, None, "no menu yet");
+    let _ = typed_at(&mut window, alt_f(), off);
+    assert_eq!(open_title(&window)?, Some(0), "then File's menu");
+    let _ = key_at(&mut window, Named::Escape, off);
+    assert_eq!(open_title(&window)?, None, "closed by Escape");
+    assert_eq!(typed_at(&mut window, alt_f(), off), 0, "Find's turn again");
+    assert_eq!(open_title(&window)?, None, "no menu");
+    assert_eq!(window.focused(), Some(widget::Id::new("find")));
     Ok(())
 }

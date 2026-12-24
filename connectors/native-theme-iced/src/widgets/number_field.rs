@@ -28,27 +28,31 @@ mod numbers;
 mod tests;
 
 /// The steps of Page Up and Page Down, and of every other step while
-/// Control is held, as Qt counts them (qtbase v6.12.1
-/// `src/widgets/widgets/qabstractspinbox.cpp`).
+/// Control is held, as KDE's spin box takes them (K243: Page Up and Page
+/// Down 10 steps, Ctrl with Up, Down or the wheel 10).
 const LONG: u32 = 10;
 
 /// How many parts a wheel's notch has: what a wheel sends is summed in
-/// them until it makes a notch (`QWheelEvent::angleDelta`).
+/// them until it makes a notch (K243: eight events of 15 give one step).
 const NOTCH: f32 = 120.0;
 
-/// How many logical pixels of a touchpad's scroll are one notch: Qt counts
-/// 12 of a notch's 120 parts for each (qtwayland v6.12.1
-/// `qwaylandinputdevice.cpp`).
+/// How many logical pixels of a touchpad's scroll are one notch: 12 of a
+/// notch's 120 parts for each, as Qt was read to count them under Wayland;
+/// not measured (the `[measure 0.8.3]` entry of claims read in Qt's code;
+/// K243 measured a high-resolution wheel's parts adding up, not a
+/// touchpad's pixels).
 const NOTCH_PIXELS: f32 = 10.0;
 
-/// The room between the widest number and the step column: 2 for the caret
-/// and the 2 a line edit keeps beside its text, what Qt's spin box asks for
-/// (qtbase v6.12.1 `qabstractspinbox.cpp`, `qlineedit.cpp`), which makes
-/// Breeze's 60 wide for 0 to 100 at 10 pt (kde-more.md K161).
+/// The room between the widest number and the step column, which makes
+/// Breeze's 60 wide for 0 to 100 at 10 pt (kde-more.md K161); its split, 2
+/// for the caret and 2 a line edit keeps beside its text, was read in Qt's
+/// code, not measured (the `[measure 0.8.3]` entry of claims read in Qt's
+/// code).
 const TEXT_ROOM: f32 = 4.0;
 
-/// How many characters of a range's ends the width is made for, Qt's
-/// (qtbase v6.12.1 `qspinbox.cpp`).
+/// How many characters of a range's ends the width is made for, as Qt was
+/// read to cut them; not measured (the `[measure 0.8.3]` entry of claims
+/// read in Qt's code).
 const WIDEST: usize = 18;
 
 /// A number field in the theme's look, KDE's spin box: a [`TextField`] of a
@@ -59,7 +63,8 @@ const WIDEST: usize = 18;
 /// padding; without an arrow the renderer's chevrons stand there.
 ///
 /// A step moves the number by [`Self::step`], no further than the range's
-/// end, and selects it. A step is:
+/// end, and, where the theme states `input.interaction` `QLineEdit` (K243),
+/// selects it; the keys below step only there. A step is:
 ///
 /// - a press on an arrow, at once, and again while it is held after
 ///   `timings.spin_repeat_delay_ms` and then every
@@ -72,11 +77,24 @@ const WIDEST: usize = 18;
 ///   range's end too, and a disabled one hands it on.
 ///
 /// With Control a step of the arrows, Up, Down and the wheel is ten. A press
-/// on an arrow gives the field the focus; a focus from another widget
-/// selects the number. Each event of the wheel, a part of a notch too,
-/// selects the number and takes what was typed.
+/// on an arrow gives the field the focus; where `input.interaction` is
+/// stated, a focus from another widget selects the number. Each event of
+/// the wheel, a part of a notch too, takes what was typed, and selects the
+/// number where `input.interaction` is stated.
 ///
-/// Typing is checked as Qt's spin box checks it. White space typed at
+/// Where the theme states no `input.interaction`, typing is checked as
+/// iced_aw's `NumberInput` checks it (iced_aw 0.14.1
+/// `src/widget/number_input.rs`, `update`'s `check_value`): an edit stands
+/// where the text it leaves is a number of the range as `T::from_str`
+/// reads it (with [`Self::decimal_separator`] in the place of `.`, and no
+/// more digits after it than [`Self::decimals`]), and that number is sent;
+/// the empty text, and `-` where the range holds a number below zero,
+/// stand for zero, which a step moves from and nothing sends; every other
+/// edit is refused, the field keeping its text. Enter and the loss of the
+/// focus leave the text as it is.
+///
+/// Where it states `input.interaction` `QLineEdit`, typing is checked as
+/// Qt's spin box checks it. White space typed at
 /// either end is dropped, and the decimal separator typed on the separator
 /// steps over it. Text that no further typing makes a number of the range
 /// (a letter, an exponent in a whole number or one with no digit yet, a
@@ -163,6 +181,11 @@ struct Look {
     repeat: Option<[Duration; 2]>,
     /// `input.wheel_steps`.
     wheel: bool,
+    /// `input.interaction` `QLineEdit`: Up, Down, Page Up and Page Down
+    /// step and a step selects the number, as Qt's spin box (K243); else
+    /// the field binds no key and a step leaves the text's selection as
+    /// it was.
+    qt: bool,
 }
 
 /// What the [`TextField`] of a [`NumberField`] sends: its text, changed.
@@ -191,14 +214,10 @@ where
         let padding = crate::input_padding(r)?;
         let rtl = r.context.direction == Direction::Rtl;
         let label = r.input.text(WidgetState::NONE);
-        let arrow_size = [
-            r.input.step_arrow(WidgetState::NONE),
-            r.combo_box.chevron(WidgetState::NONE),
-        ]
-        .into_iter()
-        .find(|arrow| arrow.stated.contains(IconStated::SIZE))
-        .map(|arrow| arrow.size)
-        .filter(|size| size.is_finite() && *size > 0.0);
+        let arrow = r.input.step_arrow(WidgetState::NONE);
+        let arrow_size = Some(arrow.size).filter(|size| {
+            arrow.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
+        });
         let timings = &r.timings;
         let ms = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(ms.into()));
         Ok(Self {
@@ -229,6 +248,10 @@ where
                     .zip(ms(timings.spin_repeat_interval_ms))
                     .map(|(delay, interval)| [delay, interval]),
                 wheel: r.input.wheel_steps == Some(true),
+                qt: matches!(
+                    r.input.interaction,
+                    Some(native_theme::InputInteraction::QLineEdit)
+                ),
             },
         })
     }
@@ -240,9 +263,10 @@ where
         self
     }
 
-    /// How many digits stand after the separator, as
-    /// `QDoubleSpinBox::decimals` says: a number is rounded to them, and a
-    /// digit typed past them is refused. Unset, a number is written as `T`
+    /// How many digits stand after the separator, as KDE's double spin
+    /// box's decimals do (not measured: the `[measure 0.8.3] (KDE K243)`
+    /// entry, item 1): a number is rounded to them, and a digit typed past
+    /// them is refused. Unset, a number is written as `T`
     /// writes itself; a whole number has none either way.
     #[must_use]
     pub fn decimals(mut self, decimals: u8) -> Self {
@@ -336,7 +360,8 @@ where
             self.decimals,
             self.separator,
         )
-        .grouped(self.group);
+        .grouped(self.group)
+        .judged_as_qt(self.look.qt);
         let mut field = self.field;
         if self.enabled {
             field = field.on_input(Typed);
@@ -527,10 +552,15 @@ where
 
     /// The number what was typed leaves: its number where it is one of the
     /// range, else the last one; and whether it was one of the range.
+    /// Judged as iced_aw's, the empty text and a `-` alone leave zero,
+    /// brought into the range.
     fn taken(&self, draft: Option<&str>) -> (T, bool) {
         match draft.map(|draft| self.numbers.read(draft)) {
             None => (self.value, true),
             Some(Reading::Number(number)) => (number, true),
+            Some(Reading::Unfinished) if !self.numbers.is_qt() => {
+                (self.numbers.clamped(T::ZERO), true)
+            }
             Some(Reading::Unfinished | Reading::Refused) => (self.value, false),
         }
     }
@@ -566,7 +596,9 @@ where
             value
         };
         self.set(value, state, shell);
-        select_all::<Renderer::Paragraph>(field);
+        if self.look.qt {
+            select_all::<Renderer::Paragraph>(field);
+        }
         true
     }
 
@@ -647,7 +679,7 @@ where
                 true
             }
             _ => {
-                let Some((up, count)) = Self::key_step(event) else {
+                let Some((up, count)) = Self::key_step(event).filter(|_| self.look.qt) else {
                     return false;
                 };
                 if !is_focused::<Renderer::Paragraph>(field) {
@@ -827,8 +859,8 @@ where
         layout::Node::with_children(node.size(), vec![node])
     }
 
-    /// The text field's; a focus it gives selects the number, as Qt's Tab
-    /// does.
+    /// The text field's; where the theme states `input.interaction`
+    /// `QLineEdit`, a focus it gives selects the number, as Qt's Tab does.
     fn operate(
         &mut self,
         tree: &mut Tree,
@@ -844,7 +876,8 @@ where
         let shown = self.field.value();
         // A dialog that gives the focus back puts the caret where it was.
         let at_end = |cursor: cursor::Cursor| matches!(cursor.state(shown), cursor::State::Index(at) if at == shown.len());
-        if !before
+        if self.look.qt
+            && !before
             && let Some((true, cursor)) = input_of::<Renderer::Paragraph>(field)
             && at_end(cursor)
         {
@@ -946,7 +979,12 @@ where
                     ..
                 })
             );
-            if enter && !captured && self.enabled && is_focused::<Renderer::Paragraph>(field) {
+            if self.look.qt
+                && enter
+                && !captured
+                && self.enabled
+                && is_focused::<Renderer::Paragraph>(field)
+            {
                 self.take(state, shell);
                 select_all::<Renderer::Paragraph>(field);
                 shell.request_redraw();
@@ -955,7 +993,7 @@ where
         }
         let focused = is_focused::<Renderer::Paragraph>(field);
         let left = matches!(event, Event::Window(window::Event::Unfocused));
-        if state.focused && (!focused || left) {
+        if self.look.qt && state.focused && (!focused || left) {
             self.take(state, shell);
         }
         state.focused = focused;

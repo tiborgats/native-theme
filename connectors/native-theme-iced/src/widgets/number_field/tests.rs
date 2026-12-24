@@ -89,7 +89,7 @@ where
             &self.sent,
         )?;
         Ok(if self.scaled {
-            window_scale(Some(1.0), element)
+            crate::widgets::window_scale_ruled(Some(1.0), self.r.layout.raster_rule, element)
         } else {
             element
         })
@@ -854,8 +854,8 @@ fn refused_text_leaves_the_field_as_it_was() -> TestResult {
 /// Leaving the field takes what was typed as Enter does: by a press
 /// elsewhere, by an operation, and with the window's focus. Escape is not
 /// a way out: the field passes it on and keeps the focus and the text, as
-/// Qt's line edit in a spin box does (`QWidgetLineControl::processKeyEvent`
-/// ignores it, Qt 6.12.1).
+/// KDE's spin box does (kde-more.md K270: `QSpinBox` ignores Escape, the
+/// value, the text and the focus stay).
 #[test]
 fn leaving_the_field_takes_the_number() -> TestResult {
     let r = kde();
@@ -1226,18 +1226,152 @@ fn a_theme_without_a_column_has_chevrons() -> TestResult {
     Ok(())
 }
 
-/// Each preset gives a field that draws and steps.
+/// Each preset gives a field that draws, and Up steps it where the preset
+/// states Qt's spin box (`input.interaction` `QLineEdit`, kde-breeze alone)
+/// and nothing elsewhere: a widget only the connector has binds no platform
+/// key there.
 #[test]
 fn every_preset_has_a_number_field() -> TestResult {
     for preset in Preset::ALL {
         let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        let qt = r.input.interaction.is_some();
         let mut app = App::new(&r, 5, 0..=100, |field| field)?;
         app.window.focus(ID);
         let _ = app.at(0, NONE)?;
         let _ = app.window.shot(1.0);
         let _ = app.key(Named::ArrowUp)?;
-        assert_eq!(app.sent(), [6], "{preset:?}");
+        let want: &[i32] = if qt { &[6] } else { &[] };
+        assert_eq!(app.sent(), want, "{preset:?}");
     }
+    Ok(())
+}
+
+/// adwaita, which states no `input.interaction`.
+fn adwaita() -> ResolvedTheme {
+    native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light())
+}
+
+/// A press on the up chevron of a field 100 wide whose theme states no
+/// column and no arrow, as `a_theme_without_a_column_has_chevrons` finds it.
+fn up_chevron(app: &mut App<i32>) -> TestResult {
+    let right = 100.0 - crate::input_padding(&app.r)?.right;
+    let at = mouse::Cursor::Available(Point::new(right - 2.0, 8.0));
+    let _ = app.event(press(), at)?;
+    let _ = app.event(release(), NONE)?;
+    Ok(())
+}
+
+/// Under no `input.interaction` an edit stands only where its text is a
+/// number of the range as `FromStr` reads it (iced_aw 0.14.1
+/// `src/widget/number_input.rs`, `check_value`): a letter, a digit that
+/// takes the number out of the range and a space are refused, the text
+/// kept; what Qt's validator would keep as unfinished is refused too.
+#[test]
+fn with_no_interaction_stated_an_edit_stands_where_from_str_reads_a_number_of_the_range()
+-> TestResult {
+    let r = adwaita();
+    assert_eq!(r.input.interaction, None);
+    for (typed, shown, sent) in [
+        ("42", "42", vec![4, 42]),
+        ("4x", "4", vec![4]),
+        ("500", "50", vec![5, 50]),
+        ("+5", "5", vec![5]),
+        (" 4", "4", vec![4]),
+        ("1e1", "11", vec![1, 11]),
+        ("inf", "", vec![]),
+    ] {
+        let mut app = App::new(&r, 20, 0..=90, |field| field)?;
+        app.cleared()?;
+        app.typed(typed)?;
+        assert_eq!(app.shown().0, shown, "{typed:?} typed");
+        assert_eq!(app.sent(), sent, "{typed:?} typed");
+    }
+    // A number below the range's least is refused, where Qt keeps it as
+    // unfinished.
+    let mut app = App::new(&r, 20, 10..=90, |field| field)?;
+    app.cleared()?;
+    app.typed("5")?;
+    assert_eq!(app.shown().0, "", "5 is below 10");
+    assert!(app.sent().is_empty());
+    // A float reads its digits and the separator as `FromStr` does.
+    let mut app = App::new(&r, 1.0_f64, 0.0..=10.0, |field| {
+        field.decimal_separator(',')
+    })?;
+    app.cleared()?;
+    app.typed("2,5")?;
+    assert_eq!(app.shown().0, "2,5");
+    assert_eq!(app.sent(), [2.0, 2.5]);
+    app.typed(".")?;
+    assert_eq!(app.shown().0, "2,5", "a `.` where the separator is `,`");
+    Ok(())
+}
+
+/// Under no `input.interaction` a `-` alone stands for zero only where the
+/// range holds a number below zero, and is refused elsewhere; nothing is
+/// sent for it, and a step moves from zero brought into the range.
+#[test]
+fn with_no_interaction_stated_a_minus_stands_only_where_the_range_goes_below_zero() -> TestResult {
+    let r = adwaita();
+    for (least, shown, stepped) in [(-5, "-", 1), (0, "", 1), (2, "", 3)] {
+        let mut app = App::new(&r, 7, least..=10, |field| field.width(100.0))?;
+        app.cleared()?;
+        app.typed("-")?;
+        assert_eq!(app.shown().0, shown, "from {least}");
+        let sent = app.sent();
+        assert!(sent.is_empty(), "from {least}: {sent:?}");
+        up_chevron(&mut app)?;
+        assert_eq!(app.value, stepped, "a step from zero, from {least}");
+    }
+    let mut app = App::new(&r, 7, -5..=10, |field| field)?;
+    app.cleared()?;
+    app.typed("-3")?;
+    assert_eq!((app.shown().0, app.sent()), ("-3".into(), vec![-3]));
+    Ok(())
+}
+
+/// Under no `input.interaction` the empty text stands for zero: nothing is
+/// sent, Enter and the loss of the focus leave it empty, and a step moves
+/// from zero.
+#[test]
+fn with_no_interaction_stated_the_empty_text_stands_for_zero() -> TestResult {
+    let r = adwaita();
+    let mut app = App::new(&r, 7, 0..=10, |field| field.width(100.0))?;
+    app.cleared()?;
+    assert_eq!(app.shown().0, "");
+    let enter = app.key(Named::Enter)?;
+    assert!(!enter.captured, "Enter goes on");
+    assert_eq!(app.shown(), (String::new(), false), "Enter takes nothing");
+    app.window.operate(&mut focusable::unfocus::<()>());
+    let _ = app.at(0, NONE)?;
+    assert_eq!(app.shown().0, "", "the focus lost");
+    assert!(app.sent().is_empty(), "nothing sent: {:?}", app.sent());
+    up_chevron(&mut app)?;
+    assert_eq!(app.sent(), [1], "a step from zero");
+    Ok(())
+}
+
+/// Under no `input.interaction` none of Qt's spin box's selections or
+/// corrections act: a focus from Tab leaves the caret, Enter selects
+/// nothing and gives no number back, and the loss of the focus keeps the
+/// text.
+#[test]
+fn with_no_interaction_stated_no_spin_box_rule_acts() -> TestResult {
+    let r = adwaita();
+    let mut app = App::new(&r, 42, 0..=100, |field| field)?;
+    app.window.operate_chained(focusable::focus_next::<()>());
+    assert!(app.focused());
+    assert_eq!(app.shown(), ("42".into(), false), "Tab selects nothing");
+    app.typed("1")?;
+    assert_eq!(app.shown(), ("42".into(), false));
+    assert_eq!(app.value, 42, "421 is beyond the range: refused");
+    let mut app = App::new(&r, 42, 0..=100, |field| field)?;
+    app.cleared()?;
+    app.typed("05")?;
+    assert_eq!(app.sent(), [0, 5]);
+    let _ = app.key(Named::Enter)?;
+    assert_eq!(app.shown(), ("05".into(), false), "Enter");
+    let _ = app.event(Event::Window(window::Event::Unfocused), NONE)?;
+    assert_eq!(app.shown().0, "05", "the window's focus lost");
     Ok(())
 }
 

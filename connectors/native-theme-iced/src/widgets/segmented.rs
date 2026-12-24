@@ -168,8 +168,10 @@ pub(crate) struct SegmentedLook {
     /// The context's direction is right to left: the first segment stands
     /// right-most.
     pub(crate) rtl: bool,
-    /// `typography.font_whole_pixels`: a label is as wide as its advance
-    /// rounded up to a whole pixel, as Qt's font metrics give it (K180), so
+    /// `typography.font_whole_pixels` where the theme measures as Qt does
+    /// ([`super::drop_down::bounding::whole_pixels`]): a label is as wide
+    /// as its advance rounded up to a whole pixel, as Qt's font metrics give
+    /// it (K180), so
     /// every segment's edges fall on whole pixels.
     pub(crate) whole_pixels: bool,
 }
@@ -280,7 +282,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             rings(GroupPosition::Last)?,
         ],
         rtl: r.context.direction == Direction::Rtl,
-        whole_pixels: r.typography.font_whole_pixels == Some(true),
+        whole_pixels: super::drop_down::bounding::whole_pixels(r),
     })
 }
 

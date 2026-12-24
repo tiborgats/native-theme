@@ -53,6 +53,9 @@ struct Spec {
     disabled_rows: Vec<usize>,
     /// The rows' keys, where given.
     keys: Option<Vec<u32>>,
+    /// The scale a [`crate::widgets::window_scale`] round the table states,
+    /// where one does.
+    scale: Option<f32>,
 }
 
 impl Default for Spec {
@@ -71,6 +74,7 @@ impl Default for Spec {
             deselect: false,
             disabled_rows: Vec::new(),
             keys: None,
+            scale: None,
         }
     }
 }
@@ -116,7 +120,10 @@ fn table_of(
     if spec.deselect {
         table = table.on_deselect(());
     }
-    let element: Element<'static, (), Theme, iced::Renderer> = table.into();
+    let element: Element<'static, (), Theme, iced::Renderer> = match spec.scale {
+        Some(scale) => crate::widgets::window_scale(Some(scale), table),
+        None => table.into(),
+    };
     Ok((Window::new(element, SIZE)?, log))
 }
 
@@ -321,8 +328,8 @@ fn the_header_by_state() -> TestResult {
     assert!(near(px(&window, &shot, corner.0, corner.1), pressed, 2.0));
     let _ = send(&mut window, release(), at(header.center()));
     assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "sorted at the release");
-    // Pressed on one section and released on another: no sort
-    // (`QHeaderView::mouseReleaseEvent`).
+    // Pressed on one section and released on another: no sort (the
+    // `[measure 0.8.3] (KDE K243)` entry, item 7).
     let other = *headers.get(1).ok_or("no second header")?;
     let _ = send(&mut window, press(), at(header.center()));
     let _ = send(&mut window, release(), at(other.center()));
@@ -341,7 +348,8 @@ fn the_header_by_state() -> TestResult {
 /// The ruling's F2 (K217, K275): in a table selecting rows the hover covers
 /// the cell under the pointer alone, on an enabled row, unselected or
 /// selected, as on a disabled one: under kde-breeze the hovered cell is
-/// drawn hovered, the other cell of its row as at rest.
+/// drawn hovered, the other cell of its row as at rest, up to the pixels
+/// just outside the hovered cell's edges.
 #[test]
 fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
     let r = kde();
@@ -354,30 +362,69 @@ fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
             "{selected:?}: kde-breeze draws the hover"
         );
     }
-    let chosen = Spec {
-        selected: Some(1),
-        ..three_columns()
-    };
-    let (mut window, _) = table_of(&r, chosen)?;
-    let (_, _, rows) = nodes(&window);
-    for row in [0, 1] {
-        let cells = rows.get(row).ok_or("no row")?;
-        let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
-            return Err("no cells".into());
+    // Unstated, and at a stated 1, where the painter lays cells on whole
+    // pixels: the hovered cell's edge pixel is the same. No grid, which
+    // would lie over the cells' edges.
+    let mut edges = Vec::new();
+    for scale in [None, Some(1.0)] {
+        let chosen = Spec {
+            selected: Some(1),
+            scale,
+            grid: Some(false),
+            ..three_columns()
         };
-        let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
-        let on = shot_at(&mut window, at(first.center()));
-        let (x, y) = (first.x + 3.0, first.y + 3.0);
-        assert_ne!(
-            px(&window, &rest, x, y),
-            px(&window, &on, x, y),
-            "row {row}: hovered"
-        );
-        let (x, y) = (second.x + 3.0, second.y + 3.0);
-        assert_eq!(
-            px(&window, &rest, x, y),
-            px(&window, &on, x, y),
-            "row {row}: beside it"
+        let (mut window, _) = table_of(&r, chosen)?;
+        let (_, _, rows) = nodes(&window);
+        for row in [0, 1] {
+            let cells = rows.get(row).ok_or("no row")?;
+            let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
+                return Err("no cells".into());
+            };
+            let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
+            let on = shot_at(&mut window, at(first.center()));
+            let (x, y) = (first.x + 3.0, first.y + 3.0);
+            assert_ne!(
+                px(&window, &rest, x, y),
+                px(&window, &on, x, y),
+                "{scale:?}, row {row}: hovered"
+            );
+            let (x, y) = (second.x + 3.0, second.y + 3.0);
+            assert_eq!(
+                px(&window, &rest, x, y),
+                px(&window, &on, x, y),
+                "{scale:?}, row {row}: beside it"
+            );
+            // The cell's clip (K449) cuts its pen's outer half: the pixels
+            // just outside its edges are as at rest, above it the row
+            // painted before it.
+            let (middle_x, middle_y) = (first.center_x(), first.center_y());
+            let right = first.x + first.width;
+            let above = (row > 0).then_some(("above", middle_x, first.y - 0.5));
+            for (what, x, y) in [
+                ("right", right + 0.5, middle_y),
+                ("below", middle_x, first.y + first.height + 0.5),
+            ]
+            .into_iter()
+            .chain(above)
+            {
+                assert_eq!(
+                    px(&window, &rest, x, y),
+                    px(&window, &on, x, y),
+                    "{scale:?}, row {row}: just {what} the cell"
+                );
+            }
+            edges.push(px(&window, &on, right - 0.5, middle_y));
+        }
+    }
+    // Within 2 steps: iced's quad and the painter's cells round apart.
+    let (unstated, stated) = edges.split_at(2);
+    for (a, b) in unstated.iter().zip(stated) {
+        let (Some(a), Some(b)) = (a, b) else {
+            return Err("no edge pixel".into());
+        };
+        assert!(
+            a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 2),
+            "the hovered cell's edge pixel: {a:02x?} unstated, {b:02x?} at 1"
         );
     }
     Ok(())
@@ -642,7 +689,7 @@ fn the_sort_arrow_below_a_pixel_keeps_its_logical_box() -> TestResult {
         ];
         let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
         let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
-        let element = crate::widgets::window_scale(Some(scale), table);
+        let element = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, table);
         let mut window = Window::new(element, SIZE)?;
         let (_, headers, _) = nodes(&window);
         let section = *headers.first().ok_or("no header")?;
@@ -700,7 +747,8 @@ fn a_scrolled_headers_line_below_a_pixel_lies_on_a_window_pixel() -> TestResult 
     let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
     let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
     let scale = 0.7_f32;
-    let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+    let ruled = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, table);
+    let mut window = Window::new(ruled, SIZE)?;
     let (table, headers, _) = nodes(&window);
     let first = *headers.first().ok_or("no header")?;
     let _ = send(
@@ -756,8 +804,8 @@ fn the_header_follows_the_horizontal_scroll() -> TestResult {
     Ok(())
 }
 
-/// The keys as `QTableView::moveCursor` moves a table's current cell, rows
-/// selected: Home and End alone move the column and leave the row (taken,
+/// The keys as KDE's table moves its current cell, rows selected (K271,
+/// K296): Home and End alone move the column and leave the row (taken,
 /// nothing sent); Control with Home or End the first or the last row; Page
 /// Up and Page Down by the view; with no row chosen each key chooses the
 /// first.
@@ -920,8 +968,9 @@ fn a_page_from_a_table_scrolled_part_of_a_row() -> TestResult {
     Ok(())
 }
 
-/// Page Up as `QTableView::moveCursor` takes it with the grid shown: the
-/// selected row's visual rectangle is a row less its grid line, so from
+/// Page Up with the grid shown, as read of KDE's table (not measured: the
+/// `[measure 0.8.3] (KDE K243)` entry, item 4): the selected row's visual
+/// rectangle is a row less its grid line, so from
 /// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
 /// row with no line under it would land on row 11 (the I11 review's case).
 #[test]
@@ -2998,7 +3047,7 @@ fn with_keys_the_current_cell_moves_with_its_row() -> TestResult {
 /// K275 (7), K277: with keys, removing the current row makes the first row
 /// not disabled after it current, in the same column, and chooses it;
 /// where no row follows, the new last row; where every row after it is
-/// disabled, the nearest before it (not measured).
+/// disabled, the nearest enabled row before it (K777).
 #[test]
 fn removing_the_current_row_chooses_the_next() -> TestResult {
     let r = kde();
@@ -3378,6 +3427,98 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         let _ = window.redraw_at(when);
     }
     assert_eq!(scrolled_y(&window)?, 0.0, "a double click: nothing shown");
+    Ok(())
+}
+
+/// Probe Q29 on the table, in the view of 5.5 rows Q11's is, row 5 shown in
+/// part, presses 100 ms apart, the application not told of choices:
+/// K728: left on row 4, then three on row 5 within 3 px: the fourth
+/// pairs with the third, a double click, which ends the third's wait, so
+/// row 5 is never scrolled whole; left on row 5's first cell, then on its
+/// third: two plain presses, no double click, the wait run from the second;
+/// K729: left on row 4, then right on row 5: the right press starts its
+/// own wait; left then right at one point, and right (middle) on row 4 then
+/// on row 5 within 3 px: no double click of the view, the wait run from the
+/// second.
+#[test]
+fn a_fourth_press_another_cell_and_a_right_press_as_probe_q29_reads_them() -> TestResult {
+    use crate::widgets::list::tests::clicked_in_turn;
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let keys: Vec<u32> = (0..12).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |rows: &[Vec<Rectangle>], i: usize, column: usize| {
+        rows.get(i)
+            .and_then(|row| row.get(column))
+            .copied()
+            .ok_or("no cell")
+    };
+    let pitch = cell_at(&rows, 1, 0)?.y - cell_at(&rows, 0, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let made = || -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+        let spec = Spec {
+            height: high,
+            ..keyed(&keys, &[], None)
+        };
+        let (mut window, log) = table_of(&r, spec)?;
+        let _ = window.redraw_at(start);
+        Ok((window, log))
+    };
+    let (window, _) = made()?;
+    let (_, _, rows) = nodes(&window);
+    let five = cell_at(&rows, 5, 0)?;
+    let third_cell = cell_at(&rows, 5, 2)?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let needed = five.y + five.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 5 shown in part");
+    let four = Point::new(five.center_x(), five.y - 2.0);
+    let on = Point::new(five.center_x(), five.y + 1.0);
+    let far = Point::new(third_cell.center_x(), five.y + 1.0);
+    assert!(far.x - on.x > 5.0, "the third cell more than 5 px off");
+    let (left, right) = (mouse::Button::Left, mouse::Button::Right);
+    let shown_after = |window: &mut Window<'static>, last, what: &str| -> TestResult {
+        let _ = window.redraw_at(last + wait - tick);
+        assert_eq!(scrolled_y(window)?, 0.0, "{what}: before the wait");
+        let _ = window.redraw_at(last + wait);
+        assert_eq!(scrolled_y(window)?, needed, "{what}: the wait");
+        Ok(())
+    };
+
+    let (mut window, log) = made()?;
+    let clicks = [(four, left), (on, left), (on, left), (on, left)];
+    let (last, _) = clicked_in_turn(&mut window, (start, gap), &clicks);
+    let want = vec![Sent::Row(4), Sent::Row(5), Sent::Row(5)];
+    assert_eq!(*log.borrow(), want, "K728: the fourth a double click");
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(
+        scrolled_y(&window)?,
+        0.0,
+        "K728: the fourth ends the third's wait"
+    );
+
+    let (mut window, log) = made()?;
+    let (last, _) = clicked_in_turn(&mut window, (start, gap), &[(on, left), (far, left)]);
+    let want = vec![Sent::Row(5), Sent::Row(5)];
+    assert_eq!(*log.borrow(), want, "K728: another cell of the row");
+    shown_after(&mut window, last, "K728: another cell of the row")?;
+
+    let middle = mouse::Button::Middle;
+    for (first, second, what) in [
+        ((four, left), right, "K729: left on 4, right on 5"),
+        ((on, left), right, "K729: left then right"),
+        ((four, right), right, "K729: right on 4 and on 5"),
+        ((four, middle), middle, "K729: middle on 4 and on 5"),
+    ] {
+        let (mut window, _) = made()?;
+        let (last, _) = clicked_in_turn(&mut window, (start, gap), &[first, (on, second)]);
+        shown_after(&mut window, last, what)?;
+    }
     Ok(())
 }
 
@@ -4590,8 +4731,8 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
         let first = Rectangle::new(Point::new(at + 158.0, 0.0), Size::new(102.0, 30.0));
         let second = Rectangle::new(Point::new(at + 61.0, 0.0), Size::new(97.0, 30.0));
         for scale in [1.0_f32, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
-            crate::scale::with_scale(Some(scale), || {
-                let inner = section_line_at(first, 1.0, true, true);
+            crate::scale::with_qt_scale(Some(scale), || {
+                let inner = section_line_at(first, 1.0, true, true, true);
                 if gone.contains(&scale) {
                     assert_eq!(inner, None, "at {at}, {scale}");
                 } else {
@@ -4603,7 +4744,7 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
                         "at {at}, {scale}"
                     );
                 }
-                let outer = section_line_at(second, 1.0, true, false);
+                let outer = section_line_at(second, 1.0, true, false, true);
                 assert_eq!(
                     outer,
                     Some((at + 61.0, 1.0, PenAt::Drawn)),
@@ -4617,12 +4758,12 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
     crate::scale::with_scale(Some(2.0), || {
         let device = |(x, width, _): (f32, f32, PenAt)| (2.0 * x, 2.0 * (x + width));
         assert_eq!(
-            section_line_at(second, 1.0, true, false).map(device),
+            section_line_at(second, 1.0, true, false, true).map(device),
             Some((141.0, 143.0)),
             "the outer line at 2"
         );
         assert_eq!(
-            section_line_at(first, 1.0, true, true).map(device),
+            section_line_at(first, 1.0, true, true, true).map(device),
             Some((338.0, 339.0)),
             "the inner line at 2"
         );
@@ -4908,6 +5049,66 @@ fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> 
     Ok(())
 }
 
+/// Above 1 a table draws its header's bottom line on the device rows
+/// [`bottom_line_at`] gives and no other, the separator above it down to
+/// them, in both directions (K721's rule R at 1.25, 1.5, 1.75 and 3).
+#[test]
+fn above_one_the_headers_bottom_line_is_drawn_on_the_rows_rule_r_gives() -> TestResult {
+    for scale in [1.25_f32, 1.5, 1.75, 3.0] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            let header = r.list.header(q(WidgetState::NONE));
+            let ground = fill(&header)?;
+            let (_, line) = Look::of(&header, "list.header", None)?.without_bottom_line();
+            let (width, line) = line.ok_or("no bottom line")?;
+            let line = over(ground, line);
+            let columns: Vec<_> = (0..2)
+                .map(|i| {
+                    Column::new(label(if i == 0 { "Name" } else { "Size" }))
+                        .width(Length::Fixed(100.0))
+                })
+                .collect();
+            let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+            let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+            let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+            let (_, headers, _) = nodes(&window);
+            let shot = window.shot(scale);
+            let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+            let shift = if direction == Direction::Rtl {
+                1.0
+            } else {
+                0.0
+            };
+            for (i, section) in headers.iter().enumerate() {
+                let what = format!("{direction:?} at {scale}, section {i}");
+                let drawn = Rectangle {
+                    x: section.x + shift,
+                    ..*section
+                };
+                let bottom =
+                    crate::scale::with_scale(Some(scale), || bottom_line_at(drawn, width, true))
+                        .ok_or("no bottom line drawn")?;
+                let (first, end) = (
+                    (scale * bottom.y).round(),
+                    (scale * (bottom.y + bottom.height)).round(),
+                );
+                let inside = (scale * (drawn.x + 20.0)).floor();
+                for row in (first as u32..end as u32).map(|row| row as f32) {
+                    assert!(
+                        near(pixel(inside, row), line, 2.0),
+                        "{what}: the line on {row}"
+                    );
+                }
+                for row in [first - 1.0, end] {
+                    assert!(near(pixel(inside, row), ground, 2.0), "{what}: {row} bare");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// At 1 and 2, in both directions, a header's line ends where the bottom
 /// line under it starts: where the two cross the pixel is the line's colour
 /// once, and on the rest's line the rest's own paler bottom line alone; at
@@ -5008,31 +5209,31 @@ fn where_a_headers_line_crosses_its_bottom_line_the_pixel_is_drawn_once() -> Tes
 
 /// Left to right the line between two sections lies on the first's last
 /// column, cut to its rect, and the line after the last section on the
-/// header's empty rest's first column, at scale 1 and above as below it
-/// (probe F5, K429; probe H2, K458: sections 102 and 97 from 10 give
-/// 111 and 209, from 13 114 and 212). The cut removes the inner line only
-/// where the fraction of s × its column and s add up to less than one half
-/// (arithmetic from K458's clip: at 0.2 the line of the section from 10
-/// on floor(22.2) lies right of the section's span, which ends on 22).
+/// header's empty rest's first column, at scale 1 as below it (probe F5,
+/// K429; probe H2, K458: sections 102 and 97 from 10 give 111 and 209,
+/// from 13 114 and 212; above 1
+/// `above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does`).
+/// The cut removes the inner line only where the fraction of s × its
+/// column and s add up to less than one half (arithmetic from K458's clip:
+/// at 0.2 the line of the section from 10 on floor(22.2) lies right of the
+/// section's span, which ends on 22).
 #[test]
 fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
     for (at, inner, outer) in [(10.0_f32, 111.0, 209.0), (13.0, 114.0, 212.0)] {
         let first = Rectangle::new(Point::new(at, 0.0), Size::new(102.0, 30.0));
         let second = Rectangle::new(Point::new(at + 102.0, 0.0), Size::new(97.0, 30.0));
-        for scale in [1.0_f32, 1.25] {
-            crate::scale::with_scale(Some(scale), || {
-                assert_eq!(
-                    section_line_at(first, 1.0, false, true),
-                    Some((inner, 1.0, PenAt::Drawn)),
-                    "at {at}, {scale}"
-                );
-                assert_eq!(
-                    section_line_at(second, 1.0, false, false),
-                    Some((outer, 1.0, PenAt::Drawn)),
-                    "at {at}, {scale}"
-                );
-            });
-        }
+        crate::scale::with_scale(Some(1.0), || {
+            assert_eq!(
+                section_line_at(first, 1.0, false, true, true),
+                Some((inner, 1.0, PenAt::Drawn)),
+                "at {at}"
+            );
+            assert_eq!(
+                section_line_at(second, 1.0, false, false, true),
+                Some((outer, 1.0, PenAt::Drawn)),
+                "at {at}"
+            );
+        });
     }
     // K163 at 2: sections of 100 from 0, the lines on device 197 to 198 and
     // 397 to 398, the rest's after the third on 599 to 600.
@@ -5041,26 +5242,600 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
         for (i, (from, to)) in [(197.0, 199.0), (397.0, 399.0)].into_iter().enumerate() {
             let section = Rectangle::new(Point::new(100.0 * i as f32, 0.0), Size::new(100.0, 30.0));
             assert_eq!(
-                section_line_at(section, 1.0, false, true).map(device),
+                section_line_at(section, 1.0, false, true, true).map(device),
                 Some((from, to)),
                 "the line after section {i} at 2"
             );
         }
         let last = Rectangle::new(Point::new(200.0, 0.0), Size::new(100.0, 30.0));
         assert_eq!(
-            section_line_at(last, 1.0, false, false).map(device),
+            section_line_at(last, 1.0, false, false, true).map(device),
             Some((599.0, 601.0)),
             "the rest's line at 2"
         );
     });
     let first = Rectangle::new(Point::new(10.0, 0.0), Size::new(102.0, 30.0));
     for (scale, shown) in [(0.3_f32, true), (0.2, false)] {
-        crate::scale::with_scale(Some(scale), || {
+        crate::scale::with_qt_scale(Some(scale), || {
             assert_eq!(
-                section_line_at(first, 1.0, false, true).is_some(),
+                section_line_at(first, 1.0, false, true, true).is_some(),
                 shown,
                 "at {scale}"
             );
         });
     }
+}
+
+/// What a device column of a header's bottom row holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Px {
+    /// A section's bottom line or a line between sections, #d1d2d2.
+    Line,
+    /// The empty rest's own bottom line, #e6e6e6.
+    Rest,
+    /// The fill, #fcfcfc.
+    Bare,
+}
+
+/// Above scale 1 a header's lines cover the device pixels `QHeaderView`'s
+/// do, by rule R (probe Q29, K721: F5's and G10's header, sections 102
+/// and 97 wide in one 260 by 30 at window (10, 20) and (13, 20), left to
+/// right and right to left, light, at 1.25, 1.5, 1.75, 2, 3 and 4; the
+/// readings of `out_q29_header_*`, each run twice alike): the separators'
+/// device columns in the order of x, none for the inner line right to left
+/// at 1.5 from 10; the bottom line's device rows; and the bottom row's
+/// columns, from the header's first device column to its end, each
+/// section's line cut to its rect, the rest's left to right not, its line
+/// over the sections'. A separator ends where the bottom line starts.
+#[test]
+fn above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does() -> TestResult {
+    use Px::{Bare, Line, Rest};
+    type Case = (
+        bool,
+        f32,
+        f32,
+        &'static [(i32, i32)],
+        (i32, i32),
+        &'static [(i32, i32, Px)],
+    );
+    #[rustfmt::skip]
+    let cases: [Case; 24] = [
+        (false, 10.0, 1.25, &[(138, 139), (261, 262)], (61, 62), &[(13, 139, Line), (139, 140, Bare), (140, 261, Line), (261, 337, Rest), (337, 338, Bare)]),
+        (false, 10.0, 1.5, &[(166, 167), (313, 314)], (73, 74), &[(15, 167, Line), (167, 168, Bare), (168, 313, Line), (313, 404, Rest), (404, 405, Bare)]),
+        (false, 10.0, 1.75, &[(193, 195), (365, 367)], (85, 87), &[(18, 195, Line), (195, 196, Bare), (196, 365, Line), (365, 472, Rest), (472, 473, Bare)]),
+        (false, 10.0, 2.0, &[(221, 223), (417, 419)], (97, 99), &[(20, 223, Line), (223, 224, Bare), (224, 417, Line), (417, 539, Rest), (539, 540, Bare)]),
+        (false, 10.0, 3.0, &[(332, 335), (626, 629)], (146, 149), &[(30, 335, Line), (335, 336, Bare), (336, 626, Line), (626, 809, Rest), (809, 810, Bare)]),
+        (false, 10.0, 4.0, &[(442, 446), (834, 838)], (194, 198), &[(40, 446, Line), (446, 448, Bare), (448, 834, Line), (834, 1078, Rest), (1078, 1080, Bare)]),
+        (false, 13.0, 1.25, &[(142, 143), (264, 266)], (61, 62), &[(16, 143, Line), (143, 144, Bare), (144, 264, Line), (264, 341, Rest)]),
+        (false, 13.0, 1.5, &[(170, 172), (317, 319)], (73, 74), &[(20, 172, Line), (172, 173, Bare), (173, 317, Line), (317, 409, Rest), (409, 410, Bare)]),
+        (false, 13.0, 1.75, &[(199, 200), (370, 372)], (85, 87), &[(23, 200, Line), (200, 201, Bare), (201, 370, Line), (370, 477, Rest), (477, 478, Bare)]),
+        (false, 13.0, 2.0, &[(227, 229), (423, 425)], (97, 99), &[(26, 229, Line), (229, 230, Bare), (230, 423, Line), (423, 545, Rest), (545, 546, Bare)]),
+        (false, 13.0, 3.0, &[(341, 344), (635, 638)], (146, 149), &[(39, 344, Line), (344, 345, Bare), (345, 635, Line), (635, 818, Rest), (818, 819, Bare)]),
+        (false, 13.0, 4.0, &[(454, 458), (846, 850)], (194, 198), &[(52, 458, Line), (458, 460, Bare), (460, 846, Line), (846, 1090, Rest), (1090, 1092, Bare)]),
+        (true, 10.0, 1.25, &[(88, 89), (211, 212)], (61, 62), &[(13, 89, Rest), (89, 90, Bare), (90, 338, Line)]),
+        (true, 10.0, 1.5, &[(106, 107)], (73, 74), &[(15, 107, Rest), (107, 108, Bare), (108, 253, Line), (253, 254, Bare), (254, 405, Line)]),
+        (true, 10.0, 1.75, &[(123, 125), (296, 297)], (85, 87), &[(18, 125, Rest), (125, 126, Bare), (126, 295, Line), (295, 296, Bare), (296, 473, Line)]),
+        (true, 10.0, 2.0, &[(141, 143), (338, 339)], (97, 99), &[(20, 143, Rest), (143, 144, Bare), (144, 337, Line), (337, 338, Bare), (338, 540, Line)]),
+        (true, 10.0, 3.0, &[(212, 215), (507, 509)], (146, 149), &[(30, 215, Rest), (215, 216, Bare), (216, 506, Line), (506, 507, Bare), (507, 810, Line)]),
+        (true, 10.0, 4.0, &[(282, 286), (676, 678)], (194, 198), &[(40, 286, Rest), (286, 288, Bare), (288, 674, Line), (674, 676, Bare), (676, 1080, Line)]),
+        (true, 13.0, 1.25, &[(92, 93), (215, 216)], (61, 62), &[(16, 93, Rest), (93, 94, Bare), (94, 214, Line), (214, 215, Bare), (215, 341, Line)]),
+        (true, 13.0, 1.5, &[(110, 112), (258, 259)], (73, 74), &[(20, 112, Rest), (112, 113, Bare), (113, 257, Line), (257, 258, Bare), (258, 410, Line)]),
+        (true, 13.0, 1.75, &[(129, 130), (301, 302)], (85, 87), &[(23, 130, Rest), (130, 131, Bare), (131, 300, Line), (300, 301, Bare), (301, 478, Line)]),
+        (true, 13.0, 2.0, &[(147, 149), (344, 345)], (97, 99), &[(26, 149, Rest), (149, 150, Bare), (150, 343, Line), (343, 344, Bare), (344, 546, Line)]),
+        (true, 13.0, 3.0, &[(221, 224), (516, 518)], (146, 149), &[(39, 224, Rest), (224, 225, Bare), (225, 515, Line), (515, 516, Bare), (516, 819, Line)]),
+        (true, 13.0, 4.0, &[(294, 298), (688, 690)], (194, 198), &[(52, 298, Rest), (298, 300, Bare), (300, 686, Line), (686, 688, Bare), (688, 1092, Line)]),
+    ];
+    let header = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light())
+        .list
+        .header(q(WidgetState::NONE));
+    let part = Fitted {
+        look: Look::of(&header, "list.header", None)?,
+        corners: false,
+    };
+    assert_eq!(part.look.bottom_line_width(), Some(1.0));
+    let rect = |x: f32, width: f32| Rectangle::new(Point::new(x, 20.0), Size::new(width, 30.0));
+    for (rtl, at, scale, separators, rows, bottom) in cases {
+        let what = format!("{} from {at} at {scale}", if rtl { "rtl" } else { "ltr" });
+        let device = |v: f32| (scale * v).round() as i32;
+        crate::scale::with_scale(Some(scale), || {
+            // The sections as laid (right to left mirrored, drawn one
+            // column right), each line with whether a section follows it.
+            let lines = if rtl {
+                [
+                    (rect(at + 61.0, 97.0), false),
+                    (rect(at + 158.0, 102.0), true),
+                ]
+            } else {
+                [(rect(at, 102.0), true), (rect(at + 102.0, 97.0), false)]
+            };
+            let got: Vec<_> = lines
+                .iter()
+                .filter_map(|&(section, inner)| section_line_at(section, 1.0, rtl, inner, true))
+                .map(|(x, width, pen)| {
+                    assert_eq!(pen, PenAt::Drawn, "{what}");
+                    (device(x), device(x + width))
+                })
+                .collect();
+            assert_eq!(got, separators, "{what}: the separators");
+            let foot = above_bottom_line(&part, 50.0, true);
+            assert_eq!(device(50.0 - foot), rows.0, "{what}: the separators' foot");
+            // Each part's drawn rect, whether its line is cut to it, and
+            // what it draws, in the order drawn: the sections, then the
+            // rest.
+            let parts = if rtl {
+                [
+                    (rect(at + 159.0, 102.0), true, Line),
+                    (rect(at + 62.0, 97.0), true, Line),
+                    (rect(at, 62.0), true, Rest),
+                ]
+            } else {
+                [
+                    (rect(at, 102.0), true, Line),
+                    (rect(at + 102.0, 97.0), true, Line),
+                    (rect(at + 199.0, 61.0), false, Rest),
+                ]
+            };
+            let (first, end) = (device(at), device(at + 260.0));
+            let mut columns = vec![Bare; (end - first) as usize];
+            for (drawn, cut, px) in parts {
+                let line = bottom_line_at(drawn, 1.0, cut);
+                let line = line.unwrap_or(Rectangle::new(Point::ORIGIN, Size::ZERO));
+                assert_eq!(
+                    (device(line.y), device(line.y + line.height)),
+                    rows,
+                    "{what}: the bottom line's rows under {drawn:?}"
+                );
+                for column in device(line.x).max(first)..device(line.x + line.width).min(end) {
+                    if let Some(at) = columns.get_mut((column - first) as usize) {
+                        *at = px;
+                    }
+                }
+            }
+            let mut read = Vec::with_capacity(columns.len());
+            for &(from, to, px) in bottom {
+                read.extend((from..to).map(|_| px));
+            }
+            assert_eq!(columns, read, "{what}: the bottom row from {first}");
+        });
+    }
+    Ok(())
+}
+
+/// The header's bottom row as the table draws it, column by column, is
+/// G10's right to left from 10 at 1.5 (probe Q29, K721,
+/// `out_q29_header_rtl_at10_light_x1.5`: sections 102 and 97 wide in a
+/// header 260 by 30 at window (10, 20); device row 73 holds the rest's
+/// line #e6e6e6 on columns 15 to 106, the fill #fcfcfc on 107, the
+/// sections' line #d1d2d2 on 108 to 252, the fill on 253, the line on 254
+/// to 404), so the painter's own arguments (the rects shown, the cut, the
+/// rest's extra column right to left) are those rule R was read with.
+#[test]
+fn right_to_left_at_1_5_the_drawn_bottom_row_is_g10_s() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let columns = vec![
+        Column::new(label("Name")).width(Length::Fixed(102.0)),
+        Column::new(label("Size")).width(Length::Fixed(97.0)),
+    ];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+    let placed: El<'static> = iced_widget::container(table)
+        .padding(iced_core::Padding {
+            top: 18.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 8.0,
+        })
+        .width(Length::Fixed(272.0))
+        .into();
+    let scale = 1.5_f32;
+    let mut window = Window::new(crate::widgets::window_scale(Some(scale), placed), SIZE)?;
+    let table = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no table")?;
+    let sections: Vec<Rectangle> = table
+        .children()
+        .take(2)
+        .map(|section| section.bounds())
+        .collect();
+    let left = sections.iter().map(|s| s.x).fold(f32::INFINITY, f32::min);
+    let right = sections
+        .iter()
+        .map(|s| s.x + s.width)
+        .fold(f32::NEG_INFINITY, f32::max);
+    assert_eq!(
+        (left, right, sections.first().map(|s| (s.y, s.height))),
+        (71.0, 270.0, Some((20.0, 30.0))),
+        "the sections laid as G10's: {sections:?}"
+    );
+    let shot = window.shot(scale);
+    let [line, rest, bare] = [[0xd1, 0xd2, 0xd2], [0xe6, 0xe6, 0xe6], [0xfc, 0xfc, 0xfc]];
+    let read = [
+        (15, 107, rest),
+        (107, 108, bare),
+        (108, 253, line),
+        (253, 254, bare),
+        (254, 405, line),
+    ];
+    // One step of blending arithmetic is allowed: the columns are the test.
+    for (from, to, [r, g, b]) in read {
+        for column in from..to {
+            let got = window.pixel(&shot, scale, column, 73);
+            assert!(
+                near(got, Color::from_rgb8(r, g, b), 1.0),
+                "column {column} of device row 73: {got:?}, read #{r:02x}{g:02x}{b:02x}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A theme that lays no header line as `QHeaderView` does
+/// (`list.header_line_placement` unstated, kde-breeze's lines and colours
+/// kept) draws G10's header right to left at 1.5 without K721's cut and
+/// K454's column right: device columns 107 and 253 of row 73, the fill
+/// #fcfcfc in Qt's bottom row (the cut's bare columns), hold a line there.
+#[test]
+fn a_header_with_no_placement_stated_has_no_qt_cut_or_shift() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    r.list.header_line_placement = None;
+    let columns = vec![
+        Column::new(label("Name")).width(Length::Fixed(102.0)),
+        Column::new(label("Size")).width(Length::Fixed(97.0)),
+    ];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+    let placed: El<'static> = iced_widget::container(table)
+        .padding(iced_core::Padding {
+            top: 18.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 8.0,
+        })
+        .width(Length::Fixed(272.0))
+        .into();
+    let scale = 1.5_f32;
+    let mut window = Window::new(crate::widgets::window_scale(Some(scale), placed), SIZE)?;
+    let shot = window.shot(scale);
+    let bare = Color::from_rgb8(0xfc, 0xfc, 0xfc);
+    for column in [107, 253] {
+        let got = window.pixel(&shot, scale, column, 73);
+        assert!(
+            got.is_some() && !near(got, bare, 1.0),
+            "device ({column}, 73): {got:?}, Qt's bare column"
+        );
+    }
+    Ok(())
+}
+
+/// The colour probe Q32 read on the device row holding `edge` of a selected
+/// odd row of kde-breeze's light table with the grid off, the view without
+/// the focus, where the row covers `hundredths` of that device row at
+/// `scale`; none where this test states none. The neighbour's plain Base
+/// where the device row's centre lies in it, a top edge's tie too (K747,
+/// K748, K751); the plain fill at a bottom edge's tie at 1.25 and 1.5
+/// (K751); else the tints K748 and K751 quote.
+fn q32_light_unfocused(scale: f32, edge: RowEdge, hundredths: u32) -> Option<[u8; 3]> {
+    const BASE: [u8; 3] = [0xff, 0xff, 0xff];
+    const FILL: [u8; 3] = [0xc2, 0xe0, 0xf5];
+    if hundredths < 50 || (hundredths == 50 && edge == RowEdge::Top) {
+        return Some(BASE);
+    }
+    let read: [(f32, RowEdge, u32, [u8; 3]); 12] = [
+        (0.9, RowEdge::Top, 70, [0xc5, 0xe1, 0xf5]),
+        (0.9, RowEdge::Bottom, 70, [0xc5, 0xe2, 0xf5]),
+        (0.9, RowEdge::Top, 90, [0xc4, 0xe0, 0xf5]),
+        (0.9, RowEdge::Bottom, 90, [0xc5, 0xe1, 0xf5]),
+        (0.75, RowEdge::Top, 75, [0xc7, 0xe1, 0xf5]),
+        (0.75, RowEdge::Bottom, 75, [0xc7, 0xe2, 0xf5]),
+        (0.6, RowEdge::Top, 60, [0xc7, 0xe2, 0xf5]),
+        (0.6, RowEdge::Bottom, 60, [0xc8, 0xe3, 0xf5]),
+        (1.25, RowEdge::Top, 75, [0xc3, 0xe1, 0xf5]),
+        (1.25, RowEdge::Bottom, 75, [0xc3, 0xe1, 0xf5]),
+        (1.25, RowEdge::Bottom, 50, FILL),
+        (1.5, RowEdge::Bottom, 50, FILL),
+    ];
+    read.iter()
+        .find(|(at, side, cover, _)| *at == scale && *side == edge && *cover == hundredths)
+        .map(|(.., color)| *color)
+}
+
+/// A one-column table of kde-breeze, light, its grid off and its rows
+/// alternating, row 1 selected, `rows` rows in a view `height` high, the
+/// table `dy` below the window's top, at `scale`.
+fn edge_table(
+    dy: f32,
+    scale: f32,
+    rows: usize,
+    height: Length,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    edge_table_of(&kde(), dy, scale, rows, height)
+}
+
+/// [`edge_table`] of the theme `r`.
+fn edge_table_of(
+    r: &ResolvedTheme,
+    dy: f32,
+    scale: f32,
+    rows: usize,
+    height: Length,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let columns = vec![Column::new(label("Name")).width(Length::Fixed(100.0))];
+    let rows = (0..rows).map(|_| vec![label("Cell")]).collect();
+    let table: El<'static> = Table::new(r, columns, rows, Some(1), |_| ())?
+        .grid(false)
+        .stripes(true)
+        .height(height)
+        .id(widget::Id::new(ID))
+        .into();
+    let shifted: El<'static> =
+        iced_widget::column![iced_widget::Space::new().height(dy), table].into();
+    Ok(Window::new(
+        crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, shifted),
+        SIZE,
+    )?)
+}
+
+/// The selected row 1's cell in an [`edge_table`]'s `window`, in the
+/// cells' own coordinates (the column holds the spacer only where it is
+/// not void).
+fn selected_cell(window: &Window<'_>) -> Result<Rectangle, Box<dyn std::error::Error>> {
+    let table = Layout::new(&window.node)
+        .children()
+        .last()
+        .ok_or("no table")?;
+    Ok(body(table)
+        .and_then(|rows| rows.children().nth(1))
+        .and_then(|row| row.children().next())
+        .ok_or("no cell")?
+        .bounds())
+}
+
+/// The selected row's top and bottom edges in `window`, each with the
+/// device row that holds it and the row's cover there in hundredths, the
+/// edge at its logical place less `scrolled`, from the window's top; and
+/// the device column to read, inside the cell past its text.
+fn edge_rows_of(cell: Rectangle, scale: f32, scrolled: f32) -> (Vec<(RowEdge, u32, u32)>, u32) {
+    let s = crate::scale::device_scale(scale);
+    let rows = [
+        (RowEdge::Top, cell.y),
+        (RowEdge::Bottom, cell.y + cell.height),
+    ]
+    .into_iter()
+    .map(|(edge, y)| {
+        let place = s * f64::from(y - scrolled);
+        let fraction = place - place.floor();
+        let cover = if edge == RowEdge::Top {
+            1.0 - fraction
+        } else {
+            fraction
+        };
+        (edge, place.floor() as u32, (cover * 100.0).round() as u32)
+    })
+    .collect();
+    (rows, (s * f64::from(cell.x + 80.0)).floor() as u32)
+}
+
+/// #197, core round 54: the device row holding a selected alternate row's
+/// edge is the colour probe Q32 read for its scale, edge and cover, the
+/// cover counted from the window's top (K747, K748): the side matters (0.9
+/// cover 0.7 top #c5e1f5, bottom #c5e2f5); at 1.25 the tint at cover 0.75
+/// is the same on both sides, cover 0.25 the neighbour's, the tie at a
+/// bottom edge the plain fill; at 1.5 every edge row is the upper row's
+/// plain colour, a top edge's tie the neighbour's Base, not the highlight
+/// (K751). Each case of [`q32_light_unfocused`] is met at some offset.
+#[test]
+fn a_selected_alternate_row_s_edge_rows_are_q32_s() -> TestResult {
+    let mut met = Vec::new();
+    for scale in [0.9_f32, 0.75, 0.6, 1.25, 1.5] {
+        for dy in 0..10_u8 {
+            let mut window = edge_table(f32::from(dy), scale, 3, Length::Shrink)?;
+            let cell = selected_cell(&window)?;
+            let shot = window.shot(scale);
+            let (edges, x) = edge_rows_of(cell, scale, 0.0);
+            for (edge, row, cover) in edges {
+                if cover == 0 || cover == 100 {
+                    continue;
+                }
+                let Some(want) = q32_light_unfocused(scale, edge, cover) else {
+                    continue;
+                };
+                let got = window.pixel(&shot, scale, x, row);
+                assert_eq!(
+                    got,
+                    Some(want),
+                    "{scale}, dy {dy}, {edge:?} edge on device row {row}, cover {cover}"
+                );
+                met.push((scale, edge, cover));
+            }
+        }
+    }
+    for (scale, edge, cover) in [
+        (0.9, RowEdge::Top, 70),
+        (0.9, RowEdge::Bottom, 70),
+        (0.9, RowEdge::Top, 90),
+        (0.9, RowEdge::Bottom, 90),
+        (0.75, RowEdge::Top, 75),
+        (0.75, RowEdge::Bottom, 75),
+        (0.6, RowEdge::Top, 60),
+        (0.6, RowEdge::Bottom, 60),
+        (1.25, RowEdge::Top, 75),
+        (1.25, RowEdge::Bottom, 75),
+        (1.25, RowEdge::Top, 25),
+        (1.25, RowEdge::Bottom, 50),
+        (1.5, RowEdge::Top, 50),
+        (1.5, RowEdge::Bottom, 50),
+    ] {
+        assert!(
+            met.contains(&(scale, edge, cover)),
+            "{scale}, {edge:?} edge, cover {cover} not met"
+        );
+    }
+    Ok(())
+}
+
+/// #197: in a scrolled view the cover is counted from the window's top,
+/// the scroll taken off: the edge rows of the selected row read the tints
+/// for the covers its place in the window gives, which differ from those
+/// its place in the cells' own coordinates would give.
+#[test]
+fn a_scrolled_selected_row_s_edge_rows_are_counted_from_the_window() -> TestResult {
+    let scale = 0.9_f32;
+    let mut window = edge_table(0.0, scale, 8, Length::Fixed(100.0))?;
+    let table = Layout::new(&window.node)
+        .children()
+        .last()
+        .ok_or("no table")?;
+    let view = view_of(table).ok_or("no view")?;
+    let _ = send(&mut window, wheel_by(-5.0), at(view.center()));
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    let area = window
+        .tree
+        .children
+        .last()
+        .and_then(|table| table.children.last())
+        .ok_or("no area")?;
+    let scrolled = offset_of(area).ok_or("no scroll")?.y;
+    let cell = selected_cell(&window)?;
+    let (edges, x) = edge_rows_of(cell, scale, scrolled);
+    let (unscrolled, _) = edge_rows_of(cell, scale, 0.0);
+    assert_ne!(
+        edges.iter().map(|(.., cover)| *cover).collect::<Vec<_>>(),
+        unscrolled
+            .iter()
+            .map(|(.., cover)| *cover)
+            .collect::<Vec<_>>(),
+        "scrolled by {scrolled}: the same covers"
+    );
+    let shot = window.shot(scale);
+    let mut tinted = 0;
+    for (edge, row, cover) in edges {
+        if let Some(want) = q32_light_unfocused(scale, edge, cover) {
+            assert_eq!(
+                window.pixel(&shot, scale, x, row),
+                Some(want),
+                "scrolled by {scrolled}: {edge:?} edge on device row {row}, cover {cover}"
+            );
+            if cover > 50 {
+                tinted += 1;
+            }
+        }
+    }
+    assert!(tinted > 0, "scrolled by {scrolled}: no tinted edge read");
+    Ok(())
+}
+
+/// Review 45, S2: above scale 1 a table's rows lie on whole device rows
+/// (K751) only where the theme states Qt's raster rule
+/// (`layout.raster_rule`): kde-breeze's striped rows at 1.25, from 0 to 3
+/// below the window's top, show only their two fills down the column under
+/// its rule, and under no rule (a [`crate::widgets::window_scale`]) a row
+/// whose edge crosses a device row blends the two, iced's own.
+#[test]
+fn above_one_rows_lie_on_device_rows_only_under_qts_rule() -> TestResult {
+    let r = kde();
+    let scale = 1.25_f32;
+    for (rule, whole) in [(r.layout.raster_rule, true), (None, false)] {
+        let mut blended = Vec::new();
+        for dy in 0..4_u8 {
+            let columns = vec![Column::new(label("Name")).width(Length::Fixed(100.0))];
+            let rows = (0..4).map(|_| vec![label("Cell")]).collect();
+            let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?
+                .grid(false)
+                .stripes(true)
+                .id(widget::Id::new(ID))
+                .into();
+            let shifted: El<'static> =
+                iced_widget::column![iced_widget::Space::new().height(f32::from(dy)), table].into();
+            let ruled = match rule {
+                Some(_) => crate::widgets::window_scale_ruled(Some(scale), rule, shifted),
+                None => crate::widgets::window_scale(Some(scale), shifted),
+            };
+            let mut window = Window::new(ruled, SIZE)?;
+            let table = Layout::new(&window.node)
+                .children()
+                .last()
+                .ok_or("no table")?;
+            let cells: Vec<Rectangle> = body(table)
+                .ok_or("no body")?
+                .children()
+                .filter_map(|row| row.children().next().map(|cell| cell.bounds()))
+                .collect();
+            let (Some(first), Some(last)) = (cells.first(), cells.last()) else {
+                return Err("no rows".into());
+            };
+            let shot = window.shot(scale);
+            let x = (scale * (first.x + 80.0)).floor() as u32;
+            let middle = |cell: &Rectangle| (scale * cell.center_y()) as u32;
+            let fills: Vec<_> = cells
+                .iter()
+                .take(2)
+                .map(|cell| window.pixel(&shot, scale, x, middle(cell)))
+                .collect();
+            for row in middle(first)..=middle(last) {
+                let got = window.pixel(&shot, scale, x, row);
+                if !fills.contains(&got) {
+                    blended.push((dy, row, got));
+                }
+            }
+        }
+        assert_eq!(blended.is_empty(), whole, "{rule:?}: {blended:?}");
+    }
+    Ok(())
+}
+
+/// Review 45, minor 4: where the theme states no selected row's edge fills
+/// (`list.selected_edge_fills` unstated, kde-breeze's other data kept), the
+/// device row holding a selected row's edge takes no tint: the look asks
+/// none ([`edge_tint`] gives `None` at every scale, edge and cover), and at
+/// 0.9, 0.75, 0.6, 1.25 and 1.5, from 0 to 9 below the window's top, an
+/// edge row where kde-breeze's stated fills draw probe Q32's tint is
+/// another colour in some case.
+#[test]
+fn a_selected_row_s_edge_takes_no_tint_where_no_fills_are_stated() -> TestResult {
+    let r = kde();
+    let mut plain = kde();
+    plain.list.selected_edge_fills = None;
+    let (stated, unstated) = (table_look(&r, true)?, table_look(&plain, true)?);
+    let chosen = Chosen {
+        alternate: true,
+        pointer: 0,
+        view: 0,
+    };
+    assert!(unstated.edge_fills.is_none());
+    assert!(edge_tint(&stated, chosen, 0.75, RowEdge::Top, 0.75).is_some());
+    for scale in [0.9_f32, 0.75, 0.6, 1.25, 1.5] {
+        for edge in [RowEdge::Top, RowEdge::Bottom] {
+            for cover in [0.25_f32, 0.5, 0.75] {
+                assert_eq!(edge_tint(&unstated, chosen, scale, edge, cover), None);
+            }
+        }
+    }
+    let mut untinted = 0;
+    for scale in [0.9_f32, 0.75, 0.6, 1.25, 1.5] {
+        for dy in 0..10_u8 {
+            let mut tinted = edge_table_of(&r, f32::from(dy), scale, 3, Length::Shrink)?;
+            let mut window = edge_table_of(&plain, f32::from(dy), scale, 3, Length::Shrink)?;
+            let cell = selected_cell(&window)?;
+            let (shot, tinted_shot) = (window.shot(scale), tinted.shot(scale));
+            let (edges, x) = edge_rows_of(cell, scale, 0.0);
+            for (edge, row, cover) in edges {
+                let Some(want) = q32_light_unfocused(scale, edge, cover) else {
+                    continue;
+                };
+                let (got, tint) = (
+                    window.pixel(&shot, scale, x, row),
+                    tinted.pixel(&tinted_shot, scale, x, row),
+                );
+                if tint == Some(want) && got != tint {
+                    untinted += 1;
+                }
+            }
+        }
+    }
+    assert!(untinted > 0, "no edge row where the tint is left out");
+    Ok(())
 }

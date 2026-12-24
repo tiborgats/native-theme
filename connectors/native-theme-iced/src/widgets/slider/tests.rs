@@ -412,7 +412,11 @@ fn marks_below_a_pixel_lie_on_the_pixel_that_holds_them() -> TestResult {
         let ours = slider(&r, 5.0, &seen)?.ticks([0.0, 1.0, 2.0], TickSide::Below);
         let size = Size::new(380.0, 80.0);
         let mut window = Window::new(
-            crate::widgets::window_scale(Some(scale), Element::from(ours)),
+            crate::widgets::window_scale_ruled(
+                Some(scale),
+                r.layout.raster_rule,
+                Element::from(ours),
+            ),
             size,
         )?;
         redraw(&mut window, mouse::Cursor::Unavailable);
@@ -494,8 +498,9 @@ fn marks_below_a_pixel_end_where_qts_pen_ends_them() -> TestResult {
                 // size times the scale again: below 1 only that much of the
                 // window is drawn.
                 let size = Size::new(440.0, 440.0);
-                let mut window =
-                    Window::new(crate::widgets::window_scale(Some(scale), placed), size)?;
+                let ruled =
+                    crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, placed);
+                let mut window = Window::new(ruled, size)?;
                 redraw(&mut window, mouse::Cursor::Unavailable);
                 let shot = window.shot(scale);
                 let s = f64::from(scale);

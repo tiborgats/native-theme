@@ -42,8 +42,10 @@ impl Blend for f32 {
     }
 }
 
-/// As Breeze mixes the two colours of a fade, `KColorUtils::mix`
-/// ([kcolorutils.cpp:144-165](https://invent.kde.org/frameworks/kguiaddons/-/blob/7c766f6f99238c13acb8c50d8391600e964f3b8a/src/colors/kcolorutils.cpp#L144-L165)):
+/// As Breeze mixes the two colours of a fade, `KColorUtils::mix`, which
+/// K199 reads premultiplied (the clamp and the transparent result where
+/// the mixed alpha is not above 0 were read in KDE's code, not measured:
+/// the `[measure 0.8.3]` entry of claims read in Qt's code):
 /// the alphas mixed, each sRGB channel mixed premultiplied by its alpha,
 /// held to `0.0..=1.0` and divided by the mixed alpha; transparent where
 /// that alpha is not above 0. So a fade from a transparent colour keeps
@@ -132,14 +134,16 @@ impl Curve {
                 let steps = f32::from(steps);
                 (t * steps).floor() / steps
             }
-            // Robert Penner's easing equations, as Qt's `QEasingCurve`
-            // implements them (`easeInOutSine`, `easeInOutQuad`).
+            // Robert Penner's easing equations (`easeInOutSine`,
+            // `easeInOutQuad`), which Qt's `QEasingCurve` was read to
+            // follow, not measured (the `[measure 0.8.3]` entry of claims
+            // read in Qt's code).
             Timing::SineInOut => (1.0 - (std::f32::consts::PI * t).cos()) / 2.0,
             // libadwaita's `ease_out_expo` (`src/adw-easing.c`), GNOME's
-            // curve. Qt 6's `easeOutExpo` (`src/corelib/tools/easing.cpp`)
-            // is 1.001 · (1 − 2^(−10t)): the two differ by under 0.001, at
-            // most 0.255 of one colour step on a fade across the whole
-            // range, so this one serves both.
+            // curve. Qt 6's `easeOutExpo` was read to be
+            // 1.001 · (1 − 2^(−10t)), not measured (the same entry): the
+            // two differ by under 0.001, at most 0.255 of one colour step
+            // on a fade across the whole range, so this one serves both.
             Timing::ExpoOut => 1.0 - 2f32.powf(-10.0 * t),
             Timing::QuadInOut if t < 0.5 => 2.0 * t * t,
             Timing::QuadInOut => 1.0 - (2.0 - 2.0 * t).powi(2) / 2.0,
@@ -1192,7 +1196,8 @@ mod tests {
         assert_eq!(asked(start + ms(100)), RedrawRequest::Wait);
     }
 
-    /// Colours fade as `KColorUtils::mix` mixes them: the channels
+    /// Colours fade as K199 reads Breeze's mix (the clamp: the
+    /// `[measure 0.8.3] (KDE K243)` entry, item 2): the channels
     /// premultiplied by their alphas, divided by the mixed alpha.
     /// Half-way from (0, 0.2, 1, 0) to (1, 0.6, 0, 1) that is
     /// (0.5, 0.3, 0) / 0.5 at alpha 0.5.

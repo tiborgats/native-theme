@@ -45,7 +45,7 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// `menu.shortcut(NONE).color`, which kde-breeze states and the showcases
 /// list since 0.8.1, and `colors.text_selection.unfocused_background` and
 /// `unfocused_foreground`, which `widgets::TextField` and `TextArea` read
-/// before `colors.selection`'s since 0.8.3 (I6), and the 14 of the combo
+/// since 0.8.3 (I6), and the 14 of the combo
 /// box's list, rows, row labels and editable arrow, which
 /// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8), and
 /// the primary button's hovered and pressed fills and labels, which
@@ -91,9 +91,26 @@ const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it
      iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own \
      `text_color`, src/styles.rs, `toggler_from`)";
 
+/// Why no row reads a list's selection while the window is in the
+/// background.
+const VIEW_SELECTION_UNFOCUSED: &str = "a list's selection is not a text's: `widgets::TextField` \
+     and `TextArea` read `colors.text_selection`'s unfocused colours, else the focused \
+     selection, as iced draws one selection colour whatever the window's focus (iced round 47, \
+     sweep O10); no list widget of the connector draws a background window's selection apart";
+
 /// The colour homes no row reads, or no patch states, that [`LEAF_HOMES`]
 /// does not name.
 const UNREAD_HOMES: &[UnreadHome] = &[
+    UnreadHome {
+        home: "colors.selection.unfocused_background",
+        kind: "ruled",
+        why: VIEW_SELECTION_UNFOCUSED,
+    },
+    UnreadHome {
+        home: "colors.selection.unfocused_foreground",
+        kind: "ruled",
+        why: VIEW_SELECTION_UNFOCUSED,
+    },
     UnreadHome {
         home: "switch.label(CHECKED).color",
         kind: "ruled",
@@ -1444,12 +1461,12 @@ impl Reading {
         );
         x.accessor(
             "crate::widgets::TextField, TextArea (background window's selection, \
-             colors.text_selection read before colors.selection)",
+             colors.text_selection's, else the focused one)",
             text.as_ref().map(|look| look.unfocused_background),
         );
         x.accessor(
             "crate::widgets::TextField, TextArea (background window's selected text, \
-             colors.text_selection read before colors.selection)",
+             colors.text_selection's, else the focused one)",
             text.as_ref().map(|look| look.unfocused_foreground),
         );
         // What the drop-down and the editable combo box draw: the field by

@@ -1223,6 +1223,30 @@ pub(crate) fn px(shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
     Some([rgb[0], rgb[1], rgb[2]])
 }
 
+/// The open list of a kde-breeze drop-down is filled as Breeze fills a
+/// combo box's popup, the menu's panel (K131: #f4f5f5 light, #1c1f22 dark,
+/// measured on the painted panel; the #eff0f1 / #202326 read before was
+/// the list's transparent inside; backlog 5674): a row at rest, none
+/// current, shows the panel's fill.
+#[test]
+fn a_kde_list_is_filled_as_breezes_popup() -> TestResult {
+    let all = options(3);
+    for (context, want) in [
+        (ThemeContext::light(), [0xf4, 0xf5, 0xf5]),
+        (ThemeContext::dark(), [0x1c, 0x1f, 0x22]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let (pixels, panel) = open_on(&r, &all, None)?;
+        let at = px(
+            &pixels,
+            panel.x + panel.width - 6.0,
+            panel.y + panel.height - 8.0,
+        );
+        assert_eq!(at, Some(want), "{context:?}");
+    }
+    Ok(())
+}
+
 /// With the list's padding 0 or 2 inside its 1 px line, the first row
 /// current and the last row current (scrolled into view) are highlighted
 /// inside the line: the line's rows are as with no row current, the first
@@ -1624,18 +1648,24 @@ fn enter_in_a_dialog(
 /// The Enter that takes a row of the open list accepts the dialog behind it
 /// where the theme says it reaches the parent, as kde-breeze does (K185),
 /// not where the theme says nothing, and never on a row that asks the
-/// application for something.
+/// application for something. Adwaita's, which states no combo box model
+/// (`combo_box.interaction`), takes none of the keys: Space opens nothing,
+/// and Enter reaches the dialog.
 #[test]
 fn enter_on_a_row_reaches_the_dialog_where_the_theme_says_so() -> TestResult {
     let kde = kde();
-    let unstated = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(unstated.combo_box.list_enter_reaches_parent, None);
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.combo_box.list_enter_reaches_parent, None);
+    assert_eq!(adwaita.combo_box.interaction, None);
+    let mut unstated = adwaita.clone();
+    unstated.combo_box.interaction = kde.combo_box.interaction;
     let home = key::Named::Home;
     let end = key::Named::End;
     assert_eq!(enter_in_a_dialog(&kde, home)?, ["one", "OK"]);
     assert_eq!(enter_in_a_dialog(&kde, end)?, ["Custom…"]);
     assert_eq!(enter_in_a_dialog(&unstated, home)?, ["one"]);
     assert_eq!(enter_in_a_dialog(&unstated, end)?, ["Custom…"]);
+    assert_eq!(enter_in_a_dialog(&adwaita, home)?, ["OK"]);
     Ok(())
 }
 
@@ -1943,17 +1973,31 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
 /// more row: under a wider placeholder it is as wide as with that text for
 /// its one row. With no rows and a placeholder, the wider of the two: the
 /// placeholder where it is wider than the 49 ("Wide item"), else the 49
-/// ("H").
+/// ("H"). The 7 x is Qt's (K762): under kde-breeze's data with
+/// `typography.text_metrics` unstated, a drop-down with no rows is as wide
+/// as its placeholder, with that text for its one row.
 #[test]
 fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResult {
     let r = kde();
-    let width = |rows: &[&str], placeholder: &str| -> Result<f32, Box<dyn std::error::Error>> {
+    let width_of = |r: &ResolvedTheme,
+                    rows: &[&str],
+                    placeholder: &str|
+     -> Result<f32, Box<dyn std::error::Error>> {
         let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
         let picked = Picked::default();
-        let ours = drop_down(&r, &all, None, &picked)?.placeholder(placeholder);
+        let ours = drop_down(r, &all, None, &picked)?.placeholder(placeholder);
         let window = Window::new(framed(ours, None), SIZE)?;
-        Ok(drawn_field(&window, &r).ok_or("no field")?.width)
+        Ok(drawn_field(&window, r).ok_or("no field")?.width)
     };
+    let width = |rows: &[&str], placeholder: &str| width_of(&r, rows, placeholder);
+    let mut plain = kde();
+    plain.typography.text_metrics = None;
+    assert_eq!(
+        width_of(&plain, &[], "H")?,
+        width_of(&plain, &["H"], "")?,
+        "no rows, not Qt's measure"
+    );
+    assert!(width_of(&plain, &["H"], "")? < 49.0 + 36.0, "no 7 x");
     assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
     assert_eq!(
         width(&["H"], "Wide item")?,
@@ -2000,14 +2044,18 @@ fn shaped_at(
     family: &'static str,
     size: f32,
 ) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    shaped_as(text, iced_core::Font::with_name(family), size)
+}
+
+/// [`shaped_at`] in `font`.
+fn shaped_as(
+    text: &str,
+    font: iced_core::Font,
+    size: f32,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
     use iced_widget::graphics::text as graphics;
     let look = drop_down_look(&kde())?;
-    let paragraph = Paragraph::with_text(line_text(
-        text,
-        size,
-        look.line_box(size),
-        iced_core::Font::with_name(family),
-    ));
+    let paragraph = Paragraph::with_text(line_text(text, size, look.line_box(size), font));
     let mut system = graphics::font_system()
         .write()
         .map_err(|_| "no font system")?;
@@ -2178,12 +2226,14 @@ fn a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it() -> TestResult 
     Ok(())
 }
 
-/// A line whose characters belong to more than one script is not measured
-/// by K251's rule, which Qt shapes in runs of one script each: Latin and
-/// Greek, both in Noto Sans; Latin with Common characters (digits, a space,
-/// punctuation) is.
+/// A line whose characters belong to more than one script is boxed item by
+/// item, as Qt shapes it in runs of one script each (K323), where the core
+/// splits it (Latin and Greek, both in Noto Sans), and not by K251's rule
+/// where the core does not (Latin and kana); its natural width (K257),
+/// not measured for such a line, is none. Latin with Common characters
+/// (digits, a space, punctuation) is one item.
 #[test]
-fn a_line_of_two_scripts_is_not_measured_by_k251s_rule() -> TestResult {
+fn a_line_of_two_scripts_is_boxed_by_its_items() -> TestResult {
     if let Some(reason) = not_static_noto_sans()? {
         println!("skipped: {reason}");
         return Ok(());
@@ -2193,9 +2243,191 @@ fn a_line_of_two_scripts_is_not_measured_by_k251s_rule() -> TestResult {
         families.iter().all(|family| family == "Noto Sans"),
         "{families:?}"
     );
+    assert!(bounding::text_width(&paragraph, 1.25).is_some());
+    assert_eq!(bounding::natural_width(&paragraph, 1.25), None);
+    let (paragraph, _) = noto_sans("Echo \u{30a2}")?;
     assert_eq!(bounding::text_width(&paragraph, 1.25), None);
     let (paragraph, _) = noto_sans("Echo 12, (3).")?;
     assert!(bounding::text_width(&paragraph, 1.25).is_some());
+    Ok(())
+}
+
+/// Qt's widths of texts it lays out as several items, and of K323's strings
+/// of one face, in Noto Sans Regular, Bold and Italic (the core's fixture,
+/// M45).
+const ITEMS: &str = include_str!("../../../tests/fixtures/qt-bounding-width-items.txt");
+
+/// Qt's widths of K323's strings in Adwaita Sans Regular, a face with
+/// variation axes drawn at its default instance (the core's fixture, M45).
+const ADWAITA_SANS: &str = include_str!("../../../tests/fixtures/qt-width-adwaita.txt");
+
+/// The `fontRevision` and `checkSumAdjustment` of the face iced draws the
+/// text of `paragraph` in, its first glyph's, as a fixture's `face` line
+/// names them (`0x` and eight hexadecimal digits each).
+fn stamp_of(paragraph: &Paragraph) -> Result<(String, String), Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    use iced_widget::graphics::text::cosmic_text::skrifa::FontRef;
+    use iced_widget::graphics::text::cosmic_text::skrifa::raw::TableProvider as _;
+    let glyph = paragraph
+        .buffer()
+        .layout_runs()
+        .find_map(|run| {
+            run.glyphs
+                .first()
+                .map(|glyph| (glyph.font_id, glyph.font_weight))
+        })
+        .ok_or("no glyph")?;
+    let mut system = graphics::font_system()
+        .write()
+        .map_err(|_| "no font system")?;
+    let system = system.raw();
+    let index = system.db().face(glyph.0).ok_or("no face")?.index;
+    let font = system.get_font(glyph.0, glyph.1).ok_or("no font")?;
+    let face = FontRef::from_index(font.data(), index).map_err(|error| format!("{error}"))?;
+    let head = face.head().map_err(|error| format!("{error}"))?;
+    Ok((
+        format!("0x{:08x}", head.font_revision().to_bits()),
+        format!("0x{:08x}", head.checksum_adjustment()),
+    ))
+}
+
+/// Each face line of `fixture`: its tag, and its `fontRevision` and
+/// `checkSumAdjustment`.
+fn fixture_faces(fixture: &str) -> Vec<(&str, (String, String))> {
+    fixture
+        .lines()
+        .filter_map(|line| line.strip_prefix("# face\t"))
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let tag = fields.next()?;
+            let revision = fields.find_map(|f| f.strip_prefix("fontRevision "))?;
+            let checksum = line
+                .split('\t')
+                .find_map(|f| f.strip_prefix("checkSumAdjustment "))?;
+            Some((tag, (revision.to_owned(), checksum.to_owned())))
+        })
+        .collect()
+}
+
+/// K323 (M45): a text Qt lays out as several items is as wide as Qt
+/// measures it, each item shaped alone and boxed as Qt boxes it, a U+200F
+/// an item of its own; and so is each of K323's strings of one face, in
+/// Noto Sans Regular, Bold and Italic at 12, 13 and 18 px and scales 1 and
+/// 1.25. A face iced draws that is not the fixture's (its revision and
+/// checksum) is skipped.
+#[test]
+fn texts_of_several_items_are_as_wide_as_qt_measures_them() -> TestResult {
+    use iced_core::font::{Style, Weight};
+    let faces = fixture_faces(ITEMS);
+    assert_eq!(faces.len(), 3, "the fixture's faces");
+    let font = |tag: &str| {
+        let mut font = iced_core::Font::with_name("Noto Sans");
+        match tag {
+            "bold" => font.weight = Weight::Bold,
+            "italic" => font.style = Style::Italic,
+            _ => {}
+        }
+        font
+    };
+    let mut wrong = Vec::new();
+    let (mut read, mut skipped) = (0, Vec::new());
+    for (tag, stamp) in &faces {
+        let (paragraph, families) = shaped_as("Echo", font(tag), 13.0)?;
+        let drawn = stamp_of(&paragraph)?;
+        if !families.iter().all(|family| family == "Noto Sans") || drawn != *stamp {
+            skipped.push(format!(
+                "{tag}: drawn in {families:?} {drawn:?}, not {stamp:?}"
+            ));
+            continue;
+        }
+        for row in ITEMS
+            .lines()
+            .filter(|row| row.starts_with(&format!("{tag}\t")))
+        {
+            let fields: Vec<&str> = row.split('\t').collect();
+            let [_, _, a, b, c, d, e, f, _, text] = fields[..] else {
+                return Err(format!("not a row: {row:?}").into());
+            };
+            let widths = [a, b, c, d, e, f].map(str::parse::<f32>);
+            for (i, (px, scale)) in [(12.0, 1.0), (13.0, 1.0), (18.0, 1.0)]
+                .into_iter()
+                .chain([(12.0, 1.25), (13.0, 1.25), (18.0, 1.25)])
+                .enumerate()
+            {
+                let qt = widths.get(i).ok_or("no width")?.clone()?;
+                let (paragraph, _) = shaped_as(text, font(tag), px)?;
+                let measured = bounding::text_width(&paragraph, scale);
+                if measured != Some(qt) {
+                    wrong.push(format!(
+                        "{tag} {text:?} at {px} px, {scale}: {measured:?}, Qt {qt}"
+                    ));
+                }
+                read += 1;
+            }
+        }
+    }
+    println!("skipped: {skipped:?}; {read} widths read");
+    assert!(
+        wrong.is_empty(),
+        "{} of {read}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    Ok(())
+}
+
+/// K323 (M45): in Adwaita Sans Regular, a face with variation axes iced
+/// draws at its default instance (wght 400, opsz at its least, 14), K323's
+/// strings are as wide as Qt measures them (K251) and their natural width
+/// is Qt's (K257), at 12, 13 and 18 px and scales 1 and 1.25; asked at
+/// weight 700, which cosmic-text draws at wght 700, nothing is measured.
+/// Skipped where the face iced draws is not the fixture's.
+#[test]
+fn a_variable_face_at_its_default_instance_is_measured_as_qt_measures_it() -> TestResult {
+    let faces = fixture_faces(ADWAITA_SANS);
+    let [(_, stamp)] = faces.as_slice() else {
+        return Err("the fixture's face".into());
+    };
+    let font = iced_core::Font::with_name("Adwaita Sans");
+    let (paragraph, families) = shaped_as("Echo", font, 13.0)?;
+    let drawn = stamp_of(&paragraph)?;
+    if !families.iter().all(|family| family == "Adwaita Sans") || drawn != *stamp {
+        println!("skipped: drawn in {families:?} {drawn:?}, not {stamp:?}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for row in ADWAITA_SANS
+        .lines()
+        .filter(|row| row.starts_with("adwaita\t"))
+    {
+        let fields: Vec<&str> = row.split('\t').collect();
+        let [_, a, b, c, d, e, f, _, text] = fields[..] else {
+            return Err(format!("not a row: {row:?}").into());
+        };
+        for (px, bounding_qt, natural_qt) in [(12.0, a, d), (13.0, b, e), (18.0, c, f)] {
+            let (bounding_qt, natural_qt): (f32, f32) = (bounding_qt.parse()?, natural_qt.parse()?);
+            let (paragraph, _) = shaped_as(text, font, px)?;
+            for scale in [1.0, 1.25] {
+                let measured = (
+                    bounding::text_width(&paragraph, scale),
+                    bounding::natural_width(&paragraph, scale),
+                );
+                if measured != (Some(bounding_qt), Some(natural_qt)) {
+                    wrong.push(format!(
+                        "{text:?} at {px} px, {scale}: {measured:?}, Qt {bounding_qt}, {natural_qt}"
+                    ));
+                }
+                read += 1;
+            }
+        }
+    }
+    assert_eq!(read, 30, "the fixture's widths");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let mut bold = font;
+    bold.weight = iced_core::font::Weight::Bold;
+    let (paragraph, _) = shaped_as("Echo", bold, 13.0)?;
+    assert_eq!(bounding::text_width(&paragraph, 1.0), None, "at wght 700");
     Ok(())
 }
 
@@ -2245,6 +2477,28 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
     assert_eq!(r.combo_box.text_end_room, None);
     let window = Window::new(framed(drop_down(&r, &first, None, &picked)?, None), SIZE)?;
     assert_eq!(widths(&window)?, vec![None, None]);
+
+    // kde-breeze's room with `typography.text_metrics` unstated: no text is
+    // measured as Qt's, the room is laid after the text's own advance; and
+    // a drop-down that measured as Qt's measures so no more once the theme
+    // does not.
+    let mut plain = kde();
+    plain.typography.text_metrics = None;
+    let mut window = Window::new(
+        framed(drop_down(&plain, &first, None, &picked)?, None),
+        SIZE,
+    )?;
+    assert_eq!(widths(&window)?, vec![None, None], "not Qt's");
+    let want = advance(&window)? + 36.0;
+    assert_eq!(drawn_field(&window, &plain).ok_or("no field")?.width, want);
+    let qt = kde();
+    window.rebuild(framed(drop_down(&qt, &first, None, &picked)?, None));
+    assert!(
+        matches!(widths(&window)?.first(), Some(Some(Some(_)))),
+        "Qt's again"
+    );
+    window.rebuild(framed(drop_down(&plain, &first, None, &picked)?, None));
+    assert_eq!(widths(&window)?, vec![None, None], "Qt's dropped");
     Ok(())
 }
 
@@ -2439,7 +2693,7 @@ fn below_one_the_lists_panel_is_laid_as_a_window() -> TestResult {
     assert_eq!((panel.x, panel.width), (9.0, 150.0));
     let _ = shot(&mut window);
     for (scale, wide) in [(0.75_f32, 113_u32), (0.6, 90), (0.5, 75)] {
-        let shot = crate::scale::with_scale(Some(scale), || {
+        let shot = crate::scale::with_qt_scale(Some(scale), || {
             drawn_at(&mut window, mouse::Cursor::Unavailable, scale)
         });
         let first = (scale * panel.x + 0.5).floor() as u32;
