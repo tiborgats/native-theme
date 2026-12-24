@@ -5582,6 +5582,53 @@ and many have since drifted, as the archive's [README](README.md) warns.
       scale, its fill from `ceil(s × (x + 1))`. Test `the_panel_stands_by_the_overlay_dialog_placement_where_stated`
       (kde-breeze at 0.75: 98, not 97; at 0.5 in a window 301 wide the fill from column 99, not 100; adwaita at
       0.6 egui's 33 device pixels, not the rule's 34), seen failing first.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A mnemonic's line under a label whose pieces sum narrower than its
+      text is not cut; KDE's is not measured) egui-widgets `menu::mnemonic`, `Marked::underline`: core's
+      `fonts::qt_mark_kerns` answers `None` where the pieces sum to less than the unsplit text by more than half a
+      font unit (K674), and the crate cuts the line at the label's rect only on `Some(true)` (K670). Crate:
+      egui-widgets; size S; checked: core round 41's `qt_mark_kerns`; K670, K674. Sources to read: a probe of a
+      label whose mark's pieces sum narrower, its line's columns at scales 1, 1.25 and 2; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, measured (egui round AF, probe Q29, KQ-29.13):* where the pieces sum narrower than the
+      unsplit text Qt cuts no line, in every host and at 1, 1.25 and 2; the crate cuts only on core's
+      `qt_mark_kerns` `Some(true)`, which core does not answer there, so the line is whole, as KDE's. Core's `None`
+      there is its own entry (K674 (7)). No egui test draws such a pair: the faces egui's tests hold are none of
+      those measured. limits.md's row class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A tie's turn taken before the menu bar is hidden or disabled is
+      kept through it; KDE's is not measured) egui-widgets `menu::mnemonic`, `lay_in`: K692 and K693 read that
+      presses made while the bar is away move no turn; whether a turn taken before survives the hide or the
+      disable is not read, and the crate keeps it (test
+      `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window`). Crate: egui-widgets; size S; checked:
+      K692, K693, core round 43; review AD S1. Sources to read: a probe of Q24's window, Alt+F once, the bar
+      hidden and shown, disabled and enabled, then Alt+F; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (egui round AF, probe Q29, KQ-29.19):* Qt keeps the turn taken before a hide or
+      a disable through it, both bars, both focuses; the crate keeps it so, the test
+      `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window` (`&File` and `&Format`: hidden and back,
+      `&Format`). limits.md's row class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a label's text row is laid on whole device pixels, its
+      height not read from KDE) egui-widgets `check_box::CheckBox`, egui's `Label`: below 1 egui's text row grows
+      on whole device pixels (22.66 at 0.75 for 22 at 1), moving the control's last device row and so the
+      focus line's (the [error 0.8.3] entry "Below 0.8 a focused check box shows its label's line"); KDE's text
+      row below 1 is in no K row. Crate: egui-widgets; size S; checked: K205, K417; the test
+      `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`. Sources to read: a probe of a
+      `QCheckBox`'s and a `QLineEdit`'s text box (device rows, the control's height) at 0.9 to 0.5, light, at a
+      window y as K417's 50; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (egui round AF, probe Q29, KQ-29.4):* Qt keeps a check box 22 and a line edit
+      32 logical high at every scale from 1 to 0.5, the focus line on floor(s (y + 22)) where
+      frac(s (y + 22)) >= 0.5 alone; the fix is the control's height, built under the [error 0.8.3] entry "Below
+      0.8 a focused check box shows its label's line". limits.md's row class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A hovered cell on a selected row of a view without the focus is
+      not measured) egui-widgets `table::Table`: K478 read a selected row's hovered cell (#44bfff, the
+      row's other cells #3daee9) in a focused table alone; egui asks that cell `SELECTED`, `HOVER` and
+      `UNFOCUSED_VIEW` in a view without the focus and draws what the theme states. Crate: egui-widgets;
+      size S; checked: K478 (probe Q2, cases T1, T2); the test
+      `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
+      K478's table with the focus elsewhere in an active window, light and dark; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, measured (egui round AF, probe Q29, KQ-29.5):* KDE's unfocused table lights the hovered
+      cell of its selected row #d8efff light and #1e485e dark, as K307's list; egui's table draws kde-breeze's
+      `SELECTED | HOVER | UNFOCUSED_VIEW` there, those colours: test
+      `on_a_selected_row_of_a_view_without_the_focus_the_hover_lights_its_cell`. limits.md's row class D.
 
 
 ## Post-1.0 / Deferred

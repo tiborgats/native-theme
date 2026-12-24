@@ -1187,10 +1187,9 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
 /// K688 to K690, K692, K693: a hidden bar and a bar disabled whole take no letter, the key going
 /// on to the window (its text left, not used up as a disabled title's is), and a bar shown or
 /// enabled again takes its letters at once. No press moves a turn while the bar is away, so the
-/// turns are kept through it as they stood; whether Qt keeps a turn taken before the hide or the
-/// disable was not measured, and this encodes the crate's choice (limits.md): with `&File` and
-/// `&Format` sharing F, Alt+F opens `&File`; hidden and back, Alt+F opens `&Format`, the next
-/// turn; disabled and back, `&File`.
+/// turns are kept through it as they stood, as Qt keeps a turn taken before the hide or the
+/// disable (probe Q29, KQ-29.19): with `&File` and `&Format` sharing F, Alt+F opens `&File`;
+/// hidden and back, Alt+F opens `&Format`, the next turn; disabled and back, `&File`.
 #[test]
 fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
     let window = TitleBar::new(
@@ -1604,6 +1603,73 @@ fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field() -> TestResult 
             "{ch}: File's menu stays"
         );
     }
+    Ok(())
+}
+
+/// K622, K625: a dialog over the window has no menu bar, and the window's bar under it takes no
+/// letter: with a dialog open over a bar of `&File`, Alt+F opens no menu and goes on; once the
+/// dialog is closed, Alt+F opens `&File`.
+#[test]
+fn a_bar_under_an_open_dialog_takes_no_letter() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let open = Cell::new(true);
+    let shown = Cell::new(false);
+    let left: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let clock = Cell::new(0.0);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            shown.set(false);
+            let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                .unwrap_or_default();
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    let _ = BarTitle::mnemonic("&File").show(ui, |ui| {
+                        let _ = ui.add(Item::mnemonic("&New"));
+                        shown.set(true);
+                    });
+                });
+            let _ = crate::dialog::Dialog::new(egui::Id::unique("over the bar"))
+                .open(open.get())
+                .show(ui.ctx(), |ui| ui.label("Body"), |_| {});
+            let typed = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            left.replace(typed);
+        });
+    };
+    let quiet = || {
+        for _ in 0..4 {
+            step(egui::Modifiers::NONE, Vec::new());
+        }
+    };
+    quiet();
+    let (modifiers, events) = typed('f', true, false);
+    step(modifiers, events);
+    assert_eq!(*left.borrow(), ["f"], "Alt+F goes on past the bar");
+    quiet();
+    assert!(!shown.get(), "no menu opens under the dialog");
+    open.set(false);
+    quiet();
+    let (modifiers, events) = typed('f', true, false);
+    step(modifiers, events);
+    quiet();
+    assert!(shown.get(), "the dialog closed, Alt+F opens File's menu");
     Ok(())
 }
 

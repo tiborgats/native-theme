@@ -1750,6 +1750,49 @@ fn on_a_selected_row_the_hover_lights_the_cell_under_the_pointer() -> TestResult
     Ok(())
 }
 
+/// Probe Q29 (KQ-29.5, K307): on a selected row of a table without the focus, the focus on a
+/// button beside it, the hover is the cell's under the pointer alone, light #d8efff on the row's
+/// #c2e0f5, dark #1e485e on #1b4155 (`list.highlight(SELECTED | HOVER)` in an unfocused view).
+#[test]
+fn on_a_selected_row_of_a_view_without_the_focus_the_hover_lights_its_cell() -> TestResult {
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    let mut window = Window::new();
+    window.click_cell(1, 0, false)?;
+    assert_eq!(window.selected(), Some(1), "the click");
+    window.focus_button(0)?;
+    let mut away = idle();
+    away.events.push(egui::Event::PointerGone);
+    window.settle(away);
+    let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0);
+    let spots = [0, 1, 2].map(|column| window.cell(1, column).map(spot));
+    let [a, b, c] = spots;
+    let spots = [a?, b?, c?];
+    let colours = |window: &Window| {
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        spots.map(|at| picture.at(egui::Color32::BLACK, at))
+    };
+    let mut input = idle();
+    input
+        .events
+        .push(egui::Event::PointerMoved(window.cell(1, 1)?.center()));
+    window.settle(input);
+    for (scheme, selected, hovered) in [
+        (egui::Theme::Dark, "#1b4155", "#1e485e"),
+        (egui::Theme::Light, "#c2e0f5", "#d8efff"),
+    ] {
+        window.ctx.set_theme(scheme);
+        window.settle(idle());
+        assert!(!window.table_focused(), "{scheme:?}: the focus elsewhere");
+        let (selected, hovered) = (hex(selected)?, hex(hovered)?);
+        assert_eq!(
+            colours(&window),
+            [selected, hovered, selected],
+            "{scheme:?}: the cell under the pointer"
+        );
+    }
+    Ok(())
+}
+
 /// Probe Q2 (K479): a disabled view draws a hover too, on the cell under the pointer alone:
 /// on an unselected row kde-breeze dark's #16191b within a step (`list.highlight(DISABLED |
 /// HOVER)`), on the selected row #222528 (`DISABLED | SELECTED | HOVER`), the row's other cells

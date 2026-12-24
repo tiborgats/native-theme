@@ -5054,6 +5054,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.2. Run: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5, which settles whether
       the row's height or the line's place is built. Crate: egui-widgets; size M; checked: K205, K417, the test
       `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, probe Q29, KQ-29.4):* Qt keeps the check box 22 and a line edit 32 logical high
+      at every scale from 1 to 0.5, the line on floor(s (y + 22)) where frac(s (y + 22)) >= 0.5 alone: the fix
+      is the control's height, kept 22 where egui's text row grows (a line edit 32), not the line's place.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a thin line along a path follows egui's flattening of its
       curves, and an ellipse's and a Bézier curve's stay one device pixel at the whole pass) native-theme-egui
       `pixels::qt_line`: the plugin lays Qt's thin drawer along the points egui flattened a path's curves to
@@ -5098,13 +5101,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: egui-widgets; size -; checked: egui 0.38.0 `memory/mod.rs`, read; review U, minor 4; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A mnemonic's line under a label whose pieces sum narrower than its
-      text is not cut; KDE's is not measured) egui-widgets `menu::mnemonic`, `Marked::underline`: core's
-      `fonts::qt_mark_kerns` answers `None` where the pieces sum to less than the unsplit text by more than half a
-      font unit (K674), and the crate cuts the line at the label's rect only on `Some(true)` (K670). Crate:
-      egui-widgets; size S; checked: core round 41's `qt_mark_kerns`; K670, K674. Sources to read: a probe of a
-      label whose mark's pieces sum narrower, its line's columns at scales 1, 1.25 and 2; release in the
-      sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: A window's own Alt and letter shortcut does not join a tie with the bar's
       titles) egui-widgets `menu::mnemonic`, `bar_keys`: in KDE's Qt a window's Alt-letter `QShortcut` is a tie
       member after the controls and before the titles, told the key is ambiguous on its turn; two shortcuts on one
@@ -5155,13 +5151,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_context_menu_flips_and_slides_at_the_edges_as_kdes`,
       `a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A tie's turn taken before the menu bar is hidden or disabled is
-      kept through it; KDE's is not measured) egui-widgets `menu::mnemonic`, `lay_in`: K692 and K693 read that
-      presses made while the bar is away move no turn; whether a turn taken before survives the hide or the
-      disable is not read, and the crate keeps it (test
-      `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window`). Crate: egui-widgets; size S; checked:
-      K692, K693, core round 43; review AD S1. Sources to read: a probe of Q24's window, Alt+F once, the bar
-      hidden and shown, disabled and enabled, then Alt+F; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A frame egui's own widget draws lies on egui's stroke kind, not on
       the part's stated stroke inset) egui: a `Button`'s, `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn
       by egui keeps egui's place (inside by its `StrokeKind`, half-width inset, circular corners), where
@@ -5186,37 +5175,25 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it,
       can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built. Crate: egui-widgets; size M;
       checked: K152, K256, K454; round U's report; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the device row a selected row's edge cuts is its fill)
-      egui-widgets `table::Table`: below 1 KDE's table gives the device row an edge between two rows cuts
-      wholly to one row, and where it goes to a selected row draws a lighter tint than the fill #c2e0f5:
-      #c5e2f5 at 0.75, #c7e2f5 at 0.6 (K508), not coverage blends, no closed form found; egui draws the
-      fill. Crate: egui-widgets; size S; checked: K508 (probe Q6); the test
-      `below_one_the_rows_meet_on_whole_device_rows`. Sources to read: a probe of the tint at other scales,
-      dark, a list view and the view with the focus; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a label's text row is laid on whole device pixels, its
-      height not read from KDE) egui-widgets `check_box::CheckBox`, egui's `Label`: below 1 egui's text row grows
-      on whole device pixels (22.66 at 0.75 for 22 at 1), moving the control's last device row and so the
-      focus line's (the [error 0.8.3] entry "Below 0.8 a focused check box shows its label's line"); KDE's text
-      row below 1 is in no K row. Crate: egui-widgets; size S; checked: K205, K417; the test
-      `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`. Sources to read: a probe of a
-      `QCheckBox`'s and a `QLineEdit`'s text box (device rows, the control's height) at 0.9 to 0.5, light, at a
-      window y as K417's 50; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered cell on a selected row of a view without the focus is
-      not measured) egui-widgets `table::Table`: K478 read a selected row's hovered cell (#44bfff, the
-      row's other cells #3daee9) in a focused table alone; egui asks that cell `SELECTED`, `HOVER` and
-      `UNFOCUSED_VIEW` in a view without the focus and draws what the theme states. Crate: egui-widgets;
-      size S; checked: K478 (probe Q2, cases T1, T2); the test
-      `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
-      K478's table with the focus elsewhere in an active window, light and dark; release in the sorting:
-      0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A scrolled table's rows below scale 1 keep the header's phase and
-      move by whole device pixels; KDE's at a scroll value are not measured) egui-widgets `table::Table`: egui
-      scrolls the body by whole device pixels and the table keeps its rows in the header's frame moved by that
-      whole number; where a `QTableView` scrolled by a value that is no whole number of device pixels puts its grid
-      rows below 1 is not read. Crate: egui-widgets; size S; checked: K152 (unscrolled); the test
-      `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`. Sources to read: a probe of K152's table
-      scrolled by 1 to 5 logical pixels at 0.9 to 0.5, the grid rows' device places against floor(s × (Y − v +
-      0.5)) from the window's origin and against the rigid form; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the device row a selected row's edge cuts is its fill)
+      egui-widgets `table::Table`: below 1 KDE's table gives the device row an edge between two rows cuts wholly
+      to one row, and where it goes to a selected AlternateBase row, alternating colours on, draws a lighter tint
+      than the fill (K508; probe Q29, KQ-29.1 to KQ-29.3: unfocused light #c5e2f5, #c6e2f5, #c7e2f5 against
+      #c2e0f5, dark #1b3f52, #1b3f51, #1b3e50 against #1b4155, focused light #48b2ea to #4fb5ea and dark #3ba5dd to
+      #3aa1d6 against #3daee9, by the scale from 0.9 to 0.6 and not by the row's cover; alternating colours off,
+      the fill); egui draws the fill. No rule giving the tints was found; the crate draws a colour only where the
+      theme states one. Run: find the rule in KQ-29.1's readings, then core states it by a datum and the crate
+      draws it. Crate: egui-widgets, native-theme; size M; checked: K508, KQ-29.1 to KQ-29.3; the test
+      `below_one_the_rows_meet_on_whole_device_rows`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A scrolled table's rows below scale 1 keep the header's phase and
+      move by whole device pixels; KDE's at a scroll value are not measured) egui-widgets `table::Table`,
+      `body_shift`: probe Q29 (KQ-29.6) read a `QTableView` scrolled by 0 to 5 logical pixels at 0.9 to 0.5, light
+      and dark: every grid line at floor(s (Y − v + 0.5)) on the window's device grid, so its body does not move
+      rigidly (at 0.75 the lines shift by 1 and 2 device rows at v = 2); egui moves every row by one whole number of
+      device pixels (the test `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`). Run: lay each
+      row's edge and line at floor(s (Y − v + 0.5)) from the window's origin, the scroll offset in the vertical
+      shift (the ruling on the body against the header, 3a). Crate: egui-widgets; size M; checked: K152,
+      KQ-29.6; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

@@ -389,8 +389,8 @@ pub(super) fn lay_title(
 
 /// Records the item `id` of `holder`, a bar where `bar_off` is `Some` (disabled whole where it
 /// is `true`). A bar hidden (not laid) or disabled whole takes no key ([`before`]), so no press
-/// moves a letter's turn meanwhile (K692, K693) and the turns are kept through it as they were;
-/// whether Qt keeps a turn taken before the hide or the disable was not measured (limits.md).
+/// moves a letter's turn meanwhile (K692, K693) and the turns are kept through it as they were,
+/// as Qt keeps a turn taken before the hide or the disable (probe Q29, KQ-29.19).
 fn lay_in(
     ctx: &egui::Context,
     (holder, bar_off): (Id, Option<bool>),
@@ -530,7 +530,8 @@ fn last_key() -> Id {
 /// the menu closes (K605, K654); a disabled title's letter is used up and takes its turn, opening
 /// nothing and changing no pixel (K609, K680, K681); a lit title with
 /// no entries leaves the bar closed, so the keys act so then too (K610). The menu opens the bar
-/// `on`'s own way ([`Bar::open`]). Nothing where no title opted in or the theme gives no keys.
+/// `on`'s own way ([`Bar::open`]). Nothing where no title opted in, the theme gives no keys or a
+/// modal dialog stands over the bar (K622, K625).
 pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
     if !keys(r) {
         return;
@@ -545,6 +546,16 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
     if egui::Popup::is_any_open(ui.ctx()) {
         // a menu is open, the bar's or a context menu: its own keys (K605: Alt and a title's
         // letter does nothing there; K643)
+        return;
+    }
+    let layer = ui.layer_id();
+    if ui
+        .ctx()
+        .memory(|m| m.top_modal_layer())
+        .is_some_and(|modal| modal != layer)
+    {
+        // a dialog over the window has no bar, and the window's bar under it takes no letter
+        // (K622, K625): the key goes on, the turns as they stood
         return;
     }
     let letter: String = ch.to_lowercase().collect();
