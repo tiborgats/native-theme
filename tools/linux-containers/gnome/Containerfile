@@ -12,7 +12,8 @@
 #
 # Two targets: `base` (the image above, pushed as :2026-10-29) and `session`,
 # which adds GNOME Shell, the desktop portal with its GNOME backend, IBus with
-# its Hangul engine and a Korean font, all from the same snapshot, for the
+# its Hangul engine and a Korean font, and python-dbusmock (the system bus's
+# stand-ins the shell needs), all from the same snapshot, for the
 # session passes (tools/gnome-host/passes.sh), pushed as
 # :2026-10-29-session. Its packages.txt lists the session image's packages.
 
@@ -34,7 +35,7 @@ RUN echo "Server = https://archive.archlinux.org/repos/${SNAPSHOT}/\$repo/os/\$a
 FROM base AS session
 
 RUN pacman -S --noconfirm --needed \
-      gnome-shell xdg-desktop-portal xdg-desktop-portal-gnome python-gobject \
+      gnome-shell xdg-desktop-portal xdg-desktop-portal-gnome python-gobject python-dbusmock \
       ibus ibus-hangul adobe-source-han-sans-kr-fonts \
  && rm -rf /var/cache/pacman/pkg/* \
  && pacman -Q > /usr/share/native-theme/packages.txt

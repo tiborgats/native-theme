@@ -40,10 +40,8 @@ gs org.gnome.desktop.screensaver lock-enabled false
 gs org.gnome.desktop.session idle-delay 0
 gs org.gnome.desktop.notifications show-banners false
 case "$pass" in
-  P3) gs org.gnome.mutter experimental-features "['scale-monitor-framebuffer']" ;;
   P7) gs org.gnome.desktop.input-sources sources "[('ibus', 'hangul')]" ;;
 esac
-note "mutter experimental-features: $(gsettings get org.gnome.mutter experimental-features 2>&1)"
 for s in org.gnome.desktop.interface org.gnome.desktop.a11y.interface org.gnome.mutter org.gnome.desktop.wm.preferences; do
   dumpkeys $s
 done

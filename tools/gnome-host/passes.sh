@@ -29,8 +29,14 @@ if [ ! -s /etc/machine-id ]; then
   note "machine-id: made ($?)"
 fi
 mkdir -p /run/dbus
-dbus-daemon --system --fork --nopidfile >"$out/system-bus.txt" 2>&1
+dbus-daemon --config-file="$here/system-bus.conf" --fork --nopidfile >"$out/system-bus.txt" 2>&1
 note "system bus: exit $?"
+for t in logind upower polkitd; do
+  python3 -m dbusmock --system --template $t >"$out/dbusmock-$t.txt" 2>&1 &
+done
+sleep 3
+python3 -I "$here/probe/mocks.py" >"$out/mocks.txt" 2>&1
+note "system bus stand-ins: exit $?, $(tr '\n' ' ' <"$out/mocks.txt")"
 
 failed=0
 for run in 1 2; do
@@ -44,7 +50,7 @@ for run in 1 2; do
   note "run $run: start $(date -u '+%T UTC')"
   env -u DISPLAY -u GSETTINGS_BACKEND \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
-    XDG_RUNTIME_DIR="$rt" XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome XDG_SESSION_TYPE=wayland \
+    XDG_RUNTIME_DIR="$rt" XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome XDG_SESSION_TYPE=wayland XDG_SESSION_ID=c1 \
     WAYLAND_DISPLAY=nt-wayland GDK_BACKEND=wayland GSK_RENDERER=gl NO_AT_BRIDGE=1 LANG=C.UTF-8 \
     timeout 5400 dbus-run-session -- bash "$here/session.sh" "$pass" "$dir"
   status=$?
