@@ -496,7 +496,8 @@ mod tests {
             "rich_text",
             "egui lays no document, list or quote and neither crate of ours renders one: its \
              inline code (`Ui::code`, `RichText::code`) is text in any widget's scope, boxed by \
-             the base style's `visuals.code`; an application's document view reads `rich_text` \
+             the base style's `visuals.code`, which reads `rich_text.code` and \
+             `rich_text.code_label`; an application's document view reads `rich_text` \
              with the public readers",
         ),
     ];

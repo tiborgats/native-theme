@@ -2,9 +2,8 @@
 //!
 //! Every function is total. A non-finite leaf takes egui's own value — the one the style being
 //! built already carries at that sink (§6, §7.2) — and is reported once with
-//! `Note::ValueSanitised`; a global token the base style also reads (`layout.corner_radius`,
-//! the slider rail's radius) is reported by `base_style`, so a formula that reads one
-//! substitutes silently. Every length then passes `clamp_length`. The
+//! `Note::ValueSanitised`; a global token the base style also reads (`layout.corner_radius`)
+//! is reported by `base_style`, so a formula that reads one substitutes silently. Every length then passes `clamp_length`. The
 //! numeric literals are §6.17's structural constants (`0.0`, `1.0`) and its cited exemptions
 //! (`0.5`, `0.8`, `1.25`, `2.5`, `2.0`, `3.0`, `4.0 / 3.0`), each named at its use.
 
@@ -69,7 +68,7 @@ pub(crate) fn apply_role(
                 slider_geometry(style, d, row_height, notes);
             }
             if let Some(r) = src.slider.radius {
-                slider_rail_radius(style, r);
+                slider_rail_radius(style, r, notes);
             }
             slider_thumb_colours(style, src.slider.thumb, unstated, notes);
         }
@@ -301,14 +300,20 @@ fn scrollbar_radii(style: &mut egui::Style, (r, path): (f32, &'static str), note
     }
 }
 
-/// The slider rail's radius, capped at half the rail height the scope carries
-/// (`spacing.slider_rail_height`, finite by §6's rule): the rail is trailing-fill geometry too
-/// (`egui/src/widgets/slider.rs:792`, `:795`). `0.5` is the definition of a fully rounded end.
-fn slider_rail_radius(style: &mut egui::Style, r: f32) {
+/// The slider rail's radius, `slider.track(NONE).corners`, capped at half the rail height the
+/// scope carries (`spacing.slider_rail_height`, finite by §6's rule): the rail is trailing-fill
+/// geometry too (`egui/src/widgets/slider.rs:792`, `:795`). `0.5` is the definition of a fully
+/// rounded end. Unstated, egui's own radius stays.
+fn slider_rail_radius(
+    style: &mut egui::Style,
+    (r, path): (f32, &'static str),
+    notes: &mut Vec<Note>,
+) {
     let cap = style.spacing.slider_rail_height * 0.5;
     let fit = if r.is_finite() {
         r.max(0.0).min(cap)
     } else {
+        sanitised(path, notes);
         r
     }; // a non-finite radius passes through
     let w = &mut style.visuals.widgets;
@@ -519,6 +524,7 @@ mod tests {
     const ARROW: &str = "expander.arrow(NONE).size";
     const ARROW_AREA: &str = "combo_box.arrow_area_width";
     const SCROLLBAR_CORNERS: &str = "scrollbar.thumb(NONE).corners";
+    const RAIL_CORNERS: &str = "slider.track(NONE).corners";
 
     /// kde-breeze light on the 0.8.0 model.
     fn theme() -> ResolvedTheme {
@@ -810,32 +816,34 @@ mod tests {
         );
 
         let mut s = start();
+        let mut notes = Vec::new();
         s.spacing.slider_rail_height = 8.0;
-        slider_rail_radius(&mut s, 10.0);
+        slider_rail_radius(&mut s, (10.0, RAIL_CORNERS), &mut notes);
         assert_eq!(
             s.visuals.widgets.inactive.corner_radius,
             egui::CornerRadius::same(4)
         );
-        slider_rail_radius(&mut s, 3.0);
+        slider_rail_radius(&mut s, (3.0, RAIL_CORNERS), &mut notes);
         assert_eq!(
             s.visuals.widgets.inactive.corner_radius,
             egui::CornerRadius::same(3)
         );
-        slider_rail_radius(&mut s, -2.0);
+        slider_rail_radius(&mut s, (-2.0, RAIL_CORNERS), &mut notes);
         assert_eq!(
             s.visuals.widgets.inactive.corner_radius,
             egui::CornerRadius::same(0)
         );
+        assert!(notes.is_empty());
 
-        // A non-finite radius keeps each sink's own value: the scroll bar's is reported at its
-        // home, the rail's `layout.corner_radius` by the base style.
+        // A non-finite radius keeps each sink's own value, reported at its home.
         let mut s = start();
         let mut notes = Vec::new();
         scrollbar_radii(&mut s, (f32::NAN, SCROLLBAR_CORNERS), &mut notes);
-        slider_rail_radius(&mut s, f32::NAN);
+        slider_rail_radius(&mut s, (f32::NAN, RAIL_CORNERS), &mut notes);
         assert_eq!(s.visuals.widgets, start().visuals.widgets);
         assert_eq!(sanitised(&notes, SCROLLBAR_CORNERS), 1);
-        assert_eq!(notes.len(), 1);
+        assert_eq!(sanitised(&notes, RAIL_CORNERS), 1);
+        assert_eq!(notes.len(), 2);
     }
 
     /// A non-finite radius of the scroll bar thumb's corners is reported at its home once, and

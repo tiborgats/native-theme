@@ -2237,13 +2237,17 @@ and many have since drifted, as the archive's [README](README.md) warns.
       lock and the keys (`take_keys`, `leave`), the title's stop, the focus a press or a Tab gives, `Presses` and the
       reveal wait; under `None` a left press chooses its row, egui's own `double_clicked_by` is reported as the double
       click, no row takes the focus, a right or a middle press chooses nothing, `Rows::clicked_with_ctrl` answers
-      `false` for a press (no Ctrl+click turns the chosen row over), and a press outside the view pairs with none
-      (egui pairs clicks on one place alone, `max_click_dist`). `ThemeAtlas::install` calls `plugin::raise_passes` only for an atlas whose
+      `false` for a press (no Ctrl+click turns the chosen row over), and a press outside the view counts toward no
+      pairing (egui pairs clicks alone). `ThemeAtlas::install` calls `plugin::raise_passes` only for an atlas whose
       theme states `QtItemView` in either scheme. The tests: adwaita with and without the datum stated by a patch
       (Down moves the current row under Qt alone; Qt's pair at the second press, egui's at its release), and an
       adwaita install that leaves the passes, then kde-breeze's that raises them; both failed with their gate taken
-      away (`Some(2)` against `Some(1)` at Down; passes 3 against 1). The test also holds, under adwaita, a Ctrl+click
-      on the chosen row, a right and a middle press, and a press outside the view; under Qt the first three.
+      away (`Some(2)` against `Some(1)` at Down; passes 3 against 1). The test also holds, under adwaita and under
+      Qt, a Ctrl+click on the chosen row, a right and a middle press, and a press on the header, outside the view,
+      dragged away (no click) before a double click on the row below it, which Qt pairs with the row's first press
+      and egui does not; with the gates of the four taken away (`clicked_with_ctrl`'s, the press's choice, the fake
+      click, `Presses` and egui's own double click) each failed under adwaita (`a Ctrl+click: None`, `Secondary:
+      Some(3)`, `Middle: Some(4)`, `a press outside: []`, and egui's double click at its release).
 - [x] [error 0.8.3] (KDE K278) egui-widgets' sidebar does so under every preset (`sidebar.rs`). Gate it on
       `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -2253,9 +2257,13 @@ and many have since drifted, as the archive's [README](README.md) warns.
       the arrows' focus lock, Ctrl, the press's focus, Qt's pairing and the reveal; under `None`, and without an
       atlas, a left press chooses its item and egui's own double click is reported. The test: adwaita and no atlas
       (Down, a right and a middle press, a left press, egui's double click at its release, a Ctrl+press on the
-      selected item that chooses it and deselects nothing, a click outside and one on an item that are no double
-      click); the K360 and K301 tests run under
-      kde-breeze and adwaita with the datum stated. It failed with the gate taken away (`Some(1)` at Down).
+      selected item that chooses it and deselects nothing, and, under adwaita, a press beside the side bar beyond
+      egui's interact radius, dragged away (no click), before a double click on the item, which KPageView pairs
+      with the item's first press and egui does not; without an atlas the side bar is egui's own selectable labels);
+      the K360 and K301 tests run under kde-breeze and adwaita with the datum stated. It failed with the gate taken
+      away (`Some(1)` at Down); with the Ctrl, press and pairing gates taken away every case after Down failed
+      (`a right press`, `nothing at the press`, `egui's double click at its release`, `a Ctrl+press`, `a middle
+      press`, `a press outside`).
 - [x] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
       on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -6932,3 +6940,22 @@ platform (`native-theme/src/watch/`).
       builds the font plan from the requests of every variant (`mapping.rs`, `FontPlan::from_system_for`), not
       from the light variant alone. Test `a_dark_variant_with_another_family_is_drawn_in_it`.
 
+- [x] [error 0.8.3] (backlog 5481; core round 50, 2026-12-24: egui's inline code does not read `rich_text`) The egui
+      connector drew inline code (`Ui::code`, `RichText::code`) as K192 and K746 read Breeze's, no fill, no line, no
+      corner and no side margin, under every preset: `style::base`, `base_style_from`, forced `visuals.code` so
+      (its comment said no theme states a box for code), the contract's arms and the "never" sinks of
+      `typography.monospace.size_px` in `mapping.toml` held it, where the model holds `rich_text.code` and
+      `rich_text.code_label`, which kde-breeze alone states. The two entries, one defect, are closed as one.
+  *Closed 2026-12-24, fixed (egui round AH; tests `inline_code_is_boxed_as_rich_text_states_it`,
+  `the_base_style_writes_its_rows_and_nothing_else`, showcase `ui_code_draws_its_text_alone`):* the base style
+      reads `visuals.code` from `rich_text.code` (`mapping::build::code_source`: its fill, line, corners and
+      padding, the sides' margins taking room in the line, the top's and bottom's drawn alone) where stated, and
+      keeps egui's own `CodeVisuals` where not; kde-breeze's draws code as its text alone, adwaita's in egui's grey
+      box. `visuals.code.text_color` takes `rich_text.code_label`'s colour only where it is not
+      `colors.window.foreground`: egui's code colour holds in every `Ui` (egui 0.38.0 `widget_text.rs`,
+      `RichText::get_text_color`), over a hovered button's or a selected row's text, so code in the text's own
+      colour is left to the `Ui` it stands in, as the text around it is; kde-breeze's is Text, so `None`. The
+      code's font is the `Monospace` slot's. `mapping.toml` has a row for each of `rich_text.code`'s parts and
+      for `rich_text.code_label.color`, the contract reads them (the margin as an `i8`), `mapping.md` rendered
+      again; egui lays no list or quote, so the bullet, number, indent and quote fields have no sink (roles.rs
+      `WIDGETS_WITHOUT_A_ROLE`).

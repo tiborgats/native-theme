@@ -813,11 +813,11 @@ pub(crate) const FLAT_HOVER_EDGE: &str = "egui: per call, the flat button's outl
      button.body(HOVER; variant=Flat).stroke.color where a rule states it for HOVER, else egui's \
      own treatment of the hover (native-theme-eguiflat_button; demo::flat)";
 /// The route of a flat button's pressed outline, as [`FLAT_HOVER_EDGE`]: egui draws pressed and
-/// focused alike, in its one `active` entry.
+/// focused alike, in its one `active` entry, which takes the pressed outline alone.
 pub(crate) const FLAT_PRESSED_EDGE: &str = "egui: per call, the flat button's outline pressed or focused, \
-     egui's one active entry: button.body(FOCUS_VISIBLE; variant=Flat).stroke.color, else \
-     button.body(PRESSED; variant=Flat).stroke.color, where a rule states it for the state, else \
-     egui's own treatment of the press (native-theme-eguiflat_button; demo::flat)";
+     egui's one active entry: button.body(PRESSED; variant=Flat).stroke.color where a rule \
+     states it for PRESSED, else egui's own treatment of the press; a keyboard focus is the \
+     install plugin's ring (native-theme-eguiflat_button; demo::flat)";
 /// The route of a flat button's hovered outline width, as [`FLAT_HOVER_EDGE`].
 pub(crate) const FLAT_HOVER_WIDTH: &str = "egui: per call, the flat button's outline width under the \
      pointer, button.body(HOVER; variant=Flat).stroke.width where a rule states the stroke for \
@@ -826,14 +826,14 @@ pub(crate) const FLAT_HOVER_WIDTH: &str = "egui: per call, the flat button's out
 /// The route of a flat button's outline width pressed or focused, as [`FLAT_PRESSED_EDGE`].
 pub(crate) const FLAT_PRESSED_WIDTH: &str = "egui: per call, the flat button's outline width \
      pressed or focused, egui's one active entry: button.body(PRESSED; variant=Flat).stroke.width \
-     where a rule states the stroke for PRESSED and none states it for FOCUS_VISIBLE, else egui's \
-     own treatment of the press (native-theme-eguiflat_button; demo::flat)";
-/// The route of a flat button's focused outline, egui's one `active` entry with the pressed one.
-pub(crate) const FLAT_FOCUS_PEN: &str = "egui: per call, the flat button's outline pressed or \
-     focused, egui's one active entry: button.body(FOCUS_VISIBLE; variant=Flat).stroke, its \
-     colour and width, where a rule states it for FOCUS_VISIBLE, else button.body(PRESSED; \
-     variant=Flat).stroke's where one states it, else egui's own treatment of the press \
+     where a rule states the stroke for PRESSED, else egui's own treatment of the press \
      (native-theme-eguiflat_button; demo::flat)";
+/// The route of a flat button's focused outline: not egui's `active` entry, which takes the
+/// pressed one alone.
+pub(crate) const FLAT_FOCUS_PEN: &str = "egui: not drawn on a flat button of egui's own: its one \
+     active entry, pressed or focused, takes button.body(PRESSED; variant=Flat).stroke alone, and \
+     a keyboard focus is the install plugin's ring (native-theme-eguiflat_button; demo::flat); \
+     native-theme-egui-widgets Button draws it as stated for FOCUS_VISIBLE";
 /// The route of a flat button's fill under the pointer.
 pub(crate) const FLAT_HOVER_FILL: &str = "egui: per call, the flat button's fill under the \
      pointer, visuals.widgets.hovered.weak_bg_fill, button.body(HOVER; variant=Flat).fill where a \

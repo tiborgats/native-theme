@@ -1078,8 +1078,9 @@ fn a_tool_buttons_pressed_outline_is_its_own() -> Result<(), Box<dyn std::error:
 }
 
 /// The flat button `super::flat_button` lays over the light `Role::Button` `Normal` cell takes
-/// under the pointer the outline a rule for the flat variant states for `HOVER`, pressed or
-/// focused the one it states for `FOCUS_VISIBLE`, and its stated fills, never the push button's
+/// under the pointer the outline a rule for the flat variant states for `HOVER`, pressed the one
+/// it states for `PRESSED`, never the one for `FOCUS_VISIBLE` (a keyboard focus is the install
+/// plugin's ring), and its stated fills, never the push button's
 /// cell's; a flat button stating none of them is egui's own hovered and pressed outline, fill
 /// and label (0.8.0 spec §10, rule 0).
 #[test]
@@ -1103,8 +1104,12 @@ fn a_flat_buttons_states_are_its_own() -> Result<(), Box<dyn std::error::Error>>
                 .fill(Paint::Solid(Color::new(0.0, 0.0, 1.0, 1.0))),
         ))
         .button(flat(
-            WidgetState::FOCUS_VISIBLE,
+            WidgetState::PRESSED,
             PartPatch::new().stroke(pen(4.0, [0.0, 1.0, 0.0])),
+        ))
+        .button(flat(
+            WidgetState::FOCUS_VISIBLE,
+            PartPatch::new().stroke(pen(5.0, [1.0, 0.0, 0.0])),
         ));
     let own = egui::Theme::Light.default_style().visuals.widgets;
     for &(key, preset) in PRESETS {

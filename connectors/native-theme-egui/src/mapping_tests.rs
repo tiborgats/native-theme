@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 376, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 386, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1028,
+        1038,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -531,11 +531,11 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [20, 3, 51, 19],
+        [29, 3, 51, 19],
         [8, 73, 47, 61],
-        [17, 136, 46, 80],
+        [15, 134, 46, 84],
         [3, 79, 47, 58],
-        [5, 20, 27, 64],
+        [5, 21, 27, 64],
         [0, 84, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -548,7 +548,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(221));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(225));
     assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1564,7 +1564,9 @@ const HOMES: &[&str] = &[
 /// button keeps beside its label (K258), unmappable widgets-crate; and the sixteen of the frame
 /// round a focused view's current item, its line, width, fill, corners and margin on each side,
 /// enabled and disabled (K267, K275), unmappable widgets-crate, egui having no current item
-/// apart from its focus. Each row has no `leaf` and notes why.
+/// apart from its focus; and the nine of inline code's box and colour (`rich_text.code`,
+/// `rich_text.code_label.color`), direct, the base style's `visuals.code`; and the slider rail's
+/// radius (`slider.track(NONE).corners`), scoped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1910,6 +1912,16 @@ const MODEL_ONLY: &[&str] = &[
     "group_box.title(NONE).weight",
     "group_box.title_align",
     "group_box.title_padding",
+    // backlog 5481: inline code's box and colour (`rich_text`, core round 50)
+    "rich_text.code.corners",
+    "rich_text.code.fill",
+    "rich_text.code.padding.bottom",
+    "rich_text.code.padding.left",
+    "rich_text.code.padding.right",
+    "rich_text.code.padding.top",
+    "rich_text.code.stroke.color",
+    "rich_text.code.stroke.width",
+    "rich_text.code_label.color",
     // E15: the caret's width, the hinting and the line under composed text
     "caret.width",
     "typography.composition_underline",
@@ -1946,6 +1958,8 @@ const MODEL_ONLY: &[&str] = &[
     "slider.track(DISABLED).stroke.color",
     "slider.track(NONE).stroke.color",
     "slider.track(NONE).stroke.width",
+    // the rail's radius, egui's own where unstated (the sweep of 2026-12-24)
+    "slider.track(NONE).corners",
     // a drop-down's margin round its frame (kde-more.md K250, K254)
     "combo_box.field(NONE).margin.bottom",
     "combo_box.field(NONE).margin.left",

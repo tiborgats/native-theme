@@ -5064,14 +5064,18 @@ fn the_code_view_follows_the_scheme() -> Result<(), String> {
 }
 
 /// The Text page's `ui.code` is the monospace text on the ground and nothing else, as Breeze's
-/// rich text draws code (kde-more.md K192): under kde-breeze light and dark every vertex of its
-/// galley is a glyph's (`RowVisuals::glyph_vertex_range`), where egui's own `visuals.code` adds
-/// a grey fill, rounded, before the glyphs.
+/// rich text draws code (kde-more.md K192, K746): under kde-breeze light and dark every vertex
+/// of its galley is a glyph's (`RowVisuals::glyph_vertex_range`); under adwaita, which states
+/// no `rich_text.code`, egui's own `visuals.code` adds a grey fill, rounded, before the glyphs.
 #[test]
 fn ui_code_draws_its_text_alone() -> Result<(), String> {
     const KIND: &str = "ui.code";
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        let mut harness = open_page_under(Page::Text, theme, "kde-breeze");
+    for (theme, preset) in [
+        (egui::Theme::Light, "kde-breeze"),
+        (egui::Theme::Dark, "kde-breeze"),
+        (egui::Theme::Light, "adwaita"),
+    ] {
+        let mut harness = open_page_under(Page::Text, theme, preset);
         harness.run_steps(4);
         let rect = harness
             .state()
@@ -5102,12 +5106,15 @@ fn ui_code_draws_its_text_alone() -> Result<(), String> {
                 galleys.len()
             ));
         };
+        let alone = preset == "kde-breeze";
         for row in &galley.rows {
             let visuals = &row.row.visuals;
             assert_eq!(
+                visuals.glyph_vertex_range == (0..visuals.mesh.vertices.len()),
+                alone,
+                "{preset} {theme:?}: {KIND}'s glyphs alone: {:?} of {}",
                 visuals.glyph_vertex_range,
-                0..visuals.mesh.vertices.len(),
-                "{theme:?}: {KIND} paints more than its glyphs"
+                visuals.mesh.vertices.len()
             );
         }
     }
@@ -21806,11 +21813,12 @@ fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
 }
 
 /// The flat buttons — the Buttons page's frameless button and the status bar's side-panel
-/// toggle, a Ghost button — are outlined hovered and focused in the flat button's stated
-/// outlines (`demo::flat`, `native_theme_egui::flat_button`): kde-breeze light patched with a rule for the
+/// toggle, a Ghost button — are outlined hovered in the flat button's stated outline
+/// (`demo::flat`, `native_theme_egui::flat_button`): kde-breeze light patched with a rule for the
 /// flat variant that states `HOVER`'s and `FOCUS_VISIBLE`'s stroke, which the push button's
-/// `HOVER` and `FOCUS_VISIBLE` strokes are not. Each button, hovered and then focused, is
-/// painted in that pen.
+/// `HOVER` and `FOCUS_VISIBLE` strokes are not. Focused, the widgets crate's button (the toggle)
+/// is painted in the focus pen; egui's own (the frameless button) is not, its `active` entry
+/// taking the `PRESSED` outline alone.
 #[test]
 fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), String> {
     use native_theme::{
@@ -21890,9 +21898,11 @@ fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), Stri
         .find(|record| record.info.kind == "button (frameless)")
         .map(|record| record.rect)
         .ok_or("no record of the frameless button")?;
+    // egui's own button: its `active` entry, press and focus alike, takes the PRESSED outline
+    // alone (`native_theme_egui::flat_button`), the focus left to the install plugin's ring
     assert_eq!(
         lined(&mut harness, frameless, "Frameless", [hovered, focused])?,
-        [true; 2],
+        [true, false],
         "[hovered, focused] frameless button lined in {hovered:?}, {focused:?}"
     );
     let toggle = place_of(&harness, "chrome.status_bar.toggle");

@@ -2007,8 +2007,8 @@ pub fn mixed_checkbox(
 /// pointer the fill, label colour and outline `button.body(HOVER;
 /// variant=Flat)` and `button.label(HOVER; variant=Flat)` state; pressed or
 /// focused, which egui draws alike (`active`, `Widgets::style`,
-/// `src/style.rs:1383-1394`), `PRESSED`'s fill and label colour and the
-/// outline of `FOCUS_VISIBLE`, else of `PRESSED`. Each value is the one a
+/// `src/style.rs:1383-1394`), `PRESSED`'s fill, label colour and outline, a
+/// keyboard focus being the install plugin's ring. Each value is the one a
 /// rule states for the state (0.8.0 spec §2, `from_state`; a rule that names no
 /// variant is the flat button's too), an unstated one egui's own treatment
 /// of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Returns the

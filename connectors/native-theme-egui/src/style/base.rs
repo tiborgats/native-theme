@@ -232,6 +232,21 @@ pub(crate) struct BaseSource {
     /// states none, and egui's geometry stays.
     pub window_drop: Option<DropShadow>,
     pub popup_drop: Option<DropShadow>,
+    /// Inline code's box and colour, `rich_text.code` and `rich_text.code_label`.
+    pub code: CodeSource,
+}
+
+/// Inline code (`Ui::code`, `RichText::code`) as `rich_text` states it, each value `None` where
+/// the theme states none, so that egui's own `CodeVisuals` keeps it.
+pub(crate) struct CodeSource {
+    /// `rich_text.code`'s fill, transparent where stated as none.
+    pub fill: Option<Rgba>,
+    /// `rich_text.code`'s line, transparent where stated as none.
+    pub line: StateLine,
+    pub radius: Read<f32>,
+    pub padding: Sides,
+    /// `rich_text.code_label`'s colour where it is not the text's own (`text`).
+    pub text: Option<Rgba>,
 }
 
 /// The line `typography.composition_underline` states under composed text.
@@ -478,16 +493,32 @@ pub(crate) fn base_style_from(
     if src.hinting == Some(FontHinting::None) {
         v.text_options.font_hinting = false;
     }
-    // code is the monospace text alone, on the ground and in the text's colour: no theme states
-    // a fill, a line, a corner or a margin for it, and Breeze's rich text draws none
-    // (kde-more.md K192), where egui's own `CodeVisuals` boxes it
-    v.code = egui::style::CodeVisuals {
-        bg_color: egui::Color32::TRANSPARENT,
-        stroke: egui::Stroke::NONE,
-        text_color: None,
-        corner_radius: egui::CornerRadius::ZERO,
-        margin: egui::Margin::ZERO,
-    };
+    // inline code's box as `rich_text.code` states it, its fill, line, corners and padding (its
+    // side margins); egui's own `CodeVisuals` where the theme states none (a grey fill, a
+    // corner of 1, a margin of 2 at the sides). Its colour is `rich_text.code_label`'s only
+    // where that is not the text's own: egui's `code.text_color` holds in every `Ui` (egui
+    // 0.38.0 `widget_text.rs`, `RichText::get_text_color`), over a hovered button's or a
+    // selected row's text, so code in the text's own colour takes the colour of the `Ui` it
+    // stands in, as the text around it does
+    let code = &src.code;
+    color(&mut v.code.bg_color, code.fill);
+    color(&mut v.code.stroke.color, code.line.color);
+    if let Some((w, path)) = code.line.width {
+        v.code.stroke.width =
+            stroke(path, own.visuals.code.stroke, v.code.stroke.color, w, notes).width;
+    }
+    if let Some((r, path)) = code.radius {
+        v.code.corner_radius = radius(path, own.visuals.code.corner_radius, r, notes);
+    }
+    v.code.margin = margin_of(
+        code.padding.paths,
+        own.visuals.code.margin,
+        code.padding.values,
+        notes,
+    );
+    if let Some(c) = code.text {
+        v.code.text_color = Some(to_color32(c));
+    }
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
     // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
     // (the caret blink's rationale, B5)
@@ -736,8 +767,8 @@ pub(crate) fn sanitised_size(path: &'static str, s: f32, own: f32, notes: &mut V
 mod tests {
     use egui::{FontFamily, TextStyle};
     use native_theme::{
-        ListQuery, Orientation, PartStyle, Preset, ResolvedTheme, StyleQuery, TextStated,
-        TextStyle as NtText, Theme, ThemeContext, WidgetState, WindowState,
+        ListQuery, Orientation, PartStated, PartStyle, Preset, ResolvedTheme, StyleQuery,
+        TextStated, TextStyle as NtText, Theme, ThemeContext, WidgetState, WindowState,
     };
 
     use super::*;
@@ -1040,16 +1071,30 @@ mod tests {
                 "no row height: egui's 0.0 (§6.15)"
             );
 
+            let code = &r.rich_text.code;
+            let oc = &own.visuals.code;
+            let line = match code.stroke {
+                native_theme::Stroke::None if code.stated.contains(PartStated::STROKE) => {
+                    Some(egui::Color32::TRANSPARENT)
+                }
+                _ => crate::stroke_color_of(code),
+            };
+            let text = crate::text_color_of(&r.rich_text.code_label)
+                .filter(|&t| c.window.foreground.map(to_color32) != Some(t));
             assert_eq!(
                 v.code,
                 egui::style::CodeVisuals {
-                    bg_color: egui::Color32::TRANSPARENT,
-                    stroke: egui::Stroke::NONE,
-                    text_color: None,
-                    corner_radius: egui::CornerRadius::ZERO,
-                    margin: egui::Margin::ZERO,
+                    bg_color: fill_or(code, "rich_text.code.fill", oc.bg_color),
+                    stroke: egui::Stroke::new(
+                        length_or(stroke_width_of(code), oc.stroke.width),
+                        line.unwrap_or(oc.stroke.color),
+                    ),
+                    text_color: text,
+                    corner_radius: radius_of(code)
+                        .map_or(oc.corner_radius, |v| to_corner_radius(oc.corner_radius, v)),
+                    margin: to_margin(oc.margin, padding_of(code)),
                 },
-                "{preset:?}: code is its text alone, no box (kde-more.md K192)"
+                "{preset:?}: inline code's box as the theme states it, else egui's own"
             );
 
             // untouched: egui's own (§3.4)
@@ -1107,6 +1152,52 @@ mod tests {
     /// the slot takes the input background, egui's own meaning of it ("e.g. TextEdit background",
     /// `style/visuals.rs`, `Visuals::light` and `Visuals::dark`). A solid bar's
     /// transparent track (windows-11, kde-breeze) and an opaque one (material-3) stay in the slot.
+    /// Inline code (backlog 5481): kde-breeze states `rich_text.code` with no fill, no line and
+    /// no padding at its sides, its label in Text (kde-more.md K192, K746), so code is its text
+    /// alone on the ground, in the colour of the `Ui` it stands in; adwaita states neither part,
+    /// so egui's own `CodeVisuals` boxes it; a code colour that is not the window's text is
+    /// written.
+    #[test]
+    fn inline_code_is_boxed_as_rich_text_states_it() -> TestResult {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let own = scheme.default_style().visuals.code;
+            let (s, notes) = build(scheme, &resolved(Preset::KdeBreeze, scheme), None);
+            assert!(unknown(Preset::KdeBreeze, &notes).is_empty(), "{notes:?}");
+            let code = &s.visuals.code;
+            let clear = egui::Color32::TRANSPARENT;
+            assert_eq!(
+                (code.bg_color, code.stroke.color, code.text_color),
+                (clear, clear, None),
+                "{scheme:?}: kde-breeze"
+            );
+            assert_eq!(
+                (code.margin.left, code.margin.right),
+                (0, 0),
+                "{scheme:?}: kde-breeze's sides"
+            );
+            assert_ne!(own.bg_color, clear, "{scheme:?}: egui's own boxes code");
+            assert_ne!(own.margin.left, 0, "{scheme:?}: egui's own side margin");
+            let adwaita = resolved(Preset::Adwaita, scheme);
+            assert!(
+                adwaita.rich_text.code.stated.is_empty(),
+                "adwaita states none"
+            );
+            let (s, _) = build(scheme, &adwaita, None);
+            assert_eq!(s.visuals.code, own, "{scheme:?}: adwaita");
+            let mut r = resolved(Preset::KdeBreeze, scheme);
+            let label = &mut r.rich_text.code_label;
+            label.color = r.colors.link;
+            label.stated |= TextStated::COLOR;
+            let (s, _) = build(scheme, &r, None);
+            assert_eq!(
+                s.visuals.code.text_color,
+                Some(to_color32(r.colors.link)),
+                "{scheme:?}: a colour of its own"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn a_clear_overlay_track_leaves_the_slot_to_the_input_background() -> TestResult {
         let opacities = |s: &egui::Style| {
