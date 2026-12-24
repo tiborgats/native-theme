@@ -1363,7 +1363,8 @@ macro_rules! ruled_widget {
 ruled_widget! {
     ButtonWidget { origin, icon_text_gap, disabled_opacity, even_label_box; body, label, icon }
     InputWidget {
-        origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction;
+        origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction,
+        caret_typing;
         field, text, placeholder, helper_text, step_arrow
     }
     CheckboxWidget {

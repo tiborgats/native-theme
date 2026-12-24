@@ -5,6 +5,137 @@ use super::WidgetOrigin;
 use crate::layout::TitleAlign;
 use crate::style::{PartStyle, TextStyle};
 
+/// How a rich-text document lays its list markers by its font, its levels
+/// and its direction ([`RichTextWidget::layout`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum RichTextLayout {
+    /// Qt's `QTextDocument` as a `QTextBrowser` lays Markdown (Qt 6.12.1,
+    /// the style `breeze`; kde-more.md K743 to K746, K792 to K796):
+    ///
+    /// * **A marker's end.** A list item's marker ends one space before its
+    ///   text: at the item text's start less the whole advance of a space in
+    ///   the item's font ([`marker_end`](Self::marker_end); Qt's integer
+    ///   `QFontMetrics::horizontalAdvance`). A bullet's last ink stands
+    ///   there (K793: 42 of 42 discs, gaps 2 to 8 at fonts of 8 to 24 pt
+    ///   and Cantarell 8); a number is right-aligned against it, starting
+    ///   its own whole advance before it ([`number_start`](Self::number_start);
+    ///   K792: 284 of 284 exact fits, "1." to "102.", at the same fonts). A
+    ///   number wider than the room before its text runs out of the view on
+    ///   the left and is cut there (K792).
+    /// * **A bullet's size** at the item's font: a third of the font's whole
+    ///   line height, rounded down ([`bullet_size`](Self::bullet_size);
+    ///   K793: 4 to 14 logical pixels at heights 13 to 43, scales 1 and 2);
+    ///   the bullet's stated [`min_size`](PartStyle::min_size) is that size
+    ///   at the font it was read with, and under another font this rule
+    ///   gives it.
+    /// * **Right to left.** A block lays in its own text's direction, not the
+    ///   application's: a Latin document under a right-to-left application
+    ///   stays left to right (K794). A right-to-left block's markers stand
+    ///   right of its text; a number starts one space after the line's end
+    ///   as laid from its start rounded to a whole logical pixel, halves up
+    ///   ([`right_to_left_number_start`](Self::right_to_left_number_start);
+    ///   K795: 24 of 24 exact fits at scale 1, 18 of 18 at 2, light and
+    ///   dark), its text drawn right to left (".1"). Where a right-to-left
+    ///   bullet stands was read (its ink columns 354 to 360 beside a text
+    ///   ending at 352, K794) but not fitted. A quote keeps its margins on
+    ///   both sides.
+    /// * **Levels.** Each level of a nested list indents its items' text by
+    ///   [`list_indent`](RichTextWidget::list_indent) more, the markers
+    ///   following their text; every bulleted level draws the same bullet,
+    ///   and a nested numbered list counts from 1 again; a nested quote adds
+    ///   the quote's left margin once per level, its right margin the same at
+    ///   every level (K796: three levels of each, light and dark, scales 1
+    ///   and 2).
+    ///
+    /// * **Blocks.** Every block, a paragraph or a list item, has the same
+    ///   margin above and below, a half of the font's pixel size rounded down
+    ///   ([`block_spacing`](Self::block_spacing)), and two blocks stand one
+    ///   margin apart, not the two margins' sum, line box to line box: item
+    ///   to item, an item's first paragraph to its next (a block of its own
+    ///   outside the list, its text at the item text's x), the paragraph
+    ///   before a list to its first item and its last item to the paragraph
+    ///   after, and into and out of a nested level alike, a list adding
+    ///   nothing at its start or end; the document's first top margin and
+    ///   last bottom margin are not laid, its margin standing there; a loose
+    ///   list (blank lines between its items) is laid as a tight one
+    ///   (kde-more.md K797 to K801, probe Q36: Noto Sans 8, 10, 13, 14, 16,
+    ///   20 and 24 pt, 7 of 7 sizes, light and dark, scales 1 and 2).
+    ///
+    /// Not measured: four levels and more, a quote holding a list, Arabic,
+    /// a bullet's height off the line (read, not fitted: K793), why the
+    /// digit 4 makes a right-to-left line one pixel wider (K795), and the
+    /// margins of headings, quotes, code blocks and items of more than one
+    /// line, fonts other than Noto Sans and a logical dpi other than 96
+    /// (K797, K798).
+    QTextDocument,
+}
+
+impl RichTextLayout {
+    /// Where a list item's marker ends, left to right: `text_start`, the
+    /// item text's logical x, less `space_advance`, the whole advance of a
+    /// space in the item's font.
+    #[must_use]
+    pub fn marker_end(self, text_start: f32, space_advance: f32) -> f32 {
+        match self {
+            Self::QTextDocument => text_start - space_advance,
+        }
+    }
+
+    /// Where a numbered item's number starts, left to right: its
+    /// [`marker_end`](Self::marker_end) less `number_advance`, the number's
+    /// own whole advance ("1." as one text).
+    #[must_use]
+    pub fn number_start(self, text_start: f32, space_advance: f32, number_advance: f32) -> f32 {
+        match self {
+            Self::QTextDocument => self.marker_end(text_start, space_advance) - number_advance,
+        }
+    }
+
+    /// Where a numbered item's number starts in a right-to-left block:
+    /// `line_start`, the logical x of the line's left end as laid, rounded
+    /// to a whole number, halves up, plus `line_width`, the line's natural
+    /// width, plus `space_advance`, the whole advance of a space in the
+    /// item's font.
+    #[must_use]
+    pub fn right_to_left_number_start(
+        self,
+        line_start: f32,
+        line_width: f32,
+        space_advance: f32,
+    ) -> f32 {
+        match self {
+            Self::QTextDocument => (line_start + 0.5).floor() + line_width + space_advance,
+        }
+    }
+
+    /// A bullet's width and height at an item font whose whole line height
+    /// is `line_height` logical pixels (Qt's integer
+    /// `QFontMetrics::height`).
+    #[must_use]
+    pub fn bullet_size(self, line_height: f32) -> f32 {
+        match self {
+            Self::QTextDocument => (line_height / 3.0).floor(),
+        }
+    }
+
+    /// The space between two blocks' line boxes at a font of `pixel_size`
+    /// logical pixels (its point size at 96 dpi, `pt × 96 / 72`, or Qt's
+    /// whole pixel size of it: both give the measured margins).
+    #[must_use]
+    pub fn block_spacing(self, pixel_size: f32) -> f32 {
+        match self {
+            Self::QTextDocument => (pixel_size / 2.0).floor(),
+        }
+    }
+}
+
 /// The look of a rich-text document's own elements, as a text view draws
 /// them: inline code, a list's markers and a block quote. The document's
 /// plain text is the view's text, as elsewhere; this widget holds what
@@ -43,6 +174,18 @@ pub struct RichTextWidget {
     pub quote: PartStyle,
     /// A block quote's text.
     pub quote_label: TextStyle,
+    /// How the markers follow the font, the levels and the direction;
+    /// `None` where no source states it (the toolkit's own).
+    pub layout: Option<RichTextLayout>,
+    /// The space between two blocks (paragraphs and list items) at the
+    /// theme's body font, in logical pixels; `None` where no source states
+    /// it. Under another font [`layout`](Self::layout)'s rule gives it
+    /// ([`RichTextLayout::block_spacing`]). A connector lays a list of its
+    /// own only where the theme states this spacing as well as the list's
+    /// look (the bullet, the number, the indent or the gap); where this is
+    /// `None` it draws its toolkit's own list unchanged. No preset states a
+    /// list's look without it.
+    pub block_spacing: Option<f32>,
 }
 
 impl RichTextWidget {
@@ -67,6 +210,8 @@ impl RichTextWidget {
             bullet_gap: None,
             quote,
             quote_label,
+            layout: None,
+            block_spacing: None,
         }
     }
 

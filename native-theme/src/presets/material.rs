@@ -1334,6 +1334,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_off_ms: Some(CARET_BLINK_OFF_MS),
             blink_timeout_ms: None,
             shape: None,
+            shown_in_read_only: None,
+            direction_mark: None,
         },
         elevations: Arc::from([]),
         marks: Marks::default(),

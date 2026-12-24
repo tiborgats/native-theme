@@ -282,7 +282,9 @@
     "blink_on_ms": 500,
     "blink_off_ms": 500,
     "blink_timeout_ms": null,
-    "shape": null
+    "shape": null,
+    "shown_in_read_only": null,
+    "direction_mark": null
   },
   "elevations": [],
   "marks": {
@@ -556,6 +558,7 @@
     "text_box_height": null,
     "wheel_steps": null,
     "interaction": null,
+    "caret_typing": null,
     "field": {
       "base": {
         "fill": "#fef7ff",
@@ -669,6 +672,7 @@
     "text_box_height": null,
     "wheel_steps": null,
     "interaction": null,
+    "caret_typing": null,
     "field": {
       "base": {
         "fill": "#fef7ff",
@@ -2683,7 +2687,9 @@
     "list_indent": null,
     "bullet_gap": null,
     "quote": {},
-    "quote_label": {}
+    "quote_label": {},
+    "layout": null,
+    "block_spacing": null
   },
   "custom_colors": {},
   "custom_metrics": {}

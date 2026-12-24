@@ -22408,3 +22408,111 @@ scheme = "dark"
 at = "list.highlight(HOVER).clip"
 value = "device_pixel_box"
 source = "kde-more.md K451 (probe G9, QListView 200 x 160, the hovered row 3, light and dark at 0.5 to 2: the painter's clip the row less its margin), K765 (that clip (1, 73, 194, 22) of the viewport in all 16 recordings), K764 (recomputed: qt_clip_rect's one rounding, halves away from zero, gives all 64 box edges) (core round 57, W5)"
+
+[[entry]]
+row = "KDE K792"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.layout"
+value = "q_text_document"
+source = "kde-more.md K792 to K796 (probe Q35, a QTextBrowser with Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and 2: a number right-aligned one space's whole advance before its item's text, 284 of 284 exact fits; a bullet floor(h / 3) wide ending there, 42 of 42; a block in its own text's direction, a right-to-left number one space after the line's end from its start rounded halves up, 24 of 24 at 1 and 18 of 18 at 2; each level 40 more, numbers counting from 1 again); a layout, the same datum in both schemes (core round 60)"
+
+[[entry]]
+row = "KDE K792"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.layout"
+value = "q_text_document"
+source = "kde-more.md K792 to K796 (probe Q35, a QTextBrowser with Markdown lists and quotes, Noto Sans 8 to 24 pt and Cantarell 8, light and dark, scales 1 and 2: a number right-aligned one space's whole advance before its item's text, 284 of 284 exact fits; a bullet floor(h / 3) wide ending there, 42 of 42; a block in its own text's direction, a right-to-left number one space after the line's end from its start rounded halves up, 24 of 24 at 1 and 18 of 18 at 2; each level 40 more, numbers counting from 1 again); a layout, the same datum in both schemes (core round 60)"
+
+[[entry]]
+row = "KDE K797"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.block_spacing"
+value = 6.0
+source = "kde-more.md K797, K798 (probe Q36, a QTextBrowser with Markdown lists, Noto Sans 8 to 24 pt, light and dark, scales 1 and 2: every block's top and bottom margin floor(pixel size / 2), one margin between any two line boxes, 6 at Noto Sans 10, 7 of 7 sizes) (core round 60)"
+
+[[entry]]
+row = "KDE K797"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.block_spacing"
+value = 6.0
+source = "kde-more.md K797, K798 (probe Q36, a QTextBrowser with Markdown lists, Noto Sans 8 to 24 pt, light and dark, scales 1 and 2: every block's top and bottom margin floor(pixel size / 2), one margin between any two line boxes, 6 at Noto Sans 10, 7 of 7 sizes) (core round 60)"
+
+[[entry]]
+row = "KDE K803"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "caret.shown_in_read_only"
+value = false
+source = "kde-more.md K803 (probe Q36, a read-only QLineEdit and QTextEdit focused by a click, xcb on Xvfb, light and dark, scales 1 and 2: one image over 6 s, 0 px differing from the field unfocused, 8 of 8 captures a widget) (core round 60)"
+
+[[entry]]
+row = "KDE K803"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "caret.shown_in_read_only"
+value = false
+source = "kde-more.md K803 (probe Q36, a read-only QLineEdit and QTextEdit focused by a click, xcb on Xvfb, light and dark, scales 1 and 2: one image over 6 s, 0 px differing from the field unfocused, 8 of 8 captures a widget) (core round 60)"
+
+[[entry]]
+row = "KDE K808"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "caret.direction_mark"
+value = "qt_flag"
+source = "kde-more.md K808 (probe Q36, a QLineEdit and a QTextEdit holding \"abc\" and Hebrew, positions 0 to 7, light and dark, scales 1 and 2: one cursor at every position, a flag at its top toward the text's direction there, none in a line of one direction) (core round 60)"
+
+[[entry]]
+row = "KDE K808"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "caret.direction_mark"
+value = "qt_flag"
+source = "kde-more.md K808 (probe Q36, a QLineEdit and a QTextEdit holding \"abc\" and Hebrew, positions 0 to 7, light and dark, scales 1 and 2: one cursor at every position, a flag at its top toward the text's direction there, none in a line of one direction) (core round 60)"
+
+[[entry]]
+row = "KDE K806"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.caret_typing"
+value = "solid_until_release"
+source = "kde-more.md K806 (probe Q36, a QLineEdit typed in by XTest, keys 150 and 600 ms apart and one held 450 ms, light and dark, scales 1 and 2: no off frame between presses 150 ms apart, 8 of 8; the first off 479 to 652 ms after a key's release over 52 keys) (core round 60)"
+
+[[entry]]
+row = "KDE K806"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.caret_typing"
+value = "solid_until_release"
+source = "kde-more.md K806 (probe Q36, a QLineEdit typed in by XTest, keys 150 and 600 ms apart and one held 450 ms, light and dark, scales 1 and 2: no off frame between presses 150 ms apart, 8 of 8; the first off 479 to 652 ms after a key's release over 52 keys) (core round 60)"
+
+[[entry]]
+row = "KDE K807"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.caret_typing"
+value = "shown_at_press"
+source = "kde-more.md K807 (probe Q36, a QTextEdit typed in by XTest as K806: a press shows the cursor, off frames between presses 150 ms apart in 8 of 8 captures, an off while a key is held in 7 of 8 holds) (core round 60)"
+
+[[entry]]
+row = "KDE K807"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.caret_typing"
+value = "shown_at_press"
+source = "kde-more.md K807 (probe Q36, a QTextEdit typed in by XTest as K806: a press shows the cursor, off frames between presses 150 ms apart in 8 of 8 captures, an off while a key is held in 7 of 8 holds) (core round 60)"
