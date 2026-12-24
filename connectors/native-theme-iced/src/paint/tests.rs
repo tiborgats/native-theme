@@ -4412,6 +4412,60 @@ fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str>
     Ok(())
 }
 
+/// With no scale stated a hovered table cell's pen of 1 on its edge is cut
+/// by the cell's clip on whole device pixels as under a stated one (K449;
+/// review 43, S1): on a cell from 10.3 to 110.3 the mask holds pixels 10
+/// to 109, so pixels 9 and 110 keep the view's base, and pixels 11 and 108,
+/// which the pen's band does not reach, are the cell's inside.
+#[test]
+fn with_no_scale_stated_a_cells_pen_is_cut_by_its_clip() -> Result<(), &'static str> {
+    use native_theme::{ListQuery, ListVariant, Preset, ThemeContext};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let base = r.colors.view.background.map(to_color).ok_or("view")?;
+    assert_eq!(base, Color::WHITE);
+    let cell = r
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    assert_eq!(cell.clip, Some(native_theme::PartClip::DevicePixelBox));
+    let look = Look::of(&cell, "list.highlight", None).map_err(|_| "the cell")?;
+    let bounds = Rectangle::new(Point::new(10.3, 20.0), Size::new(100.0, 30.0));
+    let canvas = Size::new(200.0, 80.0);
+    let mut renderer = renderer();
+    renderer.reset(Rectangle::with_size(canvas));
+    assert_eq!(crate::scale::stated(), None);
+    paint_part(&mut renderer, bounds, &look);
+    let physical = Size::new(canvas.width as u32, canvas.height as u32);
+    let rgba = renderer.screenshot(physical, 1.0, Color::WHITE);
+    let pixel = |x: usize| {
+        let start = (35 * canvas.width as usize + x) * 4;
+        rgba.get(start..start + 3)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default()
+    };
+    let inside = pixel(60);
+    let near = |got: &[u8], want: &[u8]| {
+        got.len() == 3
+            && got
+                .iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(*want) <= 2)
+    };
+    for x in [9, 110] {
+        assert!(near(&pixel(x), &[0xff; 3]), "pixel {x}: {:02x?}", pixel(x));
+    }
+    for x in [11, 108] {
+        assert!(
+            near(&pixel(x), &inside),
+            "pixel {x}: {:02x?}, not the inside {inside:02x?}",
+            pixel(x)
+        );
+    }
+    for x in [10, 109] {
+        assert!(!near(&pixel(x), &inside), "pixel {x}: the pen");
+    }
+    Ok(())
+}
+
 /// At 1.25 and 1.5 the fill ends inside a device pixel: the line's first
 /// pixel holds it by its share, 1 less half the line at `Center`, all of it
 /// at `Inside`, none at `Outside`, under the translucent line. tiny-skia

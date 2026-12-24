@@ -873,8 +873,8 @@ pub(crate) fn paint_part_layered<Renderer: iced_core::Renderer>(
 /// stroke cut to `bounds` on whole device pixels at every scale
 /// ([`crate::scale::with_clip`]): of a pen laid as cells ([`lay`]) and of a
 /// fill only the pixels inside are kept ([`body`]), and a line iced draws
-/// as a quad's border, which lies inside the box, keeps the part of its
-/// band the box holds ([`stroke`]); the shadows are not cut (K449: a table
+/// as a quad's border is drawn whole in a layer cut to that box
+/// ([`stroke`]); the shadows are not cut (K449: a table
 /// cell's pen of 1 on its edge leaves its inner half).
 fn paint_part_in<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
@@ -1624,18 +1624,21 @@ fn stroke<Renderer: iced_core::Renderer>(
             scale,
         ) => {}
         Lines::Uniform { width, color, .. } => {
-            // Under the part's clip a band that reaches outside the box
-            // keeps its part inside: from the edge to `inset` plus half the
-            // width. A quad's border lies inside its bounds, so where its
-            // edge is off the device pixels (no scale stated) the band is
-            // cut at the edge, not at the clip's whole pixel.
-            let width = match inset {
-                Some(inset) if crate::scale::clip().is_some() && inset < width / 2.0 => {
-                    inset + width / 2.0
+            // Under the part's clip a band that reaches outside the box is
+            // drawn whole, its centre `inset` inside the edge, as the border
+            // of the box grown to its outer edge, in a layer cut to the
+            // clip's box on whole device pixels, so that the mask, not the
+            // box's edge, cuts it where that edge is off the device pixels.
+            let (bounds, radii, layer) = match (inset, crate::scale::clip()) {
+                (Some(inset), Some(clip)) if inset < width / 2.0 => {
+                    let out = width / 2.0 - inset;
+                    let radii = radii.map(|r| if r > 0.0 { r + out } else { 0.0 });
+                    let layer = crate::scale::on_device_pixels(clip, scale);
+                    (grown(bounds, [out; 4]), radii, Some(layer))
                 }
-                _ => *width,
+                _ => (bounds, radii, None),
             };
-            let (width, share) = band(width, scale);
+            let (width, share) = band(*width, scale);
             let [top_left, top_right, bottom_right, bottom_left] = radii;
             let border = Border {
                 width,
@@ -1647,7 +1650,12 @@ fn stroke<Renderer: iced_core::Renderer>(
                     bottom_left,
                 },
             };
-            renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
+            match layer {
+                Some(layer) => renderer.with_layer(layer, |renderer| {
+                    renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
+                }),
+                None => renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT),
+            }
         }
         Lines::Sides { widths, colors, .. } => {
             for (side, color) in side_lines(bounds, radii, *widths, *colors, scale) {
