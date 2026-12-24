@@ -19,8 +19,8 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1579,6 +1579,7 @@ widget_patch! {
             header_footer_from_outer_edge: bool => none,
             area_line: Stroke => stroke,
             close_button: bool => none,
+            title_placement: DialogTitlePlacement => none,
         }
     }
 }
@@ -1835,6 +1836,7 @@ finite_without_numbers!(
     DialogButtonAlign,
     DialogEntranceStyle,
     DialogPlacement,
+    DialogTitlePlacement,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
@@ -1852,7 +1854,10 @@ impl Finite for ProgressStripes {
 
 impl Finite for SelectedEdgeFill {
     fn all_finite(&self) -> bool {
-        self.scale.is_finite() && self.focused.all_finite() && self.unfocused.all_finite()
+        self.scale.is_finite()
+            && self.cover.is_finite()
+            && self.focused.all_finite()
+            && self.unfocused.all_finite()
     }
 }
 
@@ -2671,9 +2676,13 @@ impl ResolvedTheme {
     ///    lengths an earlier patch stated, a later one that changes the face
     ///    takes a text field's `text_box_height` away and keeps an editable
     ///    combo box's height, a calendar's `cell_min_height` and a tab's
-    ///    padding; and a list's `selected_edge_fills`, read under a table's
-    ///    view, row and highlight fills at rest, taken away where the patch
-    ///    changes one of those fills and states no edge fills of its own
+    ///    padding. A list's `selected_edge_fills`, read under a table's
+    ///    view, row and highlight fills, are taken away where a list rule of
+    ///    the patch states one of those fills and the patch states no edge
+    ///    fills of its own; a rule that names a variant other than a table
+    ///    keeps them, and so does a row's or the highlight's fill in a rule
+    ///    that requires a state
+    ///    [`ListWidget::selected_edge_fill`] gives `None` for
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -2684,7 +2693,6 @@ impl ResolvedTheme {
     /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
         let sources = font_derived::FontSources::of(self);
-        let edge_sources = EdgeSources::of(&self.list);
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
@@ -2700,7 +2708,7 @@ impl ResolvedTheme {
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
-        edge_sources.follow(&mut self.list, &patch.widget_rules.list);
+        follow_edge_fills(&mut self.list, &patch.widget_rules.list);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -2719,45 +2727,33 @@ impl ResolvedTheme {
     }
 }
 
-/// The fills a list's [`selected_edge_fills`](ListWidget::selected_edge_fills)
-/// hold under: a table's view, its rows and a selected row's highlight, at
-/// rest, an alternate row's and the other's, with the view's focus and
-/// without it.
-#[derive(PartialEq)]
-struct EdgeSources(Vec<Paint>);
-
-impl EdgeSources {
-    fn of(list: &ListWidget) -> Self {
-        use super::query::{ListKind, ListQuery};
-        let mut fills = Vec::new();
-        for focus in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
-            for alternate in [false, true] {
-                let at = |state: WidgetState| {
-                    ListQuery::new(state | focus).variant(ListKind {
-                        variant: ListVariant::Table,
-                        alternate,
-                    })
-                };
-                fills.push(list.container(at(WidgetState::NONE)).fill);
-                fills.push(list.row(at(WidgetState::NONE)).fill);
-                fills.push(list.row(at(WidgetState::SELECTED)).fill);
-                fills.push(list.highlight(at(WidgetState::SELECTED)).fill);
-            }
-        }
-        Self(fills)
-    }
-
-    /// `list`, which `patch` has changed from the list these fills were read
-    /// from, its edge fills taken away where the fills changed and the patch
-    /// states none of its own.
-    fn follow(&self, list: &mut ListWidget, patch: &ListPatch) {
-        let stated = patch
-            .selected_edge_fills
-            .as_ref()
-            .is_some_and(|fills| fills.all_finite());
-        if !stated && Self::of(list) != *self {
-            list.selected_edge_fills = None;
-        }
+/// `list`, which `patch` has been applied to, its
+/// [`selected_edge_fills`](ListWidget::selected_edge_fills) taken away where
+/// a rule of `patch` states a fill they may be drawn over and `patch` states
+/// none of its own: the view's fill, or a row's or the highlight's under no
+/// state of a row that [`ListWidget::selected_edge_fill`] gives `None` for,
+/// in a rule that names no variant other than a table.
+fn follow_edge_fills(list: &mut ListWidget, patch: &ListPatch) {
+    let states_fill = |part: &PartPatch| part.fill.as_ref().is_some_and(Finite::all_finite);
+    let stated = patch
+        .selected_edge_fills
+        .as_ref()
+        .is_some_and(|fills| fills.all_finite());
+    let reaches = patch.rules.iter().any(|rule| {
+        let selector = &rule.selector;
+        let in_table = selector
+            .matcher
+            .variant
+            .is_none_or(|variant| variant == ListVariant::Table);
+        let row_read = !selector
+            .required_states
+            .intersects(ListWidget::EDGE_FILL_UNREAD);
+        in_table
+            && (states_fill(&rule.container)
+                || (row_read && (states_fill(&rule.row) || states_fill(&rule.highlight))))
+    });
+    if reaches && !stated {
+        list.selected_edge_fills = None;
     }
 }
 
@@ -3454,21 +3450,31 @@ pub(crate) mod check {
         }
     }
 
-    /// A selected row's edge fills: each scale above 0 and below 1 and named
-    /// once, each colour a colour.
+    /// A selected row's edge fills: each scale above 0, each cover at least
+    /// 1/2 and below 1, each scale, edge and cover (to the hundredth
+    /// [`ListWidget::selected_edge_fill`](crate::ListWidget::selected_edge_fill)
+    /// matches) named once, each colour a colour.
     pub(super) fn edge_fills(path: &str, value: &Arc<[SelectedEdgeFill]>) -> Result<(), Error> {
         for (index, fill) in value.iter().enumerate() {
             let at = format!("{path}[{index}]");
             positive(&format!("{at}.scale"), &fill.scale)?;
-            if fill.scale >= 1.0 {
-                return Err(invalid(&format!("{at}.scale"), "not below 1"));
+            let cover = format!("{at}.cover");
+            if !fill.cover.is_finite() {
+                return Err(invalid(&cover, "not a finite share"));
             }
-            if value
-                .iter()
-                .take(index)
-                .any(|before| before.scale == fill.scale)
-            {
-                return Err(invalid(&format!("{at}.scale"), "a scale named before it"));
+            if fill.cover < 0.5 {
+                return Err(invalid(&cover, "below 1/2"));
+            }
+            if fill.cover >= 1.0 {
+                return Err(invalid(&cover, "not below 1"));
+            }
+            if value.iter().take(index).any(|before| {
+                before.scale == fill.scale
+                    && before.edge == fill.edge
+                    && crate::widgets::hundredths(before.cover)
+                        == crate::widgets::hundredths(fill.cover)
+            }) {
+                return Err(invalid(&cover, "a scale, edge and cover named before it"));
             }
             self::color(&format!("{at}.focused"), &fill.focused)?;
             self::color(&format!("{at}.unfocused"), &fill.unfocused)?;

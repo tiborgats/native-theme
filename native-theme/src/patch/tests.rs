@@ -1269,6 +1269,42 @@ fn a_patch_states_the_overlay_dialog_placement() {
     );
 }
 
+/// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states nothing
+/// leaves it.
+#[test]
+fn a_patch_states_the_dialog_title_placement() {
+    use crate::layout::DialogTitlePlacement;
+    assert_eq!(
+        patched([]).dialog.title_placement,
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.dialog.title_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .dialog
+            .title_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().dialog(
+                    DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp)
+                ),
+            )
+        ),
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+}
+
 #[test]
 fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     let theme = patched([ThemePatch::new()
@@ -2657,20 +2693,28 @@ fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_fami
     }
 }
 
-/// A list's `selected_edge_fills` hold under the fills probe Q29 read them under (kde-more.md
-/// K715; the review of core round 51, S2): a patch that changes a table's view, row or highlight
-/// fill at rest takes kde-breeze's away, and the ones a patch stated itself where a later patch
-/// changes those fills again; a patch that states its own keeps them; one that leaves those fills
-/// as they are keeps kde-breeze's.
+/// A list's `selected_edge_fills` hold under the fills probes Q29 and Q32 read them under
+/// (kde-more.md K715, K747; the reviews of core rounds 51, S2, and 52, M1): a patch whose list rule states a fill of
+/// the view, a row or the highlight takes kde-breeze's away, under any state set of the view
+/// (focused, hovered) and any axis (a surface), and the ones a patch stated itself where a later
+/// patch states those fills again; a patch that states its own keeps them; one whose rule states
+/// no such fill, requires a state of the row the edge fills are not read in, or names a variant
+/// other than a table keeps kde-breeze's.
 #[test]
 fn a_patch_that_changes_a_table_s_fills_takes_the_edge_fills_away() {
-    use crate::query::ListKind;
+    use crate::RowEdge;
+    use crate::query::{ListKind, Surface};
     let base = breeze();
     let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
         variant: ListVariant::Table,
         alternate: true,
     });
-    assert!(base.list.selected_edge_fill(query, 0.75).is_some());
+    let edge = |theme: &ResolvedTheme| {
+        theme
+            .list
+            .selected_edge_fill(query, 0.75, RowEdge::Bottom, 0.75)
+    };
+    assert!(edge(&base).is_some());
     let fill = |color| PartPatch::new().fill(Paint::Solid(color));
     let changing = |color| {
         [
@@ -2686,13 +2730,26 @@ fn a_patch_that_changes_a_table_s_fills_takes_the_edge_fills_away() {
                 .alternate(false)
                 .row(fill(color)),
             ListRule::new().container(fill(color)),
+            ListRule::new()
+                .states(WidgetState::FOCUSED)
+                .container(fill(color)),
+            ListRule::new()
+                .states(WidgetState::HOVER)
+                .container(fill(color)),
+            ListRule::new().surface(Surface::View).row(fill(color)),
         ]
     };
-    let own: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(0.75, GREEN, BLUE)]);
+    let own: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(
+        0.75,
+        RowEdge::Bottom,
+        0.75,
+        GREEN,
+        BLUE,
+    )]);
     for (index, (rule, later)) in changing(RED).into_iter().zip(changing(GREEN)).enumerate() {
         let theme = patched([ThemePatch::new().list(rule.clone())]);
         assert_eq!(theme.list.selected_edge_fills, None, "{index}");
-        assert_eq!(theme.list.selected_edge_fill(query, 0.75), None, "{index}");
+        assert_eq!(edge(&theme), None, "{index}");
         let stated = ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
                 .list(ListPatch::new().selected_edge_fills(own.clone()).rule(rule)),
@@ -2710,6 +2767,12 @@ fn a_patch_that_changes_a_table_s_fills_takes_the_edge_fills_away() {
         ListRule::new()
             .variant(ListVariant::Plain)
             .highlight(fill(RED)),
+        ListRule::new()
+            .variant(ListVariant::Sidebar)
+            .container(fill(RED)),
+        ListRule::new()
+            .states(WidgetState::SELECTED | WidgetState::DISABLED)
+            .row(fill(RED)),
     ];
     for (index, rule) in leaving.into_iter().enumerate() {
         let theme = patched([ThemePatch::new().list(rule)]);

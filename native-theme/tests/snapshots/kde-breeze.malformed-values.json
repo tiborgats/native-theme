@@ -6642,6 +6642,7 @@
       "color": "#474c51"
     },
     "close_button": true,
+    "title_placement": "rounded_half_up",
     "panel": {
       "fill": "#232629",
       "stroke": {
