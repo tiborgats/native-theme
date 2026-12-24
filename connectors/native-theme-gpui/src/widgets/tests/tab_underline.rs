@@ -248,16 +248,60 @@ fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut Tes
     assert!(off.is_empty(), "{off:#?}");
 }
 
-/// Home and End select the first and the last tab, as the arrows select the
-/// next one, so the line shows under the label of the tab they reach; on
-/// that tab already, they ask for nothing.
+/// Under `tab.interaction` `QTabBar` (kde-breeze's) Home and End do
+/// nothing (K231, K936): the focused tab stays selected, its line under its
+/// label; Right selects the next one. Under adwaita, which
+/// states none, gpui-base's `Tabs`: Right moves the focus and selects
+/// nothing.
 #[gpui::test]
-fn home_and_end_select_the_tab_they_reach_and_show_its_line(cx: &mut TestAppContext) {
+fn home_and_end_do_nothing_under_qtabbar(cx: &mut TestAppContext) {
+    assert!(
+        preset_resolved(Preset::Adwaita, &ThemeContext::light())
+            .tab
+            .interaction
+            .is_none(),
+        "precondition"
+    );
+    for (preset, keys) in [
+        (
+            Preset::KdeBreeze,
+            [
+                ("right", "tab1", vec![1]),
+                ("end", "tab1", vec![1]),
+                ("home", "tab1", vec![1]),
+                ("right", "tab2", vec![1, 2]),
+                ("end", "tab2", vec![1, 2]),
+            ],
+        ),
+        (
+            Preset::Adwaita,
+            [
+                ("right", "", vec![]),
+                ("right", "", vec![]),
+                ("left", "", vec![]),
+                ("end", "", vec![]),
+                ("home", "", vec![]),
+            ],
+        ),
+    ] {
+        let mut app = cx.clone();
+        selecting_keys(&mut app, preset, &keys);
+    }
+}
+
+/// Presses `keys` on a tab bar under `preset`, the first tab selected and
+/// focused, and checks the tabs asked for after each and, where a name is
+/// given, that its label has the line.
+fn selecting_keys(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    keys: &[(&str, &'static str, Vec<usize>)],
+) {
     let asked: Rc<RefCell<Vec<usize>>> = Rc::default();
     let log = asked.clone();
     let cx = window_with_resolved(
         cx,
-        Preset::KdeBreeze,
+        preset,
         ThemeContext::light(),
         |_| {},
         Box::new(move |_, _| {
@@ -274,17 +318,18 @@ fn home_and_end_select_the_tab_they_reach_and_show_its_line(cx: &mut TestAppCont
     redraw(cx);
     redraw(cx);
     focus_next(cx);
-    let last = TAB_NAMES.len() - 1;
-    for (key, name, all) in [
-        ("end", "tab7", vec![last]),
-        ("end", "tab7", vec![last]),
-        ("home", "tab0", vec![last, 0]),
-        ("home", "tab0", vec![last, 0]),
-    ] {
+    for (key, name, all) in keys {
         cx.simulate_keystrokes(key);
         redraw(cx);
         settle(cx);
-        assert_eq!(*asked.borrow(), all, "{key}: the tabs asked for");
+        assert_eq!(
+            *asked.borrow(),
+            *all,
+            "{preset:?} {key}: the tabs asked for"
+        );
+        if name.is_empty() {
+            continue;
+        }
         let label = cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR);
         assert!(
             label.is_some_and(|label| bounds(cx, name).contains(&label.center())),
@@ -295,9 +340,9 @@ fn home_and_end_select_the_tab_they_reach_and_show_its_line(cx: &mut TestAppCont
 
 /// kde-breeze states no indicator for a tab that is not selected
 /// (`drawTabBarTabLabelControl` draws the line under the selected tab alone,
-/// K164, K203), so its keys select the tab they go to, Home and End too, and
-/// each frame with a focused tab draws the line under it, the first after
-/// the key included; a ring is never drawn.
+/// K164, K203), and its `QTabBar` keys select the tab they go to, Home and
+/// End doing nothing (K936); each frame with a focused tab draws the line
+/// under it, the first after the key included; a ring is never drawn.
 #[gpui::test]
 fn no_frame_shows_a_focused_tab_without_its_line(cx: &mut TestAppContext) {
     let last = TAB_NAMES.len() - 1;
@@ -305,14 +350,10 @@ fn no_frame_shows_a_focused_tab_without_its_line(cx: &mut TestAppContext) {
         let cx = underline_tab_window(cx, ctx);
         cx.simulate_keystrokes("tab");
         focus_next(cx);
-        for (key, ix) in [
-            ("right", 1),
-            ("end", last),
-            ("right", last),
-            ("home", 0),
-            ("left", 0),
-            ("right", 1),
-        ] {
+        let mut keys = vec![("right", 1), ("end", 1)];
+        keys.extend((2..=last).map(|ix| ("right", ix)));
+        keys.extend([("right", last), ("home", last), ("left", last - 1)]);
+        for (key, ix) in keys {
             cx.simulate_keystrokes(key);
             for frame in ["the first frame", "the fade's end"] {
                 redraw(cx);
@@ -383,8 +424,8 @@ fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) 
 }
 
 /// Under a theme that states a focus indicator for an unselected tab too,
-/// the keys are gpui-base's: they move the focus, round the ends, and
-/// select nothing.
+/// and no `tab.interaction`, the keys are gpui-base's: they move the focus,
+/// round the ends, and select nothing.
 #[gpui::test]
 fn the_keys_move_the_focus_alone_where_an_unselected_tab_shows_it(cx: &mut TestAppContext) {
     use native_theme::{PartPatch, TabRule, ThemePatch};
@@ -395,6 +436,7 @@ fn the_keys_move_the_focus_alone_where_an_unselected_tab_shows_it(cx: &mut TestA
         Preset::KdeBreeze,
         ThemeContext::light(),
         |r| {
+            r.tab.interaction = None;
             let ring = std::sync::Arc::new(r.focus_ring.clone());
             let tab = TabRule::new().tab(PartPatch::new().focus(Some(ring)));
             r.apply_patch(&ThemePatch::new().tab(tab));

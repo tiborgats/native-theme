@@ -858,26 +858,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2938",
+                "native-theme-gpui/widgets/menu.rs:2958",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2945",
+                "native-theme-gpui/widgets/menu.rs:2965",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2549"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2553"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:2942",
+                "native-theme-gpui/widgets/menu.rs:2962",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2946"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2966"))
             .config(
                 "look",
                 match look {
@@ -916,13 +916,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2729",
+                "native-theme-gpui/widgets/menu.rs:2733",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2788",
+                "native-theme-gpui/widgets/menu.rs:2808",
             ))
             .config(
                 "danger row",
@@ -1894,7 +1894,7 @@ pub(crate) fn chrome_icon_note(icon: &ChromeIcon, set: &str, absent: &str) -> St
 /// The window's `StatusBar` (showcase-app spec §2.7). Its geometry line is recorded by
 /// `native_info` where `demo::status_bar` applies the builder; `styled`
 /// is whether it does, which decides the colour of the text, and `edge`
-/// whether the theme states the top edge's width. `environment` is the whole
+/// whether the builder draws the bar's sides, the theme stating them. `environment` is the whole
 /// text the bar draws after its toggle, which a bar too narrow for it cuts
 /// short.
 pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> WidgetInfo {
@@ -1932,15 +1932,15 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
             "item gap",
             "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:86-92); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by layout.widget_gap, none where it is unstated",
         );
-    // Where the theme states it, demo::status_bar draws the top edge
-    // status_bar.bar.stroke.width thick, over upstream's border_t_1, and
-    // says so in its "top edge" line.
+    // Where the theme states it, native_theme_gpui::geometry::status_bar
+    // draws status_bar.bar.stroke's sides over upstream's border_t_1, and
+    // demo::status_bar lists them in its "edges" line.
     let info = if edge {
         info
     } else {
         info.not_themeable(
             "edge",
-            "border_t_1, upstream's 1px rule along the top: where the installed theme states no status_bar.bar.stroke.width, or none is installed, demo::status_bar sets none over it (status_bar.rs, StatusBar::render)",
+            "border_t_1, upstream's 1px rule along the top: where the installed theme states no status_bar.bar.stroke, or none is installed, native_theme_gpui::geometry::status_bar sets no side over it (status_bar.rs, StatusBar::render)",
         )
     };
     info.instance(

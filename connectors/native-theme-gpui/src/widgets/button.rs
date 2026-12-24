@@ -1282,6 +1282,9 @@ impl Button {
             })
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
+                    if keys::enter_pressed_in_kirigami(event, window) {
+                        return;
+                    }
                     if let ClickEvent::Keyboard(key) = event
                         && matches!(key.button, KeyboardButton::Space)
                         && qt

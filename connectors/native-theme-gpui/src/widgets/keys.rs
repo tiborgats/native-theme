@@ -63,6 +63,18 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 /// focus is, a text area's too, as the shortcut KDE's dialog gives its
 /// accepting button (probe Q16, K585, K586).
 pub(super) const DIALOG: &str = "NativeDialog";
+/// A dialog of ours under Kirigami's rules, in which Enter presses no
+/// button, the focused one's neither (kde-more.md K377, K234): a button or a
+/// link in it leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]).
+pub(super) const KIRIGAMI_DIALOG: &str = "NativeKirigamiDialog";
+
+/// Whether `event` is a click by Enter on a control inside a dialog of
+/// Kirigami's rules ([`KIRIGAMI_DIALOG`]), which presses nothing there.
+pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Window) -> bool {
+    matches!(event, gpui::ClickEvent::Keyboard(key)
+        if matches!(key.button, gpui::KeyboardButton::Enter))
+        && within(KIRIGAMI_DIALOG, window)
+}
 
 /// A number field, KDE's spin box, which steps by Page Up and Page Down
 /// and by Up and Down with the step modifier.

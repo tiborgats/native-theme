@@ -29118,7 +29118,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:949",
+                        "native-theme-gpui/widgets/slider.rs:962",
                     ),
                 ),
                 (
@@ -29126,7 +29126,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:956",
+                        "native-theme-gpui/widgets/slider.rs:969",
                     ),
                 ),
                 (
@@ -32440,37 +32440,55 @@ fn a_badges_overhang_is_its_printed_counts() {
     }
 }
 
-/// Under a native theme the status bar's top edge is
-/// `status_bar.bar.stroke.width` thick (`demo::status_bar`), as the listed
-/// panel's leaf row states it: no note says upstream's `border_t_1` stands
-/// there (M9-033). Without a native theme it does stand, and the info says so.
+/// Under a native theme that states `status_bar.bar.stroke` the status bar's
+/// sides are the ones `native_theme_gpui::geometry::status_bar` draws, and
+/// its info lists each it draws with its width: no note says upstream's
+/// `border_t_1` stands there (M9-033); under one that states none, the note
+/// says it does. Without a native theme it does stand, and the info says so.
 #[gpui::test]
 fn the_status_bars_info_names_upstreams_edge_only_without_a_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "adwaita");
-    let info = settle_on(&mut cx, &showcase, CHROME_STATUS_BAR);
-    assert!(info.is_some(), "the status bar shows no info");
-    let upstream: Vec<&crate::info::Note> = info
-        .iter()
-        .flat_map(|info| &info.not_themeable)
-        .filter(|n| n.text.contains("border_t_1"))
-        .collect();
-    assert!(
-        upstream.is_empty(),
-        "under adwaita the status bar's info says upstream's 1px edge stands, which demo::status_bar draws status_bar.bar.stroke.width wide: {upstream:?}"
-    );
-    let width = cx.update(|_window, cx| {
-        crate::support::resolved(cx)
-            .and_then(|r| native_theme_gpui::stroke_width_of(&r.status_bar.bar))
-    });
-    let edge = shown_note(info.as_ref(), "top edge");
-    assert!(
-        width.is_some_and(|w| edge
-            .as_deref()
-            .is_some_and(|t| t.contains("status_bar.bar.stroke.width")
-                && t.contains(&format!("{}px", crate::info::px_text(w))))),
-        "the status bar's info does not give its top edge as status_bar.bar.stroke.width, {width:?}: {edge:?}"
-    );
+    for preset in ["adwaita", "kde-breeze", "windows-11", "macos-tahoe"] {
+        use_preset(&mut cx, &showcase, preset);
+        let info = settle_on(&mut cx, &showcase, CHROME_STATUS_BAR);
+        assert!(info.is_some(), "{preset}: the status bar shows no info");
+        let upstream = info
+            .iter()
+            .flat_map(|info| &info.not_themeable)
+            .any(|n| n.text.contains("border_t_1"));
+        let pixels = |side: Option<gpui::AbsoluteLength>| match side {
+            Some(gpui::AbsoluteLength::Pixels(width)) => Some(width.as_f32()),
+            _ => None,
+        };
+        let sides = cx.update(|_window, cx| {
+            crate::support::value(cx, native_theme_gpui::geometry::status_bar)
+                .and_then(Result::ok)
+                .and_then(|built| {
+                    let e = &built.border_widths;
+                    Some([
+                        pixels(e.top)?,
+                        pixels(e.right)?,
+                        pixels(e.bottom)?,
+                        pixels(e.left)?,
+                    ])
+                })
+        });
+        let edges = shown_note(info.as_ref(), "edges");
+        if let Some(sides) = sides {
+            assert!(!upstream, "{preset}: the info says border_t_1 stands");
+            let text = edges.unwrap_or_default();
+            for (side, width) in ["top", "right", "bottom", "left"].into_iter().zip(sides) {
+                let named = text.contains(&format!("{side} {}px", crate::info::px_text(width)));
+                assert_eq!(named, width > 0.0, "{preset} {side}: {text}");
+            }
+        } else {
+            assert!(
+                upstream,
+                "{preset}: the info does not say border_t_1 stands"
+            );
+            assert!(edges.is_none(), "{preset}: {edges:?}");
+        }
+    }
     let bare =
         cx.update(|_window, cx| crate::info::status_bar(Theme::global(cx), false, false, ""));
     assert!(

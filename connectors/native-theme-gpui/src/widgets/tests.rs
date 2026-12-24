@@ -5347,6 +5347,9 @@ fn edited_tab_window(
         ThemeContext::light(),
         |r| {
             use native_theme::{PartPatch, TabRule, ThemePatch};
+            // A theme whose unselected tab shows a ring is no `QTabBar`'s:
+            // gpui-base's `Tabs` keys move the focus.
+            r.tab.interaction = None;
             edit(r);
             let ring = std::sync::Arc::new(r.focus_ring.clone());
             r.apply_patch(
@@ -8278,6 +8281,8 @@ fn with_own_tab_ring(
     use native_theme::{PartPatch, Preset, TabRule, Theme as NtTheme, ThemeContext, ThemePatch};
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     r.apply_patch(&ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().focus(Some(own)))));
+    // Its unselected tab shows the ring, so its keys are gpui-base's.
+    r.tab.interaction = None;
     r
 }
 

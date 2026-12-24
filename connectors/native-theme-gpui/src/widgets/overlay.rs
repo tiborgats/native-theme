@@ -12,9 +12,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AlignItems, Anchor, AnyElement, App, Context, Decorations, Display, Div, Edges, Empty, Entity,
+    AlignItems, Anchor, AnyElement, App, Context, Decorations, Display, Edges, Empty, Entity,
     FlexDirection, FocusHandle, Hsla, InteractiveElement as _, IntoElement, Length, MouseButton,
-    ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size, Stateful,
+    ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size,
     StatefulInteractiveElement as _, Style, Styled as _, Subscription, Window, WindowControlArea,
     div, point, prelude::FluentBuilder as _, px, relative,
 };
@@ -106,15 +106,21 @@ impl DialogButton {
 /// What [`open_dialog`]'s closure is given and returns: a title, a body
 /// (its children), an accepting and a rejecting button.
 ///
-/// The theme draws it from `dialog.*` and `colors.scrim`. Escape, the close
-/// button, and the pointer pressed and released outside the panel reject
-/// it, as its rejecting button does. Enter presses the button or follows the
-/// link that has the focus, one of ours in the body too; where what has the
-/// focus takes no Enter it presses the accepting button, where there is one.
-/// Those are Qt's rules, kept where the theme states them
-/// (`dialog.interaction` `QDialog`, `button.interaction`); elsewhere a
-/// press outside the panel rejects it and Enter is the dialog's `Confirm`,
-/// as in gpui-component's dialog (gpui-base `dialog.rs`, `init`).
+/// The theme draws it from `dialog.*` and `colors.scrim`. Escape and the
+/// close button reject it, as its rejecting button does. Its keys and its
+/// scrim are `dialog.interaction`'s:
+///
+/// * `KirigamiDialog` (kde-breeze's; K377, K234, K189): Enter presses no
+///   button, the focused one's neither; the focus stays on the dialog as it
+///   opens; Tab goes through the buttons, the close button, then the body;
+///   the pointer pressed and released outside the panel rejects it.
+/// * `QDialog` (K234, K585, K932): Enter presses the button or follows the
+///   link that has the focus where the theme states `button.interaction`,
+///   and where what has the focus takes no Enter it presses the accepting
+///   button, where there is one; Control with Enter accepts from any field.
+/// * Neither, and the press outside under `QDialog`: as gpui-component's
+///   dialog, a press outside the panel rejects it and Enter is the dialog's
+///   `Confirm` (gpui-base `dialog.rs`, `init`).
 #[derive(Default)]
 pub struct Dialog {
     title: Option<SharedString>,
@@ -514,57 +520,15 @@ struct OpenDialog {
     leaving: bool,
     /// Whether the focus has gone to its first control ([`enter`]).
     entered: Rc<Cell<bool>>,
+    /// Whether the same dialog, by its `open_dialog` closure's type, opened
+    /// in this window before.
+    again: bool,
     body: ScrollHandle,
     /// Whether a press outside the panel is held.
     pressed: Rc<Cell<bool>>,
     /// Whether a drop-down or a menu was open as the press came down, which
     /// the press closes then, and not the dialog.
     popup: Rc<Cell<bool>>,
-}
-
-/// The Enter key of one window. The key that opened a dialog neither accepts
-/// it nor presses what has the focus in it: until it is let go, its repeats
-/// reach nothing. A repeat is a press with no release since the last one, as
-/// gpui's X11 client never sets `KeyDownEvent::is_held` and drops the release
-/// X11 makes up before each repeat (gpui_platform_linux 0.3.0
-/// `src/linux/x11/client.rs`).
-#[derive(Clone, Copy, Default, PartialEq)]
-enum EnterKey {
-    #[default]
-    Up,
-    Down,
-    /// Down since before a dialog of ours opened.
-    Opened,
-}
-
-impl OverlayHost {
-    /// Hears each press in the window before any binding and any listener
-    /// does, as a binding that takes a key hides it from the listeners.
-    fn watch_enter(
-        enter: &Rc<Cell<EnterKey>>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Subscription {
-        let (enter, this) = (enter.clone(), window.window_handle());
-        let host = cx.weak_entity();
-        cx.intercept_keystrokes(move |event, window, cx| {
-            if window.window_handle() != this || event.keystroke.is_modifier_key() {
-                return;
-            }
-            if event.keystroke.key != "enter" {
-                // Only the last key pressed repeats.
-                enter.set(EnterKey::Up);
-            } else if enter.get() != EnterKey::Opened {
-                enter.set(EnterKey::Down);
-            } else if host
-                .read_with(cx, |host, _| host.dialogs.iter().any(|d| !d.leaving))
-                .unwrap_or_default()
-            {
-                window.prevent_default();
-                cx.stop_propagation();
-            }
-        })
-    }
 }
 
 /// The overlays of ours in one window: a plugin of its `gpui_base::Root`.
@@ -575,27 +539,20 @@ pub(crate) struct OverlayHost {
     next: u64,
     /// What the focus goes back to as soon as [`give_back`] has run.
     owed: Option<FocusHandle>,
-    enter: Rc<Cell<EnterKey>>,
+    /// The dialogs that opened in this window, by their closures' types.
+    opened: Vec<std::any::TypeId>,
     _focus_lost: Subscription,
-    _enter: [Subscription; 2],
 }
 
 impl OverlayHost {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let enter = Rc::default();
-        // Another window hears the release of a key held as this one stops
-        // being the active one.
-        let left = cx.observe_window_activation(window, |host, _, _| {
-            host.enter.take();
-        });
         Self {
-            _enter: [Self::watch_enter(&enter, window, cx), left],
-            enter,
             dialogs: Vec::new(),
             sheet: None,
             toasts: toast::Toasts::new(cx),
             next: 0,
             owed: None,
+            opened: Vec::new(),
             _focus_lost: cx.on_focus_lost(window, Self::keep_focus),
         }
     }
@@ -694,23 +651,6 @@ impl OverlayHost {
 impl gpui_base::RootPlugin for OverlayHost {
     fn has_open_layers(&self, _: &App) -> bool {
         !self.dialogs.is_empty() || self.sheet.is_some() || !self.toasts.is_empty()
-    }
-
-    fn style(&self, surface: &mut Stateful<Div>, _: &mut Window, _: &mut App) {
-        let (up, pointer) = (self.enter.clone(), self.enter.clone());
-        surface.interactivity().capture_key_up(move |event, _, _| {
-            if event.keystroke.key == "enter" {
-                up.take();
-            }
-        });
-        // What the pointer opens is not Enter's, where its release was not
-        // heard: gpui tells the surface of no key while nothing has the
-        // focus.
-        surface
-            .interactivity()
-            .capture_any_mouse_down(move |_, _, _| {
-                pointer.take();
-            });
     }
 }
 
@@ -848,31 +788,55 @@ fn own_bar(window: &Window) -> Pixels {
     if own { TITLE_BAR_HEIGHT } else { px(0.0) }
 }
 
-/// Whether the installed theme states `dialog.interaction` `QDialog`
-/// (kde-more.md K234, K584 to K586, K189): the dialog's first focus, its
-/// Control with Enter, an Enter held since it opened, and its scrim's press
-/// and release. Where it does not, gpui-component's dialog's: the focus on
-/// the first Tab stop, Enter its `Confirm`, and a press on the backdrop
-/// closing it (gpui-component `root.rs`, `schedule_initial_focus`;
-/// gpui-base `dialog.rs`).
-fn qdialog(cx: &App) -> bool {
-    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-        r.dialog.interaction == Some(native_theme::DialogInteraction::QDialog)
-    })
+/// Whose rules a dialog of ours keeps: `dialog.interaction`'s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DialogRules {
+    /// None stated: gpui-component's dialog's, the focus on the first Tab
+    /// stop, Enter its `Confirm`, a press on the backdrop closing it
+    /// (gpui-component `root.rs`, `schedule_initial_focus`; gpui-base
+    /// `dialog.rs`).
+    Kit,
+    /// `QDialog` (kde-more.md K234, K584 to K586, K932, K933): the first
+    /// focus on the first control or the accepting button, Control with
+    /// Enter accepting from any field; a press outside, not measured, as
+    /// gpui-base's.
+    QDialog,
+    /// `KirigamiDialog`, kde-breeze's (K377, K234, K189): the first focus on
+    /// the dialog itself, Enter pressing no button, Tab from the footer's
+    /// buttons to the close button and then the body, the close at a release
+    /// outside; Control with Enter, not measured, as gpui-base's (none).
+    Kirigami,
+}
+
+impl DialogRules {
+    fn of(cx: &App) -> Self {
+        use native_theme::DialogInteraction;
+        match ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.dialog.interaction) {
+            Some(DialogInteraction::QDialog) => Self::QDialog,
+            Some(DialogInteraction::KirigamiDialog) => Self::Kirigami,
+            _ => Self::Kit,
+        }
+    }
 }
 
 /// Takes the focus from the dialog's own handle `dialog`, where it still is
 /// as the first frame is drawn, to the first control of the Tab order, and
 /// to the accepting button where that control is a push button, as a
-/// `QDialog` does (kde-more.md K234); with no control but the title's close
-/// button it stays on the dialog, as in Kirigami's. Where the theme states
-/// no `QDialog` ([`qdialog`]), to the first Tab stop, the close button too,
-/// as gpui-component's dialog does.
-fn enter(dialog: &FocusHandle, window: &mut Window, cx: &mut App) {
+/// `QDialog` does (kde-more.md K234, K932); with no control but the title's
+/// close button it stays on the dialog. Under Kirigami's rules it stays on
+/// the dialog the first time it opens (K377), and goes to the first Tab stop
+/// when it opens `again` (K234). Where the theme states neither ([`DialogRules::Kit`]),
+/// to the first Tab stop, the close button too, as gpui-component's dialog
+/// does.
+fn enter(dialog: &FocusHandle, again: bool, window: &mut Window, cx: &mut App) {
     if !dialog.is_focused(window) {
         return;
     }
-    let qt = qdialog(cx);
+    let rules = DialogRules::of(cx);
+    if rules == DialogRules::Kirigami && !again {
+        return;
+    }
+    let qt = rules == DialogRules::QDialog;
     let first =
         step_within(dialog, window, cx).filter(|_| !qt || !keys::within(keys::CLOSE, window));
     let Some(first) = first else {
@@ -920,8 +884,8 @@ fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Optio
 /// it back when it is gone. The focus starts on the first control, the
 /// body's before the dialog's buttons, or, where the theme states
 /// `dialog.interaction` `QDialog`, on the accepting button where that
-/// control is a push button; a control the application focuses as it opens
-/// keeps it. The dialog stands over every dialog of gpui-component's in the
+/// control is a push button; where it states `KirigamiDialog`, on the dialog
+/// itself. A control the application focuses as it opens keeps it. The dialog stands over every dialog of gpui-component's in the
 /// window, one opened after it too, so from a dialog of ours open another of
 /// ours. The answer tells whose dialog opened, if any did.
 pub fn open_dialog(
@@ -929,13 +893,13 @@ pub fn open_dialog(
     cx: &mut App,
     f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
 ) -> Shown {
+    let which = type_of(&f);
     let build: Build = Rc::new(f);
     let drawn = ThemeSource::of(cx).is_some_and(|t| t.look(DialogLook::of).is_some());
     let Some(host) = host(window, cx).filter(|_| drawn) else {
         return open_upstream(build, window, cx);
     };
     let (before, opener) = host.read(cx).asker(window, cx);
-    let held_enter_dropped = qdialog(cx);
     let focus = cx.focus_handle();
     host.update(cx, |host, cx| {
         let id = host.number();
@@ -945,6 +909,10 @@ pub fn open_dialog(
             .map(|d| d.layer.saturating_add(1))
             .max()
             .unwrap_or(FIRST_LAYER);
+        let again = host.opened.contains(&which);
+        if !again {
+            host.opened.push(which);
+        }
         host.dialogs.push(OpenDialog {
             id,
             layer: over.min(LAST_LAYER),
@@ -954,17 +922,21 @@ pub fn open_dialog(
             opener,
             leaving: false,
             entered: Rc::default(),
+            again,
             body: ScrollHandle::new(),
             pressed: Rc::default(),
             popup: Rc::default(),
         });
-        if held_enter_dropped && host.enter.get() == EnterKey::Down {
-            host.enter.set(EnterKey::Opened);
-        }
         cx.notify();
     });
     focus.focus(window, cx);
     Shown::Ours
+}
+
+/// The type of `value`: an `open_dialog` closure's names the dialog it
+/// builds, the same each time its call opens it.
+fn type_of<T: 'static>(_: &T) -> std::any::TypeId {
+    std::any::TypeId::of::<T>()
 }
 
 /// `build`'s dialog as gpui-component's.
@@ -1142,8 +1114,8 @@ impl DialogLayer {
         let opacity = share.clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
-            let focus = open.focus.clone();
-            window.defer(cx, move |window, cx| enter(&focus, window, cx));
+            let (focus, again) = (open.focus.clone(), open.again);
+            window.defer(cx, move |window, cx| enter(&focus, again, window, cx));
         }
 
         let dialog = (open.build)(Dialog::default(), window, cx);
@@ -1179,6 +1151,7 @@ impl DialogLayer {
             _ => px(0.0),
         };
 
+        let rules = DialogRules::of(cx);
         let panel = Panel {
             look: &look,
             dialog,
@@ -1186,14 +1159,21 @@ impl DialogLayer {
             reject: reject.clone(),
             body: &open.body,
             most,
+            rules,
         }
         .drawn(window, cx)?;
         keys::claim(cx);
-        let qt = qdialog(cx);
         let panel = div()
             .id(key)
             .debug_selector(move || format!("native-dialog-{depth}"))
-            .when(qt, |panel| panel.key_context(keys::DIALOG))
+            .when_some(
+                match rules {
+                    DialogRules::QDialog => Some(keys::DIALOG),
+                    DialogRules::Kirigami => Some(keys::KIRIGAMI_DIALOG),
+                    DialogRules::Kit => None,
+                },
+                |panel, context| panel.key_context(context),
+            )
             .tab_group()
             .flex_none()
             .relative()
@@ -1220,10 +1200,11 @@ impl DialogLayer {
             .occlude()
             .bg(cx.theme().overlay.opacity(opacity))
             .when(closable && topmost, |scrim| {
-                // KDE closes on the release outside (K189), of a press that
-                // came down outside too, where the theme states `QDialog`;
-                // elsewhere the press closes it, as gpui-base's backdrop does
-                // (`dialog.rs`, `on_any_mouse_down`).
+                // Kirigami's dialog closes on the release outside (K189), of
+                // a press that came down outside too (whether it must is not
+                // measured; the earlier rule kept); elsewhere, `QDialog`'s
+                // press outside not measured, the press closes it, as
+                // gpui-base's backdrop does (`dialog.rs`, `on_any_mouse_down`).
                 let (down, up, elsewhere) =
                     (open.pressed.clone(), open.pressed.clone(), open.pressed);
                 let (before, popup) = (open.popup.clone(), open.popup);
@@ -1234,7 +1215,7 @@ impl DialogLayer {
                     })
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         let here = !popup.get();
-                        if qt {
+                        if rules == DialogRules::Kirigami {
                             down.set(here);
                         } else if here {
                             at_press(window, cx);
@@ -1266,7 +1247,9 @@ impl DialogLayer {
                 false
             })
             .on_ok(move |_, window, cx| {
-                if accepts {
+                if rules == DialogRules::Kirigami {
+                    // Enter presses no button of Kirigami's dialog (K377).
+                } else if accepts {
                     accept(window, cx);
                 } else {
                     // With nothing to accept it is no key of the dialog's.
@@ -1364,6 +1347,8 @@ struct Panel<'a> {
     body: &'a ScrollHandle,
     /// The room the window leaves it.
     most: Size<Pixels>,
+    /// Whose keys it keeps, for its Tab order.
+    rules: DialogRules,
 }
 
 impl Panel<'_> {
@@ -1454,8 +1439,13 @@ impl Panel<'_> {
             .when_some(look.body_colour, |text, colour| text.text_color(colour))
             .debug_selector(|| "native-dialog-body".into())
             // The Tab order: the body, the buttons, the title's close button
-            // (K234).
+            // (K234, K933; gpui-component's dialog's too, the close button
+            // last); under Kirigami's rules the buttons, the close button,
+            // then the body (K234).
             .tab_group()
+            .when(self.rules == DialogRules::Kirigami, |body| {
+                body.tab_index(3)
+            })
             .flex()
             .flex_col()
             .flex_shrink(1.0)
