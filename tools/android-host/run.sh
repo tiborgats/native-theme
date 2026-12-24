@@ -35,6 +35,8 @@
 #                     (a [context] table, then [[value]] tables) and PNGs;
 #                     <variant> is the setting (default at the default settings)
 #   run<N>/measure/index.toml  the P-* fragments merged
+#   run<N>/records/   P-11: the screen recordings (screenrecord's MP4) of the
+#                     dialog's open and dismiss, outside measure/ (not compared)
 #   run<N>/system-fonts/  the device's fonts.xml, font_fallback.xml,
 #                     fonts_customization.xml and /system/fonts listing
 #   run<N>/           emulator.txt, instrument-<label>.txt per instrumentation
@@ -258,11 +260,14 @@ p2() {
   instrument "P-2-$variant" 1500 "$package.SettingsTest#text,$package.SpecimenTest#sheet" -e pass P-2 -e variant "$variant"
 }
 
-# P-3: the arrows, the Tab walk and the sheet in a locale or forced right to left.
+# P-3: the arrows, the Tab walk and the sheet in a locale or forced right to
+# left; <direction> (ltr or rtl) is the layout the setting must give, which
+# SettingsTest#direction checks: p3 <variant> <direction>.
 p3() {
-  local variant=$1
+  local variant=$1 direction=$2
   sleep 3
-  instrument "P-3-$variant" 1500 "$package.SettingsTest#direction,$package.SpecimenTest#sheet" -e pass P-3 -e variant "$variant"
+  instrument "P-3-$variant" 1500 "$package.SettingsTest#direction,$package.SpecimenTest#sheet" -e pass P-3 -e variant "$variant" \
+    -e expect_direction "$direction"
 }
 
 # P-6: the scroll and motion frames at the animation scales set.
@@ -357,15 +362,15 @@ CONFIG
     wait_palette "$(palette)"
   fi
   if selected P-3; then
-    p3 default
+    p3 default ltr
     for locale in ar he; do
       device cmd locale set-app-locales $package --user 0 --locales "$locale" >/dev/null
-      p3 "locale-$locale"
+      p3 "locale-$locale" rtl
     done
     device cmd locale set-app-locales $package --user 0 --locales en-US >/dev/null
     device settings put global debug.force_rtl 1 >/dev/null
     device setprop debug.force_rtl 1 >/dev/null
-    p3 force_rtl
+    p3 force_rtl rtl
     restore_settings
   fi
   if selected P-6; then
@@ -413,6 +418,11 @@ CONFIG
   "$adb" logcat -d >"$dir/logcat.txt" 2>&1
   "$adb" exec-out run-as $package tar -cf - -C files capture | tar -xf - -C "$dir"
   "$adb" exec-out run-as $package tar -cf - -C files measure | tar -xf - -C "$dir"
+  # P-11's screen recordings (screenrecord writes them as the shell user).
+  if [ "$("$adb" shell '[ -d /data/local/tmp/records ] && echo yes' | tr -d '\r')" = yes ]; then
+    "$adb" exec-out tar -cf - -C /data/local/tmp records | tar -xf - -C "$dir"
+    note "run $run: records: $(cd "$dir/records" && ls -l | tr '\n' ' ')"
+  fi
   if [ -d "$dir/measure" ]; then
     (cd "$dir/measure" && cat $(find . -maxdepth 1 -name 'ripple-*.toml' | sort) >ripple.toml 2>/dev/null \
       && find . -maxdepth 1 -name 'ripple-*.toml' -delete)

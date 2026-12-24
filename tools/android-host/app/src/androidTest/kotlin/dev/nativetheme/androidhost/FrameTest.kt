@@ -2,21 +2,27 @@ package dev.nativetheme.androidhost
 
 import android.content.Intent
 import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.NonInteractiveScrollbarDefaults
 import androidx.test.core.app.ActivityScenario
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Test
 
 /**
  * The frame passes of the 0.8.5 probe plan:
  * - [scroll] and [motion] (P-6, device clock): MainActivity's "scroll" and
  *   "motion" probes sampled per frame while `input swipe` drags past the
- *   top and the end, flings, and the switch and checkbox toggle, at the
+ *   top and the end, flings, a held pull at the top released without
+ *   velocity (the stretch), and the switch and checkbox toggle, at the
  *   animator scale run.sh set; [night] switches night mode while the
  *   activity runs;
  * - [dialog] (P-11, device clock): an AlertDialog opened and dismissed,
- *   sampled from the screen.
+ *   sampled from the screen, then opened and dismissed again under
+ *   screenrecord (the display's frames, every window and the dim layer).
  * They run without a compose test rule: a rule would put every composition
  * of the process on its test clock (P-8's frames are in [FrameClockTest]).
  */
@@ -131,8 +137,82 @@ class FrameTest {
                 text.append(sampler.write(dir, "scroll-$case", case, listOf("backlog 2589")))
                 Thread.sleep(1000)
             }
+            text.append(stretch(host, list, cx, lines, readout, dir))
         }
         File(dir, "scroll.toml").writeText(text.toString())
+    }
+
+    /**
+     * P-6 "stretch_top": the list at its top, one touch held down and pulled
+     * down plateau by plateau ([STRETCH_PULLS_PX] from the touch-down point,
+     * [STRETCH_STEP_PX] per [STRETCH_STEP_MS] between them, each held
+     * [STRETCH_HOLD_MS]), then lifted where it stands, so the release starts
+     * without velocity; sampled per frame from before the touch to
+     * [STRETCH_SAMPLE_MS], each sample with the pull and the phase at that
+     * frame. The rows' bottom marks in the column strips give the stretch.
+     */
+    private fun stretch(host: MainActivity, list: IntArray, cx: Int, lines: List<Line>, listReadout: () -> List<Pair<String, Any?>>, dir: File): String {
+        Probe.instrumentation.runOnMainSync { ProbeLog.listState?.requestScrollToItem(0) }
+        Thread.sleep(1500)
+        ProbeLog.drain()
+        val pull = AtomicInteger(-1)
+        val phase = AtomicReference("rest")
+        val x = cx.toFloat()
+        val downY = (list[1] + STRETCH_START_PX).toFloat()
+        val sampler = FrameSampler(host, lines, STRETCH_SAMPLE_MS, readout = {
+            listReadout() + listOf<Pair<String, Any?>>("pull_px" to pull.get(), "phase" to phase.get())
+        })
+        val injected = mutableListOf<String>()
+        var downMs = 0L
+        var upMs = 0L
+        sample(sampler) {
+            Thread.sleep(200)
+            downMs = SystemClock.uptimeMillis()
+            if (!Probe.touch(MotionEvent.ACTION_DOWN, x, downY, downMs)) injected.add("down not injected")
+            pull.set(0)
+            phase.set("pull")
+            var pulled = 0
+            for (target in STRETCH_PULLS_PX) {
+                phase.set("pull")
+                while (pulled < target) {
+                    pulled = minOf(pulled + STRETCH_STEP_PX, target)
+                    Thread.sleep(STRETCH_STEP_MS)
+                    if (!Probe.touch(MotionEvent.ACTION_MOVE, x, downY + pulled, downMs)) injected.add("move $pulled not injected")
+                    pull.set(pulled)
+                }
+                phase.set("hold $target")
+                Thread.sleep(STRETCH_HOLD_MS)
+            }
+            upMs = SystemClock.uptimeMillis()
+            if (!Probe.touch(MotionEvent.ACTION_UP, x, downY + pulled, downMs)) injected.add("up not injected")
+            phase.set("released")
+        }
+        val text = StringBuilder()
+        text.append(
+            Toml.record(
+                listOf(
+                    "specimen" to "stretch_top",
+                    "property" to "input",
+                    "x_px" to cx,
+                    "down_y_px" to downY.toInt(),
+                    "pulls_px" to STRETCH_PULLS_PX.toList(),
+                    "step_px" to STRETCH_STEP_PX,
+                    "step_ms" to STRETCH_STEP_MS,
+                    "hold_ms" to STRETCH_HOLD_MS,
+                    "touch_slop_px" to ViewConfiguration.get(host).scaledTouchSlop,
+                    "down_ms" to downMs - sampler.startMs,
+                    "up_ms" to upMs - sampler.startMs,
+                    "row_mark_dp" to ROW_MARK_DP,
+                    "injection_errors" to injected.toList(),
+                    "events" to ProbeLog.drain(),
+                    "source" to "UiAutomation.injectInputEvent (touch screen), one gesture",
+                    "clock" to "device",
+                    "rows" to listOf("MAT-83", "goal layout: overscroll (stretch)"),
+                )
+            )
+        )
+        text.append(sampler.write(dir, "scroll-stretch_top", "stretch_top", listOf("MAT-83", "goal layout: overscroll (stretch)")))
+        return text.toString()
     }
 
     @Test
@@ -254,8 +334,64 @@ class FrameTest {
                     if (screen != null) Probe.savePng(screen, File(dir, "dialog-open-rest.png"))
                 }
             }
+            // The same open and dismiss again, recorded by screenrecord at the display's frame rate
+            // (UiAutomation's screenshots above stall 40 to 117 ms while the dialog's window comes and goes).
+            Probe.shell("mkdir -p $RECORDS")
+            for ((case, value) in listOf("open" to true, "dismiss" to false)) {
+                ProbeLog.drain()
+                val file = "$RECORDS/P-11-${Probe.variant}-dialog_$case.mp4"
+                val command = "screenrecord --verbose --bit-rate $RECORD_BIT_RATE --time-limit $RECORD_LIMIT_S $file"
+                var output = ""
+                val recorder = Thread { output = Probe.shell(command) }
+                val startMs = SystemClock.uptimeMillis()
+                recorder.start()
+                Thread.sleep(RECORD_LEAD_MS)
+                var toggleMs = 0L
+                Probe.instrumentation.runOnMainSync {
+                    toggleMs = SystemClock.uptimeMillis()
+                    ProbeLog.toggle = value
+                }
+                recorder.join((RECORD_LIMIT_S + 10) * 1000L)
+                val endMs = SystemClock.uptimeMillis()
+                text.append(
+                    Toml.record(
+                        listOf(
+                            "specimen" to "dialog.$case",
+                            "property" to "screen_record",
+                            "file" to file,
+                            "pulled_as" to "run<N>/records/${file.substringAfterLast('/')}",
+                            "command" to command,
+                            "command_output" to output,
+                            "recorder_alive" to recorder.isAlive,
+                            "toggle_ms" to toggleMs - startMs,
+                            "end_ms" to endMs - startMs,
+                            "times" to "ms after the recorder's thread started (uptime)",
+                            "events" to ProbeLog.drain(),
+                            "clock" to "device",
+                            "rows" to listOf("MAT-101", "goal dialog: entrance and exit"),
+                        )
+                    )
+                )
+                Thread.sleep(1000)
+            }
         }
         File(dir, "dialog-motion.toml").writeText(text.toString())
+    }
+
+    companion object {
+        /** Where P-11's screen recordings go on the device (run.sh pulls the folder). */
+        const val RECORDS = "/data/local/tmp/records"
+        const val RECORD_BIT_RATE = 20_000_000
+        const val RECORD_LIMIT_S = 4
+        const val RECORD_LEAD_MS = 1000L
+
+        /** P-6 stretch_top's touch-down point below the list's top, and its pulls from there, in px. */
+        const val STRETCH_START_PX = 60
+        val STRETCH_PULLS_PX = intArrayOf(32, 64, 128, 256, 384, 512, 640)
+        const val STRETCH_STEP_PX = 8
+        const val STRETCH_STEP_MS = 16L
+        const val STRETCH_HOLD_MS = 400L
+        const val STRETCH_SAMPLE_MS = 9000L
     }
 
 }

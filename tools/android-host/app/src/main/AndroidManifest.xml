@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="native-theme Android host">
+    <!-- supportsRtl: without it a view keeps left to right in a right-to-left
+         locale or under debug.force_rtl, and so does Compose's LocalLayoutDirection
+         (P-3 in run 51652468417: Configuration rtl, the composition ltr). -->
+    <application
+        android:label="native-theme Android host"
+        android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
             android:exported="true">

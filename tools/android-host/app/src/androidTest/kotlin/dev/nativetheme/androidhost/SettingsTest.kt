@@ -19,6 +19,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ActivityScenario
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +58,9 @@ import org.junit.Test
  *   device, every android.R.color.system_* colour, UiModeManager's contrast;
  * - [text] (P-2): each type-scale role's text layout at the font scale and
  *   density set, and a 4x crop of its first glyph;
- * - [direction] (P-3): the arrows drawn with and without autoMirror, and
+ * - [direction] (P-3): the arrows drawn with and without autoMirror, their
+ *   row's first arrow placed against a left-to-right reference (the test
+ *   fails when the layout did not follow run.sh's `expect_direction`), and
  *   each sheet specimen's controls walked by the Tab key, a crop round each
  *   focused one.
  */
@@ -255,15 +259,62 @@ class SettingsTest {
         val content = mutableStateOf<@Composable () -> Unit>({})
         val rtl = StringBuilder()
         val focus = StringBuilder()
+        // run.sh's expectation for the variant: ltr or rtl.
+        val expectedDirection = Probe.argument("expect_direction") ?: "not passed"
+        var mirrorFailure: String? = null
         withActivity(content) { activity ->
             rtl.append(Probe.contextTable("P-3", activity, "compose-test"))
             focus.append(Probe.contextTable("P-3", activity, "compose-test", listOf("tab_presses" to TAB_PRESSES, "crop_margin_px" to FOCUS_MARGIN_PX)))
             val colors = lightColorScheme()
+            // The reference: the arrows under an explicit left-to-right direction.
+            content.show {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    SheetRoot(SheetSpecimen.Arrows, colors, enabled = true, selected = false)
+                }
+            }
+            val ltrBox = sheetBox(MIRROR_PART)
+            val ltrSheetWidth = rule.onNodeWithTag(SHEET_TAG).fetchSemanticsNode().size.width
             var direction: LayoutDirection? = null
             content.show {
                 direction = LocalLayoutDirection.current
                 SheetRoot(SheetSpecimen.Arrows, colors, enabled = true, selected = false)
             }
+            val box = sheetBox(MIRROR_PART)
+            val sheetWidth = rule.onNodeWithTag(SHEET_TAG).fetchSemanticsNode().size.width
+            // Mirrored: the part's left edge where the reference's right edge is, counted from the other side.
+            val mirroredLeft = ltrSheetWidth - ltrBox[2]
+            val mirrored = sheetWidth == ltrSheetWidth && abs(box[0] - mirroredLeft) <= 1 && box[0] != ltrBox[0]
+            val unchanged = sheetWidth == ltrSheetWidth && box[0] == ltrBox[0]
+            val drawn = direction?.name?.lowercase()
+            val passed = when (expectedDirection) {
+                "rtl" -> mirrored && drawn == "rtl"
+                "ltr" -> unchanged && drawn == "ltr"
+                else -> false
+            }
+            mirrorFailure = if (passed) null else
+                "P-3 ${Probe.variant}: expected $expectedDirection, the composition drew $drawn; $MIRROR_PART at " +
+                    "left ${box[0]} px of a $sheetWidth px sheet, the left-to-right reference at ${ltrBox[0]} of $ltrSheetWidth " +
+                    "(mirrored would be $mirroredLeft)"
+            rtl.append(
+                Toml.record(
+                    listOf(
+                        "specimen" to "icons.arrows",
+                        "part" to MIRROR_PART,
+                        "property" to "mirror_check",
+                        "expected_direction" to expectedDirection,
+                        "layout_direction" to drawn,
+                        "box_px" to box,
+                        "sheet_width_px" to sheetWidth,
+                        "ltr_reference_box_px" to ltrBox,
+                        "ltr_reference_sheet_width_px" to ltrSheetWidth,
+                        "mirrored_left_px" to mirroredLeft,
+                        "mirrored" to mirrored,
+                        "passed" to passed,
+                        "source" to "semantics positions, the reference drawn under LocalLayoutDirection Ltr; boxes relative to the sheet",
+                        "rows" to listOf("MAT-50", "goal context: right to left"),
+                    )
+                )
+            )
             val sheetNode = rule.onNodeWithTag(SHEET_TAG).fetchSemanticsNode()
             val bitmap = Probe.software(rule.onNodeWithTag(SHEET_TAG).captureToImage().asAndroidBitmap())
             Probe.savePng(bitmap, File(dir, "arrows.png"))
@@ -353,6 +404,17 @@ class SettingsTest {
         }
         File(dir, "rtl.toml").writeText(rtl.toString())
         File(dir, "focus.toml").writeText(focus.toString())
+        // After the files are written: the pass fails when the layout did not follow the direction expected.
+        mirrorFailure?.let { throw AssertionError(it) }
+    }
+
+    /** The box [left, top, right, bottom) of the sheet part [part] in px, relative to the sheet. */
+    private fun sheetBox(part: String): IntArray {
+        val sheet = rule.onNodeWithTag(SHEET_TAG).fetchSemanticsNode()
+        val node = rule.onNodeWithTag(PART_PREFIX + part, useUnmergedTree = true).fetchSemanticsNode()
+        val left = (node.positionOnScreen.x - sheet.positionOnScreen.x).roundToInt()
+        val top = (node.positionOnScreen.y - sheet.positionOnScreen.y).roundToInt()
+        return intArrayOf(left, top, left + node.size.width, top + node.size.height)
     }
 
     /**
@@ -383,5 +445,8 @@ class SettingsTest {
 
         /** The crop round a focused control reaches this many px past it on each side (P-3: 8 px wider). */
         const val FOCUS_MARGIN_PX = 4
+
+        /** The part whose position P-3 compares with its left-to-right reference: the first of the arrows' row. */
+        const val MIRROR_PART = "arrow_auto_mirrored"
     }
 }

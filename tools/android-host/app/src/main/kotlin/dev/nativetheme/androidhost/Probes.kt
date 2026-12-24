@@ -70,7 +70,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -110,6 +113,9 @@ object ProbeLog {
         listState = null
     }
 }
+
+/** The height of the mark at the bottom of each row of the scroll probe's list, in dp. */
+const val ROW_MARK_DP = 2
 
 /** Records the element's rectangle on the screen under [name] in [ProbeLog.rects]. */
 fun Modifier.probeRect(name: String): Modifier = onGloballyPositioned { coordinates ->
@@ -161,9 +167,18 @@ private fun ScrollProbe() {
     val indicator = state.scrollIndicatorState
     LaunchedEffect(indicator) { ProbeLog.log("scroll-indicator ${indicator != null}") }
     val scrollbar = if (indicator != null) Modifier.nonInteractiveScrollbar(indicator, Orientation.Vertical) else Modifier
+    // Each row's bottom 2 dp in on_surface, drawn over the row (its size unchanged): the
+    // marks P-6's column strips follow through a stretch (run 51652468417's strips crossed no ink).
+    val mark = MaterialTheme.colorScheme.onSurface
     LazyColumn(Modifier.fillMaxSize().then(scrollbar).probeRect("list"), state = state) {
         items(100) { index ->
-            ListItem(modifier = Modifier.probeRect("item$index")) { Text("Item $index") }
+            ListItem(
+                modifier = Modifier.probeRect("item$index").drawWithContent {
+                    drawContent()
+                    val height = ROW_MARK_DP.dp.toPx()
+                    drawRect(mark, topLeft = Offset(0f, size.height - height), size = Size(size.width, height))
+                }
+            ) { Text("Item $index") }
         }
     }
 }
