@@ -813,7 +813,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 76] = [
+const LENGTHS: [&str; 77] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -886,6 +886,7 @@ const LENGTHS: [&str; 76] = [
     "bullet_gap",
     "block_spacing",
     "shortcut_gap",
+    "trailing_padding_without_shortcuts",
     "menu_offset",
     "grid_width",
     "title_close_gap",

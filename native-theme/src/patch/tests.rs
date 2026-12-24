@@ -1154,6 +1154,30 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
     );
 }
 
+/// The spacing scale scales kde-breeze's gaps of probe Q37 (the status bar's items K811, the
+/// menu's shortcut K816, the dialog's title K833) and a stated switch thumb's inset, and leaves
+/// the menu's place under its title and the grid's width, which are no spacing.
+#[test]
+fn the_spacing_scale_scales_q37_s_gaps_but_not_the_menu_s_place_or_the_grid() {
+    let unscaled = breeze();
+    assert_eq!(unscaled.status_bar.item_gap, Some(6.0));
+    assert_eq!(unscaled.menu.shortcut_gap, Some(4.0));
+    assert_eq!(unscaled.dialog.title_close_gap, Some(4.0));
+    let stated = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .switch(SwitchPatch::new().thumb_inset(2.0))
+            .menu_bar(MenuBarPatch::new().menu_offset([3.0, -1.0])),
+    );
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(theme.status_bar.item_gap, Some(6.0 * SCALE));
+    assert_eq!(theme.menu.shortcut_gap, Some(4.0 * SCALE));
+    assert_eq!(theme.dialog.title_close_gap, Some(4.0 * SCALE));
+    assert_eq!(theme.switch.thumb_inset, Some(2.0 * SCALE));
+    assert_eq!(theme.menu_bar.menu_offset, Some([3.0, -1.0]));
+    assert_eq!(unscaled.list.grid_width, Some(1.0));
+    assert_eq!(theme.list.grid_width, Some(1.0));
+}
+
 /// A patch states the mnemonics' line mode over the preset's, and a
 /// patch that states none keeps it.
 #[test]

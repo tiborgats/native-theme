@@ -58,7 +58,12 @@ pub enum RichTextLayout {
     ///   bullet stands was read but not fitted: its ink 2 to 3 px right of
     ///   the text's start, its first column moving by one device pixel with
     ///   the item text's width (K794; K841, probe Q37: 17 widths at scales 1,
-    ///   1.25 and 2). A quote keeps its margins on both sides. Arabic is laid
+    ///   1.25 and 2). Its first ink column lies this many device pixels
+    ///   after the text's start (the start cursor's x times the scale,
+    ///   rounded), by Noto Sans size and scale, with no rule fitted (K885,
+    ///   probe Q39: 17 texts each): at 10 pt 2 to 3 (1), 3 to 4 (1.25), 3 to
+    ///   5 (1.5); at 11 pt 3 to 4, 4 to 5, 5 to 6; at 13.5 pt 4 to 5, 5 to 6,
+    ///   6 to 8. A quote keeps its margins on both sides. Arabic is laid
     ///   as Hebrew (K842).
     /// * **Levels.** Each level of a nested list indents its items' text by
     ///   [`list_indent`](RichTextWidget::list_indent) more, the markers

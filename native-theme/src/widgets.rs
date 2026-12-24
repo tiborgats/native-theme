@@ -722,7 +722,7 @@ pub struct ListWidget {
     /// it.
     pub grid_shown: Option<bool>,
     /// The width of a table's grid lines, in logical pixels; `None` where no
-    /// source states it.
+    /// source states it (the toolkit's own width).
     pub grid_width: Option<f32>,
     /// Whether rows alternate their background; `None` where no source
     /// states it.

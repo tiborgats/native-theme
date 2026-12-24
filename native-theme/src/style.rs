@@ -242,6 +242,8 @@ impl RippleSpec {
 ///   handle's line from [`scrollbar_thumb_line_states`], in place of
 ///   [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
+///   Breeze's own (kde-more.md K199, measured: `KColorUtils::mix`
+///   premultiplied; `kde-breeze` is the one preset that states fades),
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
 ///   light or another colour space; a number linearly; a line per side, its width a number and its colour a colour; an end with
@@ -855,7 +857,10 @@ pub struct PartStyle {
     pub focus: Option<Arc<FocusIndicator>>, // 8 B
     /// The touch ripple.
     pub ripple: Option<Arc<RippleSpec>>, // 8 B
-    /// The transition between states.
+    /// The transition between states. How a colour is mixed on the way is
+    /// stated only for a part's fades ([`FlagFade`]'s premultiplied mix);
+    /// under a transition alone a connector mixes as its toolkit animates
+    /// (the toolkit's own).
     pub transition: Option<Transition>, // 28 B
     /// The fades that follow state flags, in order, drawn as [`FlagFade`]
     /// says; `transition` stays for a reader that draws no fades. Stated at
