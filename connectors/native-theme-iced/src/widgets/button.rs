@@ -1067,8 +1067,8 @@ where
     /// is `Trailing` (at the row's far end), else before it. A Tab stop
     /// that Space and Enter press at the key's press, and that a press of
     /// the pointer presses at once without giving it the focus, as KDE's
-    /// `KCollapsibleGroupBox` (`keyPressEvent`, `mousePressEvent`,
-    /// `Qt::TabFocus`; kwidgetsaddons v6.33.0). While it holds the focus it
+    /// expander header (not measured: the `[measure 0.8.3] (KDE K243)`
+    /// entry, item 8). While it holds the focus it
     /// shows `expander.header(FOCUSED)`'s focus indicator where the theme
     /// states one, else the theme's `focus_ring`: a `Ring` round the
     /// header; an `Underline` under the title's box, its edges on whole

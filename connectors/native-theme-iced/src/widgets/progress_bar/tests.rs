@@ -181,6 +181,33 @@ fn a_share_is_held_to_the_bar() -> TestResult {
     Ok(())
 }
 
+/// Backlog 3606: a bar is at least `progress_bar.track`'s least width
+/// (`min_size[0]`) wide where the theme states one, also where it is given
+/// less, and as wide as it is given where it is given more.
+#[test]
+fn a_bar_is_at_least_its_stated_least_width() -> TestResult {
+    use native_theme::{PartPatch, ProgressBarRule, ThemePatch};
+    let least = PartPatch::new().min_size([Some(150.0), None]);
+    let patch = ThemePatch::new().progress_bar(ProgressBarRule::new().track(least));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(progress_bar_look(&r, true)?.min_width, Some(150.0));
+    for (given, want) in [(50.0, 150.0), (180.0, 180.0)] {
+        let bar = ProgressBar::new(&r, Some(0.5))?.width(Length::Fixed(given));
+        let element: crate::widgets::text_field::tests::El<'_> =
+            iced_widget::row![bar, iced_widget::Space::new()].into();
+        let window = Window::new(element, Size::new(WIDTH, 20.0))?;
+        let groove = iced_core::Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        assert_eq!(groove.width, want, "given {given}");
+    }
+    Ok(())
+}
+
 /// A bar's groove, its text's box, the room that text takes and the bar's
 /// height ([`laid`]).
 type Laid = (Rectangle, Option<Rectangle>, f32, f32);

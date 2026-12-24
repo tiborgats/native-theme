@@ -732,11 +732,151 @@ fn a_list_with_no_interaction_stated_is_press_only() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no item view model takes a press as iced's own
+/// widgets take one (iced_widget 0.14.2 `src/button.rs`: the left button
+/// and a finger) and pairs presses over the view alone, as iced's click is
+/// made (iced_core 0.14.0 `mouse::click`): a right or a middle press on a
+/// row chooses nothing, a Ctrl+click on the chosen row clears nothing, with
+/// `on_deselect` too, and a press beside the view, a few pixels from a row,
+/// pairs with nothing: of the two left presses on that row 100 ms after
+/// it, the first chooses the row and the second is a double click, which
+/// sends nothing (Qt's pairing would spend the pair on the press beside
+/// the view, and the second would choose the row again).
+#[test]
+fn a_list_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestResult {
+    let mut r = kde();
+    r.list.interaction = None;
+    let row_of = |window: &Window<'_>, i: usize| -> Result<Rectangle, Box<dyn std::error::Error>> {
+        Ok(nodes(window).1.get(i).ok_or("no row")?.bounds())
+    };
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
+    let one = row_of(&window, 1)?.center();
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        window.a_while_later();
+        assert_eq!(press_at(&mut window, one, button), 0, "{button:?}");
+        assert_eq!(release_at(&mut window, one, button), 0, "{button:?}");
+    }
+    let control = |held: bool| {
+        let modifiers = if held {
+            keyboard::Modifiers::CTRL
+        } else {
+            keyboard::Modifiers::default()
+        };
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
+    };
+    let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
+    let two = row_of(&window, 2)?.center();
+    let left = mouse::Button::Left;
+    window.a_while_later();
+    let ctrl_click = [
+        press_at(&mut window, two, left),
+        release_at(&mut window, two, left),
+    ];
+    assert_eq!(ctrl_click, [0, 0], "Ctrl+click on the chosen row");
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+
+    let (mut window, chosen) = rows_of(&r, 5, None, Length::Shrink)?;
+    let (list, _) = nodes(&window);
+    let last = row_of(&window, 4)?;
+    let on_row = Point::new(last.center_x(), last.y + last.height - 1.0);
+    let beside = Point::new(on_row.x, list.y + list.height + 1.0);
+    assert!(
+        on_row.distance(beside) < 6.0,
+        "{on_row:?} and {beside:?}: as near as iced's click distance"
+    );
+    let start = Instant::now() + Duration::from_secs(60);
+    let gap = Duration::from_millis(100);
+    let (_, sent) = clicked_in_turn(
+        &mut window,
+        (start, gap),
+        &[(beside, left), (on_row, left), (on_row, left)],
+    );
+    assert_eq!(sent, [[0, 0], [1, 0], [0, 0]]);
+    assert_eq!(*chosen.borrow(), vec![4]);
+    Ok(())
+}
+
+/// Under Adwaita, which states no item view model, presses on a row pair
+/// as iced_core 0.14.0's `mouse::click` kinds them, as iced_widget 0.14.2
+/// `mouse_area.rs` reads them: in a list told of no choice (each plain
+/// press chooses its row anew), a `Kind::Single` chooses the row, a
+/// `Kind::Double` is a double click and sends nothing, the `Kind::Triple`
+/// after it chooses the row as a plain press, and the next is a
+/// `Kind::Double` again; a press 300 ms after the last is still a double
+/// click (`as_millis() <= 300`), 301 ms after it a single one, the frames
+/// drawn at the interval's end where nothing else draws one; and a
+/// finger's press pairs with a left button's.
+#[test]
+fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.list.interaction, None);
+    let left = mouse::Button::Left;
+    let start = Instant::now() + Duration::from_secs(60);
+    for (gap, want) in [
+        (100, vec![[1, 0], [0, 0], [1, 0], [0, 0], [1, 0]]),
+        (300, vec![[1, 0], [0, 0], [1, 0], [0, 0], [1, 0]]),
+        (301, vec![[1, 0], [1, 0], [1, 0], [1, 0], [1, 0]]),
+    ] {
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+        let one = nodes(&window).1.get(1).ok_or("no row")?.bounds().center();
+        let gap = Duration::from_millis(gap);
+        let (_, sent) = clicked_in_turn(&mut window, (start, gap), &[(one, left); 5]);
+        assert_eq!(sent, want, "{gap:?} apart");
+        assert_eq!(
+            chosen.borrow().len(),
+            want.iter().filter(|s| s[0] == 1).count()
+        );
+    }
+
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+    let one = nodes(&window).1.get(1).ok_or("no row")?.bounds().center();
+    let finger = iced_core::touch::Finger(0);
+    let when = start + Duration::from_millis(100);
+    let _ = window.redraw_at(when);
+    let touched = Event::Touch(iced_core::touch::Event::FingerPressed {
+        id: finger,
+        position: one,
+    });
+    assert_eq!(
+        send_told(&mut window, touched, at(one)).1,
+        1,
+        "a finger's press"
+    );
+    let lifted = Event::Touch(iced_core::touch::Event::FingerLifted {
+        id: finger,
+        position: one,
+    });
+    let _ = send_told(&mut window, lifted, at(one));
+    let _ = window.redraw_at(when);
+    let (_, sent) = clicked_in_turn(
+        &mut window,
+        (when, Duration::from_millis(100)),
+        &[(one, left)],
+    );
+    assert_eq!(sent, [[0, 0]], "a left press after it: a double click");
+    assert_eq!(*chosen.borrow(), vec![1]);
+
+    // With no fade asking for every frame, the list asks for the frame at
+    // the interval's end once the press is drawn.
+    let still = native_theme::Theme::preset(Preset::Adwaita)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::None));
+    let (mut window, _) = rows_of(&still, 3, None, Length::Shrink)?;
+    let _ = window.redraw_at(start);
+    let _ = press_at(&mut window, one, left);
+    let _ = release_at(&mut window, one, left);
+    let tick = Duration::from_millis(1);
+    let asked = [start, start + tick].map(|now| window.redraw_at(now).asked);
+    let end = RedrawRequest::At(start + Duration::from_millis(301));
+    assert!(asked.contains(&end), "{asked:?}");
+    Ok(())
+}
+
 /// The pairing of presses and the wait after a press are kde-breeze's only
 /// where its item view model is stated (K267, K503): with
-/// `list.interaction` unstated a double click is iced's own click's, 300
-/// ms (iced_core 0.14.0 `mouse::click`), at iced's distance, and no wait
-/// follows a press.
+/// `list.interaction` unstated a double click is iced's own click's, at
+/// most 300 whole ms, so less than 301 (iced_core 0.14.0 `mouse::click`),
+/// at iced's distance, and no wait follows a press.
 #[test]
 fn a_view_with_no_interaction_stated_pairs_as_iceds_click_and_waits_not() -> TestResult {
     let r = kde();
@@ -749,14 +889,14 @@ fn a_view_with_no_interaction_stated_pairs_as_iceds_click_and_waits_not() -> Tes
     assert!(crate::widgets::rows::reveal_wait(&r, true).is_some());
     assert_eq!(
         crate::widgets::rows::pairing(&r, false),
-        (Some(Duration::from_millis(300)), None)
+        (Some(Duration::from_millis(301)), None)
     );
     assert_eq!(crate::widgets::rows::reveal_wait(&r, false), None);
     let mut plain = kde();
     plain.list.interaction = None;
     let look = list_look(&plain, true)?;
     assert!(!look.qt);
-    assert_eq!(look.double_click, Some(Duration::from_millis(300)));
+    assert_eq!(look.double_click, Some(Duration::from_millis(301)));
     assert_eq!(look.reveal_wait, None);
     Ok(())
 }

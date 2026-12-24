@@ -279,13 +279,24 @@ let controls: Column<'_, Message> = column![
   chevrons). As wide as its range needs unless `width` says otherwise, and
   from right to left the column at its left. An arrow steps at the press and
   while it is held by `timings.spin_repeat_delay_ms` and
-  `timings.spin_repeat_interval_ms` (once where either is unstated); Up and
-  Down step by one, Page Up and Page Down by ten, Control makes a step ten;
-  the wheel steps where `input.wheel_steps` says so, its parts summed, and
-  under `window_scale` gives the field the focus, taking it from another
-  widget; without `window_scale` it gives none. A step, and each event of
-  the wheel, a part of a notch too, selects the number. Typing is checked as
-  Qt's spin box checks it: white space typed at either end is dropped, and
+  `timings.spin_repeat_interval_ms` (once where either is unstated);
+  Control makes a step ten; the wheel steps where `input.wheel_steps` says
+  so, its parts summed, and under `window_scale` gives the field the focus,
+  taking it from another widget; without `window_scale` it gives none.
+  Where the theme states no `input.interaction`, the field binds no key
+  and selects nothing, and typing is checked as `iced_aw`'s `NumberInput`
+  checks it (`iced_aw` 0.14.1 `src/widget/number_input.rs`,
+  `check_value`): an edit stands where its text is a number of the range
+  as `FromStr` reads it (the field's decimal separator in the place of
+  `.`, no more digits after it than the decimals), and that number is sent;
+  the empty text, and `-` where the range goes below zero, stand for zero,
+  which a step moves from and nothing sends; every other edit is refused;
+  Enter and the loss of the focus leave the text as it is. Where the theme
+  states `input.interaction` `QLineEdit` (kde-breeze), Up and Down step by
+  one, Page Up and Page Down by ten, a step, each event of the wheel (a
+  part of a notch too) and a focus from another widget select the number,
+  and typing is checked as Qt's spin box checks it: white space typed at
+  either end is dropped, and
   the decimal separator typed on the separator steps over it; text no
   further typing makes a number of the range (a letter, an exponent in a
   whole number or one with no digit yet, a space inside, a sign the range
@@ -300,10 +311,11 @@ let controls: Column<'_, Message> = column![
   that is a digit, a sign, `e` or `E`, and a decimal separator that is white
   space, is refused: the field keeps the one it had, and
   `NumberField::fault` reports it (`NumberFieldFault::Separator`), as the
-  egui connector's spin box does. Escape is left to what is round it, as
-  Qt's spin box leaves it (K270): the text, the number and the focus stay,
-  and a `Dialog` round it closes at the first press, the number typed or
-  stepped to already sent.
+  egui connector's spin box does. Where the theme states
+  `input.interaction`, Escape is left to what is round it, as Qt's spin box
+  leaves it (K270): the text, the number and the focus stay, and a `Dialog`
+  round it closes at the first press, the number typed or stepped to
+  already sent.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
   `iced_aw`'s `NumberInput`; `widgets::NumberField` is the platform's whole.
   `iced_aw`'s cannot repeat a held arrow, sum a wheel's parts, take the focus
@@ -316,10 +328,11 @@ let controls: Column<'_, Message> = column![
   field's text colour where the theme leaves it unstated; the buttons stand
   in `input.step_column`, at the field's left from right to left, where the
   theme states one, a long number cut where it starts, else where `iced_aw`
-  puts them. Escape is left to what is round it, as Qt's spin box leaves it
-  (K270): the text, the number and the focus stay, and a `Dialog` round it
-  closes at the first press, where `iced_aw`'s takes the key when it carries
-  its text.
+  puts them. Where the theme states `input.interaction`, Escape is left to
+  what is round it, as Qt's spin box leaves it (K270): the text, the number
+  and the focus stay, and a `Dialog` round it closes at the first press,
+  where `iced_aw`'s takes the key when it carries its text; elsewhere the
+  key is `iced_aw`'s.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
   `section`, `panel`, `bar`, `bar_disabled`, `mnemonic_bar`,
   `mnemonic_bar_disabled`, `context`, `style`) — `iced_aw`'s `Menu`, `MenuBar` and `ContextMenu`
@@ -340,8 +353,9 @@ let controls: Column<'_, Message> = column![
   the one whose submenu is open, but none while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
-  theme's. `Entry::id` names an entry to an operation. A bar's keys are
-  KDE's: in an open menu Down, Up, Home, End, Page Up and Page Down move
+  theme's. `Entry::id` names an entry to an operation. Where the theme
+  states `menu.interaction` `QMenu` (kde-breeze), a bar's keys are KDE's
+  (elsewhere `iced_aw`'s own): in an open menu Down, Up, Home, End, Page Up and Page Down move
   the current row, Return triggers it or opens its submenu, the arrows
   open and close submenus and move to the next title, Escape closes one
   menu. A `panel` in an application's own `MenuBar` takes no key: the
@@ -467,7 +481,11 @@ let controls: Column<'_, Message> = column![
   `sidebar.*` states them: the panel's fill and its line, each row in its
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
-  (`section`), `sidebar.width` wide where stated. A press chooses a row and
+  (`section`), `sidebar.width` wide where stated. Where the theme states
+  `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
+  and wait below are KDE's page list's; elsewhere a left press or a finger
+  on a row chooses it, two pair as iced's own click, and no key is bound
+  (Limits). A press chooses a row and
   takes the focus, as a press on its scroll bar does; a right or middle
   press as a list's, as KDE's page list's (K300, K467): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
@@ -506,7 +524,11 @@ let controls: Column<'_, Message> = column![
   passes over and frames its disabled item as the list does; the frame of
   a row disabled from the start not measured, KDE's page list making one
   named by code current and unselected, K311).
-- `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
+- `widgets::List` (`ListRow`) — where the theme states `list.interaction`
+  `QtItemView` (kde-breeze), its keys, presses, pairing, current row and wait
+  below, and the table's, are KDE's views'; elsewhere a left press or a
+  finger on a row chooses it, two pair as iced's own click, the current row
+  is the chosen one and no key is bound (Limits). A list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,
   kde-breeze); the rows inside the frame's line and padding, each its
@@ -644,8 +666,10 @@ let controls: Column<'_, Message> = column![
   blink: `blink_on_ms`, `blink_off_ms`, and `blink_timeout_ms`, after which the
   caret stays shown), the selected text in `colors.text_selection.foreground`,
   a selection kept in the inactive selection colours while the window is in
-  the background, and the focus ring of the field's own part. Both leave
-  Escape to their parent, as Qt's text fields do: the field keeps the focus,
+  the background, and the focus ring of the field's own part. Where the
+  theme states `input.interaction` (the field) and `text_area.interaction`
+  (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
+  as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
   its text, caret and selection, and a `Dialog` round it closes at the first
   press, where iced's give up the focus. Their builders
   pass through to iced's; an application that gives the area a highlighter of
@@ -799,7 +823,17 @@ let controls: Column<'_, Message> = column![
   of `ButtonKind::Default`; Escape, a press and release outside the panel and
   the close button beside the title (`dialog.close_button`) send
   `Dialog::on_dismiss`'s message. `dialog_button_order` gives the buttons'
-  order.
+  order. The buttons stand at the end `dialog.button_align` names, the
+  trailing one where it names none. `Dialog::buttons(r, &buttons,
+  on_press)` lays a row by roles instead (`DialogButton::new(role, label)`,
+  with an icon and an id where the application gives them): in the order
+  `DialogWidget::button_places` gives (kde-breeze's Help, Reset, Yes, No,
+  the accepting buttons, Apply, Discard, the rejecting ones and the
+  application's own actions, K375, K378), else in the application's; a
+  press sends the button's index in `buttons`; the default button is none
+  where `dialog.default_button` states none (kde-breeze, K377), the first
+  of the role it names (K374), else the one the application marks
+  (`DialogButton::default_where_unstated`).
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
   `dialog.button_icons` states one; `Ok(None)` elsewhere, and
@@ -1575,18 +1609,28 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   model only where the theme states it (`list.interaction` `QtItemView`,
   `sidebar.interaction` `KPageView`, `input.interaction` `QLineEdit`;
   kde-breeze alone, or a theme file or patch that states it). Elsewhere
-  they keep only their API: a press on a row chooses it, the current row
+  they keep only their API: a left press or a finger on a row chooses it
+  (a right or a middle press chooses nothing, a Ctrl+click clears no
+  choice), the current row
   is the chosen one, a number field holds the application's range and
   step, and its arrows step by a press; they bind no key (no arrows, Home,
   End, page keys, Space or Tab along a table's cells), wait no time after
-  a press, and pair two presses as iced's own click does (300 ms, under 6
-  px apart). The menus (`menu.interaction` `QMenu`), the drop-down and the
+  a press, and pair presses over the view as iced's own click kinds them
+  (iced_core 0.14.0 `mouse::click`: the same button, a finger's as the
+  left's, at most 300 whole ms and under 6 px apart; the press after a
+  double click a triple, which chooses its row as a plain press does, as
+  iced's `mouse_area` takes only a double as one, and the next a double
+  again). The menus (`menu.interaction` `QMenu`), the drop-down and the
   combo box (`combo_box.interaction` `QComboBox`), a field's and a text
   area's Escape (`input.interaction`, `text_area.interaction`) are
   likewise KDE's only there, else `iced_aw`'s or iced's own: its
-  `PickList` takes no key and its `ComboBox`'s list only Enter, Up and
-  Down. A number field typed into still checks its text as Qt's spin box
-  does under every theme.
+  `PickList` takes no key and its `ComboBox`'s list only Enter, Up, Down,
+  Tab and Shift+Tab, moving as iced's does (wrapping at the ends, a held
+  key's repeats moving too). A number field typed into checks its text as Qt's spin box does
+  only where `input.interaction` is stated; elsewhere as `iced_aw`'s
+  `NumberInput` does, by `FromStr` and the range, the empty text and a
+  `-` alone standing for zero, and it neither selects its number nor puts
+  the last one back.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
   now: its current row keeps its number where rows are added, removed,
@@ -1624,8 +1668,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
   carry no time, and tells a double click by a frame it draws at the
-  interval's end. Presses pair as Qt pairs them, whatever they fall on
-  (probe Q11): a press of the same button as the last press anywhere,
+  interval's end. Where the theme states `list.interaction` or
+  `sidebar.interaction`, presses pair as Qt pairs them, whatever they fall
+  on (probe Q11): a press of the same button as the last press anywhere,
   less than the interval after it and within the theme's
   `timings.double_click_distance_px` of it along each axis (kde-breeze's
   5 logical pixels; where a theme states none, less than iced's own click

@@ -15,8 +15,8 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogEntranceStyle, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
-    WidgetState,
+    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle, Direction,
+    Edges, OverlayDialogPlacement, ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -59,6 +59,9 @@ pub(crate) struct DialogLook {
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
     button_gap: f32,
+    /// Where the buttons stand along the footer (`dialog.button_align`):
+    /// the trailing end where the theme states none.
+    button_align: Option<DialogButtonAlign>,
     rtl: bool,
     comings: Comings,
     /// How far below its place the panel stands at no opacity.
@@ -179,6 +182,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         margin: d.window_margin.unwrap_or_default().max(0.0),
         from_content: d.width_from_content != Some(false),
         button_gap: d.button_gap,
+        button_align: d.button_align,
         rtl: r.context.direction == Direction::Rtl,
         comings: Comings::dialog(r),
         rise: match d.entrance {
@@ -352,8 +356,10 @@ where
     }
 
     /// The buttons under the content, from the leading one to the trailing
-    /// one, `dialog.button_gap` apart at the panel's trailing end: under a
-    /// right-to-left theme at its left, the first one rightmost. Those that
+    /// one, `dialog.button_gap` apart at the end `dialog.button_align`
+    /// names (its start, its middle or its end), the panel's trailing end
+    /// where it names none: under a right-to-left theme the ends swap, the
+    /// first button rightmost. Those that
     /// do not fit beside the others go to a further row, as far below as the
     /// buttons are apart. A space that fills parts the buttons before it
     /// from those after it and does not widen the panel.
@@ -370,6 +376,59 @@ where
         ));
         self.has_footer = true;
         self
+    }
+
+    /// The buttons under the content by their roles, laid as
+    /// [`Self::footer`] lays its own, in the order the theme gives the
+    /// roles (`DialogWidget::button_places`; kde-breeze's Help, Reset,
+    /// Yes, No, the accepting buttons, Apply, Discard, the rejecting ones
+    /// and the application's own actions last, kde-more.md K375, K378),
+    /// else in the order of `buttons`. Each is a [`ButtonKind::Plain`]
+    /// push button of its label, its icon before it where the application
+    /// names one; a press sends `on_press` with the button's index in
+    /// `buttons`. The default button, drawn as `button.body(DEFAULT)`,
+    /// which Enter presses ([`ButtonKind::Default`]): none where the theme
+    /// states none (`dialog.default_button` `None`, kde-breeze's: Return
+    /// and Enter press nothing, K377); where it names a role, the first of
+    /// `buttons` of that role, none where none is (K374); where it states
+    /// none, the one the application marks
+    /// ([`DialogButton::default_where_unstated`]). Escape and a press
+    /// outside the panel send [`Self::on_dismiss`]'s message, as without
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] where the theme states the push button's or the
+    /// default button's style in a form iced cannot draw.
+    pub fn buttons(
+        self,
+        r: &ResolvedTheme,
+        buttons: &[DialogButton],
+        on_press: impl Fn(usize) -> Message,
+    ) -> Mapped<Self> {
+        let (order, default) = role_row(r, buttons);
+        let label_style = r.button.label(WidgetState::NONE);
+        let mut row = Vec::with_capacity(order.len());
+        for index in order {
+            let Some(button) = buttons.get(index) else {
+                continue;
+            };
+            let kind = if default == Some(index) {
+                ButtonKind::Default
+            } else {
+                ButtonKind::Plain
+            };
+            let label = TextLine::new(r, &label_style, button.label.clone());
+            let mut made = Button::new(r, kind, label)?.on_press_maybe(Some(on_press(index)));
+            if let Some(icon) = &button.icon {
+                made = made.icon(icon.clone());
+            }
+            if let Some(id) = &button.id {
+                made = made.id(id.clone());
+            }
+            row.push(Element::from(made));
+        }
+        Ok(self.footer(row))
     }
 
     /// The message Escape, a press and release outside the panel and, where
@@ -397,6 +456,83 @@ where
         self.id = Some(id.into());
         self
     }
+}
+
+/// A button of a [`Dialog`]'s row of roles ([`Dialog::buttons`]): its
+/// role, which gives its place where the theme states the roles' order,
+/// its label and, where the application names one, its icon.
+#[derive(Clone, Debug)]
+pub struct DialogButton {
+    role: DialogButtonRole,
+    label: String,
+    icon: Option<Icon>,
+    id: Option<widget::Id>,
+    default: bool,
+}
+
+impl DialogButton {
+    /// A button of `role` showing `label`.
+    #[must_use]
+    pub fn new(role: DialogButtonRole, label: impl Into<String>) -> Self {
+        Self {
+            role,
+            label: label.into(),
+            icon: None,
+            id: None,
+            default: false,
+        }
+    }
+
+    /// The icon before the label. No theme datum names a role's icon:
+    /// `dialog.button_icons` names OK's and Cancel's alone
+    /// ([`dialog_button_icon`]), and the accepting role holds OK and Save
+    /// alike.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The button's id, for an operation.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// Whether the button is the dialog's default one where the theme
+    /// states no default button (`dialog.default_button` unstated); the
+    /// first one marked is.
+    #[must_use]
+    pub fn default_where_unstated(mut self, default: bool) -> Self {
+        self.default = default;
+        self
+    }
+}
+
+/// The indices into `buttons` from the row's leading end to its trailing
+/// one ([`Dialog::buttons`]), and the default button's index, where there
+/// is one: `DialogWidget::button_places` where it places every button,
+/// else the application's order; the default button as
+/// `dialog.default_button` states it, the application's where it states
+/// none.
+pub(super) fn role_row(r: &ResolvedTheme, buttons: &[DialogButton]) -> (Vec<usize>, Option<usize>) {
+    let roles: Vec<DialogButtonRole> = buttons.iter().map(|button| button.role).collect();
+    let order = r
+        .dialog
+        .button_places(&roles)
+        .map(|places| places.main)
+        .filter(|main| main.len() == buttons.len())
+        .unwrap_or_else(|| (0..buttons.len()).collect());
+    let marked = || buttons.iter().position(|button| button.default);
+    let default = match r.dialog.default_button {
+        Some(DialogDefaultButton::None) => None,
+        Some(DialogDefaultButton::Role(role)) => {
+            buttons.iter().position(|button| button.role == role)
+        }
+        _ => marked(),
+    };
+    (order, default)
 }
 
 /// What a [`Dialog`] keeps from view to view.
@@ -706,10 +842,15 @@ where
             across(above, close.size().width, false),
             beside_top(close.size().height, false),
         );
-        let footer_at = Point::new(
-            across(below, footer.size().width, false),
-            height - foot + below.top,
-        );
+        let footer_width = footer.size().width;
+        let footer_x = match look.button_align {
+            Some(DialogButtonAlign::Start) => across(below, footer_width, true),
+            Some(DialogButtonAlign::Center) => {
+                below.left + ((width - below.x() - footer_width) / 2.0).max(0.0)
+            }
+            _ => across(below, footer_width, false),
+        };
+        let footer_at = Point::new(footer_x, height - foot + below.top);
         let footer = if look.rtl { mirrored(&footer) } else { footer };
         // Kirigami's half up where the theme states its placement (K269);
         // else the exact half, as iced's own containers centre.

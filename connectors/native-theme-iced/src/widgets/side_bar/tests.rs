@@ -359,7 +359,8 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
 /// kde-breeze's other data kept) binds no key: a press still chooses a row
 /// and gives the side bar the focus, and then Up, Down, Home and End choose
 /// nothing and pass on; a press on a row shown in part shows it at once,
-/// no wait stated.
+/// no wait stated; a right or a middle press chooses nothing, and a
+/// Ctrl+click leaves the chosen row selected.
 #[test]
 fn a_side_bar_with_no_interaction_stated_is_press_only() -> TestResult {
     let mut r = kde();
@@ -388,6 +389,28 @@ fn a_side_bar_with_no_interaction_stated_is_press_only() -> TestResult {
         );
     }
     assert_eq!(*chosen.borrow(), vec![0]);
+    // A right or a middle press chooses nothing, as iced's own widgets take
+    // the left button and a finger alone (iced_widget 0.14.2
+    // `src/button.rs`); a Ctrl+click on the chosen row leaves it selected.
+    let (mut window, chosen) = three(&r, 1)?;
+    let second = super::tests::nodes(&window)
+        .1
+        .get(2)
+        .ok_or("no row")?
+        .bounds();
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        window.a_while_later();
+        let press = Event::Mouse(mouse::Event::ButtonPressed(button));
+        assert_eq!(send_told(&mut window, press, at(second.center())).1, 0);
+        let release = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let _ = send(&mut window, release, at(second.center()));
+    }
+    assert_eq!(click(&mut window, 1)?, 0, "a click on the chosen row");
+    let selected = inside(&mut window, 1)?;
+    let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
+    assert_eq!(click(&mut window, 1)?, 0, "a Ctrl+click");
+    assert_eq!(inside(&mut window, 1)?, selected, "still drawn selected");
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
     Ok(())
 }
 

@@ -1238,8 +1238,9 @@ fn tabbed(window: &mut Window<'_>) {
     let _ = window.redraw_at(Instant::now());
 }
 
-/// The expander's header on kde-breeze, as KCollapsibleGroupBox: Tab
-/// reaches it, Space and Enter each toggle it once.
+/// The expander's header on kde-breeze, as KDE's expander header (not
+/// measured: the `[measure 0.8.3] (KDE K243)` entry, item 8): Tab reaches
+/// it, Space and Enter each toggle it once.
 #[test]
 fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult {
     let r = kde();
@@ -1346,8 +1347,8 @@ fn the_expander_underline_is_keyboard_only() -> TestResult {
 }
 
 /// The expander's header toggles at the pointer's press, the release
-/// doing nothing, and the press gives it no focus, as
-/// `KCollapsibleGroupBox::mousePressEvent` and its `Qt::TabFocus`.
+/// doing nothing, and the press gives it no focus, as KDE's expander
+/// header (not measured: the `[measure 0.8.3] (KDE K243)` entry, item 8).
 #[test]
 fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     let r = kde();

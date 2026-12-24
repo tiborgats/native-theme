@@ -560,7 +560,43 @@ where
     })
 }
 
-/// What a [`window_scale_at`] or a [`window_scale_ruled`] states: the
+/// [`window_scale_at`] and [`window_scale_ruled`] in one: the window's
+/// scale, its client area's first device pixel on the screen where the
+/// application knows it, and the theme's raster rule, for an application
+/// that knows its window's origin under a theme that states the rule (each
+/// of the two alone states the other as unknown).
+///
+/// ```rust,ignore
+/// // In view(id):
+/// native_theme_iced::window_scale_ruled_at(
+///     state.scales.get(&id).copied(),
+///     state.origins.get(&id).copied(),
+///     state.resolved.layout.raster_rule,
+///     content,
+/// )
+/// ```
+pub fn window_scale_ruled_at<'a, Message, Renderer>(
+    scale: Option<f32>,
+    origin: Option<Point>,
+    raster_rule: Option<RasterRule>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(WindowScale {
+        scale: Stated {
+            scale,
+            origin,
+            raster: raster_rule,
+        },
+        content: content.into(),
+    })
+}
+
+/// What a [`window_scale_at`], a [`window_scale_ruled`] or a
+/// [`window_scale_ruled_at`] states: the
 /// window's scale, its client area's device origin on the screen and the
 /// theme's raster rule.
 #[derive(Clone, Copy, Debug)]
@@ -1176,5 +1212,63 @@ mod tests {
         let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
         assert_eq!(seen.get(), Some((76.0, 50.0)));
         assert_eq!(origin(), None);
+    }
+
+    /// A widget inside a [`window_scale_ruled_at`] is laid out with both
+    /// its origin and Qt's raster rule stated, neither stated after it; one
+    /// inside a [`window_scale_at`] with its origin and no rule.
+    #[test]
+    fn a_window_scale_ruled_at_states_its_origin_and_its_rule() {
+        type Heard = Option<(Option<(f64, f64)>, bool)>;
+        struct Seen(Rc<Cell<Heard>>);
+        impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Seen
+        where
+            Renderer: iced_core::Renderer,
+        {
+            fn size(&self) -> Size<Length> {
+                Size::new(Length::Shrink, Length::Shrink)
+            }
+
+            fn layout(
+                &mut self,
+                _tree: &mut Tree,
+                _renderer: &Renderer,
+                _limits: &layout::Limits,
+            ) -> layout::Node {
+                self.0.set(Some((origin(), qt_raster())));
+                layout::Node::new(Size::ZERO)
+            }
+
+            fn draw(
+                &self,
+                _tree: &Tree,
+                _renderer: &mut Renderer,
+                _theme: &Theme,
+                _style: &renderer::Style,
+                _layout: Layout<'_>,
+                _cursor: mouse::Cursor,
+                _viewport: &Rectangle,
+            ) {
+            }
+        }
+        let limits = layout::Limits::new(Size::ZERO, Size::new(10.0, 10.0));
+        let seen = Rc::new(Cell::new(None));
+        let probe: Element<'_, (), Theme, ()> = Element::new(Seen(Rc::clone(&seen)));
+        let mut element = window_scale_ruled_at(
+            Some(0.75),
+            Some(Point::new(76.2, 49.8)),
+            Some(RasterRule::QtRaster),
+            probe,
+        );
+        let mut tree = Tree::new(&element);
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some((Some((76.0, 50.0)), true)));
+        assert_eq!((origin(), qt_raster()), (None, false));
+
+        let probe: Element<'_, (), Theme, ()> = Element::new(Seen(Rc::clone(&seen)));
+        let mut element = window_scale_at(Some(0.75), Some(Point::new(76.2, 49.8)), probe);
+        let mut tree = Tree::new(&element);
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some((Some((76.0, 50.0)), false)));
     }
 }

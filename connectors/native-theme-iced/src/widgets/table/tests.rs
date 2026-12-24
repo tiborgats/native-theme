@@ -5750,7 +5750,10 @@ fn above_one_rows_lie_on_device_rows_only_under_qts_rule() -> TestResult {
                 .into();
             let shifted: El<'static> =
                 iced_widget::column![iced_widget::Space::new().height(f32::from(dy)), table].into();
-            let ruled = crate::widgets::window_scale_ruled(Some(scale), rule, shifted);
+            let ruled = match rule {
+                Some(_) => crate::widgets::window_scale_ruled(Some(scale), rule, shifted),
+                None => crate::widgets::window_scale(Some(scale), shifted),
+            };
             let mut window = Window::new(ruled, SIZE)?;
             let table = Layout::new(&window.node)
                 .children()

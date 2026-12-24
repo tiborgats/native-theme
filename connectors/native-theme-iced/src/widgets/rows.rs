@@ -281,6 +281,9 @@ pub(crate) struct Candidate {
     point: Option<Point>,
     /// `timings.double_click_distance_px`, where stated.
     distance: Option<f32>,
+    /// Whether the view pairs presses as Qt does ([`RowsLook::qt`]), else
+    /// as iced's own click ([`pairing_button`]).
+    qt: bool,
 }
 
 impl Candidate {
@@ -306,11 +309,11 @@ impl Candidate {
     }
 
     /// Whether `event`, a press with the pointer at `point`, pairs with
-    /// this one as a double-click press: by the same button, [`Self::near`]
-    /// it (probe Q10, K537: a press of another button between breaks
-    /// the pair).
+    /// this one as a double-click press: by the same button
+    /// ([`pairing_button`]), [`Self::near`] it (probe Q10, K537: a press of
+    /// another button between breaks the pair).
     pub(crate) fn pairs(&self, event: &Event, point: Option<Point>) -> bool {
-        is_press(event) && press_button(event) == self.button && self.near(point)
+        chooses(event, self.qt) && pairing_button(event, self.qt) == self.button && self.near(point)
     }
 
     /// Whether a double-click press at `place` is a double click: on the
@@ -425,11 +428,20 @@ impl Current {
     /// tells by its frames, a frame drawn at the interval's end
     /// ([`Self::waited`]): before the first frame after the press, and
     /// while no frame has been drawn from the interval's end on. None where
-    /// the theme states no interval.
+    /// the theme states no interval. Where the view pairs presses as iced's
+    /// own click does (not `qt`), the interval is iced's
+    /// ([`ICED_CLICK_INTERVAL`]), and a press that
+    /// was itself a double click pairs with none: the click after a
+    /// `Kind::Double` is a `Kind::Triple`, which no widget of iced's that
+    /// reads a row's clicks takes as a double click (iced_widget 0.14.2
+    /// `mouse_area.rs`: `on_press` at every press, `on_double_click` at a
+    /// `Kind::Double` alone), and the one after that a `Kind::Double`
+    /// again (`Kind::next`).
     pub(crate) fn double_candidate(
         &self,
         interval: Option<Duration>,
         distance: Option<f32>,
+        qt: bool,
     ) -> Option<Candidate> {
         let last = self.last.filter(|last| !last.paired)?;
         let within = match (last.at, self.frame) {
@@ -441,6 +453,7 @@ impl Current {
             button: last.button,
             point: last.point,
             distance,
+            qt,
         })
     }
 
@@ -700,11 +713,41 @@ pub(crate) fn is_press(event: &Event) -> bool {
     )
 }
 
+/// Whether `event` presses a row or a view of the model `qt` names: every
+/// press [`is_press`] takes where `qt`; else the left button's and a
+/// finger's alone, as iced's own widgets take a press (iced_widget 0.14.2
+/// `src/button.rs`, `src/pick_list.rs`: `mouse::Button::Left` and
+/// `touch::Event::FingerPressed`).
+pub(crate) fn chooses(event: &Event, qt: bool) -> bool {
+    if qt {
+        is_press(event)
+    } else {
+        matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        )
+    }
+}
+
 /// The button `event` presses, where it presses one: none for a finger.
 pub(crate) fn press_button(event: &Event) -> Option<mouse::Button> {
     match event {
         Event::Mouse(mouse::Event::ButtonPressed(button)) => Some(*button),
         _ => None,
+    }
+}
+
+/// The button a press [`chooses`] by pairs by: under Qt's pairing (`qt`)
+/// its own, none for a finger (K537); under iced's own click the left
+/// button's for a finger too, as iced_widget 0.14.2 `mouse_area.rs` makes
+/// its click of either (`mouse::Click::new(position, mouse::Button::Left,
+/// ..)`).
+pub(crate) fn pairing_button(event: &Event, qt: bool) -> Option<mouse::Button> {
+    if qt {
+        press_button(event)
+    } else {
+        Some(mouse::Button::Left)
     }
 }
 
@@ -1116,8 +1159,9 @@ pub(crate) enum Keys {
     /// Up, Down, Home, End, Page Up and Page Down; [`key_move`] makes the
     /// first row current where none is (K271 (6)).
     List,
-    /// A table's that selects rows, as `QTableView::moveCursor` moves its
-    /// current cell: Up, Down, Page Up and Page Down move the row; Control
+    /// A table's that selects rows, as KDE's table was measured to move its
+    /// current cell (kde-more.md K271, K296): Up, Down, Page Up and Page
+    /// Down move the row; Control
     /// with Home or End chooses the first or the last row; Home and End
     /// alone move the column, which leaves the row as it is; [`key_move`]
     /// makes the first row current where none is.
@@ -1193,9 +1237,11 @@ pub(crate) fn double_click(r: &ResolvedTheme) -> Option<Duration> {
 }
 
 /// The interval iced's own click counts a second press in as a double
-/// click: at most 300 ms after the first (iced_core 0.14.0 `mouse::click`,
-/// `Click::is_consecutive`).
-const ICED_CLICK_INTERVAL: Duration = Duration::from_millis(300);
+/// click, which [`Current::double_candidate`] ends before its end: at most
+/// 300 whole milliseconds after the first (iced_core 0.14.0
+/// `mouse::click`, `Click::is_consecutive`: `duration.as_millis() <= 300`,
+/// the milliseconds counted down), so less than 301 ms.
+const ICED_CLICK_INTERVAL: Duration = Duration::from_millis(301);
 
 /// The double-click interval and distance of a press on a row of a view
 /// that runs Qt's item view model where `qt`: `timings.double_click_ms`
@@ -1733,9 +1779,11 @@ where
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
-        let candidate = state
-            .current
-            .double_candidate(self.look.double_click, self.look.double_distance);
+        let candidate = state.current.double_candidate(
+            self.look.double_click,
+            self.look.double_distance,
+            self.look.qt,
+        );
         (self.view.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.view.modifiers.set(state.modifiers);
         let was_captured = shell.is_event_captured();
@@ -1756,7 +1804,7 @@ where
         let mut reveal = None;
         let mut ended = None;
         let mut empty_press = false;
-        if is_press(event) {
+        if chooses(event, self.look.qt) {
             let kept = keeps_press(event);
             if !over {
                 if kept {
@@ -1806,13 +1854,16 @@ where
             state.current.press(timed);
             shell.request_redraw();
         }
-        if is_press(event) {
+        // Qt pairs every press the view hears, in it or out of it; iced's
+        // click is made of presses over the widget alone (iced_core 0.14.0
+        // `mouse::click`).
+        if chooses(event, self.look.qt) && (self.look.qt || over) {
             let first = self.view.double.get();
             let place = match first {
                 Some(first) if doubled => first.place,
                 _ => pressed.map(|row| (row, 0)),
             };
-            let button = press_button(event);
+            let button = pairing_button(event, self.look.qt);
             (state.current).pressed_any(place, button, cursor.position(), first.is_some());
             if self.look.double_click.is_some() {
                 shell.request_redraw();
@@ -1944,14 +1995,23 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
-            match self.look.double_click.zip(self.look.reveal_wait) {
-                Some(times) => match state.current.waited(*now, times, shown.0) {
-                    Some(Waited::Until(end)) => shell.request_redraw_at(end),
-                    Some(Waited::Ended) => ended = self.current(state).map(|row| (row, None)),
-                    None => {}
-                },
+            match (self.look.double_click, self.look.reveal_wait) {
+                (Some(interval), wait) => {
+                    // Where no wait follows a press, the frames still tell
+                    // the double click's interval, and a wait another theme
+                    // started ends.
+                    if wait.is_none() {
+                        state.current.unwait();
+                    }
+                    let times = (interval, wait.unwrap_or_default());
+                    match state.current.waited(*now, times, shown.0) {
+                        Some(Waited::Until(end)) => shell.request_redraw_at(end),
+                        Some(Waited::Ended) => ended = self.current(state).map(|row| (row, None)),
+                        None => {}
+                    }
+                }
                 // A theme that states no interval ends a wait another started.
-                None => state.current.unwait(),
+                (None, _) => state.current.unwait(),
             }
         }
         // Where a row's place before a change of the rows is not known, its
@@ -2431,7 +2491,7 @@ where
             state.pressed = None;
             state.toggles = None;
         } else if !shell.is_event_captured() {
-            if is_press(event) {
+            if chooses(event, self.look.qt) {
                 let double =
                     (hit.zip(self.view.double.get())).is_some_and(|(i, first)| first.takes((i, 0)));
                 state.toggles = None;
@@ -2455,8 +2515,8 @@ where
                     // leaves it current (K271 (3)), at the release on the
                     // row, as KDE's views of one chosen row do
                     // (SingleSelection: probe G6, K447; probe Q11, K554),
-                    // as iced's do not.
-                    state.toggles = (control && selected).then_some(i);
+                    // as iced's do not: where the view runs Qt's model.
+                    state.toggles = (self.look.qt && control && selected).then_some(i);
                     self.view.hit.set(true);
                     self.view.pressed_row.set(Some(i));
                     if keeps_press(event) {

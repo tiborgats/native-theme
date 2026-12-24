@@ -179,8 +179,9 @@ type Face = Arc<TextWidthFace<Bytes>>;
 /// ([`TextWidthFace::at_default_instance`]).
 type Drawn = (u16, u16, native_theme::FontStyle);
 
-/// The faces texts were measured in, one per face of iced's font system
-/// and the font it is drawn as where a face with variation axes is taken
+/// The faces texts were measured in: one per face of iced's font system
+/// that K251's rule reads as it is, keyed by its id alone (`None` in the
+/// key), and one per face with variation axes and font it is drawn as
 /// (`None` for one K251's rule cannot measure in), so that a face is read,
 /// and the auto-hinter's filing of its glyphs computed, once; all dropped
 /// when the font system's version changes, as a font loaded since may have
@@ -194,8 +195,9 @@ struct Faces {
 impl Faces {
     /// The face `id` of the font system at `version`, read from what `font`
     /// gives (its bytes and its index in them) where it is not kept yet: a
-    /// face without variation axes, or, where `drawn` names the font it is
-    /// drawn as, one drawn at its default instance (K323, M45).
+    /// face without variation axes, whatever `drawn` says; else, where
+    /// `drawn` names the font it is drawn as, one drawn at its default
+    /// instance (K323, M45).
     fn face(
         &mut self,
         version: Version,
@@ -206,18 +208,34 @@ impl Faces {
             self.faces.clear();
             self.version = Some(version);
         }
-        self.faces
-            .entry((id, drawn))
+        let mut font = Some(font);
+        let mut loaded = None;
+        let fixed = self
+            .faces
+            .entry((id, None))
             .or_insert_with(|| {
-                let (font, index) = font()?;
-                if let Some(face) = TextWidthFace::new(Bytes(Arc::clone(&font)), index) {
-                    return Some(Arc::new(face));
-                }
-                let (weight, width, style) = drawn?;
-                TextWidthFace::at_default_instance(Bytes(font), index, weight, width, style)
-                    .map(Arc::new)
+                loaded = font.take().and_then(|font| font());
+                loaded.as_ref().and_then(|(bytes, index)| {
+                    TextWidthFace::new(Bytes(Arc::clone(bytes)), *index).map(Arc::new)
+                })
             })
-            .clone()
+            .clone();
+        let Some(drawn) = drawn.filter(|_| fixed.is_none()) else {
+            return fixed;
+        };
+        if let Some(kept) = self.faces.get(&(id, Some(drawn))) {
+            return kept.clone();
+        }
+        if loaded.is_none() {
+            loaded = font.take().and_then(|font| font());
+        }
+        let (weight, width, style) = drawn;
+        let varied = loaded.and_then(|(bytes, index)| {
+            TextWidthFace::at_default_instance(Bytes(bytes), index, weight, width, style)
+                .map(Arc::new)
+        });
+        self.faces.insert((id, Some(drawn)), varied.clone());
+        varied
     }
 }
 
@@ -1128,6 +1146,18 @@ mod tests {
         let first = measure(&mut faces, version).ok_or("not read")?;
         let second = measure(&mut faces, version).ok_or("not kept")?;
         assert!(Arc::ptr_eq(&first, &second), "the face kept");
+        // A face without variation axes is kept by its id alone, whatever
+        // font it is drawn as.
+        let bold = (700, 5, native_theme::FontStyle::Normal);
+        let mut read_drawn = 0;
+        let drawn = faces
+            .face(version, (id, Some(bold)), || {
+                read_drawn += 1;
+                Some((Arc::clone(&font), index))
+            })
+            .ok_or("not kept for a drawn font")?;
+        assert!(Arc::ptr_eq(&first, &drawn), "the face kept by its id");
+        assert_eq!(read_drawn, 0, "not read again for a drawn font");
         // The kept version cleared: no longer the font system's, the kept
         // faces are dropped.
         faces.version = None;

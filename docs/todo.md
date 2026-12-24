@@ -2336,6 +2336,16 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K181) iOS's and Material's centring of a menu item's label, as the 0.8.4 entry above for
       the desktops: UIKit's and Compose's menus; `ios-13`'s and `material`'s `menu.label_centring` follows, `None`
       until then. Crate: native-theme; size S; checked: kde-more.md K181; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K181) The iced connector lays a menu item's label by Qt's rule, not by the formula
+      `menu.label_centring` defines: `widgets/marked.rs` `entry_middle` puts the label at the room's top plus the
+      ceiling of half the spare room the item's stated paddings leave, the odd pixel above it, where
+      `WholePixelCentring::OddPixelBelow` (`layout.rs`) puts it at `floor((H − h) / 2)`, the odd pixel below, and
+      `MenuWidget::label_centring`'s doc names a room of `max(L, 20) + 1` inside a padding of 4 above and below.
+      kde-breeze states `menu.item`'s padding 4 above and 5 below, under which both give K181's rows, so the values
+      are right; a theme file with an even padding that states `OddPixelBelow` gets the odd pixel above. The core
+      makes the field's doc and kde-breeze's padding agree in its next round; then lay the label by the datum's own
+      formula, in the room the datum names. Crate: iced; size S; checked: the review of iced round 46 (S2), the
+      test `a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
       the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
       code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
@@ -2482,6 +2492,17 @@ data's shape, or under every preset, on the datum.
       at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
       round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
       0.8.3.
+- [ ] [error 0.8.3] (KDE K152) The gpui showcase's Basic table lays its header and its rows 24 high under
+      kde-breeze, which states a table's rows 30 high, the grid line included (`presets/kde.rs` `TABLE_ROW_HEIGHT`,
+      the table variant's `list.row` least height; kde-more.md K152), where iced lays them 30 and egui 30 apart:
+      in the layout dumps of the parity run of iced round 46 (the gpui showcase of `v0.8.3-merge` at 23b6e20e1,
+      kde-breeze light and dark, at rest and with the Theme menu open) `basic.table.header.h` and `row_1.h` are
+      24, `basic.table.frame.h` 74 against iced's 94, and `basic.column_5.h` 426 against 446. The cause in the gpui
+      connector or showcase was not read; build the gpui lane's head first, as the binary may lag it. Read
+      `list.row(NONE)`'s least height for a table's rows, and lay the header as the other two showcases do.
+      Crate: gpui; size S; checked: the review of iced round 46 (M4), the dumps named, the parity group of
+      `kde-breeze:basic.column_5.h` in `docs/showcase-exceptions.toml`, which goes with this entry; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
@@ -3704,6 +3725,21 @@ What is still open on the iced side:
       (`widgets::Table`), the tick marks (`widgets::Slider`), the tab's least size (`widgets::TabBar`), the side
       bar's and list's corners, the menu's text colours, the progress bar's least width, the tooltip's widest, the
       pane lines at rest, the font family. Left for iced: each traced to its test, and `list.row_height` checked.
+      *iced, 2026-12-24 (iced round 47), each receiver traced to its test:* the scroll handle's least length
+      (`scrollbar.thumb` least length, `widgets::scroll`): `the_handle_is_its_share` (at least 20 for content 100
+      times the view); the tick marks (`widgets::Slider`, `slider.tick_length`): `a_mark_under_each_value_at_the_handles_centre`;
+      the tab's least size (`widgets::TabBar`): `the_bar_is_as_tall_as_breeze_states` (30 high, 80 wide, U64,
+      U65); the tooltip's widest (`tooltip.panel.max_size[0]`): `the_panel_is_its_text_padding_and_line` (wider
+      than 264 wraps, U43); the progress bar's least width (`progress_bar.track.min_size[0]`, read in
+      `widgets/progress_bar.rs` and tested by nothing until now): the new `a_bar_is_at_least_its_stated_least_width`;
+      the menu's text colours: `row_states_and_shortcut` (`menu.item_label`, `menu.shortcut` by state); the list's
+      corners: `a_highlight_is_rounded_only_at_the_frames_corners`; the font family:
+      `a_held_family_keeps_the_theme_family_and_weight` and the other `font_database.rs` tests; the pane grid's
+      lines: `a_pane_grid_keeps_iceds_own_per_property` covers the hovered and picked split only, so "the pane
+      lines at rest" has no test of its own here, and the table's style and the side bar's corners were not
+      traced to a test this round. `list.row_height` is no field of the 0.8 model: a row's least height is
+      `list.row(NONE).min_size[1]`, which `widgets::List` reads (`widgets/list.rs`, the row's `min_height`):
+      `kde_rows_are_24_and_26_with_an_icon`; `SelectionList::new_with`'s padding is no longer the way.
 - [ ] [error 0.8.3] (backlog 3622) iced_aw 0.14.1 defects found by the showcase self-tests, worth filing:
       `ContextMenu::operate` hands the open popup the underlay's layout
       (`context_menu.rs:176-200`), which panics any `iced_test` selector
@@ -4640,6 +4676,18 @@ iced's parts of those rows is built.
       K376). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
       default button). Lane: iced; no file of the crate reads `button_roles`, `button_places`, `button_align` or `default_button` (the core's part
       built in core round 25).
+      *iced, 2026-12-24 (iced round 47):* the widget's part is built: `Dialog::buttons(r, &buttons, on_press)`
+      with `DialogButton` (role, label, the application's icon and id, `default_where_unstated`), the order of
+      `button_places` (else the application's), `button_align` read for `footer` and `buttons` alike, the
+      default button as `default_button` states it (tests `a_row_of_roles_stands_in_the_theme_s_order_at_its_end`,
+      84 x 34 boxes 8 + 90 i from the trailing edge both ways, `a_row_of_roles_stands_where_the_theme_aligns_it`,
+      `a_row_of_roles_takes_the_theme_s_default_button`). Left: the showcase's demo, as the iced showcase has no
+      dialog with a button row (its Command Palette, Preferences and About dialogs have none) and the parity run
+      compares the three showcases' dumps by element, so the demo comes with egui's and gpui's (their K66 entries
+      are open); and K377's focus, which this does not build: Kirigami's dialog opens with the focus on no button
+      and Return on a button Tab reached does nothing, where `Dialog` opens on its first control and a push
+      button takes Return (K234, K584 to K586, Qt Widgets' dialog); which of the two kde-breeze's dialog follows
+      wants a datum or a ruling.
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (K350): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
@@ -6448,10 +6496,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       material-3 states no space between tabs, and egui then leaves 6 px where the two others leave none; the
       preset should state it. Size S; checked: snapshots tab.item_gap null; material.md has no row; release in
       the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 1013) `adwaita:basic.tabs.bar.w` and 3 more: as 400: iced's tabs are 66 px
-      wide where Adwaita states 64 (gnome.md 2.33 makes it 54). Size S; checked: as 400; the figures are the
-      reason's; release in the sorting: 0.8.4.
-
 ### Showcase exceptions: [gpui]
 
 - [ ] [error 0.8.4] (exceptions 30) AttachmentActions: no sample shows it: the action buttons of an
@@ -6636,15 +6680,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       K743 and K744 read lists of one level. Crate: native-theme; size S; checked: K743 to K745. Run: Markdown
       lists of two and three levels, bulleted and numbered, and a quote in a quote: each level's text cursor, its
       marker's glyph and place; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K743) Rich text list spacing laid by the connector has no source; waits for the core
-      datum (rich_text list spacing) and the maintainer's ruling on iced_widget 0.14.2's 0.75 and 0.6. Where the
-      theme states a list's `bullet`, `bullet_gap` or `list_indent` (a numbered list: `list_indent`), the iced
-      connector's `widgets::RichText` lays the list itself, its items and an item's blocks the document's spacing
-      (`markdown::Settings::spacing`) apart, which no theme datum states; iced's own lists lay 0.75 and 0.6 of it
-      (iced_widget 0.14.2 `src/markdown.rs`, `unordered_list`, `ordered_list`), and K743 reads Qt's items 6 px
-      apart. So a theme stating only `bullet_gap` moves the items apart. Lay them at the datum once the core
-      states it, else at the ruling's factors. Crate: iced; size S; checked: the review of iced round 45 (M2);
-      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K743) Rich text list spacing laid by the connector has no source; waits for core r60's
+      rich_text spacing datum. Where the theme states a list's `bullet`, `bullet_gap` or `list_indent` (a numbered
+      list: `list_indent`), the iced connector's `widgets::RichText` lays the list itself, its items and an item's
+      blocks the document's spacing (`markdown::Settings::spacing`) apart, which no theme datum states; iced's own
+      lists lay other spacings (iced_widget 0.14.2 `src/markdown.rs`, `unordered_list`, `ordered_list`), and KDE's
+      is one block margin, floor(pixel size / 2) (probe Q36; K743 reads Qt's items 6 px apart). So a theme stating
+      only `bullet_gap` moves the items apart. Decided (the coordinator, 2026-12-24, after probe Q36): where the
+      theme states the spacing (core round 60's `rich_text` datum, kde-breeze's), the connector lays its own list
+      with it; where the spacing is `None`, it draws iced's own list unchanged (`self.inner.unordered_list`,
+      `ordered_list`), even where the theme states a bullet's look; iced's factors are never written in the
+      connector. Crate: iced; size S; checked: the review of iced round 45 (M2), probe Q36; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from

@@ -1536,6 +1536,47 @@ pub(crate) fn row_for_key(
     }
 }
 
+/// The row of a list of `count` rows that `key` moves the row `current` to,
+/// with Shift held where `shift`, as iced's own `ComboBox` moves its list's
+/// hovered option (iced_widget 0.14.2 `src/combo_box.rs`, `update`): Up,
+/// and Tab with Shift, to the row above, from the first to the last; Down
+/// without Shift, and Tab without it, to the row below, from the last to
+/// the first; from no row to the first; every press, a held key's repeats
+/// too. `None` for another key; `Some(None)` where the list has no rows,
+/// whose key iced's list takes all the same.
+pub(crate) fn iced_row_for_key(
+    count: usize,
+    current: Option<usize>,
+    key: &keyboard::Key,
+    shift: bool,
+) -> Option<Option<usize>> {
+    use keyboard::key::Named;
+    let keyboard::Key::Named(named) = key else {
+        return None;
+    };
+    let up = match named {
+        Named::ArrowUp => true,
+        Named::Tab => shift,
+        Named::ArrowDown if !shift => false,
+        _ => return None,
+    };
+    let Some(last) = count.checked_sub(1) else {
+        return Some(None);
+    };
+    Some(Some(match current {
+        None => 0,
+        Some(row) if up => {
+            if row == 0 {
+                last
+            } else {
+                row.saturating_sub(1)
+            }
+        }
+        Some(row) if row >= last => 0,
+        Some(row) => row.saturating_add(1).min(last),
+    }))
+}
+
 impl<'b, T, Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
     for ListOverlay<'b, T, Message, Renderer>
 where
@@ -1662,21 +1703,33 @@ where
         }
         let bounds = layout.bounds();
         if let Event::Keyboard(keyboard::Event::KeyPressed {
-            key, text, repeat, ..
+            key,
+            text,
+            repeat,
+            modifiers,
+            ..
         }) = event
             && (self.qt_keys || self.keys == ListKeys::Arrows)
         {
             // Where the theme states no combo box model, the editable combo
-            // box's open list takes Enter, Up and Down alone, the keys iced's
-            // own `ComboBox` gives its list (iced_widget 0.14.2
-            // `combo_box.rs`), and the drop-down's none, as iced's
-            // `PickList`'s menu takes none.
-            let iced_keys = matches!(
-                key,
-                keyboard::Key::Named(Named::Enter | Named::ArrowUp | Named::ArrowDown)
-            );
+            // box's open list takes the keys iced's own `ComboBox` gives its
+            // list, as it moves by them ([`iced_row_for_key`]), and the
+            // drop-down's none, as iced's `PickList`'s menu takes none.
+            if !self.qt_keys
+                && !matches!(key, keyboard::Key::Named(Named::Enter))
+                && let Some(row) =
+                    iced_row_for_key(self.texts.len(), self.current.get(), key, modifiers.shift())
+            {
+                if row.is_some() {
+                    self.current.set(row);
+                    self.reveal(layout, renderer);
+                }
+                shell.request_redraw();
+                shell.capture_event();
+                return;
+            }
             let handled = match key {
-                _ if !self.qt_keys && !iced_keys => false,
+                _ if !self.qt_keys && !matches!(key, keyboard::Key::Named(Named::Enter)) => false,
                 // Enter and Return choose the current row and close. Where
                 // the theme says so they still reach the window, as Qt's
                 // popup passes them on to its combo box's parent (K185),

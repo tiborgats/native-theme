@@ -32,6 +32,8 @@ enum Msg {
     Edited(iced_widget::text_editor::Action),
     /// A number the number field sent.
     Number(i32),
+    /// The button of a row of roles at this index pressed.
+    Role(usize),
 }
 
 /// The application: what its view shows and what it was sent.
@@ -96,7 +98,7 @@ impl App {
             Msg::Typed(text) => self.typed.clone_from(text),
             Msg::Number(number) => self.number = *number,
             Msg::Edited(action) => self.area.perform(action.clone()),
-            Msg::Inner | Msg::Submitted | Msg::Picked(_) => {}
+            Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Role(_) => {}
         }
         self.log.push(message);
     }
@@ -2336,6 +2338,134 @@ fn a_space_that_fills_parts_the_buttons() -> TestResult {
     let at = panel(&mut stage)?;
     let buttons = help.width + ok.width + cancel.width;
     assert_about(at.width, buttons + gap * 3.0 + 16.0);
+    Ok(())
+}
+
+/// A row of roles given as Cancel, Apply, OK and Help, Help marked the
+/// default where the theme states none.
+fn roled(app: &App) -> Mapped<View<'_>> {
+    use native_theme::DialogButtonRole as Role;
+    let r = &app.r;
+    let buttons = [
+        DialogButton::new(Role::Reject, "Cancel").id("Cancel"),
+        DialogButton::new(Role::Apply, "Apply").id("Apply"),
+        DialogButton::new(Role::Accept, "OK").id("OK"),
+        (DialogButton::new(Role::Help, "Help").id("Help")).default_where_unstated(true),
+    ];
+    Ok(Dialog::new(r, app.window()?, app.body()?)?
+        .buttons(r, &buttons, Msg::Role)?
+        .on_dismiss(Msg::Away)
+        .open(app.open)
+        .id("dialog")
+        .into())
+}
+
+/// K375, K376: a row of roles under kde-breeze stands in its roles'
+/// order, Help, OK, Apply, Cancel, one block at the footer's trailing end:
+/// in a footer padded 8, boxes 84 wide 6 apart, the i-th from the
+/// trailing end 8 + 84 + 90 i from the panel's trailing edge; from right
+/// to left an exact mirror, the same widths. A press sends the button's
+/// index in the application's order.
+#[test]
+fn a_row_of_roles_stands_in_the_theme_s_order_at_its_end() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = Model::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        assert_eq!(r.dialog.button_gap, 6.0);
+        let mut stage = Stage::of(App::new(r, Content::Box(500.0, 20.0)), roled)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        let at = panel(&mut stage)?;
+        for (i, name) in ["Cancel", "Apply", "OK", "Help"].into_iter().enumerate() {
+            let bounds = stage.bounds(name)?;
+            assert_eq!(bounds.size(), Size::new(84.0, 34.0), "{direction:?} {name}");
+            let from_end = match direction {
+                Direction::Rtl => bounds.x - at.x,
+                _ => at.x + at.width - bounds.x - bounds.width,
+            };
+            let want = 8.0 + 90.0 * i as f32;
+            assert!(
+                (from_end - want).abs() < 1.0,
+                "{direction:?} {name}: {from_end}"
+            );
+        }
+        let cancel = stage.bounds("Cancel")?;
+        stage.click(cancel.center())?;
+        assert_eq!(stage.log(), [Msg::Role(0)], "{direction:?}");
+    }
+    Ok(())
+}
+
+/// `dialog.button_align`: at the footer's start, its middle or its end,
+/// the end where the theme names none; the start the right one from right
+/// to left.
+#[test]
+fn a_row_of_roles_stands_where_the_theme_aligns_it() -> TestResult {
+    for (align, direction) in [
+        (Some(DialogButtonAlign::Start), Direction::Ltr),
+        (Some(DialogButtonAlign::Start), Direction::Rtl),
+        (Some(DialogButtonAlign::Center), Direction::Ltr),
+        (None, Direction::Ltr),
+    ] {
+        let mut r = Model::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        r.dialog.button_align = align;
+        let mut stage = Stage::of(App::new(r, Content::Box(500.0, 20.0)), roled)?;
+        let at = panel(&mut stage)?;
+        let (help, cancel) = (stage.bounds("Help")?, stage.bounds("Cancel")?);
+        let (first, last) = match direction {
+            Direction::Rtl => (cancel.x, help.x + help.width),
+            _ => (help.x, cancel.x + cancel.width),
+        };
+        let (before, after) = (first - at.x, at.x + at.width - last);
+        let case = format!("{align:?} {direction:?}");
+        match (align, direction) {
+            (Some(DialogButtonAlign::Start), Direction::Ltr) => {
+                assert!((before - 8.0).abs() < 1.0, "{case}: {before}");
+            }
+            (Some(DialogButtonAlign::Start), _) => {
+                assert!((after - 8.0).abs() < 1.0, "{case}: {after}");
+            }
+            (Some(DialogButtonAlign::Center), _) => {
+                assert!((before - after).abs() < 1.0, "{case}: {before} {after}");
+            }
+            _ => assert!((after - 8.0).abs() < 1.0, "{case}: {after}"),
+        }
+    }
+    Ok(())
+}
+
+/// The default button of a row of roles, which Enter that the focused
+/// field takes not presses: none under kde-breeze (`dialog.default_button`
+/// `None`, K377); the first button of the role it names (OK, the
+/// accepting one, K374); the application's (Help) where it states none.
+#[test]
+fn a_row_of_roles_takes_the_theme_s_default_button() -> TestResult {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
+    let kde_default = kde().dialog.default_button;
+    assert_eq!(kde_default, Some(DialogDefaultButton::None));
+    for (default, want) in [
+        (kde_default, Vec::new()),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Accept)),
+            vec![Msg::Role(2)],
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Yes)),
+            Vec::new(),
+        ),
+        (None, vec![Msg::Role(3)]),
+    ] {
+        let mut r = kde();
+        r.dialog.default_button = default;
+        let mut stage = Stage::of(App::new(r, Content::Form), roled)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.key(Named::Enter)?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), want, "{default:?}");
+    }
     Ok(())
 }
 

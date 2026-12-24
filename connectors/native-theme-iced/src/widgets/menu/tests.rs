@@ -1267,6 +1267,62 @@ fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
     Ok(())
 }
 
+/// Review 46, S4: under Adwaita, which states no menu model, none of
+/// Qt's bindings act. With File's menu open by a click, Down, Up, End, a
+/// row's letter with Alt and without, Return and Escape make no row
+/// current, trigger nothing and leave the menu open, as `iced_aw`'s
+/// `MenuBar` takes no key (iced_aw 0.14.1 `src/widget/menu/`); a context
+/// menu's letters, Down and Return do nothing either, the menu open, and
+/// Escape closes it, as `iced_aw`'s context menu does (iced_aw 0.14.1
+/// `src/widget/overlay/context_menu.rs`, `update`).
+#[test]
+fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.menu.interaction, None);
+    let (mut window, titles) = q15_bar(&r, false)?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    assert_eq!(open(&mut window).len(), 1, "File's menu open");
+    for key in [Named::ArrowDown, Named::ArrowUp, Named::End, Named::Enter] {
+        assert_eq!(key_at(&mut window, key, file), 0, "{key:?}");
+        assert_eq!(current(&window)?, (Vec::new(), None), "{key:?}");
+        assert_eq!(open(&mut window).len(), 1, "{key:?} leaves it open");
+    }
+    for modifiers in [Modifiers::empty(), Modifiers::ALT] {
+        assert_eq!(typed_at(&mut window, letter("n", modifiers), file), 0);
+        assert_eq!(current(&window)?, (Vec::new(), None), "{modifiers:?}+n");
+        assert_eq!(open(&mut window).len(), 1, "{modifiers:?}+n");
+    }
+    assert_eq!(key_at(&mut window, Named::Escape, file), 0, "Escape");
+    assert_eq!(open(&mut window).len(), 1, "Escape leaves the bar's menu");
+
+    let mut window = context_window(&r)?;
+    let place = Point::new(100.0, 80.0);
+    right_click(&mut window, place);
+    assert!(
+        context_open(&mut window).is_some(),
+        "a right click opens it"
+    );
+    for (key, modifiers) in [("p", Modifiers::empty()), ("a", Modifiers::ALT)] {
+        let (_, told) = send_told(&mut window, letter(key, modifiers), at(place));
+        assert_eq!(told, 0, "{modifiers:?}+{key}");
+        assert!(context_open(&mut window).is_some(), "{modifiers:?}+{key}");
+    }
+    for key in [Named::ArrowDown, Named::Enter] {
+        assert_eq!(key_at(&mut window, key, place), 0, "{key:?}");
+        assert!(
+            context_open(&mut window).is_some(),
+            "{key:?} leaves it open"
+        );
+    }
+    assert_eq!(key_at(&mut window, Named::Escape, place), 0, "Escape");
+    assert!(context_open(&mut window).is_none(), "closed by Escape");
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn in the label's colour at rest.
 #[test]

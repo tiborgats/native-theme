@@ -1,6 +1,8 @@
 //! The part painter on a real window (spec I1): the window's scale handed
-//! in by `window_scale_changes` and `window_scale` as the README shows
-//! them, a part whose shadow is KDE's popover (K11), and each
+//! in by `window_scale_changes` and `window_scale` (the README shows
+//! `window_scale_ruled`, which also states the theme's raster rule; this
+//! example reads the painter's pixels under no rule), a part whose shadow
+//! is KDE's popover (K11), and each
 //! `iced::window::screenshot` read back against S §4: its `scale_factor`
 //! the scale handed in, the formula's shadow over white within one step at
 //! every pixel outside the box, the inside untouched.

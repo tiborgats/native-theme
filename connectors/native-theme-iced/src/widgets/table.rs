@@ -29,10 +29,10 @@ use super::row::{
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
-    VIEW, Waited, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
+    VIEW, Waited, chooses, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
     focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
-    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button, reveal_wait,
-    scrolls, span_of, toggled, view_key,
+    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, pairing_button,
+    reveal_wait, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -2166,9 +2166,11 @@ where
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
         self.shared.doubled.set(false);
-        let candidate = state
-            .current
-            .double_candidate(self.look.double_click, self.look.double_distance);
+        let candidate = state.current.double_candidate(
+            self.look.double_click,
+            self.look.double_distance,
+            self.look.qt,
+        );
         (self.shared.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);
@@ -2247,16 +2249,17 @@ where
             // header (K293, K300) and go on to the application, as KDE's
             // view sends its context menu event; outside the table they
             // leave its focus (not measured).
-            _ if !on_header && is_press(event) => {
+            _ if self.look.qt && !on_header && is_press(event) => {
                 if over && (self.shared.hit.get() || !shell.is_event_captured()) {
                     empty_press = pressed_cell.is_none() && !doubled;
                     state.focus.focus();
                 }
             }
             // A press on the header with any button gives the view the
-            // focus; one of another button goes on to the application.
+            // focus, where the view runs Qt's model; one of another button
+            // goes on to the application.
             Event::Mouse(mouse::Event::ButtonPressed(_))
-                if on_header && !shell.is_event_captured() =>
+                if self.look.qt && on_header && !shell.is_event_captured() =>
             {
                 state.focus.focus();
                 empty_press = true;
@@ -2316,13 +2319,16 @@ where
             state.current.press(timed);
             shell.request_redraw();
         }
-        if is_press(event) {
+        // Qt pairs every press the view hears, in it or out of it; iced's
+        // click is made of presses over the widget alone (iced_core 0.14.0
+        // `mouse::click`).
+        if chooses(event, self.look.qt) && (self.look.qt || over) {
             let first = self.shared.double.get();
             let place = match first {
                 Some(first) if doubled => first.place,
                 _ => pressed_cell,
             };
-            let button = press_button(event);
+            let button = pairing_button(event, self.look.qt);
             (state.current).pressed_any(place, button, cursor.position(), first.is_some());
             if self.look.double_click.is_some() {
                 shell.request_redraw();
@@ -2372,16 +2378,25 @@ where
             state.shown = Some(shown);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
-            match self.look.double_click.zip(self.look.reveal_wait) {
-                Some(times) => match state.current.waited(*now, times, held.0) {
-                    Some(Waited::Until(end)) => shell.request_redraw_at(end),
-                    Some(Waited::Ended) => {
-                        ended = self.current(state).map(|(row, _)| (row, None));
+            match (self.look.double_click, self.look.reveal_wait) {
+                (Some(interval), wait) => {
+                    // Where no wait follows a press, the frames still tell
+                    // the double click's interval, and a wait another theme
+                    // started ends.
+                    if wait.is_none() {
+                        state.current.unwait();
                     }
-                    None => {}
-                },
+                    let times = (interval, wait.unwrap_or_default());
+                    match state.current.waited(*now, times, held.0) {
+                        Some(Waited::Until(end)) => shell.request_redraw_at(end),
+                        Some(Waited::Ended) => {
+                            ended = self.current(state).map(|(row, _)| (row, None));
+                        }
+                        None => {}
+                    }
+                }
                 // A theme that states no interval ends a wait another started.
-                None => state.current.unwait(),
+                (None, _) => state.current.unwait(),
             }
             if let Some(part) = &self.look.header_fades {
                 let selected = self.has_selection();
@@ -3091,7 +3106,7 @@ where
             state.pressed = None;
             state.toggles = None;
         } else if !shell.is_event_captured() {
-            if is_press(event) {
+            if chooses(event, self.look.qt) {
                 let double = (hit.zip(self.shared.double.get()))
                     .is_some_and(|(cell, first)| first.takes(cell));
                 state.toggles = None;
@@ -3115,8 +3130,9 @@ where
                     // the cell current (K271 (3)), at the release on the
                     // row, as KDE's views of one chosen row do
                     // (SingleSelection: probe G6, K447; probe Q11, K554),
-                    // as iced's do not.
-                    state.toggles = (control && Some(r) == self.selected).then_some(r);
+                    // as iced's do not: where the view runs Qt's model.
+                    state.toggles =
+                        (self.look.qt && control && Some(r) == self.selected).then_some(r);
                     self.shared.hit.set(true);
                     if keeps_press(event) {
                         shell.capture_event();

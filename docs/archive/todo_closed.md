@@ -6878,6 +6878,13 @@ platform (`native-theme/src/watch/`).
       (`rows::pairing`: 300 ms, under 6 px, iced_core 0.14.0 `mouse::click`). Tests
       `a_list_with_no_interaction_stated_is_press_only`,
       `a_view_with_no_interaction_stated_pairs_as_iceds_click_and_waits_not`.
+  *Reopened 2026-12-24 by the review of iced round 46 (M1), closed again (iced round 47):* with
+      `list.interaction` `None` the rows still cleared the choice at a Ctrl+click on the chosen row, chose a row at
+      a right or a middle press and paired a press outside the view; now `rows::chooses` takes the left button and a
+      finger alone (iced_widget 0.14.2 `src/button.rs`), the Ctrl+click toggle (`toggles`, in `rows.rs` and
+      `table.rs`) and the table's other-button presses run only under `RowsLook::qt` / `TableLook::qt`, and a press
+      is recorded for pairing only over the view (iced_core 0.14.0 `mouse::click`). Test
+      `a_list_with_no_interaction_stated_takes_left_presses_over_it_alone`.
 - [x] [error 0.8.3] (KDE K278) The iced connector's side bar does so under every preset (`side_bar.rs`). Gate it on
       `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -6885,6 +6892,10 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, fixed (iced round 46, item 3):* `side_bar.rs` sets `RowsLook::qt` from
       `sidebar.interaction` `KPageView`, its pairing and wait by `rows::pairing` and `rows::reveal_wait`; with it
       `None` the side bar is press-only. Test `a_side_bar_with_no_interaction_stated_is_press_only`.
+  *Reopened 2026-12-24 by the review of iced round 46 (M1), closed again (iced round 47):* the side bar's rows
+      took a right or a middle press as a choice under `None`; now as the K267 entry above, and
+      `a_side_bar_with_no_interaction_stated_is_press_only` holds the right and middle presses and a Ctrl+click on
+      the chosen row.
 - [x] [error 0.8.3] (KDE K555) The iced connector's menu does so under every preset (`widgets/menu.rs`). Gate it on
       `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
       iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`;
@@ -7117,3 +7128,16 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       layered over the other two (`presets/kde.rs` `scrollbar`); the egui connector writes the transition to
       `animation_time` and `hover_highlight` for the scroll bar (`mapping.toml`, `scrollbar.thumb(NONE).transition`).
       A splitter has nothing to fade: Breeze draws its handle in `separatorColor()` in every state (kde.md D5).
+
+### Closed items from Showcase exceptions: the parity groups (iced round 47)
+
+- [x] [error 0.8.4] (exceptions 1013) `adwaita:basic.tabs.bar.w` and 3 more: as 400: iced's tabs are 66 px
+      wide where Adwaita states 64 (gnome.md 2.33 makes it 54). Size S; checked: as 400; the figures are the
+      reason's; release in the sorting: 0.8.4.
+  *Closed 2026-12-24, fixed (iced round 47, minor 4 of the review of iced round 46):* the group is gone from
+      docs/showcase-exceptions.toml: its reason, iced_aw's `TabBar` widening a tab to 66 px, no longer holds, as the
+      Basic page's tabs are `widgets::TabBar` (11f1cd6db), and in the parity run of iced round 46 (iced at
+      1d7dda1b8, gpui and egui of `v0.8.3-merge` at 23b6e20e1) its four keys matched no difference: under adwaita,
+      light and dark, at rest and with the Theme menu open, each tab is 64 wide and the bar 128 in all three
+      showcases (the second tab at x 1155.4 in iced, 1155 in gpui and egui). Entry 400, which the reason pointed
+      to, closed in iced round 46. The next asset run, with captures, confirms it.

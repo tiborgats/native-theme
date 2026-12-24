@@ -77,11 +77,24 @@ const WIDEST: usize = 18;
 ///   range's end too, and a disabled one hands it on.
 ///
 /// With Control a step of the arrows, Up, Down and the wheel is ten. A press
-/// on an arrow gives the field the focus; a focus from another widget
-/// selects the number. Each event of the wheel, a part of a notch too,
-/// selects the number and takes what was typed.
+/// on an arrow gives the field the focus; where `input.interaction` is
+/// stated, a focus from another widget selects the number. Each event of
+/// the wheel, a part of a notch too, takes what was typed, and selects the
+/// number where `input.interaction` is stated.
 ///
-/// Typing is checked as Qt's spin box checks it. White space typed at
+/// Where the theme states no `input.interaction`, typing is checked as
+/// iced_aw's `NumberInput` checks it (iced_aw 0.14.1
+/// `src/widget/number_input.rs`, `update`'s `check_value`): an edit stands
+/// where the text it leaves is a number of the range as `T::from_str`
+/// reads it (with [`Self::decimal_separator`] in the place of `.`, and no
+/// more digits after it than [`Self::decimals`]), and that number is sent;
+/// the empty text, and `-` where the range holds a number below zero,
+/// stand for zero, which a step moves from and nothing sends; every other
+/// edit is refused, the field keeping its text. Enter and the loss of the
+/// focus leave the text as it is.
+///
+/// Where it states `input.interaction` `QLineEdit`, typing is checked as
+/// Qt's spin box checks it. White space typed at
 /// either end is dropped, and the decimal separator typed on the separator
 /// steps over it. Text that no further typing makes a number of the range
 /// (a letter, an exponent in a whole number or one with no digit yet, a
@@ -351,7 +364,8 @@ where
             self.decimals,
             self.separator,
         )
-        .grouped(self.group);
+        .grouped(self.group)
+        .judged_as_qt(self.look.qt);
         let mut field = self.field;
         if self.enabled {
             field = field.on_input(Typed);
@@ -542,10 +556,15 @@ where
 
     /// The number what was typed leaves: its number where it is one of the
     /// range, else the last one; and whether it was one of the range.
+    /// Judged as iced_aw's, the empty text and a `-` alone leave zero,
+    /// brought into the range.
     fn taken(&self, draft: Option<&str>) -> (T, bool) {
         match draft.map(|draft| self.numbers.read(draft)) {
             None => (self.value, true),
             Some(Reading::Number(number)) => (number, true),
+            Some(Reading::Unfinished) if !self.numbers.is_qt() => {
+                (self.numbers.clamped(T::ZERO), true)
+            }
             Some(Reading::Unfinished | Reading::Refused) => (self.value, false),
         }
     }
@@ -844,8 +863,8 @@ where
         layout::Node::with_children(node.size(), vec![node])
     }
 
-    /// The text field's; a focus it gives selects the number, as Qt's Tab
-    /// does.
+    /// The text field's; where the theme states `input.interaction`
+    /// `QLineEdit`, a focus it gives selects the number, as Qt's Tab does.
     fn operate(
         &mut self,
         tree: &mut Tree,
@@ -861,7 +880,8 @@ where
         let shown = self.field.value();
         // A dialog that gives the focus back puts the caret where it was.
         let at_end = |cursor: cursor::Cursor| matches!(cursor.state(shown), cursor::State::Index(at) if at == shown.len());
-        if !before
+        if self.look.qt
+            && !before
             && let Some((true, cursor)) = input_of::<Renderer::Paragraph>(field)
             && at_end(cursor)
         {
@@ -963,7 +983,12 @@ where
                     ..
                 })
             );
-            if enter && !captured && self.enabled && is_focused::<Renderer::Paragraph>(field) {
+            if self.look.qt
+                && enter
+                && !captured
+                && self.enabled
+                && is_focused::<Renderer::Paragraph>(field)
+            {
                 self.take(state, shell);
                 select_all::<Renderer::Paragraph>(field);
                 shell.request_redraw();
@@ -972,7 +997,7 @@ where
         }
         let focused = is_focused::<Renderer::Paragraph>(field);
         let left = matches!(event, Event::Window(window::Event::Unfocused));
-        if state.focused && (!focused || left) {
+        if self.look.qt && state.focused && (!focused || left) {
             self.take(state, shell);
         }
         state.focused = focused;

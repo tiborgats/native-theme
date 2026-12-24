@@ -500,7 +500,9 @@ fn quads_of(part: &PartStyle, wrap: Option<f32>) -> Vec<(Quad, Background)> {
     quads_ruled(part, wrap, None)
 }
 
-/// [`quads_of`], the scale stated with the raster rule `rule`.
+/// [`quads_of`], the scale stated with the raster rule `rule` by
+/// [`window_scale_ruled`], or by [`window_scale`] itself where `rule` is
+/// `None`.
 fn quads_ruled(
     part: &PartStyle,
     wrap: Option<f32>,
@@ -510,7 +512,10 @@ fn quads_ruled(
     let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
     let padded = iced_widget::container(boxed).padding(10.0);
     let element = match wrap {
-        Some(scale) => window_scale_ruled(Some(scale), rule, padded),
+        Some(scale) => match rule {
+            Some(_) => window_scale_ruled(Some(scale), rule, padded),
+            None => window_scale(Some(scale), padded),
+        },
         None => padded.into(),
     };
     recorded(element, Size::new(120.0, 60.0))

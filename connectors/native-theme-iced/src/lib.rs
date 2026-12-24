@@ -109,7 +109,9 @@ pub use spinner::Spinner;
 #[cfg(feature = "watch")]
 pub use watch::theme_changes;
 #[cfg(feature = "widgets")]
-pub use widgets::{window_scale, window_scale_at, window_scale_changes, window_scale_ruled};
+pub use widgets::{
+    window_scale, window_scale_at, window_scale_changes, window_scale_ruled, window_scale_ruled_at,
+};
 
 // The source crate, re-exported as the egui connector does, so an
 // application reaches the rest of native-theme's API
