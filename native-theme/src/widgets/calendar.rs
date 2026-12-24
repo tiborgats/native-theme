@@ -140,9 +140,65 @@ pub enum DateTablePlacement {
     /// #202326 under bold #232629 / #fcfcfc, the line #232629 / #fcfcfc,
     /// days on #ffffff / #141618, today #9b59b6, other months #aaabac /
     /// #606263, Breeze's Window, View, LinkVisited and disabled text
-    /// colours). A connector draws a date table so only where this
-    /// placement is stated.
+    /// colours). The weekday names and today are bold, and the line under
+    /// the names is a pen of 1 centred 1 above the names' row's foot, from
+    /// 22.5 to 23.5 in a row 24 high, so two device pixels thick at 1.25,
+    /// 1.5 and 2 (K187, K242 (2)).
+    ///
+    /// **The picker round the table** (K187, K242, K272, at Noto Sans 10
+    /// pt, the same in logical pixels at 1, 1.25, 1.5 and 2): above the
+    /// table a row 37 high of six auto-raised tool buttons that take no focus
+    /// from a press, from the left the previous year's and the previous
+    /// month's arrows (28 × 28, 16 px icons `arrow-left-double` and
+    /// `arrow-left`), the month's name (105 × 37) and the year's (55 × 33,
+    /// checkable, opening the year's field,
+    /// [`CalendarWidget::year_popup`]), the next month's and the next year's
+    /// arrows (`arrow-right`, `arrow-right-double`), the names at 1 pt
+    /// above the body's size and no icon; 6 between the groups; below the
+    /// table a row 32 high, edge to edge: a framed tool button 32 × 32 with
+    /// `go-jump-today`, a line field for the typed date and a week's combo
+    /// box 91 wide. Right to left the whole picker is mirrored (K235).
+    ///
+    /// Not measured: whether the table always shows six week rows, a month
+    /// that starts on the first column starting in the second.
+    ///
+    /// A connector draws a date table so only where this placement is
+    /// stated.
     KDateTable,
+}
+
+/// How a date picker and the date field that opens it answer the keyboard
+/// and the pointer ([`CalendarWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum CalendarInteraction {
+    /// KDE's `KDatePicker` and `KDateComboBox` (kwidgetsaddons 6.33.0, Qt
+    /// 6.12.1):
+    ///
+    /// * **The day table's arrows** (kde-more.md K235): Left is the day
+    ///   before and Right the day after, Up and Down a week before and after,
+    ///   the same from right to left, where the day after then lies at the
+    ///   left; in a date field's popup Left and Right change nothing until
+    ///   the table has the focus.
+    /// * **The navigation buttons** are tool buttons a press gives no focus
+    ///   (K272, K330); from right to left they keep their pictures and change
+    ///   places with their meaning, the left end's two going to the next year
+    ///   and month (K235).
+    /// * **The focus after a step** (K330): at the release of a press on one
+    ///   of the four arrows or on the month's name the focus goes to the day
+    ///   table, never to the button; the year's name puts it in the year's
+    ///   field, and back where it was when that field closes.
+    ///
+    /// Not measured: Minus, Plus, N, Enter, Page Up, Page Down, Home and End
+    /// in the table and the closed field's keys; where the month's menu opens
+    /// and which month it focuses.
+    KDatePicker,
 }
 
 /// A date picker's month view: the month and the year above a grid of the
@@ -211,9 +267,35 @@ pub struct CalendarWidget {
     /// stated, whatever the calendar's colours, and not where it is `None`.
     pub table_placement: Option<DateTablePlacement>,
     /// The panel a date field opens its calendar in: its fill, its line, its
-    /// corners and its padding; it states nothing where no source states it
-    /// (the toolkit's own popup).
+    /// corners, its padding, its shadow and the fade it opens with; it states
+    /// nothing where no source states it (the toolkit's own popup). Where it
+    /// is stated the popup is a menu's, and it closes as
+    /// [`MenuWidget::exit_transition`](crate::MenuWidget::exit_transition)
+    /// says.
     pub popup: PartStyle,
+    /// Whether the date field's popup holds, below the calendar, a menu's
+    /// separator and a menu's rows of dates to choose at once, top to
+    /// bottom Next Year, Next Month, Next Week, Tomorrow, Today, Yesterday,
+    /// Last Week, Last Month and Last Year (as English names them; each the
+    /// locale's own text), each as wide as the calendar where its text fits;
+    /// a connector lays and draws them as the menu's rows
+    /// ([`MenuWidget`](crate::MenuWidget)'s `item`, `item_label` and
+    /// `separator`). `Some(false)`: the popup holds the calendar alone.
+    /// `None` where no source states it (the toolkit's own date popup).
+    pub popup_date_actions: Option<bool>,
+    /// How the calendar and the date field that opens it answer the keyboard
+    /// and the pointer: the day table's keys, the focus after each step and
+    /// the navigation buttons' focus; `None` where no source states it (the
+    /// toolkit's own). A connector runs the stated model whatever the
+    /// calendar's look, and where it is `None` leaves the keys to its
+    /// toolkit's own date picker (egui_extras' `DatePickerButton` binds no
+    /// key and moves no focus, and closes on Escape or a click elsewhere;
+    /// gpui-base's `Calendar` takes the arrows, Home and End to the week's
+    /// ends and Page Up and Page Down a month, with Shift a year; iced_aw's
+    /// `DatePicker` moves its focus by Tab between the month, the year and
+    /// the days, Left and Right stepping each, Up and Down a week on the
+    /// days).
+    pub interaction: Option<CalendarInteraction>,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
@@ -247,6 +329,8 @@ impl CalendarWidget {
             year_field_chars: None,
             table_placement: None,
             popup: PartStyle::default(),
+            popup_date_actions: None,
+            interaction: None,
             cell_height_from_font: false,
         }
     }

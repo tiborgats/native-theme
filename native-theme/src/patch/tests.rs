@@ -1155,13 +1155,17 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
 }
 
 /// The spacing scale scales kde-breeze's gaps of probe Q37 (the status bar's items K811, the
-/// menu's shortcut K816, the dialog's title K833) and a stated switch thumb's inset, and leaves
-/// the menu's place under its title and the grid's width, which are no spacing.
+/// menu's shortcut K816, the dialog's title K833), the menu's trailing padding without shortcuts
+/// (K873, K902), the menu's width columns (K900: each an icon's or an indicator's size and the
+/// spacing beside it, scaled as `check_column`) and a stated switch thumb's inset, and leaves the
+/// menu's place under its title and the grid's width, which are no spacing.
 #[test]
 fn the_spacing_scale_scales_q37_s_gaps_but_not_the_menu_s_place_or_the_grid() {
     let unscaled = breeze();
     assert_eq!(unscaled.status_bar.item_gap, Some(6.0));
-    assert_eq!(unscaled.menu.shortcut_gap, Some(4.0));
+    assert_eq!(unscaled.menu.shortcut_gap, Some(3.0));
+    assert_eq!(unscaled.menu.trailing_padding_without_shortcuts, Some(14.0));
+    assert_eq!(unscaled.menu.width_columns, Some([22.0, 22.0]));
     assert_eq!(unscaled.dialog.title_close_gap, Some(4.0));
     let stated = ThemePatch::new().widget_rules(
         WidgetPatchMap::new()
@@ -1170,7 +1174,12 @@ fn the_spacing_scale_scales_q37_s_gaps_but_not_the_menu_s_place_or_the_grid() {
     );
     let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
     assert_eq!(theme.status_bar.item_gap, Some(6.0 * SCALE));
-    assert_eq!(theme.menu.shortcut_gap, Some(4.0 * SCALE));
+    assert_eq!(theme.menu.shortcut_gap, Some(3.0 * SCALE));
+    assert_eq!(
+        theme.menu.trailing_padding_without_shortcuts,
+        Some(14.0 * SCALE)
+    );
+    assert_eq!(theme.menu.width_columns, Some([22.0 * SCALE, 22.0 * SCALE]));
     assert_eq!(theme.dialog.title_close_gap, Some(4.0 * SCALE));
     assert_eq!(theme.switch.thumb_inset, Some(2.0 * SCALE));
     assert_eq!(theme.menu_bar.menu_offset, Some([3.0, -1.0]));
@@ -1563,6 +1572,170 @@ a_patch_states! {
 }
 
 a_patch_states! {
+    /// `combo_box.edit_list_as_plain` (K909): the list's Enter alone states no place.
+    a_patch_states_the_combo_box_edit_list_as_plain:
+    combo_box.edit_list_as_plain = true;
+    widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().list_enter_reaches_parent(true)));
+    widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_list_as_plain(true)))
+}
+
+a_patch_states! {
+    /// `radio.dot_reveal` (K179, K53): a hover line over the circle alone states no reveal.
+    a_patch_states_the_radio_dot_reveal:
+    radio.dot_reveal = crate::DotReveal::BreezeGrow;
+    widgets(WidgetPatchMap::new().radio(RadioPatch::new().hover_line_over(true)));
+    widgets(WidgetPatchMap::new().radio(RadioPatch::new().dot_reveal(crate::DotReveal::BreezeGrow)))
+}
+
+a_patch_states! {
+    /// `switch.slide_fill` (K190, K337): a thumb's inset alone states no fill.
+    a_patch_states_the_switch_slide_fill:
+    switch.slide_fill = crate::SlideFill::BreezeTrack;
+    widgets(WidgetPatchMap::new().switch(SwitchPatch::new().thumb_inset(0.0)));
+    widgets(WidgetPatchMap::new().switch(
+        SwitchPatch::new().slide_fill(crate::SlideFill::BreezeTrack),
+    ))
+}
+
+a_patch_states! {
+    /// `button.interaction` (K177, K234, K166, K205, K731): an even label box alone states no
+    /// model.
+    a_patch_states_the_button_interaction:
+    button.interaction = crate::ButtonInteraction::QAbstractButton;
+    widgets(WidgetPatchMap::new().button(ButtonPatch::new().even_label_box(true)));
+    widgets(WidgetPatchMap::new().button(
+        ButtonPatch::new().interaction(crate::ButtonInteraction::QAbstractButton),
+    ))
+}
+
+a_patch_states! {
+    /// `dialog.interaction` (K234, K584 to K586, K189, K377): a stacking button row alone
+    /// states no model.
+    a_patch_states_the_dialog_interaction:
+    dialog.interaction = crate::DialogInteraction::QDialog;
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().interaction(crate::DialogInteraction::QDialog),
+    ))
+}
+
+a_patch_states! {
+    /// `calendar.interaction` (K235, K272, K330): the popup's date actions alone state no
+    /// model.
+    a_patch_states_the_calendar_interaction:
+    calendar.interaction = crate::CalendarInteraction::KDatePicker;
+    widgets(WidgetPatchMap::new().calendar(CalendarPatch::new().popup_date_actions(true)));
+    widgets(WidgetPatchMap::new().calendar(
+        CalendarPatch::new().interaction(crate::CalendarInteraction::KDatePicker),
+    ))
+}
+
+a_patch_states! {
+    /// `tooltip.dismissal` (K98): a tooltip that glides alone states no dismissal.
+    a_patch_states_the_tooltip_dismissal:
+    tooltip.dismissal = crate::TooltipDismissal::QToolTip;
+    widgets(WidgetPatchMap::new().tooltip(TooltipPatch::new().glides(false)));
+    widgets(WidgetPatchMap::new().tooltip(
+        TooltipPatch::new().dismissal(crate::TooltipDismissal::QToolTip),
+    ))
+}
+
+a_patch_states! {
+    /// `tab.interaction` (K231, K164): a gap between the tabs alone states no model.
+    a_patch_states_the_tab_interaction:
+    tab.interaction = crate::TabInteraction::QTabBar;
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().interaction(crate::TabInteraction::QTabBar)))
+}
+
+a_patch_states! {
+    /// `scrollbar.interaction` (K299, K345, K212, K206, K238): an idle line weight alone states
+    /// no model.
+    a_patch_states_the_scrollbar_interaction:
+    scrollbar.interaction = crate::ScrollbarInteraction::QScrollBar;
+    widgets(WidgetPatchMap::new().scrollbar(ScrollbarPatch::new().idle_line_weight(0.5)));
+    widgets(WidgetPatchMap::new().scrollbar(
+        ScrollbarPatch::new().interaction(crate::ScrollbarInteraction::QScrollBar),
+    ))
+}
+
+/// `combo_box.edit_focus` (K905): kde-breeze alone states it; a patch states it, the field's own
+/// focus alone states none, and a ring of no finite offset is refused, the base's kept.
+#[test]
+fn a_patch_states_the_combo_box_edit_focus() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        let stated = theme.combo_box.edit_focus.is_some();
+        assert_eq!(stated, preset == Preset::KdeBreeze, "{preset:?}");
+    }
+    let ring = |offset| {
+        FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(1.0, RED),
+            Stroke::None,
+            offset,
+            None,
+            None,
+        )
+    };
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .combo_box
+            .edit_focus
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    let field = PartPatch::new().focus(Some(Arc::new(ring(1.0))));
+    assert_eq!(
+        adwaita(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
+        None
+    );
+    assert_eq!(
+        adwaita(widgets(
+            WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(1.0)))
+        )),
+        Some(ring(1.0))
+    );
+    assert_eq!(
+        adwaita(widgets(
+            WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(f32::NAN)))
+        )),
+        None
+    );
+}
+
+/// `slider.interaction`: no preset states it, kde-breeze neither until its keys, wheel and press
+/// focus are measured; a patch states it, a tick length alone does not.
+#[test]
+fn a_patch_states_the_slider_interaction() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        assert_eq!(theme.slider.interaction, None, "{preset:?}");
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .slider
+            .interaction
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(widgets(
+            WidgetPatchMap::new().slider(SliderPatch::new().tick_length(4.0))
+        )),
+        None
+    );
+    assert_eq!(
+        adwaita(widgets(WidgetPatchMap::new().slider(
+            SliderPatch::new().interaction(crate::SliderInteraction::QSlider),
+        ))),
+        Some(crate::SliderInteraction::QSlider)
+    );
+}
+
+a_patch_states! {
     /// `timings.row_reveal_extra_ms` (K503): a number field's repeat alone states no extra.
     a_patch_states_the_row_reveal_extra:
     timings.row_reveal_extra_ms = 100;
@@ -1591,11 +1764,42 @@ a_patch_states! {
 }
 
 a_patch_states! {
-    /// `menu.shortcut_gap` (K816): a label inset alone states no shortcut gap.
+    /// `menu.shortcut_gap` (K816, K902): a label inset alone states no shortcut gap.
     a_patch_states_the_menu_shortcut_gap:
-    menu.shortcut_gap = 4.0;
+    menu.shortcut_gap = 3.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(4.0)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)))
+}
+
+a_patch_states! {
+    /// `menu.trailing_padding_without_shortcuts` (K873, K902): a shortcut gap alone states no
+    /// padding.
+    a_patch_states_the_menu_trailing_padding_without_shortcuts:
+    menu.trailing_padding_without_shortcuts = 14.0;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(4.0)));
+    widgets(WidgetPatchMap::new().menu(
+        MenuPatch::new().trailing_padding_without_shortcuts(14.0),
+    ))
+}
+
+a_patch_states! {
+    /// `menu.width_columns` (K900): a trailing room alone states no width columns.
+    a_patch_states_the_menu_width_columns:
+    menu.width_columns = [22.0, 22.0];
+    widgets(WidgetPatchMap::new().menu(
+        MenuPatch::new().trailing_padding_without_shortcuts(14.0),
+    ));
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().width_columns([22.0, 22.0])))
+}
+
+a_patch_states! {
+    /// `calendar.popup_date_actions` (K859): a table placement alone states no actions.
+    a_patch_states_the_calendar_popup_date_actions:
+    calendar.popup_date_actions = true;
+    widgets(WidgetPatchMap::new().calendar(
+        CalendarPatch::new().table_placement(DateTablePlacement::KDateTable),
+    ));
+    widgets(WidgetPatchMap::new().calendar(CalendarPatch::new().popup_date_actions(true)))
 }
 
 a_patch_states! {

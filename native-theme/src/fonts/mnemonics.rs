@@ -801,9 +801,11 @@ pub enum MenuBarAction {
 /// Whether a theme's labels take mnemonic keys under the mode `mode`
 /// (`typography.mnemonic_underline`): under every mode stated, [`MnemonicUnderline::Never`] too,
 /// whose line never shows while every key works (K595, K646); not where the theme states no mode,
-/// the platform's toolkits then having no mnemonics. Where it is `false` a connector passes every
-/// key on as typed and asks none of [`mnemonic_in_window`], [`mnemonic_on_closed_bar`] and
-/// [`mnemonic_in_open_menu`].
+/// the platform's toolkits then having no mnemonics. Where it is `true` the keys are Qt's, as
+/// kde-more.md K616 to K679 read them (a click or the focus per kind of control, the turns and
+/// ties of a shared letter, the bar's titles and an open menu's entries), and a connector asks
+/// [`mnemonic_in_window`], [`mnemonic_on_closed_bar`] and [`mnemonic_in_open_menu`] for each key's
+/// effect; where it is `false` it passes every key on as typed and asks none of them.
 #[must_use]
 pub fn mnemonic_keys_active(mode: Option<MnemonicUnderline>) -> bool {
     mode.is_some()

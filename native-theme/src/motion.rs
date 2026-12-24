@@ -177,15 +177,21 @@ pub struct UiTimings {
     pub tooltip_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag: a drag starts when
-    /// the Manhattan length |dx| + |dy| from the press point is greater than
-    /// this distance; a move of exactly this length does not start one, and
-    /// the path travelled does not count, only where the pointer is (measured
-    /// on KDE, K544, K565, K566: a move of 1 px starts a drag at 0; at 10,
-    /// (5, 5) does not and (6, 6) and (5, 6) do). Given in logical pixels,
-    /// as KDE compares it (K724, measured at scale 2: at 10, device moves
-    /// (21, 0), (11, 11) and (0, 21) start a drag, (20, 0) and (10, 10) do
-    /// not).
+    /// The distance a press must move to start a drag, in logical pixels;
+    /// `None` where no source states it (the toolkit's own distance and
+    /// rule).
+    ///
+    /// Where kde-breeze states it, from the KDE session's setting, a drag
+    /// starts by KDE's rule: when the Manhattan length |dx| + |dy| from the
+    /// press point is greater than this distance; a move of exactly this
+    /// length does not start one, and the path travelled does not count,
+    /// only where the pointer is (measured on KDE, K544, K565, K566: a move
+    /// of 1 px starts a drag at 0; at 10, (5, 5) does not and (6, 6) and
+    /// (5, 6) do), compared in logical pixels (K724, measured at scale 2: at
+    /// 10, device moves (21, 0), (11, 11) and (0, 21) start a drag, (20, 0)
+    /// and (10, 10) do not). No other preset states the distance, and no
+    /// source read states another platform's rule: elsewhere a connector
+    /// keeps its toolkit's own drag start.
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels: a second press at most this

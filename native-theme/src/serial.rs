@@ -1361,7 +1361,10 @@ macro_rules! ruled_widget {
 }
 
 ruled_widget! {
-    ButtonWidget { origin, icon_text_gap, disabled_opacity, even_label_box; body, label, icon }
+    ButtonWidget {
+        origin, icon_text_gap, disabled_opacity, even_label_box, interaction;
+        body, label, icon
+    }
     InputWidget {
         origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction,
         caret_typing;
@@ -1372,16 +1375,16 @@ ruled_widget! {
         indicator, checkmark, label, container
     }
     RadioWidget {
-        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over, dot_reveal;
         indicator, dot, label, container
     }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity,
-        thumb_inset;
+        thumb_inset, slide_fill;
         track, thumb, label
     }
     SliderWidget {
-        origin, tick_length, tick_length_above_only, disabled_opacity;
+        origin, tick_length, tick_length_above_only, disabled_opacity, interaction;
         track, active_track, thumb, tick
     }
     ProgressBarWidget {
@@ -1389,16 +1392,19 @@ ruled_widget! {
         indeterminate_reversed, label_gap, label_end_inset, label_layout;
         track, fill, label
     }
-    ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
+    ScrollbarWidget {
+        origin, min_thumb_length, overlay_mode, idle_line_weight, interaction;
+        track, thumb
+    }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius,
-        document_line_one_device_pixel;
+        document_line_one_device_pixel, interaction;
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
         arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
-        trailing_padding_without_shortcuts;
+        trailing_padding_without_shortcuts, width_columns;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
@@ -1422,7 +1428,7 @@ ruled_widget! {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
         disabled_opacity,
         row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent,
-        interaction;
+        edit_list_as_plain, edit_focus, interaction;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder
     }
     SegmentedControlWidget {

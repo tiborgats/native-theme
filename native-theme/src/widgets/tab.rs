@@ -10,6 +10,30 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// A rule set's matcher of a [`TabVariant`]: `None` matches every variant.
 type TabMatcher = Option<TabVariant>;
 
+/// How a tab bar answers the keyboard and the pointer
+/// ([`TabWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TabInteraction {
+    /// Qt's `QTabBar`, as KDE runs it (Qt 6.12.1, Breeze 6.8.4; kde-more.md
+    /// K231, K164): the focus is always the selected tab's, only the current
+    /// tab drawn focused; Left and Right, and no other key, make the previous
+    /// and the next enabled tab current at once, swapped from right to left,
+    /// and stop at the ends. So a focused tab that is not selected does not
+    /// exist.
+    ///
+    /// Not measured: a held arrow's repeats, Ctrl+Tab and Ctrl+Shift+Tab in
+    /// a tabbed pane, the wheel's and a touchpad's scroll over the bar, and
+    /// whether a press chooses a tab at the press or at the release.
+    QTabBar,
+}
+
 /// A tab bar and its tabs. The current tab is queried with `SELECTED`; its
 /// indicator is `indicator(SELECTED)`, whose thickness is an exact height
 /// (`min_size[1]` equal to `max_size[1]`). At rest the indicator is unstated,
@@ -26,9 +50,11 @@ type TabMatcher = Option<TabVariant>;
 /// a side has no line), so a label does not move when its tab is chosen and
 /// the tab's box is the same in every state.
 ///
-/// The indicator's corners are the tab's own: where one is rounder than the
-/// indicator is thick, the indicator is the tab's rounded outline cut off at
-/// its thickness, not a line whose radius is made smaller to fit it.
+/// The indicator states its own corners (kde-breeze the selected tab's two
+/// upper ones, kde-more.md K249); where it states none they are square, not
+/// the tab's. Where one is rounder than the indicator is thick, the indicator
+/// is that rounded outline cut off at its thickness, not a line whose radius
+/// is made smaller to fit it.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TabWidget {
@@ -53,6 +79,17 @@ pub struct TabWidget {
     /// their height, not across the tabs' own last row: the bar is as high as
     /// its tabs and the line, the tabs standing on it.
     pub document_line_one_device_pixel: Option<bool>,
+    /// How the bar answers the keyboard and the pointer: which keys choose a
+    /// tab and where the focus stands; `None` where no source states it (the
+    /// toolkit's own). A connector runs the stated model whatever the bar's
+    /// look. Where it is `None` the connector leaves the keys to its
+    /// toolkit's own tab bar (gpui-base's `Tabs` moves the focus with the
+    /// arrows, going round, and Home and End, and chooses by Enter or Space;
+    /// iced_aw's `TabBar` chooses at a left press and binds no key or wheel),
+    /// and where its toolkit has none keeps a press choosing a tab, the
+    /// application's callbacks and the toolkit's focus traversal, and binds
+    /// no platform key.
+    pub interaction: Option<TabInteraction>,
     pub(crate) bar: PartRules<TabMatcher>,
     pub(crate) tab: PartRules<TabMatcher>,
     pub(crate) label: TextRules<TabMatcher>,
@@ -114,6 +151,7 @@ impl TabWidget {
             indicator_side,
             active_outward_corner_radius,
             document_line_one_device_pixel: None,
+            interaction: None,
             bar,
             tab,
             label,

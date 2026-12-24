@@ -2473,7 +2473,7 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
       (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
       bar's padding, the titles' gap and the menu's place from `menu_bar.bar(NONE).padding`, `menu_bar.item_gap` and
-      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4); the sort
+      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4, since core round 64 3 from the label's box, K902); the sort
       arrow from `list.sort_arrow`'s size and pen (K3; K817); the grid and section lines from `list.grid_width` and
       `list.header_separator(NONE).min_size[0]` (K4; K818); the title-to-close gap from `dialog.title_close_gap` (K5;
       K833); a drop-down's placeholder from `combo_box.placeholder` (K7; K820); the date picker's panel from
@@ -2499,61 +2499,139 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `InputInteraction::QtLineEdit`'s doc states neither of (the gpui sweep's F11, F12). Each an additive datum with
       kde-breeze's value from its row. Crate: native-theme; size L; checked: K815, K821 to K823, K826, K827, K834 to
       K838; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K848) presets/kde.rs, `window.title_bar`: whether KWin's Breeze decoration draws a line at
-      the title bar's bottom, and its colour and width; no probe here draws the decoration (K848), so kde-breeze
-      states the fill alone. Crate: native-theme; size S; checked: K848, D33. Run: the asset run on the desktop (the
-      work folder's `probe-passes.md` P1); release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
-      reads its own rate, 30 a second, not the rate a KWin session sends its clients. Crate: native-theme; size S; checked: K823. Run: the
+      reads its own rate, 30 a second, not the rate a KWin session sends its clients. A virtual KWin (kwin_wayland 6.8.4
+      `--virtual`, default kwinrc, on a loaded machine, so not release values, K917) sent the first repeat after 561 to 626 ms
+      and then 25 a second, against Qt's hint of 30. Crate: native-theme; size S; checked: K823, K917. Run: the
       asset run (the work folder's `probe-passes.md` P4): a held key in a `QLineEdit` under KWin, the time to the
       first repeat and between repeats; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
+      `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
+      first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
+      `--virtual`, default kwinrc, scale 1); the model has it only as `toolbar.bar`'s bottom line, which stands
+      under a tool bar, so a connector draws a main window without a tool bar with no line under the title bar.
+      Crate: native-theme; size S; checked: K914, B21, `toolbar_border`'s comment (the tools area's line at the
+      lowest tool bar's last row). Run: the next probe, a `QMainWindow` with no tool bar, with a menu bar alone,
+      with one and two tool bars, light and dark, at 1 and 2: where the line stands in each; then the part that
+      owns it (a window's tools area, or the main window's own); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K915) presets/kde.rs, reader/kde.rs and window.rs, the title bar's icon and the user's
+      caption layout: under a default kwinrc the title bar shows the window's icon at the leading end, 20 wide at
+      x 8 (K915), which `CaptionButtonKind` cannot name, so kde-breeze states no leading button and no connector
+      draws the icon; and the reader reads no kwinrc `[org.kde.kdecoration2] ButtonsOnLeft` and `ButtonsOnRight`
+      (`SystemOverrides::caption_layout` is set by no reader), so kde-breeze states the default layout whatever
+      the user set. Crate: native-theme; size M; checked: K915, D33, `CaptionLayout`, `SystemOverrides`. Run: the
+      real session's run, the icon's place and size and whether a press on it opens the window menu, light, at 1
+      and 2; then the model's change (the icon as a kind, or a datum of its own) and the reader's kwinrc keys;
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
+      `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
+      verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read
+      (D10 keeps plasma-integration's source closed), the one value of the timings that rests on an offscreen Qt
+      default alone (core round 64, the review of round 63, S4; core round 63's S2 list: the other timings are
+      Breeze's style hints, Qt's tooltip timers that no hint sets, or the platform theme's defaults the probes read
+      through it). Crate: native-theme; size S; checked: platform-facts.md §2.7, `TOOLTIP_SHOW_MS`. Run: the asset
+      run (the work folder's `probe-passes.md` P4): in a Plasma session, `QGuiApplication.styleHints()`'s
+      `toolTipWakeUpDelay()` and a `QPushButton`'s tooltip timed from the pointer's arrival to its first frame,
+      at 1; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K859) presets/kde.rs and widgets/calendar.rs, what the date field's popup's actions do:
+      kde-breeze states that the popup holds a separator and nine menu rows, Next Year to Last Year
+      (`calendar.popup_date_actions`, K859; core round 64, the review of round 63, S5), and their look, the menu's;
+      which date each chooses (counted from today or from the date shown), whether a choice closes the popup and
+      sets the field at once, and whether a disabled date range disables rows, are not read, so a connector that
+      builds the rows has no rule for their effect. Crate: native-theme; size S; checked: K859, K878. Run: the next
+      probe: a `KDateComboBox` set to a date other than today, each action triggered in turn from a fresh popup,
+      the field's date and the popup's visibility after it, and a range that leaves Next Year out; light, at 1;
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K881) presets/kde.rs, `tab.bar` DISABLED in document mode: kde-breeze's DISABLED line
+      #d6d7d9 / #2d3033 (K881) was read on a framed `QTabWidget` disabled as a whole, and the rule reaches
+      `TabVariant::Document` too; K222's stand-alone bar has #d6d7d9 for its selected tab's frame line, not for the
+      line under the tabs, so no row reads a disabled document-mode bar's line (core round 64, the review of round
+      63, question 1). Crate: native-theme; size S; checked: K222, K249, K813, K879, K881. Run: the next probe: a
+      `QTabWidget` with `documentMode` true, disabled as a whole, the row under the tabs, light and dark, at 1 and
+      2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (kde-breeze, trace 699) presets/kde.rs, values no row holds: kde-breeze states these from a
       source read or the platform-facts sections alone, and no K, U, D or B row holds them (core round 63, item 3,
-      after the review of round 62, M1): `button.body(NONE).focus` corners 5 and no inner line, and
-      `combo_box.field(NONE).focus` corners 5, no inner line and offset 0 (K139 reads the check box, the radio button
-      and the slider; K825 the push button's ring outside, not its radius); `window.title_bar(maximized).fill` and
-      `window.frame(maximized).fill` (K105 reads the corners, line and shadow, D33 the active title bar);
-      `button.icon_text_gap` 4; `colors.view.foreground_muted` #707d8a / #a1a9b1; `combo_box.list` margin left and
-      right -1 and top 0 (the measurement of 2026-12-15, no row); `icons.set` freedesktop;
-      `progress_bar.fill.stroke_inset` and `slider.active_track.stroke_inset` 0.5; `switch.label_gap` 4,
-      `label_gap_stretches` false and `label_side` trailing. Each is an error until a row holds it or the value
-      changes. Crate: native-theme; size M; checked: the work folder's `platform-measure/kde/trace-699.md`, K105,
-      K132, K139, K825, D33. Run: probe Q40: a `QPushButton` and a `QComboBox` focused by Tab (the ring's corners and
-      inner edge), a maximized window's title bar and frame under KWin (the asset run), a `QPushButton` with an icon
-      and text (the gap), a `QLabel` in the View set's inactive text, the combo list's place against the field's
-      frame, a `QProgressBar`'s and a `QSlider`'s groove fill against its line at 1 and 2, a qqc2-desktop-style
-      `Switch` with text in both directions; light and dark; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K246) presets/kde.rs and widgets/combo_box.rs, an editable combo box's text room: K246's
-      table reads an editable `QComboBox`'s Latin text 9 columns from the left edge, a line edit's 8 and a plain
-      combo box's 8, by ink, the texts not named, so whether the 1 px is room or a glyph's bearing is not known
-      (letters start 1 to 2 px inside their box, the table's note); the model states no editable field's text room,
-      and iced lays it with `input.field`'s padding (the work folder's `reviews/sweep-unsourced-iced.md`, K6), where
-      `combo_box.field` states 4.999 (core round 63, item 4: not built, the 1 px not shown). Crate: native-theme;
-      size S; checked: K246, K240, K254. Run: probe Q40: an editable and a plain `QComboBox` and a `QLineEdit` of
-      one text, the editor's `lineEdit().geometry()`, `textMargins()` and the start caret's `cursorRect()`, light, at
-      1 and 2; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
-      Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
-      property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
-      activated left the main window active, offscreen and on Xvfb without a window manager (K884). Crate:
-      native-theme; size S; checked: K865, K882 to K884, D35. Run: the asset run (a desktop): the same Kirigami
-      `Rectangle` with another window holding the focus, light and dark, at 1; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K874) presets/kde.rs, widgets/menu.rs, the menu's width: K816's widest label + widest
-      shortcut + 55 fits Q37's three menus but misses Q39's (b) by 2 to 16 and (f) by 1 (K874), so no width rule is
-      stated (`MenuWidget::shortcut_gap`'s doc says so); a connector lays its toolkit's own width round the stated
-      paddings and gap. Crate: native-theme; size S; checked: K816, K873 to K876. Run: probe Q40: menus of one and
-      of several key rows, the key rows' labels and the plain rows' each the widest in turn, `sizeHint` against the
-      label and key advances in 1/64 px, light, at 1 and 2; release in the sorting: 0.8.3.
+      after the review of round 62, M1): `window.title_bar(maximized).fill` and `window.frame(maximized).fill` (K105
+      reads the corners, line and shadow, D33 the active title bar; K906: offscreen and without a window manager no
+      decoration exists) and `icons.set` freedesktop. Each is an error until a row holds it or the value changes.
+      Left this list: `combo_box.list`'s margins (core round 64: K132's measured rows and K909 hold all four for the
+      plain box; the editable box's list, which K909 places 0 at the sides and 1 over the widget's bottom, by
+      `combo_box.edit_list_as_plain` since core round 65, the review of round 64, M1), and
+      after probe Q40 the push button's and the plain combo field's focus corners, inner line and offset (K904,
+      K905), `button.icon_text_gap` (K907), `colors.view.foreground_muted` (K908), the two groove insets (K910) and
+      the switch's three label fields (K911). Crate: native-theme; size S; checked: the work folder's
+      `platform-measure/kde/trace-699.md`, K105, K906, D33. Run: the asset run: a maximized window's title bar and
+      frame under KWin, light and dark, at 1; for `icons.set`, a row that reads which icon set KDE's Qt loads
+      (the next probe); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K905) presets/kde.rs, an editable combo box's focus ring, what K905 left open: the
+      new datum `ComboBoxWidget::edit_focus` (core round 65) states kde-breeze's band 1 wide from the widget's
+      edge, the plain ring's colour, no inner line, and its inner edge's radius 5.5 from the fit at scale 1 (the
+      centre line 6.0), where the fit at 2 gave 6.5 (an inner edge of 6.0), steps of 0.5 over an 8 x 8 corner;
+      and no trigger, the band measured on a Tab focus alone, a click's focus not. Crate: native-theme; size S;
+      checked: K904, K905, K162. Run: the next probe, an editable `QComboBox` focused by Tab and by a click,
+      light and dark, 1, 1.25, 1.5 and 2, the band's radius fitted in steps of 0.1 over the whole corner; then
+      kde-breeze's radius and trigger from it; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
       `QMainWindow` with a push button and a line edit, kdeglobals' ColorScheme rewritten light to dark while frames
       are grabbed every 16 ms, at 1; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE D33) presets/kde.rs, `window.caption_layout`: the title bar's buttons and their order under
-      KWin's Breeze decoration and a default kwinrc; no row reads them, so kde-breeze states none. Crate:
-      native-theme; size S; checked: D33. Run: the asset run: a window's title bar grabbed under KWin, light, at 1;
-      release in the sorting: 0.8.3.
+
+### Model: the None-path audits' datums (2026-12-24)
+
+- [ ] [measure 0.8.3] (KDE K177) widgets.rs, `ButtonInteraction::QAbstractButton`: K177, K166, K205 and K731 read
+      which keys press a button, that it acts at Space's release and its look while Space holds it, and the focus a
+      press gives; not read: whether Escape, or the focus or the window lost, lets a button Space holds go without
+      acting (the connectors' button code does so under the datum), and an expander header's keys and presses (the
+      iced entry "claims read in Qt's and KDE's code", its item (8)). Crate: native-theme; size S; checked: K177,
+      K166, K205, K731, the audits `audit-none-{egui,gpui,iced}.md` (the work folder's `reviews/`). Run: probe Q41
+      (its item 5), and a `QPushButton` and a `QCheckBox` with Space held, then Escape, a Tab away and the window
+      deactivated; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K234) widgets/dialog.rs, `DialogInteraction::QDialog`: K234 and K584 to K586 read
+      Enter, Return, Ctrl+Return and Shift+Return, the first focus and the Tab order of a `QDialog`, K189 the
+      scrim's close at a release and the focus given back; not read: whether an Enter held since before the dialog
+      opened presses anything, the first focus of a dialog whose only control is its close button, and Escape in a
+      Qt Widgets dialog. Crate: native-theme; size S; checked: K234, K584 to K586, K189, K377. Run: probe Q41 (its
+      item 7); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K235) widgets/calendar.rs, `CalendarInteraction::KDatePicker` and
+      `DateTablePlacement::KDateTable`: K235, K272 and K330 read the day table's arrows, the navigation buttons'
+      focus and the focus after a step; not read: Minus, Plus, N, Enter, Page Up, Page Down (with and without Shift
+      and Ctrl), Home and End in the table, the closed field's keys, where the month's menu opens and which month
+      it focuses, and whether the table always shows six week rows, a month that starts on the first column
+      starting in the second. Crate: native-theme; size S; checked: K235, K272, K330, K187, K242. Run: probe Q41
+      (its item 4); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K98) widgets.rs, `TooltipDismissal::QToolTip`: K98 reads what hides a shown tooltip and
+      what ends the quick reshow; not read: whether a key hides a shown tooltip, and whether a tooltip hidden by
+      the window going inactive waits for a pointer move before it shows again. Crate: native-theme; size S;
+      checked: K98, K82. Run: probe Q41 (its item 6); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K231) widgets/tab.rs, `TabInteraction::QTabBar`: K231 and K164 read Left and Right and
+      the focus; not read: a held arrow's repeats, Ctrl+Tab and Ctrl+Shift+Tab in a `QTabWidget`, the wheel's and a
+      touchpad's scroll over the bar, and whether a press chooses a tab at the press or at the release. Crate:
+      native-theme; size S; checked: K231, K164. Run: probe Q41 (its item 8); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K246) widgets/slider.rs and presets/kde.rs, `slider.interaction`: kde-breeze states
+      none, as `SliderInteraction::QSlider` holds only K246's keys from right to left and K206's held thumb; not
+      read: the keys' steps from left to right, the wheel and Ctrl with it, whether a press gives the focus, and
+      whether a press on the groove jumps or moves a page. Then kde-breeze states it. Crate: native-theme; size S;
+      checked: K246, K206. Run: probe Q41 (its item 1); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K345) widgets.rs, `ScrollbarInteraction::QScrollBar`: K299, K345, K212, K206 and K238
+      read the groove's jump, the focus a press gives and the held handle; not read: whether the jumped handle
+      then follows the pointer while the press is held, a Shift press and a middle press on the groove. Crate:
+      native-theme; size S; checked: K299, K345, K212, K206, K238. Run: probe Q41 (its item 2); release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K898) widgets/menu.rs, `MenuWidget::width_columns`' width rule: the label's laid width
+      `L` (`boundingRect(QRect(), TextSingleLine | TextShowMnemonic, label)`) is the ceiling of its advance or that
+      plus 1, which the advance does not predict (K898); neither `fonts::qt_bounding_width` (`boundingRect(text)`,
+      exact in 540 of 1278 Q40 menus) nor the advance's ceiling (930 of 1278) gives it, so a connector has no rule
+      for it (the review of round 64, S1). Then a function beside `qt_bounding_width` where the rule gives `L`
+      exactly. Crate: native-theme; size S; checked: K897 to K899, the review's recount of the 1278 menus. Run:
+      probe Q41 (its item 9); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K909) widgets/combo_box.rs, `combo_box.edit_list_as_plain`: K909 reads a plain and an
+      editable box's popup opened below the box, at the same place; an editable box's list opened above it is not
+      read (K132's measurement of 2026-12-15 opened a plain box's above), so the flag's place above rests on the
+      plain box's. Crate: native-theme; size S; checked: K909, K132. Run: the next probe, an editable `QComboBox`
+      near the window's bottom, its popup's place against the widget, light, at 1 and 2; release in the sorting:
+      0.8.3.
 
 ### Model: a press outside an open context menu (2026-12-24)
 
@@ -2597,9 +2675,9 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       kde-breeze states one `combo_box.row_padding` for every row (6 and 6 around the line 18), so a connector
       draws the first row 1 px short and every row under it 1 px high. Whether the pixel is the first row's own or
       the list's room above the rows (the rows lie over the panel's line, K131) is not read. Crate: native-theme;
-      size S; checked: K131, K132, K861, the measurement of 2026-12-15 (`kde-measure/lists-tables/`). Run: probe
-      Q39: the popup's rows' `visualRect` against the grab, the item's text ink in the first and the second row,
-      light, at 1 and 2; release in the sorting: 0.8.3.
+      size S; checked: K131, K132, K861, the measurement of 2026-12-15 (`kde-measure/lists-tables/`). Run: the next
+      probe (Q40 did not read it; K909 reads the popup's place alone): the popup's rows' `visualRect` against the
+      grab, the item's text ink in the first and the second row, light, at 1 and 2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
@@ -2731,17 +2809,6 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       level with the item). Check `SubMenu` against the X11 places from both directions and against an offset not
       stated; egui's own `SubMenuButton`, outside the widgets crate, keeps egui's gap. Crate: egui-widgets; size
       S; checked: K775, K481, `menu.submenu_offset`; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K481) presets/kde.rs, `submenu_offset`: where a submenu opens from right to left under KWin
-      Wayland, Plasma 6.8's only session. Probe Q3 measured it there from left to right alone (K481, K482: 4 px over
-      the menu's right edge, its top level with the item's), and on X11 the two directions differ by a pixel (K775: 5
-      over the right edge, 4 over the left one), so kde-breeze states none from right to left there
-      (`menu.submenu_offset` `None`, core round 61; X11's two places and Wayland's from left to right stand). Crate:
-      native-theme; size S; checked: K481, K482, K775, K845, the test `a_submenu_opens_where_the_session_places_it`.
-      Probe Q37 tried it under `kwin_wayland --virtual` (KWin 6.8.4): Qt refused the menus ("Failed to create grabbing
-      popup"), and no Wayland input tool gives them an input serial (K845). Run: the asset run on the desktop's
-      Wayland session (the work folder's `probe-passes.md` P2), the application laid right to left, the submenu opened
-      by Left and by the pointer, light and dark, at 1, 1.25, 1.5 and 2: the submenu's window against the menu's left
-      edge and the item's top; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
       (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the
