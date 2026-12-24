@@ -7439,3 +7439,45 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `menu.panel` padding, so round 47's change moved their menus to `iced_aw`'s 5. Round 48 restores the
       popover's step in `menu_look`'s `side` and the `inset` and `vertical` docs (kde-breeze, which states
       `menu.panel` padding 3, unchanged).
+
+### Closed items from Model: the caret beyond its blink
+
+- [x] [measure 0.8.3] (KDE K806) widgets/input.rs, `input.caret_typing` for the number field: K806 measured a
+      `QLineEdit` alone (solid while typed in, the blink restarting at each key's release), and `input` holds the
+      text field and the number field in one value, which the model cannot state apart, so kde-breeze's
+      `SolidUntilRelease` stands for a `QSpinBox`'s editor unmeasured; the doc of `InputWidget::caret_typing` and
+      of `CaretTyping::SolidUntilRelease` says so (core round 61). If the spin box differs, the model needs the
+      value per variant (additive). Crate: native-theme; size S; checked: K806, K807. Run: probe Q37 (asked for
+      it): Q36's `q36_cursor.py` typing set-up on a `QSpinBox` and a `QDoubleSpinBox`, presses 150 ms apart and a
+      key held 450 ms, the caret's frames against the release, light and dark, at 1 and 2; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, measured (core round 62; kde-more.md K828):* probe Q37 typed into a `QSpinBox` and a
+      `QDoubleSpinBox` with Q36's set-up: solid while typing as the `QLineEdit` of K806 (no hide between presses 150
+      ms apart, 16 of 16; the first hide 478 to 636 ms after a key's release; a key held 450 ms shown all along), so
+      kde-breeze's `SolidUntilRelease` holds for the number field and no value per variant is needed; the docs of
+      `InputWidget::caret_typing` and `CaretTyping::SolidUntilRelease` say so.
+- [x] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
+      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
+      K808; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (iced round 47):* `caret.shown_in_read_only` `Some(false)` holds already: the
+      connector has no read-only field (a `widgets::TextField` or `TextArea` with no `on_input` is disabled and
+      takes no focus, so it draws no caret). Not built: `input.caret_typing` and `text_area.caret_typing`
+      (`widgets::TextField` and `TextArea` restart the blink at each change of text, cursor or focus, through a
+      held key too), size S, and `caret.direction_mark` (`QtFlag`, a flag on the caret the connector paints over
+      iced's, from the paragraph's run direction at the cursor), size M; both next round.
+  *Closed 2026-12-24, built (iced round 48):* `widgets::TextField` holds the caret shown from a key's press to
+      its release and restarts the blink there under `input.caret_typing` `SolidUntilRelease` (K806; the number
+      field's editor is a `TextField`, as K828 measured a `QSpinBox`'s); `widgets::TextArea` shows it at a press
+      and keeps the blink's phase under `text_area.caret_typing` `ShownAtPress` (K807); `TextArea::read_only`
+      takes no edit and draws no caret where `caret.shown_in_read_only` is `false` (K803; iced's `TextInput` has
+      no read-only state, so the field has none); a field's line of both directions under
+      `caret.direction_mark` `QtFlag` draws one caret where the text before it ends, flagged in K808's device
+      pixels at scales 1 and 2 (`widgets::caret_flag`). The text area's flag is left: the `[error 0.8.3] (KDE
+      K808)` entry. Tests `a_held_key_keeps_the_fields_caret_until_its_release`,
+      `a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase`,
+      `a_read_only_area_edits_nothing_and_shows_its_caret_as_stated`,
+      `a_line_of_both_directions_flags_its_caret_as_k808_reads`.

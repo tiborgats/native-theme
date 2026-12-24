@@ -5,7 +5,7 @@ use crate::platform::vectors;
 use crate::preset::Theme;
 use crate::query::{
     ButtonKind, ButtonQuery, Contrast, InputVariant, ListQuery, MotionPreference, StatusQuery,
-    StyleQuery,
+    StyleQuery, TabQuery, TabVariant,
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
@@ -5213,8 +5213,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 /// check box's and radio button's container's padding (stated for a
 /// left-to-right layout), the vertical scroll bar's line
 /// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
-/// swatch (K133) and the segments' outer
-/// corners (K26), in every state; nothing else differs.
+/// swatch (K133), the segments' outer
+/// corners (K26) and the tab bar's padding (K814), in every state; nothing
+/// else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -5337,7 +5338,16 @@ fn right_to_left_is_left_to_right_mirrored() {
             "{scheme:?}"
         );
         assert_ne!(rtl.expander, ltr.expander, "{scheme:?}");
+        // kde-more.md K814: a framed tab bar's first tab 1 in from the leading edge.
+        for query in [
+            TabQuery::new(WidgetState::NONE),
+            TabQuery::new(WidgetState::NONE).variant(TabVariant::Document),
+        ] {
+            assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
+        }
+        assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.tab = rtl.tab.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -15796,4 +15806,55 @@ fn the_overlay_dialog_rule_gives_kirigami_s_readings() {
         (vec![229.0, 230.0], vec![181.0, 182.0, 185.0, 186.0])
     );
     assert_eq!(fills(0.5), (vec![153.0], vec![121.0, 122.0, 123.0, 124.0]));
+}
+
+/// Probe Q37's chrome (kde-more.md K809 to K833): the menu bar, its menus,
+/// the status bar, the tab bar's line and inset, the table's lines, the
+/// combo box's placeholder, the dialog, the segmented control, the switch,
+/// the key repeat and the Header set's background, in both schemes.
+#[test]
+fn probe_q37_s_chrome_is_stated() {
+    for (theme, [rest, header, placeholder]) in both_schemes().into_iter().zip([
+        [0x232629, 0xdee0e2, 0x707d8a],
+        [0xfcfcfc, 0x292c30, 0xa1a9b1],
+    ]) {
+        assert_eq!(theme.menu_bar.bar(WidgetState::NONE).padding, Edges::ZERO);
+        assert_eq!(theme.menu_bar.item_gap, Some(0.0));
+        assert_eq!(theme.menu_bar.menu_offset, Some([0.0, 0.0]));
+        assert_eq!(
+            theme.menu_bar.item_label(WidgetState::NONE).color,
+            hex(rest)
+        );
+        assert_eq!(theme.colors.header.background, Some(hex(header)));
+        assert_eq!(theme.menu.shortcut_gap, Some(4.0));
+        assert_eq!(theme.status_bar.item_gap, Some(6.0));
+        assert_eq!(
+            theme.tab.bar(WidgetState::NONE).padding,
+            Edges::new(0.0, 0.0, 0.0, 1.0)
+        );
+        assert_eq!(theme.tab.bar(TabVariant::Document).padding, Edges::ZERO);
+        assert_eq!(theme.tab.document_line_one_device_pixel, Some(true));
+        assert_eq!(theme.list.grid_width, Some(1.0));
+        assert_eq!(
+            theme.list.header_separator(WidgetState::NONE).min_size[0],
+            Some(1.0)
+        );
+        let arrow = theme.list.sort_arrow(WidgetState::NONE);
+        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.0)));
+        assert_eq!(
+            theme.combo_box.placeholder(WidgetState::NONE).color,
+            hex(placeholder)
+        );
+        assert_eq!(theme.dialog.title_close_gap, Some(4.0));
+        assert_eq!(theme.dialog.button_row_stacks, Some(false));
+        assert_eq!(theme.segmented_control.wraps, Some(false));
+        assert_eq!(theme.switch.thumb_inset, Some(0.0));
+        assert_eq!(theme.timings.key_repeat_interval_ms, Some(33));
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    assert_eq!(
+        rtl.tab.bar(WidgetState::NONE).padding,
+        Edges::new(0.0, 1.0, 0.0, 0.0)
+    );
 }

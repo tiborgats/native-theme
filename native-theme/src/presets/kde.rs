@@ -271,7 +271,7 @@ use crate::presets::helpers::{
 };
 use crate::query::{
     ButtonVariant, Contrast, Direction, GroupPosition, ListVariant, Orientation, Scheme,
-    ThemeContext, WidgetState,
+    TabVariant, ThemeContext, WidgetState,
 };
 use crate::reader::{
     FaceLineMetrics, KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
@@ -2410,6 +2410,13 @@ const SPIN_REPEAT_DELAY_MS: u32 = 500;
 // breeze v6.8.4)
 const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
 
+/// The interval of a held key's repeats, in milliseconds.
+// `timings.key_repeat_interval_ms`: kde-more.md K823 (measured, probe Q37, offscreen with the KDE
+// platform theme): `QStyleHints::keyboardAutoRepeatRate` 30 a second, so 1000 / 30 = 33.3 ms, the
+// nearest whole millisecond the field holds; the rate a KWin session sends its clients was not
+// read (the delay is KWin's, K823)
+const KEY_REPEAT_INTERVAL_MS: u32 = 33;
+
 /// What a list or a table view waits beyond the double-click interval before
 /// it scrolls a pressed, partly shown row whole, in milliseconds.
 // `timings.row_reveal_extra_ms`: kde-more.md K503 (probe Q6, real input, measured): the scroll
@@ -2919,6 +2926,27 @@ const LIST_FRAME_PADDING: f32 = 1.0;
 // arrow of `PM_HeaderMarkSize` 10, (10 + 4) / 2, `Header_ItemSpacing` 4 (breezemetrics.h
 // `Header_ItemSpacing`, breezestyle.cpp `headerLabelRect` at breeze v6.8.4)
 const LIST_SORT_ARROW_GAP: f32 = 4.0;
+
+/// The size of a sorted column header's arrow.
+// `list.sort_arrow` size: kde-more.md K42: Breeze's arrow in its square of `ArrowSize` 10; K163
+// (measured: ink 12 x 7 antialiased at x 83 to 94), K817 (measured, probe Q37: the pixel-exact
+// fit at scale 2, the apex at (89, 12), the arms to 84.5 and 93.5)
+const LIST_SORT_ARROW_SIZE: f32 = 10.0;
+
+/// The pen of a sorted column header's arrow.
+// `list.sort_arrow` stroke width: kde-more.md K817 (measured, probe Q37, scale 2: a pen of 1.0
+// logical px, square caps, mitred, 0 pixels differing; at scale 1 no exact fit)
+const LIST_SORT_ARROW_PEN: f32 = 1.0;
+
+/// The width of a table's grid lines.
+// `list.grid_width`: kde-more.md K818 (measured, probe Q37, `QTableView` 3 x 3 with `showGrid`,
+// light and dark: 1 device px at 1, 2 at 2, 1 or 2 by place at 1.25), K75 (the grid's colour)
+const LIST_GRID_WIDTH: f32 = 1.0;
+
+/// The width of the line between two column headers.
+// `list.header_separator` width: kde-more.md K818 (measured, probe Q37: a 1 px line at the
+// section's end, 1 logical px at 1, 1.25 and 2)
+const LIST_HEADER_SEPARATOR_WIDTH: f32 = 1.0;
 
 /// A table cell's content inset above and below: Breeze's item margins
 /// doubled, with no item padding.
@@ -3786,6 +3814,12 @@ const MENU_ARROW_COLUMN: [f32; 2] = [4.0, 20.0];
 // breezemetrics.h at breeze v6.8.4; platform-facts.md §2.6)
 const MENU_LABEL_INSET: f32 = 16.0;
 
+/// The least space between a menu item's label and its shortcut.
+// `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37): the menu is the widest label + the
+// widest shortcut + 55 wide (127 = 33 + 39 + 55, 288 = 194 + 39 + 55, 186 = 33 + 98 + 55), the
+// frame's 4, the label inset 16 and the trailing padding 27 at the two ends, 4 between
+const MENU_SHORTCUT_GAP: f32 = 4.0;
+
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
 // bar_padding_vertical, MenuBarItem_MarginWidth = 10; MenuBarItem_MarginHeight = 6
@@ -3838,6 +3872,19 @@ const TAB_PADDING_VERTICAL: f32 = 4.0;
 // tab's sides and top, below scale 1 Qt's thin line drawer (qt_pen/tests.rs
 // `breeze_s_current_tab_below_scale_1_is_g1_s_recording`)
 const TAB_BORDER_WIDTH: f32 = 1.001;
+
+/// The width of the line a tab bar stands on.
+// `tab.bar` stroke: kde-more.md K813 (measured, probe Q37): 1 logical px under a framed bar (1
+// device px at 1, 2 at 2, two blended rows at 1.25); a document bar's one device px is
+// `tab.document_line_one_device_pixel`
+const TAB_BAR_LINE_WIDTH: f32 = 1.0;
+
+/// How far a framed tab bar's first tab stands in from the tab widget's
+/// leading edge.
+// `tab.bar` padding: kde-more.md K814 (measured, probe Q37, a `QMainWindow` whose central widget
+// is a `QTabWidget`): `tabRect(0)` at window x 1 framed (right to left its right end at 639 of
+// 640), 0 in document mode
+const TAB_BAR_FRAMED_INSET: f32 = 1.0;
 
 /// How far inside the selected tab's outline its pen's path lies.
 // `tab.tab` selected stroke inset: kde-more.md K440 (probe G1, recorded at 0.2 to 2,
@@ -4026,6 +4073,24 @@ const STATUS_BAR_PADDING_BOTTOM: f32 = 2.0;
 // measured)
 const STATUS_BAR_PADDING_LEFT: f32 = 2.0;
 
+/// The space between a status bar's adjacent items.
+// `status_bar.item_gap`: kde-more.md K811 (measured, probe Q37, a `QStatusBar` with two `addWidget`
+// labels and one `addPermanentWidget` label, light and dark, 1, 1.25 and 2, both directions): 6
+// between the items, a tool button and a label too, and 6 before the trailing padding's 14 (the
+// permanent label ends 7 before the 13 px size grip)
+const STATUS_BAR_ITEM_GAP: f32 = 6.0;
+
+/// The space between a menu bar's adjacent titles.
+// `menu_bar.item_gap`: kde-more.md K809 (measured, probe Q37, a `QMainWindow`'s `QMenuBar` of four
+// titles, light and dark, 1, 1.25 and 2, both directions): 0, the titles edge to edge
+const MENU_BAR_ITEM_GAP: f32 = 0.0;
+
+/// Where a title's menu opens against its title.
+// `menu_bar.menu_offset`: kde-more.md K810 (measured, probe Q37, the menu opened by a click on
+// its title, offscreen, light and dark, 1, 1.25 and 2): its left edge on the title's left edge,
+// its top on the title's bottom; right to left its right edge on the title's right edge
+const MENU_BAR_MENU_OFFSET: [f32; 2] = [0.0, 0.0];
+
 /// A popover's padding left and right.
 // `popover.border.padding.left`: kde.md D26, B8: the Popup's padding 12 counts from its outer
 // edge, the 1 px border the outermost of it, so 11 from the stroke's inner edge (Popup.qml:24,
@@ -4081,6 +4146,11 @@ const SWITCH_THUMB_BORDER_WIDTH: f32 = 1.0;
 // (Switch.qml:26, the label's left padding the indicator's width plus it, :70, at
 // qqc2-desktop-style v6.31.0), `smallSpacing(4)` (units.cpp:37 at Kirigami 8319acc7)
 const SWITCH_LABEL_GAP: f32 = 4.0;
+
+/// The switch's thumb's distance from the track's end it stands at.
+// `switch.thumb_inset`: kde-more.md K830 (measured, probe Q37: the handle at x 0 off and x 18 on
+// in the indicator 36 wide, the track 36 wide)
+const SWITCH_THUMB_INSET: f32 = 0.0;
 
 /// The opacity a disabled switch draws its label at.
 // `switch.label`: `opacity: control.enabled ? 1 : 0.6` (Switch.qml:72 at qqc2-desktop-style
@@ -4183,6 +4253,11 @@ const DIALOG_AREA_LINE_WIDTH: f32 = 1.0;
 // `dialog.panel` corners: kde-more.md K135: `Kirigami.Units.cornerRadius` 5 (Dialog.qml
 // `background` at kirigami v6.33.0)
 const DIALOG_CORNER_RADIUS: f32 = 5.0;
+
+/// The space between a dialog's title and its close button.
+// `dialog.title_close_gap`: kde-more.md K255 (measured: the heading's box 4 before the close
+// button's), K833 (measured, probe Q37: 4 in every case, a long title elided there)
+const DIALOG_TITLE_CLOSE_GAP: f32 = 4.0;
 
 /// The width of a dialog's line.
 // `dialog.panel` stroke: kde-more.md K135: 1 px (Dialog.qml `__borderWidth` at kirigami v6.33.0)
@@ -7013,7 +7088,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
             menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),
             key_repeat_delay_ms: None,
-            key_repeat_interval_ms: None,
+            key_repeat_interval_ms: Some(KEY_REPEAT_INTERVAL_MS),
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
             spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
             row_reveal_extra_ms: Some(ROW_REVEAL_EXTRA_MS),
@@ -7114,6 +7189,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             // kde-more.md K182, K252: `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
             font_height_px(&ui_face, typography.body.size_px),
             motion,
+            ctx.direction,
         ),
         menu: menu(
             c,
@@ -7330,7 +7406,14 @@ fn roles(
             None,
             None,
         ),
-        header: surface(|p| p.header_bg),
+        // `colors.header.background`: kde.md D33, B16, B17: [Colors:Header] BackgroundNormal
+        // #dee0e2 / #292c30, the tools area's and the title bar's (BreezeLight.colors,
+        // BreezeDark.colors `[Colors:Header]` at breeze v6.8.4). Its text colours: no row
+        // states the active set's (kde.md D35 the inactive one's), so none is stated
+        header: palette.map_or(
+            SurfaceColors::new(Some(c.toolbar_background), None, None, None, None),
+            |p| SurfaceColors::new(Some(p.header_bg), Some(p.foreground), None, None, None),
+        ),
         sidebar: surface(|p| p.sidebar_bg),
         card: surface(|p| p.surface_bg),
         dialog: surface(|p| p.surface_bg),
@@ -7782,6 +7865,9 @@ fn font(
         size_px: px,
         defined_size: Some(size),
         weight: os.and_then(|f| f.weight).unwrap_or(weight),
+        // `typography.body.style`, `typography.monospace.style` where kdeglobals states none: Normal
+        // from 0.7.2's `require_font`, not measured (no row reads Breeze's default font's style;
+        // kde-more.md K333 and K745 saw body text upright, indirectly); the model requires a style
         style: os.and_then(|f| f.style).unwrap_or(FontStyle::Normal),
         line_height: text_line_px(&face, px),
         centre_baseline: Some(centre_baseline_px(&face, px)),
@@ -9608,7 +9694,11 @@ fn list(
     // arrow in the header's button mix (breezestyle.cpp `drawIndicatorHeaderArrowPrimitive` at
     // breeze v6.8.4)
     let sort_arrow = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Color(c.combo_arrow)])
+        .base([
+            IconProp::Color(c.combo_arrow),
+            IconProp::Size(LIST_SORT_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(LIST_SORT_ARROW_PEN)),
+        ])
         // `list.sort_arrow` in a disabled view: kde-more.md K222 (measured): the same mix from the
         // Disabled group, a disabled combo box's arrow
         .rule(
@@ -9625,7 +9715,10 @@ fn list(
         )
         .build();
     let header_separator = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.list_header_separator)])
+        .base([
+            fill(c.list_header_separator),
+            PartProp::MinSize([Some(LIST_HEADER_SEPARATOR_WIDTH), None]),
+        ])
         // `list.header_separator` in a disabled view: kde-more.md K222 (measured): the header's line
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -9667,6 +9760,7 @@ fn list(
     // kde-more.md K75: a table's grid is shown by default (qtableview_p.h `showGrid` at qtbase
     // v6.12.1)
     list.grid_shown = Some(true);
+    list.grid_width = Some(LIST_GRID_WIDTH);
     // kde-more.md K76: alternate rows are off by default, in Qt Widgets and Kirigami
     // (qabstractitemview.cpp `alternatingColors` at qtbase v6.12.1; DefaultListItemBackground.qml
     // at qqc2-desktop-style v6.33.0)
@@ -10981,6 +11075,11 @@ fn menu(
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
+    // `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37, `QMenu`s of short and long labels
+    // and shortcuts, light and dark, 1, 1.25 and 2, both directions): the shortcuts right-aligned
+    // in a column ending 27 from the row's right edge (`menu.item`'s trailing padding), 4 between
+    // the widest label's advance and the widest shortcut's
+    menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
@@ -11036,7 +11135,13 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Color {
 /// WindowText over nothing (K222).
 fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
-        .base([fill(bar_background(c, window_active))])
+        .base([
+            fill(bar_background(c, window_active)),
+            // `menu_bar.bar` padding: kde-more.md K809 (measured, probe Q37): the first title at the
+            // bar's x 0 and y 0, the bar as high as its titles, right to left the first title's
+            // right end at the bar's
+            PartProp::Padding(Edges::ZERO),
+        ])
         .build();
     let item = RuleBuilder::new(PartStyle::default())
         .base([
@@ -11060,14 +11165,19 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
         )
         .build();
     let item_label = RuleBuilder::new(TextStyle::default())
+        // `menu_bar.item_label` at rest: kde-more.md K809 (measured, probe Q37): #232629 / #fcfcfc,
+        // the colours `header_foreground` holds (the row does not tell which colour set Qt drew
+        // them from)
+        .base([TextProp::Color(c.header_foreground)])
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
                 RuleSelector::on(WidgetState::OPEN),
             ],
             // `menu.bar_hover_text_color`: platform-facts.md (§2.6), HighlightedText on the
-            // hovered and the open title (breezestyle.cpp `drawMenuBarItemControl` at breeze
-            // v6.8.4)
+            // hovered and the open title; kde-more.md K171 (measured: #ffffff / #fcfcfc under the
+            // pointer and with the menu open, the two grabs pixel-identical). A title with the
+            // button held is not measured apart from these (no row), so PRESSED states nothing
             [TextProp::Color(roles.accent.foreground)],
         )
         // `menu_bar.item_label` DISABLED: kde-more.md K222 (measured): the Header set's Disabled
@@ -11077,7 +11187,15 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             [TextProp::Color(c.toolbar_button_disabled_foreground)],
         )
         .build();
-    MenuBarWidget::new(WidgetOrigin::Native, bar, item, item_label, None)
+    let mut menu_bar = MenuBarWidget::new(
+        WidgetOrigin::Native,
+        bar,
+        item,
+        item_label,
+        Some(MENU_BAR_ITEM_GAP),
+    );
+    menu_bar.menu_offset = Some(MENU_BAR_MENU_OFFSET);
+    menu_bar
 }
 
 /// The tab bar: the bar in the window's background (0.7.2:
@@ -11099,6 +11217,7 @@ fn tab(
     typography: &Typography,
     font_height: f32,
     motion: KdeMotion,
+    direction: Direction,
 ) -> TabWidget {
     // kde-more.md K182, K252 (measured, `kde-measure/tab-underline-field-8pt/`: 128 readings of
     // 128): the tab is max(`TabBar_TabMinHeight` 30, the font height + `PM_TabBarTabVSpace`
@@ -11122,6 +11241,22 @@ fn tab(
     // `tab.bar_background`: platform-facts.md (§2.11), ← `defaults.background_color`
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
+        // `tab.bar` stroke and padding: kde-more.md K813, K814 (measured, probe Q37, a
+        // `QTabWidget` framed and in document mode, light and dark, 1, 1.25 and 2, both
+        // directions): the line the tabs stand on in the frame's colour (K249's #c6c8c9 /
+        // #4c4e51), open under the selected tab (K249), 1 logical px framed; the first tab 1 in
+        // from the widget's leading edge framed, 0 in document mode
+        .base([
+            bottom_line(TAB_BAR_LINE_WIDTH, c.tab_frame),
+            PartProp::Padding(physical_edges(
+                Edges::new(0.0, 0.0, 0.0, TAB_BAR_FRAMED_INSET),
+                direction,
+            )),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(Some(TabVariant::Document)),
+            [PartProp::Padding(Edges::ZERO)],
+        )
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
         .base([
@@ -11289,6 +11424,10 @@ fn tab(
         None,
     );
     tabs.padding_from_height = Some([height, TAB_BORDER_WIDTH]);
+    // `tab.document_line_one_device_pixel`: kde-more.md K813 (measured, probe Q37): a document
+    // bar's line one device px at every scale (rows 30 at 1, 38 at 1.25, 61 at 2), a framed
+    // bar's 1 logical px (2 device px at 2)
+    tabs.document_line_one_device_pixel = Some(true);
     tabs
 }
 
@@ -11549,12 +11688,14 @@ fn status_bar(
     {
         bar.apply(&prop);
     }
-    StatusBarWidget::new(
+    let mut status_bar = StatusBarWidget::new(
         WidgetOrigin::Native,
         bar,
         label(&typography.body, None),
         PartStyle::default(),
-    )
+    );
+    status_bar.item_gap = Some(STATUS_BAR_ITEM_GAP);
+    status_bar
 }
 
 /// The sidebar, KPageView's page list in its `FlatList` face: the sidebar's
@@ -11952,7 +12093,7 @@ fn switch(
             )],
         )
         .build();
-    SwitchWidget::new(
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -11970,7 +12111,12 @@ fn switch(
         // `switch.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44, D6: 1.0, a disabled
         // switch is drawn in the Disabled group's colours, not faded
         Some(roles.disabled_opacity),
-    )
+    );
+    // `switch.thumb_inset`: kde-more.md K830 (measured, probe Q37, a qqc2-desktop-style `Switch`
+    // off and on, light and dark, both directions): the 18 x 18 handle flush with the 36 wide
+    // indicator's ends, at x 0 off and x 18 on, right to left mirrored
+    switch.thumb_inset = Some(SWITCH_THUMB_INSET);
+    switch
 }
 
 /// The dialog: Kirigami's, drawn in the window (`docs/todo_v0.8.3_kde-spec.md`
@@ -12069,6 +12215,13 @@ fn dialog(
     // scales 1 and 2; seven title sizes, 18 to 35 high, at 1; whole heights 18 to 33 at 1, 1.25
     // and 1.5, 216 of 216, and fractional ones 24.2 to 30.7, 432 of 432, light and dark)
     dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
+    // `dialog.title_close_gap`, `dialog.button_row_stacks`: kde-more.md K255, K833 (measured, probe
+    // Q37, a `Kirigami.Dialog` with a long title and five standard buttons in a 1200 and a 360
+    // window, light and dark, 1, 1.25 and 2): the title's end 4 before the close button's box, the
+    // title elided there in the narrow window; the five buttons in one row, each narrower (84 to
+    // 64), never stacked
+    dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
+    dialog.button_row_stacks = Some(false);
     dialog
 }
 
@@ -12173,10 +12326,9 @@ fn combo_box(
             ],
         )
         .build();
-    // `combo_box.item_label`: kde-more.md K132: the text in the Text colour, the current row's too
-    // (breezestyle.cpp `ComboBoxItemDelegate`, qitemdelegate.cpp at qtbase v6.12.1; measured
-    // 2026-12-15, `views_{light,dark}_x{1,2}.txt` section 6: the current row's text #232629 on
-    // #bcdff1)
+    // `combo_box.item_label`: kde-more.md K132 (measured 2026-12-15, `views_{light,dark}_x{1,2}.txt`
+    // section 6: the current row's text #232629 on #bcdff1): the text in the Text colour, the
+    // current row's too
     let item_label = RuleBuilder::new(item_text(label(&typography.body, Some(c.view_foreground))))
         .rules(
             [
@@ -12362,6 +12514,12 @@ fn combo_box(
     // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
     // editable), K132 (measured: the open list's hovered and current row the same)
     combo_box.interaction = Some(ComboBoxInteraction::QComboBox);
+    // `combo_box.placeholder`: kde-more.md K820 (measured, probe Q37, `setPlaceholderText` on a
+    // plain and an editable `QComboBox`, light and dark): #707d8a / #a1a9b1, the palette's
+    // PlaceholderText, a line edit's (`input.placeholder`); a disabled one's not read
+    combo_box.placeholder = RuleBuilder::new(TextStyle::default())
+        .base([TextProp::Color(c.placeholder)])
+        .build();
     combo_box
 }
 
@@ -12524,6 +12682,9 @@ fn segmented_control(
     // + 12, at least its height, which follows the font and the icon (`Layout.minimumWidth:
     // height`, components/SegmentedButton.qml at kirigami-addons v1.16.2)
     control.segment_at_least_square = Some(true);
+    // `segmented_control.wraps`: kde-more.md K829 (measured, probe Q37, a `SegmentedButton` of four
+    // actions in 160, light and dark): one row 30 high, its implicit width 361 past the room
+    control.wraps = Some(false);
     control
 }
 

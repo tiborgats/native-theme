@@ -852,6 +852,7 @@ fn ruled(
         ("combo_box", "item_label") => style(theme.combo_box.item_label(q.style()?)),
         ("combo_box", "chevron") => style(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "edit_chevron") => style(theme.combo_box.edit_chevron(q.style()?)),
+        ("combo_box", "placeholder") => style(theme.combo_box.placeholder(q.style()?)),
         ("segmented_control", "track") => style(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => style(theme.segmented_control.segment(q.style()?)),
         ("segmented_control", "label") => style(theme.segmented_control.label(q.style()?)),

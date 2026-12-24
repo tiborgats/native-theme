@@ -1245,6 +1245,7 @@ widget_patch! {
             label_gap_stretches: bool => none,
             show_state_glyphs: bool => none,
             disabled_opacity: f32 => unit,
+            thumb_inset: f32 => size,
         }
     }
 }
@@ -1296,6 +1297,7 @@ widget_patch! {
             item_gap: f32 => size,
             indicator_side: TabIndicatorSide => none,
             active_outward_corner_radius: f32 => size,
+            document_line_one_device_pixel: bool => none,
         }
     }
 }
@@ -1323,6 +1325,7 @@ widget_patch! {
             exit_transition: Transition => transition,
             interaction: MenuInteraction => none,
             label_centring: WholePixelCentring => none,
+            shortcut_gap: f32 => size,
         }
     }
 }
@@ -1331,7 +1334,7 @@ widget_patch! {
     ruled menu_bar: MenuBarWidget, MenuBarPatch, MenuBarRule<()> {
         parts { bar: PartPatch, item: PartPatch, item_label: TextPatch }
         set {}
-        opt { item_gap: f32 => size }
+        opt { item_gap: f32 => size, menu_offset: [f32; 2] => finites }
     }
 }
 
@@ -1353,6 +1356,7 @@ widget_patch! {
         set { grid_color: Color => color }
         opt {
             grid_shown: bool => none,
+            grid_width: f32 => size,
             alternate_rows: bool => none,
             ascending_arrow_up: bool => none,
             icon_inset: f32 => size,
@@ -1422,6 +1426,7 @@ widget_patch! {
             item_label: TextPatch,
             chevron: IconPatch,
             edit_chevron: IconPatch,
+            placeholder: TextPatch,
         }
         set {}
         opt {
@@ -1449,6 +1454,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             segment_gap: f32 => finite,
             segment_at_least_square: bool => none,
+            wraps: bool => none,
         }
     }
 }
@@ -1536,7 +1542,7 @@ widget_patch! {
 
 widget_patch! {
     static calendar: CalendarWidget, CalendarPatch {
-        parts { title: TextPatch, year_popup: PartPatch }
+        parts { title: TextPatch, year_popup: PartPatch, popup: PartPatch }
         set {}
         opt {
             holiday: Color => color,
@@ -1577,7 +1583,7 @@ widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
-        opt {}
+        opt { item_gap: f32 => size }
     }
 }
 
@@ -1612,6 +1618,8 @@ widget_patch! {
             area_line: Stroke => stroke,
             close_button: bool => none,
             title_placement: DialogTitlePlacement => none,
+            title_close_gap: f32 => size,
+            button_row_stacks: bool => none,
         }
     }
 }
@@ -2487,9 +2495,13 @@ impl Rescale {
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
         self.optional_gap(&mut theme.switch.label_gap);
+        self.optional_gap(&mut theme.switch.thumb_inset);
         self.optional_gap(&mut theme.tab.item_gap);
         self.gap(&mut theme.menu.icon_text_gap);
         self.optional_gap(&mut theme.menu_bar.item_gap);
+        self.optional_gap(&mut theme.status_bar.item_gap);
+        self.optional_gap(&mut theme.menu.shortcut_gap);
+        self.optional_gap(&mut theme.dialog.title_close_gap);
         self.optional_gap(&mut theme.sidebar.item_gap);
         self.optional_gap(&mut theme.toolbar.item_gap);
         self.optional_gap(&mut theme.expander.arrow_gap);

@@ -149,6 +149,12 @@ pub struct MenuWidget {
     /// below are this rule's extension and were not measured. Not measured:
     /// fractional scales.
     pub label_centring: Option<WholePixelCentring>,
+    /// The least space between an item's label and its shortcut, in logical
+    /// pixels: the labels stand in one column and the shortcuts in another,
+    /// each shortcut ending at the item's trailing padding, so the menu is
+    /// as wide as its widest label, this and its widest shortcut between the
+    /// item's paddings; `None` where no source states it.
+    pub shortcut_gap: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -208,6 +214,7 @@ impl MenuWidget {
             exit_transition: None,
             interaction: None,
             label_centring: None,
+            shortcut_gap: None,
             panel,
             item,
             item_label,

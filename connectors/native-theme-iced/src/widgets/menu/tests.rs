@@ -1363,10 +1363,76 @@ fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
     Ok(())
 }
 
+/// The room before a row's shortcut is `menu.shortcut_gap` (kde-breeze 4,
+/// K816): stated 10 more, the menu of a row with a shortcut is 10 wider.
+#[test]
+fn the_shortcut_stands_the_themes_gap_from_its_label() -> TestResult {
+    let width = |r: &ResolvedTheme| -> Result<f32, String> {
+        let rows = vec![
+            Entry::new(r, "Quit")
+                .shortcut("Ctrl+Q")
+                .on_press_maybe(Some(())),
+        ];
+        let mut window = bar_of(r, rows).map_err(|error| error.to_string())?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menus = open(&mut window);
+        Ok(menus.first().ok_or("no menu")?.items.width)
+    };
+    let r = kde();
+    assert_eq!(r.menu.shortcut_gap, Some(4.0));
+    let mut wider = r.clone();
+    wider.menu.shortcut_gap = Some(14.0);
+    assert_eq!(width(&wider)? - width(&r)?, 10.0);
+    Ok(())
+}
+
+/// The bar's padding, its titles' gap and where a title's menu opens are
+/// the theme's (kde-breeze: 0, 0 and at the title's foot, K809, K810): a
+/// patch of 3 round the bar, 10 between titles and a menu 5 lower moves
+/// them so; a menu moved along the bar is not drawn.
+#[test]
+fn the_bars_padding_gap_and_menu_place_are_the_themes() -> TestResult {
+    let r = kde();
+    assert_eq!(r.menu_bar.item_gap, Some(0.0));
+    assert_eq!(r.menu_bar.menu_offset, Some([0.0, 0.0]));
+    let patched = |offset: [f32; 2]| {
+        let rule = native_theme::MenuBarRule::new()
+            .bar(native_theme::PartPatch::new().padding(native_theme::Edges::all(3.0)));
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(native_theme::ThemePatch::new().menu_bar(rule))
+            .resolve(&ThemeContext::light());
+        r.menu_bar.item_gap = Some(10.0);
+        r.menu_bar.menu_offset = Some(offset);
+        r
+    };
+    let (_, titles, menu) = opened(&r)?;
+    let (_, moved, moved_menu) = opened(&patched([0.0, 5.0]))?;
+    let [file, view] = [titles.first(), titles.get(1)].map(|t| t.copied());
+    let [file, view] = [file.ok_or("no title")?, view.ok_or("no title")?];
+    let [m_file, m_view] = [moved.first(), moved.get(1)].map(|t| t.copied());
+    let [m_file, m_view] = [m_file.ok_or("no title")?, m_view.ok_or("no title")?];
+    assert_eq!(m_file.x, file.x + 3.0, "the bar's padding");
+    assert_eq!(m_file.y, file.y + 3.0, "the bar's padding");
+    assert_eq!(view.x - (file.x + file.width), 0.0);
+    assert_eq!(m_view.x - (m_file.x + m_file.width), 10.0, "the gap");
+    assert_eq!(
+        moved_menu.items.y - (m_file.y + m_file.height),
+        menu.items.y - (file.y + file.height) + 5.0,
+        "the menu 5 lower"
+    );
+    let along = bar::<(), iced::Renderer>(&patched([2.0, 0.0]), Vec::new());
+    assert!(matches!(
+        along,
+        Err(crate::Unmapped("menu_bar.menu_offset"))
+    ));
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
-/// is drawn at rest in the title's own label colour, and where the theme
-/// states none (kde-breeze's `menu_bar.item_label` base) in iced's own flat
-/// button's, not in a menu row's.
+/// is drawn at rest in the title's own label colour (kde-breeze's
+/// `menu_bar.item_label` at rest, #232629, K809), and where a theme states
+/// none in iced's own flat button's, not in a menu row's.
 #[test]
 fn tab_stops_at_no_title() -> TestResult {
     use iced_widget::button::Status;
@@ -1375,8 +1441,25 @@ fn tab_stops_at_no_title() -> TestResult {
     window.operate_chained(iced_core::widget::operation::focusable::focus_next());
     assert_eq!(window.focused(), None);
     let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+    assert_eq!(
+        style(&Theme::Light, Status::Active).text_color,
+        crate::to_color(native_theme::Color::from_srgb8(0x23, 0x26, 0x29, 0xff))
+    );
     let own = iced_widget::button::text(&Theme::Light, Status::Active).text_color;
-    assert_eq!(style(&Theme::Light, Status::Active).text_color, own);
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        if crate::text_color_of(&r.menu_bar.item_label(WidgetState::NONE)).is_none() {
+            unstated += 1;
+            let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+            assert_eq!(
+                style(&Theme::Light, Status::Active).text_color,
+                own,
+                "{preset:?}"
+            );
+        }
+    }
+    assert!(unstated > 0, "a preset that states no title label");
     let stated = native_theme::Color::rgb(0.25, 0.5, 0.75);
     let rule =
         native_theme::MenuBarRule::new().item_label(native_theme::TextPatch::new().color(stated));

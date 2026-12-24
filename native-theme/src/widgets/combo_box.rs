@@ -228,6 +228,7 @@ pub struct ComboBoxWidget {
     pub(crate) item_label: TextRules,
     pub(crate) chevron: IconRules,
     pub(crate) edit_chevron: IconRules,
+    pub(crate) placeholder: TextRules,
     /// Where the preset derives [`edit_height`](Self::edit_height) from the
     /// label's text line alone: its least height and what it adds to the
     /// line, the height the larger of the least height and the line plus
@@ -257,6 +258,8 @@ pub struct ComboBoxParts {
     pub chevron: IconStyle,
     /// The chevron of an editable combo box.
     pub edit_chevron: IconStyle,
+    /// The text shown while nothing is chosen.
+    pub placeholder: TextStyle,
 }
 
 impl ComboBoxWidget {
@@ -291,6 +294,7 @@ impl ComboBoxWidget {
             item_label: unstated_text(),
             chevron,
             edit_chevron: unstated_icon(),
+            placeholder: unstated_text(),
             edit_height_from_line: None,
         }
     }
@@ -421,6 +425,14 @@ impl ComboBoxWidget {
         self.edit_chevron.eval(&query.into())
     }
 
+    /// The text style for `query` of the text a combo box shows while
+    /// nothing is chosen, plain and editable alike; it states nothing where
+    /// no source states it (the toolkit's own).
+    #[must_use]
+    pub fn placeholder(&self, query: impl Into<StyleQuery>) -> TextStyle {
+        self.placeholder.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ComboBoxParts {
@@ -433,6 +445,7 @@ impl ComboBoxWidget {
             item_label: self.item_label.eval(&query),
             chevron: self.chevron.eval(&query),
             edit_chevron: self.edit_chevron.eval(&query),
+            placeholder: self.placeholder.eval(&query),
         }
     }
 
@@ -447,6 +460,7 @@ impl ComboBoxWidget {
             ("combo_box.item_label", self.item_label.dead_rules()),
             ("combo_box.chevron", self.chevron.dead_rules()),
             ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
+            ("combo_box.placeholder", self.placeholder.dead_rules()),
         ]
     }
 }

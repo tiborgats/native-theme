@@ -266,8 +266,11 @@ pub(crate) struct MenuLook {
     /// `menu.item(NONE)`'s height (`max_size[1]`) and least height.
     height: [Option<f32>; 2],
     text_scale: f32,
-    /// The space between the label and the shortcut, `layout.widget_gap`.
+    /// The space before a submenu's arrow, `layout.widget_gap`.
     gap: Option<f32>,
+    /// The least space between the label and the shortcut:
+    /// `menu.shortcut_gap` (kde-breeze 4, K816), else `layout.widget_gap`.
+    shortcut_gap: Option<f32>,
     icon_size: Option<f32>,
     icon_gap: f32,
     arrow: Option<Written>,
@@ -485,6 +488,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         height: [item.max_size[1], item.min_size[1]],
         text_scale: r.context.text_scale,
         gap: r.layout.widget_gap,
+        shortcut_gap: m.shortcut_gap.or(r.layout.widget_gap),
         icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
         icon_gap: m.icon_text_gap,
         arrow: r.marks.arrow.as_ref().and_then(|shape| {
@@ -1005,7 +1009,7 @@ impl MenuLook {
             .iter()
             .map(|texts| match texts {
                 Texts::Row { label, shortcut } => {
-                    let shortcut = match (shortcut, self.gap) {
+                    let shortcut = match (shortcut, self.shortcut_gap) {
                         (Some(shortcut), Some(gap)) => {
                             gap + self.shortcut.width(renderer, shortcut)
                         }
@@ -2119,7 +2123,11 @@ fn title_style(
 /// the crate's button in `menu_bar.item` and `.item_label`, padded by
 /// `menu_bar.item(NONE).padding`'s stated sides, else the rows'; no title
 /// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
-/// bar). A submenu opens `timings.menu_hover_open_ms` after the pointer came
+/// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides
+/// and its titles stand `menu_bar.item_gap` apart, each where stated, else
+/// none, as `iced_aw`'s; a title's menu opens at its foot, lowered by
+/// `menu_bar.menu_offset`'s second number where stated (kde-breeze: 0, 0
+/// and 0, 0, K809, K810). A submenu opens `timings.menu_hover_open_ms` after the pointer came
 /// to rest on its row, and stays `timings.menu_hover_close_ms` after it went
 /// elsewhere in that row's menu, unless it reached the submenu; each where
 /// stated, else as `iced_aw` has it. The title whose menu is open is
@@ -2141,7 +2149,9 @@ fn title_style(
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a part of the menus or the
-/// titles in a form the painter cannot draw.
+/// titles in a form the painter cannot draw, a `menu_bar.item_gap` that is
+/// not a length of 0 or more, or a `menu_bar.menu_offset` `iced_aw` cannot
+/// lay ([`title_menu_drop`]).
 pub fn bar<'a, Message, Renderer>(
     r: &ResolvedTheme,
     menus: Vec<Titled<'a, Message, Renderer>>,
@@ -2229,6 +2239,23 @@ where
     bar_recording(r, menus, marks, spots)
 }
 
+/// How far below its title's foot a title's menu opens:
+/// `menu_bar.menu_offset`'s second number (kde-breeze 0, K810), none where
+/// unstated.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the offset is not finite, or moves the menu
+/// along the bar: `iced_aw` stands a title's menu at the title's edge on
+/// the side it opens to.
+fn title_menu_drop(r: &ResolvedTheme) -> Mapped<f32> {
+    match r.menu_bar.menu_offset {
+        None => Ok(0.0),
+        Some([along, down]) if along == 0.0 && down.is_finite() => Ok(down),
+        Some(_) => Err(crate::Unmapped("menu_bar.menu_offset")),
+    }
+}
+
 /// [`bar`], its titles marking `marks` in the bar's order (none where
 /// empty), its open menus recording themselves in `spots`.
 fn bar_recording<'a, Message, Renderer>(
@@ -2247,6 +2274,7 @@ where
     let look = Rc::new(menu_look(r)?);
     let open = Rc::new(Cell::new(None));
     let [top, _] = look.vertical;
+    let top = top + title_menu_drop(r)?;
     let mut roots = Vec::with_capacity(menus.len());
     let mut empty = Vec::with_capacity(menus.len());
     let mut keys = Vec::with_capacity(menus.len());
@@ -2264,7 +2292,19 @@ where
         });
     }
     // The menus paint their panels themselves, as KDE lays a window.
-    let bar = MenuBar::new(roots).style(style(r)?);
+    let mut bar = MenuBar::new(roots)
+        .padding(crate::padding_with(
+            &r.menu_bar.bar(WidgetState::NONE),
+            0.0,
+            Padding::ZERO,
+        ))
+        .style(style(r)?);
+    if let Some(gap) = r.menu_bar.item_gap {
+        if !(gap.is_finite() && gap >= 0.0) {
+            return Err(crate::Unmapped("menu_bar.item_gap"));
+        }
+        bar = bar.spacing(gap);
+    }
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     Ok(Element::new(Titles {
         content: bar.into(),

@@ -39714,15 +39714,16 @@ mod tests {
     /// The tab bars a Basic column holds take their width from the installed
     /// 0.8.0 theme, as `widgets::TabBar` lays them out
     /// (`TabBar::shrink_width`): on every preset, a patch stating the least
-    /// size (80 by 40), the gap (6) and the outward radius (4) lays two
-    /// narrow tabs 80 wide each, 6 apart, with 4 free at both ends, 174 in
-    /// all.
+    /// size (80 by 40), the gap (6), the outward radius (4) and no padding
+    /// of the bar lays two narrow tabs 80 wide each, 6 apart, with 4 free
+    /// at both ends, 174 in all.
     #[test]
     fn the_chrome_tabs_take_their_layout_from_the_installed_theme() -> Result<(), String> {
         let patch = native_theme::ThemePatch::from_toml(
             "[widgets.tab]\nitem_gap = 6.0\nactive_outward_corner_radius = 4.0\n\n\
              [[widgets.tab.rules]]\ntab.padding = { top = 3.0, right = 5.0, bottom = 7.0, \
-             left = 9.0 }\ntab.min_size = [80.0, 40.0]\n\n[[widgets.tab.rules]]\nstates = \
+             left = 9.0 }\ntab.min_size = [80.0, 40.0]\nbar.padding = { top = 0.0, right = \
+             0.0, bottom = 0.0, left = 0.0 }\n\n[[widgets.tab.rules]]\nstates = \
              [\"selected\"]\ntab.stroke = { width = 2.0, color = \"#ff0000\" }\n",
         )
         .map_err(|error| format!("the tab patch: {error:?}"))?;
@@ -47765,11 +47766,15 @@ mod tests {
             } else {
                 0.0
             };
+            // And the bar's own room at its leading end, its padding there
+            // where stated: kde-breeze's 1 (K814).
+            let [_, _, _, lead] = native_theme_iced::padding_of(&next.tab.bar(WidgetState::NONE));
+            let lead = lead.unwrap_or_default();
             let tab = rect("chrome.side_panel.inspector_tabs.widget");
             assert!(
-                near(tab.x - panel.x, left + content + flares),
+                near(tab.x - panel.x, left + content + flares + lead),
                 "{case}: the inspector's first tab is {}px in, expected {left} + {content} + \
-                 {flares}",
+                 {flares} + {lead}",
                 tab.x - panel.x
             );
             let heading = match found.iter().find(|(text, _)| text == "Theme config") {
@@ -47792,7 +47797,7 @@ mod tests {
             );
             let strip = rect("chrome.page_tabs");
             let first = rect("chrome.page_tabs.basic");
-            let inset = next_margin.unwrap_or_default() + flares;
+            let inset = next_margin.unwrap_or_default() + flares + lead;
             assert!(
                 near(first.x - strip.x, inset),
                 "{case}: the first page tab is {}px in, expected {inset}px",

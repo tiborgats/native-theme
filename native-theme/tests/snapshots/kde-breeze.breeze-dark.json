@@ -30,7 +30,7 @@
       "divider": null
     },
     "header": {
-      "background": null,
+      "background": "#232629",
       "foreground": null,
       "foreground_muted": null,
       "border": null,
@@ -262,7 +262,7 @@
     "menu_hover_open_ms": 150,
     "menu_hover_close_ms": 300,
     "key_repeat_delay_ms": null,
-    "key_repeat_interval_ms": null,
+    "key_repeat_interval_ms": 33,
     "spin_repeat_delay_ms": 500,
     "spin_repeat_interval_ms": 150,
     "row_reveal_extra_ms": 100,
@@ -2067,6 +2067,7 @@
     "label_gap_stretches": false,
     "show_state_glyphs": null,
     "disabled_opacity": 1.0,
+    "thumb_inset": 0.0,
     "track": {
       "base": {
         "fill": "#44494d",
@@ -3105,10 +3106,48 @@
     "item_gap": 0.0,
     "indicator_side": "top",
     "active_outward_corner_radius": null,
+    "document_line_one_device_pixel": true,
     "bar": {
       "base": {
-        "fill": "#31363b"
-      }
+        "fill": "#31363b",
+        "stroke": {
+          "top": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "right": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "bottom": {
+            "width": 1.0,
+            "paint": "#575b5f"
+          },
+          "left": {
+            "width": 0.0,
+            "paint": "none"
+          }
+        },
+        "padding": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 1.0
+        }
+      },
+      "rules": [
+        {
+          "variant": "document",
+          "bar": {
+            "padding": {
+              "top": 0.0,
+              "right": 0.0,
+              "bottom": 0.0,
+              "left": 0.0
+            }
+          }
+        }
+      ]
     },
     "tab": {
       "base": {
@@ -3425,6 +3464,7 @@
     },
     "interaction": "q_menu",
     "label_centring": "odd_pixel_below",
+    "shortcut_gap": 4.0,
     "panel": {
       "base": {
         "fill": "#2d3136",
@@ -3680,10 +3720,20 @@
   },
   "menu_bar": {
     "origin": "native",
-    "item_gap": null,
+    "item_gap": 0.0,
+    "menu_offset": [
+      0.0,
+      0.0
+    ],
     "bar": {
       "base": {
-        "fill": "#232629"
+        "fill": "#232629",
+        "padding": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
       }
     },
     "item": {
@@ -3730,7 +3780,9 @@
       ]
     },
     "item_label": {
-      "base": {},
+      "base": {
+        "color": "#fcfcfc"
+      },
       "rules": [
         {
           "states": [
@@ -3763,6 +3815,7 @@
     "origin": "native",
     "grid_color": "#2a2e33",
     "grid_shown": true,
+    "grid_width": 1.0,
     "alternate_rows": false,
     "ascending_arrow_up": true,
     "icon_inset": 5.0,
@@ -4653,7 +4706,11 @@
     },
     "header_separator": {
       "base": {
-        "fill": "#f0f0f033"
+        "fill": "#f0f0f033",
+        "min_size": [
+          1.0,
+          "none"
+        ]
       },
       "rules": [
         {
@@ -4668,7 +4725,9 @@
     },
     "sort_arrow": {
       "base": {
-        "color": "#d3d4d6"
+        "size": 10.0,
+        "color": "#d3d4d6",
+        "stroke_width": 1.0
       },
       "rules": [
         {
@@ -5614,7 +5673,8 @@
       "centre_baseline": 5.046875,
       "line_gap": 0.0
     },
-    "separator": {}
+    "separator": {},
+    "item_gap": 6.0
   },
   "combo_box": {
     "origin": "native",
@@ -6055,6 +6115,11 @@
           }
         }
       ]
+    },
+    "placeholder": {
+      "base": {
+        "color": "#a1a9b1"
+      }
     }
   },
   "segmented_control": {
@@ -6063,6 +6128,7 @@
     "disabled_opacity": 1.0,
     "segment_gap": -1.0,
     "segment_at_least_square": true,
+    "wraps": false,
     "track": {
       "base": {
         "fill": "none",
@@ -6673,6 +6739,8 @@
     },
     "close_button": true,
     "title_placement": "rounded_half_up",
+    "title_close_gap": 4.0,
+    "button_row_stacks": false,
     "panel": {
       "fill": "#232629",
       "stroke": {
@@ -7745,7 +7813,8 @@
       "mid_width": 2.0
     },
     "year_field_chars": 17.0,
-    "table_placement": "k_date_table"
+    "table_placement": "k_date_table",
+    "popup": {}
   },
   "rich_text": {
     "origin": "native",
