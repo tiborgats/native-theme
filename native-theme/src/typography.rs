@@ -127,10 +127,19 @@ pub enum MnemonicLinePlacement {
     ///   band on the unrounded one, so the gap under a letter moves by up to
     ///   a device pixel (K673).
     ///
-    /// Measured at scales 1, 1.25, 1.5 and 2 (K668), in seven faces (K672).
-    /// Not measured: what K674 names (the first column at an exact half
-    /// pixel under a line thicker than a pixel, a title's right edge cutting
-    /// its band, a left cut of a band that is not antialiased).
+    /// Measured in the dark scheme at scales 1, 1.25, 1.5 and 2 (probe QU,
+    /// K668), in seven faces (K672); in the light scheme at scales 1 and 2
+    /// (probe Q26, K707 to K710), where the push button's cut was read too
+    /// (K708; at 1.25, 1.5 and in dark it was not). Not measured, as K674
+    /// names them: the first column at an exact half pixel under a line
+    /// thicker than a pixel and not antialiased; whether a title's right
+    /// edge cuts its band; a face whose underline thickness is 0 or less, or
+    /// with embedded bitmaps; the descent under medium or full hinting at
+    /// scale 1; a pen left of the window's edge; disabled labels, other
+    /// faces, and controls other than push buttons, check boxes, radio
+    /// buttons and left-aligned labels with a buddy; a mark whose pieces sum
+    /// to less than the unsplit text; the descent's bound under a fallback
+    /// face; an odd thickness half of which puts the line in two places.
     QtBand,
 }
 
@@ -173,11 +182,20 @@ pub enum TextMetrics {
     ///   (`fonts::qt_space_advance`): the space's scaled advance rounded to a
     ///   whole pixel, halves up (K258: 54 of 54, at 7 to 14 pt and scales 1,
     ///   1.25 and 2; the buttons 8 100 of 8 100 auto-raised and not).
+    /// * **A combo box without rows** is measured as the wider of 7 advances
+    ///   of "x" and the bounding width of `QComboBox`'s own placeholder text,
+    ///   for a plain box and an editable one alike, the box 38 wider than
+    ///   that (K250's 38); an editable box's line edit's placeholder takes
+    ///   no part (K762: 448 of 448 readings a run at Noto Sans 10, light and
+    ///   dark, scales 1 and 2, the empty box 87 wide, the advance of "x" 7;
+    ///   the bounding width and not the advance in 112 of 112 per scheme and
+    ///   scale). With rows the placeholder's bounding width counts beside the
+    ///   widest row's, and there is no floor of 7 × "x" (K763).
     ///
-    /// Not measured: other scales, faces outside K251's and K257's sets (a
-    /// face with variation axes only at its default instance, K323), full
-    /// hinting, under which Qt rounds each advance to a whole pixel (K251),
-    /// and Qt Quick's text.
+    /// The rule does not hold under full hinting, under which Qt rounds each
+    /// advance to a whole pixel (K251). Not measured: other scales, faces
+    /// outside K251's and K257's sets (a face with variation axes only at
+    /// its default instance, K323), and Qt Quick's text.
     QtFontMetrics,
 }
 

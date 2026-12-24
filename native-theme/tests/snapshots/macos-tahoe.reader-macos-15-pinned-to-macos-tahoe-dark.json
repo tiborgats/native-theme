@@ -254,7 +254,9 @@
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null,
     "spin_repeat_delay_ms": null,
-    "spin_repeat_interval_ms": null
+    "spin_repeat_interval_ms": null,
+    "row_reveal_extra_ms": null,
+    "long_press_clicks": null
   },
   "motion_tokens": {
     "fast": null,
@@ -576,6 +578,7 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
+    "interaction": null,
     "field": {
       "base": {
         "fill": "#1e1e1e",
@@ -689,6 +692,7 @@
     "step_column": null,
     "text_box_height": null,
     "wheel_steps": null,
+    "interaction": null,
     "field": {
       "base": {
         "fill": "#1e1e1e",
@@ -781,6 +785,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "check_reveal": null,
     "indicator": {
       "base": {
         "fill": "#ffffff19",
@@ -1331,6 +1336,7 @@
     "indeterminate_reversed": null,
     "label_gap": null,
     "label_end_inset": null,
+    "label_layout": null,
     "track": {
       "base": {
         "fill": "#06ce0c",
@@ -1558,6 +1564,8 @@
     "arrow_column": null,
     "label_inset": null,
     "exit_transition": null,
+    "interaction": null,
+    "label_centring": null,
     "panel": {
       "base": {
         "fill": "#03cb06"
@@ -1655,6 +1663,7 @@
     "rows_end_at_last_column": null,
     "selected_edge_fills": null,
     "header_line_placement": null,
+    "interaction": null,
     "container": {
       "base": {
         "fill": "#1e1e1e",
@@ -1802,6 +1811,7 @@
     "icon_inset": null,
     "icon_text_gap": null,
     "icon_room": null,
+    "interaction": null,
     "container": {
       "base": {
         "fill": "#383838",
@@ -1893,6 +1903,7 @@
     "item_gap": null,
     "button_takes_focus": null,
     "button_label_spaces": null,
+    "item_centring": null,
     "bar": {
       "base": {
         "fill": "#03cb06",
@@ -2096,6 +2107,7 @@
     "swatch": null,
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
+    "interaction": null,
     "field": {
       "base": {
         "fill": "#ffffff14",
@@ -2615,6 +2627,7 @@
     "origin": "native",
     "icon_text_gap": null,
     "fill_corners": null,
+    "icon_centred_up_to": null,
     "container": {
       "base": {}
     },
@@ -2627,6 +2640,7 @@
   },
   "tag": {
     "origin": "native",
+    "remove_gap": null,
     "container": {
       "base": {}
     },
@@ -2636,6 +2650,7 @@
   },
   "badge": {
     "origin": "native",
+    "icon_text_gap": null,
     "container": {
       "base": {}
     },
@@ -2668,7 +2683,7 @@
     "year_popup": {},
     "year_bevel": null,
     "year_field_chars": null,
-    "names_end": null
+    "table_placement": null
   },
   "rich_text": {
     "origin": "native",

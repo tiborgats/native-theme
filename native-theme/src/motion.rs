@@ -184,33 +184,45 @@ pub struct UiTimings {
     /// pointer leaves the arrow and at the range's end; the pointer on the
     /// other arrow steps the other way.
     pub spin_repeat_interval_ms: Option<u32>,
+    /// What a list or a table view waits beyond
+    /// [`double_click_ms`](Self::double_click_ms) before it scrolls a
+    /// pressed, partly shown row whole, in milliseconds; `None` where no
+    /// source states it (the toolkit's own rule).
+    /// [`row_reveal_wait_ms`](Self::row_reveal_wait_ms) adds the two. Of the
+    /// bundled presets only `kde-breeze` states it: 100, KDE's measured wait
+    /// (probe Q6, kde-more.md K503: the scroll comes on a coarse Qt timer of
+    /// the interval + 100 ms started at the press, at the intervals 250, 400
+    /// and 900, 333 to 371, 475 to 527 and 950 to 1052 ms after the press;
+    /// K362).
+    pub row_reveal_extra_ms: Option<u32>,
+    /// Whether a mouse press on a control held however long still clicks at
+    /// its release inside the control: `Some(true)` where it does, with no
+    /// time limit; `None` where no source states it (the toolkit's own
+    /// limit). Of the bundled presets only `kde-breeze` states it: Qt's push
+    /// button, tool button and check box click once at every hold of 0.1, 1,
+    /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
+    /// input, light and dark, scales 1 and 2).
+    pub long_press_clicks: Option<bool>,
 }
-
-/// What KDE's list and table views wait beyond the double-click interval
-/// before they scroll a pressed, partly shown row whole, in milliseconds.
-// K503 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
-// 100 ms started at the press, at the intervals 250, 400 and 900 (333 to 371, 475 to 527 and 950 to
-// 1052 ms after the press)
-const KDE_ROW_REVEAL_EXTRA_MS: u32 = 100;
 
 impl UiTimings {
     /// The wait after a press on a partly shown row of a list or a table
     /// before the view scrolls that row whole, counted from the press, in
-    /// milliseconds: KDE's measured rule, the double-click interval plus 100
-    /// ms (probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250,
-    /// 400 and 900, on Qt's coarse timer, ± 5 %). A further press that is no
+    /// milliseconds: the double-click interval plus
+    /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) (under KDE 100 ms,
+    /// probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250, 400
+    /// and 900, on Qt's coarse timer, ± 5 %). A further press that is no
     /// double click starts the wait anew; a double click on the row ends it
     /// with nothing scrolled.
     ///
-    /// `None` where [`double_click_ms`](Self::double_click_ms) is not stated:
-    /// the toolkit's own rule. Of the bundled presets only `kde-breeze` states
-    /// the interval, and no theme file can state it; no other platform's wait
-    /// was measured, so an application that writes the interval into another
-    /// platform's timings itself takes KDE's rule.
+    /// `None` where [`double_click_ms`](Self::double_click_ms) or
+    /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) is not stated: the
+    /// toolkit's own rule.
     #[must_use]
     pub fn row_reveal_wait_ms(&self) -> Option<u32> {
         self.double_click_ms
-            .map(|ms| ms.saturating_add(KDE_ROW_REVEAL_EXTRA_MS))
+            .zip(self.row_reveal_extra_ms)
+            .map(|(ms, extra)| ms.saturating_add(extra))
     }
 }
 
@@ -317,22 +329,26 @@ mod tests {
         assert_eq!(c.shape, None);
     }
 
-    /// Probe Q6 (K503): the row reveal wait is the double-click interval plus 100 ms, about
-    /// 350, 500 and 1000 ms at 250, 400 and 900; unstated without an interval.
+    /// Probe Q6 (K503): the row reveal wait is the double-click interval plus
+    /// `row_reveal_extra_ms`, about 350, 500 and 1000 ms at 250, 400 and 900 with KDE's 100;
+    /// unstated where either is: an interval without the extra takes no platform's wait.
     #[test]
-    fn the_row_reveal_wait_is_the_interval_and_100_ms() {
-        let wait = |double_click_ms| {
+    fn the_row_reveal_wait_is_the_interval_and_the_extra() {
+        let wait = |double_click_ms, row_reveal_extra_ms| {
             UiTimings {
                 double_click_ms,
+                row_reveal_extra_ms,
                 ..UiTimings::default()
             }
             .row_reveal_wait_ms()
         };
-        assert_eq!(wait(Some(250)), Some(350));
-        assert_eq!(wait(Some(400)), Some(500));
-        assert_eq!(wait(Some(900)), Some(1000));
-        assert_eq!(wait(Some(u32::MAX)), Some(u32::MAX));
-        assert_eq!(wait(None), None);
+        assert_eq!(wait(Some(250), Some(100)), Some(350));
+        assert_eq!(wait(Some(400), Some(100)), Some(500));
+        assert_eq!(wait(Some(900), Some(100)), Some(1000));
+        assert_eq!(wait(Some(u32::MAX), Some(100)), Some(u32::MAX));
+        assert_eq!(wait(Some(400), None), None);
+        assert_eq!(wait(None, Some(100)), None);
+        assert_eq!(wait(None, None), None);
     }
 
     #[test]
@@ -354,7 +370,10 @@ mod tests {
             key_repeat_interval_ms,
             spin_repeat_delay_ms,
             spin_repeat_interval_ms,
+            row_reveal_extra_ms,
+            long_press_clicks,
         } = UiTimings::default();
+        assert_eq!(long_press_clicks, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,
@@ -370,6 +389,7 @@ mod tests {
             key_repeat_interval_ms,
             spin_repeat_delay_ms,
             spin_repeat_interval_ms,
+            row_reveal_extra_ms,
         ] {
             assert_eq!(ms, None);
         }
