@@ -2841,7 +2841,7 @@ fn literals(code: &str) -> Vec<String> {
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
-/// 1/1024 px a mnemonic's pen advances are summed to (frame-pen design §5), the percent in a
+/// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a
 /// frame.
 #[test]
@@ -2854,7 +2854,10 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     for (file, code) in painting_sources()? {
         for line in code.lines() {
             let own = NAMED_LITERALS.iter().find(|(f, name, value)| {
-                let declared = line.trim().trim_start_matches("pub(super) ");
+                let declared = line
+                    .trim()
+                    .trim_start_matches("pub(super) ")
+                    .trim_start_matches("pub(crate) ");
                 file == *f && declared == format!("const {name} = {value};")
             });
             if let Some(entry) = own {
@@ -2879,7 +2882,7 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
 /// calendar's gap, twelve months, bold weight, seven days and six weeks (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), a mnemonic's 1/1024 px grid (`menu::mnemonic::GRID`),
+/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
@@ -2892,9 +2895,9 @@ const NAMED_LITERALS: [(&str, &str, &str); 14] = [
     ("date_picker/grid.rs", "BOLD: u16", "700"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
+    ("indicator.rs", "GRID: f32", "1024.0"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
-    ("menu/mnemonic.rs", "GRID: f32", "1024.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),

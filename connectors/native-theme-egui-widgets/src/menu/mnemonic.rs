@@ -16,11 +16,8 @@ use native_theme_egui::native_theme::ResolvedTheme;
 use native_theme_egui::native_theme::fonts::{self, MnemonicAction, MnemonicItem, MnemonicKey};
 
 use super::current::Bar;
+use crate::indicator::GRID;
 use crate::text;
-
-/// The parts of a logical pixel the pen's advances are summed to before they are compared: the
-/// frame-pen design's §5 sums a round layout to 1/1024 px before it rounds.
-const GRID: f32 = 1024.0;
 
 /// A label written with Qt's `&` marks.
 #[derive(Clone, Debug)]
@@ -227,12 +224,6 @@ impl Marked {
                 .flat_map(|row| row.row.glyphs.iter().map(|g| g.advance_width))
                 .sum()
         };
-        // the mark kerns with a neighbour, so the pieces are drawn wider than the text is laid
-        // out (K637, K670); a case no rule covers is not cut
-        let wider = ui
-            .ctx()
-            .fonts(|f| native_theme_egui::fonts::mark_kerns(f.definitions(), font, drawn, whole))
-            == Some(true);
         // the label's rect: from its start, its laid-out width to 1/1024 px (frame-pen design
         // §5) rounded up to a whole logical pixel (K670: `T&o` 14.1719 wide from 24 ends at 39)
         let to_grid = |v: f32| (v * GRID).round() / GRID;
@@ -273,6 +264,17 @@ impl Marked {
             let Some(mut line) = line else {
                 continue;
             };
+            // the mark kerns with a neighbour, so the pieces are drawn wider than the text is
+            // laid out (K637, K670), in the face the mark is drawn in; a case no rule covers is
+            // not cut
+            let wider = ui.ctx().fonts(|f| {
+                native_theme_egui::fonts::mark_kerns(
+                    f.definitions(),
+                    font,
+                    glyph.chr,
+                    (drawn, whole),
+                )
+            }) == Some(true);
             if wider && let Some(cut) = line.cut_to_label(start * ppp, end * ppp) {
                 line = cut;
             }

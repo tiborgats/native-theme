@@ -228,19 +228,20 @@ pub fn line_ascent(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32> {
 
 /// Whether a label's marked character kerns, so that KDE's Qt cuts its mnemonic's line at the
 /// label's rect (kde-more.md K670): the core's `native_theme::fonts::qt_mark_kerns` in the face
-/// that heads `font`'s family, at `font.size`, `pieces` the widths of the pieces the label is
-/// drawn in summed and `unsplit` the unsplit text's width, in points from 0.
+/// the marked character `mark` is drawn in, the first of `font`'s family whose character map
+/// holds it (the face its band is taken from, K640), at `font.size`, `pieces` the widths of the
+/// pieces the label is drawn in summed and `unsplit` the unsplit text's width, in points from 0.
 ///
-/// `None` where no face heads the family, and every case the core answers `None`: no rule
-/// covers it (the pieces narrower than the text by more than half a font unit, K674), a width
-/// that is not finite, a face or a size it refuses.
+/// `None` where no face of the family holds `mark`, and every case the core answers `None`: no
+/// rule covers it (the pieces narrower than the text by more than half a font unit, K674), a
+/// width that is not finite, a face or a size it refuses.
 pub fn mark_kerns(
     defs: &FontDefinitions,
     font: &egui::FontId,
-    pieces: f32,
-    unsplit: f32,
+    mark: char,
+    (pieces, unsplit): (f32, f32),
 ) -> Option<bool> {
-    let data = heading(defs, font)?;
+    let data = holding(defs, font, mark)?;
     native_theme::fonts::qt_mark_kerns(
         (*data.font).as_ref(),
         data.index,

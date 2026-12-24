@@ -11,7 +11,9 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
-use crate::indicator::{Outline, fill_end, inset_box, line_centre, line_inset, under_line};
+use crate::indicator::{
+    Outline, fill_end, inset_box, line_centre, line_inset, off_half, under_line,
+};
 use crate::parts::Parts;
 use crate::{reads, scope, text};
 
@@ -743,7 +745,7 @@ fn lay_lines(ui: &egui::Ui, corners: egui::CornerRadius, parts: &[Lined]) {
             at,
             outline,
             fill_end(line.width, under, centre),
-            outline.path(painter, centre, centre != half),
+            outline.path(painter, centre, off_half(centre, line.width)),
             painter.add(egui::Shape::Vec(drawn)),
         ));
     }

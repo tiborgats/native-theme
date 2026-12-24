@@ -837,17 +837,26 @@ fn a_split_title_is_centred_on_its_drawn_width_and_an_entry_keeps_its_start() ->
     Ok(())
 }
 
-/// K670: a menu entry `T&o`, whose mark ends the label: its line is the core's band under the o,
-/// cut at the entry label's rect where the pieces are drawn wider than the unsplit text (the
-/// mark kerns), the rect ending at the label's start plus the unsplit text's advance rounded up
-/// to a whole logical pixel, not at egui's 1/32 rounding of it; whole where it is not wider.
+/// K670: a menu entry `T&o` or `aL&T`, whose mark ends the label: its line is the core's band
+/// under the mark, cut at the entry label's rect where the pieces are drawn wider than the
+/// unsplit text (the mark kerns), the rect ending at the label's start plus the unsplit text's
+/// advance rounded up to a whole logical pixel, not at egui's 1/32 rounding of it; whole where it
+/// is not wider. Whether it is wider is the core's answer in the face the mark is drawn in
+/// (`native_theme_egui::fonts::mark_kerns`). In egui's own face at its menu size both kern
+/// (measured by this test: `To` drawn 14.690, laid out 14.118; `aLT` drawn 20.267, laid out
+/// 18.941): `To`'s band ends inside its rect of 15, `aLT`'s past its rect of 19 at 1, 1.25 and
+/// 2, so the cut moves its line's right end, which the test asserts happens at least once.
 /// It proves the wiring: the core's tests check Noto Sans' figures (24 + ⌈14.1719⌉ = 39).
 #[test]
 fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
-    for ppp in [1.0, 1.25, 2.0] {
+    let mut cuts = 0_u32;
+    for ((label, shown), ppp) in [("T&o", "To"), ("aL&T", "aLT")]
+        .into_iter()
+        .flat_map(|label| [1.0, 1.25, 2.0].map(|ppp| (label, ppp)))
+    {
         let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
         ctx.set_pixels_per_point(ppp);
-        let window = TitleBar::new(ctx, vec![("&Go", vec!["T&o"])]);
+        let window = TitleBar::new(ctx, vec![("&Go", vec![label])]);
         let _ = window.pass(Vec::new());
         let _ = window.pass(Vec::new());
         window.click_title(0)?;
@@ -856,15 +865,16 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
         let out = window.pass(Vec::new());
         let (_, _, id) = *window.seen.borrow().shown.first().ok_or("no entry")?;
         let entry = window.ctx.read_response(id).ok_or("no response")?.rect;
-        let text = text_shape(&out, "To").ok_or("no text")?;
+        let text = text_shape(&out, shown).ok_or("no text")?;
         let row = text.galley.rows.first().ok_or("no row")?;
-        let [t, o] = <[_; 2]>::try_from(row.row.glyphs.clone()).map_err(|_| "two glyphs")?;
+        let (o, rest) = row.row.glyphs.split_last().ok_or("no glyph")?;
+        let before: f32 = rest.iter().map(|g| g.advance_width).sum();
         let section = text.galley.job.sections.first().ok_or("no section")?;
         let font = &section.format.font_id;
         let grid = |v: f32| (v * 1024.0).round() / 1024.0;
         let whole = window.ctx.fonts_mut(|f| {
             let job = egui::text::LayoutJob::simple_singleline(
-                "To".to_owned(),
+                shown.to_owned(),
                 font.clone(),
                 egui::Color32::WHITE,
             );
@@ -874,10 +884,18 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
                 .flat_map(|r| r.row.glyphs.iter().map(|g| g.advance_width))
                 .sum::<f32>()
         });
-        let (drawn, whole) = (grid(t.advance_width + o.advance_width), grid(whole));
+        let kerns = window.ctx.fonts(|f| {
+            native_theme_egui::fonts::mark_kerns(
+                f.definitions(),
+                font,
+                o.chr,
+                (before + o.advance_width, whole),
+            )
+        });
+        let (drawn, whole) = (grid(before + o.advance_width), grid(whole));
         let left = (text.pos.x * ppp).round() / ppp;
         let start = left + text.galley.rect.left();
-        let pen = left + row.pos.x + section.leading_space + t.advance_width;
+        let pen = left + row.pos.x + section.leading_space + before;
         let ascent = window
             .ctx
             .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
@@ -897,12 +915,18 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
                 )
             })
             .ok_or("the core's rule reaches egui's face")?;
-        let what = format!("{ppp}: drawn {drawn}, laid out {whole}");
-        let band = if drawn > whole {
-            band.cut_to_label(start * ppp, (start + whole.ceil()) * ppp)
-                .unwrap_or(band)
-        } else {
-            band
+        let what = format!("{label} at {ppp}: drawn {drawn}, laid out {whole}, kerns {kerns:?}");
+        let band = match (
+            kerns,
+            band.cut_to_label(start * ppp, (start + whole.ceil()) * ppp),
+        ) {
+            (Some(true), Some(cut)) => {
+                if cut.aliased_columns().map(|c| c.end) < band.aliased_columns().map(|c| c.end) {
+                    cuts = cuts.saturating_add(1);
+                }
+                cut
+            }
+            _ => band,
         };
         let (rows, columns) = band
             .aliased_rows()
@@ -916,11 +940,13 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
         let lines = lines_in(&out, entry);
         let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{what}: {l:?}"))?;
         assert_eq!(line.rect, want, "{what}");
+        // the band's last device pixel has its centre inside the rect (`cut_to_label`)
         assert!(
-            line.rect.right() <= start + whole.ceil(),
+            line.rect.right() - 0.5 / ppp <= start + whole.ceil(),
             "{what}: {line:?} past the label's rect"
         );
     }
+    assert!(cuts > 0, "no label's line was cut: the test reaches no cut");
     Ok(())
 }
 

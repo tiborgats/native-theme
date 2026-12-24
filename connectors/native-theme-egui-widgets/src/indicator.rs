@@ -52,6 +52,18 @@ pub(crate) fn line_centre(part: &PartStyle, width: f32) -> f32 {
     line_inset(part).unwrap_or(half)
 }
 
+/// The parts of a logical pixel a length is taken to before it is compared or rounded: the
+/// frame-pen design sums a round layout to 1/1024 px before it rounds (its section 5).
+pub(crate) const GRID: f32 = 1024.0;
+
+/// Whether a line `width` wide whose centre lies `at` inside its edge lies on Qt's path at a
+/// stated inset rather than where egui lays a line inside its box, half its width in: `at` off
+/// the half by half a step of the [`GRID`] or more, so an inset a rounding away from the half
+/// keeps egui's box (Breeze's pen 1.001: 0.5005, 0.512 of a step).
+pub(crate) fn off_half(at: f32, width: f32) -> bool {
+    (at - 0.5 * width).abs() * GRID >= 0.5
+}
+
 /// How far inside the edge a fill ends under a line `width` wide whose centre lies `at` inside
 /// it: `under_line`'s share of the width, moved by as much as `at` lies from half the width; at
 /// the edge under a line inside the fill, and where there is no line.
@@ -249,7 +261,7 @@ impl Outline {
         // with no line the inset places nothing (`PartStyle::stroke_inset`)
         let inset = inset.filter(|_| line.width > 0.0);
         let at = inset.unwrap_or(half);
-        let path = outline.path(painter, at, at != half);
+        let path = outline.path(painter, at, off_half(at, line.width));
         // an opaque line in the fill's own colour: one shape, as the pixels of a round corner
         // that the fill and the line each cover partly show the ground between them
         if fill == Some(line.color) && line.color.is_opaque() && !line.is_empty() {
