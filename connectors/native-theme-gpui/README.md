@@ -881,12 +881,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   editing and click kinds stand, with no key of a platform's: a
   `widgets::Sidebar` answers no key and no right or middle press without
   `sidebar.interaction` (K278); a `widgets::Menu` and `widgets::MenuBar`
-  answer no key without `menu.interaction` (K555), and a button's menu then
+  answer no key without `menu.interaction` (K555) but Escape, which closes
+  a menu with those it opened from as gpui-component's `PopupMenu` does,
+  and a button's menu then
   opens at the left press as gpui-base's `Popover` does, and at Enter and
   Space by gpui's keyboard click; a `widgets::DropDown` chooses by no key
   when closed without `combo_box.interaction` (K185), gpui's click on Enter
   and Space opening it, its open list taking gpui-component's `List`'s keys,
-  the pointer not moving the current row and a single choice checked; a
+  the pointer not moving the current row, a single choice checked and
+  Escape closing it, as gpui-component's `Select`; a
   number field takes no Page Up, Page Down or step-modifier step without
   `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
   date field's month menu opens under its button, not over it with the shown

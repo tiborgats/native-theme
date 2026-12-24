@@ -3069,7 +3069,15 @@ fn panel<D: SearchableListDelegate>(
         if qcombo {
             answering(popup, state).child(surface)
         } else {
-            dismissing(popup, state).child(surface)
+            let escape = state.clone();
+            // Escape closes the list and gives the field the focus, as
+            // gpui-component's `Select` (`select.rs`, `escape`).
+            dismissing(popup, state)
+                .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| {
+                    cx.stop_propagation();
+                    escape.update(cx, |s, cx| s.dismiss(window, cx));
+                })
+                .child(surface)
         }
     };
     let placement = side.get().unwrap_or(Placement::Bottom);

@@ -500,7 +500,8 @@ fn placed_as_kdes(cx: &App) -> bool {
 
 /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`): the
 /// menu's and the bar's keys, and a button's menu opening at Space's press
-/// and Enter's release. Where it does not, a menu answers no key of KDE's
+/// and Enter's release. Where it does not, a menu answers no key of KDE's,
+/// Escape closing it as gpui-component's `PopupMenu` ([`Menu::kit_escape`]),
 /// and a button's menu opens at the left press, as gpui-base's `Popover`
 /// opens one, and at Enter and Space by gpui's keyboard click.
 fn qmenu(cx: &App) -> bool {
@@ -1533,6 +1534,26 @@ impl Menu {
         }
     }
 
+    /// Escape where the theme states no `menu.interaction`: the menu closes
+    /// with every menu it opened from, as gpui-component's `PopupMenu`
+    /// (`popup_menu.rs`, `dismiss`); a menu laid in place stays, its
+    /// submenu closing.
+    fn kit_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.parent.as_ref().and_then(WeakEntity::upgrade) {
+            Some(parent) => parent.update(cx, |parent, cx| {
+                if parent.inline {
+                    parent.close_submenu(window, cx);
+                } else {
+                    parent.kit_escape(window, cx);
+                }
+            }),
+            None => {
+                cx.emit(MenuEvent::Escaped);
+                self.dismiss(window, cx);
+            }
+        }
+    }
+
     /// Closes the open submenu and takes the keys back; a menu laid in place
     /// hands them back to the element that had them before the submenu.
     fn close_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2473,6 +2494,14 @@ impl Render for Menu {
                     (true, true) => keys::INLINE_MENU_OPEN,
                 })
                 .on_key_down(cx.listener(Self::key_pressed))
+            })
+            .when(!qmenu && !self.inline, |menu| {
+                menu.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                        cx.stop_propagation();
+                        this.kit_escape(window, cx);
+                    }
+                }))
             })
             .track_focus(&self.focus)
             .on_mouse_move(cx.listener(Self::pointer_moved))

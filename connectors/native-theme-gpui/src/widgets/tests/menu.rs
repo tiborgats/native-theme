@@ -1949,6 +1949,32 @@ fn one_row_is_highlighted(cx: &mut TestAppContext) {
 /// Where [`over_a_control`] puts its control, `None` for no theme.
 type Themed = Option<(Preset, ThemeContext)>;
 
+/// Escape closes an open menu under every theme: by `QMenu`'s keys under
+/// kde-breeze, and where the theme states no `menu.interaction` (adwaita,
+/// no theme) as gpui-component's `PopupMenu` (the review of round 28's
+/// question, decided by the coordinator), with nothing chosen.
+#[gpui::test]
+fn escape_closes_a_menu_without_qmenu_too(cx: &mut TestAppContext) {
+    let themes: [(&str, Themed); 3] = [
+        ("kde", Some((Preset::KdeBreeze, ThemeContext::light()))),
+        ("adwaita", Some((Preset::Adwaita, ThemeContext::light()))),
+        ("no theme", None),
+    ];
+    for (name, theme) in themes {
+        let mut app = cx.new_app();
+        let (mut cx, chosen) = over_a_control(&mut app, theme, 200., (6, 3), None);
+        let cx = &mut cx;
+        assert!(panel(cx, 0).is_some(), "{name}: the menu is not open");
+        activate_key(cx, "escape");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(PANEL_FADE_MS * 4));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        redraw(cx);
+        assert_eq!(panel(cx, 0), None, "{name}: Escape closes it");
+        assert_eq!(chosen.get(), None, "{name}: and chooses nothing");
+    }
+}
+
 /// A control 120 by 24 at 300 from the window's left and `top` from its top,
 /// in a window 800 by 500, with a menu of `count` rows opened with the row
 /// `at` over it, `most` high at most.

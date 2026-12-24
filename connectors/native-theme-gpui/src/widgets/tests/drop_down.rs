@@ -570,6 +570,16 @@ fn without_qcombobox_the_closed_keys_choose_nothing(cx: &mut TestAppContext) {
     }
     press(cx, "space");
     assert!(cx.update(|_, cx| state.read(cx).is_open()), "Space opens");
+    press(cx, "escape");
+    assert!(
+        !cx.update(|_, cx| state.read(cx).is_open()),
+        "Escape closes it, as gpui-component's Select"
+    );
+    let field = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
+    assert!(
+        cx.update(|window, _| field.is_focused(window)),
+        "the field has the focus"
+    );
 }
 
 /// K185, open: Down, Up, End and Home move the current row; Enter chooses
