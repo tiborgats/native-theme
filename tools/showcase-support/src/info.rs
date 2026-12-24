@@ -125,7 +125,7 @@ mod tests {
                 ),
                 (
                     "button.body(NONE).corners",
-                    "5 px",
+                    "5.0015 px",
                     "route of button.body(NONE).corners"
                 ),
                 ("layout.widget_gap", "6 px", "route of layout.widget_gap"),
@@ -145,7 +145,7 @@ mod tests {
             info.copy_text(),
             format!(
                 "Button · Normal\n\nTheme\nbutton.body(NONE).fill #fcfcfc\n  route of button.body(NONE).fill\n\
-                 button.body(NONE).corners 5 px\n  route of button.body(NONE).corners\n\
+                 button.body(NONE).corners 5.0015 px\n  route of button.body(NONE).corners\n\
                  layout.widget_gap 6 px\n  route of layout.widget_gap\n\
                  button.no_such_part(NONE).fill {unknown}\n  route of button.no_such_part(NONE).fill\n\n\
                  Not themeable\nfocus ring: upstream's ring\n"
