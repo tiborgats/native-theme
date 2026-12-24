@@ -1035,13 +1035,6 @@ const KIT_TITLE_PADDING_Y: f32 = 0.125;
 /// (`button/button.rs`, `ButtonVariant::hovered`).
 const KIT_TITLE_DARK_ALPHA: f32 = 0.5;
 
-/// How long an open submenu stays while the pointer is on another row of
-/// its menu without a submenu, where the theme states no
-/// `timings.menu_hover_close_ms` or there is none: this crate's own choice,
-/// Breeze's time for every theme (kde-more.md K225), not a value of the
-/// theme drawn.
-const SLOPPY_CLOSE: Duration = Duration::from_millis(300);
-
 /// gpui-component's panel line, `border_1` (`PopupMenu::render`), in px.
 const KIT_PANEL_BORDER: f32 = 1.0;
 
@@ -1146,7 +1139,8 @@ pub enum MenuEvent {
 /// (not measured). A submenu opens after
 /// `timings.menu_hover_open_ms` under the pointer (at once where unstated,
 /// as gpui-component's), closes `timings.menu_hover_close_ms` after the
-/// pointer went to another row (300 ms where unstated), and opens at once by
+/// pointer went to another row (at once where unstated, and kept open when
+/// the pointer leaves the menus, as gpui-component's), and opens at once by
 /// key or a click, its first row
 /// highlighted by a key alone, at `submenu_offset` from its menu's edge and
 /// its row's top, on the other side where it does not fit. Choosing a row
@@ -1865,7 +1859,7 @@ impl Menu {
                 cx.notify();
             }
         } else if !self.holds_pointer(cx) {
-            self.close_submenu_soon(window, cx);
+            self.close_submenu_soon(true, window, cx);
         }
         if let Some(root) = self.root(cx).filter(|root| root.read(cx).inline) {
             // After this update: the root reads the menus under it, this one
@@ -1873,7 +1867,7 @@ impl Menu {
             window.defer(cx, move |window, cx| {
                 root.update(cx, |root, cx| {
                     if !root.holds_pointer(cx) {
-                        root.close_submenu_soon(window, cx);
+                        root.close_submenu_soon(true, window, cx);
                     }
                 });
             });
@@ -1889,17 +1883,21 @@ impl Menu {
                 .is_some_and(|(_, menu, _)| menu.read(cx).holds_pointer(cx))
     }
 
-    /// Closes the open submenu after `timings.menu_hover_close_ms`
-    /// ([`SLOPPY_CLOSE`] where unstated), unless the pointer is in it by
-    /// then or back on its row.
-    fn close_submenu_soon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closes the open submenu after `timings.menu_hover_close_ms`, unless
+    /// the pointer is in it by then or back on its row. Where the theme
+    /// states no such time, as gpui-component's `PopupMenu` does
+    /// (`render_item`'s hover): the pointer on another row closes it at
+    /// once, and the pointer leaving the menus (`left`) leaves it open.
+    fn close_submenu_soon(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.submenu.is_none() || self.sloppy_task.is_some() {
             return;
         }
-        let stays = Skin::of(cx)
-            .look()
-            .and_then(|look| look.hover_close)
-            .unwrap_or(SLOPPY_CLOSE);
+        let Some(stays) = Skin::of(cx).look().and_then(|look| look.hover_close) else {
+            if !left {
+                self.settle_hover(window, cx);
+            }
+            return;
+        };
         self.sloppy_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(stays).await;
             this.update_in(cx, |this, window, cx| {
@@ -1936,7 +1934,7 @@ impl Menu {
         }
         if !wants {
             self.hover_task = None;
-            self.close_submenu_soon(window, cx);
+            self.close_submenu_soon(false, window, cx);
             cx.notify();
             return;
         }

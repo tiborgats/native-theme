@@ -6886,3 +6886,17 @@ platform (`native-theme/src/watch/`).
       gpui-base's 4. Test `a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on`
       (`widgets/tests/menu.rs`, adwaita: the top left corner at the pointer, slid up 8 px from the window's foot,
       not flipped).
+- [x] [error 0.8.3] (KDE K225) The gpui connector's menu closes an open submenu after `widgets/menu.rs`
+      `SLOPPY_CLOSE`, Breeze's 300 ms, where `timings.menu_hover_close_ms` is unstated too, against that field's doc
+      (`None`, the toolkit's own rule) (`prep/datums-decision.md` §6, E4; split from the K555 entry in core round 58).
+      Gate the wait on `timings.menu_hover_close_ms`, which kde-breeze states as 300 (K225), and where it is `None`
+      use gpui-component's own rule (`menu/popup_menu.rs`; the decision's grep there for `Duration` found no submenu
+      timer, not verified further). Crate: gpui; size S; checked: the decision's §6, the site read on `v0.8.3-gpui`;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `SLOPPY_CLOSE` is gone; `Menu::close_submenu_soon` waits the theme's
+      `menu_hover_close_ms`, and where it is `None` follows gpui-component 1.0.0's `PopupMenu` (read in
+      `render_item`'s hover: pointing at another row, or one that cannot be chosen, selects it and so drops the
+      open submenu at once; leaving the menu changes nothing): another row closes the submenu at once, the pointer
+      leaving the menus leaves it open. Test `a_submenu_stays_for_the_themes_hover_close_time`
+      (`widgets/tests/menu.rs`, its `None` case now that rule), K225's
+      `a_submenu_stays_open_while_the_pointer_crosses_a_row_into_it` unchanged.

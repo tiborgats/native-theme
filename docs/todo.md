@@ -2346,13 +2346,6 @@ data's shape, or under every preset, on the datum.
       preset (`menu.rs`). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's
       own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K225) The gpui connector's menu closes an open submenu after `widgets/menu.rs`
-      `SLOPPY_CLOSE`, Breeze's 300 ms, where `timings.menu_hover_close_ms` is unstated too, against that field's doc
-      (`None`, the toolkit's own rule) (`prep/datums-decision.md` §6, E4; split from the K555 entry in core round 58).
-      Gate the wait on `timings.menu_hover_close_ms`, which kde-breeze states as 300 (K225), and where it is `None`
-      use gpui-component's own rule (`menu/popup_menu.rs`; the decision's grep there for `Duration` found no submenu
-      timer, not verified further). Crate: gpui; size S; checked: the decision's §6, the site read on `v0.8.3-gpui`;
-      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
       on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -2413,7 +2406,10 @@ data's shape, or under every preset, on the datum.
       (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
       checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
-      sorting: 0.8.3.
+      sorting: 0.8.3. The text field's side is gated (gpui round 27, `line_edit`; test
+      `without_qts_line_edit_the_text_keeps_gpui_bases_side`); the number field's keys and Escape are left, as
+      `NumberFieldState` is the connector's own widget, not gpui-component's `NumberInput`, so what "the
+      toolkit's own" is there waits for a decision (`reviews/report-gpui-27.md`).
 - [ ] [error 0.8.3] (KDE K264) The iced connector's text area and number field do so under every preset
       (`widgets/text_area.rs`, `widgets/mark/number.rs`, which cites K270, `number_field/numbers.rs` and the mirrored
       widgets). The number-field code of the three crates cites no validator or locale row (K243, K270, and K161, K46,

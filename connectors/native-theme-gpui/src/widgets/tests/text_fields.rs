@@ -653,6 +653,35 @@ fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// Qt's line edit is kde-breeze's alone (`input.interaction`, K246, K264):
+/// with it unstated a Hebrew text left to right keeps gpui-base's own side,
+/// the left, where the line edit puts it at the right.
+#[gpui::test]
+fn without_qts_line_edit_the_text_keeps_gpui_bases_side(cx: &mut TestAppContext) {
+    use gpui::TextAlign;
+    const HEBREW: &str = "\u{05e9}\u{05dc}\u{05d5}\u{05dd}";
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(r.input.interaction.is_some(), "precondition");
+    r.input.interaction = None;
+    let shown: Rc<std::cell::Cell<Option<TextAlign>>> = Rc::default();
+    let keep = shown.clone();
+    let vcx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("line", cx, |window, cx| {
+                InputState::new(window, cx).default_value(HEBREW)
+            });
+            keep.set(Some(state.read(cx).presentation().text_align()));
+            TextField::input(&state, refined_input(&state, cx)).into_any_element()
+        }),
+    );
+    redraw(vcx);
+    redraw(vcx);
+    assert_eq!(shown.get(), Some(TextAlign::Left));
+}
+
 /// component's `Input` over `state` with `geometry::input`'s refinement, as
 /// `TextField` asks for it, under the installed 0.8.0 theme.
 fn refined_input(state: &Entity<InputState>, cx: &App) -> Input {

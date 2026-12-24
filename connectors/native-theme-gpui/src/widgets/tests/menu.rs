@@ -714,7 +714,7 @@ fn move_and_wait(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, ms: u64) {
     redraw(cx);
 }
 
-/// G9 review, must 2: Breeze's sloppy submenus (`SH_Menu_SloppySubMenus`,
+/// G9 review, must 2: Breeze's sloppy submenus (kde-more.md K225, the
 /// close timeout 300 ms): the pointer crossing another row on its way into
 /// a submenu leaves it open, and inside it the submenu's row is highlighted
 /// again; resting on the other row longer than the timeout closes it.
@@ -748,14 +748,31 @@ fn a_submenu_stays_open_while_the_pointer_crosses_a_row_into_it(cx: &mut TestApp
 }
 
 /// An open submenu stays `timings.menu_hover_close_ms` after the pointer
-/// left its row for another, and 300 ms where the theme states none.
+/// left its row for another; where the theme states none (K225 kde-breeze's
+/// alone) it closes at once, as gpui-component's `PopupMenu` closes it, and
+/// the pointer leaving the menus leaves it open, as there.
 #[gpui::test]
 fn a_submenu_stays_for_the_themes_hover_close_time(cx: &mut TestAppContext) {
-    for (stated, before, after) in [
-        (Some(900), 700, 400),
-        (Some(100), 50, 100),
-        (None, 200, 200),
-    ] {
+    {
+        let mut r = kde();
+        r.timings.menu_hover_close_ms = None;
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        let menu = open(cx, &stage, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+                .item(MenuItem::new("After"))
+        });
+        let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+        let (more, other) = (row(cx, 0, 0), row(cx, 0, 1));
+        move_and_wait(cx, centre(more), 200);
+        assert!(is_open(cx), "unstated: the submenu did not open");
+        let panel = panel(cx, 0).expect("the menu's panel");
+        let away = gpui::point(panel.left() - px(30.), panel.top());
+        move_and_wait(cx, away, 2000);
+        assert!(is_open(cx), "unstated: the pointer leaving closed it");
+        move_and_wait(cx, centre(other), 0);
+        assert!(!is_open(cx), "unstated: another row left it open");
+    }
+    for (stated, before, after) in [(Some(900), 700, 400), (Some(100), 50, 100)] {
         let mut r = kde();
         r.timings.menu_hover_close_ms = stated;
         let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
