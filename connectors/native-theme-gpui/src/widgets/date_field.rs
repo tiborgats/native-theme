@@ -1053,6 +1053,12 @@ enum Highlight {
 
 /// What the calendar is drawn with.
 struct CalendarLook {
+    /// Whether the table is laid on device pixels as `KDateTable` lays it
+    /// (`calendar.table_placement` `DateTablePlacement::KDateTable`): the
+    /// names' ground and line ended on its last device column
+    /// ([`names_end`]), and below 1 its cells as Qt lays them
+    /// ([`names_below_one`]).
+    kdate: bool,
     names_ground: Option<Hsla>,
     names: Hsla,
     line: Hsla,
@@ -1287,6 +1293,7 @@ impl CalendarLook {
         let title = LabelFont::of(&r.calendar.title, multiplier, "calendar.title")
             .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
         Ok(Self {
+            kdate: r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable),
             names_ground: ground(window.background),
             names: ground(window.foreground).unwrap_or(plain),
             line: ground(view.foreground).unwrap_or(plain),
@@ -1326,6 +1333,7 @@ impl CalendarLook {
             centred: None,
         };
         Self {
+            kdate: false,
             names_ground: None,
             names: t.muted_foreground,
             line: gpui::transparent_black(),
@@ -1865,6 +1873,7 @@ fn grid(
     // the line and the last device column the view's).
     let (names_ground, days_ground) = (look.names_ground, look.days_ground);
     let line = look.line;
+    let kdate = look.kdate;
     let ground_panel = panel.clone();
     let ground = gpui::canvas(
         |_, _, _| {},
@@ -1876,7 +1885,7 @@ fn grid(
             let panel = ground_panel.get();
             // Below 1 each cell as Qt lays KDE's, its line too, in the
             // order KDE paints them (K383 to K387).
-            if let Some(panel) = panel.filter(|_| scale < 1.0) {
+            if let Some(panel) = panel.filter(|_| kdate && scale < 1.0) {
                 let device = device_scale(scale);
                 let at = |v: Pixels| f64::from(f32::from(v));
                 let layers = names_below_one(
@@ -1911,7 +1920,11 @@ fn grid(
             if let Some(fill) = names_ground {
                 let below = on_device_rows(names_line(bounds), scale).bottom();
                 let row = Bounds::from_corners(bounds.origin, gpui::point(bounds.right(), below));
-                let row = names_end(row, panel, rtl, scale);
+                let row = if kdate {
+                    names_end(row, panel, rtl, scale)
+                } else {
+                    row
+                };
                 window.paint_quad(gpui::fill(row, fill));
             }
         },
@@ -1960,11 +1973,15 @@ fn grid(
                             let origin = panel.get();
                             // Below 1 the ground's canvas lays it with the
                             // cells ([`names_below_one`]).
-                            if scale < 1.0 && origin.is_some() {
+                            if kdate && scale < 1.0 && origin.is_some() {
                                 return;
                             }
                             let at = on_device_rows(names_line(row), scale);
-                            let at = names_end(at, origin, rtl, scale);
+                            let at = if kdate {
+                                names_end(at, origin, rtl, scale)
+                            } else {
+                                at
+                            };
                             window.paint_quad(gpui::fill(at, line));
                         },
                     )

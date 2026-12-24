@@ -982,6 +982,43 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     }
 }
 
+/// `KDateTable`'s end of the names' row is kde-breeze's alone
+/// (`calendar.table_placement`): with it unstated the names' ground and the
+/// line under them reach the names' row's right edge as gpui lays it, at 1
+/// and above, and below 1 too, where no cell is laid as Qt lays it.
+#[gpui::test]
+fn without_the_stated_placement_the_names_row_ends_at_its_box(cx: &mut TestAppContext) {
+    let mut r = kde();
+    assert!(r.calendar.table_placement.is_some(), "precondition");
+    r.calendar.table_placement = None;
+    let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
+    let (line, ground) = (
+        colour(r.colors.view.foreground),
+        colour(r.colors.window.background),
+    );
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    for scale in [1.0_f32, 1.25, 1.5, 2.0, 0.75, 0.5] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let names = bounds(cx, "native-calendar-names");
+        let area = names.scale(scale);
+        let quads = cx.update(|window, _| scene_read::scene_quads(window));
+        let right = |colour: Option<gpui::Hsla>| {
+            quads
+                .iter()
+                .filter(|q| q.background.as_solid() == colour && area.contains(&q.bounds.center()))
+                .map(|q| q.bounds.right().0.round())
+                .next_back()
+        };
+        let end = area.right().0.round();
+        assert_eq!(
+            (right(line), right(ground)),
+            (Some(end), Some(end)),
+            "at {scale}: the line's and the ground's right end, the row's {end}"
+        );
+    }
+}
+
 /// K242: the line under the names is a pen of 1 centred one above the
 /// names' row's bottom, on the device rows whose centre lies within it (one
 /// or two above scale 1, by where the row lies); it and the names' ground

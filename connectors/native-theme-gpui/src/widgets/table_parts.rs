@@ -16,8 +16,9 @@ use gpui_base::{LayoutDirection, Placement};
 use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
-    IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape, PartStated, PartStyle,
-    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
+    HeaderLinePlacement, IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TextStyle, TitleAlign,
+    WidgetState,
 };
 
 use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
@@ -244,6 +245,8 @@ pub(super) struct StripLook {
     pub(super) line: [Option<Hsla>; 2],
     /// `separator.thickness`, where `list.header_separator` states a fill.
     pub(super) width: Option<Pixels>,
+    /// `layout.raster_rule` ([`thin_pen`]).
+    pub(super) raster_rule: Option<RasterRule>,
 }
 
 /// What a table's parts paint under a 0.8.0 theme, in an enabled view or a
@@ -291,6 +294,14 @@ pub(super) struct TableLook {
     rows_end: bool,
     /// The strip of row headers' fills and line.
     strip: StripLook,
+    /// `layout.raster_rule`: whether a line narrower than a device pixel is
+    /// Qt's thin pen below scale 1 ([`thin_pen`]).
+    pub(super) raster_rule: Option<RasterRule>,
+    /// `list.header_line_placement` stated `AliasedClipped`: the header's
+    /// lines laid as `QHeaderView`'s (K454, K458, K721), the last section
+    /// drawing none and the empty rest its own, right to left each section
+    /// one column right.
+    pub(super) qt_header_lines: bool,
 }
 
 impl TableLook {
@@ -458,7 +469,10 @@ impl TableLook {
                 ],
                 line: section_lines.map(|[rest, ..]| rest.map(|(fill, _)| fill)),
                 width: separator.map(|(_, width)| width),
+                raster_rule: r.layout.raster_rule,
             },
+            raster_rule: r.layout.raster_rule,
+            qt_header_lines: l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped),
         })
     }
 }
@@ -474,13 +488,17 @@ pub(super) struct EmptyArea {
     /// `list.header_rest`, with `list.header`'s fill or line where it states
     /// none.
     pub(super) rest: PartStyle,
-    /// `list.header_separator`'s fill and `separator.thickness`.
+    /// `list.header_separator`'s fill and `separator.thickness`, where the
+    /// theme lays the header's lines as `QHeaderView` does
+    /// (`list.header_line_placement`), whose empty area draws its own.
     pub(super) separator: Option<(Hsla, Pixels)>,
     /// A disabled view's ground.
     pub(super) ground: Option<Hsla>,
     /// Whether the rows end at the last column's far edge,
     /// `list.rows_end_at_last_column` stated `true`.
     pub(super) rows_end: bool,
+    /// `layout.raster_rule` ([`thin_pen`]).
+    pub(super) raster_rule: Option<RasterRule>,
 }
 
 /// Where a table's header lies, and where its last section ends, both known
@@ -647,9 +665,10 @@ impl TableParts {
         let look = self.look()?;
         Some(EmptyArea {
             rest: look.rest.clone(),
-            separator: look.separator,
+            separator: look.separator.filter(|_| look.qt_header_lines),
             ground: look.disabled.and_then(|rows| rows.ground),
             rows_end: look.rows_end,
+            raster_rule: look.raster_rule,
         })
     }
 
@@ -740,35 +759,42 @@ impl TableParts {
         // draws none for (probe H, K458: `QHeaderView`'s empty area, its
         // line at x 199 where the sections end, floor(s × (H + 199)) below
         // 1); right to left a [`super::TablePlace`]'s empty area draws it.
-        let rest_line = look.separator.map(|(fill, width)| {
-            let place = self.place.clone();
-            canvas(
-                |_, _, _| {},
-                move |bounds, (), window, cx| {
-                    let Some(span) = place.get() else {
-                        return;
-                    };
-                    let end = span.sections_end;
-                    let scale = window.scale_factor();
-                    // As a place's empty area: none in the device pixel the
-                    // box's width is rounded up by.
-                    let device = |x: Pixels| (f32::from(x) * scale).round();
-                    if LayoutDirection::global(cx).is_rtl()
-                        || device(bounds.right()) - device(end) <= 1.0
-                    {
-                        return;
-                    }
-                    let wide = width.max(px(1.0 / scale));
-                    let line = Bounds::new(
-                        gpui::point(end, bounds.top()),
-                        gpui::size(wide, bounds.size.height),
-                    );
-                    window.paint_quad(gpui::fill(line, thin_share(fill, f32::from(width), scale)));
-                },
-            )
-            .absolute()
-            .inset_0()
-        });
+        let rule = look.raster_rule;
+        let rest_line = look
+            .separator
+            .filter(|_| look.qt_header_lines)
+            .map(|(fill, width)| {
+                let place = self.place.clone();
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, cx| {
+                        let Some(span) = place.get() else {
+                            return;
+                        };
+                        let end = span.sections_end;
+                        let scale = window.scale_factor();
+                        // As a place's empty area: none in the device pixel the
+                        // box's width is rounded up by.
+                        let device = |x: Pixels| (f32::from(x) * scale).round();
+                        if LayoutDirection::global(cx).is_rtl()
+                            || device(bounds.right()) - device(end) <= 1.0
+                        {
+                            return;
+                        }
+                        let wide = width.max(px(1.0 / scale));
+                        let line = Bounds::new(
+                            gpui::point(end, bounds.top()),
+                            gpui::size(wide, bounds.size.height),
+                        );
+                        window.paint_quad(gpui::fill(
+                            line,
+                            thin_share(rule, fill, f32::from(width), scale),
+                        ));
+                    },
+                )
+                .absolute()
+                .inset_0()
+            });
         let place = self.place.clone();
         let sections = sections.map(|sections| {
             canvas(
@@ -873,7 +899,7 @@ impl TableParts {
         // component's row line, `border_b_1`, is one device row below 1.
         let thin = state
             .scale
-            .and_then(|scale| super::frame::thin_pen(0.0, 0.0, GRID_LINE, scale))
+            .and_then(|scale| super::frame::thin_pen(look.raster_rule, 0.0, 0.0, GRID_LINE, scale))
             .map(|pen| pen.colour(look.grid_colour));
         let row = row.when_some(thin, |row, line| row.border_color(line));
         if state.disabled && look.disabled.is_none() {
@@ -1148,12 +1174,13 @@ impl RenderOnce for TableCell {
                 .child(self.content)
         };
         let colour = look.grid_colour;
+        let rule = look.raster_rule;
         cell.children(ring).when(look.grid == Some(true), |cell| {
             cell.child(
                 canvas(
                     |_, _, _| {},
                     move |whole, (), window, _| {
-                        let (line, share) = grid_line(whole, rtl, window.scale_factor());
+                        let (line, share) = grid_line(rule, whole, rtl, window.scale_factor());
                         let colour = Hsla {
                             a: colour.a * share,
                             ..colour
@@ -1178,9 +1205,10 @@ impl RenderOnce for TableCell {
 /// last logical column, the empty area's beyond the last section on floor(s
 /// × x), x its first, the last section drawing none, 28 of 28; kde-more.md
 /// K163; probe F5, the ruling on scales below 1, its third amendment, item
-/// 5; probe H, K458) and a `Separator` (K239); else `colour`.
-pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
-    thin_pen(0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
+/// 5; probe H, K458) and a `Separator` (K239), where the theme's `rule` is
+/// Qt's ([`thin_pen`]); else `colour`.
+pub(super) fn thin_share(rule: Option<RasterRule>, colour: Hsla, width: f32, scale: f32) -> Hsla {
+    thin_pen(rule, 0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
 }
 
 /// Where its pen is thinner than a device pixel, right to left, the device
@@ -1237,14 +1265,20 @@ pub(super) fn rtl_section_pen(whole: Bounds<Pixels>, width: f32, scale: f32) -> 
 /// Qt draws one: one device column on floor(s × (X + 0.5)), X the line's
 /// logical column, at the share s of its colour, in both directions
 /// (kde-more.md K152, K256; the ruling on scales below 1, rule A, and its
-/// second amendment, items 1 and 2), cut to the cell's device rows.
-pub(super) fn grid_line(whole: Bounds<Pixels>, rtl: bool, scale: f32) -> (Bounds<Pixels>, f32) {
+/// second amendment, items 1 and 2), cut to the cell's device rows, where
+/// the theme's `rule` is Qt's ([`thin_pen`]).
+pub(super) fn grid_line(
+    rule: Option<RasterRule>,
+    whole: Bounds<Pixels>,
+    rtl: bool,
+    scale: f32,
+) -> (Bounds<Pixels>, f32) {
     let column = if rtl {
         f32::from(whole.left())
     } else {
         f32::from(whole.right()) - GRID_LINE
     };
-    match thin_pen(0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
+    match thin_pen(rule, 0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
         Some(pen) => {
             let s = device_scale(scale);
             let at = (s * f64::from(column + GRID_LINE / 2.0)).floor();
@@ -1619,10 +1653,16 @@ impl RenderOnce for HeadCell {
         // The last section draws none: the part of the header beyond it
         // draws its own at its edge against the sections (probe H, K458;
         // [`TableParts::header`], [`super::TablePlace`]).
+        // That and right to left a section's place one column right are
+        // `QHeaderView`'s, where the theme states its line placement; else
+        // each section draws its line at its end edge, as gpui-component's
+        // header cells do.
+        let qt_lines = look.as_ref().is_some_and(|look| look.qt_header_lines);
+        let rule = look.as_ref().and_then(|look| look.raster_rule);
         let lines = look
             .as_ref()
             .and_then(|look| look.section_lines.get(usize::from(self.selected)).copied())
-            .filter(|_| !self.last);
+            .filter(|_| !(self.last && qt_lines));
         let separator = lines.and_then(|lines| {
             let width = lines.iter().flatten().map(|&(_, width)| width).next()?;
             let line = move |window: &Window| {
@@ -1636,11 +1676,11 @@ impl RenderOnce for HeadCell {
                 };
                 let (fill, width) = lines.get(at).copied().flatten()?;
                 Some((
-                    thin_share(fill, f32::from(width), window.scale_factor()),
+                    thin_share(rule, fill, f32::from(width), window.scale_factor()),
                     width,
                 ))
             };
-            if rtl {
+            if rtl && qt_lines {
                 return Some(
                     canvas(
                         |_, _, _| {},
@@ -1649,7 +1689,7 @@ impl RenderOnce for HeadCell {
                                 return;
                             };
                             let scale = window.scale_factor();
-                            let thin = thin_pen(0.0, 0.0, f32::from(width), scale).is_some();
+                            let thin = thin_pen(rule, 0.0, 0.0, f32::from(width), scale).is_some();
                             let line = if thin {
                                 rtl_section_line(bounds, scale)
                             } else {
@@ -1674,7 +1714,8 @@ impl RenderOnce for HeadCell {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .right_0()
+                .when(rtl, |line| line.left_0())
+                .when(!rtl, |line| line.right_0())
                 .w(width.max(device_pixel)),
             )
         });

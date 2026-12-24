@@ -879,7 +879,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
   read theirs with their own `mnemonics`. While Alt is held the line under
-  the marked letter shows, the label drawn in Qt's pieces; no line is drawn
+  the marked letter shows where the theme places it as Qt's band
+  (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
+  elsewhere), the label drawn in Qt's pieces; no line is drawn
   where gpui draws the letter in a fallback face, and a label laid right to
   left is drawn whole. A window's own binding on Alt and a letter shares the
   letter as Qt's window shortcut does. On X11, under a theme that states

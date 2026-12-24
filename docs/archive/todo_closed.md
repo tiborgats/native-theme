@@ -6774,3 +6774,77 @@ platform (`native-theme/src/watch/`).
       `8 + ceil((34 − ceil(h)) / 2)` (K754, 432 of 432 each), while `ceil` on the fractional `h` misses 120 of
       432. `DialogTitlePlacement::RoundedHalfUp`'s doc states both forms and the scales read; the name fits the
       rule on the text's height (review of core round 55, minor 3).
+
+### Closed items from Model: a table header's lines on device pixels (2026-12-24)
+- [x] [error 0.8.3] (KDE K721) The gpui connector's table header draws `QHeaderView`'s line rules (right to left
+      the sections one column right, `table_parts::rtl_section_line` and `rtl_section_pen`, the empty area's line
+      in `TablePlace`, the thin pen below 1, K454, K458) wherever the theme states `list.header_separator`'s
+      fill, so a theme file that states a header separator gets Qt's rule; gate the rules on
+      `list.header_line_placement` being `AliasedClipped`, which kde-breeze alone states (core round 55), the
+      toolkit's own lines where it is `None`. Crate: gpui; size S; checked: core round 55's field, the code read
+      on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `TableLook::qt_header_lines` holds where
+      `list.header_line_placement` is `AliasedClipped`: the last section's missing line, the right-to-left line
+      one column right, the rest's line and the empty area's line are drawn only there, the thin pen below 1
+      only where `layout.raster_rule` is `QtRaster`; elsewhere every section draws its line at its own end edge.
+      Test `without_the_stated_placement_every_section_draws_its_line_at_its_end`
+      (`widgets/tests/tables_mirror.rs`), kde-breeze's own header tests unchanged.
+
+### Closed items from Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
+- [x] [error 0.8.3] (KDE K252) The gpui connector paints with Qt's thin pen under every preset: below scale 1 a
+      pen narrower than a device pixel is drawn as one device pixel on `floor(s × centre)` at `width × s` of its
+      alpha (`widgets/frame.rs` `thin_pen`: separators, underlines, slider marks, tables; K252, K152, K164, K239,
+      K394 to K417) wherever a stroke's width times the scale calls for it, so an Adwaita, Windows or macOS theme
+      gets Qt's pixels. Gate it on `layout.raster_rule` being `RasterRule::QtRaster`, which kde-breeze alone
+      states (core round 56), the toolkit's own strokes where it is `None`. Crate: gpui; size S; checked: core
+      round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `frame::thin_pen` takes the theme's `layout.raster_rule` and gives
+      no pen unless it is `QtRaster`; the separators (`SeparatorLook`), the tab underline (`Underline::of`), the
+      slider's marks (`mark_pen`) and the table's lines (`thin_share`, `grid_line`) pass it, the pixel code
+      itself unchanged. Tests `an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole`
+      (`widgets/tests/tab_underline.rs`), `below_scale_one_a_mark_is_one_device_column_at_the_scale`
+      (`widgets/tests/sliders.rs`) and `below_scale_one_the_grids_line_is_one_device_column_at_the_scale`
+      (`widgets/tests/tables.rs`), each with Qt's rule and with none.
+- [x] [error 0.8.3] (KDE K249) gpui's half, split from the entry that names egui too: a current tab below scale 1
+      is laid as Breeze's Qt lays it (K249, K440) by the shape of the data alone: gpui `widgets/tab_bar.rs`
+      `laid_as_qt` (an opaque bar and a tab's border sides equal but its bottom 0). Gate it on `layout.raster_rule`
+      being `RasterRule::QtRaster` (core round 56). Crate: gpui; size S; checked: core round 56's field, the code
+      read; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `laid_as_qt` requires `TabLook::raster_rule` to be `QtRaster`.
+      Test `the_current_tab_is_laid_as_qts_where_the_theme_states_its_raster_rule`
+      (`widgets/tests/tab_underline.rs`): kde-breeze at 0.5 and not at 1, and not at 0.5 with the rule unstated.
+- [x] [error 0.8.3] (KDE K251) The gpui connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
+      `widgets/drop_down.rs` `RowsRoom::of` and `RowsRoom::width` take K251's bounding width wherever
+      `combo_box.text_end_room` is stated, `DropDown::sized` the empty width by K762's rule (W3), `widgets/button.rs`
+      `spaced_label` and `widgets/tab_bar.rs` take K257's natural width and K258's space wherever
+      `typography.font_whole_pixels` is `true`, a field that states the size's rounding alone; gate them on
+      `typography.text_metrics`, as the egui entry above. Crate: gpui; size S; checked: core round 56's field, the
+      code read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* the drop-down's bounding width and its empty width, the button's
+      spaced label and the tab's natural width are taken only where `typography.text_metrics` is `QtFontMetrics`
+      (`RowsRoom::qt`); no reader of `font_whole_pixels` is left in the crate's code. Tests
+      `without_qts_text_metrics_a_drop_down_measures_as_gpui_does` (`widgets/tests/drop_down.rs`) and
+      `without_qts_text_metrics_a_tabs_label_is_as_gpui_lays_it` (`widgets/tests/tab_underline.rs`, on Noto
+      Sans), kde-breeze's K251, K257 and K762 tests unchanged.
+- [x] [error 0.8.3] (KDE K667) gpui: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
+      round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
+      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/mnemonic.rs`
+      `line_under` and `Underlined::paint_line` draw it wherever the theme's mode shows a line (`line_mode`) and the
+      core reads the face. Crate: gpui; size S; checked: core round 56's field, the code read on `origin/v0.8.3-gpui`;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `mnemonic::line_mode` gives the theme's mode only where
+      `typography.mnemonic_line` is `QtBand`, so `line_under` and `lined` (menus, buttons, check boxes) draw no
+      line elsewhere: gpui and gpui-component draw none of their own under a mark. Test
+      `without_qts_band_no_line_is_drawn_under_a_mark` (`widgets/tests/mnemonics.rs`, on Noto Sans), K593 to
+      K673's tests unchanged.
+- [x] [error 0.8.3] (KDE K334) The gpui connector lays a date table's names' ground and the line under it by
+      `KDateTable`'s rules under every preset whose calendar states the names' ground: at scale 1 and above on its
+      last device column (column j painted where `j + 0.5 <= s × E`, K334 (1), K356, K357; `widgets/date_field.rs`
+      `names_end_column`), below 1 by `names_below_one` (K383). Gate them on `calendar.table_placement` being
+      `DateTablePlacement::KDateTable`, which kde-breeze alone states (core rounds 56 and 57), the toolkit's own where
+      it is `None`. Crate: gpui; size S; checked: core round 57's field, the code read on `v0.8.3-gpui` (core rounds
+      55 and 57); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 27):* `CalendarLook::kdate` holds where `calendar.table_placement` is
+      `KDateTable`; `names_end` and `names_below_one` are used only there, elsewhere the names' ground and line
+      fill the names' row as gpui lays it. Test `without_the_stated_placement_the_names_row_ends_at_its_box`
+      (`widgets/tests/date_field.rs`, at 0.5 to 2), K334's tests unchanged.

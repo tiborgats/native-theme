@@ -416,8 +416,8 @@ const BODY_MARGIN_HOMES: [&str; 4] = [
 /// `count` advances of the space of its font `font` (`style`'s), and the
 /// label's own width where it is read as Qt reads it (kde-more.md K258): the
 /// label Qt's natural width of the text (K257) and the space the core's
-/// `qt_space_advance`, where the theme's fonts are Qt's (`qt`,
-/// `typography.font_whole_pixels`) and the system's face of the font is
+/// `qt_space_advance`, where the theme measures text as Qt does (`qt`,
+/// `typography.text_metrics` `QtFontMetrics`) and the system's face of the font is
 /// read so (feature `system-fonts`, Linux and FreeBSD); else the label as
 /// gpui lays it out and the space gpui's advance of it rounded to a whole
 /// pixel, halves up.
@@ -1036,7 +1036,7 @@ impl Button {
                 count,
                 text.clone(),
                 label_at(r, query, toolbar),
-                r.typography.font_whole_pixels == Some(true),
+                r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics),
             )),
             _ => None,
         };

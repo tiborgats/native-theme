@@ -1836,6 +1836,68 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
     }
 }
 
+/// K251's bounding width and K250's seven xs are Qt's measure,
+/// `typography.text_metrics` `QtFontMetrics`, kde-breeze's alone: with it
+/// unstated a drop-down sized to its rows takes its placeholder's width as
+/// gpui lays the text out, and one with no row takes no width of seven xs.
+#[gpui::test]
+fn without_qts_text_metrics_a_drop_down_measures_as_gpui_does(cx: &mut TestAppContext) {
+    const WIDE: &str = "A placeholder wider than every row";
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.typography.text_metrics = None;
+    let font = r.combo_box.label(WidgetState::NONE);
+    let items: Vec<Item> = NAMES
+        .iter()
+        .map(|title| Item {
+            title: (*title).into(),
+            off: false,
+        })
+        .collect();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let one = items.clone();
+            let empty = window.use_keyed_state("sized-empty", cx, |window, cx| {
+                DropDownState::new(SearchableVec::new(Vec::<Item>::new()), vec![], window, cx)
+            });
+            let shown = window.use_keyed_state("sized-shown", cx, move |window, cx| {
+                DropDownState::new(SearchableVec::new(one), vec![], window, cx)
+            });
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(10.))
+                .p(px(20.))
+                .w(px(600.))
+                .child(DropDown::new(&empty).id("empty"))
+                .child(DropDown::new(&shown).id("shown").placeholder(WIDE))
+                .child(column_of(&font, "x-column", &["x"]))
+                .child(column_of(&font, "plain-wide", &[WIDE]))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    let field = r.combo_box.field(WidgetState::NONE);
+    let lead = crate::padding_of(&field)[3].unwrap_or_default();
+    let band =
+        crate::widgets::button::bands_inside(&field, "combo_box.field")[3].unwrap_or_default();
+    let around = lead + band + 30. + field.margin.left + field.margin.right;
+    let wide = f32::from(bounds(cx, "plain-wide").size.width);
+    let shown = f32::from(bounds(cx, "shown").size.width);
+    assert!(
+        (shown - (around + wide)).abs() < 0.01,
+        "shown: {shown} wide, {around} + gpui's {wide}"
+    );
+    let x = f32::from(bounds(cx, "x-column").size.width);
+    let empty = f32::from(bounds(cx, "empty").size.width);
+    assert!(
+        (empty - (around + 7. * x.round())).abs() >= 0.01,
+        "empty: {empty} wide, K250's seven xs without Qt's metrics"
+    );
+}
+
 /// K250: a drop-down the application gives no width is as wide as its
 /// field's line and padding on the leading side, its widest row's text in
 /// the label's font and `combo_box.text_end_room`, plain or editable, an

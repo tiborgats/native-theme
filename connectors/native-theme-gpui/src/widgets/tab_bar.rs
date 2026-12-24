@@ -103,6 +103,9 @@ pub struct TabLook {
     /// `tab.tab(SELECTED).stroke_inset`: how far inside the selected tab's
     /// outer edge its outline's centre lies; `None`: half the line.
     pub stroke_inset: Option<Pixels>,
+    /// `layout.raster_rule`: where it is Qt's, the selected tab below
+    /// scale 1 is laid as Breeze's Qt lays it ([`TabBar`]).
+    pub raster_rule: Option<native_theme::RasterRule>,
 }
 
 /// One quad of the selected tab's flares ([`flare_quads`]): an annulus,
@@ -296,6 +299,7 @@ impl TabLook {
                 indicator_side: t.indicator_side,
                 outward_radius: t.active_outward_corner_radius,
                 stroke_inset: selected.stroke_inset,
+                raster_rule: r.layout.raster_rule,
             }),
             "tab.tab(NONE)",
         )
@@ -336,6 +340,7 @@ impl TabLook {
             },
             outward_radius: side(t.outward_radius).ok()?.filter(|r| *r > px(0.)),
             stroke_inset: side(t.stroke_inset).ok()?,
+            raster_rule: t.raster_rule,
         })
     }
 
@@ -467,10 +472,13 @@ fn selected_frame(
 }
 
 /// Whether the selected tab is laid as Breeze's Qt lays it below scale 1
-/// ([`qt_selected_tab`]): below 1, a line on its left, right and top side
-/// and none on its bottom (kde-more.md K249), over a bar of an opaque fill.
-fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
-    scale < 1.0
+/// ([`qt_selected_tab`]): where the theme paints by Qt's raster engine
+/// (`layout.raster_rule` `RasterRule::QtRaster`, whose thin drawer this
+/// is), below 1, a line on its left, right and top side and none on its
+/// bottom (kde-more.md K249), over a bar of an opaque fill.
+pub(super) fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
+    look.raster_rule == Some(native_theme::RasterRule::QtRaster)
+        && scale < 1.0
         && look.bar.a >= 1.0
         && look.border_sides.is_some_and(|[top, right, bottom, left]| {
             bottom == px(0.) && [top, right, left].iter().all(|w| *w == look.border_width)
@@ -743,6 +751,7 @@ struct TabReads {
     indicator_side: Option<TabIndicatorSide>,
     outward_radius: Option<f32>,
     stroke_inset: Option<f32>,
+    raster_rule: Option<native_theme::RasterRule>,
 }
 
 /// The selected tab's indicator: a strip `line.width` thick across the tab's
@@ -827,8 +836,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// from the tab's edges, the outline inside it, so a tab is no larger for an outline (inside
 /// the outline, gpui-component's 0.75 rem at the theme's font size at a side left
 /// unstated), in `tab.label`'s family, size, weight and style, `item_gap` from its neighbours (none
-/// where unstated, as gpui-component's). Where the theme's fonts are Qt's
-/// (`typography.font_whole_pixels`), a label is as wide as Qt's natural
+/// where unstated, as gpui-component's). Where the theme measures text as
+/// Qt does (`typography.text_metrics`), a label is as wide as Qt's natural
 /// width of its text in the system's face of its font (feature `system-fonts`, Linux
 /// and FreeBSD; kde-more.md K257), so a text-only kde-breeze tab is
 /// max(80, W + 16) wide; else as gpui lays the text out. The tabs scroll sideways where they
@@ -1311,9 +1320,9 @@ impl RenderOnce for TabBar {
         };
         let side_padding = TAB_PADDING.to_pixels(window.rem_size());
         let scale = window.scale_factor();
-        // Where the theme's fonts are Qt's, a label is as wide as Qt's
-        // natural width of its text (kde-more.md K257), where the system's
-        // face of its font measures it so; else as gpui lays it out.
+        // Where the theme measures text as Qt does, a label is as wide as
+        // Qt's natural width of its text (kde-more.md K257), where the
+        // system's face of its font measures it so; else as gpui lays it out.
         #[cfg(all(
             feature = "system-fonts",
             any(target_os = "linux", target_os = "freebsd")
@@ -1322,14 +1331,16 @@ impl RenderOnce for TabBar {
             let text = r.tab.label(state);
             let family = std::sync::Arc::<str>::from(font.family.as_ref());
             let size = f32::from(font.size);
-            (r.typography.font_whole_pixels == Some(true)).then_some(move |label: &str| {
-                super::bounding::natural_width(
-                    (&family, text.weight, text.style),
-                    size,
-                    label,
-                    scale,
-                )
-            })
+            (r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics)).then_some(
+                move |label: &str| {
+                    super::bounding::natural_width(
+                        (&family, text.weight, text.style),
+                        size,
+                        label,
+                        scale,
+                    )
+                },
+            )
         };
         #[cfg(not(all(
             feature = "system-fonts",

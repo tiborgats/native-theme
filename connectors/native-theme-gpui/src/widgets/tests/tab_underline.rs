@@ -465,7 +465,9 @@ fn an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole() {
         None,
         None,
     );
-    let line = crate::widgets::underline::Underline::of(&thin).expect("an underline");
+    use crate::widgets::underline::Underline;
+    let line =
+        Underline::of(&thin, Some(native_theme::RasterRule::QtRaster)).expect("an underline");
     let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(80.), px(30.)));
     let label = Bounds::new(point(px(20.), px(6.)), gpui::size(px(26.), px(18.)));
     let (rect, share) = line.rect(label, tab, 1.5).expect("the line");
@@ -473,6 +475,14 @@ fn an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole() {
     assert_eq!((rows, share), ([39., 40.], 1.0), "26 to 26.5 at 1.5");
     let (_, share) = line.rect(label, tab, 0.75).expect("the line below 1");
     assert_eq!(share, 0.375, "below 1 the pen's share");
+    // A theme that states no raster rule gets no thin pen: the line is laid
+    // on the device rows its edges round to, whole, none where they meet.
+    let plain = Underline::of(&thin, None).expect("an underline");
+    for scale in [0.75_f32, 0.5] {
+        if let Some((_, share)) = plain.rect(label, tab, scale) {
+            assert_eq!(share, 1.0, "at {scale}: no pen's share without Qt's rule");
+        }
+    }
 }
 
 /// Below scale 1 kde-breeze's tab line is one device row at the scale's
@@ -878,6 +888,55 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt(base: &mut TestAppContext) 
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// K257's natural width is Qt's measure, `typography.text_metrics`
+/// `QtFontMetrics`, kde-breeze's alone: with it unstated the same tabs'
+/// labels are as wide as gpui lays their text out, which is not Qt's
+/// natural width for every label of K257 at 1; skipped as the test above.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn without_qts_text_metrics_a_tabs_label_is_as_gpui_lays_it(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::bounding::tests::{K257, noto_sans};
+    if let Err(reason) = noto_sans() {
+        println!("K257 gpui tab check skipped: {reason}");
+        return;
+    }
+    const LABELS: [&str; 3] = ["First", "Second", "Third"];
+    let mut differ = 0;
+    for (points, widths, _) in K257 {
+        let mut r = breeze_spaced(points, 0);
+        r.typography.text_metrics = None;
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                TabBar::new("t")
+                    .w_full()
+                    .children(LABELS.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                    .selected_index(0)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        settle(cx);
+        let labels = ["First-label", "Second-label", "Third-label"];
+        for (label, w) in labels.into_iter().zip(widths) {
+            let laid = f32::from(bounds(cx, label).size.width);
+            if (laid - w).abs() > 0.51 {
+                differ += 1;
+            }
+        }
+    }
+    assert!(
+        differ > 0,
+        "every label as wide as Qt's without its metrics"
+    );
+}
+
 /// The tab's indicator the tab bar cannot draw is named at its home: an
 /// underline's stroke stated per side, and a fill; kde-breeze's underline
 /// is drawn, so nothing is named.
@@ -1082,6 +1141,26 @@ fn run_colour(runs: &str, x: i64) -> Option<String> {
         let (from, to) = (from.parse::<i64>().ok()?, to.parse::<i64>().ok()?);
         (from..=to).contains(&x).then(|| colour.to_owned())
     })
+}
+
+/// K249's current tab below 1 is laid as Breeze's Qt lays it only where
+/// the theme paints by Qt's raster engine (`layout.raster_rule`
+/// `QtRaster`): kde-breeze's tab at 0.5 is, and the same tab with the rule
+/// unstated is not, nor kde-breeze's at 1.
+#[test]
+fn the_current_tab_is_laid_as_qts_where_the_theme_states_its_raster_rule() {
+    use crate::widgets::tab_bar::{TabLook, laid_as_qt};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Ok(look) = TabLook::of(&r) else {
+        panic!("kde-breeze's tabs map");
+    };
+    assert!(laid_as_qt(&look, 0.5), "kde-breeze at 0.5");
+    assert!(!laid_as_qt(&look, 1.0), "kde-breeze at 1");
+    r.layout.raster_rule = None;
+    let Ok(plain) = TabLook::of(&r) else {
+        panic!("the tabs map");
+    };
+    assert!(!laid_as_qt(&plain, 0.5), "no raster rule at 0.5");
 }
 
 /// Probe G1 (K440): below scale 1 the selected tab is Breeze's one

@@ -27,7 +27,7 @@ use gpui::{
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{
-    PartClip, PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState,
+    PartClip, PartStated, PartStyle, RasterRule, ShadowLayer, Stroke, StrokeAlign, WidgetState,
 };
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
@@ -1504,10 +1504,19 @@ impl ThinPen {
 /// line K356, 440 of 440 at 0.9 to 0.5). `None` where the pen is a device
 /// pixel or wider, or draws nothing, and at scale 1 and above: a site then
 /// draws its line as it does. The pixel's edges are whole device pixels from `origin`, which gpui's
-/// snapping ([`snapped`]) leaves where they are.
-pub(crate) fn thin_pen(origin: f32, centre: f32, width: f32, scale: f32) -> Option<ThinPen> {
+/// snapping ([`snapped`]) leaves where they are. Only where the theme
+/// paints by Qt's raster engine (`layout.raster_rule`
+/// `RasterRule::QtRaster`, whose thin pen this is); `None` under every
+/// other `rule`, where gpui draws the line as it lays it.
+pub(crate) fn thin_pen(
+    rule: Option<RasterRule>,
+    origin: f32,
+    centre: f32,
+    width: f32,
+    scale: f32,
+) -> Option<ThinPen> {
     let share = width * scale;
-    if !(scale < 1.0 && share > 0.0 && share < 1.0) {
+    if rule != Some(RasterRule::QtRaster) || !(scale < 1.0 && share > 0.0 && share < 1.0) {
         return None;
     }
     let scale = device_scale(scale);

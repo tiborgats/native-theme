@@ -2110,13 +2110,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       above for the desktops, where their tables have a header with lines; `ios-13`'s and `material`'s
       `list.header_line_placement` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md
       K721; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K721) The gpui connector's table header draws `QHeaderView`'s line rules (right to left
-      the sections one column right, `table_parts::rtl_section_line` and `rtl_section_pen`, the empty area's line
-      in `TablePlace`, the thin pen below 1, K454, K458) wherever the theme states `list.header_separator`'s
-      fill, so a theme file that states a header separator gets Qt's rule; gate the rules on
-      `list.header_line_placement` being `AliasedClipped`, which kde-breeze alone states (core round 55), the
-      toolkit's own lines where it is `None`. Crate: gpui; size S; checked: core round 55's field, the code read
-      on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K721) The egui connector's table header (egui-widgets `table.rs`: `in_title`, the
       separator clipped to its title, and the empty area's thin line, K454, K458) draws Qt's line rules wherever
       the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
@@ -2156,13 +2149,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       Animation's and Compose's (Skia's) hairlines and fills at the phones' scales; `ios-13`'s and `material`'s
       `layout.raster_rule` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K252;
       release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K252) The gpui connector paints with Qt's thin pen under every preset: below scale 1 a
-      pen narrower than a device pixel is drawn as one device pixel on `floor(s × centre)` at `width × s` of its
-      alpha (`widgets/frame.rs` `thin_pen`: separators, underlines, slider marks, tables; K252, K152, K164, K239,
-      K394 to K417) wherever a stroke's width times the scale calls for it, so an Adwaita, Windows or macOS theme
-      gets Qt's pixels. Gate it on `layout.raster_rule` being `RasterRule::QtRaster`, which kde-breeze alone
-      states (core round 56), the toolkit's own strokes where it is `None`. Crate: gpui; size S; checked: core
-      round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a theme's
       atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
       `native_theme::qt_pen_path`; K252, K388, K389), and `mapping.rs` `focus_underline_rect` and
@@ -2184,11 +2170,10 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       S; checked: core round 57's doc of `QtRaster`, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
-      shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
-      equal but its bottom 0), egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate them on
+      shape of the data alone: egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate it on
       `layout.raster_rule` being `RasterRule::QtRaster` (core round 56), Qt's thin drawer being that rule's
-      below 1. Crate: gpui, egui; size S; checked: core round 56's field, the code read; release in the sorting:
-      0.8.3.
+      below 1. Crate: egui; size S; checked: core round 56's field, the code read; release in the sorting:
+      0.8.3. (The gpui half, `widgets/tab_bar.rs` `laid_as_qt`, split out and closed in gpui round 27.)
 - [ ] [measure 0.8.4] (KDE K251) The other desktops' measure of a text's width for a control's size
       (`typography.text_metrics`, `TextMetrics`). KDE's is built: Qt's `QFontMetrics` over FreeType and HarfBuzz,
       the bounding width a combo box is sized by (K251), the natural width a tab and a text tool button are sized
@@ -2214,13 +2199,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       other caller in `connectors/native-theme-egui/src` on `origin/v0.8.3-egui`), so the egui crate has no entry.
       Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K251) The gpui connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
-      `widgets/drop_down.rs` `RowsRoom::of` and `RowsRoom::width` take K251's bounding width wherever
-      `combo_box.text_end_room` is stated, `DropDown::sized` the empty width by K762's rule (W3), `widgets/button.rs`
-      `spaced_label` and `widgets/tab_bar.rs` take K257's natural width and K258's space wherever
-      `typography.font_whole_pixels` is `true`, a field that states the size's rounding alone; gate them on
-      `typography.text_metrics`, as the egui entry above. Crate: gpui; size S; checked: core round 56's field, the
-      code read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K251) The iced connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
       `widgets/drop_down.rs` takes K251's bounding width wherever `combo_box.text_end_room` is stated
       (`look.text_end_room`), and its empty width by K762's rule; `widgets/tab_bar.rs` K257's natural width wherever
@@ -2258,12 +2236,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/marked.rs`
       `qt_line_of` draws it wherever a label's `centre_baseline` and the window's scale are stated. Crate: iced; size
       S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K667) gpui: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
-      round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
-      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/mnemonic.rs`
-      `line_under` and `Underlined::paint_line` draw it wherever the theme's mode shows a line (`line_mode`) and the
-      core reads the face. Crate: gpui; size S; checked: core round 56's field, the code read on `origin/v0.8.3-gpui`;
-      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K334) The other desktops' date table on device pixels (`calendar.table_placement`,
       `DateTablePlacement`; core round 56's `calendar.names_end`, renamed and widened in core round 57, W2). KDE's is
       built: `KDatePicker`'s `KDateTable`, seven rows of `H / 7` (K484 to K487), at 1 and above the names' device
@@ -2278,13 +2250,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       desktops, where their date pickers have such rows; `ios-13`'s and `material`'s `calendar.table_placement`
       follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K334; release in the sorting:
       0.8.5.
-- [ ] [error 0.8.3] (KDE K334) The gpui connector lays a date table's names' ground and the line under it by
-      `KDateTable`'s rules under every preset whose calendar states the names' ground: at scale 1 and above on its
-      last device column (column j painted where `j + 0.5 <= s × E`, K334 (1), K356, K357; `widgets/date_field.rs`
-      `names_end_column`), below 1 by `names_below_one` (K383). Gate them on `calendar.table_placement` being
-      `DateTablePlacement::KDateTable`, which kde-breeze alone states (core rounds 56 and 57), the toolkit's own where
-      it is `None`. Crate: gpui; size S; checked: core round 57's field, the code read on `v0.8.3-gpui` (core rounds
-      55 and 57); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K334) The egui date picker lays the names' ground and line, and its rows, by the same rules
       under every preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs`
       `names_last_from_one`, `names_below_one`, and `row_height` through `Grid::row_height`, the rows of `H / 7`,

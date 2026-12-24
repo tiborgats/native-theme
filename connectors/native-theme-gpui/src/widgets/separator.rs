@@ -18,11 +18,14 @@ pub struct SeparatorLook {
     pub color: Hsla,
     /// `separator.thickness`: the line's thickness.
     pub width: Pixels,
+    /// `layout.raster_rule`: how a line narrower than a device pixel is
+    /// drawn below scale 1.
+    pub raster_rule: Option<native_theme::RasterRule>,
 }
 
 impl SeparatorLook {
-    /// The look of a separator of a 0.8.0 theme: `separator.color` and
-    /// `separator.thickness`.
+    /// The look of a separator of a 0.8.0 theme: `separator.color`,
+    /// `separator.thickness` and `layout.raster_rule`.
     ///
     /// # Errors
     ///
@@ -32,6 +35,7 @@ impl SeparatorLook {
             length(r.separator.thickness).map(|width| Self {
                 color: hsla(r.separator.color),
                 width,
+                raster_rule: r.layout.raster_rule,
             }),
             "separator.thickness",
         )
@@ -108,13 +112,13 @@ impl RenderOnce for Separator {
         // gpui-pre-wgpu 0.3.12 `src/shaders.wgsl:603-611`, gpui-pre-windows
         // 0.3.12 `src/shaders.hlsl:590-593`). A filled box is drawn by them all.
         // Below scale 1 a line narrower than a device pixel is one at the
-        // share of its colour the pen covers, as KDE's Qt draws it
-        // (kde-more.md K239; the ruling on scales below 1, rule A): its
-        // device pixel is the one gpui lays the box on.
+        // share of its colour the pen covers, where the theme paints as
+        // KDE's Qt does (kde-more.md K239; the ruling on scales below 1,
+        // rule A): its device pixel is the one gpui lays the box on.
         let scale = window.scale_factor();
         let device_pixel = px(1.0 / scale);
         let thickness = look.width.max(device_pixel);
-        let color = thin_share(look.color, f32::from(look.width), scale);
+        let color = thin_share(look.raster_rule, look.color, f32::from(look.width), scale);
         let line = div().flex_none().bg(color);
         match self.axis {
             Axis::Horizontal => line.w_full().h(thickness),

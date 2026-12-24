@@ -485,6 +485,77 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
     }
 }
 
+/// `QHeaderView`'s line rules are kde-breeze's alone
+/// (`list.header_line_placement` `AliasedClipped`, K721): with the
+/// placement and `layout.raster_rule` unstated every section, the last one
+/// too, draws its line at its end edge (its right, its left right to
+/// left), as gpui-component's header cells do, the empty area none, and
+/// below 1 each line keeps its whole colour.
+#[gpui::test]
+fn without_the_stated_placement_every_section_draws_its_line_at_its_end(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(native_theme::WidgetState::NONE).variant(
+        native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        },
+    );
+    let Ok(Some(separator)) =
+        crate::fill_of(&r.list.header_separator(query), "list.header_separator")
+    else {
+        panic!("kde-breeze states the header's separator");
+    };
+    for rtl in [false, true] {
+        for scale in [1.0_f32, 0.5] {
+            let mut app = base.clone();
+            let (cx, _) =
+                parted_window_edited(&mut app, rtl, false, (false, 400.), Rc::default(), |r| {
+                    r.list.header_line_placement = None;
+                    r.layout.raster_rule = None;
+                });
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let heads = [column_box(cx, 0), column_box(cx, 1), column_box(cx, 2)];
+            let device = |x: Pixels| (f32::from(x) * scale).round();
+            let line = (f32::from(px(1.)) * scale).max(1.0).round();
+            let mut want: Vec<f32> = heads
+                .iter()
+                .map(|head| {
+                    if rtl {
+                        device(head.left())
+                    } else {
+                        device(head.right()) - line
+                    }
+                })
+                .collect();
+            want.sort_by(f32::total_cmp);
+            let middle = bounds(cx, TITLES[0]).center().y.scale(scale);
+            let mut lines: Vec<_> = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+                    .filter(|q| q.bounds.size.height > q.bounds.size.width)
+                    .filter_map(|q| {
+                        let c = q.background.as_solid()?;
+                        ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l))
+                            .then_some((q.bounds.left().0.round(), c.a))
+                    })
+                    .collect()
+            });
+            lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let got: Vec<_> = lines.iter().map(|(left, _)| *left).collect();
+            assert_eq!(
+                got, want,
+                "right to left {rtl} at {scale}: the lines' columns, {lines:?}"
+            );
+            assert!(
+                lines.iter().all(|(_, alpha)| *alpha == separator.a),
+                "right to left {rtl} at {scale}: a line at a share, {lines:?}"
+            );
+        }
+    }
+}
+
 /// Probe G10's header (K454): two sections, 102 and 97 wide, in a header
 /// 260 wide at window x 10.
 struct GTen {
@@ -2461,6 +2532,18 @@ fn parted_window(
     (bordered, width): (bool, f32),
     weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
 ) -> (&mut VisualTestContext, PartedState) {
+    parted_window_edited(cx, rtl, sorted, (bordered, width), weights, |_| {})
+}
+
+/// [`parted_window`] under kde-breeze's theme with `edit` applied to it.
+fn parted_window_edited(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    sorted: bool,
+    (bordered, width): (bool, f32),
+    weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, PartedState) {
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
     let direction = if rtl {
@@ -2469,9 +2552,11 @@ fn parted_window(
         gpui_base::LayoutDirection::Ltr
     };
     cx.update(|cx| direction.set_global(cx));
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let weights = weights.clone();

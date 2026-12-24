@@ -187,9 +187,16 @@ pub(super) fn line_under(label: &str, host: MnemonicLineHost, cx: &App) -> Optio
 }
 
 /// The installed theme's mnemonic mode (`typography.mnemonic_underline`),
-/// as [`lined`] takes it; `None` without a theme.
+/// as [`lined`] takes it, where the theme places the line as Qt's band
+/// (`typography.mnemonic_line` `MnemonicLinePlacement::QtBand`, K667 to
+/// K673), the one line the connector draws; `None` without a theme or
+/// that placement, as gpui and gpui-component draw no line under a
+/// mnemonic of their own.
 pub(super) fn line_mode(cx: &App) -> Option<Option<native_theme::MnemonicUnderline>> {
-    ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.typography.mnemonic_underline)
+    ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+        (r.typography.mnemonic_line == Some(native_theme::MnemonicLinePlacement::QtBand))
+            .then_some(r.typography.mnemonic_underline)
+    })
 }
 
 /// The control a label read with mnemonics belongs to, which says where its

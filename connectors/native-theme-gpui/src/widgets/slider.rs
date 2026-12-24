@@ -519,6 +519,9 @@ struct TickMarks {
     /// the room round the thumb a slider with marks counts them from
     /// (Breeze's 20 round its 18 px handle, kde-more.md K130).
     room: Pixels,
+    /// `layout.raster_rule`, by which a mark is drawn below scale 1
+    /// ([`mark_pen`]).
+    raster_rule: Option<native_theme::RasterRule>,
 }
 
 impl TickMarks {
@@ -601,6 +604,7 @@ impl TickMarks {
             toward: super::length(toward)?,
             away: super::length(away)?,
             room: thumb_room(r, vertical)?,
+            raster_rule: r.layout.raster_rule,
         })
     }
 
@@ -661,6 +665,7 @@ impl TickMarks {
             .above
             .map(|length| (-(f32::from(self.toward) + f32::from(length)), length));
         let one = px(1.);
+        let rule = self.raster_rule;
         let mut drawn = Vec::new();
         for &(share, colour) in &self.marks {
             for (from, length) in [above, below].into_iter().flatten() {
@@ -670,7 +675,7 @@ impl TickMarks {
                         |_, _, _| {},
                         move |laid, (), window, _| {
                             let (line, share) =
-                                mark_pen(laid, long, vertical, window.scale_factor());
+                                mark_pen(rule, laid, long, vertical, window.scale_factor());
                             let colour = Hsla {
                                 a: colour.a * share,
                                 ..colour
@@ -700,14 +705,17 @@ impl TickMarks {
 /// pixel (kde-more.md K130: x 10, 46 and 82 on columns 9, 41, 73 at 0.9 to
 /// 4, 18, 32 at 0.4; probe F4: the ends the same at every scale; the ruling
 /// on scales below 1, part 2 section 4, its third amendment, item 4). An
-/// edge gpui laid on a whole device pixel is that pixel. Else `laid`, whole.
+/// edge gpui laid on a whole device pixel is that pixel. Else, and under a
+/// theme whose `rule` is not Qt's ([`super::frame::thin_pen`]), `laid`,
+/// whole.
 pub(super) fn mark_pen(
+    rule: Option<native_theme::RasterRule>,
     laid: Bounds<Pixels>,
     length: f32,
     vertical: bool,
     scale: f32,
 ) -> (Bounds<Pixels>, f32) {
-    let Some(pen) = super::frame::thin_pen(0.0, 0.0, 1.0, scale) else {
+    let Some(pen) = super::frame::thin_pen(rule, 0.0, 0.0, 1.0, scale) else {
         return (laid, 1.0);
     };
     let s = super::frame::device_scale(scale);

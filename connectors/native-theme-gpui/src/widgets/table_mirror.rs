@@ -1435,9 +1435,12 @@ impl<S: TableSource> TableMirror<S> {
             .copied()
             .flatten()
         {
-            Some(line) => {
-                super::table_parts::thin_share(line, f32::from(line_width), window.scale_factor())
-            }
+            Some(line) => super::table_parts::thin_share(
+                strip.look.raster_rule,
+                line,
+                f32::from(line_width),
+                window.scale_factor(),
+            ),
             None => theme.table_row_border,
         };
         let cell = div()

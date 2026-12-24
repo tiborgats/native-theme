@@ -694,9 +694,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// rows, the last one so measured while one does; measured again only
     /// where the rows' titles, the `placeholder` or the font differ from
     /// those it was measured from. The widest text is the widest row's, or
-    /// with no row 7 times the advance of "x" in whole pixels, and the
-    /// placeholder's where it is wider, as `QComboBox` takes them
-    /// (kde-more.md K250).
+    /// with no row 7 times the advance of "x" in whole pixels where the
+    /// theme measures as Qt does ([`RowsRoom::qt`]), and the placeholder's
+    /// where it is wider, as `QComboBox` takes them (kde-more.md K250).
     fn sized(
         state: &Entity<Self>,
         room: RowsRoom,
@@ -728,7 +728,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 }
                 _ => {
                     let rows = if titles.is_empty() {
-                        room.font.width("x", window, cx).map(|x| 7.0 * x.round())
+                        room.font
+                            .width("x", window, cx)
+                            .filter(|_| room.qt)
+                            .map(|x| 7.0 * x.round())
                     } else {
                         titles
                             .iter()
@@ -1691,6 +1694,12 @@ fn field_margin(r: &ResolvedTheme) -> crate::Mapped<[f32; 4]> {
 /// `combo_box.text_end_room` (kde-more.md K250).
 struct RowsRoom {
     font: LabelFont,
+    /// Whether the theme measures text as Qt's `QFontMetrics` does
+    /// (`typography.text_metrics` `TextMetrics::QtFontMetrics`): the
+    /// bounding width (K251) and an empty box's width by `QComboBox`'s rule
+    /// (K250, K762); else as gpui lays the text out, and no width for an
+    /// empty box.
+    qt: bool,
     /// Its field's line and padding on the leading side and that room, and
     /// a plain one's field margin ([`field_margin`]) at both sides.
     around: f32,
@@ -1750,20 +1759,22 @@ impl RowsRoom {
                 text.style,
             ),
             font,
+            qt: r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics),
             around: padding + leading(inside(&field, home)) + room + margin,
         })
     }
 
     /// How wide `text` is in the room's font: as KDE's Qt gives it,
-    /// `QFontMetrics::boundingRect`, where the system's face of the font
-    /// measures it ([`super::bounding::bounding_width`], K251), else as gpui
-    /// lays it out, its advance.
+    /// `QFontMetrics::boundingRect`, where the theme measures as Qt does
+    /// and the system's face of the font measures it
+    /// ([`super::bounding::bounding_width`], K251), else as gpui lays it
+    /// out, its advance.
     fn width(&self, text: &str, window: &mut Window, cx: &mut App) -> Option<f32> {
         #[cfg(all(
             feature = "system-fonts",
             any(target_os = "linux", target_os = "freebsd")
         ))]
-        {
+        if self.qt {
             let (family, weight, style) = &self.face;
             let size = f32::from(self.font.size);
             let scale = window.scale_factor();

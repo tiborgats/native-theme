@@ -678,6 +678,7 @@ impl RenderOnce for TablePlace {
         let empty = match &area {
             Some(area) => {
                 let rest = PartFrame::new(&area.rest, "list.header_rest").ok();
+                let rule = area.raster_rule;
                 let separator = area.separator.map(|(fill, width)| {
                     canvas(
                         |_, _, _| {},
@@ -687,7 +688,7 @@ impl RenderOnce for TablePlace {
                                 return;
                             }
                             let fill =
-                                super::table_parts::thin_share(fill, f32::from(width), scale);
+                                super::table_parts::thin_share(rule, fill, f32::from(width), scale);
                             // Right to left `QHeaderView` lays the empty
                             // area's rect one pixel wider, its sections one
                             // pixel right, and Breeze's aliased line lies at

@@ -634,6 +634,54 @@ fn line_rows(cx: &mut VisualTestContext, label: Bounds<Pixels>) -> (Vec<Band>, V
     (new(&held), new(&after))
 }
 
+/// The line under a mark is Qt's band, drawn where the theme places it so
+/// (`typography.mnemonic_line` `QtBand`, kde-breeze's alone): with the
+/// placement unstated, kde-breeze's mode left as it is, a bar title's mark
+/// has no line while Alt is held, as gpui draws none of its own; skipped
+/// as the test below.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn without_qts_band_no_line_is_drawn_under_a_mark(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(FontsTold::default()),
+    );
+    let mut r = kde();
+    assert!(r.typography.mnemonic_line.is_some(), "precondition");
+    r.typography.mnemonic_line = None;
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown_bar = held.clone();
+    let (cx, _) = stage(&mut app, &r, move |_, _| {
+        div()
+            .children(shown_bar.borrow().clone())
+            .into_any_element()
+    });
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&File", |b| b.item(MenuItem::new("&New")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    repaint(cx);
+    let title = bounds(cx, "native-menu-title-label");
+    let (rows, after) = line_rows(cx, title);
+    assert!(
+        rows.is_empty() && after.is_empty(),
+        "a line without Qt's band: {rows:?}, {after:?}"
+    );
+}
+
 /// K593, K612, K613, K671: under kde-breeze, in its 10 pt Noto Sans, the
 /// line under a menu entry's mark shows only while Alt is held, solid, on
 /// one device row at a scale of 1 and two at a scale of 2 (its line 1 px

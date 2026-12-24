@@ -571,10 +571,13 @@ fn the_grid_follows_grid_shown(cx: &mut TestAppContext) {
 /// directions (the ruling on scales below 1, rule A; its second amendment,
 /// items 1 and 2): X 101 gives 91, 76 and 50 at 0.9, 0.75 and 0.5, X 122
 /// gives 110, 91 and 61, and 30 and 20 for X 101 at 0.3 and 0.2. At 1 the
-/// line is the cell's last logical column, at the whole colour.
+/// line is the cell's last logical column, at the whole colour. Under a
+/// theme that states no raster rule (`layout.raster_rule`, adwaita's) the
+/// line keeps its whole colour below 1 too.
 #[test]
 fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
     use crate::widgets::table_parts::grid_line;
+    let qt = Some(native_theme::RasterRule::QtRaster);
     let cell = |left: f32, right: f32| {
         Bounds::from_corners(point(px(left), px(30.)), point(px(right), px(60.)))
     };
@@ -593,7 +596,12 @@ fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
                 (false, cell(column - 40., column + 1.)),
                 (true, cell(column, column + 41.)),
             ] {
-                let (line, share) = grid_line(whole, rtl, scale);
+                let (line, share) = grid_line(qt, whole, rtl, scale);
+                assert_eq!(
+                    grid_line(None, whole, rtl, scale).1,
+                    1.0,
+                    "no rule at {scale}"
+                );
                 let device = [line.left(), line.right()].map(|v| (f32::from(v) * scale).round());
                 assert_eq!(device, [at, at + 1.], "X {column} at {scale}, rtl {rtl}");
                 assert_eq!(share, scale, "X {column} at {scale}: the share");
@@ -601,7 +609,7 @@ fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
             }
         }
     }
-    let (line, share) = grid_line(cell(61., 102.), false, 1.0);
+    let (line, share) = grid_line(qt, cell(61., 102.), false, 1.0);
     assert_eq!(
         (line.left(), line.right(), share),
         (px(101.), px(102.), 1.0)
