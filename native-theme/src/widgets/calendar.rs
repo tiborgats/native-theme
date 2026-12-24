@@ -78,7 +78,14 @@ pub enum DateTablePlacement {
     /// fractional where `H` is no multiple of 7, `s` times those on device
     /// pixels; `H` is the table's height hint plus what the window has over
     /// or under its own hint (kde-more.md K484, K485, K487: 264 of 264 runs;
-    /// K486: the window's logical height after it is shown).
+    /// K486: the window's logical height after it is shown); a `KDatePicker`
+    /// alone in its window so at sixteen scales from 0.2 to 1 and Noto Sans
+    /// 8, 10, 14 and 20 pt, `H = 7 × (h + 6) + round(round(s × Wh) / s) −
+    /// Wh`, `Wh` the window's hint, both roundings halves away from zero
+    /// (K778: 48 of 48). In a
+    /// `KDateComboBox`'s popup `H` is the hint alone, `7 × (h + 6)`, `h` the
+    /// font's `QFontMetricsF::height` rounded, at every scale and font read
+    /// (K778: 48 of 48).
     ///
     /// **The names' ground and line at scale 1 and above.** At scale `s`
     /// device column `j` is painted where `j + 0.5 <= s × E`, the columns

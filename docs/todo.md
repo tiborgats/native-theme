@@ -1246,7 +1246,8 @@ model, the platform presets and the three connectors
       GNOME, Windows, iOS and Material); the secondary caret at a direction
       boundary (`token.caret.secondary`: none on KDE, GNOME, Windows and
       Material); and that the caret stays solid while the user types
-      (`token.caret.solid_while_typing`: on KDE, GNOME, iOS and Material).
+      (`token.caret.solid_while_typing`: on KDE, GNOME, iOS and Material; on KDE for a single-line
+      field alone: a multi-line one keeps blinking while typed in, kde-more.md K807).
       No toolkit of the three takes these four. Each is a field and a step
       of its own, with its facts rows and presets, once a toolkit draws it
       or an application asks for it.
@@ -1259,6 +1260,42 @@ model, the platform presets and the three connectors
       `widgets::TextField` and `TextArea` (79cbb98cb, c227546ef; test `caret_is_as_wide_as_the_theme_states`).
       Left: the blink style, a read-only field's caret, a secondary caret and a caret kept solid while typing, for
       which the model has no field.
+      *Core round 60 (2026-12-24):* probe Q36 read KDE's (kde-more.md K803 to K808): a read-only `QLineEdit` and
+      `QTextEdit` draw no caret (K803); the caret is the palette's Text, 1 device px at 1 and 2 at 2, on or off with
+      no fade (K804), blinking about 500 ms a phase (K805); a `QLineEdit` keeps it solid while typed in, its blink
+      restarting at each key's release (K806), a `QTextEdit` shows it at each press and keeps blinking in its own
+      phase (K807: the 0.8.0 facts' `solid_while_typing` on KDE holds for a single-line field alone); a line of both
+      directions draws one caret, never a second, with a flag at its top toward the text's direction there (K808).
+      Built: `CaretSpec::shown_in_read_only`, `CaretSpec::direction_mark` (`CaretDirectionMark`) and
+      `InputWidget::caret_typing` (`CaretTyping`), kde-breeze stating them; the connectors' part is
+      their [error 0.8.3] (KDE K806) entries below. Left: the other platforms' parts (0.8.4, 0.8.5).
+- [ ] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
+      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
+      K808; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K806) The egui connector does not follow KDE's caret beyond its blink in egui's `TextEdit`,
+      single-line and multi-line: kde-breeze states that a read-only field shows no caret
+      (`caret.shown_in_read_only` `Some(false)`, K803), that a single-line field keeps it solid while typed in and
+      restarts the blink at each key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one
+      shows it at each press and keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of
+      both directions draws one caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: egui;
+      size S; checked: K803 to K808; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
+      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
+      K808; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (iced round 47):* `caret.shown_in_read_only` `Some(false)` holds already: the
+      connector has no read-only field (a `widgets::TextField` or `TextArea` with no `on_input` is disabled and
+      takes no focus, so it draws no caret). Not built: `input.caret_typing` and `text_area.caret_typing`
+      (`widgets::TextField` and `TextArea` restart the blink at each change of text, cursor or focus, through a
+      held key too), size S, and `caret.direction_mark` (`QtFlag`, a flag on the caret the connector paints over
+      iced's, from the paragraph's run direction at the cursor), size M; both next round.
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
@@ -2451,22 +2488,15 @@ data's shape, or under every preset, on the datum.
 
 ### Model: a selected row's edge on a device row (2026-12-24)
 
-- [ ] [measure 0.8.3] (limits, 2026-12-24: A selected row's edge is read at seven scales, at rest, under
-      Breeze's own colours alone) presets/kde.rs, `selected_edge_fills`: K747 to K752 (probe Q32, correcting
-      K715 of probe Q29) read the device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7, 0.6,
-      1.25 and 1.5, at every cover whole logical rows give, both edges, beside a selected and a hovered
-      neighbour, light and dark, with the focus and without it; kde-breeze states one colour per scale, edge and
-      cover (`ListWidget::selected_edge_fills`, core round 54). Not read: other scales (0.95, 0.85, 0.65, 0.55,
-      below 0.5, above 1 but 1.25 and 1.5), a cover no whole logical row gives (matched to the hundredth), a
-      hovered, pressed or disabled selected row, one showing the keyboard focus, dragged or a drop target, the
-      grid with the view focused and at other covers, three or more adjacent selected rows, a custom scheme or
-      accent, right to left, another font. Read but not stated: 0.7's cover of 1/2 (either row, K752), the
-      one-step rows beside an exact device edge with the focus at 0.7 and 0.6 (K752), the device row inside a
-      hovered neighbour's cell whose centre lies in the hovered row (K750). Crate: native-theme; size S; checked:
-      K747 to K752, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`, the review of core round 51
-      (S1). Run: Q32's `q32_rows.py` at 0.95, 0.85, 0.65 and 0.55 and at scales above 1 but 1.25 and 1.5, with `focus` and the grid at every
-      cover, a selected row hovered, pressed and disabled, three adjacent rows selected, under a custom
-      Highlight, right to left; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A selected row's edge is stated at fifteen scales) presets/kde.rs,
+      `selected_edge_fills`: kde-breeze states the device row holding a selected alternate row's edge at 0.9, 0.8,
+      0.75, 0.7, 0.6, 1.25 and 1.5 (K747 to K752) and at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (K766), at
+      rest, under Breeze's own Highlight. Read but not stated: the grid's edge rows (K769), a hovered selected row's
+      lighter cell and its edges (K772), a disabled view's edges (K773), the tables under a custom Highlight (K774),
+      0.95's cover 0.75 and the ties at 1/2. Not read: below 0.5, scales above 1 but the six read, the keyboard
+      focus's look, a dragged row or a drop target, another font. Crate: native-theme; size S; checked: K747 to
+      K752, K766 to K774, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`. Run: probe Q37 (the work
+      folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
       states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
       and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an
@@ -2620,12 +2650,18 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
       do at a scrolled area's end and after a flick, under reduced motion too: the toolkits' sources, macOS by a
       recording; their presets' `layout.overscroll` follows. iOS and Material are 0.8.5's.
-- [ ] [measure 0.8.3] (backlog 2600) **egui 0.37's submenu gap, for the facts.** A submenu opens egui's
+- [ ] [error 0.8.3] (backlog 2600) **egui 0.37's submenu gap, for the facts.** A submenu opens egui's
       2.0 points from its menu's frame (`MenuConfig::submenu_gap`, new in 0.37): a
       field of the menu's configuration, not of the `Style`, so the mapping has no
       row for it, and no theme value reaches it (the connector's README says so). No
       platform fact gives a submenu's offset from its menu, and the model has no
       leaf for it. Gather it, then a model leaf (E4).
+      *Core round 60 (2026-12-24):* measured for KDE (probe Q35, kde-more.md K775): Breeze's submenu overlaps its
+      menu by 5 px left to right and by 4 right to left on X11, its first row level with the item; under KWin
+      Wayland by 4, its top level with the item's (K481). The model's leaf is `menu.submenu_offset`: kde-breeze
+      states [-4, 0] under Wayland, [-5, -4] on X11 and [-4, -4] there from right to left (core round 60). Crate
+      work: the egui connector writes `MenuConfig::submenu_gap` from `menu.submenu_offset[0]` where a theme states
+      it, and its README's line goes; egui; size S. The other platforms' offsets were not read.
 - [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
       (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the
@@ -4794,7 +4830,7 @@ iced's parts of those rows is built.
 
 ### gpui showcase: look at the overlays that open on input
 
-- [ ] [measure 0.8.3] (backlog 5182) The v0.7.0 release review looked at every page at rest
+- [ ] [error 0.8.3] (backlog 5182) The v0.7.0 release review looked at every page at rest
       (`docs/archive/todo_closed.md`, *Regenerate the gpui screenshots and review
       the showcase's visible changes*), not at what opens on input. Open each on
       screen under kde-breeze, adwaita and windows-11 and compare it with what the
@@ -4803,6 +4839,12 @@ iced's parts of those rows is built.
       extra `p_4`, the HoverCard without the `container_margin` inset, menu rows
       turning their text `accent_foreground` on hover, and the Preferences sheet at
       600px (`PREFERENCES_WIDTH`).
+      *Core round 60 (2026-12-24):* not a measurement (probe Q35's sorting): a review of the showcase. The check:
+      build showcase-gpui and, under kde-breeze, adwaita and windows-11 (light), open each overlay at 1280 x 720:
+      the Dialog (448 px wide, its Close button at the footer's right), both Sheets (350 px), the Popover (no extra
+      `p_4`), the HoverCard (no `container_margin` inset), a menu with the pointer on a row (its text
+      `accent_foreground`) and the Preferences sheet (600 px, `PREFERENCES_WIDTH`); capture each and measure the
+      widths and places on the capture; a difference is an error of its own entry. Crate: showcase-gpui; size M.
 
 ### gpui: the editor's status colours are partly upstream's scheme
 
@@ -5142,12 +5184,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
       the resolver. The mark is the toolkit's under every set. Crate: gpui; size M; checked: README. Goes with
       the check mark of every platform, backlog.md 191; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits L238) gpui README, Widgets, Disabled views: A disabled `List`, `Tree` or
+- [ ] [error 0.8.3] (limits L238) gpui README, Widgets, Disabled views: A disabled `List`, `Tree` or
       `DataTable` still scrolls by the wheel. gpui-component's views have no disabled state; a disabled
       `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel
       scroll it was not read. Crate: gpui; size S; checked: Read: qtbase `QWidget::event` and
       `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes
       the wheel too; release in the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K776): a disabled Qt view (a list, a table, a
+      tree, disabled itself or inside a disabled widget) is never scrolled by the wheel; on X the wheel goes on to
+      the `QScrollArea` round it, 60 a notch; `ListInteraction::QtItemView`'s doc states it. Crate work: gpui's
+      disabled `ViewFrame` takes the wheel from its view and passes it on, and the README's line goes; size S.
 - [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
       README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
       fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner
@@ -5321,14 +5367,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       then lies from Qt's was not measured. Crate: gpui; size -; checked: `widgets/bounding.rs` read; release
       in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the
       row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current
+- [ ] [error 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current
       cell after a sort: The current cell keeps its row index, so after a sort it stands on another item. Not
       measured: whether Qt's current index follows its item through a sort. Crate: gpui; size S; checked:
       `table_mirror.rs`: `TableMirror` keeps the current cell as a row and a column; release in the sorting:
       0.8.3. Measured since: kde-more.md K289 (51a324c7c), Qt's current index and its selection follow the
       item through a sort; WRONG in gpui, decided, not built yet (K289's verdict: gpui's limits row then
       closes, class D).
-- [ ] [measure 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
+      *Core round 60 (2026-12-24):* K289 stands (probe Q35 had nothing to measure here): crate work, `TableMirror`
+      keeps the current cell on its item through a sort, as Qt's current index and its selection follow it; then the
+      limits row closes, class D; size S.
+- [ ] [error 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
       disabled rows and Control keys beyond K274 to K277: Control with Page Up and Page Down, and a list's
       Control with Home and End, select the row they reach alone, as the measured Control keys that reach
       another row do (K277); Tab past two or more disabled rows side by side steps over them all, and
@@ -5341,7 +5390,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
       Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
       case of a removed current row with only disabled rows after it was not looked up here.
-- [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
+      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K777): where every row after a removed current
+      row is disabled, the nearest enabled row before it becomes current and selected, whether the removed row was
+      selected or not, in `QListWidget`, `QTableWidget`, `QListView` and `QTableView`, as
+      `CurrentItem::removed_skipping` does. Crate work: the docs of `CurrentItem::key_skipping` and
+      `CurrentItem::removed_skipping` cite K290, K291 and K777 as measured; size S.
+- [ ] [error 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
       arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
       them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
       look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
@@ -5350,6 +5404,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       "not known" closes by the design triage (§3.2 item 12), decided, not built yet. The triage: the work
       folder's reviews/design-batch-triage.md §2.17, §3.2 item 12; not built at the gpui lane's head 5c65addd4
       (no file of the crate cites K330).
+      *Core round 60 (2026-12-24):* K330 stands (probe Q35 had nothing to measure here): the arrows' press gives no
+      widget the focus, as gpui's `turn` does. Crate work: `date_field.rs` cites K330 and the README's 'not known'
+      goes; size S.
 - [ ] [toolkit] (limits, 2026-12-23: Composed text is underlined by gpui) gpui-base 1.0.0's text input, under
       gpui-component's `Input` and `widgets::TextField`: Composed text is underlined by gpui-base's own line: 1 px,
       solid, in the text's colour. gpui-base gives the marked range a literal `UnderlineStyle` 1 px thick, not wavy;
@@ -5487,7 +5544,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 at a scale the probes did not read, or with rows of
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 at a scale the probes did not read, or with rows of
       another height) egui-widgets, `date_picker`, the names' row: Below scale 1 at a scale the probes did not
       read, or with rows of another height, the calendar's rows are laid at egui's row height, not at the height
       of KDE's table. Where the probes read it (167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, for
@@ -5498,7 +5555,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
       `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
       release: what a measurement must settle is settled before its release (the rationale's C14).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
+      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K778): `KDatePicker` alone lays its table at
+      K488's rule, H = 7 (h + 6) + round(round(s Wh) / s) − Wh, at sixteen scales from 0.2 to 1 and Noto Sans 8, 10,
+      14 and 20 pt, and `KDateComboBox`'s popup at its hint 7 (h + 6) at every one (48 of 48 each), h the font's
+      height rounded; `DateTablePlacement::KDateTable`'s doc states both. Crate work: `date_picker` lays its rows at
+      H / 7 by whichever of the two the calendar stands for, at every scale and font; size S.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by
       probes P1b and P17 (KP-16, KP-17) and built: counted from the press; a press of any button on a row
@@ -5515,6 +5577,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
       `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
       measured; release in the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K779 to K781): KDE's page list waits as a list
+      does (a left, right or middle press starts it; a key ends it, the focus leaving by Tab does not), so 'a side
+      bar's rows (no wait)' is wrong; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key held
+      past the wait's end ends it at its press, a Shift held from before the press does not.
+      `SidebarInteraction::KPageView`'s and `ListInteraction::QtItemView`'s docs state it. Crate work: the side
+      bar's rows wait as the list's, the interval from `timings.double_click_ms`, and the README's 'not measured'
+      lines go; size S. The lag after the interval is its own entry below.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole) the scroll's lag: probe
+      Q35 saw the scroll come 54 to 339 ms after the double-click interval, offscreen and on xcb alike, the machine
+      loaded (kde-more.md K780); whether the lag is Qt's (a second delay) or the load's was not read. Crate:
+      egui-widgets, egui; size S; checked: K780. Run: probe Q37 (the work folder's `prep/next-round-pending.md`):
+      K780's set-up on an idle machine; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: An application's scroll of the body while a scroll from before the press
       still moves it ends no wait) egui-widgets README, Limits; showcase-egui, the Basic list: KDE's view ends
       the wait at any scroll that moves it, the application's too (K362); the list and the table end it at none
@@ -5904,12 +5978,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-24: An empty icon theme in the light scheme is not read) presets/kde.rs,
-      the empty `[Icons] Theme`: K726 read an empty `Theme=` in the dark scheme alone; kde-breeze lays `breeze` with
-      `follows_scheme` `Some(false)` in the light scheme by the same rule. Crate: native-theme; size S; checked:
-      K726, the tests `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours` and
-      `an_empty_kde_icon_theme_keeps_the_files_colours`. Run: Q29's icon case under `cfg-light`: an empty `Theme=`
-      against `Theme=breeze`, the monochrome and the colour icons' MD5s and colours; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: Under an empty icon theme two colour icons are not breeze's)
+      presets/kde.rs, the empty `[Icons] Theme`: under an empty `Theme=` Qt draws dialog-information (#31a1f1, 224
+      opaque px) and dialog-warning (#f29038, 128) where `Theme=breeze` draws #4ab3ea (244) and #f7831c (126), in
+      both schemes (kde-more.md K726, K782); kde-breeze lays `breeze` there, so a connector draws breeze's. Which
+      files Qt takes the two from was not read (no file under /usr). Crate: native-theme; size S; checked: K726,
+      K782, the test `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours`. Run: probe Q37 (the work
+      folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
 - [ ] [unknown] (limits, 2026-12-24: Qt's artificial bold over a face of 601 to 699) reader/kde.rs,
       `with_named_face`: probe Q29 (kde-more.md K723) read the bold over faces of 100 and 200 and the ExtraBold face
       plain; no installed face lies between 601 and 699, and making one would need a font file the probes do not
@@ -5928,6 +6003,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *Core round 50 (2026-12-24):* stays open for the asset run, which runs on the real desktop (a Plasma
       session's display): K532's probe at 5, 17 and 30 ms is to run there; probe Q29 ran offscreen and could not
       give a display's frame rate.
+      *Core round 60 (2026-12-24):* stays open for the asset run: added to the work folder's
+      `prep/close-out-checklist.md` ('From core r60'), where the run on the Plasma desktop takes it.
 - [ ] [error 0.8.4] (limits, 2026-12-23: The mnemonic underline mode of GNOME, Windows and macOS)
       presets/adwaita.rs, windows.rs, macos.rs, `typography`: `adwaita`, `windows-11`,
       `macos-monterey` and `macos-tahoe` state no `typography.mnemonic_underline`, so a connector shows a
@@ -5994,6 +6071,25 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       last letter kerns at its right edge, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
       pair, `hintstyle` medium and full; release in
       the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* probe Q35 (kde-more.md K783 to K788) read the rest: hinting medium and full
+      (K783: the rule holds on Qt's whole-pixel metrics; what the functions lack is the entry [error 0.8.3] (KDE
+      K783)), an odd thickness halved down (K784, built: `qt_mnemonic_line` answers it), a thickness of 0
+      (FontAwesome: `lineWidth` 1, `underlinePos` 0, its rows hidden by its glyphs' ink), embedded bitmaps (AR PL
+      New Sung follows the rule on Qt's metrics), the titles' cut (K786, K787: every cut band passes the content's
+      edge) and that every installed face has OS/2 (K788). Still open: the first column at an exact half under a
+      wide aliased pen, measured with no rule (K785: by face, size and sometimes the pen's x; Qt's own line by its
+      length and its start's binary magnitude), so `aliased_columns` keeps refusing it; a thickness of 0's rows and
+      a negative one; how Qt takes a bitmap face's metrics; the 8 cut misses' cause (K786); a face with `hhea`'s
+      pair alone; the hinted descent under a fallback face; a pen left of the window's edge; light at 1.5; disabled
+      labels; other faces and controls. Run: probe Q37 (the work folder's `prep/next-round-pending.md`).
+- [ ] [error 0.8.3] (KDE K783) fonts/text_width/mnemonic_line.rs, what probe Q35 measured that the functions leave
+      out: under hinting medium or full at scale 1 Qt's ascent and descent are each round(units × px / unitsPerEm)
+      whole px, the position and `lineWidth` unchanged, and the rule's rows and columns hold with them (K783, 704 of
+      704); `qt_line_ascent` and `qt_mnemonic_line` give light's metrics alone and take no hinting. A title's band
+      (antialiased) is cut at the content's right edge too, rounded halves up as its left (K786: 376 of 384 so; the
+      8 others Noto Sans `&File` at 1.25, whose mark does not kern, K670), which `QtMnemonicLine::cut_to_label`
+      refuses. Crate: native-theme; size S; checked: K783, K786, K787. Fix: the hinting as an input (additive), and
+      the right cut of an antialiased band where the mark kerns; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
@@ -6173,6 +6269,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10, Q11 and Q29. Run: two taps of a finger; release in the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* measured (probe Q35, kde-more.md K779 to K781): KDE's page list waits as a list
+      does; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key ends it as it goes down, held
+      past the end or not, and a Shift held from before the press does not. Crate work: iced's `SideBar` waits as
+      its `List` already (iced round 24 on); the README's lines stand.
+- [ ] [error 0.8.3] (KDE K790) iced's `List` keeps Left and Right with a row current, where KDE's list passes them
+      on: probe Q35 (kde-more.md K790, core round 60) reads Left and Right, with Control or not, in a `QListWidget`
+      and a `QListView` with a row current changing nothing and reaching the window, light and dark, both
+      directions, a table moving its current cell's column first. `widgets::List` keeps them and changes nothing
+      (`Panel::update`, K468's reading of the focus kept). Pass them on under `list.interaction` `QtItemView`,
+      with no row current as K293 and K349 read it. Crate: iced; size S; checked: limits.md's `side_key` row, the
+      test `from_no_current_row_left_and_right_choose_the_first`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K791) iced's `SideBar` takes Ctrl+Page Up and Ctrl+Page Down as nothing, where KDE's page
+      list takes them as Page Up and Page Down: probe Q35 (kde-more.md K791, core round 60) reads Page Down and Page
+      Up moving the current row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as
+      Page Down, and no page key reaching the window (the FlatList and List faces); `key_target` moves the page
+      keys alone, Control changing nothing (K469). Crate: iced; size S; checked: limits.md's `key_target` row,
+      the test `page_keys_move_by_the_whole_rows_shown_less_one`; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 
@@ -6736,26 +6849,6 @@ ruling.
       connector's own label room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O14; release in
       the sorting: 0.8.4.
 
-- [ ] [error 0.8.3] (KDE K806, K807) The iced connector does not read `input.caret_typing`: kde-breeze states
-      `CaretTyping::SolidUntilRelease` for a line edit (K806: the caret shown from a key's press while keys come,
-      its blink started again, shown, at each key's release, the first hide one shown half later) and
-      `ShownAtPress` for a text area (K807: a press shows the caret, the blink keeping its own phase), core
-      round 60. `widgets::TextField` and `TextArea` restart the blink at every change of text, cursor or focus
-      (`Blink::of`), at the press, and run on through a held key. To build: under `SolidUntilRelease` hold the
-      caret shown from a key's press to its release and restart the phase at the release; under `ShownAtPress`
-      show it at the press and keep the phase; neither where the datum is `None` (iced's own). Crate: iced;
-      size S; checked: native-theme `widgets/input.rs` `CaretTyping` (core round 60, b22621564); release in the
-      sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K808) The iced connector does not read `caret.direction_mark`: kde-breeze states
-      `CaretDirectionMark::QtFlag` (K808: in a line holding both directions one caret carrying a small flag at
-      its top toward the text's direction at its position, a hollow wedge 2 px beyond the stem and 3 rows high
-      at scale 1; at 2 a wedge 3 px toward the right and a hollow one 4 px toward the left; at a boundary the
-      caret where the text before it ends), core round 60. iced 0.14 lays a field's text by cosmic-text, whose
-      caret in mixed text is iced's own `TextInput` cursor; the connector draws the caret over iced's
-      (`TextLook::caret`), so the flag is in its reach once the caret's position and the run's direction at it
-      are read from the paragraph. To build, with a test of Latin and Hebrew at 1 and 2; `None` draws no flag
-      (iced's own). Crate: iced; size M; checked: native-theme `CaretSpec::direction_mark` (core round 60,
-      b22621564); release in the sorting: 0.8.3.
 
 ## Post-1.0
 
@@ -6784,31 +6877,26 @@ ruling.
       markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
       `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
       round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* `rich_text` states besides `layout` (`RichTextLayout::QTextDocument`: markers by
+      the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
+      `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
+      connector lays them too.
 - [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
       `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
       resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
       it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
       text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
       round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-24: The end of a rich-text list's number column is not read)
-      presets/kde.rs, `rich_text`: K744 reads the numbers right-aligned, their right ink within one device pixel,
-      and the item's text at 44, but not the end of the box a number is aligned in, so `number_align` `End` is laid
-      against a column a connector chooses. Crate: native-theme; size S; checked: K744, the test
-      `rich_text_is_qt_s_markdown_view`. Run: a `QTextBrowser` list of "1." to "10." and of "100.", the markers'
-      ink against the item text's cursor and the list's indent, at 1 and 2; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-24: A rich-text bullet's size and gap at another font are not read)
-      presets/kde.rs, `rich_text`: K743 reads the disc 6 x 6 and the gap 3 with Noto Sans 10 alone; kde-breeze
-      states them at every font. Crate: native-theme; size S; checked: K743. Run: Q31's bulleted list under a
-      kdeglobals font of 8, 14 and 20 pt, the disc's ink and the text's cursor, at 1 and 2; release in the
-      sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-24: Rich text right to left is not read) presets/kde.rs, `rich_text`:
-      K743 to K746 read a left-to-right document alone. Crate: native-theme; size S; checked: K743 to K746. Run:
-      Q31's document laid right to left (and a Hebrew or Arabic text): the bullet's and the numbers' side, the
-      numbers' alignment, a quote's margins; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-24: A nested rich-text list is not read) presets/kde.rs, `rich_text`:
-      K743 and K744 read lists of one level. Crate: native-theme; size S; checked: K743 to K745. Run: Markdown
-      lists of two and three levels, bulleted and numbered, and a quote in a quote: each level's text cursor, its
-      marker's glyph and place; release in the sorting: 0.8.3.
+      *Core round 60 (2026-12-24):* `rich_text` states besides `layout` (`RichTextLayout::QTextDocument`: markers by
+      the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
+      `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
+      connector lays them too.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: Rich text's right-to-left bullet) presets/kde.rs, `rich_text`;
+      widgets/rich_text.rs, `RichTextLayout::QTextDocument`: probe Q35 read a right-to-left bullet's ink at 354 to
+      360 beside a text ending at 352 (kde-more.md K794) but fitted no rule for its place, and did not read four
+      levels and more, a quote holding a list, Arabic, or a bullet's height off its line (K793, K796). Crate:
+      native-theme; size S; checked: K792 to K796, the test `rich_text_s_markers_follow_q35_s_rules`. Run: probe Q37
+      (the work folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K743) Rich text list spacing laid by the connector has no source; waits for core r60's
       rich_text spacing datum. Where the theme states a list's `bullet`, `bullet_gap` or `list_indent` (a numbered
       list: `list_indent`), the iced connector's `widgets::RichText` lays the list itself, its items and an item's

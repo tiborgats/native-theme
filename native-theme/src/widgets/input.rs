@@ -6,6 +6,35 @@ use super::{
 use crate::query::{InputQuery, InputVariant};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// What typing in a field does to its caret's blink
+/// ([`InputWidget::caret_typing`]); the blink itself is
+/// [`CaretSpec`](crate::CaretSpec)'s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum CaretTyping {
+    /// The caret shows at a key's press and stays shown while keys come;
+    /// the blink starts again, shown, at each key's release, its first hide
+    /// one shown half later. Qt's `QLineEdit` under KDE (kde-more.md K806,
+    /// probe Q36: no hide between presses 150 ms apart, 8 of 8 captures;
+    /// the first hide 479 to 652 ms after a key's release over 52 keys, a key
+    /// held 450 ms keeping the caret shown all along; light and dark, scales
+    /// 1 and 2). Not measured: a key held past the auto-repeat delay, and a
+    /// field holding a selection.
+    SolidUntilRelease,
+    /// A key's press shows the caret, and the blink keeps its own phase: it
+    /// hides at its next turn while keys come or a key is held. Qt's
+    /// `QTextEdit` under KDE (K807, probe Q36: hides between presses 150 ms
+    /// apart in 8 of 8 captures, and while a key is held 450 ms in 7 of 8).
+    /// Not measured: `QPlainTextEdit` and Qt Quick's text areas.
+    ShownAtPress,
+}
+
 /// How a text field, a text area and a number field answer the keyboard,
 /// the wheel and the direction of their text ([`InputWidget::interaction`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -111,6 +140,9 @@ pub struct InputWidget {
     /// the range and step the application gives and parses its text by its
     /// documented Rust parse, no platform's rule.
     pub interaction: Option<InputInteraction>,
+    /// What typing does to the caret's blink in this field; `None` where no
+    /// source states it (the toolkit's own).
+    pub caret_typing: Option<CaretTyping>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
@@ -151,6 +183,7 @@ impl InputWidget {
             text_box_height: None,
             wheel_steps: None,
             interaction: None,
+            caret_typing: None,
             field,
             text,
             placeholder,

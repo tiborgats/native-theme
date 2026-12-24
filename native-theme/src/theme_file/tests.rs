@@ -1681,6 +1681,27 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `rich_text.layout`; the bullet's gap alone states none.
+    a_theme_file_states_the_rich_text_layout:
+    rich_text.layout = crate::RichTextLayout::QTextDocument;
+    "widgets.rich_text", "layout = \"q_text_document\""; "bullet_gap = 3.0"
+}
+
+a_theme_file_states! {
+    /// `rich_text.block_spacing`; the bullet's gap alone states none.
+    a_theme_file_states_the_rich_text_block_spacing:
+    rich_text.block_spacing = 6.0;
+    "widgets.rich_text", "block_spacing = 6.0"; "bullet_gap = 3.0"
+}
+
+a_theme_file_states! {
+    /// `input.caret_typing`; the wheel's steps alone state none.
+    a_theme_file_states_the_input_caret_typing:
+    input.caret_typing = crate::CaretTyping::SolidUntilRelease;
+    "widgets.input", "caret_typing = \"solid_until_release\""; "wheel_steps = true"
+}
+
+a_theme_file_states! {
     /// `message.icon_centred_up_to`; the message's gap alone states none.
     a_theme_file_states_the_message_icon_centred_up_to:
     message.icon_centred_up_to = 37.0;
