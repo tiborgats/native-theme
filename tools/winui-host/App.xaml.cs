@@ -75,6 +75,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        RequestTheme(Environment.GetCommandLineArgs());
         UnhandledException += (_, e) =>
         {
             e.Handled = true;
@@ -155,8 +156,9 @@ public partial class App : Application
             RecordHost();
             if (!RecordSettings())
             {
-                // A feasibility set the image did not take: recorded, and no
-                // pass runs under settings that are not the set's.
+                // A set the image did not take (failed, or a feasibility set
+                // not settable): recorded, and no pass runs under settings
+                // that are not the set's.
                 Finish(errors.Count == 0 ? 0 : 1);
                 return;
             }

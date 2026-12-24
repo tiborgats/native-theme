@@ -5,7 +5,9 @@
 # desktop.toml, the other processes' windows, is not compared). The sets
 # (probe-passes.md, S), in this order:
 #   L       Personalize AppsUseLightTheme = 1, SystemUsesLightTheme = 1
-#   D       the same keys = 0
+#   D       the same keys = 0, explorer restarted after them; when the host
+#           still reads a light system it requests the Dark application
+#           theme and records the system-level reads as not settable
 #   D-T     D with EnableTransparency = 0 (E109)
 #   L-T     L with EnableTransparency = 0
 #   L-M     L, the host turning client-area animations off before its window
@@ -15,9 +17,10 @@
 #           the scheme SPI_GETHIGHCONTRAST names); skipped as not settable on
 #           the image when the read-back says off
 #   L-ACC   L with Explorer\Accent AccentColorMenu and DWM AccentColor set to a
-#           value other than the image's, the host started after it; the host
-#           records the set as not settable when UISettings' accent is not
-#           that value (--require-accent, E27)
+#           value other than the image's, explorer restarted after them and
+#           the host started after it; the host records the set as not
+#           settable when UISettings' accent is not that value
+#           (--require-accent, E27)
 # Each set records every value before, the value set and the value read back
 # (settings.txt), and restores every value it changed. The host's own read
 # back is its frames.toml [settings]. Writes into -Out:
@@ -64,18 +67,21 @@ function Processes([string] $file) {
     Get-Process | Sort-Object Name | Format-Table Name, Id, SessionId, MainWindowTitle -AutoSize |
         Out-String -Width 300 | Set-Content -Path (Join-Path $Out $file)
 }
-Processes 'processes-before.txt'
-foreach ($name in 'WWAHost', 'UserOOBEBroker', 'CloudExperienceHostBroker', 'StartMenuExperienceHost') {
-    $found = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
-    if ($found.Count -gt 0) {
-        $found | Stop-Process -Force -ErrorAction SilentlyContinue
-        Note "stopped $name ($($found.Count))"
-    } else {
-        Note "no $name"
+function Stop-Overlays {
+    foreach ($name in 'WWAHost', 'UserOOBEBroker', 'CloudExperienceHostBroker', 'StartMenuExperienceHost') {
+        $found = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
+        if ($found.Count -gt 0) {
+            $found | Stop-Process -Force -ErrorAction SilentlyContinue
+            Note "stopped $name ($($found.Count))"
+        } else {
+            Note "no $name"
+        }
+        Start-Sleep -Seconds 3
     }
-    Start-Sleep -Seconds 3
+    Start-Sleep -Seconds 5
 }
-Start-Sleep -Seconds 5
+Processes 'processes-before.txt'
+Stop-Overlays
 Processes 'processes-after.txt'
 
 # High contrast through SystemParametersInfo, and the settings broadcast that
@@ -95,6 +101,9 @@ public static class HostSettings
     private const uint SPIF_SENDCHANGE = 0x2;
     private const uint WM_SETTINGCHANGE = 0x001A;
     private const uint SMTO_ABORTIFHUNG = 0x2;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string className, string windowName);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct HIGHCONTRAST
@@ -183,6 +192,12 @@ public static class HostSettings
         return SystemParametersInfoSet(SPI_SETCLIENTAREAANIMATION, 0, on ? (IntPtr)1 : IntPtr.Zero, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
     }
 
+    // The shell's taskbar window, there once explorer has started as the shell.
+    public static bool TrayWindow()
+    {
+        return FindWindow("Shell_TrayWnd", null) != IntPtr.Zero;
+    }
+
     public static bool Broadcast(string area)
     {
         UIntPtr result;
@@ -236,16 +251,50 @@ $accentKeys = $lightKeys + @(
     @{ Path = $dwm; Name = 'AccentColor'; Value = $accentValue }
 )
 
+# Args name the read-backs the host checks (--expect-theme, and
+# --expect-reduced-transparency, --animations-off, --rtl); a run whose
+# read-back differs is marked failed in its frames.toml and exits 1. Restart:
+# explorer is restarted after the set's writes and again after their restore,
+# as the registry writes alone did not reach UISettings in a host started
+# after them (run 51612954134).
 $sets = @(
-    @{ Name = 'L'; Writes = $lightKeys; Args = @() },
-    @{ Name = 'D'; Writes = $darkKeys; Args = @() },
-    @{ Name = 'D-T'; Writes = $darkKeys + @($noTransparency); Args = @() },
-    @{ Name = 'L-T'; Writes = $lightKeys + @($noTransparency); Args = @() },
-    @{ Name = 'L-M'; Writes = $lightKeys; Args = @('--animations-off') },
-    @{ Name = 'L-RTL'; Writes = $lightKeys; Args = @('--rtl') },
+    @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') },
+    @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark'); Restart = $true },
+    @{ Name = 'D-T'; Writes = $darkKeys + @($noTransparency); Args = @('--expect-theme', 'dark', '--expect-reduced-transparency'); Restart = $true },
+    @{ Name = 'L-T'; Writes = $lightKeys + @($noTransparency); Args = @('--expect-theme', 'light', '--expect-reduced-transparency') },
+    @{ Name = 'L-M'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--animations-off') },
+    @{ Name = 'L-RTL'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rtl') },
     @{ Name = 'HC'; Writes = @(); Args = @('--require-high-contrast'); HighContrast = $true },
-    @{ Name = 'L-ACC'; Writes = $accentKeys; Args = @('--require-accent', (Accent-Hex $accentValue)) }
+    @{ Name = 'L-ACC'; Writes = $accentKeys; Args = @('--expect-theme', 'light', '--require-accent', (Accent-Hex $accentValue)); Restart = $true }
 )
+
+# Stops explorer and waits until the shell is back (Winlogon restarts it;
+# started here when it has not come back after 15 s), then stops the overlays
+# again. Each step goes to the set's settings.txt.
+function Restart-Explorer([string] $settings) {
+    $old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    "explorer before the restart: $($old -join ', '); tray window $([HostSettings]::TrayWindow())" | Add-Content -Path $settings
+    Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        $now = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $old -notcontains $_.Id })
+        if ($now.Count -gt 0) { break }
+        Start-Sleep -Milliseconds 250
+    }
+    if (@(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $old -notcontains $_.Id }).Count -eq 0) {
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe')
+        'explorer had not come back after 15 s: started by run.ps1' | Add-Content -Path $settings
+    } else {
+        'explorer came back by itself' | Add-Content -Path $settings
+    }
+    $deadline = (Get-Date).AddSeconds(60)
+    while (-not [HostSettings]::TrayWindow() -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    $new = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    "explorer after the restart: $($new -join ', '); tray window $([HostSettings]::TrayWindow())" | Add-Content -Path $settings
+    Stop-Overlays
+    $windows = @(Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.Name) '$($_.MainWindowTitle)'" })
+    "windows after the restart: $($windows -join '; ')" | Add-Content -Path $settings
+}
 
 function Run-Host([string] $dir, [string[]] $arguments, [int] $milliseconds, [string] $label) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -313,6 +362,7 @@ foreach ($set in $sets) {
         "$($key.Path)\$($key.Name): before $(Show-Value $before); set $(Show-Value $key.Value); read back $(Show-Value $after)" |
             Add-Content -Path $settings
     }
+    if ($set.Restart) { Restart-Explorer $settings }
     if ($set.Writes.Count -gt 0) {
         "broadcast ImmersiveColorSet: $([HostSettings]::Broadcast('ImmersiveColorSet'))" | Add-Content -Path $settings
         Start-Sleep -Seconds 5
@@ -366,6 +416,7 @@ foreach ($set in $sets) {
         "$($key.Path)\$($key.Name): restored to $(Show-Value $key.Value), read back $(Show-Value (Read-Value $key.Path $key.Name))" |
             Add-Content -Path $settings
     }
+    if ($set.Restart) { Restart-Explorer $settings }
     if ($set.Writes.Count -gt 0) {
         "broadcast ImmersiveColorSet: $([HostSettings]::Broadcast('ImmersiveColorSet'))" | Add-Content -Path $settings
         Start-Sleep -Seconds 5

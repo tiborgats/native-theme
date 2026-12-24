@@ -9,7 +9,10 @@
 //        NavigationView, CommandBar, TabView, Expander (Layouts.cs)
 // and [settings]: the set's name, what the host reads back of it (UISettings'
 // colours and flags, the theme, the root's FlowDirection, high contrast) and
-// S0, GetDpiForMonitor of the window's monitor.
+// S0, GetDpiForMonitor of the window's monitor. A read-back that differs from
+// what run.ps1 asks the host to check (--expect-theme,
+// --expect-reduced-transparency, --animations-off, --rtl) marks the run
+// failed: no pass runs, and the host exits 1.
 // Each pass writes [<pass>.<set>.<case>] tables. Bounds are effective pixels
 // relative to the window's content (RecordBounds) or to the element named;
 // the `_device` rectangles, the places and the pixels are device pixels of a
@@ -44,6 +47,53 @@ public partial class App
     private bool animationsSetOff;
     private string? requiredAccent;
     private bool requireHighContrast;
+    private string? expectedTheme;
+    private bool expectReducedTransparency;
+    private bool? systemDarkAtStart;
+    private bool appThemeRequested;
+    private string appThemeError = "";
+
+    // From App's constructor, the only place Application.RequestedTheme can be
+    // set. Under a dark set whose system still reads light (the registry
+    // writes did not reach UISettings), the host requests WinUI's Dark theme,
+    // so its controls take the Dark theme resources; [settings] then records
+    // the system-level reads as not settable on the image.
+    private void RequestTheme(string[] argv)
+    {
+        for (int i = 1; i + 1 < argv.Length; i++)
+        {
+            if (argv[i] == "--expect-theme")
+            {
+                expectedTheme = argv[i + 1].ToLowerInvariant();
+            }
+        }
+        expectReducedTransparency = argv.Contains("--expect-reduced-transparency");
+        if (expectedTheme != "dark")
+        {
+            return;
+        }
+        try
+        {
+            systemDarkAtStart = SystemDark(new UISettings());
+            if (systemDarkAtStart == false)
+            {
+                RequestedTheme = ApplicationTheme.Dark;
+                appThemeRequested = true;
+            }
+        }
+        catch (Exception e)
+        {
+            appThemeError = e.Message;
+        }
+    }
+
+    // Microsoft's dark-mode test on UISettings ("Support Dark and Light themes
+    // in Win32 apps"): the foreground colour is a light one.
+    private static bool SystemDark(UISettings ui)
+    {
+        Windows.UI.Color c = ui.GetColorValue(UIColorType.Foreground);
+        return 5 * c.G + 2 * c.R + c.B > 8 * 128;
+    }
 
     private void ParseSettings(string[] argv)
     {
@@ -78,8 +128,9 @@ public partial class App
         }
     }
 
-    // [settings]; false when a feasibility set's read-back is not the value
-    // run.ps1 set (the set is then recorded as not settable on the image).
+    // [settings]; false when the set's read-back differs from it (recorded as
+    // failed, an error) or when a feasibility set's read-back is not the value
+    // run.ps1 set (recorded as not settable on the image).
     private bool RecordSettings()
     {
         Toml.Section section = toml.Add("[settings]");
@@ -90,6 +141,9 @@ public partial class App
         section.Str("application_requested_theme", RequestedTheme.ToString());
         section.Num("rasterization_scale", root.XamlRoot.RasterizationScale);
         string accent = "";
+        bool? systemDark = null;
+        bool? advancedEffects = null;
+        bool? animations = null;
         try
         {
             UISettings ui = new();
@@ -97,8 +151,12 @@ public partial class App
             section.Str("ui_settings_foreground", ColorHex(ui.GetColorValue(UIColorType.Foreground)));
             accent = ColorHex(ui.GetColorValue(UIColorType.Accent));
             section.Str("ui_settings_accent", accent);
+            advancedEffects = ui.AdvancedEffectsEnabled;
             section.Bool("ui_settings_advanced_effects_enabled", ui.AdvancedEffectsEnabled);
+            animations = ui.AnimationsEnabled;
             section.Bool("ui_settings_animations_enabled", ui.AnimationsEnabled);
+            systemDark = SystemDark(ui);
+            section.Bool("system_dark", systemDark.Value);
         }
         catch (Exception e)
         {
@@ -141,6 +199,72 @@ public partial class App
             }
         }
         section.Int("get_dpi_for_window", Native.GetDpiForWindow(hwnd));
+
+        section.Str("expected_theme", expectedTheme ?? "none");
+        if (systemDarkAtStart is bool darkAtStart)
+        {
+            section.Bool("system_dark_at_start", darkAtStart);
+        }
+        section.Str("app_theme", appThemeRequested ? "Dark (requested)" : "system");
+        if (appThemeError != "")
+        {
+            section.Str("app_theme_error", appThemeError);
+        }
+        if (appThemeRequested)
+        {
+            section.Str("system_level_status", "not settable on the image");
+            section.StrArray("system_level_not_settable", new[] { "UISettings colours", "title bar", "accent" });
+        }
+
+        // The set's read-backs (probe-passes.md, S, "read back by").
+        List<string> failures = new();
+        string actualTheme = root.ActualTheme.ToString();
+        string systemRead = systemDark is bool read ? (read ? "dark" : "light") : "unread";
+        if (expectedTheme == "dark")
+        {
+            if (actualTheme != "Dark")
+            {
+                failures.Add($"the root's ActualTheme is {actualTheme} under a dark set");
+            }
+            if (systemDark != true && !appThemeRequested)
+            {
+                failures.Add($"UISettings reads a {systemRead} system and the Dark theme was not requested");
+            }
+        }
+        else if (expectedTheme == "light")
+        {
+            if (actualTheme != "Light")
+            {
+                failures.Add($"the root's ActualTheme is {actualTheme} under a light set");
+            }
+            if (systemDark != false)
+            {
+                failures.Add($"UISettings reads a {systemRead} system under a light set");
+            }
+        }
+        else if (expectedTheme is not null)
+        {
+            failures.Add($"--expect-theme {expectedTheme} is neither light nor dark");
+        }
+        if (expectReducedTransparency && advancedEffects != false)
+        {
+            failures.Add($"UISettings.AdvancedEffectsEnabled is {advancedEffects?.ToString() ?? "unread"} under reduced transparency");
+        }
+        if (animationsOff && animations != false)
+        {
+            failures.Add($"UISettings.AnimationsEnabled is {animations?.ToString() ?? "unread"} with client-area animations off");
+        }
+        if (rightToLeft && root.FlowDirection != FlowDirection.RightToLeft)
+        {
+            failures.Add($"the root's FlowDirection is {root.FlowDirection} under --rtl");
+        }
+        if (failures.Count > 0)
+        {
+            section.Str("status", "failed: the read-back differs from the set");
+            section.StrArray("failures", failures);
+            errors.AddRange(failures.Select(f => "settings: " + f));
+            return false;
+        }
 
         bool settable = true;
         if (requiredAccent is not null)
