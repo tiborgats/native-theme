@@ -246,7 +246,7 @@ pub fn native_progress(
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:580",
+            "native-theme-gpui/widgets/progress.rs:586",
         )),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }

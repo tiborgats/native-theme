@@ -717,11 +717,16 @@ fn a_theme_switch_draws_the_new_colours_at_once(cx: &mut TestAppContext) {
         let cx = toggle_window(cx, Rc::new(Cell::new(false)), control);
         cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
         after(cx, 150);
-        let applied = cx.update(|_, cx| crate::apply(&dark, cx));
-        assert_eq!(applied, Ok(()), "dark maps");
         // The first frame drawn after `apply`, which refreshes the windows
-        // itself, not one the test refreshes (the review of round 27, minor 3).
-        let drawn = indicator_quad_by(cx, redraw);
+        // itself, not one the test refreshes (the review of round 27, minor
+        // 3); on GPUI Fast it may be drawn as the update ends, so its fills
+        // are read from before `apply`.
+        let drawn = indicator_quad_by(cx, |cx| {
+            let dark = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+            let applied = cx.update(|_, cx| crate::apply(&dark, cx));
+            assert_eq!(applied, Ok(()), "dark maps");
+            redraw(cx);
+        });
         assert!(
             drawn.background.as_solid().is_some_and(|c| same(c, fill)),
             "the fill right after the switch: {drawn:?}"
@@ -740,6 +745,44 @@ fn same(a: Hsla, b: Hsla) -> bool {
         [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
     };
     bits(a) == bits(b)
+}
+
+/// K178's gate: where the theme leaves `checkbox.check_reveal` unstated
+/// (kde-breeze's indicator transition kept), 50 ms after a click the check
+/// mark is the whole line, faded on gpui-component's spring, not drawn
+/// along it (GPUI Fast, which hands paths out).
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn without_a_stated_reveal_the_mark_is_whole_at_once(cx: &mut TestAppContext) {
+    let mut r = breeze();
+    r.checkbox.check_reveal = None;
+    let on = Rc::new(Cell::new(false));
+    let shown = on.clone();
+    let boxed = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| checkbox(shown.get(), shown.clone())),
+    );
+    let at = centre(bounds(boxed, "native-checkbox-indicator"));
+    boxed.simulate_click(at, Modifiers::default());
+    assert!(on.get(), "the click checks it");
+    redraw(boxed);
+    after(boxed, 50);
+    let colour = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
+    let origin = bounds(boxed, "native-checkbox-indicator").origin;
+    let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
+    let line = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]].map(|[x, y]| [x0 + x, y0 + y]);
+    let scale = boxed.update(|window, _| window.scale_factor());
+    let want = stroked_box(&line, 2.0).map(|v| v * scale);
+    let hue = Hsla { a: 0.5, ..colour };
+    let got = paths_near(boxed, hue, 0.5);
+    assert_eq!(got.len(), 1, "one mark: {got:?}");
+    for (g, w) in got[0].iter().zip(want) {
+        assert!(
+            (g - w).abs() < 0.05,
+            "the whole line: {got:?} against {want:?}"
+        );
+    }
 }
 
 /// K52, K53, K54: 50 ms after a click, half of the check mark's line is

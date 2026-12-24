@@ -7097,6 +7097,63 @@ platform (`native-theme/src/watch/`).
       leaving the menus leaves it open. Test `a_submenu_stays_for_the_themes_hover_close_time`
       (`widgets/tests/menu.rs`, its `None` case now that rule), K225's
       `a_submenu_stays_open_while_the_pointer_crosses_a_row_into_it` unchanged.
+- [x] [error 0.8.3] (KDE K266) The gpui connector centres a tool bar's lower item with the odd pixel below under every
+      preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
+      (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
+      sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ToolbarItem` floors half the spare room only where
+      `toolbar.item_centring` is `OddPixelBelow`; elsewhere it centres on the half, as gpui-component's `Toolbar`
+      (`items_center`). Test `a_tool_bar_item_is_centred_by_the_toolkit_where_no_centring_is_stated`
+      (`widgets/tests/button.rs`: 7 under kde-breeze, 7.5 at scale 2 under adwaita); the K266 tests pass unchanged;
+      README Limits line "KDE's placings only where the theme states them".
+- [x] [error 0.8.3] (KDE K123) The gpui connector applies KDE's badge's icon-to-text gap under every preset
+      (`widgets/badge.rs` `ICON_GAP` (gpui-component's own under `None`)); take it from `badge.icon_text_gap`, the
+      toolkit's own where it is `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site
+      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ICON_GAP` is gone; the themed badge lays `badge.icon_text_gap` between
+      its icon and text and none where it is `None`, and the fallback `Tag` keeps gpui-component's own (no gap). Test
+      `a_badges_icon_gap_is_the_themes_or_none` (`widgets/tests/status.rs`: 4 and 10 give badges 6 apart, `None`
+      4 narrower than the gap of 4); README Limits line as above.
+- [x] [error 0.8.3] (KDE K756) The gpui connector applies KDE's closable tag's gap before its remove button under
+      every preset (`widgets/tag.rs` `REMOVE_GAP`); take it from `tag.remove_gap`, the toolkit's own where it is
+      `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `REMOVE_GAP` is gone; a closable tag's text box ends
+      `tag.remove_gap` before the remove button, the tag's end padding where it is `None` (gpui-component's `Tag`
+      has no remove button). gpui lays a text's box at its advance rounded up to a whole pixel (gpui 0.3.0
+      `elements/text.rs`, the measured width's `ceil`), the text centred in the label, which is K756's box. Test
+      `a_closable_tags_gap_is_the_themes_or_its_end_padding` (`widgets/tests/status.rs`); README Limits line as
+      above.
+- [x] [error 0.8.3] (KDE K757) The gpui connector applies KDE's tallest text beside which a message's icon is centred
+      under every preset (`widgets/message.rs` `ICON_CENTRED_TO`, which stops applying its 1.7 now); take it from
+      `message.icon_centred_up_to`, the toolkit's own where it is `None` (core round 57). Crate: gpui; size S;
+      checked: core round 57's field, the site `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ICON_CENTRED_TO` is gone; `IconPlace` (`widgets/message.rs`) places
+      the icon in the content row at prepaint: where `message.icon_centred_up_to` is stated, centred while the row,
+      rounded up, is at most that high, an odd spare's half pixel down (K758), and `PAST_CENTRED` 4 below the top in
+      a higher row (K758); where it is `None`, `KIT_ICON_DOWN` 5 below the top, gpui-component's `Alert`'s
+      `mt(px(5.))`. The row stands for the text's height where the text is taller than the icon and the close
+      button. Not built: K758's content box of at least 32, which no datum states. Test
+      `a_messages_icon_stands_as_the_themes_centring_puts_it` (`widgets/tests/status.rs`: a line and a text over
+      37, stated and not); README Limits line as above.
+- [x] [error 0.8.3] (KDE K237) The gpui connector lays a bar's value text by QProgressBar's rules under every preset
+      (`widgets/progress.rs` `ValueText`, `ProgressBar::show_value`). Gate it on `progress_bar.label_layout`, which
+      kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
+      core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ProgressBar` lays `ValueText` only where `progress_bar.label_layout`
+      is stated; elsewhere `show_value` shows nothing and the groove takes the whole length, as gpui-component's
+      `Progress`, which has no value text. Test `a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated`
+      (`widgets/tests/progress.rs`: adwaita without and with the layout); README Limits line as above.
+- [x] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
+      (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
+      round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* the mark's motion (`Drawn::mark_motion`, `widgets/checkbox.rs`) is
+      built only where `checkbox.check_reveal` is stated as well as the indicator's transition; elsewhere the mark
+      fades in whole on gpui-component's spring. Test `without_a_stated_reveal_the_mark_is_whole_at_once`
+      (`widgets/tests/toggles.rs`, GPUI Fast); README Limits line as above.
 ### Model: a hover's timing (2026-12-03)
 
 - [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover

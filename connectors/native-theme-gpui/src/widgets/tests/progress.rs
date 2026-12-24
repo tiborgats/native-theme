@@ -426,11 +426,49 @@ fn the_grooves_round_end_is_antialiased_once() {
     assert_eq!(worst, Some(0), "the groove's end, against its frame alone");
 }
 
-/// Under a theme that states no `progress_bar.label` (adwaita), the bar with
-/// its value is still the theme's, its text in the body text's font and
-/// colour, as `ProgressBarWidget::label` says.
+/// K237's gate: under a theme that states no `progress_bar.label_layout`
+/// (adwaita), a bar asked to show its value is still the theme's, and
+/// shows none, as gpui-component's `Progress`; with the layout stated and
+/// no `progress_bar.label`, its text is in the body text's font and colour,
+/// as `ProgressBarWidget::label` says.
 #[gpui::test]
-fn a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated(cx: &mut TestAppContext) {
+fn a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated(base: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.progress_bar.label_layout, None,
+        "precondition: adwaita states no label layout"
+    );
+    for (layout, written) in [
+        (None, false),
+        (Some(native_theme::ProgressLabelLayout::QProgressBar), true),
+    ] {
+        r.progress_bar.label_layout = layout;
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                let bar = ProgressBar::new("p").value(40.).show_value(true);
+                div().w(px(280.)).child(bar).into_any_element()
+            }),
+        );
+        redraw(cx);
+        assert!(
+            cx.debug_bounds("native-progress").is_some(),
+            "{layout:?}: the theme's bar, not gpui-component's"
+        );
+        assert_eq!(
+            cx.debug_bounds("native-progress-value-text").is_some(),
+            written,
+            "{layout:?}: the value is written"
+        );
+    }
+}
+
+/// Where no `progress_bar.label` is stated (adwaita), the value's text is
+/// in the body text's colour.
+#[test]
+fn a_bars_value_is_in_the_body_texts_colour_where_no_label_is_stated() {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     let label = r.progress_bar.label(WidgetState::NONE);
     assert!(
@@ -445,23 +483,6 @@ fn a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated(cx: &mut Test
         text.ok().and_then(|t| t.colour),
         body,
         "the body text's colour"
-    );
-    let cx = window_with(
-        cx,
-        Some((Preset::Adwaita, ThemeContext::light())),
-        Box::new(|_, _| {
-            let bar = ProgressBar::new("p").value(40.).show_value(true);
-            div().w(px(280.)).child(bar).into_any_element()
-        }),
-    );
-    redraw(cx);
-    assert!(
-        cx.debug_bounds("native-progress").is_some(),
-        "the theme's bar, not gpui-component's"
-    );
-    assert!(
-        cx.debug_bounds("native-progress-value-text").is_some(),
-        "the value is written"
     );
 }
 

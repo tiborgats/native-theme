@@ -858,6 +858,22 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   language is the application's
   (`DateLocale`, with `DateWords` for what a screen reader says), English with
   the week from Monday by default.
+- **KDE's placings only where the theme states them:** a `widgets::ToolbarItem`
+  puts an odd spare pixel below its child where the theme states
+  `toolbar.item_centring` (K266), and is centred as gpui-component's
+  `Toolbar` centres elsewhere; a `widgets::Badge`'s icon stands
+  `badge.icon_text_gap` before its text (K123), and none where that is
+  unstated, as gpui-component's `Tag`; a closable `widgets::Tag`'s remove
+  button stands `tag.remove_gap` after the text (K756), and after the tag's
+  end padding where that is unstated; a `widgets::Message`'s icon is
+  centred beside a text up to `message.icon_centred_up_to` high and 4 below
+  the content's top beside a taller one (K757, K758), and 5 below the top
+  beside every text where that is unstated, as gpui-component's `Alert`; a
+  `widgets::ProgressBar` shows its value (`show_value`) only where the theme
+  states `progress_bar.label_layout` (K237), and none elsewhere, as
+  gpui-component's `Progress`; a `widgets::Checkbox`'s mark is drawn along
+  its line only where the theme states `checkbox.check_reveal` (K178), and
+  fades in whole on gpui-component's spring elsewhere.
 - **Tooltips:** `widgets::hosted_tooltip`, and so `widgets::Button`'s, needs a
   window whose `Root` was opened after the first `apply`
   (`widgets::has_overlay_host`); in another, and on a phone, it is gpui's own

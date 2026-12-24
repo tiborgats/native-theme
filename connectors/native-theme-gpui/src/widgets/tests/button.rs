@@ -1325,6 +1325,56 @@ fn a_stretched_tool_bar_group_places_its_items_as_kde(base: &mut TestAppContext)
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// K266's gate: a `ToolbarItem` of 20 in a row of 35 stands 7 down where
+/// the theme states `toolbar.item_centring` (kde-breeze), and 7.5 down,
+/// gpui-component's centre, where it leaves it unstated (adwaita), at
+/// scales 1 and 2.
+#[gpui::test]
+fn a_tool_bar_item_is_centred_by_the_toolkit_where_no_centring_is_stated(
+    base: &mut TestAppContext,
+) {
+    use crate::widgets::ToolbarItem;
+    for (preset, down) in [(Preset::KdeBreeze, 7.0_f32), (Preset::Adwaita, 7.5)] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(
+            r.toolbar.item_centring.is_some(),
+            preset == Preset::KdeBreeze,
+            "precondition: kde-breeze alone states the centring"
+        );
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .child(
+                        div()
+                            .debug_selector(|| "the-row".to_owned())
+                            .flex()
+                            .flex_row()
+                            .h(px(35.0))
+                            .child(ToolbarItem::new(
+                                div()
+                                    .debug_selector(|| "the-item".to_owned())
+                                    .size(px(20.0)),
+                            )),
+                    )
+                    .into_any_element()
+            }),
+        );
+        for scale in [1.0_f32, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let top = bounds(cx, "the-item").top() - bounds(cx, "the-row").top();
+            let want = if scale == 1.0 { down.floor() } else { down };
+            assert_eq!(f32::from(top), want, "{preset:?} at {scale}");
+        }
+    }
+}
+
 /// K258: a kde-breeze text-only tool button is W + 2s + 12 wide: Qt's
 /// natural width W of its text (K257), two of the space's advance s (2, 3,
 /// 3, 3, 4, 4, 4, 5, 5 at 7, 8, 9, 10, 10.5, 11, 12, 13.5, 14 pt) and 6 a

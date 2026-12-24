@@ -2367,10 +2367,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K266) iOS's and Material's centring of a tool bar's lower item, as the 0.8.4 entry above
       for the desktops: UIKit's and Compose's tool bars; `ios-13`'s and `material`'s `toolbar.item_centring` follows,
       `None` until then. Crate: native-theme; size S; checked: kde-more.md K266; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K266) The gpui connector centres a tool bar's lower item with the odd pixel below under every
-      preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
-      (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
-      sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K266) The iced connector does so under every preset (`boxes.rs` `tool_item`, `tool_bar`,
       `boxes/tool.rs`). Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
@@ -2406,10 +2402,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K123) iOS's and Material's badge's icon-to-text gap, as the 0.8.4 entry above, where they
       have the widget; `ios-13`'s and `material`'s `badge.icon_text_gap` follows. Crate: native-theme; size S;
       checked: kde-more.md K123; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K123) The gpui connector applies KDE's badge's icon-to-text gap under every preset
-      (`widgets/badge.rs` `ICON_GAP` (gpui-component's own under `None`)); take it from `badge.icon_text_gap`, the
-      toolkit's own where it is `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site
-      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K756) The other desktops' closable tag's gap before its remove button (`tag.remove_gap`).
       KDE's is built (core round 57; kde-more.md K756). Left: libadwaita's, WinUI's and AppKit's, where they have the
       widget, by a capture per platform; their presets' `tag.remove_gap` follows, `None` until then. Crate:
@@ -2418,10 +2410,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K756) iOS's and Material's closable tag's gap before its remove button, as the 0.8.4 entry
       above, where they have the widget; `ios-13`'s and `material`'s `tag.remove_gap` follows. Crate: native-theme;
       size S; checked: kde-more.md K756; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K756) The gpui connector applies KDE's closable tag's gap before its remove button under
-      every preset (`widgets/tag.rs` `REMOVE_GAP`); take it from `tag.remove_gap`, the toolkit's own where it is
-      `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site `prep/datums-decision.md`
-      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K757) The other desktops' tallest text beside which a message's icon is centred
       (`message.icon_centred_up_to`). KDE's is built (core round 57; kde-more.md K757). Left: libadwaita's, WinUI's
       and AppKit's, where they have the widget, by a capture per platform; their presets' `message.icon_centred_up_to`
@@ -2431,11 +2419,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K757) iOS's and Material's tallest text beside which a message's icon is centred, as the
       0.8.4 entry above, where they have the widget; `ios-13`'s and `material`'s `message.icon_centred_up_to` follows.
       Crate: native-theme; size S; checked: kde-more.md K757; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K757) The gpui connector applies KDE's tallest text beside which a message's icon is centred
-      under every preset (`widgets/message.rs` `ICON_CENTRED_TO`, which stops applying its 1.7 now); take it from
-      `message.icon_centred_up_to`, the toolkit's own where it is `None` (core round 57). Crate: gpui; size S;
-      checked: core round 57's field, the site `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
-      sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K237) The other desktops' progress bar's label (`progress_bar.label_layout`). KDE's is
       built: `ProgressLabelLayout::QProgressBar`, the label's box beside the groove (K237), the percent cut to a whole
       number (K761, probe Q34) (core round 57). Left: where GTK's, WinUI's and AppKit's bars put a value's text and
@@ -2447,11 +2430,6 @@ data's shape, or under every preset, on the datum.
       UIKit's `UIProgressView` and Compose's `LinearProgressIndicator`, where they show a value; `ios-13`'s and
       `material`'s `progress_bar.label_layout` follows, `None` until then. Crate: native-theme; size S; checked:
       kde-more.md K237; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K237) The gpui connector lays a bar's value text by QProgressBar's rules under every preset
-      (`widgets/progress.rs` `ValueText`, `ProgressBar::show_value`). Gate it on `progress_bar.label_layout`, which
-      kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
-      core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
-      0.8.3.
 - [ ] [error 0.8.3] (KDE K237) The iced connector does so under every preset (`widgets/progress_bar.rs` `WHOLE` and
       the layout). Gate it on `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
@@ -2478,10 +2456,6 @@ data's shape, or under every preset, on the datum.
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S;
       checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
-      (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
-      round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K764) The iced connector cuts a list row's highlight to whole device rows below scale 1 under
       every preset (`widgets/row.rs` `paint_list_row`); gate the cut on the highlight's stated `clip` being
       `PartClip::DevicePixelBox`, which kde-breeze's plain list states since core round 57 (K451, K764, K765), as its

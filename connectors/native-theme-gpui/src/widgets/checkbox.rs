@@ -1098,10 +1098,12 @@ struct Drawn {
     /// look's; `None` where the theme states no shape, or a line's width
     /// is unknown, and the toolkit's glyph is drawn.
     mark: Option<(MarkShape, Pixels, Pixels)>,
-    /// How the mark appears from unchecked: drawn along its line and faded
-    /// in over the indicator's `transition` (K52), at once when it goes and
-    /// between partly checked and checked; `None` where the indicator
-    /// states none, and gpui-component's opacity spring stays.
+    /// How the mark appears from unchecked, where the theme states
+    /// `checkbox.check_reveal` `DrawnAlong` (kde-breeze, K178): drawn along
+    /// its line and faded in over the indicator's `transition` (K52), at
+    /// once when it goes and between partly checked and checked; `None`
+    /// where the reveal or the indicator's transition is unstated, and
+    /// gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
     /// How a radio's dot grows and shrinks: over `radio.dot`'s
     /// `transition` at the state it goes to (K53); `None` where none is
@@ -1180,13 +1182,17 @@ impl Drawn {
             .then(|| still_box(&indicator(at | state), home, look, round))
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
-        let mark_motion = indicator(at | on_state).transition.map(|stated| {
-            if on {
-                Motion::of(Some(stated)).flatten()
-            } else {
-                None
-            }
-        });
+        let mark_motion = r
+            .checkbox
+            .check_reveal
+            .and(indicator(at | on_state).transition)
+            .map(|stated| {
+                if on {
+                    Motion::of(Some(stated)).flatten()
+                } else {
+                    None
+                }
+            });
         let dot_state = if parts.checked {
             at | WidgetState::CHECKED
         } else {

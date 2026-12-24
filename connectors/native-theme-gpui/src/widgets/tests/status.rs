@@ -731,6 +731,79 @@ fn a_tag_is_pressed_and_removed_apart(cx: &mut TestAppContext) {
     assert_eq!(*log.borrow(), ["click", "click", "remove"]);
 }
 
+/// K756's gate: a closable tag's text box ends `tag.remove_gap` before its
+/// remove button (4 and 10 give text boxes 6 apart), and where the theme
+/// leaves the gap unstated the box ends at the tag's end padding, as a tag
+/// without the button.
+#[gpui::test]
+fn a_closable_tags_gap_is_the_themes_or_its_end_padding(base: &mut TestAppContext) {
+    let mut widths = Vec::new();
+    for gap in [Some(4.0_f32), Some(10.0), None] {
+        let mut r = kde(&ThemeContext::light());
+        r.tag.remove_gap = gap;
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .child(Tag::new("plain", "Tag"))
+                    .child(Tag::new("closable", "Tag").on_remove(|_, _, _| {}))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let width = |cx: &mut VisualTestContext, name| f32::from(bounds(cx, name).size.width);
+        widths.push((width(cx, "plain-label"), width(cx, "closable-label")));
+    }
+    let [(_, four), (_, ten), (plain, unstated)] = widths[..] else {
+        panic!("three widths");
+    };
+    assert_eq!(ten - four, 6.0, "the stated gap");
+    assert_eq!(unstated, plain, "unstated, the end padding");
+}
+
+/// K123's gate: a badge's icon stands `badge.icon_text_gap` before its text
+/// (4 and 10 give badges 6 apart), and where the theme leaves the gap
+/// unstated, none, as gpui-component's `Tag` lays them.
+#[gpui::test]
+fn a_badges_icon_gap_is_the_themes_or_none(base: &mut TestAppContext) {
+    let mut widths = Vec::new();
+    for gap in [Some(4.0_f32), Some(10.0), None] {
+        let mut r = kde(&ThemeContext::light());
+        r.badge.icon_text_gap = gap;
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .items_start()
+                    .child(
+                        Badge::new(StatusKind::Information)
+                            .icon(gpui_component::IconName::Info)
+                            .label("New"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let badge = bounds(cx, "native-badge");
+        let text = bounds(cx, "native-badge-text");
+        widths.push((f32::from(badge.size.width), f32::from(text.size.width)));
+    }
+    let [(four, text), (ten, _), (unstated, _)] = widths[..] else {
+        panic!("three widths");
+    };
+    assert_eq!(ten - four, 6.0, "the stated gap");
+    assert_eq!(four - unstated, 4.0, "unstated, no gap");
+    assert!(text > 0.0, "the text is laid");
+}
+
 /// A badge is no narrower than it is high, says nothing at 0, and stops at
 /// its highest count; with children it stands at their top end corner.
 #[gpui::test]
@@ -2120,6 +2193,54 @@ fn what_does_not_fit_is_not_painted(base: &mut TestAppContext) {
             }
         }
     });
+}
+
+/// K757's gate: under kde-breeze (`message.icon_centred_up_to` 37) the
+/// icon is centred beside a line, an odd spare's half pixel down (K758),
+/// and 4 below the content's top beside a text over 37 high; where the
+/// theme leaves the height unstated, 5 below the top beside both, as
+/// gpui-component's `Alert`.
+#[gpui::test]
+fn a_messages_icon_stands_as_the_themes_centring_puts_it(base: &mut TestAppContext) {
+    const LONG: &str =
+        "A text of many more words than one line of a message this narrow holds, at any text scale";
+    let mut off = Vec::new();
+    for up_to in [Some(37.0_f32), None] {
+        for text in ["Text", LONG] {
+            let mut r = kde(&ThemeContext::light());
+            r.message.icon_centred_up_to = up_to;
+            let mut app = base.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| {
+                    div()
+                        .w(px(300.))
+                        .child(Message::new("m", StatusKind::Warning, text))
+                        .into_any_element()
+                }),
+            );
+            redraw(cx);
+            let row = bounds(cx, "native-message-texts");
+            let icon = bounds(cx, "native-message-icon");
+            let (high, size) = (f32::from(row.size.height), f32::from(icon.size.height));
+            let want = match up_to {
+                Some(up_to) if high.ceil() <= up_to => ((high - size) / 2.0).ceil(),
+                Some(_) => 4.0,
+                None => 5.0,
+            };
+            if text == LONG {
+                assert!(high > 37.0, "precondition: the long text is {high} high");
+            } else {
+                assert!(high <= 37.0, "precondition: the line is {high} high");
+            }
+            let got = f32::from(icon.top() - row.top());
+            if got != want {
+                off.push(format!("{up_to:?}, a row {high} high: {got}, not {want}"));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
 }
 
 /// A message's text wraps beside its icon, at text scale 2 and right to

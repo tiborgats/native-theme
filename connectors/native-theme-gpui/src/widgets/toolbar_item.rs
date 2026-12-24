@@ -5,16 +5,19 @@ use gpui::{
     AlignItems, AnyElement, App, Bounds, Display, Element, ElementId, FlexDirection,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Style, Window, point, px,
 };
+use native_theme::WholePixelCentring;
 
 /// `child`, an item of gpui-component's `Toolbar`, given with
-/// `Toolbar::content`, placed in the bar's row as Qt places a tool button
-/// in a `QToolBar`: the item takes the row's height as its own, and its
-/// child keeps its own height, its top the row's top and half the spare
+/// `Toolbar::content`: the item takes the row's height as its own, and its
+/// child keeps its own height, centred in it. Where the theme states
+/// `toolbar.item_centring` `OddPixelBelow` (kde-breeze), as Qt places a
+/// tool button in a `QToolBar`: its top the row's top and half the spare
 /// room made a whole logical pixel, rounded down, so an odd spare pixel
 /// lies below at every scale (kde-more.md K266: a 29 high text button at
-/// y 8 in a row of 34 from 6, a 33 high one at y 6). gpui-component's
-/// `Toolbar` centres its items (`items_center`), half the odd pixel above
-/// and half below, which at scale 2 is a device pixel higher than KDE's.
+/// y 8 in a row of 34 from 6, a 33 high one at y 6). Where the theme leaves
+/// it unstated, as gpui-component's `Toolbar` centres its items
+/// (`items_center`), half the odd pixel above and half below, which at
+/// scale 2 is a device pixel higher than KDE's.
 ///
 /// In a `ToolbarGroup` the group itself needs the row's height too
 /// (`.self_stretch()`), and so does each `ToolbarGroup` nested in it, or it
@@ -78,7 +81,13 @@ impl Element for ToolbarItem {
         let scale = window.scale_factor();
         let high = f32::from(window.layout_bounds(*child).size.height);
         let spare = ((f32::from(bounds.size.height) - high) * scale).round() / scale;
-        let down = (spare / 2.0).floor().max(0.0);
+        let centring = super::ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.toolbar.item_centring)))
+            .flatten();
+        let down = match centring {
+            Some(WholePixelCentring::OddPixelBelow) => (spare / 2.0).floor().max(0.0),
+            _ => (spare / 2.0).max(0.0),
+        };
         window.with_element_offset(point(px(0.0), px(down)), |window| {
             self.child.prepaint(window, cx);
         });
