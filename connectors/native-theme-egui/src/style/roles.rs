@@ -838,6 +838,16 @@ fn slider(
         cx.unstated,
         notes,
     );
+    if sl.radius.is_none() {
+        // the rail's radius unstated: egui's own, not the base style's button corners (§6.8)
+        s.visuals.widgets.inactive.corner_radius = cx
+            .scheme
+            .default_style()
+            .visuals
+            .widgets
+            .inactive
+            .corner_radius;
+    }
     set_opacity(s, sl.disabled_opacity, own, notes);
 }
 
@@ -1984,8 +1994,8 @@ mod tests {
 
     /// §5.3's Button rows, each at the entries §6.1 names, plus `selection.*` (§6.2) and B3,
     /// on every preset in both schemes: the fills, labels and borders of `button.body` and
-    /// `button.label` at rest, hovered and pressed (egui's `active` the `FOCUS_VISIBLE` border
-    /// where stated, else the `PRESSED` one), a state the theme leaves unstated egui's own
+    /// `button.label` at rest, hovered and pressed (egui's `active` the `PRESSED` border, never
+    /// the `FOCUS_VISIBLE` one), a state the theme leaves unstated egui's own
     /// (rule 0); and a source that states the hover border alone, which no preset does:
     /// `hovered` takes it, `active` egui's own.
     #[test]
@@ -2018,7 +2028,6 @@ mod tests {
             assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let b = &r.button;
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| b.body(s));
-            let focus = b.body(S::FOCUS_VISIBLE);
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
@@ -2058,7 +2067,7 @@ mod tests {
                 "{at}"
             );
             // the border: the resting one in all five entries; hovered the hover border,
-            // active the focus border, else the pressed one, each where stated, else rule 0
+            // active the pressed one, each where stated, else rule 0
             let width = stroke_width_of(&rest).map(clamp_length);
             for (e, be) in [
                 (&w.noninteractive, &bw.noninteractive),
@@ -2077,13 +2086,9 @@ mod tests {
                     "{at}"
                 );
             }
-            // egui's `active` is press and keyboard focus alike: the focus border where
-            // stated, else the pressed one
-            let pressing = if focus.from_state.contains(PartStated::STROKE) {
-                &focus
-            } else {
-                &press
-            };
+            // egui's `active` is press and keyboard focus alike: the pressed border, never the
+            // focus border, a keyboard focus being the install plugin's ring
+            let pressing = &press;
             let alone = at.as_str() == "adwaita, the hover border alone";
             let (hover_color, hover_width, focus_color, focus_width) = if alone {
                 (Some(to_color32(red)), None, None, None)
@@ -2868,6 +2873,20 @@ mod tests {
                 "{at}"
             );
             assert_eq!(w.open.bg_fill, rail.unwrap_or(bw.open.bg_fill), "{at}");
+            // the rail's radius unstated: egui's own, not the base's button corners; stated,
+            // `derived`'s (D4)
+            if crate::radius_of(&sl.track(S::NONE)).is_none() {
+                assert_eq!(
+                    w.inactive.corner_radius,
+                    scheme
+                        .default_style()
+                        .visuals
+                        .widgets
+                        .inactive
+                        .corner_radius,
+                    "{at}: egui's own rail radius"
+                );
+            }
             assert_eq!(
                 c.visuals.disabled_alpha,
                 sl.disabled_opacity

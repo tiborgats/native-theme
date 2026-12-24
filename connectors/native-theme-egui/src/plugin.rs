@@ -166,17 +166,9 @@ pub(crate) fn build_focus_ring_from(
         (w.is_finite() && w > 0.0).then(|| egui::Stroke::new(clamp_length(w), to_color32(color)))
     });
     // the stated corners are the ring's rect's, the line the offset places (0.8.0 spec §2,
-    // `FocusIndicator`): epaint grows an `Outside` stroke's outer corners by its width
-    // (`epaint-0.37.0` `src/tessellator.rs`, `tessellate_rect`), the outer edge concentric;
-    // a pill's radius epaint clamps to half the rect's shorter side (the same function:
-    // "already clamped to half the rect size by `RoundedRect`")
+    // `FocusIndicator`), laid at whole points on that rect ([`ring_corners`])
     let corners = match src.corners {
-        Some(RingCorners::Pill) => Some(CornerRadius::same(u8::MAX)),
-        Some(RingCorners::Radii(radii)) if radii.iter().all(|r| r.is_finite()) => {
-            let [nw, ne, se, sw] = radii.map(u8_from_f32_saturating);
-            Some(CornerRadius { nw, ne, sw, se })
-        }
-        Some(RingCorners::Radii(_)) => {
+        Some(RingCorners::Radii(radii)) if radii.iter().any(|r| !r.is_finite()) => {
             push_note(
                 notes,
                 Note::ValueSanitised {
@@ -185,7 +177,7 @@ pub(crate) fn build_focus_ring_from(
             );
             None
         }
-        None => None,
+        stated => stated,
     };
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
@@ -220,6 +212,8 @@ pub(crate) struct FocusEntry {
     pub(crate) looks: Vec<crate::popups::LayerLook>,
     /// The windows that enter as a dialog does ([`crate::NativeThemeUiExt::native_entrance`]).
     pub(crate) entering: Vec<egui::LayerId>,
+    /// The popups to land on KDE's place on X11 ([`crate::place_popup`]).
+    pub(crate) placing: Vec<crate::popups::place::Asked>,
 }
 
 impl FocusEntry {
@@ -239,6 +233,7 @@ impl FocusEntry {
             self.popups.clear();
             self.looks.clear();
             self.entering.clear();
+            self.placing.clear();
             self.pass_nr = pass_nr;
         }
     }
@@ -788,6 +783,8 @@ pub(crate) struct NativeThemePlugin {
     focus_origin: egui::ViewportIdMap<FocusOrigin>,
     /// Per viewport, the popups the last pass showed and those that vanish.
     popups: egui::ViewportIdMap<crate::popups::Popups>,
+    /// Per viewport, the popup layers moved to KDE's place on X11 ([`crate::popups::place`]).
+    placed: egui::ViewportIdMap<Vec<egui::LayerId>>,
     /// The `max_texture_side`, `pixels_per_point` and `RawInput::focused` of each pass in
     /// progress, innermost last: an immediate viewport runs its whole pass, hooks included,
     /// inside its parent's (`egui/src/context.rs:2799-2811`), so the cap one pass derives and
@@ -870,6 +867,7 @@ impl NativeThemePlugin {
             self.focus_origin.remove(viewport);
             self.lifted.remove(viewport);
             self.popups.remove(viewport);
+            self.placed.remove(viewport);
             self.escaped.remove(viewport);
         }
         ctx.data_mut(|data| {
@@ -880,13 +878,14 @@ impl NativeThemePlugin {
         });
     }
 
-    /// The click limit of the pass `input` begins (K193). A mouse press clicks at its release
-    /// however long it was held, as Qt's `QAbstractButton::mouseReleaseEvent` asks no time
-    /// (qtbase v6.12.1 `qabstractbutton.cpp`); egui ends a click after
+    /// The click limit of the pass `input` begins (K193). Where the theme states
+    /// `timings.long_press_clicks` `true`, a mouse press clicks at its release however long it
+    /// was held, as Qt's buttons do (K759: a push button, a tool button and a check box at every
+    /// hold of 0.1 to 10 s; K474: a view's row); egui ends a click after
     /// `InputOptions::max_click_duration`, which `Context::begin_pass` copies into the pass's
     /// input state after this hook (egui 0.38.0 `src/context.rs`), so a limit written here
-    /// governs the pass. While an atlas without [`Builder::keep_click_limit`] is installed and
-    /// no finger touches the viewport — a touch event in the input, or one still down from its
+    /// governs the pass. While an atlas without [`Builder::keep_click_limit`] whose theme states
+    /// it is installed and no finger touches the viewport — a touch event in the input, or one still down from its
     /// last pass (`InputState::any_touches`; touches are each viewport's own) — the limit is
     /// `f64::INFINITY`; otherwise it is the application's. A touch keeps the limit, as egui's
     /// long touch (`InputState::is_long_touch`) opens a context menu after it.
@@ -922,7 +921,13 @@ impl NativeThemePlugin {
         let held = self.lifted.get(&viewport) == Some(&true)
             && !pressed
             && ctx.input_for(viewport, |i| i.pointer.any_down());
-        let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && (held || !touch);
+        let stated = atlas.is_some_and(|atlas| {
+            !atlas.keeps_click_limit()
+                && atlas
+                    .resolved(ctx)
+                    .is_some_and(|r| r.timings.long_press_clicks == Some(true))
+        });
+        let lift = stated && (held || !touch);
         self.lifted.insert(viewport, lift);
         let set = ctx.options(|o| o.input_options.max_click_duration);
         let Some(own) = set.is_finite().then_some(set).or(self.click_limit) else {
@@ -1007,14 +1012,16 @@ fn moves_past(ctx: &Context, input: &egui::RawInput, distance: f32) -> bool {
     past
 }
 
-/// The passes egui may run in a frame while an atlas is installed: a view's key shows the row it
+/// The passes egui may run in a frame once an atlas whose theme states Qt's item view
+/// (`list.interaction` `QtItemView`) is installed: a view's key shows the row it
 /// reaches in the key's own frame, as KDE's (K569), where the key's pass asks the scroll, the
 /// next lays the row at the place egui's scroll gives, and a row taller than the view needs a
 /// third at the offset that shows its top (native-theme-egui-widgets' table, `Cursor::offset`).
 pub(crate) const PASSES: std::num::NonZeroUsize = std::num::NonZeroUsize::MIN.saturating_add(2);
 
 /// Raises `Options::max_passes` to [`PASSES`] where the application has fewer, at the first
-/// install of an atlas into `ctx` alone (a mark in its data, which `ThemeAtlas::clear` leaves):
+/// install into `ctx` of an atlas whose theme states Qt's item view alone (`ThemeAtlas::install`
+/// calls it for such an atlas only; a mark in its data, which `ThemeAtlas::clear` leaves):
 /// egui reads it once as a frame begins (egui 0.38.0 `src/context.rs`, `Context::run_dyn`).
 /// More are kept, and a value the application sets after the first install is never touched
 /// again, by another install, another atlas or the watcher's.
@@ -1088,7 +1095,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// (`egui/src/context.rs:966-968`, `egui/src/memory/mod.rs:358-359`). The viewport is the
     /// input's own: `Context::viewport_id` is not for use outside a pass.
     ///
-    /// The pass's events go into the viewport's focus origin (D4): the hook runs before egui's
+    /// A press outside a context menu that uses it up is taken out of the pass's events first
+    /// ([`crate::consume_outside_press`]). The pass's events go into the viewport's focus origin
+    /// (D4): the hook runs before egui's
     /// `begin_pass` reads them (egui 0.37.0 `src/context.rs:1227`), on every pass, a frame's
     /// later passes included, with that pass's events (`:1111`).
     ///
@@ -1130,6 +1139,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             _ => false,
         };
         self.filled.insert(input.viewport_id, filled);
+        // before the focus origin reads the presses: one a context menu uses up is none
+        crate::popups::context::take_outside_press(ctx, input);
         self.focus_origin
             .entry(input.viewport_id)
             .or_default()
@@ -1204,8 +1215,15 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// lowered to it (M7-04). An application that runs passes with `Context::begin_pass` rather
     /// than `Context::run_ui` gets no `on_begin_pass` (`egui/src/context.rs:811`), and its cap
     /// follows a zoom change one pass late.
+    ///
+    /// First, inside the pass of the window `input_hook` ran for, the context menus a press
+    /// outside them closed there are closed ([`crate::consume_outside_press`]): egui's popup
+    /// memory is the pass's window's only here. Without `on_begin_pass` such a menu is closed
+    /// by its next `consume_outside_press`, so shown one pass more.
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // the context menus a press outside closed (`input_hook`)
+        crate::popups::context::close_closed(&ctx);
         // the text field egui let go of at the pass's Escape (K264, `input_hook`)
         if let Some(id) = self.escaped.remove(&ctx.viewport_id())
             && ctx.memory(|m| m.focused().is_none())
@@ -1276,9 +1294,11 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `Options` is persisted with `Memory`, so no `f64::INFINITY` is left where it can be saved.
     /// A finite limit the application wrote during the pass stays. So is the click distance
     /// (K544), where it is still the one `input_hook` set: a distance the application wrote
-    /// during the pass stays. Then, while an atlas is installed, every stroke of the pass's shapes
-    /// thinner than a device pixel becomes one device pixel at its share of the alpha, as KDE
-    /// draws a thin pen (rule PEN, [`crate::pixels::thin_strokes`]).
+    /// during the pass stays. Then, while an atlas is installed whose theme states
+    /// `layout.raster_rule` `QtRaster` (K252; elsewhere egui's own strokes), every stroke of the
+    /// pass's shapes thinner than a device pixel is laid as KDE draws a thin pen: a straight line one device
+    /// pixel at its share of the alpha (rule PEN), a rectangle's, a circle's and a path's line
+    /// as Qt's thin drawer's passes in the viewport ([`crate::pixels::thin_strokes`]).
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
         if let Some(own) = self.click_limit.take() {
             ctx.options_mut(|o| {
@@ -1301,8 +1321,20 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         {
             crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
         }
-        if ThemeAtlas::from_ctx(ctx).is_some() {
-            crate::pixels::thin_strokes(&mut output.shapes, output.pixels_per_point);
+        let qt_raster = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+            atlas
+                .resolved(ctx)
+                .is_some_and(|r| r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster))
+        });
+        if qt_raster {
+            crate::pixels::thin_strokes(
+                &mut output.shapes,
+                output.pixels_per_point,
+                (
+                    ctx.viewport_rect(),
+                    ctx.tessellation_options(|o| o.round_rects_to_pixels),
+                ),
+            );
         }
         self.passes.pop();
         if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =
@@ -1371,7 +1403,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         // after the ring, which is in a popup's layer where the focus is
         let ctx = ui.ctx();
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
-        let (recorded, looks, entering) = ctx.data_mut(|data| {
+        let (recorded, looks, entering, placing) = ctx.data_mut(|data| {
             let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
                 return Default::default();
             };
@@ -1380,29 +1412,72 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 std::mem::take(&mut entry.popups),
                 std::mem::take(&mut entry.looks),
                 std::mem::take(&mut entry.entering),
+                std::mem::take(&mut entry.placing),
             );
             data.insert_temp(key, entry);
             lists
         });
         crate::popups::enter(ctx, entering);
-        self.popups
-            .entry(ctx.viewport_id())
-            .or_default()
-            .end_pass(ctx, recorded, looks);
+        let popups = self.popups.entry(ctx.viewport_id()).or_default();
+        popups.end_pass(ctx, recorded, looks);
+        let leaving = popups.leaving();
+        let placement = ThemeAtlas::from_ctx(ctx)
+            .and_then(|atlas| atlas.resolved(ctx).and_then(|r| r.layout.popup_placement));
+        crate::popups::place::place(
+            ctx,
+            (placement, placing),
+            self.placed.entry(ctx.viewport_id()).or_default(),
+            &leaving,
+        );
     }
 }
 
 /// The widget's radius grown by the ring's offset: the concentric curve at the ring's inner
 /// edge (epaint grows the outer corner by the stroke width itself,
-/// `epaint/src/tessellator.rs:1894-1897`), floored at `0` and saturated at `255`.
-fn grow(radius: CornerRadius, by: f32) -> CornerRadius {
-    let g = |c: u8| u8_from_f32_saturating(f32::from(c) + by);
+/// `epaint/src/tessellator.rs:1894-1897`), floored at `0` and saturated at `255`. A corner
+/// that covers half of `edge`'s shorter side, which epaint draws as a pill's end, stays one
+/// (`u8::MAX`, which epaint cuts to half the ring's side): the concentric curve of a circle is
+/// a circle, where the grown radius in whole points would leave the ring a straight run
+/// (kde-more.md K139, the slider's ring round).
+fn grow(radius: CornerRadius, by: f32, edge: Rect) -> CornerRadius {
+    let half = 0.5 * edge.size().min_elem();
+    let g = |c: u8| {
+        if f32::from(c) >= half {
+            u8::MAX
+        } else {
+            u8_from_f32_saturating(f32::from(c) + by)
+        }
+    };
     CornerRadius {
         nw: g(radius.nw),
         ne: g(radius.ne),
         sw: g(radius.sw),
         se: g(radius.se),
     }
+}
+
+/// The corners a theme states for a ring's inner edge, laid on the ring's `rect` at epaint's
+/// whole points, floored at `0` and saturated at `255`: epaint grows an `Outside` stroke's outer
+/// corners by its width (`epaint-0.37.0` `src/tessellator.rs`, `tessellate_rect`), the outer
+/// edge concentric. A radius that covers half the rect's shorter side (to 1/1024 px), and a
+/// pill, is `u8::MAX`, which epaint cuts to that half ("already clamped to half the rect size by
+/// `RoundedRect`"): the slider's ring, 8.4995 on a 16.999 circle, stays round (kde-more.md
+/// K139), where whole points would leave it a straight run.
+pub(crate) fn ring_corners(corners: RingCorners, rect: Rect) -> CornerRadius {
+    let to_grid = |v: f32| (v * 1024.0).round() / 1024.0;
+    let half = to_grid(0.5 * rect.size().min_elem());
+    let radii = match corners {
+        RingCorners::Pill => return CornerRadius::same(u8::MAX),
+        RingCorners::Radii(radii) => radii,
+    };
+    let [nw, ne, se, sw] = radii.map(|r| {
+        if to_grid(r) >= half {
+            u8::MAX
+        } else {
+            u8_from_f32_saturating(r)
+        }
+    });
+    CornerRadius { nw, ne, sw, se }
 }
 
 /// What the ring reads of the innermost recorded scope on the
@@ -1552,7 +1627,10 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     if !rect.is_positive() {
         return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
     }
-    let corners = ring.corners.unwrap_or_else(|| grow(radius, ring.offset));
+    let corners = ring.corners.map_or_else(
+        || grow(radius, ring.offset, edge),
+        |c| ring_corners(c, rect),
+    );
     let clip = shown.expand((ring.offset + ring.stroke.width).max(0.0));
     let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
     painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);

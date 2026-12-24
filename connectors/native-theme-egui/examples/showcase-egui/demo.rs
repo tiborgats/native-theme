@@ -856,8 +856,9 @@ pub(crate) fn surfaced(
     Some(response)
 }
 
-/// The context menu `target` opens on a secondary click, `Popup::context_menu`, whose style
-/// arrives as a `StyleModifier` alone (§4.2): given `menu`'s modifier, its open `Ui` styled in
+/// The context menu `target` opens on a secondary click, the widgets crate's
+/// `menu::ContextMenu` (egui's `Popup::context_menu`, placed and closed as the theme says), whose
+/// style arrives as a `StyleModifier` alone (§4.2): given `menu`'s modifier, its open `Ui` styled in
 /// `menu` and recorded as `kind` ([`styled`]); `add` fills it, adding its items through the
 /// registry it gets (a disabled item through `scoped` in `RoleVariant::Disabled`). The target is
 /// the caller's, drawn and recorded in the style it is drawn in.
@@ -870,11 +871,11 @@ pub(crate) fn context_menu(
     add: impl FnOnce(&mut egui::Ui, &mut Registry),
 ) {
     let (role, variant) = menu;
-    let mut popup = egui::Popup::context_menu(target);
+    let mut popup = native_theme_egui_widgets::menu::ContextMenu::new(target);
     if let Some(modifier) = role_modifier(ui, role, variant) {
         popup = popup.style(modifier);
     }
-    popup.show(|ui| {
+    let _ = popup.show(|ui| {
         styled(reg, ui, role, variant, kind);
         menu_rows(ui);
         add(ui, reg);
@@ -1477,10 +1478,10 @@ pub(crate) fn planned_drawing<'a>(
 /// `typography.monospace.family` (`native_theme_egui::font_plan_from_system(light)`), the atlas's notes on them ([`unavailable_families`],
 /// [`invalid_families`]), and
 /// egui's own first face of its proportional and monospace families in the fonts the pass draws
-/// with, which stays where the plan registers no face. egui draws every font in one of those
-/// two faces: the monospace font in the monospace one, every other font in the proportional one
-/// (the connector's never-`Name` invariant, `docs/archive/todo_v0.6.0_egui-connector-spec.md`
-/// §8.1, §5.8 item 7), whatever family the font states.
+/// with, which stays where the plan registers no face. A font of those two families is drawn in
+/// its kind's chain, the monospace font in the monospace one, every other font in the
+/// proportional one; a font of another family in the face the plan registered for it, where
+/// the plan has one ([`Self::drawn_at`]).
 pub(crate) struct DrawnFamilies<'a> {
     unavailable: Vec<(&'a str, Option<&'a str>)>,
     invalid: Vec<&'a str>,
@@ -1551,8 +1552,15 @@ impl<'a> DrawnFamilies<'a> {
 
     /// How egui draws text of a theme font whose family is `stated`, the monospace font where
     /// `mono`: as [`Self::drawn`] of the family the plan loads for its kind where `stated` is
-    /// that family (compared caselessly, as the plan's lookup compares, connector `fonts.rs`);
-    /// in that family's face otherwise, which the label names with its own label.
+    /// that family (compared caselessly, as the plan's lookup compares, connector `fonts.rs`).
+    /// Another family is drawn in a `FontFamily::Name` the atlas names for it, the face the plan
+    /// registered under it at its head (the connector's `fonts::name_faces`, the 0.8.3 spec,
+    /// E2): as stated where no note names it; in the platform's substitute its
+    /// `FontFamilyUnavailable` note names, registered under the stated family. It keeps the
+    /// chain of its kind, so is drawn in that family's face, which the label names with its own
+    /// label, where the plan has no face of it (a `FontFamilyUnavailable` note with no
+    /// substitute), where its face failed epaint's parse (a `FontDataInvalid` note), and
+    /// wherever the build loads no system font (feature `system-fonts` off, no plan).
     pub(crate) fn drawn_at(&self, stated: &str, mono: bool) -> DrawnFamily<'_> {
         let ((planned, label), font) = if mono {
             (&self.mono, "the light variant's typography.monospace")
@@ -1560,13 +1568,22 @@ impl<'a> DrawnFamilies<'a> {
             (&self.body, "the light variant's typography.body")
         };
         if stated.eq_ignore_ascii_case(planned) {
-            self.drawn(planned, mono)
-        } else {
-            DrawnFamily::OtherFont {
-                toolkit: "egui",
-                font,
-                family: label,
-            }
+            return self.drawn(planned, mono);
+        }
+        let chain = DrawnFamily::OtherFont {
+            toolkit: "egui",
+            font,
+            family: label,
+        };
+        if !cfg!(feature = "system-fonts") {
+            return chain;
+        }
+        let noted = self.unavailable.iter().any(|(family, _)| *family == stated);
+        let dropped = self.invalid.contains(&stated);
+        match drawn_family(&self.unavailable, stated) {
+            Some(substitute) if !dropped => DrawnFamily::Named(substitute),
+            _ if noted || dropped => chain,
+            _ => DrawnFamily::Stated,
         }
     }
 
@@ -2540,6 +2557,9 @@ pub(crate) struct TabLook {
     pub flare: Option<f32>,
     /// Whether the selected tab is open to its page: no line along its bottom ([`open_to_page`]).
     pub open: bool,
+    /// The selected tab's top corners' radius as the theme states it ([`stated_top_radius`]),
+    /// which egui's whole-point `CornerRadius` cannot hold, for the tab laid as Qt's below 1.
+    pub open_radius: Option<f32>,
     /// A tab's label, one line box tall, at the tab's weight ([`tab_label`]).
     pub label: fn(&egui::Ui, &'static str) -> egui::RichText,
     /// The focus line under a focused tab's label, by whether the tab is selected and whether
@@ -2765,9 +2785,14 @@ fn tab_focus_line(
         ui.pixels_per_point(),
     );
     let ppp = ui.pixels_per_point();
-    if let Some(rect) = native_theme_egui::focus_underline_rect(text, &line, tab.rect, ppp) {
-        ui.painter()
-            .rect_filled(rect, egui::CornerRadius::ZERO, line.drawn_color(color, ppp));
+    let raster = value(ui, |r| r.layout.raster_rule).flatten();
+    if let Some(rect) = native_theme_egui::focus_underline_rect(text, &line, tab.rect, ppp, raster)
+    {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::ZERO,
+            line.drawn_color(color, ppp, raster),
+        );
     }
 }
 
@@ -2800,6 +2825,7 @@ impl TabLook {
             line: r.and_then(|r| indicator_line(r, true)),
             flare: r.and_then(outward_radius),
             open: r.is_some_and(open_to_page),
+            open_radius: r.and_then(stated_top_radius),
             label: tab_label,
             focus: r.map(focus_lines).unwrap_or_default(),
             one_stop: r.is_some_and(focus_on_selected),
@@ -2818,6 +2844,22 @@ fn open_to_page(r: &native_theme::ResolvedTheme) -> bool {
         }
         _ => false,
     }
+}
+
+/// The selected tab's top corners' radius as the 0.8.0 theme `r` states it, the larger of the
+/// two where they differ; `None` where it states none that is finite.
+fn stated_top_radius(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    let selected = r.tab.tab(native_theme::WidgetState::SELECTED);
+    let radius = match selected.corners.radius {
+        native_theme::CornerRadius::Uniform(radius) => radius,
+        native_theme::CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            ..
+        } => top_left.max(top_right),
+        _ => return None,
+    };
+    radius.is_finite().then_some(radius)
 }
 
 /// An unselected tab's corners: `top`'s on the side where the tab ends the bar, square where it
@@ -2861,6 +2903,8 @@ struct OpenTab {
     clip: egui::Rect,
     stroke: egui::Stroke,
     corners: egui::CornerRadius,
+    /// The top corners' radius as the theme states it ([`TabLook::open_radius`]).
+    radius: Option<f32>,
     fill: egui::Color32,
 }
 
@@ -2877,6 +2921,7 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
         clip,
         stroke,
         corners,
+        radius,
         fill,
     } = open;
     let colours = QtTabColours {
@@ -2885,9 +2930,13 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
         line: stroke.color,
     };
     let window = ui.ctx().content_rect();
-    let pen = (stroke.width, f32::from(corners.nw.max(corners.ne)));
+    // the stated radius, which a whole-point `CornerRadius` would round (Breeze's 5.0005 path
+    // radius under its 1.001 pen, `design-frame-pen.md` §1.2)
+    let round = radius.unwrap_or_else(|| f32::from(corners.nw.max(corners.ne)));
+    let pen = (stroke.width, round);
     let ppp = ui.pixels_per_point();
-    if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, ppp) {
+    let raster = value(ui, |r| r.layout.raster_rule).flatten();
+    if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, (ppp, raster)) {
         ui.painter().with_clip_rect(clip).set(slot, shape);
         return;
     }
@@ -3362,6 +3411,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                                 clip: ui.clip_rect(),
                                                 stroke: stroke.bg_stroke,
                                                 corners: top,
+                                                radius: look.open_radius,
                                                 fill,
                                             });
                                         }

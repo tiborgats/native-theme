@@ -8,6 +8,7 @@
     reason = "a test fails by panicking"
 )]
 
+use egui::epaint::RectShape;
 use egui::{Color32, Context, Event, Pos2, Rect, ScrollArea, Shape, Stroke, pos2, vec2};
 use native_theme::{
     Direction, MotionPreference, Orientation, Preset, ResolvedTheme, StyleQuery, Theme,
@@ -49,10 +50,32 @@ struct Drawn {
     line: Stroke,
 }
 
+/// A handle's path as the box it is drawn in: a line's path grown by half its width (the
+/// handle's line lies on a path half its width in, kde-breeze stating no inset), a fill's as it
+/// is, its edges on 1/1024 of a point.
+fn path_box(path: &egui::epaint::PathShape) -> RectShape {
+    let grid = |v: f32| (v * 1024.0).round() / 1024.0;
+    let bounds = Rect::from_points(&path.points);
+    let (stroke, grown) = match &path.stroke.color {
+        egui::epaint::ColorMode::Solid(color) if path.stroke.width > 0.0 => (
+            Stroke::new(path.stroke.width, *color),
+            0.5 * path.stroke.width,
+        ),
+        _ => (Stroke::NONE, 0.0),
+    };
+    let outer = bounds.expand(grown);
+    let rect = Rect::from_min_max(
+        egui::pos2(grid(outer.min.x), grid(outer.min.y)),
+        egui::pos2(grid(outer.max.x), grid(outer.max.y)),
+    );
+    RectShape::new(rect, 0, path.fill, stroke, egui::StrokeKind::Inside)
+}
+
 /// The bars `shapes` hold, in the order egui drew them: the horizontal one first.
 fn bars(shapes: &[egui::epaint::ClippedShape]) -> Vec<Drawn> {
     let rect = |shape: &Shape| match shape {
         Shape::Rect(rect) => Some(rect.clone()),
+        Shape::Path(path) => Some(path_box(path)),
         _ => None,
     };
     shapes
@@ -409,9 +432,14 @@ fn a_handle_longer_than_its_bar_is_the_themes() {
     }
     let (fill, line) = look(&r, S::NONE);
     let themed = shown.iter().any(|s| match &s.shape {
-        Shape::Vec(handle) => handle.iter().any(
-            |shape| matches!(shape, Shape::Rect(box_) if box_.fill == fill || box_.stroke == line),
-        ),
+        Shape::Vec(handle) => handle.iter().any(|shape| {
+            let box_ = match shape {
+                Shape::Rect(box_) => box_.clone(),
+                Shape::Path(path) => path_box(path),
+                _ => return false,
+            };
+            box_.fill == fill || box_.stroke == line
+        }),
         _ => false,
     });
     assert!(themed, "{shown:?}");
@@ -769,6 +797,10 @@ fn a_floating_bar_keeps_egui_s_opacity() {
                         Shape::Rect(rect) => Some((rect.rect, rect.fill)),
                         Shape::Vec(inner) => match inner.first() {
                             Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
+                            Some(Shape::Path(path)) => {
+                                let box_ = path_box(path);
+                                Some((box_.rect, box_.fill))
+                            }
                             _ => None,
                         },
                         _ => None,

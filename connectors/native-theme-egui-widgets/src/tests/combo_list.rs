@@ -384,3 +384,151 @@ fn a_disabled_rows_picture_is_qts_disabled_icon() -> TestResult {
     }
     Ok(())
 }
+
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the open list of the
+/// crate's editable drop-down lands where KDE's Qt puts a popup on X11 (K558): below the field,
+/// from its bottom left corner, `r(s × (r(W / s) + o)) − W` from the window's device place W.
+#[test]
+fn the_editable_drop_downs_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
+    let mut apart = 0_u32;
+    for (scale, window) in X11_WINDOWS {
+        let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+        let mut words = "Row 1".to_owned();
+        let mut frame = |input| {
+            response(&ctx, on_x11(input, (scale, window)), |ui| {
+                ComboBox::from_id_salt("edit")
+                    .width(150.0)
+                    .show_editable(ui, &mut words, 5, |n| format!("Row {n}"))
+                    .response
+            })
+        };
+        let (_, field) = frame(idle());
+        ctx.memory_mut(|m| m.request_focus(field.id));
+        let _ = frame(idle());
+        let _ = frame(pressed(egui::Key::F4));
+        for _ in 0..4 {
+            let _ = frame(idle());
+        }
+        let (_, field) = frame(idle());
+        let list = field.id.with("popup");
+        assert!(
+            egui::Popup::is_id_open(&ctx, list),
+            "{scale}: the list opened"
+        );
+        let drawn = drawn_at(&ctx, list, scale).ok_or("no list")?;
+        let o = field.interact_rect.left_bottom();
+        let want = kde_place(scale, window, o);
+        assert_eq!(drawn, want, "{scale} {window:?}: o {o:?}");
+        apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
+    }
+    assert!(apart > 0, "KDE's place and egui's agree in every case");
+    Ok(())
+}
+
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the open list of the
+/// crate's drop-down lands where KDE's Qt puts a popup on X11 (K558), the window at device
+/// (76, 50) at 0.75 and (128, 83) at 1.25 (K558's placements): its device column and row from
+/// the window's are `r(s × (r(W / s) + o)) − W`, `o` its place below the drop-down, egui's own
+/// before it rounds it. egui's own `ComboBox`'s list is not moved: the crate does not lay it.
+#[test]
+fn the_open_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
+    let r = |v: f32| (v + 0.5).floor();
+    let mut apart = 0_u32;
+    for (scale, window) in [
+        (0.75_f32, egui::pos2(76.0, 50.0)),
+        (1.25, egui::pos2(128.0, 83.0)),
+    ] {
+        for stock in [false, true] {
+            let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+            let rows = Rows {
+                stock,
+                ..Default::default()
+            };
+            let at_window = |mut input: egui::RawInput| {
+                if let Some(root) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+                    root.native_pixels_per_point = Some(scale);
+                    root.inner_rect = Some(egui::Rect::from_min_size(
+                        (window.to_vec2() / scale).to_pos2(),
+                        egui::vec2(400.0, 300.0),
+                    ));
+                }
+                input
+            };
+            let shape = (3, 0);
+            let (_, combo) = list(&ctx, at_window(idle()), shape, &rows);
+            let centre = combo.rect.center();
+            let _ = list(&ctx, at_window(pointer(centre, true)), shape, &rows);
+            let _ = list(&ctx, at_window(pointer(centre, false)), shape, &rows);
+            let _ = list(&ctx, at_window(idle()), shape, &rows);
+            let (_, combo) = list(&ctx, at_window(idle()), shape, &rows);
+            let drawn = popup_rect(&ctx).ok_or("the list is not open")?;
+            let layer = egui::LayerId::new(egui::Order::Foreground, combo.id.with("popup"));
+            let by = ctx
+                .layer_transform_to_global(layer)
+                .map_or(egui::Vec2::ZERO, |t| t.translation);
+            let device = |v: f32| (v * scale).round();
+            let at = egui::pos2(device(drawn.min.x + by.x), device(drawn.min.y + by.y));
+            let o = combo.rect.left_bottom();
+            let kde = egui::pos2(
+                r(scale * (r(window.x / scale) + o.x)) - window.x,
+                r(scale * (r(window.y / scale) + o.y)) - window.y,
+            );
+            let own = egui::pos2(device(o.x), device(o.y));
+            let want = if stock { own } else { kde };
+            assert_eq!(
+                at, want,
+                "{scale}, egui's own {stock}: o {o:?}, drawn {drawn:?}"
+            );
+            apart += u32::from(kde != own);
+        }
+    }
+    assert!(
+        apart > 0,
+        "KDE's place and egui's agree in every case: the test proves nothing"
+    );
+    Ok(())
+}
+
+/// A row's text is the drop-down's own, `combo_box.item_label` in the row's state, which
+/// kde-breeze states (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132), not the
+/// list's `list.item_label`; a colour a theme states there is every row's.
+#[test]
+fn a_rows_text_is_the_drop_downs_own() -> TestResult {
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\nitem_label.color = \"#ff0000\"\n";
+    let red = egui::Color32::from_rgb(255, 0, 0);
+    for (theme, stated) in [
+        (NtTheme::preset(Preset::KdeBreeze), None),
+        (patched_theme(Preset::KdeBreeze, patch), Some(red)),
+    ] {
+        let r = light(&theme);
+        let ctx = installed(&theme);
+        let rows = Rows::default();
+        let out = open(&ctx, (3, 1), &rows);
+        for (i, state) in [
+            (0, WidgetState::NONE),
+            (1, WidgetState::HOVER),
+            (2, WidgetState::NONE),
+        ] {
+            let own = r.combo_box.item_label(state);
+            assert!(!own.stated.is_empty(), "kde-breeze states the rows' text");
+            let want = crate::reads::text_color_of(&own);
+            if stated.is_some() {
+                // the patch's colour, which no `list.item_label` holds
+                assert_eq!(want, stated, "the patch reaches combo_box.item_label");
+            }
+            let words = format!("Row {i}");
+            // the list's row, drawn over the field, which shows the chosen row's text too
+            let got = flat(&out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Text(text) if text.galley.text() == words => {
+                        Some(text.override_text_color.unwrap_or(text.fallback_color))
+                    }
+                    _ => None,
+                })
+                .next_back();
+            assert_eq!(got, want, "{words}, {stated:?}");
+        }
+    }
+    Ok(())
+}

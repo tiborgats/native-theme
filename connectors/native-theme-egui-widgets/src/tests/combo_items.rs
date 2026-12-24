@@ -296,9 +296,10 @@ fn the_keys_of_an_open_list_move_its_highlight_and_enter_chooses() -> TestResult
 /// a field too, which does not take it for its own; F4 and Escape never do.
 #[test]
 fn the_enter_of_an_open_list_passes_on_where_stated() {
+    // adwaita with `QComboBox`'s keys stated, its `list_enter_reaches_parent` unstated
     for (preset, reaches) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
         for editable in [false, true] {
-            let ctx = installed(&NtTheme::preset(preset));
+            let ctx = installed(&q_combo_box(preset));
             let mut combo = Combo::of(ctx, editable).focused();
             let passed: &[egui::Key] = if reaches { &[egui::Key::Enter] } else { &[] };
             for (key, passed) in [
@@ -669,6 +670,72 @@ fn the_arrow_of_an_editable_drop_down_has_its_own_states() -> TestResult {
     Ok(())
 }
 
+/// Qt's measure of a drop-down's rows is the theme's `typography.text_metrics`, not its
+/// `combo_box.text_end_room` alone: adwaita with the room stated (200, by a patch, so that no
+/// width is egui's least) and no metrics
+/// sizes a row "H" by its advance and a drop-down without a row as egui does, as wide as
+/// adwaita's own without the room; with `qt_font_metrics` stated too, "H" by its bounding width
+/// (K251) and the empty one by seven advances of an "x" in whole pixels (K250, K762), each in
+/// the same room round its text.
+#[test]
+fn a_drop_downs_rows_are_measured_as_qt_measures_them_where_the_theme_states_it() -> TestResult {
+    let widths = |toml: &str| -> Result<(f32, f32, egui::Context), String> {
+        let ctx = installed(&patched_theme(Preset::Adwaita, toml));
+        let mut shown = (0.0, 0.0);
+        for _ in 0..3 {
+            let _ = pass(&ctx, idle(), |ui| {
+                let mut none = 0;
+                let empty = ComboBox::from_id_salt("empty".to_owned()).show_index(
+                    ui,
+                    &mut none,
+                    0,
+                    |_| "H",
+                );
+                let letter = ComboBox::from_id_salt("letter".to_owned()).show_index(
+                    ui,
+                    &mut none,
+                    1,
+                    |_| "H",
+                );
+                shown = (empty.rect.width(), letter.rect.width());
+            });
+        }
+        Ok((shown.0, shown.1, ctx))
+    };
+    let room = "[widgets.combo_box]\ntext_end_room = 200\n";
+    let metrics = "[typography]\ntext_metrics = \"qt_font_metrics\"\n";
+    let (own_empty, _, _) = widths("")?;
+    let (empty, letter, ctx) = widths(room)?;
+    let (qt_empty, qt_letter, qt_ctx) = widths(&format!("{room}{metrics}"))?;
+    let font = |ctx: &egui::Context| crate::text::button_font(&ctx.style_of(egui::Theme::Light));
+    let laid = |ctx: &egui::Context, words: &str| {
+        let font = font(ctx);
+        ctx.fonts_mut(|f| f.layout_no_wrap(words.to_owned(), font, egui::Color32::BLACK))
+    };
+    let qt_font = font(&qt_ctx);
+    let bounding = qt_ctx
+        .fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), &qt_font, "H", 1.0))
+        .ok_or("the core reaches the face")?;
+    let advance = laid(&ctx, "H").size().x;
+    assert!((advance - bounding).abs() > 0.5, "else this proves nothing");
+    assert!(
+        (empty - own_empty).abs() < 0.1,
+        "{empty}: egui's own, {own_empty}"
+    );
+    let chrome = letter - advance;
+    let qt_chrome = qt_letter - bounding;
+    assert!(
+        (chrome - qt_chrome).abs() < 0.1,
+        "{chrome} {qt_chrome}: the same room"
+    );
+    let none = 7.0 * laid(&qt_ctx, "x").size().x.round();
+    assert!(
+        (qt_empty - none - qt_chrome).abs() < 0.1,
+        "{qt_empty} without a row"
+    );
+    Ok(())
+}
+
 /// kde-more.md K250 (and U79): a drop-down is as wide as its leading line and padding, its widest
 /// row and `combo_box.text_end_room`, the plain one and the one of colours by their own padding,
 /// so their text + 36, the editable one by the text field's, so its text + 38, under a theme
@@ -957,10 +1024,12 @@ fn a_drop_down_without_rows_opens_nothing() {
 }
 
 /// Under a theme that states less than KDE's the keys and the rows work alike.
+/// Under adwaita, with `QComboBox`'s model stated by a patch, both forms take a row by the keys
+/// and by a press on it, as under kde-breeze.
 #[test]
 fn under_adwaita_both_forms_take_a_row() -> TestResult {
     for editable in [false, true] {
-        let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+        let ctx = installed(&q_combo_box(Preset::Adwaita));
         let mut combo = Combo::of(ctx, editable).focused();
         combo.press(egui::Key::ArrowDown);
         combo.open();
@@ -975,6 +1044,86 @@ fn under_adwaita_both_forms_take_a_row() -> TestResult {
     Ok(())
 }
 
+/// `preset` with `QComboBox`'s model stated by a patch (`combo_box.interaction` `QComboBox`),
+/// which kde-breeze states itself.
+fn q_combo_box(preset: Preset) -> NtTheme {
+    patched_theme(
+        preset,
+        "[widgets.combo_box]\ninteraction = \"q_combo_box\"\n",
+    )
+}
+
+/// The place of the press that opens the list of `combo`: the drop-down, or an editable one's
+/// arrow.
+fn opener(combo: &Combo) -> Result<egui::Pos2, String> {
+    if !combo.editable {
+        return Ok(combo.rect.center());
+    }
+    let arrow = combo.ctx.read_response(combo.id.with("arrow"));
+    Ok(arrow.ok_or("no arrow")?.rect.center())
+}
+
+/// N4 (`combo_box.interaction`): adwaita states none, and without an atlas none is stated, so
+/// both forms are egui's in their keys: on the focused, closed drop-down Down chooses nothing
+/// and F4 opens nothing, where `QComboBox`'s Down takes the next row and F4 opens the list
+/// (kde-breeze, adwaita with the model stated); a press opens the list and a press on a row
+/// chooses it.
+#[test]
+fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        light(&adwaita).combo_box.interaction,
+        None,
+        "adwaita states none"
+    );
+    for editable in [false, true] {
+        for (name, ctx, qt) in [
+            (
+                "kde-breeze",
+                installed(&NtTheme::preset(Preset::KdeBreeze)),
+                true,
+            ),
+            (
+                "adwaita, stated",
+                installed(&q_combo_box(Preset::Adwaita)),
+                true,
+            ),
+            ("adwaita", installed(&adwaita), false),
+            ("no atlas", egui::Context::default(), false),
+        ] {
+            let name = format!("{name}, editable {editable}");
+            let mut combo = Combo::of(ctx, editable).focused();
+            combo.press(egui::Key::ArrowDown);
+            let after = if qt { FRUITS[2] } else { FRUITS[1] };
+            let chosen = if editable {
+                combo.text.as_str()
+            } else {
+                FRUITS[combo.selected]
+            };
+            assert_eq!(chosen, after, "{name}: Down");
+            combo.press(egui::Key::F4);
+            for _ in 0..3 {
+                combo.frame(idle());
+            }
+            assert_eq!(combo.is_open(), qt, "{name}: F4");
+            if !qt {
+                combo.click(opener(&combo)?);
+                combo.frame(idle());
+                combo.frame(idle());
+                assert!(combo.is_open(), "{name}: a press opens the list");
+            }
+            combo.click(combo.row("Cherry")?);
+            let chosen = if editable {
+                combo.text.as_str()
+            } else {
+                FRUITS[combo.selected]
+            };
+            assert_eq!(chosen, "Cherry", "{name}: a press on a row");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_drop_down_that_knows_its_rows_works_without_an_atlas() -> TestResult {
     let ctx = egui::Context::default();
@@ -984,12 +1133,12 @@ fn a_drop_down_that_knows_its_rows_works_without_an_atlas() -> TestResult {
     combo.frame(idle());
     combo.click(combo.row("Cherry")?);
     assert_eq!((combo.selected, combo.changed), (3, true));
-    let mut combo = Combo::of(egui::Context::default(), true).focused();
-    combo.press(egui::Key::ArrowDown);
-    assert_eq!(combo.text, "Blueberry");
-    combo.open();
-    combo.press(egui::Key::Home);
-    combo.press(egui::Key::Enter);
+    // the editable form too, press-only as no theme states `QComboBox`'s keys
+    let mut combo = Combo::of(egui::Context::default(), true);
+    combo.click(opener(&combo)?);
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.click(combo.row("Apple")?);
     assert_eq!(combo.text, "Apple");
     Ok(())
 }

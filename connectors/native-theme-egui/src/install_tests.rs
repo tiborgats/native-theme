@@ -384,7 +384,7 @@ pub(crate) fn bare_context() -> egui::Context {
 /// Review AA, S3: the first install raises `Options::max_passes` to three from any fewer (1 to
 /// 3) and keeps more (5); a value the application sets after the first install is never touched
 /// again: not by installing the same atlas again, another atlas, or one after
-/// `ThemeAtlas::clear`.
+/// `ThemeAtlas::clear`. N1: only an atlas whose theme states Qt's item view raises them.
 #[test]
 fn the_first_install_alone_raises_the_passes() -> TestResult {
     let passes = |n: usize| std::num::NonZeroUsize::new(n).ok_or("a count of passes");
@@ -409,6 +409,18 @@ fn the_first_install_alone_raises_the_passes() -> TestResult {
     ThemeAtlas::clear(&ctx);
     breeze.install(&ctx);
     assert_eq!(ctx.options(|o| o.max_passes), one, "after clear");
+    // adwaita states no Qt item view (`list.interaction` `None`): its install leaves the
+    // passes, and the first install of one that states it raises them
+    let ctx = bare_context();
+    ctx.options_mut(|o| o.max_passes = one);
+    adwaita.install(&ctx);
+    assert_eq!(ctx.options(|o| o.max_passes), one, "adwaita");
+    breeze.install(&ctx);
+    assert_eq!(
+        ctx.options(|o| o.max_passes),
+        passes(3)?,
+        "kde-breeze after adwaita"
+    );
     Ok(())
 }
 
@@ -977,8 +989,10 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
     assert_eq!(painted.rect, button.rect.expand(ring.offset));
     assert_eq!(
         painted.corner_radius,
-        ring.corners
-            .unwrap_or_else(|| grown(base_radius, ring.offset))
+        ring.corners.map_or_else(
+            || grown(base_radius, ring.offset),
+            |c| crate::plugin::ring_corners(c, painted.rect)
+        )
     );
 
     // The window loses the OS keyboard focus: egui keeps the focused widget, the ring goes.
@@ -2701,10 +2715,10 @@ mod t18_accessors {
     fn t18_a_default_button_is_the_themes_or_none() -> TestResult {
         let [light, ..] = schemes(&Theme::preset(Preset::KdeBreeze));
         let rgb = egui::Color32::from_rgb;
-        // kde-breeze light's default button, as 0.7.2's `[light.button]` states it, at
-        // `[light.defaults.border]`'s `line_width_px`, 1
-        let frame = egui::Stroke::new(1.0, rgb(0x87, 0xc0, 0xdd));
-        let highlight = egui::Stroke::new(1.0, rgb(0x3d, 0xae, 0xe9));
+        // kde-breeze light's default button, as 0.7.2's `[light.button]` states it, at Breeze's
+        // `PenWidth::Frame` 1.001 (kde-more.md K215, probe FP: a push button's frame)
+        let frame = egui::Stroke::new(1.001, rgb(0x87, 0xc0, 0xdd));
+        let highlight = egui::Stroke::new(1.001, rgb(0x3d, 0xae, 0xe9));
         assert_eq!(
             crate::default_button(&light)?,
             Some(crate::DefaultButton {
@@ -3689,11 +3703,16 @@ fn t8a_named_text_styles_survive_every_seam() -> TestResult {
 /// `Role::Scrollbar` scope as the first statement inside the closure does not reach it. On
 /// `kde-breeze` the scrollbar is no overlay (`scrollbar.overlay_mode` false), so egui paints
 /// the bar at full opacity (`egui/src/containers/scroll_area.rs:1483-1485`, `:1495-1497`), and
-/// only the corner radius can tell the base style from the cell (§6.8).
+/// only the corner radius can tell the base style from the cell (§6.8). kde-breeze's thumb is
+/// rounded 4.5005 (kde-more.md K215, probe FP2), which egui's whole-point radius takes as the
+/// base's 5, so the thumb is given corners of 2 here.
 #[test]
 fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
     use egui::Shape;
-    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let atlas = theme_atlas(&patched(
+        Preset::KdeBreeze,
+        "[[widgets.scrollbar.rules]]\nstates = []\nthumb.corners.radius = 2.0\n",
+    )?)?;
     for scheme in [egui::Theme::Light, egui::Theme::Dark] {
         let t = atlas.resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
         assert!(!t.scrollbar.overlay_mode, "{scheme:?}");
@@ -6813,8 +6832,8 @@ fn hold(
 /// held 1.2 s did not switch), longer than egui's own `InputOptions::max_click_duration`.
 const LONG_HOLD: f64 = 1.2;
 
-/// A press held still clicks at its release however long it was held, as Qt's
-/// `QAbstractButton::mouseReleaseEvent` (qtbase v6.12.1 `qabstractbutton.cpp`) asks no time,
+/// A press held still clicks at its release however long it was held, as Qt's buttons do
+/// (K759; K474 a view's row), where the theme states `timings.long_press_clicks` (kde-breeze),
 /// and the button stays pressed while it is held (K193); the limit is set aside inside each
 /// pass only, so the application reads egui's own between passes.
 #[test]
@@ -6833,6 +6852,62 @@ fn a_long_mouse_press_clicks_and_stays_pressed() -> TestResult {
     assert!(!held.dragged, "a press held still is no drag");
     assert!(held.clicked, "the release clicks");
     assert!(held.limits.iter().all(|l| *l == own), "{:?}", held.limits);
+    Ok(())
+}
+
+/// K252's thin pen is the theme's `layout.raster_rule`: under adwaita a line half a point wide
+/// at scale 0.8 leaves the pass as egui's own stroke; with `qt_raster` stated by a patch the
+/// install plugin lays it as Qt's thin drawer does, so the pass's shapes differ.
+#[test]
+fn a_thin_line_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
+    let line = [egui::pos2(10.3, 20.4), egui::pos2(60.3, 20.4)];
+    let stroke = egui::Stroke::new(0.5, egui::Color32::BLACK);
+    for stated in [false, true] {
+        let theme = if stated {
+            patched(Preset::Adwaita, "[layout]\nraster_rule = \"qt_raster\"\n")?
+        } else {
+            NtTheme::preset(Preset::Adwaita)
+        };
+        let ctx = bare_context();
+        theme_atlas(&theme)?.install(&ctx);
+        let shapes = pass(&ctx, input_at(0.8), |ui| {
+            ui.painter().line_segment(line, stroke);
+        })
+        .shapes;
+        let own = shapes.iter().any(|clipped| {
+            clipped.shape
+                == egui::Shape::LineSegment {
+                    points: line,
+                    stroke,
+                }
+        });
+        assert_eq!(own, !stated, "stated {stated}: {shapes:?}");
+    }
+    Ok(())
+}
+
+/// Where the theme states no `timings.long_press_clicks` (adwaita), egui's own limit stays: a
+/// mouse press held past it is no click; with `true` stated by a patch, it clicks.
+#[test]
+fn a_long_mouse_press_clicks_where_the_theme_states_it() -> TestResult {
+    for stated in [false, true] {
+        let ctx = egui::Context::default();
+        let toml = if stated {
+            "[timings]\nlong_press_clicks = true\n"
+        } else {
+            "[timings]\n"
+        };
+        let theme = patched(Preset::Adwaita, toml)?;
+        theme_atlas(&theme)?.install(&ctx);
+        let held = hold(
+            &ctx,
+            PressBy::Mouse,
+            0.0,
+            (&[LONG_HOLD], LONG_HOLD + 0.1),
+            None,
+        )?;
+        assert_eq!(held.clicked, stated, "stated {stated}: the release clicks");
+    }
     Ok(())
 }
 
@@ -7389,10 +7464,14 @@ fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() ->
         place = Some(ui.button("OK").rect);
     });
     let place = place.ok_or("the pass ran")?;
+    // egui's rectangle lies within a hundredth of a point of the button's place (its width a
+    // sum of the theme's paddings and the label's)
+    let near = |a: egui::Rect, b: egui::Rect| a.min.distance(b.min) + a.max.distance(b.max) < 0.01;
     let button = shown(&outputs)
         .into_iter()
-        .find(|r| r.rect == place && r.stroke.width > 0.0)
+        .find(|r| near(r.rect, place) && r.stroke.width > 0.0)
         .ok_or("no rectangle of the button's")?;
+    let place = button.rect;
     assert_eq!(
         button.stroke_kind,
         StrokeKind::Inside,

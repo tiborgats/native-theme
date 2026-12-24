@@ -18,6 +18,62 @@ use crate::fades::{Motion, ms_between};
 use crate::style::push_note;
 use crate::{Note, Role, ThemeAtlas};
 
+pub(crate) mod context;
+pub(crate) mod place;
+
+/// Where a context menu opened at the pointer stands, in points in the window, as KDE's Qt opens
+/// one on X11 (kde-more.md K701 to K703), where the installed theme states
+/// `layout.popup_placement` `GlobalRounded` and egui knows the window's place on the screen
+/// (`egui::ViewportInfo::inner_rect`); `None` elsewhere, egui's own place kept.
+///
+/// `pointer` is where the pointer was when the menu opened, in points in the window; `size` the
+/// menu's, as egui laid it in the last pass (`None` before it was laid). The pointer's global
+/// logical position rounded is `g`: left to right the menu's top left corner stands at `g`, right
+/// to left its left edge at `g` less its width; left to right at the window's right edge it slides
+/// back to end there, right to left at the left edge it flips to `g`; at the bottom it flips above
+/// the pointer, its top at `g` less its height. The place on the device is that position times the
+/// scale, rounded halves up, less the window's device place (`PopupPlacement::GlobalRounded`). Qt
+/// keeps a menu inside the screen, egui inside its window: the window's edges stand for the
+/// screen's.
+pub fn context_menu_place(
+    ctx: &Context,
+    pointer: egui::Pos2,
+    size: Option<Vec2>,
+) -> Option<egui::Pos2> {
+    context::place(ctx, pointer, size)
+}
+
+/// Record, for the next pass, that the context menu `popup` drawn in `rect` (points in the
+/// window) is open, where the installed theme states `layout.context_menu_dismissal`
+/// `OutsidePressConsumed`; whether the theme states it. The install plugin then takes a press
+/// outside it, and outside the popup layers shown above it (its submenus), out of the window's
+/// next pass's input, its release too, and closes the menu at that pass's start: the press
+/// reaches no widget, opens no menu and moves no focus, a modal dialog's the menu stands in
+/// included (kde-more.md K705, K706). Call it each pass the menu is shown, after it is laid;
+/// elsewhere a press keeps egui's way.
+pub fn consume_outside_press(ctx: &Context, popup: egui::Id, rect: egui::Rect) -> bool {
+    context::consume(ctx, popup, rect)
+}
+
+/// Ask that the popup drawn in `layer` this pass lands where KDE's Qt puts a popup on X11
+/// (kde-more.md K558), where the installed theme states `layout.popup_placement`
+/// `GlobalRounded` and egui knows the window's place on the screen
+/// (`egui::ViewportInfo::inner_rect`). The install plugin moves the layer at the pass's end by
+/// egui's layer transform, so the popup's input moves with it, and keeps it moved while the
+/// popup fades out; a layer no longer asked for, and no longer fading, is set back. Elsewhere
+/// nothing is moved.
+///
+/// `laid` is the place egui laid the popup's top left corner at, before it rounds it, in points
+/// in the window: an `egui::Popup`'s `get_popup_rect`, read before `show` (egui keeps only the
+/// rounded place). `from` is the layer it is opened from: the move of that layer, a placed
+/// popup's when a submenu opens from a menu, is taken out of the offset Qt's rule rounds, as Qt
+/// lays a submenu from its menu's own logical place. On an axis where egui drew the popup
+/// elsewhere than at the rounding of `laid`, keeping it on the screen, it stays where egui put
+/// it.
+pub fn place_popup(ctx: &Context, layer: LayerId, from: LayerId, laid: egui::Pos2) {
+    place::ask(ctx, layer, from, laid);
+}
+
 /// How one layer is drawn in a pass ([`draw_layer_at`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LayerLook {
@@ -221,6 +277,14 @@ impl Ground {
 }
 
 impl Popups {
+    /// The layers whose pictures are fading out.
+    pub(crate) fn leaving(&self) -> Vec<LayerId> {
+        self.leaving
+            .iter()
+            .map(|(picture, _)| picture.layer)
+            .collect()
+    }
+
     /// The end of a pass: the popups it showed, `recorded` ([`register_popup`]) and the
     /// tooltips, appear over their part's transition; those the last pass showed and this one
     /// does not vanish over theirs, as a picture of what they last painted, which takes no

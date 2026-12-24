@@ -33,6 +33,7 @@ mod button;
 mod combo_color;
 mod combo_items;
 mod combo_list;
+mod context_menu;
 #[cfg(feature = "datepicker")]
 mod date_in_dialog;
 #[cfg(feature = "datepicker")]
@@ -56,6 +57,7 @@ mod list_bars;
 mod marks;
 mod menu;
 mod menu_keys;
+mod mnemonics;
 mod motion;
 mod pixels;
 mod progress_text;
@@ -100,6 +102,53 @@ fn at(time: f64) -> egui::RawInput {
         ..Default::default()
     }
 }
+
+/// `input` with the window at device pixel `window` on the screen at `scale`, as egui-winit
+/// gives it on X11.
+fn on_x11(mut input: egui::RawInput, (scale, window): (f32, egui::Pos2)) -> egui::RawInput {
+    if let Some(root) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+        root.native_pixels_per_point = Some(scale);
+        root.inner_rect = Some(egui::Rect::from_min_size(
+            (window.to_vec2() / scale).to_pos2(),
+            egui::vec2(400.0, 300.0),
+        ));
+    }
+    input
+}
+
+/// The device pixel, from the window's, at which the area `id` is drawn: egui's place moved by
+/// its layer's move.
+fn drawn_at(ctx: &egui::Context, id: egui::Id, scale: f32) -> Option<egui::Pos2> {
+    let place = ctx.memory(|m| m.area_rect(id))?.min;
+    let layer = egui::LayerId::new(egui::Order::Foreground, id);
+    // egui holds no transform for a layer that is not moved
+    let place = match ctx.layer_transform_to_global(layer) {
+        Some(moved) => place + moved.translation,
+        None => place,
+    };
+    Some(egui::pos2(
+        (scale * place.x).round(),
+        (scale * place.y).round(),
+    ))
+}
+
+/// Where KDE's Qt puts a popup on X11 (K558), from the window's device place `window` at
+/// `scale`: `r(s × (r(W / s) + o))` − W on each axis, `o` the popup's logical place in the window.
+fn kde_place(scale: f32, window: egui::Pos2, o: egui::Pos2) -> egui::Pos2 {
+    let r = |v: f32| (v + 0.5).floor();
+    egui::pos2(
+        r(scale * (r(window.x / scale) + o.x)) - window.x,
+        r(scale * (r(window.y / scale) + o.y)) - window.y,
+    )
+}
+
+/// The windows' places on X11 K558 measured at 0.75 and 1.25, and one device pixel on.
+const X11_WINDOWS: [(f32, egui::Pos2); 4] = [
+    (0.75, egui::pos2(76.0, 50.0)),
+    (0.75, egui::pos2(77.0, 51.0)),
+    (1.25, egui::pos2(128.0, 83.0)),
+    (1.25, egui::pos2(127.0, 84.0)),
+];
 
 /// A pass with the window focused and egui's own clock.
 fn idle() -> egui::RawInput {
@@ -392,6 +441,27 @@ fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
         .collect()
 }
 
+/// How far past each side of its box `part`'s line reaches where its centre lies at the stated
+/// inset (`PartStyle::stroke_inset`; Breeze's frame pen, probe FP): half its width less the
+/// inset, 0 where none is stated or there is no line (radio: 1.001 at 0.5, 0.0005).
+fn pen_reach(part: &native_theme_egui::native_theme::PartStyle) -> f32 {
+    let width = native_theme_egui::stroke_width_of(part).unwrap_or_default();
+    match part.stroke_inset {
+        Some(inset) if width > 0.0 => 0.5 * width - inset,
+        _ => 0.0,
+    }
+}
+
+/// `rect`'s edges on 1/1024 of a point (frame-pen design §5), for a box laid from a path's
+/// points and its line's half width in `f32`.
+fn gridded(rect: egui::Rect) -> egui::Rect {
+    let grid = |v: f32| (v * 1024.0).round() / 1024.0;
+    egui::Rect::from_min_max(
+        egui::pos2(grid(rect.min.x), grid(rect.min.y)),
+        egui::pos2(grid(rect.max.x), grid(rect.max.y)),
+    )
+}
+
 /// A rectangle, or the outline of one whose corners' radius is no whole number of points
 /// ([`crate::indicator::Outline::Rounded`]): its own rectangle, the line's edge's, its corners
 /// left out.
@@ -405,8 +475,15 @@ fn as_rect(shape: &egui::Shape) -> Option<egui::epaint::RectShape> {
                 return None;
             };
             let width = p.stroke.width;
+            // the line's outer edge by its kind: a frame's fill whose thin line the plugin lays
+            // apart lies along it, its transparent line inside (`pixels::rect_fill`)
+            let reach = match p.stroke.kind {
+                egui::StrokeKind::Inside => 0.0,
+                egui::StrokeKind::Middle => 0.5 * width,
+                egui::StrokeKind::Outside => width,
+            };
             Some(egui::epaint::RectShape::new(
-                bounds.expand(0.5 * width),
+                bounds.expand(reach),
                 square,
                 p.fill,
                 egui::Stroke::new(width, color),
@@ -677,7 +754,7 @@ fn the_off_thumb_is_the_stated_off_thumb() {
 
 /// docs/platform-facts.md §2.21: qqc2-desktop-style's handle is the 18 of the indicator on a
 /// 12-tall track, so it overhangs the track by 3 above and below and sits flush with the
-/// track's ends (`SwitchIndicator.qml`).
+/// track's ends.
 #[test]
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() {
     use crate::switch::Geometry;
@@ -837,11 +914,15 @@ fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
         [Some(width), Some(width)]
     );
     let [fill, _] = checked_radio_fills(&r, WidgetState::CHECKED)?;
+    // the 1.001 pen centred 0.5 inside the box reaches 0.0005 past it (probe FP)
+    let reach = pen_reach(&r.radio.indicator(WidgetState::CHECKED));
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
     let circle = indicator::drawn(&out, place.ok_or("no circle")?.center());
-    assert_eq!((circle.fill, circle.across), (Some(fill), width));
+    assert_eq!(circle.fill, Some(fill));
+    let want = width + 2.0 * reach;
+    assert!((circle.across - want).abs() < 1e-4, "{circle:?}, {want}");
     Ok(())
 }
 
@@ -857,15 +938,17 @@ fn the_radio_dot_is_the_themes() -> TestResult {
     let r = light(&theme);
     assert_eq!(dot_size(&r), [Some(6.0); 2]);
     let [width, _] = r.radio.indicator(WidgetState::NONE).min_size;
+    let reach = pen_reach(&r.radio.indicator(WidgetState::CHECKED));
     let [fill, dot_fill] = checked_radio_fills(&r, WidgetState::CHECKED)?;
     let ctx = installed(&theme);
     let (out, resp) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let place = Parts::of(&resp).and_then(|parts| parts.get("indicator"));
     let centre = place.ok_or("no circle")?.center();
     let circle = indicator::drawn(&out, centre);
+    // the 1.001 pen centred 0.5 inside the 16 px box reaches 0.0005 past it (probe FP)
     assert_eq!(
         (circle.fill, Some(circle.across)),
-        (Some(fill), width),
+        (Some(fill), width.map(|w| w + 2.0 * reach)),
         "the circle"
     );
     let dot = indicator::dot(&out).ok_or("no dot")?;
@@ -1797,11 +1880,11 @@ fn the_painted_arc_is_the_themes() -> TestResult {
     Ok(())
 }
 
-/// The painted arc turns but keeps egui's widest sweep, 240°, at every frame: egui's own
-/// `240° · sin(time)` is nothing at time 0, which a still frame catches as a dot.
+/// Under reduced motion the painted arc stands still at egui's widest sweep, 240°, at every
+/// frame; moving, it sweeps as egui's own (`tests::spinner::the_arc_sweeps_as_eguis`).
 #[test]
-fn the_painted_arc_keeps_its_sweep() -> TestResult {
-    let ctx = installed(&arc_theme(Preset::Adwaita));
+fn a_still_arc_keeps_the_widest_sweep() -> TestResult {
+    let ctx = installed_still(&arc_theme(Preset::Adwaita));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)
@@ -2300,14 +2383,20 @@ fn the_progress_bar_is_outlined_as_stated() -> TestResult {
         .fill_line
         .ok_or("kde-breeze's fill has no line")?;
     assert_eq!(outline.len(), 2, "{outline:#?}");
+    // each 1.001 pen centred 0.5 in, the groove's stated inset (probe FP), so 0.0005 past it
     let groove = outline.first().ok_or("no outline")?;
-    assert_eq!(groove.rect, bar.rect);
+    let reach = |part| pen_reach(&part);
+    let (track_reach, fill_reach) = (
+        reach(r.progress_bar.track(WidgetState::NONE)),
+        reach(r.progress_bar.fill(WidgetState::NONE)),
+    );
+    assert_eq!(gridded(groove.rect), gridded(bar.rect.expand(track_reach)));
     assert_eq!(groove.stroke, egui::Stroke::new(width, colour));
     let filled = Parts::of(&bar)
         .and_then(|parts| parts.get("fill"))
         .ok_or("no fill part")?;
     let lined = outline.get(1).ok_or("no fill line")?;
-    assert_eq!(lined.rect, filled);
+    assert_eq!(gridded(lined.rect), gridded(filled.expand(fill_reach)));
     assert_eq!(lined.stroke, egui::Stroke::new(line_width, line));
     assert!(rects(&out).iter().any(|r| r.fill == fill));
 
@@ -2501,11 +2590,11 @@ fn the_slider_paints_the_themes_knob() -> TestResult {
         .find(|s| s.fill == track)
         .ok_or("no rail")?;
     // the fill ends under the rail's line where the theme's alignment puts it (kde-more.md K215)
+    // and the line's centre the groove's stated 0.5 in (probe FP)
     let line = sl.track_line.ok_or("no rail line")?;
-    assert_eq!(
-        rail.rect.height(),
-        rail_height - 2.0 * line.under * line.line.width
-    );
+    let half = 0.5 * line.line.width;
+    let end = crate::indicator::fill_end(line.line.width, line.under, line.inset.unwrap_or(half));
+    assert_eq!(rail.rect.height(), rail_height - 2.0 * end);
     assert_ne!(thumb, track);
     let knob = circles(&out)
         .into_iter()
@@ -2799,8 +2888,11 @@ fn literals(code: &str) -> Vec<String> {
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
-/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the percent in a whole, the
-/// spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a frame.
+/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
+/// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
+/// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
+/// share's hundredths, a table row's pieces, and
+/// egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2811,7 +2903,10 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     for (file, code) in painting_sources()? {
         for line in code.lines() {
             let own = NAMED_LITERALS.iter().find(|(f, name, value)| {
-                let declared = line.trim().trim_start_matches("pub(super) ");
+                let declared = line
+                    .trim()
+                    .trim_start_matches("pub(super) ")
+                    .trim_start_matches("pub(crate) ");
                 file == *f && declared == format!("const {name} = {value};")
             });
             if let Some(entry) = own {
@@ -2836,24 +2931,30 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
 /// calendar's gap, twelve months, bold weight, seven days and six weeks (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), egui's least width of a progress bar
+/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
+/// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
-/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 13] = [
+/// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
+/// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
+/// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
+/// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
+const NAMED_LITERALS: [(&str, &str, &str); 16] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "BOLD: u16", "700"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
+    ("indicator.rs", "GRID: f32", "1024.0"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("table.rs", "HUNDREDTHS: f64", "100.0"),
+    ("table.rs", "ROW_PIECES: usize", "4"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
 ];
 
@@ -3951,7 +4052,8 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
     else {
         return Err(format!("kde states the drop-down's sides and arrow column: {c:?}").into());
     };
-    let centre = combo.rect.right() - border - right - 0.5 * column;
+    // the column `combo_box.arrow_inset` in from the edge, Breeze's line of 1 (K250)
+    let centre = combo.rect.right() - c.inset.unwrap_or(border) - right - 0.5 * column;
     assert!((a.center().x - centre).abs() < 1e-3, "{a:?} {centre}");
     assert!((a.center().y - combo.rect.center().y).abs() < 0.5, "{a:?}");
     let text = Parts::of(&combo).and_then(|parts| parts.get("text"));
@@ -4051,7 +4153,8 @@ fn the_drop_down_measures_its_text_in_the_frame_egui_draws() -> TestResult {
         // Within egui's own grid: the arrow's box egui hands the painter ends 7.4125 px inside
         // the button under the 7.4 px margin, its content's width on the 1/32 grid egui lays
         // a `Ui` out on (`emath::GUI_ROUNDING`; measured here, hovered).
-        let centre = combo.rect.right() - border - right - 0.5 * column;
+        // the column `combo_box.arrow_inset` in from the edge, Breeze's line of 1 (K250)
+        let centre = combo.rect.right() - c.inset.unwrap_or(border) - right - 0.5 * column;
         assert!(
             (chevron.center().x - centre).abs() <= egui::emath::GUI_ROUNDING,
             "{tag}: {chevron:?}, centred at {}, is not centred at {centre}",
@@ -4835,6 +4938,10 @@ fn spliced(
         "popover.panel.fill" => fill(&mut r.popover.panel),
         "popover.panel.stroke.color" => stroke(&mut r.popover.panel),
         "popover.text.color" => text(&mut r.popover.text),
+        "rich_text.bullet.fill" => fill(&mut r.rich_text.bullet),
+        "rich_text.code_label.color" => text(&mut r.rich_text.code_label),
+        "rich_text.number.color" => text(&mut r.rich_text.number),
+        "rich_text.quote_label.color" => text(&mut r.rich_text.quote_label),
         "status_bar.bar.fill" => fill(&mut r.status_bar.bar),
         "status_bar.bar.stroke.color" => stroke(&mut r.status_bar.bar),
         "status_bar.bar.stroke.top.paint" => {

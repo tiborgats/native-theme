@@ -16,8 +16,8 @@ mod numbers;
 
 use numbers::{Numbers, Reading};
 
-/// The steps Page Up and Page Down go, and one step with Ctrl (qtbase `qabstractspinbox.cpp`,
-/// `QAbstractSpinBox::keyPressEvent`).
+/// The steps Page Up and Page Down go, and one step with Ctrl (kde-more.md K243: Page Up and
+/// Page Down 10 steps, Ctrl with Up or Down 10).
 const PAGE: f64 = 10.0;
 
 type Words<'a> = Box<dyn Fn(f64) -> String + 'a>;
@@ -49,7 +49,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// with decimals none at or below zero, a `+` where it has none at or above zero, a number beyond
 /// the range's end on its side of zero, a character past the decimals) is refused: the field
 /// keeps its text and caret. With decimals a number is read with an exponent too, as
-/// `QLocale::toDouble` reads it: a pasted `1e2` is 100. The group separator
+/// Qt's spin box reads it by the plan's clean-room description (`spin_box::numbers`): a pasted
+/// `1e2` is 100. The group separator
 /// ([`Self::group_separator`]) is read where the range reaches 1000 from zero. A
 /// number of the range counts as soon as it is typed. Text that further typing can still make one
 /// stays in the field and changes nothing; Enter, the focus leaving and a step bring the last

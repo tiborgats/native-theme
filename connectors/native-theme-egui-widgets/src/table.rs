@@ -21,8 +21,9 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
-    TextStated, TextStyle, TitleAlign, WidgetState,
+    Direction, HeaderLinePlacement, IconStated, ListInteraction, ListKind, ListQuery, ListVariant,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, RowEdge, TextStated, TextStyle, TitleAlign,
+    WidgetState,
 };
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
@@ -30,7 +31,9 @@ use native_theme_egui::{
     register_focus_shape,
 };
 
-use crate::indicator::{Outline, inset, item_focus_shapes, under_line, under_side_line};
+use crate::indicator::{
+    Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
+};
 use crate::{layers, marks, motion, reads, scope, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -467,7 +470,7 @@ struct Cursor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reveal {
     /// A row the last pass laid, which this one lays too: the table asks for it as it lays it,
-    /// its rectangle moved by that spacing into the view ([`scroll_to_row`]).
+    /// its rectangle moved by that spacing into the view ([`views::scroll_to_row`]).
     Laid(usize),
     /// A row beyond those the last pass laid: egui_extras scrolls to it
     /// (`TableBuilder::scroll_to_row`), its edge to the view's top where it lies above them and
@@ -921,12 +924,15 @@ fn show_themed<R>(
         let look = Look::egui(ui, striped);
         return add(given.builder(ui, None), &look);
     };
+    // Qt's model of the view where the theme states it ([`qt_item_view`]); else press-only
+    let qt = qt_item_view(r);
     // the current item (kde-more.md K271), kept from pass to pass: the keys move it while a
     // cell of the body or the view's own stop holds egui's focus, a widget inside a cell keeping
-    // its own keys
+    // its own keys; none under egui's own model
     let cursor_id = keep.with("cursor");
     let kept = ctx
         .data(|d| d.get_temp::<Cursor>(cursor_id))
+        .filter(|_| qt)
         .unwrap_or_default();
     let mut cursor = kept;
     // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
@@ -950,7 +956,8 @@ fn show_themed<R>(
         |held: egui::Id| ctx.viewport(|v| v.prev_pass.widgets.get(held).map(|w| w.parent_id));
     // the view's own stop or a cell of its body, where one holds egui's focus
     let holder = held
-        .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
+        .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
+        .filter(|_| qt);
     let keyed = ui.is_enabled() && holder.is_some();
     // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
     // window (K381), where egui would take the focus away (`Focus::begin_pass`); the key is not
@@ -971,7 +978,7 @@ fn show_themed<R>(
         kept.header
             .is_some_and(|header| parent(held) == Some(header))
     });
-    if own_focus && rows == 0 && title_held && holder.is_none() {
+    if qt && own_focus && rows == 0 && title_held && holder.is_none() {
         ctx.memory_mut(|memory| memory.request_focus(stop));
     }
     let rtl = r.context.direction == Direction::Rtl;
@@ -1010,7 +1017,7 @@ fn show_themed<R>(
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
     // (2): KDE's list; KDE's table makes none current where its first row is disabled, a defect
     // not copied); a press on a row chooses it, one elsewhere leaves none
-    let gained = focused && !kept.focused && !kept.pressed;
+    let gained = qt && focused && !kept.focused && !kept.pressed;
     if gained && cursor.current.is_none() {
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
@@ -1245,9 +1252,12 @@ fn show_themed<R>(
             ctx.request_discard("a table laid ahead of its area's scroll");
         }
         // every press of the pass, paired with the one before by the theme's double-click
-        // interval and distance (`views::Presses::take`)
+        // interval and distance (`views::Presses::take`); none paired under egui's own model,
+        // whose double click is egui's
         let mut presses = cursor.presses;
-        presses.take(&ctx, &r.timings);
+        if qt {
+            presses.take(&ctx, &r.timings);
+        }
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -1299,7 +1309,8 @@ fn show_themed<R>(
                 ..Cursor::default()
             }),
             double_clicked: Cell::new(None),
-            reveal_wait: views::reveal_wait(&r.timings),
+            qt,
+            reveal_wait: views::reveal_wait(&r.timings).filter(|_| qt),
             body_top: Cell::new(None),
             ring,
             row_pressed: Cell::new(false),
@@ -1412,7 +1423,8 @@ fn show_themed<R>(
                 let ppp = ui.pixels_per_point();
                 if far_line {
                     let rows = egui::Rangef::new(laid.top, bottom);
-                    let line = grid_line((far, 0.0), rows, look.column, true, ppp);
+                    let at = (ppp, qt_raster(r));
+                    let line = grid_line((far, 0.0), rows, look.column, true, at);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
@@ -1603,10 +1615,12 @@ fn show_themed<R>(
         // and only where that column lies in the device columns of the title it is drawn in
         // (CHILD, K409), as Qt clips it to its section: from right to left, at the left edge c of
         // the title before, where floor(s × c) is not short of r(s × c), so where the fraction of
-        // s × c is under a half (amendments 4, G10)
+        // s × c is under a half (amendments 4, G10); all that where the theme states
+        // `list.header_line_placement` `AliasedClipped` (K721), elsewhere the line as laid
         let ppp = ui.pixels_per_point();
+        let aliased = aliased_clipped(r);
         for (rect, colour, within) in look.lines.take() {
-            let pen = ThinPen::at(rect.left(), rect.width(), ppp);
+            let pen = ThinPen::at(rect.left(), rect.width(), ppp).filter(|_| aliased);
             let Some(pen) = pen else {
                 painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
                 continue;
@@ -1670,7 +1684,7 @@ fn show_themed<R>(
         {
             ctx.memory_mut(|memory| memory.request_focus(stop));
         }
-        if own_focus {
+        if own_focus && qt {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
             focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
         }
@@ -1713,7 +1727,7 @@ fn show_themed<R>(
     slot.fill(ui, &part, drawn);
     let edge = Outline::Box(rect, painted.corner_radius);
     let hidden = egui::Stroke::new(painted.stroke.width, egui::Color32::TRANSPARENT);
-    let fill = edge.shapes(ui.painter(), Some(painted.fill), hidden, end);
+    let fill = edge.shapes_at(ui.painter(), Some(painted.fill), hidden, (end, None));
     ui.painter().set(ground, egui::Shape::Vec(fill));
     corners(ui, rect, &painted, backdrop, (&part, drawn));
     ctx.data_mut(|d| {
@@ -1736,6 +1750,28 @@ fn show_themed<R>(
         ctx.request_discard("a table's header ends otherwise at its top right corner");
     }
     out
+}
+
+/// Whether `r` lays a header's lines as Qt's `QHeaderView` does (`list.header_line_placement`
+/// `AliasedClipped`, K721): a line thinner than a device pixel as Qt's thin pen, a separator
+/// clipped to its title ([`in_title`]), the empty rest's line unclipped.
+fn aliased_clipped(r: &ResolvedTheme) -> bool {
+    r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
+}
+
+/// Whether `r` lays a line thinner than a device pixel as Qt's raster engine does
+/// (`layout.raster_rule` `QtRaster`, K252): the grid's lines below scale 1 ([`grid_line`]).
+fn qt_raster(r: &ResolvedTheme) -> bool {
+    r.layout.raster_rule == Some(RasterRule::QtRaster)
+}
+
+/// Whether `r` runs a view as Qt's item view runs it (`list.interaction` `QtItemView`): its
+/// current item, its keys, the pairing of presses at Qt's two levels and the wait a press starts
+/// ([`Rows::row`]). Where it is `None` the view is press-only: a press on a row chooses it
+/// ([`Look::chosen_by_press`]), egui's focus moves through its cells, its double click is egui's
+/// ([`Look::double_clicked`]), and it binds no key, timer or pairing rule of a platform.
+pub(crate) fn qt_item_view(r: &ResolvedTheme) -> bool {
+    r.list.interaction == Some(ListInteraction::QtItemView)
 }
 
 /// Whether the device columns `columns` of a line between titles, the first and the one past
@@ -1814,15 +1850,16 @@ struct Rise {
 /// thinner than a device pixel one device column or row at the floor of the scale times `c`, the middle of the
 /// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
 /// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
-/// the colour; else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the
-/// frame. `up` whole device pixels above that: a line between two rows of a scrolled body
-/// ([`Rise`]), `c` its place at rest.
+/// the colour, where `qt` (the theme states `layout.raster_rule` `QtRaster`, [`qt_raster`]);
+/// else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the frame. `up`
+/// whole device pixels above that: a line between two rows of a scrolled body ([`Rise`]), `c`
+/// its place at rest.
 fn grid_line(
     (c, up): (f32, f64),
     along: egui::Rangef,
     stroke: egui::Stroke,
     upright: bool,
-    pixels_per_point: f32,
+    (pixels_per_point, qt): (f32, bool),
 ) -> egui::Shape {
     let plain = || {
         let c = (f64::from(c) - up / f64::from(pixels_per_point)) as f32;
@@ -1833,7 +1870,7 @@ fn grid_line(
         }
     };
     let pen = ThinPen::at(c, stroke.width, pixels_per_point);
-    let Some(mut pen) = pen.filter(|_| pixels_per_point < 1.0) else {
+    let Some(mut pen) = pen.filter(|_| qt && pixels_per_point < 1.0) else {
         return plain();
     };
     pen.device -= up;
@@ -2036,9 +2073,11 @@ fn rest_of_header(
         let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         // one thinner than a device pixel one device column at the floor of the scale times its
         // column, at its share of the colour, not clipped (the empty area's own line, K458:
-        // floor(s (H + 199)); K454 from right to left: floor(s c2))
+        // floor(s (H + 199)); K454 from right to left: floor(s c2)), where the theme states
+        // `list.header_line_placement` `AliasedClipped` (K721)
         let ppp = ui.pixels_per_point();
-        let thin = ThinPen::at(line.left(), line.width(), ppp).and_then(|pen| {
+        let pen = ThinPen::at(line.left(), line.width(), ppp).filter(|_| aliased_clipped(r));
+        let thin = pen.and_then(|pen| {
             let along = DeviceBox::of_widget(line, ppp)?.y;
             DeviceBox::new(pen.across(), along, ppp)
                 .to_rect()
@@ -2165,7 +2204,8 @@ fn corners(
         squares.push(egui::Rect::from_two_pos(corner, centre));
     }
     layers::paint_outer_in(ui, part, drawn, &squares);
-    Outline::Box(rect, radius).paint(painter, None, frame.stroke, under_line(part));
+    let bed = (under_line(part), line_inset(part));
+    Outline::Box(rect, radius).paint_at(painter, None, frame.stroke, bed);
 }
 
 /// The query of a table's part in `state`, of an `alternate` row or not.
@@ -2405,8 +2445,11 @@ pub struct Look {
     /// The row a double click's second press went down on this pass, and its button
     /// ([`Look::double_clicked`]).
     double_clicked: Cell<Option<(usize, egui::PointerButton)>>,
+    /// Whether the view runs Qt's model of its current item, keys and presses
+    /// ([`qt_item_view`]); else a press chooses, with egui's own focus and double click.
+    qt: bool,
     /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
-    /// [`views::reveal_wait`]); none where the theme states no interval.
+    /// [`views::reveal_wait`]); none where the theme states no interval, or no Qt model.
     reveal_wait: Option<f64>,
     /// How far the body's rows begin below the table's room this pass ([`Cursor::scrolled`]).
     body_top: Cell<Option<f32>>,
@@ -2524,10 +2567,11 @@ struct Titled {
     sorted: Option<Sort>,
 }
 
-/// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
+/// A body row whose fills wait for the table's rectangle: its reserved shapes, its cells'
 /// rectangle as this pass laid them ([`laid_cells`]), the query of its parts, and whether it is
 /// striped, selected and hovered; its rectangles in the table's frame ([`body_shift`]).
 struct Pending {
+    /// The first of the [`ROW_PIECES`] shapes reserved one after the other for its fills.
     slot: egui::layers::ShapeIdx,
     /// The shape drawn just before the row's, and the next drawn after it: where the row has one,
     /// the line egui_extras draws in the gap above it, before it lays the row, and the one below
@@ -2602,6 +2646,7 @@ impl Look {
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             double_clicked: Cell::new(None),
+            qt: false,
             reveal_wait: None,
             body_top: Cell::new(None),
             by_removal: None,
@@ -2770,8 +2815,10 @@ impl Look {
     /// Ctrl+click, and passes over the row's click only where it is the pointer's
     /// (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose twice: a
     /// key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an AccessKit
-    /// `Click`, which egui reports as a click by no button) still choose. `None` in every other
-    /// pass, on a disabled row and without an atlas.
+    /// `Click`, which egui reports as a click by no button) still choose. All that where the theme
+    /// states `list.interaction` `QtItemView`; where it states none, the row a left press went
+    /// down on, whatever its selection and the press before. `None` in every other pass, on a
+    /// disabled row and without an atlas.
     #[must_use]
     pub fn chosen_by_press(&self) -> Option<usize> {
         self.by_press
@@ -2784,7 +2831,8 @@ impl Look {
     /// release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
     /// the body is laid: an application that selects at the press selects it alone here, as a
     /// row-selecting `QTableWidget` in `ExtendedSelection` does (K446, K447). `None` in every other
-    /// pass, for a release elsewhere and without an atlas.
+    /// pass, for a release elsewhere, where the theme states no `list.interaction` and without an
+    /// atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
@@ -2803,8 +2851,10 @@ impl Look {
     /// disabled row is paired as any other, spending the pair, but makes nothing current or
     /// selected and tells nothing; the click a `QTableWidget` tells at its release the table
     /// does not tell either, as egui reports no click of a widget in a disabled `Ui` (probe
-    /// Q11). egui's own `Response::double_clicked` keeps egui's rule. `None` in
-    /// every other pass and without an atlas.
+    /// Q11). egui's own `Response::double_clicked` keeps egui's rule. All that where the theme
+    /// states `list.interaction` `QtItemView`; where it states none, the enabled row egui tells a
+    /// double click of (`Response::double_clicked_by`, at the release), of the left, the right or
+    /// the middle button. `None` in every other pass and without an atlas.
     #[must_use]
     pub fn double_clicked(&self) -> Option<(usize, egui::PointerButton)> {
         self.double_clicked.get()
@@ -3229,7 +3279,7 @@ impl Look {
 
     /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line
     /// between two columns back, in a themed table set in the table's frame, the header's, across
-    /// each row of [`Rows::row`] as the rows' fills ([`Look::finish_rows`]), and the cells the
+    /// each row of [`Rows::row`] as the rows' fills (`Look::finish_rows`), and the cells the
     /// scope's hovered and active strokes, and in a
     /// disabled view or one without the focus letters a selected row in `list.item_label`'s colour
     /// of `SELECTED` with `DISABLED` and `UNFOCUSED_VIEW`.
@@ -3342,7 +3392,7 @@ impl Look {
         let layer = painter.layer_id();
         let shift = self.shift.get();
         let rise = self.rise.get();
-        let ppp = painter.pixels_per_point();
+        let ppp = (painter.pixels_per_point(), qt_raster(r));
         let mut done = Vec::new();
         for row in self.pending.take() {
             let mut rect = row.rect;
@@ -3350,8 +3400,13 @@ impl Look {
                 rect.min.x = rect.min.x.min(view.min);
                 rect.max.x = rect.max.x.max(view.max);
             }
-            let shapes = self.row_shapes(r, &row, rect.intersect(table));
-            painter.set(row.slot, egui::Shape::Vec(shapes));
+            let pieces = self.row_shapes(r, &row, rect.intersect(table));
+            let mut clips = Vec::with_capacity(ROW_PIECES);
+            for (at, (shapes, clip)) in (row.slot.0..row.end.0).zip(pieces) {
+                let at = egui::layers::ShapeIdx(at);
+                painter.set(at, egui::Shape::Vec(shapes));
+                clips.push((at, clip));
+            }
             // the gap above the row ends at its top; the one below begins at its bottom, which a
             // clipped cell taller than the row lays further down: as egui laid them
             let top = row.rect.top() + shift.y;
@@ -3360,8 +3415,15 @@ impl Look {
             let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
-                if let Some(view) = view {
-                    list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
+                for (at, clip) in clips {
+                    list.mutate_shape(at, |drawn| {
+                        if let Some(view) = view {
+                            widen(&mut drawn.clip_rect, view);
+                        }
+                        if let Some(clip) = clip {
+                            drawn.clip_rect = drawn.clip_rect.intersect(clip);
+                        }
+                    });
                 }
                 // the lines between two columns egui_extras draws in the row's cells, before
                 // their contents, where the column before is not resizable to them
@@ -3413,20 +3475,27 @@ impl Look {
         }
     }
 
-    /// The fills of the body row `row` across `rect`: `list.row`'s fill of its state where
-    /// stated, else the stripe; then `list.highlight` of its state with its margin, corners
-    /// and line, else egui's own hovered or selected row fill; over them, on the current item of
-    /// a focused view, `list.item_focus`'s.
-    fn row_shapes(&self, r: &ResolvedTheme, row: &Pending, rect: egui::Rect) -> Vec<egui::Shape> {
+    /// The fills of the body row `row` across `rect`, each piece in its own reserved shape
+    /// ([`ROW_PIECES`]) with where it is cut ([`clip_box`]; `None`: the row's own clip):
+    /// `list.row`'s fill of its state where stated, else the stripe; then `list.highlight` of its
+    /// state with its margin, corners and line, else egui's own hovered or selected row fill,
+    /// and the hovered cell's; over them, on the current item of a focused view,
+    /// `list.item_focus`'s.
+    fn row_shapes(
+        &self,
+        r: &ResolvedTheme,
+        row: &Pending,
+        rect: egui::Rect,
+    ) -> [Piece; ROW_PIECES] {
         let square = egui::CornerRadius::ZERO;
-        let mut shapes = Vec::new();
+        let mut fills = Vec::new();
         match reads::fill_of(&r.list.row(row.query), "list.row(NONE).fill")
             .ok()
             .flatten()
         {
-            Some(fill) => shapes.push(egui::Shape::rect_filled(rect, square, fill)),
+            Some(fill) => fills.push(egui::Shape::rect_filled(rect, square, fill)),
             None if row.striped => {
-                shapes.push(egui::Shape::rect_filled(rect, square, self.stripe));
+                fills.push(egui::Shape::rect_filled(rect, square, self.stripe));
             }
             None => {}
         }
@@ -3438,31 +3507,85 @@ impl Look {
         } else {
             None
         };
-        shapes.extend(self.highlight_shapes(r, row.query, rect, own));
-        if let Some((q, cell)) = row.hovered_cell {
+        let mut lit = self.highlight_shapes(r, row.query, rect, own);
+        let mut fills_clip = None;
+        if let Some((held, edges)) = self.edge_rows(r, row, rect, own) {
+            fills_clip = Some(held);
+            lit.0.extend(edges);
+            let across = lit.1.map_or(held.x_range(), |clip| clip.x_range());
+            lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
+        }
+        let cell = row.hovered_cell.map_or_else(Piece::default, |(q, cell)| {
             let own = row.hovered.then_some(hover);
-            shapes.extend(self.highlight_shapes(r, q, cell.intersect(rect), own));
+            self.highlight_shapes(r, q, cell.intersect(rect), own)
+        });
+        let focus = row.current.map_or_else(Piece::default, |(q, cell)| {
+            let part = r.list.item_focus(q);
+            let cell = cell.intersect(rect);
+            let clip = clip_box(&part, inset(cell, &part), self.measure.pixels_per_point());
+            let home = "list.item_focus(FOCUSED).fill";
+            (item_focus_shapes(&self.measure, &part, cell, home), clip)
+        });
+        [(fills, fills_clip), lit, cell, focus]
+    }
+
+    /// Where the theme states a selected row's edge fills (`list.selected_edge_fills`,
+    /// kde-more.md K747 to K752), the device rows the selected `row` holds, from its top edge's
+    /// end to its bottom edge's ([`edge_cut`]), as the box its fills and highlight are cut to;
+    /// and over each device row an edge cuts that the row holds, across the highlight's box in
+    /// `rect`, `list.selected_edge_fill`'s colour for its scale, edge and share, else the
+    /// highlight's fill (stated, or `own`). `None` for a row not selected, or where the theme
+    /// states no edge fills.
+    fn edge_rows(
+        &self,
+        r: &ResolvedTheme,
+        row: &Pending,
+        rect: egui::Rect,
+        own: Option<egui::Color32>,
+    ) -> Option<(egui::Rect, Vec<egui::Shape>)> {
+        if !row.selected || r.list.selected_edge_fills.is_none() {
+            return None;
         }
-        if let Some((q, cell)) = row.current {
-            shapes.extend(item_focus_shapes(
-                &self.measure,
-                &r.list.item_focus(q),
-                cell.intersect(rect),
-                "list.item_focus(FOCUSED).fill",
-            ));
-        }
-        shapes
+        let highlight = r.list.highlight(row.query);
+        let plain = reads::fill_of(&highlight, "list.highlight(SELECTED).fill")
+            .ok()
+            .flatten()
+            .or(own);
+        let across = inset(rect, &highlight).x_range();
+        let ppp = self.measure.pixels_per_point();
+        let scale = native_theme_egui::pixels::device_scale(ppp);
+        let points = |device: f64| (device / scale) as f32;
+        let mut shapes = Vec::new();
+        let mut end_of = |edge: RowEdge, y: f32| {
+            let cut = edge_cut(y, scale, edge);
+            if let Some((top, cover)) = cut.held {
+                let tint = r.list.selected_edge_fill(row.query, ppp, edge, cover);
+                if let Some(colour) = tint.map(reads::to_color32).or(plain) {
+                    let rows = egui::Rangef::new(points(top), points(top + 1.0));
+                    // a mesh, not a feathered rectangle: its edges lie on the device row's, which
+                    // it fills whole
+                    let mut mesh = egui::Mesh::default();
+                    mesh.add_colored_rect(egui::Rect::from_x_y_ranges(across, rows), colour);
+                    shapes.push(egui::Shape::mesh(mesh));
+                }
+            }
+            points(cut.end)
+        };
+        let top = end_of(RowEdge::Top, row.rect.top());
+        let bottom = end_of(RowEdge::Bottom, row.rect.bottom());
+        let held = egui::Rect::from_x_y_ranges(egui::Rangef::EVERYTHING, top..=bottom);
+        Some((held, shapes))
     }
 
     /// `list.highlight`'s fill and line asked with `q` in `rect` with its margin and corners,
-    /// where it states no fill `own`.
+    /// where it states no fill `own`, and where they are cut ([`clip_box`]).
     fn highlight_shapes(
         &self,
         r: &ResolvedTheme,
         q: ListQuery,
         rect: egui::Rect,
         own: Option<egui::Color32>,
-    ) -> Vec<egui::Shape> {
+    ) -> Piece {
         let square = egui::CornerRadius::ZERO;
         let highlight = r.list.highlight(q);
         let fill = reads::fill_of(&highlight, "list.highlight(HOVER).fill")
@@ -3479,10 +3602,67 @@ impl Look {
             (Some(width), Some(colour)) => egui::Stroke::new(width, colour),
             _ => egui::Stroke::NONE,
         };
+        let clip = clip_box(&highlight, lit, self.measure.pixels_per_point());
         let lit = Outline::Box(lit, corners);
-        lit.shapes(&self.measure, fill, line, under_line(&highlight))
+        let bed = (under_line(&highlight), line_inset(&highlight));
+        (lit.shapes_at(&self.measure, fill, line, bed), clip)
     }
 }
+
+/// Where a selected row's `edge`, `y` points below the window's top, cuts a device row at
+/// `scale`, which Breeze gives whole to the row holding its centre (kde-more.md K747, K749,
+/// K751).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EdgeCut {
+    /// Where the selected row's device rows end at the edge, in device pixels: the cut row's far
+    /// side where the selected row holds it, its near side where the neighbour does, the edge's
+    /// own place where it lies on a device edge.
+    end: f64,
+    /// The cut device row's top, in device pixels, and the selected row's share of it, where the
+    /// selected row holds it.
+    held: Option<(f64, f32)>,
+}
+
+/// The device row `edge` cuts ([`EdgeCut`]), from the edge's place in the window, s × y, `y`
+/// counted from the window's top, not the view's or the content's: the selected row's share
+/// of that device row is fract(s × y) at its bottom edge and 1 − fract(s × y) at its top. A
+/// share of 1/2 to the hundredth is a tie, which goes to the upper row (K748, K751): at the top
+/// edge to the neighbour, at the bottom to the selected row. A share of 0 or 1 to the hundredth
+/// leaves no row cut. At 0.7, where core's `ListWidget::selected_edge_fills` says a tie may go to
+/// either row and no row states which, the tie goes to the upper row too, the rule every
+/// measured scale shows (K748 below 1, K751 above it): the row is plain either way, as no theme
+/// states a tint for a share of 1/2 there.
+fn edge_cut(y: f32, scale: f64, edge: RowEdge) -> EdgeCut {
+    let at = scale * f64::from(y);
+    let row = at.floor();
+    let fract = at - row;
+    let top = edge == RowEdge::Top;
+    let cover = if top { 1.0 - fract } else { fract };
+    let hundredths = (cover * HUNDREDTHS).round();
+    if hundredths < 1.0 || hundredths > HUNDREDTHS - 1.0 {
+        return EdgeCut {
+            end: at.round(),
+            held: None,
+        };
+    }
+    let half = HUNDREDTHS * 0.5;
+    let held = hundredths > half || (hundredths >= half && !top);
+    let end = if top == held { row } else { row + 1.0 };
+    EdgeCut {
+        end,
+        held: held.then_some((row, cover as f32)),
+    }
+}
+
+/// The hundredths a selected row's share of the device row its edge cuts is matched to
+/// (`ListWidget::selected_edge_fill`, K747 to K752).
+const HUNDREDTHS: f64 = 100.0;
+
+/// How many shapes a body row reserves for its fills ([`Look::row_shapes`]).
+const ROW_PIECES: usize = 4;
+
+/// The shapes of one piece of a body row's fills, and where they are cut ([`clip_box`]).
+type Piece = (Vec<egui::Shape>, Option<egui::Rect>);
 
 /// The room a sorted title's arrow takes before the trailing padding: its box and
 /// `list.sort_arrow_gap`; none without an arrow.
@@ -3566,10 +3746,12 @@ impl Rows<'_> {
     /// cell's sides and 1 inside its top and bottom, on an unselected row alone); no row or cell
     /// of the table carries a leading icon of its own (a cell's contents are the application's),
     /// so the box is the whole cell; the fills cut to the table's rectangle, as egui_extras cuts
-    /// its own. A press on the row focuses it.
+    /// its own. Where the theme states Qt's item view, a press on the row focuses it.
     ///
-    /// The current item (kde-more.md K271, K273), a cell, is the table's, kept from pass to pass
-    /// whatever the selection, under every preset (the other platforms' rules are 0.8.4's): a
+    /// Where the theme states `list.interaction` `QtItemView` (kde-breeze), the current item
+    /// (kde-more.md K271, K273), a cell, is the table's, kept from pass to pass whatever the
+    /// selection; where it states none, the table has no current item, binds no key, and a
+    /// left press chooses its row, egui's own double click reported as one. Under Qt's view: a
     /// press on a cell makes it current, the one the press began on, or the nearest across where
     /// it began between two, with any button, and a right or a middle click on an enabled row
     /// the application does not show selected reports a click as a left one, the application
@@ -3716,6 +3898,9 @@ impl Rows<'_> {
         add: impl FnOnce(&mut TableRow<'_, '_>),
     ) -> egui::Response {
         let slot = self.painter.add(egui::Shape::Noop);
+        for _ in 1..ROW_PIECES {
+            let _ = self.painter.add(egui::Shape::Noop);
+        }
         // drawn in the body, not under the header; none where no line is drawn between rows,
         // where the shape before is the row before's own
         let above = slot
@@ -3773,16 +3958,28 @@ impl Rows<'_> {
                     .into_iter()
                     .find(|&button| i.pointer.button_pressed(button))
             });
+            // under egui's own model a left press chooses its row, the others nothing
             if let Some(button) = button {
-                self.look.by_press.set(Some((
-                    index,
-                    button,
-                    self.pressed(index, button, selected),
-                )));
+                let chose = if self.look.qt {
+                    self.pressed(index, button, selected)
+                } else {
+                    button == egui::PointerButton::Primary
+                };
+                self.look.by_press.set(Some((index, button, chose)));
+            }
+        }
+        // egui's own double click, of any of the three buttons, where the view runs no Qt model
+        if !self.look.qt && !disabled {
+            use egui::PointerButton::{Middle, Primary, Secondary};
+            let doubled = [Primary, Secondary, Middle]
+                .into_iter()
+                .find(|&button| response.double_clicked_by(button));
+            if let Some(button) = doubled {
+                self.look.double_clicked.set(Some((index, button)));
             }
         }
         let double = self.look.cursor.get().kept;
-        if !disabled && !selected && other && !response.clicked() && !double {
+        if self.look.qt && !disabled && !selected && other && !response.clicked() && !double {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         if response.clicked_by(egui::PointerButton::Primary)
@@ -3794,7 +3991,10 @@ impl Rows<'_> {
         // event filter, which would drop the one that keeps the focus at Escape (K381); a double
         // click's second press and its release leave it on the current item's cell, where a key
         // moved it since the first too (K560), once the body is laid ([`Look::refocus`])
-        if (pressed || !disabled && (response.clicked() || other)) && !response.has_focus() {
+        if self.look.qt
+            && (pressed || !disabled && (response.clicked() || other))
+            && !response.has_focus()
+        {
             let cursor = self.look.cursor.get();
             if cursor.kept || cursor.second {
                 self.look.refocus.set(true);
@@ -3920,10 +4120,11 @@ impl Rows<'_> {
     /// Whether `response`'s click this pass was made with Ctrl held, which the application turns
     /// the row's selection over by: a key's choice as the key was pressed, which a body that lays
     /// the rows in view alone reports in a later pass, where it lays the row; a press's as the
-    /// pass holds it (`Modifiers::ctrl`).
+    /// pass holds it (`Modifiers::ctrl`). Where the theme states no Qt item view
+    /// (`list.interaction`), `false`: egui's own widgets turn nothing over at Ctrl.
     pub fn clicked_with_ctrl(&self, response: &egui::Response) -> bool {
         self.key_click(response)
-            .unwrap_or_else(|| response.ctx.input(|i| i.modifiers.ctrl))
+            .unwrap_or_else(|| self.look.qt && response.ctx.input(|i| i.modifiers.ctrl))
     }
 
     /// Whether `response`'s click this pass is a key's choice ([`Rows::row`]), not a press: an
@@ -4047,7 +4248,10 @@ impl Rows<'_> {
                 })
             })
         });
-        if pressed && let Some(at) = origin {
+        if self.look.qt
+            && pressed
+            && let Some(at) = origin
+        {
             let off = |rect: &egui::Rect| (rect.x_range().clamp(at.x) - at.x).abs();
             let place = cells
                 .iter()

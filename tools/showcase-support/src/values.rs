@@ -551,7 +551,14 @@ fn global_value(
                     walk(json, segments.get(..at).unwrap_or_default()),
                     Walk::Found(serde_json::Value::Null, _)
                 );
-            if unstated_field || (at >= 2 && is_property(&property_path(rest))) {
+            // a side a part's padding or margin leaves out: the serialised form holds the stated
+            // sides alone (`tooltip.panel.padding.bottom` of a padding stated left and right)
+            let side_left_out = at >= 3
+                && rest.len() == 1
+                && is_property(&property_path(
+                    segments.get(at.saturating_sub(1)..).unwrap_or_default(),
+                ));
+            if unstated_field || side_left_out || (at >= 2 && is_property(&property_path(rest))) {
                 Ok(LeafValue::text(NOT_STATED.to_string()))
             } else {
                 return None;
@@ -1415,6 +1422,24 @@ mod tests {
     /// included; one such a rule wrote reads as the query returns it; a text
     /// style named whole is masked. At the rest state nothing is masked or
     /// marked.
+    /// A static part's padding stated on some sides: the sides left out are unstated, not an
+    /// unknown home (kde-breeze's inline code, stated on its left and right, K192).
+    #[test]
+    fn a_padding_side_left_out_is_not_stated() -> Result {
+        let (r, json) = kde_breeze_light()?;
+        let value = |home: &str| text(&r, &json, home);
+        assert!(r.rich_text.code.stated.contains(PartStated::PADDING_LEFT));
+        assert!(!r.rich_text.code.stated.contains(PartStated::PADDING_TOP));
+        assert_eq!(
+            value("rich_text.code.padding.left")?,
+            format!("{} px", r.rich_text.code.padding.left)
+        );
+        assert_eq!(value("rich_text.code.padding.top")?, NOT_STATED);
+        assert_eq!(value("rich_text.code.padding.bottom")?, NOT_STATED);
+        assert!(value("rich_text.code.padding.middle").is_err());
+        Ok(())
+    }
+
     #[test]
     fn a_state_shows_only_what_its_rules_wrote() -> Result {
         let (r, json) = kde_breeze_light()?;

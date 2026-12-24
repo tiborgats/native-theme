@@ -55,8 +55,13 @@ struct Seen {
 /// characters 2 to 7 selected, the cursor at 7, or with the cursor at 3 alone; then what it is
 /// after each of two passes that press Escape and a pass at rest.
 fn escaped(kind: Kind, selected: bool) -> Res<Vec<Seen>> {
+    escaped_under(native_theme::Preset::KdeBreeze, kind, selected)
+}
+
+/// [`escaped`] under `preset`'s atlas.
+fn escaped_under(preset: native_theme::Preset, kind: Kind, selected: bool) -> Res<Vec<Seen>> {
     let ctx = bare_context();
-    preset_atlas(native_theme::Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(preset)?.install(&ctx);
     let id = egui::Id::unique("field");
     let mut text = kind.text();
     let mut focused = false;
@@ -219,6 +224,24 @@ fn escape_leaves_a_focused_field_as_it_is() -> Res<()> {
                 "{kind:?}, selected {selected}: {seen:?}"
             );
         }
+    }
+    Ok(())
+}
+
+/// N5 (`input.interaction`): adwaita states none, so its field is egui's at Escape: the first
+/// press lets the focus go, where kde-breeze's (`QLineEdit`) keeps it.
+#[test]
+fn escape_is_eguis_where_the_theme_states_no_line_edit() -> Res<()> {
+    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(adwaita.input.interaction, None, "adwaita states none");
+    for kind in [Kind::Single, Kind::Multi] {
+        let seen = escaped_under(native_theme::Preset::Adwaita, kind, true)?;
+        let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
+        assert_eq!(focus, [false, false, false], "{kind:?}: adwaita");
+        let seen = escaped_under(native_theme::Preset::KdeBreeze, kind, true)?;
+        let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
+        assert_eq!(focus, [true, true, true], "{kind:?}: kde-breeze");
     }
     Ok(())
 }

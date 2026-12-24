@@ -6,8 +6,8 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle,
-    WidgetState, qt_aliased_rect,
+    DateTablePlacement, DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated,
+    TextStyle, WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::pixels::{device_scale, device_span_at};
 use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
@@ -19,8 +19,8 @@ use crate::{reads, scope, text};
 pub(super) const COLUMNS: usize = 7;
 /// A week in days.
 pub(super) const WEEK: i64 = COLUMNS as i64;
-/// The grid's rows of days, the weeks that hold any month and a day before it (kwidgetsaddons
-/// `kdatetable.cpp`, `m_numWeekRows` less the row of names).
+/// The grid's rows of days, the weeks that hold any month and a day before it (kde-more.md
+/// K487: seven rows, the names' and six weeks).
 pub(super) const WEEKS: usize = 6;
 /// The weight of a bold face (CSS Fonts 4, `font-weight: bold`).
 const BOLD: u16 = 700;
@@ -281,7 +281,8 @@ pub(super) fn in_year(date: Date, year: i16) -> Option<Date> {
 
 /// The dates of the grid that shows `date`'s month, row by row, the first column `first`:
 /// the month starts in the first row, in the second where its first day is the first column's
-/// (`kdatetable.cpp`, `KDateTable::setDate`); `None` where jiff holds no such date.
+/// (as KDE's day table is taken to lay them, not measured: a `[measure 0.8.3]` entry in
+/// `docs/todo.md`, the connectors' source citations); `None` where jiff holds no such date.
 pub(super) fn dates(date: Date, first: Weekday) -> Vec<Option<Date>> {
     let start = date.first_of_month();
     let before = match i64::from(start.weekday().since(first)) {
@@ -394,6 +395,11 @@ pub(super) struct Look {
     /// ([`row_height`]).
     stated_row: bool,
     extra: Option<f32>,
+    /// Whether the theme states `KDateTable`'s placement (`calendar.table_placement`): the rows
+    /// of a seventh of the window's height below 1 ([`row_height`]) and the end of the names'
+    /// ground and line ([`names_last_from_one`], [`names_below_one`]); else the rows are their
+    /// own height and both span the row.
+    kdate_table: bool,
     rtl: bool,
 }
 
@@ -516,6 +522,9 @@ impl Look {
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
+            kdate_table: r.is_some_and(|r| {
+                r.calendar.table_placement == Some(DateTablePlacement::KDateTable)
+            }),
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
             day,
         }
@@ -541,10 +550,10 @@ impl Look {
     }
 
     /// The height of each row at `pixels_per_point` in a popup `window` high where the grid is
-    /// at its own height: where the theme states the rows' height, Qt's ([`row_height`]);
-    /// else, or before the popup's height is known, the rows' own.
+    /// at its own height: where the theme states the rows' height and `KDateTable`'s placement,
+    /// Qt's ([`row_height`]); else, or before the popup's height is known, the rows' own.
     fn row_height(&self, pixels_per_point: f32, window: Option<f32>) -> f64 {
-        match window.filter(|_| self.stated_row) {
+        match window.filter(|_| self.stated_row && self.kdate_table) {
             Some(window) => row_height(device_scale(pixels_per_point), self.row, f64::from(window)),
             None => f64::from(self.row),
         }
@@ -588,7 +597,7 @@ impl Look {
         let left = f64::from(rect.left().round() - panel.x.round());
         let to_points = |device: f64| (device / scale) as f32;
         let mut line = None;
-        if scale < 1.0 {
+        if self.kdate_table && scale < 1.0 {
             let top = f64::from(rect.top().round() - panel.y.round());
             for layer in names_below_one(scale, width, left, top, height, self.rtl) {
                 let place = egui::Rect::from_min_max(
@@ -611,10 +620,15 @@ impl Look {
             // a pen round the middle of the row's last-but-one line: the rows of pixels whose
             // middle it covers, its lower edge included
             let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
-            // the ground and the line end on KDE's last column ([`names_last_from_one`]), never
-            // short of the table's left edge
-            let last = names_last_from_one(scale, width, left, self.rtl);
-            let right = to_points(origin.0 + last + 1.0).max(rect.left());
+            // where the theme states it the ground and the line end on KDE's last column
+            // ([`names_last_from_one`]), never short of the table's left edge, else at the row's
+            // right edge
+            let right = if self.kdate_table {
+                let last = names_last_from_one(scale, width, left, self.rtl);
+                to_points(origin.0 + last + 1.0).max(rect.left())
+            } else {
+                rect.right()
+            };
             let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
             let pen = egui::Rect::from_min_max(
                 egui::pos2(rect.left(), on_pixel(middle - half)),
@@ -835,10 +849,11 @@ pub(super) fn show(
     act
 }
 
-/// What the keys of this pass do to the grid `id` while it has the focus (`kdatetable.cpp`,
-/// `KDateTable::keyPressEvent`): Up and Down a week, Left, Right, Minus and Plus a day, the same
-/// ways from right to left, N today, Enter and Return take the day. The keys are used; a step to
-/// a date jiff does not hold is none.
+/// What the keys of this pass do to the grid `id` while it has the focus: Up and Down a week,
+/// Left and Right a day, the same ways from right to left (kde-more.md K235); Minus and Plus a
+/// day, N today, Enter and Return take the day, as KDE's day table is taken to answer them (not
+/// measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations). The
+/// keys are used; a step to a date jiff does not hold is none.
 fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
         return None;

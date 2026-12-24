@@ -302,8 +302,9 @@ fn the_frame_and_a_row_are_filled_as_far_as_their_align_says() -> TestResult {
             Preset::KdeBreeze,
             &format!(
                 "[[widgets.list.rules]]\nstates = []\ncontainer.fill = \"#ff00ff\"\n\
-                 container.{stroke}\n\n[[widgets.list.rules]]\nstates = [\"selected\"]\n\
-                 highlight.fill = \"#0000ff\"\nhighlight.{stroke}\n"
+                 container.{stroke}\ncontainer.stroke_inset = 1.0\n\n\
+                 [[widgets.list.rules]]\nstates = [\"selected\"]\n\
+                 highlight.fill = \"#0000ff\"\nhighlight.{stroke}\nhighlight.stroke_inset = 1.0\n"
             ),
         );
         let ctx = installed_still(&theme);
@@ -1262,6 +1263,63 @@ fn the_hover_at_scale_2_is_breezes() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K217, K449: a hovered table cell's highlight, whose pen lies on the cell's edge,
+/// is cut to the cell's box on whole device pixels (`PartStyle::clip`), so its outer half and
+/// the share of a pixel outside a fractional edge are not drawn: one shape of the row holds it,
+/// its clip narrower than the row, round the pointer, on whole device pixels.
+#[test]
+fn a_hovered_cells_highlight_is_cut_to_its_box_on_device_pixels() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for scale in [1.0, 0.75] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(scale);
+        let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let row = d.rows.get(1).ok_or("row 1")?.rect;
+        let at = egui::pos2(row.left() + 20.0, row.center().y);
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(at)],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = drawn_at(&ctx, hover.clone(), true, None);
+        let (out, _) = drawn_at(&ctx, hover, true, None);
+        // the cell's highlight: one of the row's pieces, a shape of shapes round the pointer
+        let narrow = |r: egui::Rect| r.contains(at) && r.width() < 0.75 * row.width();
+        let cut: Vec<egui::Rect> = out
+            .shapes
+            .iter()
+            .filter(|s| match &s.shape {
+                egui::Shape::Vec(v) => !v.is_empty() && narrow(s.shape.visual_bounding_rect()),
+                _ => false,
+            })
+            .map(|s| s.clip_rect)
+            .collect();
+        assert_eq!(
+            cut.len(),
+            1,
+            "{scale}: the hovered cell's highlight, {cut:?}"
+        );
+        for clip in cut {
+            assert!(
+                narrow(clip),
+                "{scale}: {clip:?}, the row's clip, not the cell's"
+            );
+            for v in [clip.min.x, clip.min.y, clip.max.x, clip.max.y] {
+                let device = v * scale;
+                assert!(
+                    (device - device.round()).abs() < 1e-3,
+                    "{scale}: {clip:?} off the device pixels"
+                );
+            }
+            assert!(
+                clip.height() <= row.height() + 1.0,
+                "{scale}: {clip:?} in {row:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The colour `text` is painted in.
 fn lettered(out: &egui::FullOutput, text: &str) -> Result<egui::Color32, String> {
     let t = painted_text(out, text)?;
@@ -1806,6 +1864,79 @@ fn below_one_the_line_after_the_last_title_is_one_device_column() -> TestResult 
     Ok(())
 }
 
+/// K458's thin line is the theme's `list.header_line_placement`: kde-breeze with the datum taken
+/// away draws the line after the last title below scale 1 as laid, in the separator's own
+/// colour, and no line at the scale's share of it.
+#[test]
+fn the_headers_lines_are_qts_where_the_theme_states_their_placement() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let unstated =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.list.header_line_placement = None);
+    let r = light(&kde);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("a separator")?;
+    for s in [0.8_f32, 0.75, 0.5] {
+        let drawn = |theme: &NtTheme| {
+            let ctx = installed_still(theme);
+            ctx.set_pixels_per_point(s);
+            let (out, _, _) = beside_the_header(&ctx, (true, 2));
+            let all = rects(&out);
+            let thin = all
+                .iter()
+                .any(|d| d.fill == between.gamma_multiply(whole_pass(1.0, s)));
+            let own = all.iter().any(|d| d.fill == between);
+            (thin, own)
+        };
+        assert!(drawn(&kde).0, "{s}: kde-breeze's thin line");
+        assert_eq!(drawn(&unstated), (false, true), "{s}: unstated");
+    }
+    Ok(())
+}
+
+/// Review AG, M1 (K252): the grid's thin pen below scale 1 is the theme's `layout.raster_rule`:
+/// adwaita at 0.75, its table's column line a point wide in the list scope, draws it as egui's
+/// own line, and as one device column at the scale's share of its colour only where a patch
+/// states `QtRaster`.
+#[test]
+fn the_grids_thin_pen_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
+    use native_theme_egui::native_theme::RasterRule;
+    let own = NtTheme::preset(Preset::Adwaita);
+    let qt = NtTheme::preset(Preset::Adwaita)
+        .with_transform(|r| r.layout.raster_rule = Some(RasterRule::QtRaster));
+    let s = 0.75_f32;
+    let drawn = |theme: &NtTheme| {
+        let ctx = installed_still(theme);
+        ctx.set_pixels_per_point(s);
+        let mut column = None;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                column = Some(ui.visuals().table.column_stroke);
+            });
+        });
+        let column = column.ok_or("the list scope")?;
+        assert_eq!(column.width, 1.0, "adwaita's column line a point wide");
+        let colour = column.color;
+        let mut out = None;
+        for _ in 0..3 {
+            let mut d = Drawn::default();
+            out = Some(pass(&ctx, idle(), |ui| {
+                table(Table::new(ui).focused(false), None, None, &mut d);
+            }));
+        }
+        let out = out.ok_or("a pass")?;
+        let thin = rects(&out)
+            .iter()
+            .any(|d| d.fill == colour.gamma_multiply(whole_pass(1.0, s)));
+        let line = flat(&out.shapes).iter().any(|shape| {
+            matches!(shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == colour)
+        });
+        Ok::<_, &str>((thin, line))
+    };
+    assert_eq!(drawn(&own)?, (false, true), "unstated: egui's line");
+    assert_eq!(drawn(&qt)?, (true, false), "QtRaster: Qt's thin pen");
+    Ok(())
+}
+
 /// The rest ends where the view does, at a vertical bar that takes room; a table no wider than
 /// its columns has none.
 #[test]
@@ -1981,6 +2112,22 @@ fn top_at(out: &egui::FullOutput, p: egui::Pos2) -> Option<egui::Color32> {
                 egui::Shape::Rect(r) if r.fill.a() > 0 && inside_rounded(&r, p) => {
                     top = Some(r.fill);
                 }
+                // a fill on Qt's path (`pixels::rounded_box`): a convex polygon
+                egui::Shape::Path(path) if path.closed && path.fill.a() > 0 => {
+                    let n = path.points.len();
+                    let sides = (0..n).filter_map(|i| {
+                        let (a, b) = (path.points.get(i)?, path.points.get((i + 1) % n)?);
+                        Some((*b - *a).x * (p - *a).y - (*b - *a).y * (p - *a).x)
+                    });
+                    let (mut neg, mut pos) = (false, false);
+                    for side in sides {
+                        neg |= side < 0.0;
+                        pos |= side > 0.0;
+                    }
+                    if n > 2 && !(neg && pos) {
+                        top = Some(path.fill);
+                    }
+                }
                 egui::Shape::Mesh(m) => {
                     for t in m.indices.chunks(3) {
                         let v = |i: Option<&u32>| {
@@ -2085,13 +2232,16 @@ fn the_four_corners_at_rest_and_half_scrolled() -> TestResult {
                 );
             }
         }
+        // the pen of 1 centred on the frame's stated 0.5005 in (probe FP)
+        let reach = pen_reach(&r.list.container(q(S::NONE, false)));
+        let lined = gridded(egui::emath::GuiRounding::round_to_pixels(frame, 1.0).expand(reach));
         let line = flat(&out.shapes)
             .into_iter()
-            .filter(|s| {
-                matches!(s, egui::Shape::Rect(r)
-                    if r.stroke.width > 0.0
-                        && r.stroke.color != egui::Color32::TRANSPARENT
-                        && r.rect == egui::emath::GuiRounding::round_to_pixels(frame, 1.0))
+            .filter_map(|s| as_rect(&s))
+            .filter(|r| {
+                r.stroke.width > 0.0
+                    && r.stroke.color != egui::Color32::TRANSPARENT
+                    && gridded(r.rect) == lined
             })
             .count();
         assert_eq!(line, 1, "offset {offset}: the frame's line once");
@@ -2114,7 +2264,7 @@ fn a_translucent_frame_line_is_drawn_once() -> TestResult {
     let lines: Vec<usize> = shapes
         .iter()
         .enumerate()
-        .filter(|(_, s)| matches!(s, egui::Shape::Rect(r) if r.stroke.color == line && r.stroke.width > 0.0))
+        .filter(|(_, s)| as_rect(s).is_some_and(|r| r.stroke.color == line && r.stroke.width > 0.0))
         .map(|(at, _)| at)
         .collect();
     assert_eq!(lines.len(), 1, "one line: {lines:?}");
@@ -6353,6 +6503,8 @@ fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
 /// #d3d6d9 over Base, at 0.6 #dcdee1 over Base and #d9dbde over AlternateBase. The edges are the
 /// table's frame's, the header's, where the table draws its rows (`body_shift`): the body's
 /// top at rest below the header and its line, each row's edge as far from it as egui laid it.
+/// The theme's tints of a selected alternate row's edge rows (`list.selected_edge_fills`, probe
+/// Q32) are taken away here: [`a_selected_alternate_rows_edge_rows_are_q32s`] reads them.
 #[test]
 fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
     let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
@@ -6368,8 +6520,10 @@ fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
     let mut used = [false; 3];
     for grid in [false, true] {
         for s in [0.75_f32, 0.6] {
-            let theme = NtTheme::preset(Preset::KdeBreeze)
-                .with_transform(move |r| r.list.grid_shown = Some(grid));
+            let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(move |r| {
+                r.list.grid_shown = Some(grid);
+                r.list.selected_edge_fills = None;
+            });
             let ctx = installed_still(&theme);
             ctx.set_pixels_per_point(s);
             let mut d = Drawn::default();
@@ -6436,5 +6590,166 @@ fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
         }
     }
     assert_eq!(used, [true; 3], "each reading of the line met");
+    Ok(())
+}
+
+/// Probe Q32's tints of kde-breeze light (kde-more.md K747, K751; `SELECTED_EDGE_FILLS`): at a
+/// scale, the top edge or not, and the selected row's share of the device row in hundredths, the
+/// colour with the view's focus and without it.
+const Q32_LIGHT: [(f32, bool, u8, &str, &str); 14] = [
+    (0.9, true, 60, "#46b1e9", "#c4e1f5"),
+    (0.9, true, 70, "#48b2ea", "#c5e1f5"),
+    (0.9, true, 80, "#49b3e9", "#c5e2f5"),
+    (0.9, true, 90, "#45b1e9", "#c4e0f5"),
+    (0.9, false, 50, "#42b0e9", "#c3e0f5"),
+    (0.9, false, 60, "#46b1e9", "#c4e1f5"),
+    (0.9, false, 70, "#47b2ea", "#c5e2f5"),
+    (0.9, false, 80, "#48b2ea", "#c5e2f5"),
+    (0.9, false, 90, "#44b1e9", "#c5e1f5"),
+    (0.75, true, 75, "#4cb3eb", "#c7e1f5"),
+    (0.75, false, 50, "#49b2ea", "#c5e2f5"),
+    (0.75, false, 75, "#4cb4eb", "#c7e2f5"),
+    (1.25, true, 75, "#42b0ea", "#c3e1f5"),
+    (1.25, false, 75, "#42b0ea", "#c3e1f5"),
+];
+
+/// Probe Q32 (kde-more.md K747, K748, K751, #164): the device row that holds an edge of a
+/// selected alternate row of a kde-breeze light table without its grid, the body at rest and
+/// scrolled, its first row made taller by each 1/32 of a point (egui lays a row on 1/32 of a
+/// point) up to 10 at 0.9 and 4 at the others, where s / 32 steps through every 1/320 or 1/128
+/// of a device pixel, so that the selected row's edges cut their device rows at every share Q32
+/// read to the hundredth: Breeze gives the device row
+/// to the row holding its centre and a tie to the upper row, so where the selected row covers
+/// more than half of it, or half at its bottom edge, Q32's tint for the scale, edge and share
+/// (`ListWidget::selected_edge_fill`), else the selection's plain fill; where it covers less, or
+/// half at its top edge, the neighbour's plain colour, the view's Base. The share comes from the
+/// edge's place in the window, s × y: 1.5's top edge at a share of 1/2 is the neighbour's, not
+/// the highlight's.
+#[test]
+fn a_selected_alternate_rows_edge_rows_are_q32s() -> TestResult {
+    let theme =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.list.grid_shown = Some(false));
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    let (base, alternate) = (hex("#ffffff")?, hex("#f7f7f7")?);
+    let mut seen_tie = [false; 2];
+    let mut tinted = [false; Q32_LIGHT.len()];
+    for s in [0.9_f32, 0.75, 1.25, 1.5] {
+        let scale = native_theme_egui::pixels::device_scale(s);
+        for focused in [true, false] {
+            let plain = hex(if focused { "#3daee9" } else { "#c2e0f5" })?;
+            let ctx = installed_still(&theme);
+            ctx.set_pixels_per_point(s);
+            // the selected row 3's place and the picture, the first row `extra` taller
+            let drawn = |extra: f32, offset: f32| {
+                let mut out = None;
+                for _ in 0..3 {
+                    out = Some(pass(&ctx, idle(), |ui| {
+                        Table::new(ui)
+                            .focused(focused)
+                            .striped(true)
+                            .show(|builder, look| {
+                                builder
+                                    .column(Column::exact(80.0))
+                                    .column(Column::exact(80.0))
+                                    .max_scroll_height(200.0)
+                                    .vertical_scroll_offset(offset)
+                                    .header(look.header_height(), |mut row| {
+                                        let _ = look.title(&mut row, "Name", None);
+                                    })
+                                    .body(|mut body| {
+                                        let rows: Rows<'_> = look.body(&mut body);
+                                        for i in 0..12 {
+                                            let more = if i == 0 { extra } else { 0.0 };
+                                            body.row(look.row_height() + more, |row| {
+                                                let _ = rows.row(row, i == 3, |row| {
+                                                    row.col(|ui| {
+                                                        ui.label(format!("row {i}"));
+                                                    });
+                                                    row.col(|ui| {
+                                                        ui.label("cell");
+                                                    });
+                                                });
+                                            });
+                                        }
+                                    });
+                            });
+                    }));
+                }
+                let out = out?;
+                let drawn = rects(&out);
+                let lit = drawn
+                    .iter()
+                    .find(|d| d.fill == plain && d.rect.height() > 20.0)?
+                    .rect;
+                // the row's own place: its alternate fill, laid where the row is, under the
+                // highlight, which is cut to device pixels
+                let row = drawn
+                    .iter()
+                    .find(|d| d.fill == alternate && d.rect.contains(lit.center()))?
+                    .rect;
+                Some((row, super::pixels::Picture::of(&ctx, out.shapes)))
+            };
+            for offset in [0.0_f32, 13.3] {
+                let steps: u16 = if s == 0.9 { 320 } else { 128 };
+                for step in 0..steps {
+                    let extra = f32::from(step) / 32.0;
+                    let (lit, picture) = drawn(extra, offset).ok_or("the table")?;
+                    for (top, y) in [(true, lit.top()), (false, lit.bottom())] {
+                        let at = f64::from(y) * scale;
+                        let row = at.floor();
+                        let fract = at - row;
+                        let cover = if top { 1.0 - fract } else { fract };
+                        let hundredths = (cover * 100.0).round();
+                        if !(1.0..=99.0).contains(&hundredths) {
+                            continue;
+                        }
+                        let held = hundredths > 50.0 || (hundredths > 49.0 && !top);
+                        let tint = Q32_LIGHT.iter().position(|&(at_s, at_top, h, ..)| {
+                            at_s == s && at_top == top && f64::from(h) == hundredths
+                        });
+                        let expected = match tint.zip(tint.and_then(|i| Q32_LIGHT.get(i))) {
+                            _ if !held => base,
+                            Some((i, &(.., on, off))) => {
+                                if let Some(met) = tinted.get_mut(i) {
+                                    *met = true;
+                                }
+                                hex(if focused { on } else { off })?
+                            }
+                            None => plain,
+                        };
+                        let centre = egui::pos2(lit.left() + 40.0, ((row + 0.5) / scale) as f32);
+                        // K751's literal reading at 1.5: a tie's device row is the upper row's
+                        // plain colour, the neighbour's Base #ffffff above the selected row, the
+                        // selection's own fill below it, no tint
+                        if s == 1.5 && hundredths == 50.0 {
+                            seen_tie[usize::from(!top)] = true;
+                            let literal = if top { hex("#ffffff")? } else { plain };
+                            assert_eq!(
+                                picture.at(egui::Color32::BLACK, centre),
+                                literal,
+                                "K751 at 1.5, the {} edge's tie",
+                                if top { "top" } else { "bottom" }
+                            );
+                        }
+                        let case = format!(
+                            "{s}, focused {focused}, scrolled {offset}, the {} edge at {at:.3}, \
+                             cover {hundredths}",
+                            if top { "top" } else { "bottom" }
+                        );
+                        assert_eq!(picture.at(egui::Color32::BLACK, centre), expected, "{case}");
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(
+        seen_tie, [true; 2],
+        "1.5's ties at the top and the bottom edge met"
+    );
+    assert_eq!(
+        tinted,
+        [true; Q32_LIGHT.len()],
+        "every tint of Q32's table met"
+    );
     Ok(())
 }

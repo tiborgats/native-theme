@@ -28,7 +28,7 @@ use year_box::YearBox;
 /// The months of a year.
 const MONTHS: usize = 12;
 /// The room between the buttons that go back, the month and the year, and the buttons that go on,
-/// in logical pixels (kwidgetsaddons `kdatepicker.cpp`, `KDatePicker::initWidget`).
+/// in logical pixels (kde-more.md K187: 6 between the groups).
 const GROUP_GAP: f32 = 6.0;
 
 /// The names a [`DatePickerButton`]'s calendar gives its controls, which a screen reader hears
@@ -434,6 +434,7 @@ impl DatePickerButton<'_> {
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+        let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);
             let parts = Parts {
@@ -446,6 +447,11 @@ impl DatePickerButton<'_> {
             parts.show(ui, shown, fresh, state)
         });
         let inner = inner?;
+        if let Some(laid) = laid {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+            let layer = inner.response.layer_id;
+            native_theme_egui::place_popup(ctx, layer, opener.layer_id, laid.min);
+        }
         // the popup's height with its grid at the grid's own height is the window's that holds
         // KDE's table (K485)
         let around = inner.response.rect.height() - state.table;
@@ -525,7 +531,8 @@ impl Parts<'_, '_> {
         state.shown = Some(date);
 
         // the days have the keyboard as long as nothing on the calendar has taken it, and again
-        // after each step (`kdatepicker.cpp`, `KDatePicker::setDate`'s callers)
+        // after each step (kde-more.md K330: the release of an arrow or the month button gives
+        // the day table the focus)
         let covered = state.covered(ui.ctx());
         let alone = ui.memory(|m| m.focused()).is_none();
         if fresh || !covered && (moved || jumped || alone) {
@@ -550,7 +557,8 @@ impl Parts<'_, '_> {
             .inner
     }
 
-    /// The icon `name` of the atlas's set, at the size of a button's, and whether its button
+    /// The icon `name` of the atlas's set, at the size of a tool button's, `toolbar.button_icon`
+    /// (the steps are auto-raised tool buttons, kde-more.md K272), and whether its button
     /// tints it ([`Button::image_tint_follows_icon_color`]): an icon drawn in one colour loaded
     /// white for the tint, a freedesktop icon whose own stylesheet sets its colour (Breeze's
     /// `current-color-scheme`) too (`icons::custom_icon_to_image_in`); another in its own
@@ -558,7 +566,7 @@ impl Parts<'_, '_> {
     fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<(egui::Image<'static>, bool)> {
         use native_theme_egui::icons::custom_icon_to_image_in;
         let (atlas, r) = self.themed?;
-        let icon = r.button.icon(WidgetState::NONE);
+        let icon = r.toolbar.button_icon(WidgetState::NONE);
         let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
         let ctx = ui.ctx();
         let mut key = IconKey::name(name, atlas.icon_set()).size(size);
@@ -693,40 +701,54 @@ impl Parts<'_, '_> {
         if !state.month_open {
             return (None, height);
         }
-        // the current month over the button (`QMenu::exec` at the active action)
+        // the current month over the button, as KDE's month menu is taken to open (not
+        // measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source
+        // citations)
         let (x, align) = if self.look.rtl() {
             (button.rect.right(), egui::RectAlign::BOTTOM_END)
         } else {
             (button.rect.left(), egui::RectAlign::BOTTOM_START)
         };
         let at = egui::pos2(x, button.rect.top() - state.month_drop);
+        // on the screen, as egui takes a position to lay a popup at: the calendar's layer may be
+        // moved (K558)
+        let at = ui
+            .ctx()
+            .layer_transform_to_global(ui.layer_id())
+            .map_or(at, |moved| moved.mul_pos(at));
         let mut open = true;
         let mut chosen = None;
         let menu = self.id.with("months");
-        let inner = menu_popup(ui, &button, menu)
+        let popup = menu_popup(ui, &button, menu)
             .kind(egui::PopupKind::Menu)
             .layout(egui::Layout::top_down_justified(egui::Align::Min))
             .at_position(at)
             .align(align)
             .open_bool(&mut open)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-            .show(|ui| {
-                register_popup(ui, Role::Menu);
-                let mut drop = None;
-                for (at, name) in picker.months.iter().enumerate() {
-                    let row = ui.add(menu::Item::new(name.as_str()));
-                    if Some(at) == current {
-                        drop = Some(row.rect.top());
-                        if fresh {
-                            row.request_focus();
-                        }
-                    }
-                    if row.clicked() {
-                        chosen = Some(at);
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        let laid = popup.get_popup_rect();
+        let inner = popup.show(|ui| {
+            register_popup(ui, Role::Menu);
+            let mut drop = None;
+            for (at, name) in picker.months.iter().enumerate() {
+                let row = ui.add(menu::Item::new(name.as_str()));
+                if Some(at) == current {
+                    drop = Some(row.rect.top());
+                    if fresh {
+                        row.request_focus();
                     }
                 }
-                drop
-            });
+                if row.clicked() {
+                    chosen = Some(at);
+                }
+            }
+            drop
+        });
+        if let Some((inner, laid)) = inner.as_ref().zip(laid) {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+            let layer = inner.response.layer_id;
+            native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
+        }
         if let Some(inner) = inner
             && let Some(top) = inner.inner
         {
@@ -907,7 +929,8 @@ fn same_week(a: Date, b: Date) -> bool {
 }
 
 /// A day of each week of `date`'s year: every seventh from 1 January, and the year's last where
-/// its week is not yet among them (`kdatepicker.cpp`, `KDatePickerPrivate::fillWeeksCombo`).
+/// its week is not yet among them, as KDE's week box is taken to list them (not measured: a
+/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations).
 fn weeks_of(date: Date) -> Vec<Date> {
     let last = date.last_of_year();
     let first = date.first_of_year();

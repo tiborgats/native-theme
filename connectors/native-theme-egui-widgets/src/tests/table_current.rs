@@ -109,9 +109,18 @@ impl Window {
         rows: usize,
         lazy: bool,
     ) -> Self {
+        Self::made_of(&NtTheme::preset(preset), adjust, rows, lazy)
+    }
+
+    /// [`Window::made`] under `theme`.
+    fn made_of(
+        theme: &NtTheme,
+        adjust: impl Fn(ThemeContext) -> ThemeContext,
+        rows: usize,
+        lazy: bool,
+    ) -> Self {
         use native_theme_egui::native_theme::MotionPreference;
-        let theme = NtTheme::preset(preset);
-        let ctx = installed_atlas(&atlas_of(&theme, |ctx| {
+        let ctx = installed_atlas(&atlas_of(theme, |ctx| {
             adjust(ctx.with_motion(MotionPreference::Reduced))
         }));
         ctx.set_theme(egui::Theme::Dark);
@@ -1747,6 +1756,49 @@ fn on_a_selected_row_the_hover_lights_the_cell_under_the_pointer() -> TestResult
         [selected, hovered, selected],
         "the cell under the pointer"
     );
+    Ok(())
+}
+
+/// Probe Q29 (KQ-29.5, K307): on a selected row of a table without the focus, the focus on a
+/// button beside it, the hover is the cell's under the pointer alone, light #d8efff on the row's
+/// #c2e0f5, dark #1e485e on #1b4155 (`list.highlight(SELECTED | HOVER)` in an unfocused view).
+#[test]
+fn on_a_selected_row_of_a_view_without_the_focus_the_hover_lights_its_cell() -> TestResult {
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    let mut window = Window::new();
+    window.click_cell(1, 0, false)?;
+    assert_eq!(window.selected(), Some(1), "the click");
+    window.focus_button(0)?;
+    let mut away = idle();
+    away.events.push(egui::Event::PointerGone);
+    window.settle(away);
+    let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0);
+    let spots = [0, 1, 2].map(|column| window.cell(1, column).map(spot));
+    let [a, b, c] = spots;
+    let spots = [a?, b?, c?];
+    let colours = |window: &Window| {
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        spots.map(|at| picture.at(egui::Color32::BLACK, at))
+    };
+    let mut input = idle();
+    input
+        .events
+        .push(egui::Event::PointerMoved(window.cell(1, 1)?.center()));
+    window.settle(input);
+    for (scheme, selected, hovered) in [
+        (egui::Theme::Dark, "#1b4155", "#1e485e"),
+        (egui::Theme::Light, "#c2e0f5", "#d8efff"),
+    ] {
+        window.ctx.set_theme(scheme);
+        window.settle(idle());
+        assert!(!window.table_focused(), "{scheme:?}: the focus elsewhere");
+        let (selected, hovered) = (hex(selected)?, hex(hovered)?);
+        assert_eq!(
+            colours(&window),
+            [selected, hovered, selected],
+            "{scheme:?}: the cell under the pointer"
+        );
+    }
     Ok(())
 }
 
@@ -3919,6 +3971,109 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
     assert_eq!(window.selected(), Some(row), "the click chooses");
     assert!(window.in_view(0)?, "no scroll");
     assert!(!window.in_view(row)?, "row {row} still in part");
+    Ok(())
+}
+
+/// N1 (`list.interaction`): adwaita states none, so its table is press-only: a click chooses
+/// its row, Down chooses nothing, and a double click is egui's, told at the second click's
+/// release; with `QtItemView` stated by a patch, Down chooses the next row and the double click
+/// is told at the second press, as Qt pairs presses (K549, K552). Under Qt alone a Ctrl+click
+/// on the chosen row turns it over, a right or a middle press chooses a row, and a press outside
+/// the view counts toward pairing.
+#[test]
+fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() -> TestResult {
+    let own = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&own).list.interaction, None, "adwaita states none");
+    let qt = patched_theme(
+        Preset::Adwaita,
+        "[widgets.list]\ninteraction = \"qt_item_view\"\n",
+    );
+    for (theme, stated) in [(&own, false), (&qt, true)] {
+        let mut window = Window::made_of(theme, |ctx| ctx, ROWS, false);
+        window.click_cell(1, 0, false)?;
+        assert_eq!(window.selected(), Some(1), "{stated}: the click chooses");
+        window.key(egui::Key::ArrowDown);
+        let down = if stated { Some(2) } else { Some(1) };
+        assert_eq!(window.selected(), down, "{stated}: Down");
+        // a second past the first click, which egui would count a third with
+        window.rest();
+        window.doubled.borrow_mut().clear();
+        let at = window.cell(0, 0)?.center();
+        window.pass(pointer(at, true));
+        window.pass(pointer(at, false));
+        window.pass(pointer(at, true));
+        let at_press = window.doubled.borrow().clone();
+        window.pass(pointer(at, false));
+        let at_release = window.doubled.borrow().clone();
+        let one = vec![(0, egui::PointerButton::Primary)];
+        // the pairing and Qt's three press rules, each checked and the cases that miss told
+        // together
+        let mut wrong = Vec::new();
+        if stated && at_press != one {
+            wrong.push(format!("Qt's pairing, at the second press: {at_press:?}"));
+        }
+        if !stated && (!at_press.is_empty() || at_release != one) {
+            wrong.push(format!(
+                "egui's double click, at its release: {at_press:?} {at_release:?}"
+            ));
+        }
+        // a Ctrl+click on the chosen row turns its selection over under Qt alone (K447)
+        window.rest();
+        window.click_cell(1, 0, false)?;
+        window.rest();
+        window.click_cell(1, 0, true)?;
+        let ctrl = if stated { None } else { Some(1) };
+        if window.selected() != ctrl {
+            wrong.push(format!("a Ctrl+click: {:?}", window.selected()));
+        }
+        // a right and a middle press choose a row under Qt alone (K300, K564)
+        let none = egui::Modifiers::NONE;
+        for (button, row) in [
+            (egui::PointerButton::Secondary, 3),
+            (egui::PointerButton::Middle, 4),
+        ] {
+            window.rest();
+            let before = window.selected();
+            let at = window.cell(row, 0)?.center();
+            tap(&mut window, button, at, none);
+            window.settle(idle());
+            let after = if stated { Some(row) } else { before };
+            if window.selected() != after {
+                wrong.push(format!("{button:?}: {:?}", window.selected()));
+            }
+        }
+        // a press on the header, just outside the view, dragged away (no click), then a double
+        // click on the first row below it: Qt pairs the first press on the row with the one
+        // outside, so the second pairs with none and no double click is told (K549, K550);
+        // egui counts clicks alone, and tells the double click
+        window.rest();
+        window.doubled.borrow_mut().clear();
+        let view = *window.view.borrow();
+        let cell = window.cell(0, 0)?;
+        let on = egui::pos2(cell.center().x, cell.top() + 2.0);
+        let outside = on - egui::vec2(0.0, 5.0);
+        assert!(
+            !view.contains(outside) && cell.contains(on),
+            "{view:?} {cell:?}"
+        );
+        let away = outside + egui::vec2(60.0, 0.0);
+        window.pass(pointer(outside, true));
+        window.pass(egui::RawInput {
+            events: vec![egui::Event::PointerMoved(away)],
+            focused: true,
+            ..Default::default()
+        });
+        window.pass(pointer(away, false));
+        tap(&mut window, egui::PointerButton::Primary, on, none);
+        tap(&mut window, egui::PointerButton::Primary, on, none);
+        window.settle(idle());
+        assert_eq!(window.selected(), Some(0), "{stated}: the row's clicks");
+        let told = if stated { Vec::new() } else { one };
+        if doubled(&window) != told {
+            wrong.push(format!("a press outside: {:?}", doubled(&window)));
+        }
+        assert!(wrong.is_empty(), "{stated}: {wrong:?}");
+    }
     Ok(())
 }
 

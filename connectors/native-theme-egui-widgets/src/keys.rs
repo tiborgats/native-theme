@@ -2,10 +2,11 @@
 //! and its action runs when Space is released while the widget still has the focus; the focus
 //! leaving while Space holds it, the window losing the focus among the ways, cancels the press
 //! without the action; Escape cancels it too and is used, and the widget keeps the focus, which
-//! egui takes away on Escape (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`; Qt's
-//! `QAbstractButton::keyPressEvent` and `focusOutEvent`); Enter and Return press nothing and
+//! egui takes away on Escape (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`), the focus
+//! loss and Escape as Qt's buttons are taken to answer them (not measured: a `[measure 0.8.3]`
+//! entry in `docs/todo.md`, the connectors' source citations); Enter and Return press nothing and
 //! pass on to the widgets around it (a dialog's default button), except on a push button in a
-//! dialog, which they click on their press (`QPushButton::keyPressEvent`).
+//! dialog, which they click on their press (K177, K234: an `autoDefault` push button).
 //! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
 //! (egui-0.38.0 `src/context.rs`, `Context::create_widget`), so the widget is added with those
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
@@ -57,7 +58,10 @@ impl Passed {
 }
 
 /// Takes this pass's press of Enter out of the input of `ctx`, where no widget has used it, one
-/// with no modifier and no repeat (`QDialog::keyPressEvent`); whether there was one. A focused
+/// with no modifier and no repeat (K234: the dialog's default button takes an Enter no widget
+/// took; the modifier and the repeat as KDE's dialog is taken to read them, not measured: a
+/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations); whether there
+/// was one. A focused
 /// widget that senses clicks has used it (egui clicks it on Enter, and a field of many lines
 /// takes it), unless it let it pass on ([`add`], [`passing_enter`]); a field of one line has
 /// given the focus up by then. Ctrl+Enter (Command+Enter on a Mac) is taken too where a text
@@ -174,7 +178,7 @@ pub(crate) fn add<R>(
     let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
     if was_held && ui.is_enabled() && escaped(&ctx) {
         // Escape cancels the press and the widget keeps the focus, which egui took away at the
-        // pass's start (QAbstractButton::keyPressEvent: the key is used)
+        // pass's start, the key used (not measured: the module's doc)
         ctx.memory_mut(|m| m.request_focus(id));
         ctx.input_mut(|i| i.events.retain(|e| !is_escape(e)));
         ctx.data_mut(|d| d.remove::<bool>(held_id));
@@ -182,7 +186,7 @@ pub(crate) fn add<R>(
     }
     if was_held && window_left(&ctx) {
         // the window lost the focus, or Space's release went elsewhere: the press is cancelled
-        // (QAbstractButton::focusOutEvent)
+        // (not measured: the module's doc)
         ctx.data_mut(|d| d.remove::<bool>(held_id));
         was_held = false;
     }

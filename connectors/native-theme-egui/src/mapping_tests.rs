@@ -27,7 +27,7 @@ fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
     // the line in physical pixels in a widget of `right` and `bottom`
     let pixels = |right: f32, bottom: f32| {
         let widget = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(right, bottom));
-        crate::focus_underline_rect(text, &line, widget, scale).map(|r| {
+        crate::focus_underline_rect(text, &line, widget, scale, QT).map(|r| {
             [r.left(), r.right(), r.top(), r.bottom()].map(|edge| {
                 let pixel = edge * scale;
                 assert!((pixel - pixel.round()).abs() < 1e-3, "{edge} is on a pixel");
@@ -63,7 +63,7 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
     };
     // the line's device row, first column and the column past its last
     let drawn = |text: egui::Rect, widget: egui::Rect, ppp: f32| {
-        crate::focus_underline_rect(text, &line, widget, ppp).map(|r| {
+        crate::focus_underline_rect(text, &line, widget, ppp, QT).map(|r| {
             assert_eq!(
                 ((r.bottom() - r.top()) * ppp).round(),
                 1.0,
@@ -92,7 +92,7 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
         // Qt's whole pass of the pen: ⌊255 × ⌊256 × s⌋ / 256⌋ of 255 (K416)
         let whole = ((255.0 * (256.0 * s).floor() / 256.0).floor() / 255.0) as f32;
         assert_eq!(
-            line.drawn_color(line.color, ppp),
+            line.drawn_color(line.color, ppp, QT),
             egui::Color32::RED.gamma_multiply(whole)
         );
     }
@@ -112,8 +112,43 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
         assert_eq!(rows(check_box), row, "check box at {ppp}");
         assert_eq!(rows(radio), None, "radio button at {ppp}");
     }
-    assert_eq!(line.drawn_color(line.color, 1.0), egui::Color32::RED);
+    assert_eq!(line.drawn_color(line.color, 1.0, QT), egui::Color32::RED);
 }
+
+/// Where the theme states no `layout.raster_rule` (adwaita's, every preset's but kde-breeze's),
+/// the focus line is its own rectangle cut to the widget, as egui paints it, and its colour as
+/// it is: at 0.8 not K417's one device row at alpha s.
+#[test]
+fn a_focus_line_is_its_own_rectangle_where_the_theme_states_no_raster_rule() {
+    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita).resolve_current();
+    let raster = adwaita.layout.raster_rule;
+    assert_eq!(raster, None);
+    let line = crate::FocusUnderline {
+        color: egui::Color32::RED,
+        width: 1.0,
+        offset: 2.0,
+        keyboard_only: true,
+    };
+    let text = egui::Rect::from_min_max(egui::pos2(24.0, 52.0), egui::pos2(57.0, 70.0));
+    let widget = egui::Rect::from_min_max(egui::pos2(0.0, 50.0), egui::pos2(60.0, 72.0));
+    let own = egui::Rect::from_min_max(egui::pos2(23.5, 71.5), egui::pos2(57.5, 72.0));
+    assert_eq!(
+        crate::focus_underline_rect(text, &line, widget, 0.8, raster),
+        Some(own)
+    );
+    assert_ne!(
+        crate::focus_underline_rect(text, &line, widget, 0.8, QT),
+        Some(own)
+    );
+    assert_eq!(
+        line.drawn_color(line.color, 0.8, raster),
+        egui::Color32::RED
+    );
+    assert_ne!(line.drawn_color(line.color, 0.8, QT), egui::Color32::RED);
+}
+
+/// The raster rule kde-breeze states, which the focus line tests above take.
+const QT: Option<native_theme::RasterRule> = Some(native_theme::RasterRule::QtRaster);
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
@@ -175,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 376, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 386, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1028,
+        1038,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -496,11 +531,11 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [20, 3, 51, 19],
+        [29, 3, 51, 19],
         [8, 73, 47, 61],
-        [17, 136, 46, 80],
+        [15, 134, 46, 84],
         [3, 79, 47, 58],
-        [5, 20, 27, 64],
+        [5, 21, 27, 64],
         [0, 84, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -513,7 +548,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(221));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(225));
     assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1529,7 +1564,9 @@ const HOMES: &[&str] = &[
 /// button keeps beside its label (K258), unmappable widgets-crate; and the sixteen of the frame
 /// round a focused view's current item, its line, width, fill, corners and margin on each side,
 /// enabled and disabled (K267, K275), unmappable widgets-crate, egui having no current item
-/// apart from its focus. Each row has no `leaf` and notes why.
+/// apart from its focus; and the nine of inline code's box and colour (`rich_text.code`,
+/// `rich_text.code_label.color`), direct, the base style's `visuals.code`; and the slider rail's
+/// radius (`slider.track(NONE).corners`), scoped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1875,6 +1912,16 @@ const MODEL_ONLY: &[&str] = &[
     "group_box.title(NONE).weight",
     "group_box.title_align",
     "group_box.title_padding",
+    // backlog 5481: inline code's box and colour (`rich_text`, core round 50)
+    "rich_text.code.corners",
+    "rich_text.code.fill",
+    "rich_text.code.padding.bottom",
+    "rich_text.code.padding.left",
+    "rich_text.code.padding.right",
+    "rich_text.code.padding.top",
+    "rich_text.code.stroke.color",
+    "rich_text.code.stroke.width",
+    "rich_text.code_label.color",
     // E15: the caret's width, the hinting and the line under composed text
     "caret.width",
     "typography.composition_underline",
@@ -1911,6 +1958,8 @@ const MODEL_ONLY: &[&str] = &[
     "slider.track(DISABLED).stroke.color",
     "slider.track(NONE).stroke.color",
     "slider.track(NONE).stroke.width",
+    // the rail's radius, egui's own where unstated (the sweep of 2026-12-24)
+    "slider.track(NONE).corners",
     // a drop-down's margin round its frame (kde-more.md K250, K254)
     "combo_box.field(NONE).margin.bottom",
     "combo_box.field(NONE).margin.left",

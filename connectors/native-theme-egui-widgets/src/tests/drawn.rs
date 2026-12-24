@@ -869,14 +869,16 @@ fn a_progress_bar_track_stated_as_none_has_no_outline() -> TestResult {
 
 /// A progress bar whose corners egui cannot draw as one radius (radii that differ corner by
 /// corner) keeps egui's own, half its height, and is still outlined as stated (spec §10,
-/// rule 0, per property).
+/// rule 0, per property); the line's centre half its width in, as the patch states it over
+/// kde-breeze's 0.5.
 #[test]
 fn a_progress_bar_outline_stays_where_its_corners_are_egui_s() -> TestResult {
     use crate::progress_bar::Bar;
     let patch = "[[widgets.progress_bar.rules]]\nstates = []\n\
                  track.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
                  bottom_left = 4 } }\n\
-                 track.stroke = { width = 2.0, color = \"#ff00ff\" }\n";
+                 track.stroke = { width = 2.0, color = \"#ff00ff\" }\n\
+                 track.stroke_inset = 1.0\n";
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let bar = Bar::of(&patched(Preset::KdeBreeze, patch)?);
     assert_eq!(bar.radius, None);
@@ -918,10 +920,9 @@ fn a_progress_bar_without_corners_or_outline_takes_the_themes_fill() -> TestResu
     let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(0.4).desired_width(200.0));
     let _ = response(&ctx, at(1.0), add);
     let (out, _) = response(&ctx, at(1.0), add);
+    // a box or, on the fill line's stated inset, Qt's path (probe FP)
     assert!(
-        flat(&out.shapes)
-            .into_iter()
-            .any(|s| matches!(s, egui::Shape::Rect(rect) if rect.fill == magenta)),
+        rects(&out).iter().any(|rect| rect.fill == magenta),
         "the bar is not filled in the theme's progress fill"
     );
     Ok(())
@@ -934,12 +935,17 @@ fn a_short_progress_fill_is_clipped_to_its_value() -> TestResult {
     let patch = "[[widgets.progress_bar.rules]]\nstates = []\nfill.fill = \"#ff00ff\"\n";
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let ctx = patched_installed(Preset::KdeBreeze, patch)?;
-    // the fill ends under its line where the line's alignment puts it (kde-more.md K215)
+    // the fill ends under its line where the line's alignment puts it (kde-more.md K215), from
+    // the line's centre at its stated inset (probe FP)
     let fill = patched(Preset::KdeBreeze, patch)?
         .progress_bar
         .fill(native_theme_egui::native_theme::WidgetState::NONE);
     let width = native_theme_egui::stroke_width_of(&fill).ok_or("no fill line")?;
-    let inset = crate::indicator::under_line(&fill) * width;
+    let inset = crate::indicator::fill_end(
+        width,
+        crate::indicator::under_line(&fill),
+        crate::indicator::line_centre(&fill, width),
+    );
     // the two ends of 3 px each take 6 px of the 200
     for (progress, drawn, shown) in [(0.0, 6.0, 0.0), (0.01, 6.0, 2.0), (0.5, 100.0, 100.0)] {
         let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(progress).desired_width(200.0));

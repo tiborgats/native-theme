@@ -1,5 +1,6 @@
 //! A menu's rows in the theme's look of each state: [`Item`], [`SubMenu`], [`BarTitle`],
-//! [`separator`] and [`section`] (the 0.8.3 spec, E3).
+//! [`separator`] and [`section`] (the 0.8.3 spec, E3); and a context menu placed and closed as
+//! the theme says ([`ContextMenu`]).
 //!
 //! Put them in an egui menu (`egui::MenuBar`, `egui::Popup::menu`, `Response::context_menu`)
 //! whose style is the connector's `Role::Menu` modifier
@@ -13,19 +14,23 @@ use native_theme_egui::egui;
 use native_theme_egui::egui::containers::menu::{
     MenuButton, MenuConfig, MenuState, SubMenu as EguiSubMenu, SubMenuButton, find_menu_root,
 };
+use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
-    ResolvedTheme, TextStated, WidgetState,
+    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
+    PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
 use crate::fade::outer_fade;
-use crate::indicator::{Outline, under_line};
+use crate::indicator::{Outline, line_inset, under_line};
 use crate::{look, marks, reads, scope, text};
 
 mod current;
+mod mnemonic;
 
 use current::Bar;
+pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
+use mnemonic::{Keep, Marked};
 
 const NONE: WidgetState = WidgetState::NONE;
 
@@ -56,6 +61,9 @@ struct Row<'a> {
     shortcut: Option<String>,
     check: Option<Check>,
     enabled: bool,
+    /// The label written with Qt's `&` marks, where it opted in ([`Item::mnemonic`]); its text
+    /// is then this, not `atoms`.
+    marked: Option<Marked>,
 }
 
 impl<'a> Row<'a> {
@@ -68,6 +76,14 @@ impl<'a> Row<'a> {
             shortcut: None,
             check: None,
             enabled: true,
+            marked: None,
+        }
+    }
+
+    fn marked(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            marked: Some(Marked::new(label)),
+            ..Self::new(())
         }
     }
 }
@@ -114,9 +130,11 @@ impl<'a> Row<'a> {
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
 /// no click and no focus. egui fades it by `Visuals::disabled_alpha`, once, a part apart for
 /// which the theme states another colour or opacity than at rest, which is drawn as stated.
-/// Return on it clicks it and closes every menu of its chain, and Space does nothing, as a
-/// `QMenu`'s (K577; egui clicks on both and keeps the menu open). With no atlas installed it is
-/// egui's own: a `Button`, a `Checkbox` or a `RadioButton`.
+/// Where the theme states `menu.interaction` `QMenu`, Return on it clicks it and closes every
+/// menu of its chain, and Space does nothing, as a `QMenu`'s (K577; egui clicks on both and keeps
+/// the menu open), and the menu has one highlighted row the pointer and the keys share (K225);
+/// where it states none, its keys and focus are egui's. With no atlas installed it is egui's own:
+/// a `Button`, a `Checkbox` or a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
     row: Row<'a>,
@@ -127,6 +145,22 @@ impl<'a> Item<'a> {
     pub fn new(atoms: impl egui::IntoAtoms<'a>) -> Self {
         Self {
             row: Row::new(atoms),
+        }
+    }
+
+    /// An item showing `label` written with Qt's mnemonics: `&x` marks x, `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`, K599 to K602). It shows the text with its marks
+    /// stripped. Where the theme states a mode (`typography.mnemonic_underline`), the marked
+    /// characters are underlined as Breeze's Qt draws them while the mode shows the line (Alt
+    /// held, always, never: K593 to K595, K613, K639), the label then shaped in pieces split at
+    /// the mark, as wide as at rest (K637, K638); and in its open menu a key that types its
+    /// letter, with Alt or not, triggers it and closes every menu, steps through the items
+    /// sharing it, or opens a [`SubMenu::mnemonic`]'s submenu, by core's
+    /// `fonts::mnemonic_in_open_menu` (K580, K591, K603 to K608, K642, K643). Where it states no
+    /// mode, the marks stripped alone, no line and no key.
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            row: Row::marked(label),
         }
     }
 
@@ -184,8 +218,12 @@ impl egui::Widget for Item<'_> {
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
-        if by_key && ThemeAtlas::from_ctx(ui.ctx()).is_some() {
+        if by_key && q_menu_in(ui.ctx()) {
             ui.close();
+        }
+        if mnemonic::moved(ui.ctx(), response.id) {
+            // the Return a mnemonic gave it goes no further
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         }
         response
     }
@@ -206,7 +244,9 @@ impl egui::Widget for Item<'_> {
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key that opens a submenu
 /// (Right, Left from right to left, and Enter), or where it is open; Space and an arrow that
 /// focuses its row open nothing, and Escape in it closes it alone, as a `QMenu`'s (K573, K576,
-/// K578: egui opens it on both and closes every menu on Escape).
+/// K578: egui opens it on both and closes every menu on Escape), where the theme states
+/// `menu.interaction` `QMenu`; where it states none, the focus opens it and Escape closes every
+/// menu, as egui's.
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -228,6 +268,15 @@ impl<'a> SubMenu<'a> {
         }
     }
 
+    /// A submenu item showing `label` written with Qt's mnemonics, as [`Item::mnemonic`]: its
+    /// letter in its open menu makes it the active row and opens its submenu with its first
+    /// entry active, nothing triggered (K580, K642).
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            row: Row::marked(label),
+        }
+    }
+
     /// The row, and the submenu's contents `add` where it is open.
     pub fn show<R>(
         self,
@@ -236,7 +285,11 @@ impl<'a> SubMenu<'a> {
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
-            return SubMenuButton::new(self.row.atoms).ui(ui, add);
+            let atoms = match &self.row.marked {
+                Some(marked) => egui::Atoms::new(marked.stripped(ui, egui::FontSelection::Default)),
+                None => self.row.atoms,
+            };
+            return SubMenuButton::new(atoms).ui(ui, add);
         };
         let id = ui.next_auto_id();
         let open = MenuState::from_ui(ui, |state, _| {
@@ -272,10 +325,13 @@ impl<'a> SubMenu<'a> {
                 )
             })
         });
-        let (clicked, focused) = (response.clicked(), response.has_focus() && keyed);
+        // under egui's own model ([`q_menu`]) the focus opens it, as egui's submenu opens
+        let qt = q_menu(r);
+        let focused = response.has_focus() && (keyed || !qt);
+        let clicked = response.clicked();
         // egui opens a closed submenu whose row the arrows have focused; with the pointer off
         // the row nothing else can open it in this pass
-        let arrowed = response.has_focus() && !on_row(ui, &response);
+        let arrowed = qt && response.has_focus() && !on_row(ui, &response);
         let mut call = open || clicked || focused || (rested && !arrowed);
         let mut next = false;
         if !open {
@@ -287,6 +343,7 @@ impl<'a> SubMenu<'a> {
                 ui.ctx().request_repaint();
             }
         }
+        let laid = call.then(|| laid_beside(ui, &handed, sub, config.submenu_gap));
         let inner = if call {
             EguiSubMenu::new().config(config).show(ui, &handed, add)
         } else {
@@ -298,8 +355,42 @@ impl<'a> SubMenu<'a> {
         if let Some(ms) = closes.filter(|_| !current::closed_by_key(ui.ctx(), sub)) {
             keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
         }
+        if mnemonic::moved(ui.ctx(), response.id) {
+            // the Return a mnemonic gave it (K642) goes no further
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        }
+        if let Some((shown, laid)) = inner.as_ref().zip(laid.flatten()) {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place egui
+            // lays the submenu at
+            let layer = shown.response.layer_id;
+            native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid);
+        }
         (response, inner)
     }
+}
+
+/// The place egui lays the submenu `sub` of the row `handed` at, before it rounds it, read before
+/// it is shown: as egui's `SubMenu::show` lays it (`egui-0.38.0/src/containers/menu.rs`), against
+/// the row's `interact_rect` grown by half the menu frame's margin up and down, to its right
+/// from the top, `gap` and half the margin's width away, on the screen.
+fn laid_beside(
+    ui: &egui::Ui,
+    handed: &egui::Response,
+    sub: egui::Id,
+    gap: f32,
+) -> Option<egui::Pos2> {
+    let margin = egui::Frame::menu(ui.style()).total_margin().sum();
+    let mut anchor = handed.clone();
+    anchor.interact_rect = anchor
+        .interact_rect
+        .expand2(egui::vec2(0.0, margin.y * 0.5));
+    egui::Popup::from_response(&anchor)
+        .id(sub)
+        .kind(egui::PopupKind::Menu)
+        .align(egui::RectAlign::RIGHT_START)
+        .gap(margin.x * 0.5 + gap)
+        .get_popup_rect()
+        .map(|rect| rect.min)
 }
 
 /// Where the pointer is for an open submenu, once it has been on its row or in it, or on another
@@ -372,11 +463,8 @@ fn keep_open(
         .ctx()
         .pointer_hover_pos()
         .is_some_and(|p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
-    let towards = over_menu
-        && ui.input(|i| {
-            let pointer = &i.pointer;
-            pointer.is_moving_towards_rect(&popup.rect)
-        });
+    let target = on_screen(ui.ctx(), popup.layer_id, popup.rect);
+    let towards = over_menu && ui.input(|i| i.pointer.is_moving_towards_rect(&target));
     if before.is_none() && open_item.is_some() && !towards {
         return;
     }
@@ -420,9 +508,17 @@ fn on_row(ui: &egui::Ui, response: &egui::Response) -> bool {
     let area = response
         .rect
         .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
+    let area = on_screen(ui.ctx(), response.layer_id, area);
     ui.ctx()
         .pointer_hover_pos()
         .is_some_and(|p| area.contains(p))
+}
+
+/// `rect` of the layer `layer` where it is drawn on the screen, where the pointer is: a placed
+/// menu's layer is moved (K558, `native_theme_egui::place_popup`).
+fn on_screen(ctx: &egui::Context, layer: egui::LayerId, rect: egui::Rect) -> egui::Rect {
+    ctx.layer_transform_to_global(layer)
+        .map_or(rect, |moved| moved.mul_rect(rect))
 }
 
 /// Whether the pointer has rested on the row of `response` ([`on_row`]) for `ms` milliseconds; `true`
@@ -452,6 +548,23 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
     }
 }
 
+/// Whether `r` runs a menu and its bar as `QMenu` and `QMenuBar` (`menu.interaction` `QMenu`):
+/// one highlighted row the pointer and the keys share, Home, End, the page keys, Return and
+/// Escape as a `QMenu`'s, the letters in an open menu, Space and an arrow opening no submenu,
+/// Return closing every menu, Left and Right round the bar's titles, a title with no entries and
+/// a right press on the bar ([`Item`], [`SubMenu`], [`BarTitle`]). Where it is `None` a menu is
+/// egui's own in its keys and focus, a pointer's highlight and a focus's apart, and binds no key
+/// of a platform; the theme's waits (`timings.menu_hover_open_ms`, `menu_hover_close_ms`) and
+/// the place and dismissal of a context menu stay their own data's.
+fn q_menu(r: &ResolvedTheme) -> bool {
+    r.menu.interaction == Some(MenuInteraction::QMenu)
+}
+
+/// [`q_menu`] of the theme installed in `ctx`; `false` without an atlas.
+fn q_menu_in(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| atlas.resolved(ctx).is_some_and(q_menu))
+}
+
 /// A title of a menu bar: egui's `MenuButton`, in the theme's `menu_bar.item(OPEN)` and
 /// `menu_bar.item_label(OPEN)` while its menu shows.
 ///
@@ -468,10 +581,12 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// the next title alike (K575). In its menu Home and End go to the first and the last row that
 /// can be chosen, Page Up and Page Down from a row too, and Return with no row in focus to the
 /// first (K574, K577). On the bar's empty part a right press leaves its open menu open (K572),
-/// where egui closes a menu at a click of any button.
+/// where egui closes a menu at a click of any button. All that where the theme states
+/// `menu.interaction` `QMenu`; where it states none, the bar's and its menus' keys are egui's.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
+    marked: Option<Marked>,
 }
 
 impl<'a> BarTitle<'a> {
@@ -479,7 +594,46 @@ impl<'a> BarTitle<'a> {
     pub fn new(atoms: impl egui::IntoAtoms<'a>) -> Self {
         Self {
             atoms: atoms.into_atoms(),
+            marked: None,
         }
+    }
+
+    /// A title showing `label` written with Qt's mnemonics, as [`Item::mnemonic`]: its marks
+    /// stripped; where the theme states a mode, its marked characters underlined as Breeze's Qt
+    /// draws a title's line, antialiased over two rows at scale 1 (K612, K639), the label shaped
+    /// in pieces and centred on the width it is drawn in (K637, K638); and Alt with its letter,
+    /// while no menu of the bar is open, opens its menu with the first entry active (K171,
+    /// K590, K599), titles sharing the letter in turn (K605), a disabled title's doing nothing
+    /// (K609), by core's `fonts::mnemonic_on_closed_bar`. Alt alone changes nothing but the line
+    /// (K171, K593).
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            atoms: egui::Atoms::new(()),
+            marked: Some(Marked::new(label)),
+        }
+    }
+
+    /// The title's atoms in `ui` under the theme `r`: its marked label laid ([`Marked::galley`])
+    /// and the galley, to underline, where it opted in; its own atoms otherwise.
+    fn laid(
+        self,
+        ui: &egui::Ui,
+        r: Option<&ResolvedTheme>,
+    ) -> (
+        egui::Atoms<'a>,
+        Option<(Marked, std::sync::Arc<egui::Galley>)>,
+    ) {
+        let Some(marked) = self.marked else {
+            return (self.atoms, None);
+        };
+        let font = egui::FontSelection::FontId(text::button_font(ui.style()));
+        let Some(r) = r else {
+            return (egui::Atoms::new(marked.stripped(ui, font)), None);
+        };
+        let shown = mnemonic::line_shown(ui, r);
+        let galley = marked.galley(ui, font, shown, Keep::Centre);
+        let atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
+        (atoms, shown.then_some((marked, galley)))
     }
 
     /// The title, and its menu's contents `add` where it is open.
@@ -490,13 +644,17 @@ impl<'a> BarTitle<'a> {
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
-            return MenuButton::new(self.atoms).ui(ui, add);
+            return MenuButton::new(self.laid(ui, None).0).ui(ui, add);
         };
-        let atoms = self.atoms;
+        let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
+        let bar_off = mnemonic::bar_off(ui);
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
+            // Alt and a title's letter while every menu of the bar is closed (K171, K590)
+            mnemonic::bar_keys(ui, r, bar);
+            let (atoms, underlined) = self.laid(ui, Some(r));
             // the pointer on this title while the bar holds a title with no entries lit opens
             // this one's menu (probe Q13)
             let lit = bar.lit(ui);
@@ -520,24 +678,46 @@ impl<'a> BarTitle<'a> {
             let state = title_look(ui, r, last.as_ref(), open);
             let words = r.menu_bar.item_label(state);
             let rtl = r.context.direction == Direction::Rtl;
+            // Left and Right round the bar's titles and the right press on its empty part are
+            // `QMenuBar`'s ([`q_menu`])
+            let qt = q_menu(r);
             let way = last
                 .map(|last| egui::Popup::default_response_id(&last))
-                .filter(|_| open)
+                .filter(|_| open && qt)
                 .and_then(|popup| Bar::way(ui, popup, rtl));
-            let right = open && current::right_clicked_on_bar(ui, bar_rect);
+            let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
+            let first = text::next_shape(ui);
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
+            if let Some((marked, galley)) = &underlined {
+                marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
+            }
             let popup = egui::Popup::default_response_id(&response);
+            let enabled = response.enabled();
+            mnemonic::lay_title(ui.ctx(), (bar.id(), bar_off), popup, mark, (enabled, true));
             if right && !egui::Popup::is_id_open(ui.ctx(), popup) {
                 // a right press on the bar's empty part leaves the menu open (K572)
                 egui::Popup::open_id(ui.ctx(), popup);
                 ui.ctx()
                     .request_discard("a menu kept open at a right press on its bar");
             }
-            let enabled = response.enabled();
             bar.title(ui, (response.id, popup), response.rect, (enabled, false));
             if let Some(way) = way {
                 bar.go(ui, popup, way);
+            }
+            if let Some(shown) = &inner {
+                // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
+                // egui's `MenuButton` lays the menu at (`egui::Popup::menu` under the title), read
+                // after it is shown: from this pass's size, where egui's is the last pass's, so
+                // on an axis where the two differ the menu stays where egui put it
+                let laid = egui::Popup::from_response(&response)
+                    .kind(egui::PopupKind::Menu)
+                    .gap(0.0)
+                    .get_popup_rect();
+                if let Some(laid) = laid {
+                    let layer = shown.response.layer_id;
+                    native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
+                }
             }
             (response, inner)
         })
@@ -557,18 +737,26 @@ impl<'a> BarTitle<'a> {
     /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu
     /// stop on it as the pointer does: they close that menu and light it, opening nothing, the
     /// bar taking the keys by the same rule, so that the next Left or Right goes on to the title
-    /// beyond, and with a text field focused before the round stops on it (K575). With no atlas
-    /// installed it is egui's own `MenuButton`, its menu empty.
+    /// beyond, and with a text field focused before the round stops on it (K575). All that where
+    /// the theme states `menu.interaction` `QMenu`; where it states none it is [`BarTitle::show`]
+    /// with an empty menu, as egui's own `MenuButton`. With no atlas installed it is egui's own
+    /// `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
-            return MenuButton::new(self.atoms).ui(ui, |_| ()).0;
+            return MenuButton::new(self.laid(ui, None).0).ui(ui, |_| ()).0;
         };
-        let atoms = self.atoms;
+        if !q_menu(r) {
+            return self.show(ui, |_| ()).0;
+        }
+        let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
+        let bar_off = mnemonic::bar_off(ui);
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
+            mnemonic::bar_keys(ui, r, bar);
+            let (atoms, underlined) = self.laid(ui, Some(r));
             let mut lit = bar.lit(ui);
             let on = last.as_ref().is_some_and(|last| last.contains_pointer()) && ui.is_enabled();
             let onto = bar.open_menu(ui).filter(|_| on);
@@ -581,7 +769,18 @@ impl<'a> BarTitle<'a> {
             let shown = this(lit).is_some() || onto.is_some();
             let state = title_look(ui, r, last.as_ref(), shown);
             let words = r.menu_bar.item_label(state);
+            let first = text::next_shape(ui);
             let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
+            if let Some((marked, galley)) = &underlined {
+                marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
+            }
+            mnemonic::lay_title(
+                ui.ctx(),
+                (bar.id(), bar_off),
+                response.id,
+                mark,
+                (response.enabled(), false),
+            );
             let takes = bar.takes_keys(ui);
             if onto.is_some() {
                 lit = Some((response.id, takes));
@@ -665,6 +864,68 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
     }
     if let Some(text) = text {
         entry.fg_stroke.color = text;
+    }
+}
+
+/// A context menu opened at the pointer by a secondary click on its target, as egui's
+/// `Popup::context_menu`, where the installed theme says so as KDE's Qt opens and closes one on
+/// X11: at the place `native_theme_egui::context_menu_place` gives where the theme states
+/// `layout.popup_placement` `GlobalRounded` (the pointer's global logical position rounded, the
+/// menu flipped or slid at the window's edges; kde-more.md K701 to K703), and closed by a press
+/// outside it that reaches no widget where it states `layout.context_menu_dismissal`
+/// `OutsidePressConsumed` (`native_theme_egui::consume_outside_press`, K705, K706). Elsewhere it
+/// is egui's own. Its rows are the caller's ([`Item`], [`SubMenu`], [`separator`]).
+///
+/// egui's own `Response::context_menu` keeps egui's place and lets the press through.
+pub struct ContextMenu<'a> {
+    target: &'a egui::Response,
+    style: Option<egui::style::StyleModifier>,
+}
+
+impl<'a> ContextMenu<'a> {
+    /// The context menu of `target`.
+    pub fn new(target: &'a egui::Response) -> Self {
+        Self {
+            target,
+            style: None,
+        }
+    }
+
+    /// The menu's style, as `egui::Popup::style`: the connector's `Role::Menu` modifier frames
+    /// it from `menu.panel`.
+    #[must_use]
+    pub fn style(mut self, style: impl Into<egui::style::StyleModifier>) -> Self {
+        self.style = Some(style.into());
+        self
+    }
+
+    /// Shows the menu while it is open, its rows laid by `add`.
+    pub fn show<R>(self, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<egui::InnerResponse<R>> {
+        let ctx = &self.target.ctx;
+        let mut popup = egui::Popup::context_menu(self.target);
+        if let Some(style) = self.style {
+            popup = popup.style(style);
+        }
+        let id = popup.get_id();
+        // where the pointer was when the menu opened, as egui's own anchor keeps it
+        let key = id.with("native-theme-egui-widgets/context-pointer");
+        if self.target.secondary_clicked()
+            && let Some(at) = ctx.pointer_hover_pos()
+        {
+            ctx.data_mut(|d| d.insert_temp(key, at));
+        }
+        let pointer = ctx.data(|d| d.get_temp::<egui::Pos2>(key));
+        let size = egui::AreaState::load(ctx, id).and_then(|state| state.size);
+        let place = pointer.and_then(|at| native_theme_egui::context_menu_place(ctx, at, size));
+        if let Some(at) = place {
+            popup = popup
+                .anchor(egui::PopupAnchor::Position(at))
+                .align(egui::RectAlign::BOTTOM_START)
+                .align_alternatives(&[]);
+        }
+        let shown = popup.show(add)?;
+        let _ = native_theme_egui::consume_outside_press(ctx, id, shown.response.rect);
+        Some(shown)
     }
 }
 
@@ -776,14 +1037,13 @@ impl Line {
 /// `menu.section.min_height` high at least; its text stands inside `menu.section.padding`,
 /// centred across the room the padding leaves, and the separator's line, its colour and width,
 /// runs from `menu.section.gap` after the text's advance to the padding's trailing side, on the
-/// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise the
-/// text stands from the separator's inset on, and the line after it to the other inset,
-/// `Spacing::item_spacing`'s width after it. The text is drawn in the family the atlas draws
+/// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise it
+/// is egui's own heading, the text a label and `Ui::separator` under it, the separator in the
+/// line the theme gives egui's. The text is drawn in the family the atlas draws
 /// `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
 /// another family, weight or slant than the body's (kde-breeze's weight 700, K89) and the
-/// atlas's font plan has one. Unstated, the weak text of `Ui::weak`, and egui's own separator under
-/// it where the theme states no separator line. The row after it is as far from it as from an
-/// item ([`Item`]).
+/// atlas's font plan has one; its colour unstated, the weak text of `Ui::weak`. The row after it
+/// is as far from it as from an item ([`Item`]).
 pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
@@ -797,8 +1057,6 @@ fn section_in(
     r: Option<&ResolvedTheme>,
     text: &str,
 ) -> egui::Response {
-    let enabled = ui.is_enabled();
-    let line = r.and_then(|r| Line::of(r, enabled));
     let label = r.map(|r| &r.menu.section_label);
     let mut rich = egui::RichText::new(text);
     if let Some((atlas, label)) = atlas.zip(label) {
@@ -816,28 +1074,12 @@ fn section_in(
     }
     if let Some((r, room)) = r.and_then(|r| Some(r).zip(SectionRoom::of(r))) {
         let rtl = r.context.direction == Direction::Rtl;
+        let line = Line::of(r, ui.is_enabled());
         return text::settled(ui, label, |ui| room.show(ui, rich, line, rtl));
     }
-    let response = ui
-        .horizontal(|ui| {
-            if let Some(line) = line {
-                ui.add_space(line.left);
-            }
-            let shown = ui.add(egui::Label::new(rich).selectable(false));
-            if let Some(line) = line {
-                let left = shown.rect.right() + ui.spacing().item_spacing.x;
-                let right = ui.max_rect().right() - line.right;
-                if left < right {
-                    let top = shown.rect.center().y - 0.5 * line.width;
-                    line.paint(ui, left, right, top);
-                }
-            }
-            shown
-        })
-        .inner;
-    if line.is_none() {
-        let _ = ui.separator();
-    }
+    // egui's own heading: the label, and the separator under it
+    let response = ui.add(egui::Label::new(rich).selectable(false));
+    let _ = ui.separator();
     response
 }
 
@@ -1126,14 +1368,16 @@ impl Indicator {
                     .map(|v| to_corner_radius(own.corner_radius, v))
                     .unwrap_or(own.corner_radius);
                 let outline = Outline::stated_box(rect, &part, radius);
-                outline.paint(painter, Some(fill), stroke, under_line(&part));
+                let bed = (under_line(&part), line_inset(&part));
+                outline.paint_at(painter, Some(fill), stroke, bed);
                 if on {
                     self.mark(ui, r, rect);
                 }
             }
             Check::Radio(_) => {
                 let circle = Outline::Circle(rect.center(), 0.5 * rect.width());
-                circle.paint(painter, Some(fill), stroke, under_line(&part));
+                let bed = (under_line(&part), line_inset(&part));
+                circle.paint_at(painter, Some(fill), stroke, bed);
                 if on {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)
@@ -1165,16 +1409,28 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         shortcut,
         check,
         enabled,
+        marked,
     } = row;
     let id = ui.next_auto_id();
+    let menu_id = find_menu_root(ui).unique_id;
+    let entries = (enabled && ui.is_enabled(), arrow);
+    mnemonic::lay(
+        ui.ctx(),
+        menu_id,
+        id,
+        marked.as_ref().map(Marked::mark),
+        entries,
+    );
     // a row disabled here, in an enabled `Ui`, is drawn in a disabled scope, so that it takes no
     // click and no focus; a disabled `Ui` has disabled it already, and a second `Ui::disable`
     // would fade it twice (`egui-0.38.0/src/ui.rs`, `Ui::disable`)
     let disabled_here = !enabled && ui.is_enabled();
     let enabled = enabled && ui.is_enabled();
     let rtl = r.context.direction == Direction::Rtl;
-    let pass = if enabled {
+    let pass = if enabled && q_menu(r) {
         current::state(ui, id, arrow, rtl, look::pass_state(ui, id))
+    } else if enabled {
+        look::pass_state(ui, id)
     } else {
         WidgetState::DISABLED
     };
@@ -1292,7 +1548,21 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         };
         contents.push_right(picture);
     }
-    contents.extend_right(atoms);
+    let font = item_font(ui, atlas.as_ref(), r);
+    // a label written with marks: laid here, shaped in pieces while the line shows
+    let underlined = match marked {
+        Some(marked) => {
+            let shown = mnemonic::line_shown(ui, r);
+            let keep = if rtl { Keep::Right } else { Keep::Left };
+            let galley = marked.galley(ui, egui::FontSelection::FontId(font.clone()), shown, keep);
+            contents.push_right(egui::WidgetText::from(galley.clone()));
+            shown.then_some((marked, galley))
+        }
+        None => {
+            contents.extend_right(atoms);
+            None
+        }
+    };
     let trailing = shortcut.is_some() || arrow;
     if trailing {
         contents.push_right(egui::Atom::grow());
@@ -1337,7 +1607,6 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         contents.reverse();
     }
 
-    let font = item_font(ui, atlas.as_ref(), r);
     let shown = apart(ui, Some(r), |ui| {
         ui.add_enabled_ui(!disabled_here, |ui| {
             if own {
@@ -1359,12 +1628,18 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 .gap(menu.icon_text_gap)
                 .min_size(egui::vec2(0.0, height));
             let words = menu.item_label(q);
-            // the line's top on a whole point, a half the lower one (K181's `centerRect`)
-            let middle = |own: f32| match text::line_height(&words) {
+            // where the theme states `menu.label_centring` `OddPixelBelow`, the line's top on a
+            // whole point, a half the lower one (K181's `centerRect`); elsewhere egui's middle
+            let whole = menu.label_centring == Some(WholePixelCentring::OddPixelBelow);
+            let middle = |own: f32| match text::line_height(&words).filter(|_| whole) {
                 Some(high) => (own - 0.5 * high + 0.5).floor() + 0.5 * high,
                 None => own,
             };
+            let first = text::next_shape(ui);
             let (shown, _) = text::settled_round(ui, Some(&words), middle, |ui| contents.show(ui));
+            if let Some((marked, galley)) = &underlined {
+                marked.underline(ui, r, first, galley, MnemonicLineHost::MenuEntry);
+            }
             let rect = shown.response.rect;
             if let Some(indicator) = &indicator {
                 let side = indicator.side(ui, r);
@@ -1538,7 +1813,7 @@ fn vertical_margin(part: &PartStyle) -> Option<f32> {
 }
 
 /// A row as egui's own: a `Button`, a `Checkbox` or a `RadioButton`, with the submenu's arrow
-/// and its open look where asked.
+/// and its open look where asked; a marked label egui's own text, its marks stripped.
 fn stock(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Response {
     let Row {
         mut atoms,
@@ -1546,8 +1821,12 @@ fn stock(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Resp
         shortcut,
         check,
         enabled,
+        marked,
         ..
     } = row;
+    if let Some(marked) = &marked {
+        atoms = egui::Atoms::new(marked.stripped(ui, egui::FontSelection::Default));
+    }
     if let Some(icon) = icon {
         atoms.push_left(icon);
     }

@@ -37,7 +37,7 @@ impl Blend for f32 {
 }
 
 /// The four channels egui keeps, premultiplied and gamma-encoded, mixed one by one, as Breeze
-/// mixes the two colours of a fade (`KColorUtils::mix`): a fade from a transparent colour keeps
+/// mixes the two colours of a fade (kde-more.md K193): a fade from a transparent colour keeps
 /// the colour it goes to and darkens nothing half-way. Past either end each channel is held to
 /// a colour's range, red, green and blue to the alpha they are multiplied by.
 impl Blend for Color32 {
@@ -372,7 +372,7 @@ impl<T: Blend> Fade<T> {
 
     /// Sets off towards `look` at `now`, by `motion`: nothing where it is on its way there
     /// already; back from where it stands, at the speed it came, where `look` is the one it
-    /// left (Qt's `QAbstractAnimation::setDirection` on a running animation); else from the
+    /// left (kde-more.md K49: a change of direction runs back from where it is); else from the
     /// look it shows now. At once where `motion` is `None`, on its way too: the user has asked
     /// for less motion since.
     fn go(&mut self, look: T, motion: Option<Motion>, now: f64) {

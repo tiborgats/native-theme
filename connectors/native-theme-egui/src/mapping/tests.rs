@@ -1078,8 +1078,9 @@ fn a_tool_buttons_pressed_outline_is_its_own() -> Result<(), Box<dyn std::error:
 }
 
 /// The flat button `super::flat_button` lays over the light `Role::Button` `Normal` cell takes
-/// under the pointer the outline a rule for the flat variant states for `HOVER`, pressed or
-/// focused the one it states for `FOCUS_VISIBLE`, and its stated fills, never the push button's
+/// under the pointer the outline a rule for the flat variant states for `HOVER`, pressed the one
+/// it states for `PRESSED`, never the one for `FOCUS_VISIBLE` (a keyboard focus is the install
+/// plugin's ring), and its stated fills, never the push button's
 /// cell's; a flat button stating none of them is egui's own hovered and pressed outline, fill
 /// and label (0.8.0 spec §10, rule 0).
 #[test]
@@ -1103,8 +1104,12 @@ fn a_flat_buttons_states_are_its_own() -> Result<(), Box<dyn std::error::Error>>
                 .fill(Paint::Solid(Color::new(0.0, 0.0, 1.0, 1.0))),
         ))
         .button(flat(
-            WidgetState::FOCUS_VISIBLE,
+            WidgetState::PRESSED,
             PartPatch::new().stroke(pen(4.0, [0.0, 1.0, 0.0])),
+        ))
+        .button(flat(
+            WidgetState::FOCUS_VISIBLE,
+            PartPatch::new().stroke(pen(5.0, [1.0, 0.0, 0.0])),
         ));
     let own = egui::Theme::Light.default_style().visuals.widgets;
     for &(key, preset) in PRESETS {
@@ -2054,6 +2059,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
 /// neither; concentric corners are unmapped.
 #[test]
 fn the_focus_rings_inner_stroke_and_corners_are_drawn() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::RingCorners;
     use native_theme::{CornerRadius, Corners};
 
     let theme = Theme::preset(Preset::Windows11);
@@ -2084,10 +2090,22 @@ fn the_focus_rings_inner_stroke_and_corners_are_drawn() -> Result<(), Box<dyn st
         drawn.inner,
         Some(egui::Stroke::new(1.0, egui::Color32::WHITE))
     );
-    assert_eq!(drawn.corners, Some(egui::CornerRadius::same(4)));
+    assert_eq!(drawn.corners, Some(RingCorners::Radii([4.0; 4])));
     light.focus_ring.corners = Some(Corners::continuous(4.0));
     let drawn = ring(&light)?.ok_or("the ring")?;
-    assert_eq!(drawn.corners, Some(egui::CornerRadius::same(4)));
+    assert_eq!(drawn.corners, Some(RingCorners::Radii([4.0; 4])));
+    let on = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(20.0, 10.0));
+    assert_eq!(
+        crate::plugin::ring_corners(RingCorners::Radii([4.0; 4]), on),
+        egui::CornerRadius::same(4)
+    );
+    // half the shorter side, to 1/1024 px, and a pill: epaint's pill (K139)
+    for c in [RingCorners::Radii([5.0004; 4]), RingCorners::Pill] {
+        assert_eq!(
+            crate::plugin::ring_corners(c, on),
+            egui::CornerRadius::same(u8::MAX)
+        );
+    }
     light.focus_ring.corners = Some(Corners {
         radius: CornerRadius::Concentric {
             inset: 2.0,
@@ -3388,6 +3406,40 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
     Ok(())
 }
 
+/// Review AG, minor 1 (K252): a side line narrower than a device pixel is one pixel at Qt's thin
+/// pen's share of its alpha only where the theme states `layout.raster_rule` `QtRaster`, else at
+/// its width times the scale: a 1-point top line at 0.7, the two shares apart.
+#[test]
+fn a_thin_side_line_takes_qts_share_where_the_theme_states_the_raster_rule()
+-> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{InputRule, RasterRule, WidgetPatchMap};
+    let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
+    let colour = super::to_color32(LINE);
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+        native_theme::InputPatch::new().rule(
+            InputRule::new().field(PartPatch::new().stroke(one_side(0, 1.0, StrokeAlign::Inside))),
+        ),
+    ));
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let part = r.input.field(WidgetState::NONE);
+    let s = 0.7_f32;
+    let pen = crate::pixels::ThinPen::at(0.0, 1.0, s).ok_or("a thin pen at 0.7")?;
+    let fill = |raster| {
+        let shapes = super::edge_shapes(field, &part, (s, raster));
+        match shapes.as_slice() {
+            [egui::Shape::Rect(rect)] => Ok(rect.fill),
+            other => Err(format!("{raster:?}: {other:?}")),
+        }
+    };
+    let (qt, own) = (colour.gamma_multiply(pen.share), colour.gamma_multiply(s));
+    assert_ne!(qt, own, "else this proves nothing");
+    assert_eq!(fill(Some(RasterRule::QtRaster))?, qt, "QtRaster");
+    assert_eq!(fill(None)?, own, "unstated");
+    Ok(())
+}
+
 /// `input_frame` on a field whose line is on one side, which no one `egui::Stroke` holds: a
 /// frame with no stroke, as egui's frame would draw the line on every side, whose margin is the
 /// field's padding on each side plus that side's line, so the caller paints the line with
@@ -3619,6 +3671,8 @@ fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::er
         .resolve(&ThemeContext::light());
     let part = r.input.field(WidgetState::NONE);
     let ctx = egui::Context::default();
+    // Qt's pass where the installed theme states `layout.raster_rule` `QtRaster`, as kde-breeze
+    crate::install_tests::preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     let mut input = egui::RawInput::default();
     if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
         viewport.native_pixels_per_point = Some(1.0);

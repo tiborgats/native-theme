@@ -449,7 +449,7 @@ mod tests {
 
     /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
     /// the cell that draws it.
-    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 8] = [
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 9] = [
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
@@ -491,6 +491,14 @@ mod tests {
             "egui has no calendar; the date picker's (the 0.8.3 spec, E19) is a popup in \
              `Role::Menu`'s cell, as KDE's date field opens a menu, reading `calendar` with the \
              public readers",
+        ),
+        (
+            "rich_text",
+            "egui lays no document, list or quote and neither crate of ours renders one: its \
+             inline code (`Ui::code`, `RichText::code`) is text in any widget's scope, boxed by \
+             the base style's `visuals.code`, which reads `rich_text.code` and \
+             `rich_text.code_label`; an application's document view reads `rich_text` \
+             with the public readers",
         ),
     ];
 

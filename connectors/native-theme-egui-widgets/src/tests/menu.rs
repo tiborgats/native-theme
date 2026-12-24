@@ -1105,6 +1105,115 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
     Ok(())
 }
 
+/// Review AB, minor 3 (K575, K630): the bar of
+/// [`right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries`] holding the keys, Left
+/// from File's open menu goes round the bar's end to Help's menu, then lights View, then opens
+/// File's; laid from the right (File at the right, Help at the left), the arrows follow the
+/// screen: Right from File wraps to Help, then lights View, then opens File's, and Left lights
+/// View, then opens Help's. Each menu a key opens has its first row focused.
+#[test]
+fn left_from_file_and_a_bar_laid_from_the_right_go_round_its_titles() -> TestResult {
+    use egui::Key::{ArrowLeft, ArrowRight};
+    use std::rc::Rc;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")?
+        .ok_or("no open fill")?;
+    let key = |key: egui::Key| {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    for rtl in [false, true] {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let shown = Rc::new(RefCell::new(Vec::<(&str, egui::Id)>::new()));
+        let titles = Rc::new(RefCell::new(Vec::new()));
+        let clock = Cell::new(0.0);
+        let step = |events: Vec<egui::Event>| {
+            clock.set(clock.get() + 0.25);
+            let add = |ui: &mut egui::Ui| {
+                shown.borrow_mut().clear();
+                let style =
+                    native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+                let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+                bar.ui(ui, |ui| {
+                    let add_titles = |ui: &mut egui::Ui| {
+                        let file = BarTitle::new("File").show(ui, |ui| {
+                            let row = ui.add(Item::new("Open"));
+                            shown.borrow_mut().push(("File", row.id));
+                        });
+                        let view = BarTitle::new("View").empty(ui);
+                        let help = BarTitle::new("Help").show(ui, |ui| {
+                            let row = ui.add(Item::new("About"));
+                            shown.borrow_mut().push(("Help", row.id));
+                        });
+                        *titles.borrow_mut() = vec![file.0.rect, view.rect, help.0.rect];
+                    };
+                    if rtl {
+                        ui.with_layout(
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            add_titles,
+                        );
+                    } else {
+                        add_titles(ui);
+                    }
+                });
+                ui.add_space(100.0);
+            };
+            pass(&ctx, at_with(clock.get(), events), add)
+        };
+        let _ = step(Vec::new());
+        let _ = step(Vec::new());
+        let [file, view, help] =
+            <[egui::Rect; 3]>::try_from(titles.borrow().clone()).map_err(|_| "three titles")?;
+        assert_eq!(
+            file.center().x > help.center().x,
+            rtl,
+            "rtl {rtl}: the titles' order"
+        );
+        for events in [button(file.center(), true), button(file.center(), false)] {
+            let _ = step(events);
+        }
+        let _ = step(Vec::new());
+        let names = || shown.borrow().iter().map(|(n, _)| *n).collect::<Vec<_>>();
+        assert_eq!(names(), ["File"], "rtl {rtl}: File's menu");
+        let walk: &[(egui::Key, Option<&str>)] = if rtl {
+            &[
+                (ArrowRight, Some("Help")),
+                (ArrowRight, None),
+                (ArrowRight, Some("File")),
+                (ArrowLeft, None),
+                (ArrowLeft, Some("Help")),
+            ]
+        } else {
+            &[
+                (ArrowLeft, Some("Help")),
+                (ArrowLeft, None),
+                (ArrowLeft, Some("File")),
+            ]
+        };
+        for (pressed, want) in walk {
+            let what = format!("rtl {rtl}: {pressed:?} to {want:?}");
+            let _ = step(key(*pressed));
+            let _ = step(Vec::new());
+            let out = step(Vec::new());
+            assert_eq!(names(), Vec::from_iter(*want), "{what}");
+            let lit = fill_over(&out, view).is_some_and(|s| s.fill == open);
+            assert_eq!(lit, want.is_none(), "{what}: View lit");
+            if want.is_some() {
+                let first = shown.borrow().first().map(|(_, id)| *id);
+                assert_eq!(ctx.memory(|m| m.focused()), first, "{what}: the first row");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {
@@ -1195,6 +1304,80 @@ fn a_submenu_lies_where_each_session_places_kdes() {
             );
         }
     }
+}
+
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, on X11 (the
+/// submenu's place `[-5, -4]`, `MENU_SUBMENU_OFFSET_X11`), a bar title's menu and a submenu land
+/// where KDE's Qt puts them (K558): the menu below its title, the submenu from its row's place in
+/// the menu, the menu's own move not counted (Qt lays a submenu from its menu's logical place):
+/// egui lays it against the row's `interact_rect`, half the menu frame's margin and the gap to
+/// its right and the theme's `down` from its top (the crate's lift and egui's half margin
+/// cancel). The review of round AE, M2: before, the submenu stayed at egui's place.
+#[test]
+fn a_bar_titles_menu_and_its_submenu_land_where_kdes_qt_puts_them() {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.menu]\nsubmenu_offset = [-5.0, -4.0]",
+    );
+    let [gap, down] = light(&theme).menu.submenu_offset.unwrap();
+    let mut apart = 0_u32;
+    for (scale, window) in X11_WINDOWS {
+        let ctx = installed(&theme);
+        let sub = RefCell::new(None);
+        let margin = Cell::new(egui::Vec2::ZERO);
+        let mut content = |ui: &mut egui::Ui| {
+            margin.set(egui::Frame::menu(ui.style()).total_margin().sum());
+            ui.add(Item::new("Open"));
+            let (row, _) = SubMenu::new("Recent").show(ui, |ui| {
+                ui.add(Item::new("One"));
+            });
+            *sub.borrow_mut() = Some(row);
+        };
+        let x11 = |input| on_x11(input, (scale, window));
+        let mut t = 0.0;
+        let mut tick = || {
+            t += 0.25;
+            t
+        };
+        let (_, title) = bar(&ctx, x11(at(tick())), &mut content);
+        let centre = title.rect.center();
+        let _ = bar(
+            &ctx,
+            x11(at_with(tick(), button(centre, true))),
+            &mut content,
+        );
+        let _ = bar(
+            &ctx,
+            x11(at_with(tick(), button(centre, false))),
+            &mut content,
+        );
+        let _ = bar(&ctx, x11(at(tick())), &mut content);
+        let row = sub.borrow().clone().unwrap();
+        let _ = bar(
+            &ctx,
+            x11(at_with(tick(), moved(row.rect.center()))),
+            &mut content,
+        );
+        for _ in 0..6 {
+            let _ = bar(&ctx, x11(at(tick())), &mut content);
+        }
+        let (_, title) = bar(&ctx, x11(at(tick())), &mut content);
+        let row = sub.borrow().clone().unwrap();
+        let menu = egui::Popup::default_response_id(&title);
+        let menu_at = drawn_at(&ctx, menu, scale).unwrap();
+        let want = kde_place(scale, window, title.rect.left_bottom());
+        assert_eq!(menu_at, want, "{scale} {window:?}: the title's menu");
+        let o = egui::pos2(
+            row.interact_rect.right() + 0.5 * margin.get().x + gap,
+            row.interact_rect.top() + down,
+        );
+        let sub_at = drawn_at(&ctx, EguiSubMenu::id_from_widget_id(row.id), scale).unwrap();
+        let want = kde_place(scale, window, o);
+        assert_eq!(sub_at, want, "{scale} {window:?}: the submenu, o {o:?}");
+        let own = egui::pos2((scale * o.x).round(), (scale * o.y).round());
+        apart += u32::from(want != own);
+    }
+    assert!(apart > 0, "KDE's place and egui's agree in every case");
 }
 
 /// A menu of `theme` opened from a bar title, its submenu `"Recent"` opened by the pointer

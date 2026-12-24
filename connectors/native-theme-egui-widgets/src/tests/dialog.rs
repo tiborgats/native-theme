@@ -355,6 +355,163 @@ fn the_panel_and_the_title_stand_on_whole_points_the_half_up() -> TestResult {
     Ok(())
 }
 
+/// K754: a title of a fractional height `h` beside the close button's box of 34 at y 8 stands at
+/// `8 + floor((34 − h) / 2 + 0.5)` ([`half_up`] of the spare height, which the dialog's title
+/// line takes under `RoundedHalfUp`), Q33's y for every `h` it read, not `ceil((34 − h) / 2)`,
+/// which misses 25.01, 25.4, 25.5, 25.9 and 27.3 (25.5: 4 below the box's top, not 5).
+#[test]
+fn a_title_of_a_fractional_height_stands_where_q33_read_it() {
+    use crate::dialog::half_up;
+    let read = [
+        (24.2, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ];
+    let mut ceil_misses = 0;
+    for (h, y) in read {
+        let f32_h: f32 = h;
+        assert_eq!(8.0 + half_up(34.0 - f32_h), y, "h {h}");
+        ceil_misses += usize::from(8.0 + ((34.0 - f32_h) / 2.0).ceil() != y);
+    }
+    assert_eq!(
+        ceil_misses, 5,
+        "K754: ceil misses 25.01, 25.4, 25.5, 25.9 and 27.3"
+    );
+}
+
+/// Review AF minor 5, core round 54: a title beside the close button stands by
+/// `dialog.title_placement`. Where the theme states `RoundedHalfUp` (kde-breeze; adwaita by a
+/// patch) the close button moves the title down by whole points, the odd point of the spare
+/// height above it (K269), at scales 1 and 2; where it states none (kde-breeze with the datum
+/// taken away; adwaita, its close button stated by a patch), egui's own centring, which at
+/// scale 2 moves it half a point less on the odd spare height kde-breeze's 25 high and adwaita's
+/// 23 high titles leave beside the button's box of 34.
+#[test]
+fn the_title_beside_the_close_button_stands_by_the_title_placement() -> TestResult {
+    let closes = "[widgets.dialog]\nclose_button = true\n";
+    let placed = format!("{closes}title_placement = \"rounded_half_up\"\n");
+    let pairs = [
+        (
+            "kde-breeze",
+            NtTheme::preset(Preset::KdeBreeze),
+            NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.dialog.title_placement = None),
+        ),
+        (
+            "adwaita",
+            patched_theme(Preset::Adwaita, &placed),
+            patched_theme(Preset::Adwaita, closes),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for ppp in [1.0_f32, 2.0] {
+        for (name, stated, unstated) in &pairs {
+            // how much lower the title stands with the close button than without it
+            let mut downs = [0.0; 2];
+            for (theme, down) in [stated, unstated].into_iter().zip(&mut downs) {
+                let mut tops = [0.0; 2];
+                for (closes, top) in [true, false].into_iter().zip(&mut tops) {
+                    let mut stage = Stage::of(theme);
+                    stage.ctx.set_pixels_per_point(ppp);
+                    stage.closes = closes;
+                    let shown = stage.settled();
+                    let panel = shown.place()?;
+                    let title = shown.text("Title").ok_or("no title")?;
+                    *top = title.top() - panel.top();
+                }
+                *down = tops[0] - tops[1];
+            }
+            let [kirigami, egui] = downs;
+            if !close_to(kirigami, kirigami.round()) {
+                wrong.push(format!(
+                    "{name} at {ppp}: Kirigami's title {kirigami} lower"
+                ));
+            }
+            if ppp == 2.0 && !close_to(kirigami - egui, 0.5) {
+                wrong.push(format!(
+                    "{name} at {ppp}: egui's centring {egui} lower, Kirigami's {kirigami}, want \
+                     half a point less"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// K412, K408 (core round 44): where the theme states `layout.overlay_dialog_placement`
+/// `RoundedHalfUp` (kde-breeze), the panel stands at half the spare room of the overlay as the
+/// window holds it, `r(r(s × L) / s)`, the half rounded up: a window 302 x 452 device pixels at 0.75
+/// (402.67 x 602.67 points) is an overlay of 403 x 603, on which egui's room of 402.67 puts the
+/// panel a point before; egui lays the area on the nearest device pixel, and the panel is drawn at
+/// Kirigami's place, its fill from the device column `ceil(s × (x + 1))` (at 0.5 in a window 301
+/// wide, x 197: column 99, where egui's pixel puts it at 100); a theme that states no placement
+/// (adwaita) keeps egui's own centring
+/// across, the area's place on the device pixel nearest the room's centre less half the panel: in
+/// a window 290 device pixels wide at 0.6 its panel 372 wide at 33 device pixels, where the half
+/// rounded up would put it at 34.
+#[test]
+fn the_panel_stands_by_the_overlay_dialog_placement_where_stated() -> TestResult {
+    let mut wrong = Vec::new();
+    for (preset, scale, device) in [
+        (Preset::KdeBreeze, 0.75, egui::vec2(302.0, 452.0)),
+        (Preset::KdeBreeze, 0.5, egui::vec2(301.0, 452.0)),
+        (Preset::Adwaita, 0.6, egui::vec2(290.0, 452.0)),
+    ] {
+        let window = device / scale;
+        let theme = NtTheme::preset(preset);
+        let mut stage = Stage::of(&theme);
+        stage.ctx.set_pixels_per_point(scale);
+        stage.window = window;
+        stage.body = egui::vec2(190.0, 60.0);
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        let on_device = |v: f32| (v * scale).round() / scale;
+        let want = if preset == Preset::KdeBreeze {
+            let held = |l: f32| (l + 0.5).floor();
+            let at = |l: f32, d: f32| (0.5 * (held(l) - d) + 0.5).floor();
+            // the fill's first whole device column inside the line, `ceil(s × (x + 1))`
+            let picture = super::pixels::Picture::of(&stage.ctx, shown.out.shapes.clone());
+            let ground = egui::Color32::TRANSPARENT;
+            let y = panel.center().y;
+            let inside = picture.at(ground, egui::pos2(panel.left() + 4.0, y));
+            let from = (scale * panel.left()).floor() - 2.0;
+            let first = (0..8u8).map(|i| from + f32::from(i)).find(|column| {
+                let got = picture.at(ground, egui::pos2((column + 0.5) / scale, y));
+                super::pixels::apart(got, inside) <= 1
+            });
+            let kirigami = (scale * (at(window.x, panel.width()) + 1.0)).ceil();
+            if first != Some(kirigami) {
+                wrong.push(format!(
+                    "{preset:?} at {scale}: the fill from column {first:?}, want {kirigami}"
+                ));
+            }
+            egui::pos2(
+                on_device(at(window.x, panel.width())),
+                on_device(at(window.y, panel.height())),
+            )
+        } else {
+            let x = on_device(0.5 * (window.x - panel.width()));
+            egui::pos2(x, panel.min.y)
+        };
+        // egui lays a `Ui`'s rectangle on 1/32 of a point (`GuiRounding::round_ui`)
+        if (panel.min - want).abs().max_elem() > 1.0 / 32.0 {
+            wrong.push(format!(
+                "{preset:?}: the panel at {:.4?}, want {want:.4?}, {:.4?} wide",
+                panel.min,
+                panel.width()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// K334 (the design triage's M56 (3)): the title beside the close button stands
 /// ceil((34 - h) / 2) lower than with no button, never higher, h the title's height, the odd
 /// point above, at the seven fonts measured (7, 8, 9, 11, 12, 13.5 and 14 pt) at scale 1, and at

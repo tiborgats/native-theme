@@ -12,8 +12,8 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonOrder, DialogEntranceStyle, Direction, Edges, IconStated, IconStyle, ResolvedTheme,
-    Stroke, TextStated, WidgetState,
+    DialogButtonOrder, DialogEntranceStyle, DialogTitlePlacement, Direction, Edges, IconStated,
+    IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
@@ -32,9 +32,12 @@ use width::{Needs, Width};
 /// room, and a footer for its buttons ([`buttons`]).
 ///
 /// **Tier C.** egui's `Modal`, centred over the window, behind it `colors.scrim`, in
-/// `dialog.panel`'s frame; under a theme on whole points, half the room the window leaves on each
-/// axis with the half rounded up, as Kirigami places it (kde-more.md K269), where egui's own
-/// centring stands on the half point at scale 2. Where the theme states both `dialog.header_padding` and
+/// `dialog.panel`'s frame; where the theme states `layout.overlay_dialog_placement`
+/// `RoundedHalfUp`, on whole points, half the room the window as it holds it leaves on each axis
+/// (its logical size rounded, K408), the half rounded up, as Kirigami places it (kde-more.md
+/// K269, K412), drawn there at a fractional scale where egui lays the area on the nearest device
+/// pixel; elsewhere egui's own centring, which stands on the half point at scale 2. Where the
+/// theme states both `dialog.header_padding` and
 /// `dialog.footer_padding`, each area has its own padding, the header's and the footer's from the
 /// panel's outer edge, the panel's line inside them on their end and sides, where
 /// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
@@ -43,9 +46,9 @@ use width::{Needs, Width};
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
 /// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]; a title
-/// beside it is centred in the button's box with the odd point above (K269). These two
-/// Kirigami rules hold under every preset, as the tool row's do; the rules of the other
-/// platforms are 0.8.4's. While the body scrolls, `dialog.area_line` is drawn under the header
+/// beside it is centred in the button's box, where the theme states `dialog.title_placement`
+/// `RoundedHalfUp` on whole points with the odd point above, as Kirigami's (K269), elsewhere by
+/// egui's own centring. While the body scrolls, `dialog.area_line` is drawn under the header
 /// and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
@@ -566,18 +569,34 @@ impl<'a> Dialog<'a> {
             .default_size(first)
             .sizing_pass(sizing);
         let before = egui::AreaState::load(ctx, self.id).and_then(|state| state.size);
-        if let Some(before) = before.filter(|_| r.is_some()) {
-            // egui centres an area by the size of the last pass, on the half point an odd spare
-            // room leaves, rounded to the device pixel; Kirigami's panel stands on whole points,
-            // the half rounded up, as wide as this pass lays it
+        let rounded_half_up = r.is_some_and(|r| {
+            r.layout.overlay_dialog_placement == Some(OverlayDialogPlacement::RoundedHalfUp)
+        });
+        // Kirigami's place for the panel, in whole points
+        let mut kirigami = None;
+        if let Some(before) = before.filter(|_| rounded_half_up || wide.is_some()) {
+            // egui centres an area by the size of the last pass in its room, on the half point an
+            // odd spare room leaves, rounded to the device pixel; Kirigami's panel stands on whole
+            // points in its overlay, the window's size as the window holds it, the half rounded
+            // up (`OverlayDialogPlacement::RoundedHalfUp`, K412); either as wide as this pass
+            // lays it
             let room = ctx.content_rect().size();
+            // the window's device size over the scale, its logical size rounded (K408)
+            let held = |room: f32| (room + 0.5).floor();
             // on one axis: from where egui centres the last pass's size to the panel's place
-            let by =
-                |room: f32, size: f32, before: f32| half_up(room - size) - 0.5 * (room - before);
-            let by = egui::vec2(
-                by(room.x, wide.unwrap_or(before.x), before.x),
-                by(room.y, before.y, before.y),
-            );
+            let by = |room: f32, size: f32, before: f32| {
+                if rounded_half_up {
+                    half_up(held(room) - size) - 0.5 * (room - before)
+                } else {
+                    0.5 * (before - size)
+                }
+            };
+            let size = egui::vec2(wide.unwrap_or(before.x), before.y);
+            let by = egui::vec2(by(room.x, size.x, before.x), by(room.y, size.y, before.y));
+            if rounded_half_up {
+                let at = |room: f32, size: f32| half_up(held(room) - size);
+                kirigami = Some(egui::pos2(at(room.x, size.x), at(room.y, size.y)));
+            }
             area = area.anchor(egui::Align2::CENTER_CENTER, by);
             if wide.is_some() {
                 area = area.constrain(false);
@@ -652,10 +671,26 @@ impl<'a> Dialog<'a> {
             // a measure may have waited for it
             ctx.request_repaint();
         }
-        if opacity < 1.0 {
-            let rise = way.and_then(|way| way.rise);
-            let offset = rise.map(|rise| egui::vec2(0.0, (1.0 - opacity) * rise));
-            draw_layer_at(ctx, layer, from, opacity, offset.unwrap_or_default());
+        // egui lays the area on the device pixel nearest Kirigami's place; at a fractional scale
+        // Kirigami's lies between two, its line on a pixel it covers partly and its fill from
+        // the device column `ceil(s × (x + 1))` (K412): the panel is moved there as drawn
+        let ppp = ctx.pixels_per_point();
+        let laid = response.inner.1.min;
+        // half a device pixel, and half the 1/32 point egui lays a `Ui`'s rectangle on
+        // (`GuiRounding::round_ui`); a panel egui moved further (into the window) keeps its place
+        let near = 0.5 / ppp + 0.5 * egui::emath::GUI_ROUNDING;
+        let sub_pixel = |by: f32| if by.abs() <= near { by } else { 0.0 };
+        let off_pixel = match kirigami {
+            Some(at) => egui::vec2(sub_pixel(at.x - laid.x), sub_pixel(at.y - laid.y)),
+            None => egui::Vec2::ZERO,
+        };
+        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO {
+            let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
+            let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
+                egui::vec2(0.0, (1.0 - opacity) * rise)
+            });
+            let offset = egui::vec2(offset.x + off_pixel.x, offset.y + off_pixel.y);
+            draw_layer_at(ctx, layer, from, opacity, offset);
         }
         if ctx.input(|i| i.pointer.any_pressed()) {
             kept.popup_pressed = response.any_popup_open;
@@ -981,7 +1016,7 @@ fn click_on(button: egui::Id) -> egui::Event {
 /// odd point goes before the box (above it, or left of it), never on the half: as Kirigami
 /// centres its dialog in its window and a title beside the close button (kde-more.md K269, JS
 /// `Math.round`: −0.5 gives 0, 0.5 gives 1).
-fn half_up(spare: f32) -> f32 {
+pub(crate) fn half_up(spare: f32) -> f32 {
     (0.5 * spare + 0.5).floor()
 }
 
@@ -1039,14 +1074,30 @@ fn title_line(
         // the line as high as the close button's box makes it
         let high = ui.min_rect().height().max(row.y);
         let title = title.map(|(title, height)| {
-            // on the line's top and half the room it leaves below that, the odd point above, a
-            // whole point at every scale (kde-more.md K255, K269: Kirigami's title 25 high beside
-            // the 34 of the close button's box stands 5 below its top), where egui's centring
-            // puts it on the half; the casts saturate
+            let atlas = ThemeAtlas::from_ctx(ui.ctx());
+            let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+            let rounded_half_up = r.as_ref().is_some_and(|r| {
+                r.dialog.title_placement == Some(DialogTitlePlacement::RoundedHalfUp)
+            });
+            // where the theme states `dialog.title_placement` `RoundedHalfUp`, on the line's top
+            // and half the room it leaves below that, the odd point above, a whole point at every
+            // scale (kde-more.md K255, K269: Kirigami's title 25 high beside the 34 of the close
+            // button's box stands 5 below its top), where egui's centring puts it on the half;
+            // elsewhere egui's own centring down the line; the casts saturate
             let above = half_up(high - height).max(0.0);
-            let start =
-                egui::Layout::from_main_dir_and_cross_align(from_start.main_dir, egui::Align::Min);
+            let cross = if rounded_half_up {
+                egui::Align::Min
+            } else {
+                egui::Align::Center
+            };
+            let start = egui::Layout::from_main_dir_and_cross_align(from_start.main_dir, cross);
             let add = |ui: &mut egui::Ui| {
+                if !rounded_half_up {
+                    let line = egui::vec2(ui.available_width(), high);
+                    return ui
+                        .allocate_ui_with_layout(line, start, |ui| ui.add(title))
+                        .inner;
+                }
                 ui.with_layout(start, |ui| {
                     let room = egui::Margin {
                         top: above as i8,
@@ -1059,8 +1110,6 @@ fn title_line(
                 })
                 .inner
             };
-            let atlas = ThemeAtlas::from_ctx(ui.ctx());
-            let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
             let shown = text::settled(ui, r.map(|r| &r.dialog.title), add);
             shown.intrinsic_size().unwrap_or(shown.rect.size()).x
         });

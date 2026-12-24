@@ -49,6 +49,10 @@ not look for one.
       *iced, 2026-12-24 (stale audit; each test named run green):* iced maps none of `typography.rendering`: its
       texts are always hinted, whatever `typography.rendering.hinting` states (README *Limits*). Left for iced: a
       mapping, or a trial and a limits row saying why none.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the model's `typography::TextRendering` and
+      the KDE reader's `XftAntialias`, `XftHintStyle` and `XftSubPixel` are built; egui maps the hinting
+      (`[error 0.8.3] (backlog 2552)`, closed: 3a874cb14) and cannot express antialiasing or subpixel order
+      (mapping.md). Left: the other platforms' research and the other toolkits' shares.
 
       Since 0.7.1 native-theme reads no X resource: its font DPI is 96 on every Linux
       desktop, where it read `Xft.dpi` before
@@ -164,6 +168,10 @@ not look for one.
       `widgets::Checkbox` draws kde-breeze's stated mark from its points (2a72d3899, eadc091a9; tests
       `mark_svg_holds_the_points`, `mark_pixels_follow_the_points`). Left: the other connectors' parts and the
       other desktops' marks (0.8.4, 0.8.5).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states the mark (`marks.check` K36,
+      `marks.mixed` K37, `checkbox.checkmark` 16) and egui-widgets `CheckBox` paints it in place of egui's tick
+      (c152cdb22, test `the_check_mark_has_k36s_points_at_16_px`). Left: the other platforms' marks and the
+      other toolkits' shares.
 
 ### Slider: the thumb's outline or shadow
 
@@ -546,6 +554,9 @@ model, the platform presets and the three connectors
       `breeze_s_marks_and_menu_checks`; `docs/value-findings.toml`, K42 at `marks.arrow`), and egui-widgets'
       `expander::Expander` and iced's expander draw the theme's arrow (exceptions 965). Left: GNOME's and Windows'
       chevrons and macOS's triangle as `marks.arrow`.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets `Expander` draws the theme's
+      `marks.arrow` (K42's chevron) in place of egui's filled triangle (c152cdb22, test
+      `the_expander_draws_the_themes_arrow`). Left: iced's arrow and the other platforms' shapes.
 - [ ] [error 0.8.4] (backlog 829) The other desktops' group box: macOS's `NSBox` (padding 5), and Windows' and
       GNOME's where they have one. KDE's part is settled and closed (docs/archive/todo_closed.md, *Closed items from
       The tab gap, the check mark's line, the expander's structure, the text area (2026-09-28)*): a group box is
@@ -1269,6 +1280,9 @@ model, the platform presets and the three connectors
       Built: `CaretSpec::shown_in_read_only`, `CaretSpec::direction_mark` (`CaretDirectionMark`) and
       `InputWidget::caret_typing` (`CaretTyping`), kde-breeze stating them; the connectors' part is
       their [error 0.8.3] (KDE K806) entries below. Left: the other platforms' parts (0.8.4, 0.8.5).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui writes `caret.width` (K73: 1) into
+      `text_cursor.stroke.width` (3a874cb14, test `the_caret_is_the_themes_width`). Left: the four
+      fields above, which the model does not have (`motion::CaretSpec` holds the blink alone).
 - [ ] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
       field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
       `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
@@ -1587,6 +1601,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       rows draw `menu.shortcut` at rest, hovered, pressed and disabled (0e11da7dc; test
       `row_states_and_shortcut`). Left: the other desktops' shortcut colours (0.8.4) and the other connectors'
       parts.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets `menu::Item` letters
+      `menu.shortcut(q)` in each state (a50bb3536, test `menu_item_states_take_each_look`, kde-breeze light and
+      dark); egui's own menu role keeps one colour, `[error 0.8.3] (limits L59)`. Left: the other platforms'
+      shortcut colours and the other toolkits' shares.
 - [ ] [error 0.8.4] (backlog 2122) **The focus ring's keyboard rule on GNOME and macOS.**
       `defaults.focus_ring_keyboard_only` is unset for adwaita and the macOS presets
       (`docs/platform-facts.md`, `focus_ring_keyboard_only`). GNOME shows its ring for
@@ -1687,6 +1705,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built: a
       `widgets::Button` of the toolbar kind is no Tab stop under `toolbar.button_takes_focus` `Some(false)`
       (3c46513fc; test `tab_reaches_buttons_in_order_passing_a_tool_button_over`). Left: egui's and gpui's parts.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* `toolbar.button_takes_focus` is in the model,
+      kde-breeze states false, and egui-widgets' tool `Button` leaves the Tab order there (151b4f58d, test
+      `tab_skips_a_tool_button_where_the_theme_says_so`). Left: the four other platforms' facts and the other
+      toolkits' shares.
 
 ### Dialog: the platform's vertical placement
 
@@ -1890,6 +1912,10 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       K42 at `menu.submenu_arrow(NONE).size`); egui-widgets' `menu::SubMenu` draws it at that size, and the egui
       connector's mapping names the size unmappable on egui's own `SubMenuButton` (`mapping.toml`, the widgets
       crate's E3). Left: the other platforms' submenu arrow sizes.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states `menu.submenu_arrow` 10
+      (K43, `MENU_SUBMENU_ARROW_SIZE`), pen 1 (K42), and egui-widgets `SubMenu` draws the arrow in that square
+      (c431a29ed, test `the_check_column_and_the_arrow_mirror_from_right_to_left`); egui's own `SubMenuButton`
+      keeps its atom. Left: the other platforms' sizes and the other toolkits' shares.
 
 ### platform-facts: a search match's emphasis
 
@@ -1962,6 +1988,11 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       model states it.
       *0.8.3 (2026-12-24):* the model states it, `list.grid_shown`, and kde-breeze states `Some(true)`; left: the
       other platforms (0.8.4, and Material's and iOS's in 0.8.5).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states `list.grid_shown`
+      `Some(true)` and `list.alternate_rows` `Some(false)`; egui maps `alternate_rows` onto
+      `visuals.table.striped` and `grid_shown` onto the row lines (af24c2646, mapping.toml E7; tests
+      `a_striped_table_stripes_its_odd_rows_under_the_highlight`,
+      `a_line_at_a_cell_s_edge_keeps_its_length_without_row_lines`). Left: the other platforms' defaults.
 
 ### Model: a tooltip that moves between neighbours (2026-12-09)
 
@@ -2029,11 +2060,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `list.header_line_placement` being `AliasedClipped`, which kde-breeze alone states (core round 55), the
       toolkit's own lines where it is `None`. Crate: gpui; size S; checked: core round 55's field, the code read
       on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K721) The egui connector's table header (egui-widgets `table.rs`: `in_title`, the
-      separator clipped to its title, and the empty area's thin line, K454, K458) draws Qt's line rules wherever
-      the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
-      `list.header_line_placement`. Crate: egui-widgets; size S; checked: core round 55's field, the code read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 
 ### Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
 
@@ -2069,24 +2095,15 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       gets Qt's pixels. Gate it on `layout.raster_rule` being `RasterRule::QtRaster`, which kde-breeze alone
       states (core round 56), the toolkit's own strokes where it is `None`. Crate: gpui; size S; checked: core
       round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a theme's
-      atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
-      `native_theme::qt_pen_path`; K252, K388, K389), and `mapping.rs` `focus_underline_rect` and
-      `FocusUnderline::drawn_color` lay a tab's focus underline by `pixels::ThinPen` and `DeviceBox::of_widget` (core
-      round 57, W1), under every preset, as the gpui entry above; gate them on `layout.raster_rule`. Crate: egui; size
-      S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round 55); release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (KDE K252) egui-widgets strokes Breeze's marks with Qt's pen join (`marks.rs` `MITRE_LIMIT`, the
-      mitre cut at twice the width, and `clipped`; K36, K42) under every preset; gate them on `layout.raster_rule`
-      being `RasterRule::QtRaster`, egui's own join where it is `None` (core round 57, W1). Crate: egui-widgets; size
-      S; checked: core round 57's doc of `QtRaster`, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
       shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
       equal but its bottom 0), egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate them on
       `layout.raster_rule` being `RasterRule::QtRaster` (core round 56), Qt's thin drawer being that rule's
-      below 1. Crate: gpui, egui; size S; checked: core round 56's field, the code read; release in the sorting:
-      0.8.3.
+      below 1. Crate: gpui (egui built 2026-12-24, egui round AG: `qt_current_tab` takes the rule and lays
+      nothing where it is not `QtRaster`, the showcase passing the installed theme's; test
+      `the_current_tabs_foot_below_one_is_qts_thin_pen`, its `None` case); size S; checked: core round 56's field,
+      the code read; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K251) The other desktops' measure of a text's width for a control's size
       (`typography.text_metrics`, `TextMetrics`). KDE's is built: Qt's `QFontMetrics` over FreeType and HarfBuzz,
       the bounding width a combo box is sized by (K251), the natural width a tab and a text tool button are sized
@@ -2099,19 +2116,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 - [ ] [measure 0.8.5] (KDE K251) iOS's and Material's measure of a text's width for a control's size, as the 0.8.4
       entry above for the desktops; `ios-13`'s and `material`'s `typography.text_metrics` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K251; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K251) egui-widgets sizes text by Qt's `QFontMetrics` rules without a datum that names
-      them (core round 55's review, M1): `tab.rs` `label` and `least_width` take K257's natural width
-      (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
-      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of` and
-      `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated, and `rows_width` and
-      `EMPTY_TEXT` an empty box's width by K762's rule (W3); `button.rs` `spaced_width` takes K257 and K258 wherever
-      `toolbar.button_label_spaces` is stated. Gate them on `typography.text_metrics` being
-      `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round 56), the toolkit's own measure where it
-      is `None`. Every site is in egui-widgets; the egui crate's `fonts::natural_width`, `bounding_width` and
-      `space_advance` are the measures those sites call and gate nothing themselves (checked in core round 58: no
-      other caller in `connectors/native-theme-egui/src` on `origin/v0.8.3-egui`), so the egui crate has no entry.
-      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K251) The gpui connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
       `widgets/drop_down.rs` `RowsRoom::of` and `RowsRoom::width` take K251's bounding width wherever
       `combo_box.text_end_room` is stated, `DropDown::sized` the empty width by K762's rule (W3), `widgets/button.rs`
@@ -2129,12 +2133,18 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       the phone presets' toolkits were not found to draw a mnemonic line (core round 56's report); one is filed if
       one is found. Crate: native-theme; size S; checked: kde-more.md K667 to K673, the test
       `a_patch_states_the_mnemonic_line`; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (KDE K667) egui-widgets: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape
-      (core round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
-      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `menu/mnemonic.rs`
-      `underline` draws it wherever `typography.mnemonic_underline` shows the line (`line_shown`) and the core reads
-      the face, a behaviour datum the `windows-11` preset will state in 0.8.4. Crate: egui-widgets; size S; checked:
-      core round 56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K637) No datum states that a label whose mnemonic line shows is shaped in pieces split at
+      its mark, the kerning across the mark lost and the pieces kept at Qt's laid-out width (K637, K638): the
+      connectors split it by `typography.mnemonic_underline`'s mode alone (egui-widgets `menu::mnemonic`
+      `Marked::galley`, its `split` being `fonts::mnemonic_line_shown`), so a theme that states a mode and no
+      Qt drawing would take Qt's split. `MnemonicLinePlacement::QtBand` already places the line under "the
+      marked piece" `fonts::qt_mnemonic_pieces` splits off, but states no shaping. Widen `QtBand`'s doc to state
+      that the label is drawn in those pieces (K637) at the unsplit width, kept as K638 reads (from its start, its
+      end or centred), so that the connectors gate the split on `typography.mnemonic_line` `QtBand`; or add a
+      datum of its own. Crate: native-theme, then egui-widgets (gpui's and iced's labels not checked); size S;
+      checked: kde-more.md K637,
+      K638, `typography.rs` (`mnemonic_underline`, `mnemonic_line`), egui-widgets' `menu::mnemonic`, read on
+      `v0.8.3-egui` (egui round AH); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K667) gpui: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
       round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
       kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/mnemonic.rs`
@@ -2162,12 +2172,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       `DateTablePlacement::KDateTable`, which kde-breeze alone states (core rounds 56 and 57), the toolkit's own where
       it is `None`. Crate: gpui; size S; checked: core round 57's field, the code read on `v0.8.3-gpui` (core rounds
       55 and 57); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K334) The egui date picker lays the names' ground and line, and its rows, by the same rules
-      under every preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs`
-      `names_last_from_one`, `names_below_one`, and `row_height` through `Grid::row_height`, the rows of `H / 7`,
-      K487), as the gpui entry above; gate them on `calendar.table_placement`. iced's calendar was not found to apply
-      the rules. Crate: egui-widgets; size S; checked: core round 57's field, the code read on `v0.8.3-egui` (core
-      rounds 55 and 57); release in the sorting: 0.8.3.
 
 ### Model: a dialog's title beside its close button (2026-12-24)
 
@@ -2191,10 +2195,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       own centring where it is `None`. Crate: gpui; size S; checked: core round 54's field, the code read
       (`widgets/overlay.rs`, the header's `Centred::new(title, column, false, true)`); release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K269) The egui connector's dialog (egui-widgets `dialog::Dialog`, `half_up`) centres
-      the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
-      hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's
-      field, the code read; release in the sorting: 0.8.3.
 
 ### Model: the interaction and placement datums of the sweep (2026-12-24)
 
@@ -2219,14 +2219,13 @@ data's shape, or under every preset, on the datum.
       `keys.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own
       where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
-      `Pairing`, `Presses`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K267) The egui connector raises the tall row by Ctrl+End (K569) under every preset
-      (`plugin.rs` `plugin::raise_passes`). Gate it on `list.interaction`, which kde-breeze alone states (core round
-      57), the toolkit's own where it is `None`. Crate: egui; size S; checked: core round 57's field, the site read on
-      `v0.8.3-egui` (split from the egui-widgets entry in core round 58); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K267) The egui showcase's Basic list (`examples/showcase-egui/pages/basic.rs`, the list and
+      `list_keys`) runs Qt's item view under every preset: its keys, `views::Presses`' pairing, the reveal wait, a
+      right or a middle press choosing, a Ctrl+click deselecting and a press giving the focus. Gate it on
+      `list.interaction`, which kde-breeze alone states (core round 57); under `None` the list is press-only, as
+      egui-widgets' table is (a left press chooses, egui's own double click, no key, no focus at a press). Found in
+      egui round AH gating the table. Crate: egui (showcase); size S; checked: `pages/basic.rs`, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
       `SidebarInteraction::KPageView`, KPageView's list: Enter and Return activate and leave it unselected, Space
       selects again (core round 57). Left: how GTK's sidebars (`AdwNavigationSplitView`), WinUI's `NavigationView` and
@@ -2241,10 +2240,6 @@ data's shape, or under every preset, on the datum.
       (`sidebar.rs`). Gate it on `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's
       own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K278) egui-widgets' sidebar does so under every preset (`sidebar.rs`). Gate it on
-      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K555) The other desktops' menu's keys and pointer (`menu.interaction`). KDE's is built:
       `MenuInteraction::QMenu`, QMenu's keys and pointer, right to left as K630 reads (core round 57). Left: how GTK's
       `GtkPopoverMenu`, WinUI's `MenuFlyout` and AppKit's `NSMenu` answer the keys and the pointer, by a capture or a
@@ -2265,10 +2260,6 @@ data's shape, or under every preset, on the datum.
       use gpui-component's own rule (`menu/popup_menu.rs`; the decision's grep there for `Duration` found no submenu
       timer, not verified further). Crate: gpui; size S; checked: the decision's §6, the site read on `v0.8.3-gpui`;
       release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
-      on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K185) The other desktops' combo box's keys and open list (`combo_box.interaction`). KDE's
       is built: `ComboBoxInteraction::QComboBox`, its keys closed and open (K185), the open list's one current row
       (K132), which stays current when the pointer leaves the list, Return choosing it (K760, probe Q34) (core round
@@ -2286,10 +2277,6 @@ data's shape, or under every preset, on the datum.
       `combo_box.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K185) egui-widgets' combo box does so under every preset (`combo_box.rs`,
-      `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K264) The other desktops' text field's and number field's keys (`input.interaction`). KDE's
       is built: `InputInteraction::QLineEdit`, Escape (K264, K270), a spin box's keys, ends and selection (K243) and
       the text side (K246) (core round 57). Left: how GTK's `GtkEntry` and `GtkSpinButton`, WinUI's `TextBox` and
@@ -2302,16 +2289,14 @@ data's shape, or under every preset, on the datum.
       for the desktops: UIKit's `UITextField` and Compose's `TextField`; `ios-13`'s and `material`'s
       `input.interaction` and `text_area.interaction` follow, `None` until then. Crate: native-theme; size S;
       checked: kde-more.md K264; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K264) The egui connector answers Escape and lays a field's text side by Qt's rules under
-      every preset (`ext.rs` `native_scope`, `Role::Input`; `plugin::mark_focused_field`). Gate it on
-      `input.interaction`, a text area's on `text_area.interaction`, which kde-breeze alone states (core rounds 57 and
-      58), the toolkit's own where it is `None`. Crate: egui; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K264) egui-widgets' field answers Escape and lays its text side by Qt's rules (K246) under
-      every preset (`field.rs`, which holds the Escape handling). Gate it on `input.interaction`, a text area's on
-      `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
-      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the site read on `v0.8.3-egui` (split from
-      the egui entry in core round 58); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K243) egui-widgets' spin box answers the keys and checks typing by Qt's rules under every
+      preset (`spin_box.rs`: Page Up and Page Down ten steps, Ctrl a step of ten, Enter keeping the focus and
+      selecting the number, K243; `spin_box::numbers`, `QSpinBox`'s and `QDoubleSpinBox`'s check by the clean-room
+      description); the sweep did not list it, egui round AH found it gating the field module (its Escape, K270, is
+      gated there). Gate it on `input.interaction`, which kde-breeze alone states (core round 57); where it is `None`
+      the number field holds the range and step the application gives and reads text by Rust's documented
+      `f64::from_str`, binding no platform key (`prep/datums-decision.md` §3.3 2). Crate: egui-widgets; size S;
+      checked: `spin_box.rs` and its module doc, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
       (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
@@ -2333,6 +2318,9 @@ data's shape, or under every preset, on the datum.
 - [ ] [error 0.8.3] (KDE K503) egui-widgets' reader of `row_reveal_wait_ms` (`views.rs` `reveal_wait`) gets `None`
       there too; check it as the gpui entry above (core round 57, N6; split per crate in core round 58). Crate:
       egui-widgets; size S; checked: core round 57's method; release in the sorting: 0.8.3.
+      *egui, 2026-12-24 (egui round AG, written on the entry before core round 58 split it; moved here by the
+      merge into v0.8.3-merge):* egui-widgets checked: `views::reveal_wait` passes the method's `None` on, and its
+      two callers, the side bar and the table, keep no wait of their own; its doc updated.
 - [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
       release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
       GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
@@ -2342,10 +2330,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K759) iOS's and Material's long press, as the 0.8.4 entry above, where a long press does
       something else on a phone; `ios-13`'s and `material`'s `timings.long_press_clicks` follows. Crate: native-theme;
       size S; checked: kde-more.md K759; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K759) The egui connector lifts egui's click limit wherever an atlas is installed (`plugin.rs`
-      `set_click_limit`); gate it on `timings.long_press_clicks` being `Some(true)`, which kde-breeze alone states
-      (core round 57), egui's own limit where it is `None`. Crate: egui; size S; checked: core round 57's field, the
-      site `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K266) The other desktops' centring of a tool bar's lower item (`toolbar.item_centring`).
       KDE's is built: `WholePixelCentring::OddPixelBelow`, a lower item in a higher row at the top plus `floor((H − h)
       / 2)` (K266) (core round 57). Left: how GTK's header bar, WinUI's `CommandBar` and AppKit's `NSToolbar` place a
@@ -2360,10 +2344,6 @@ data's shape, or under every preset, on the datum.
       preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
       (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
       sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
-      Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
-      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
-      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K181) The other desktops' centring of a menu item's label (`menu.label_centring`). KDE's is
       built: `WholePixelCentring::OddPixelBelow`, a menu item's label at `4 + floor((max(L, 20) + 1 − L) / 2)` (K181,
       twelve fonts) (core round 57). Left: how GTK's, WinUI's and AppKit's menus place a label at an odd spare height,
@@ -2373,12 +2353,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K181) iOS's and Material's centring of a menu item's label, as the 0.8.4 entry above for
       the desktops: UIKit's and Compose's menus; `ios-13`'s and `material`'s `menu.label_centring` follows, `None`
       until then. Crate: native-theme; size S; checked: kde-more.md K181; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
-      the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
-      code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
-      `menu.label_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K123) The other desktops' badge's icon-to-text gap (`badge.icon_text_gap`). KDE's is built
       (core round 57; kde-more.md K123). Left: libadwaita's, WinUI's and AppKit's, where they have the widget, by a
       capture per platform; their presets' `badge.icon_text_gap` follows, `None` until then. Crate: native-theme; size
@@ -2433,10 +2407,6 @@ data's shape, or under every preset, on the datum.
       kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
       core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
-      `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
-      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
-      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K178) The other desktops' check mark's reveal (`checkbox.check_reveal`). KDE's is built:
       `MarkReveal::DrawnAlong`, the check mark drawn along its lines as it fades in (K178, K52) (core round 57). Left:
       how GTK's, WinUI's and AppKit's check boxes bring the mark in, by a capture or a recording per platform; their
@@ -2446,10 +2416,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K178) iOS's and Material's check mark's reveal, as the 0.8.4 entry above for the desktops:
       UIKit's and Compose's check marks; `ios-13`'s and `material`'s `checkbox.check_reveal` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K178; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K178) egui-widgets draws the check mark along its lines under every preset whose mark it
-      draws (`check_box.rs`, `marks::along`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
-      round 57), the toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field,
-      the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
       (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
       round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
@@ -2592,6 +2558,105 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       native-theme; size S; checked: D33. Run: the asset run: a window's title bar grabbed under KWin, light, at 1;
       release in the sorting: 0.8.3.
 
+### Model: the egui-widgets values the unsourced-values sweep found (2026-12-24)
+
+The sweep `reviews/sweep-unsourced-egui-widgets.md` (egui-widgets at `b8919b5a4`) found thirteen values with no
+source. Egui round AH fixed four in the crate (the drop-down rows' text read from `combo_box.item_label`, the date
+picker's step icons sized by `toolbar.button_icon`, an unstated menu heading handed to egui's own label and separator,
+the spinner arc's sweep egui's `240° × sin(t)`); each entry below needs a datum core does not have or a KDE
+measurement (probe Q37 measures them). No connector draws a stand-in for them beyond what it draws now.
+
+- [ ] [error 0.8.3] (sweep 1) egui-widgets' table draws the line between two column titles `separator.thickness`
+      wide (`table.rs`, `Themed::of` and the header's rest), the separator widget's line, where
+      `list.header_separator` states no width. Datum: the header separator's width on `list.header_separator` (its
+      stroke or `min_size`), measured on a `QHeaderView` section line (K152, K721 place it); the connectors read it.
+      gpui's `table_parts.rs` borrows the same. Crate: native-theme, then egui-widgets and gpui; size S; checked:
+      the sweep's site list, `widgets/list.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 2) egui-widgets' sort arrow takes `combo_box.chevron`'s size, shape and pen (`table.rs`,
+      `Themed::of`, `Look::title`, `arrow_room`), with `icon_width` and `fg_stroke` at the end, where
+      `list.sort_arrow` (an `IconStyle`) has its own `size` and `stroke_width` and only its colour is stated (K163,
+      K222). Datum: kde-breeze states `list.sort_arrow`'s size and pen from K163's measurement; the connector reads
+      them. Crate: native-theme, then egui-widgets; size S; checked: the sweep, `presets/kde.rs`'s sort arrow;
+      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 3) egui-widgets' open drop-down fades a row's image by `list.item_icon` (`combo_box.rs`,
+      `list_row`), which no `combo_box` field names. Datum: a `combo_box` item icon field, or a documented fallback
+      on one to `list.item_icon`. (The rows' text reads `combo_box.item_label` since egui round AH.) Crate:
+      native-theme, then egui-widgets; size S; checked: `widgets/combo_box.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 4) egui-widgets' date table takes its colours and row from other parts
+      (`date_picker/grid.rs`, `Look::of`): today `link.label(VISITED)`'s colour, the names' ground and text
+      `colors.window`, the line under them `colors.view.foreground`, the days' ground `colors.view.background`, a
+      day `list.item_label`'s face and colour, the chosen day's text `list.item_label(SELECTED)`, another month's
+      `list.item_label(DISABLED)`, and the row, where `calendar.cell_min_height` is unstated, `list.row`'s padding;
+      K187's values are carried by Breeze's palette roles alone. Datums: the calendar's today text, names' ground,
+      text and line, days' ground and text, another month's text (K187), or `calendar` field docs naming these
+      fallbacks. Crate: native-theme, then egui-widgets; size M; checked: `widgets/calendar.rs`, spec E19's table;
+      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 5) egui-widgets' date picker draws a step whose icon the set lacks as
+      `combo_box.chevron`'s arrow in an `interact_size.y` square with an `icon_width` box and egui's `fg_stroke`
+      (`date_picker.rs`, `step`), under icon sets without the arrow names. Datum: the step arrow's size and pen
+      (`marks.arrow` with a stated size, or a calendar field). Crate: native-theme, then egui-widgets; size S;
+      checked: `date_picker.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 6) egui-widgets' dialog sets its title `item_spacing.x` (`layout.widget_gap`) from the
+      close button (`dialog.rs`, `header`, `title_line`, `close_button`), which decides where a long title is cut
+      and the width the header asks for. Measurement: the title's end to the close button's box on a Kirigami
+      `Dialog` header (the K255, K269 set-up), then a `dialog` datum. Crate: native-theme, then egui-widgets; size
+      S; checked: `dialog.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 7) egui-widgets' dialog stacks a button row too narrow for its buttons with
+      `dialog.button_gap` between them (`dialog.rs`, `buttons`), the gap of a row. Measurement: whether KDE stacks
+      a dialog's buttons and their gap there; then a datum for the stacked gap, or no stacking where the theme
+      states none. Crate: native-theme, then egui-widgets; size S; checked: `dialog.rs`; release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (sweep 8) egui-widgets' segmented control lays wrapped rows `item_spacing.y` apart
+      (`segmented_control/boxes.rs`, `show`, `row_gap`), `layout.widget_gap` used inside one control. Datum: a
+      `segmented_control` row gap, or no wrapping. Crate: native-theme, then egui-widgets; size S; checked:
+      `segmented_control/boxes.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 9) egui-widgets ends five fallback chains in egui `Spacing` that egui uses for other
+      widgets, drawn where the primary datum is unstated (kde-breeze states each): the side bar's padding, icon
+      size, icon gap and item gap (`sidebar.rs`, `Metrics::of`: `button_padding`, `icon_width`, `icon_spacing`,
+      `item_spacing.y`); the spin box's step column (`spin_box.rs`, `Column::of`: `button_padding.x`,
+      `icon_width`); the editable drop-down's arrow inset and area (`combo_box/edit.rs`: `button_padding.x`,
+      `icon_width`); the switch's label gap (`switch.rs`: `icon_spacing`); the group box's title padding
+      (`group_box.rs`, `titled`: the frame's margins and `item_spacing.y`). Datums: the presets state
+      `sidebar` padding and metrics, `input.step_column`, `combo_box.edit_arrow_inset` and `arrow_area_width`,
+      `switch.label_gap` and `group_box.title_padding` from a measurement per platform. (The menu heading, the
+      sixth, takes egui's own label and separator since egui round AH.) Crate: native-theme (presets), then
+      egui-widgets; size M; checked: the sweep's table; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 10) egui-widgets' slider draws a tick 1 point wide where the theme states no width
+      (`slider.rs`, `TickGeometry::of`); kde-breeze's `slider.tick` states no `MinSize`, though K130 reads a line 1
+      px wide. Datum: kde-breeze states the tick's width from K130; the other presets from a measurement each.
+      Crate: native-theme, then egui-widgets; size S; checked: `presets/kde.rs`'s tick rules; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 11) egui-widgets waits 8 passes for a menu a key opened to show
+      (`menu/current.rs`, `PATIENCE`), a number with no source; it bounds how long the key's wish for the first
+      row is kept. Derive it from egui's area passes (an opened popup's sizing pass and the pass after it, egui
+      0.38.0 `containers/area.rs`, measured in a test), or keep the wish until the menu shows or closes, with no
+      count. Crate: egui-widgets; size S; checked: `menu/current.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 12) egui-widgets' switch stops its thumb's centre `0.5 · max(track height, diameter)`
+      from each end (`switch.rs`, the paint after the diameter's `lerp`), a formula no `switch` field states.
+      Measurement: the Kirigami `SwitchIndicator` thumb's x at both ends (a qqc2-desktop-style `Switch`, light,
+      scale 1, checked and unchecked, the thumb's ink columns), then a `switch` datum. Crate: native-theme, then
+      egui-widgets; size S; checked: `widgets/switch.rs`; release in the sorting: 0.8.3.
+
+The same sweep of native-theme-egui (`reviews/sweep-unsourced-egui.md`): egui round AH reads the slider rail's radius
+from `slider.track(NONE).corners` (egui's own where unstated, never the base's button corners), gives egui's `active`
+entry a button's `PRESSED` outline alone (a keyboard focus is the install plugin's ring). Two need a datum:
+
+- [ ] [error 0.8.3] (egui sweep 2) native-theme-egui draws a table's header, column, row and resize lines
+      `separator.thickness` wide (`style::roles::list`), the separator widget's width, as no datum states a grid
+      line's width. egui_extras' own lines are `Stroke::NONE` (egui-0.38.0 `src/style/table_style.rs`,
+      `TableStyle::default`), so its own width draws no grid and no header line at all, which K152 and K721 show
+      KDE drawing; the borrowed width stays until the datum lands. Datum: `list.grid_width` (probe Q37 measures it
+      on a `QTableView` grid and a `QHeaderView` section line); the connector reads it into
+      `visuals.table.{header,column,row,resize}_stroke.width`, and egui-widgets' table with it. Crate:
+      native-theme, then egui (and gpui's `table_parts.rs`); size S; checked: `style::roles::list`,
+      `mapping.toml`'s `separator.thickness` row; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (egui sweep 3) native-theme-egui sets a check box's least row, `spacing.interact_size.y`, to
+      the indicator's width `checkbox.indicator(NONE).min_size[0]` where stated (`style::roles::checkbox`), a
+      width taken for a height; with none stated it keeps the base style's (`button.body(NONE).min_size[1]`).
+      Datum: a check box row's least height (probe Q37 measures a `QCheckBox`'s row), read into
+      `interact_size.y` in the check box scope, the base style's where unstated. Crate: native-theme, then egui;
+      size S; checked: `style::roles::checkbox`; release in the sorting: 0.8.3.
+
 ### Model: a press outside an open context menu (2026-12-24)
 
 - [ ] [measure 0.8.4] (KDE K705) The other desktops' dismissal of a context menu by a press outside it
@@ -2611,8 +2676,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
       toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
       49 (M2); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
-      as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
 
 ### Model: a selected row's edge on a device row (2026-12-24)
@@ -2665,14 +2728,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       Crate: gpui; size S; checked: the review of iced round 46 (M4), the dumps named, the parity group of
       `kde-breeze:basic.column_5.h` in `docs/showcase-exceptions.toml`, which goes with this entry; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
-      cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
-      neighbour's and only a bottom edge's is looked up; at 0.7 a tie goes to either row and no entry states it,
-      K752). Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
-
-### iced: claims read in Qt's and KDE's code, not measured (2026-12-24)
-
 - [ ] [measure 0.8.3] (KDE K243) native-theme-iced: under rule D10 the connector cites no Qt, KDE or Kirigami
       source; these claims of its code were read there and no K row states them, so each wants a probe (core to
       batch them). (1) `NumberField`: a touchpad's scroll counts 12 of a notch's 120 parts for each logical pixel
@@ -2728,8 +2783,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       keeping its coverage (`qt_clip_rect`; K449, K734 to K738). Crate: gpui; size S; checked: the review of round
       49 (S5), the test `a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels`; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
-      Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
@@ -2766,28 +2819,42 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
 
 ### native-theme-egui connector
 
-- [ ] [error 0.8.3] (backlog 2552) Map the platform font-rendering preferences (see Core API above) onto
-      `Visuals::text_options` (`egui/src/style.rs:1001`) and the faces egui
-      draws with. Map `font_hinting` (default `true`,
-      `epaint/src/text/mod.rs:61`) from a stated no-hinting preference, and a
-      stated light hint style onto each face's `FontTweak::hinting_target`
-      (`epaint/src/text/fonts.rs:242`; `SmoothHinting::light`, `:340-348`) on
-      the faces `fonts::font_definitions` assembles (connector spec §4.9). The
-      other `TextOptions` fields and the two preferences egui cannot express
-      are settled in the connector spec (§3.4, §5.10, §14 items 41–42).
-
-- [ ] [error 0.8.3] (backlog 2577) **A widget font's own family is drawn in the body's face.** The egui
-      connector draws every theme font but `defaults.mono_font` in the light variant's
-      `defaults.font` face, so a widget font that states a family of its own is drawn in
-      the body's family. The KDE reader states `menu.font` and `toolbar.font` from
-      `menuFont` and `toolBarFont`, and the Windows reader `window.title_bar_font`,
-      `menu.font`, `tooltip.font` and `status_bar.font` from `NONCLIENTMETRICS`. The route
-      would be a `FontFamily::Name` per family, which the connector never emits: epaint
-      panics at a `Name` a style names before `set_fonts` binds it
-      (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1, and §14 item 8, which
-      records the limit). It waits for an epaint hook or a `FontId` that can name a family
-      with no registered key. Ledger M9-157 carries the evidence; the egui showcase names
-      the face drawn (`DrawnFamily::OtherFont`, M9c T10 fix round 1, 79769ea9).
+- [ ] [measure 0.8.3] (egui round AG, 2026-12-24: the connectors' source citations, D10) The egui crates cited Qt,
+      KDE and Kirigami sources for what they do; each citation a K row states is now that row, and these claims no
+      row states are kept, softened, until a probe reads them (one batch, offscreen Breeze 6.8.4, Qt 6.12.1,
+      light, scale 1 unless said): (1) a mitre past its limit: Breeze's marks are mitred (K36, K42) and
+      egui-widgets `marks::MITRE_LIMIT` takes twice the pen, Qt's documented default, and cuts a corner past it by
+      carrying each outer edge on by the limit times the pen; probe: a `QPainter` path of a V turning about 174°
+      stroked at pen 2 with `Qt::MiterJoin` (and with Breeze's own check-mark pen), the ink rows past the corner
+      read; (2) the date picker's week box (`date_picker::weeks_of`): one entry for every seventh day from 1
+      January and the year's last day where its week is not yet listed; probe: the week combo box's items for 2026
+      (53 ISO weeks), 2027 and 2023 (which starts on a Sunday), with the week's first day Monday and Sunday; (3)
+      the day table's first row (`date_picker::grid::dates`): the month starts in the first row, in the second
+      where its first day is the first column's; probe: the cells of months whose first day is the week's first
+      day and of others; (4) the day table's keys besides K235's arrows: Minus and Plus a day, N today, Enter and
+      Return take the day (`date_picker::grid::keys`); probe: each key on a focused `KDateTable`, the date and the
+      `tableClicked` signal read; (5) a menu's pointer row and key row are one (egui-widgets `menu::current`): the
+      pointer resting on a row, Down goes to the row after it; probe: a click-opened `QMenu`, the pointer moved
+      onto its second entry, then Down and Up, the active entry read; (6) Escape while Space holds a button
+      (egui-widgets `keys::add`): the press cancelled, the key used, the focus kept; probe: a focused `QPushButton`,
+      Space pressed and held, Escape, then Space released, `clicked` and the focus read; (7) the focus lost while
+      Space holds a button: the press cancelled; probe: the same button, Space held, the window deactivated, then
+      Space released and the window active again, `clicked` read; (8) where the date picker's month menu opens
+      (egui-widgets `date_picker`, the month button): the current month over the button; probe: a `KDatePicker`'s
+      month button clicked in June and in January, the menu's place against the button and its active entry read;
+      (9) the dialog's Enter (egui-widgets `keys::take_enter`): taken with no modifier and no repeat; probe: a
+      `QDialog` with a default button, Shift+Enter, Alt+Enter and an auto-repeated Enter with the focus on a check
+      box, `accepted` read; (10) the tooltip's wait after the window is active again (egui `tooltip`, the test
+      `a_window_no_longer_active_has_no_tooltip`): none before the pointer moves, then the whole show delay from
+      the move; probe: a tooltip's widget under a resting pointer, the window deactivated and activated, then the
+      pointer moved by one pixel, the tooltip's time read. Crates: egui-widgets and egui (the citations softened),
+      native-theme (the probe); size S; checked (review AG, M2): the grep
+      `\.qml\b|plasma-integration|hitButton|\bSE_[A-Z][A-Za-z]+|[a-z]+\.cpp\b|qtbase/` finds no site in either
+      crate, and every hit of `\bQ[A-Z]\w*::\w+` and `\bK[A-Z]\w+::\w+` names a K row's API (`QFontMetrics`'
+      `boundingRect`, `size` and `horizontalAdvance`, K251, K257, K258; `QToolButton::sizeHint`, K258;
+      `QTextLine::height`, K173, K252), Qt's documented API (`QPen::miterLimit`, item (1); `QSlider`'s tick
+      positions), or the spin box's clean-room description (`spin_box::numbers`); release in the sorting: 0.8.3. Item (5) of the first form, a long press on a button, is K759's (core
+      round 57) and left this entry.
 - [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
@@ -2813,23 +2880,6 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       Wayland session (the work folder's `probe-passes.md` P2), the application laid right to left, the submenu opened
       by Left and by the pointer, light and dark, at 1, 1.25, 1.5 and 2: the submenu's window against the menu's left
       edge and the item's top; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
-      `RangeSlider` paints its handles through egui's own slider code
-      (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the
-      limit the widgets crate's `Slider` exists to lift for a single value; the egui
-      showcase's Widget Info on the Range page says so. A range slider in the
-      widgets crate would draw both knobs from `slider.thumb_color`
-      (`docs/archive/todo_v0.7.2_egui-0.37-rationale.md`, E10).
-- [ ] [error 0.8.3] (backlog 2613) **native-theme-egui-widgets' drop-down measures its text part with
-      `ButtonStyle`'s framed margin.** `ComboBox` takes the room the frame takes as
-      `button_padding` with the resting stroke and expansion applied without a
-      layout shift (`connectors/native-theme-egui-widgets/src/combo_box.rs`,
-      `ComboBox::show_ui`). It does not handle `visuals.button_frame == false`,
-      where egui's `ButtonStyle` uses `Frame::new()` with no margin
-      (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`). It
-      also uses the resting stroke and expansion where egui uses the current
-      state's; the two differ only where a theme varies them by state. Found in
-      0.7.2's E-B review (2026-11-18).
 - [ ] [error 0.8.4] (backlog 2623) **egui's check-box radius cap.** egui 0.37 draws a check box's
       corners at most `round(0.3 × icon_width)`
       (`egui-0.37.0/src/theme/default_style.rs:194-197`), and no `Style` value lifts
@@ -2862,6 +2912,9 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       scroll bar outside it (the `visuals.table.outer_stroke.width` line of
       `connectors/native-theme-egui/mapping.toml`), so the list's frame stays the
       application's. Read it again at the next egui.
+      *2026-12-24 (egui round AF, the stale audit):* the way round is built: egui-widgets `table::Table` draws
+      `list.container`'s frame round the table and its scroll bar. Left: egui_extras' own outline, which
+      still leaves the bar outside (README, mapping.toml); read it again at the next egui.
 - [ ] [error 0.8.3] (backlog 2655) **A scrolled table in a rounded frame needs a band below it.**
       egui_extras 0.38's `TableBuilder` has no `scroll_bar_rect`, and egui rounds the
       header's and the last row's fills alone (egui-0.38.0 `src/style/table_style.rs`,
@@ -2877,54 +2930,6 @@ As under *KDE: the batch measurement's rows the core still builds* (Core API): e
 kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batch-triage.md or
 reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's head dbdcee5bf.
 
-- [ ] [error 0.8.3] (KDE K282) egui, marks: Shift with a key is measured, MATCH, where `Rows::row`'s doc says
-      "Shift with another key than Tab, not measured, acts as the key alone" (K282). Decided:
-      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K286) egui, verify (K355): replaced rows keep the body's scroll offset (clamped to
-      the rows left); the focus coming back by Tab with no current cell makes the first enabled row's first
-      cell current, unselected, and scrolls nothing; Down then selects the next row. Decided:
-      reviews/design-probes-p1p8.md §3.3 item 6. Lane: egui; no file of the crate cites K355 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K287) egui, marks: the row made current where every row after a removed current row
-      is disabled is measured, MATCH (K287), where `Table::rows_removed`'s doc says "where every row after
-      them is disabled, not measured, the nearest before them that is not". Decided:
-      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K289) egui, a sort or a move (M14, K289): `Table::rows_reordered`, told in the pass
-      after the change with `rows_key` kept: the current item and a pending choice move with the item; nothing
-      is chosen anew and nothing scrolls; shown in the showcase if its table sorts. Decided:
-      reviews/design-batch-triage.md §2.3, §3.3 item 4. Lane: egui; no `rows_reordered` in the crate at
-      dbdcee5bf (gpui's part is built, a04a93673, iced's 801977a41).
-- [ ] [error 0.8.3] (KDE K290) egui, marks: Ctrl with PageDown and PageUp is measured, MATCH (K290), where
-      `Rows::row`'s doc says "Ctrl with PageDown or PageUp is not measured, the same rule applied"; the
-      showcase list's Ctrl keys already match. Decided: reviews/design-batch-triage.md §3.3 item 10. Lane:
-      egui.
-- [ ] [error 0.8.3] (KDE K291) egui, marks: Tab and Shift+Tab past two or more disabled rows side by side, and
-      Shift+Tab wrapping onto a disabled last row, are measured, MATCH (K291), where `Rows::row`'s doc says
-      "not measured, the same rule applied". Decided: reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K293) egui, verify (K349): the showcase's `list_keys` with no current item: Left,
-      Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each select the first enabled
-      row; its "plain ones not measured" mark goes. Decided: reviews/design-probes-p1p8.md §3.3 item 7. Lane:
-      egui; the triage's part (§3.3 item 3) is built (c2ce5bae1), and no file of the crate cites K349 at
-      dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K298) egui, verify (K354): tests of `Table::rows_removed` with blocks: the place
-      above the view (the new current row n rows above it); the block starting before the current row; and the
-      place past the new last row (K298: row 9 current with row 10 disabled of 12, the view at the top; K354:
-      rows 20 to 29 and rows 5 to 22 of 40), which must end at the new end and leave no reveal pending; per
-      pixel, in the test's own row heights: the place cut at the top is brought to the top, wholly shown
-      nothing, below its bottom to the view's bottom; a fix only if one fails. Decided:
-      reviews/design-probes-p1p8.md §3.3 item 3. Lane: egui; the triage's verify of X1 is built (eca82470b)
-      and the probe ruling's X1 sentence (§3.3 item 4, dbdcee5bf); at dbdcee5bf K354 is cited, by its draft name, in the
-      doc and the README alone, by no test.
-- [ ] [error 0.8.3] (KDE K304) egui, verify: a disabled row's icon against the row's colours (M27, K304; the
-      model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.3 item 9. Lane:
-      egui; no file of the crate cites K304 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K308) egui, verify: a selected cell leaves the grid line as it is (M31, K308).
-      Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites K308 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K310) egui, verify: one check at scale 2 (M33, K310), where the harness can draw at
-      2. Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites
-      K310 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K319) egui, verify: a disabled box fades as an enabled one (M41, K319), where the
-      crate draws the check fade. Decided: reviews/design-batch-triage.md §3.3 item 9. Lane: egui; no file of
-      the crate cites K319 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K323) egui, after the core's `TextWidthFace` for a variable face at its default
       instance (the core's entry of K323): `fonts/bounding.rs` as gpui's `widgets/bounding.rs`: no fallback
       for a variable face whose asked weight and slant are the face's own; a text with a bidi control takes
@@ -2957,29 +2962,14 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       position to the pixel grid in places: there the limits row L-5 (class U) in the probe ruling's wording.
       Decided: reviews/design-batch-triage.md §3.3 item 5, refined by reviews/design-probes-p1p8.md §3.3 item
       5 and §5 (L-5). Lane: egui.
-- [ ] [error 0.8.3] (KDE K326) egui's date picker (`date_picker.rs`, `date_picker/grid.rs`): a Sunday that is
-      today keeps the holiday colour #800000, bold, where KDE's paint order puts it over today's #9b59b6;
-      verify, fix if today's colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane:
-      egui; no file of the crate cites K326 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K327) egui's date picker: the line under the names ends by K334's device-pixel rule,
-      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
-      Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8 (as gpui's item 12). Lane: egui; no file of
-      the crate cites K327 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K328) egui's date picker compared with the row and built where it differs: the
       arrows' hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup
       is open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8.
       Lane: egui; no file of the crate cites K328 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K330) egui's date picker, verify: after a click on the month's or the year's arrow
-      the focus goes to the day grid (M52, K330: KDE's press gives no widget the focus). Decided:
-      reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane: egui; no file of the crate cites K330
-      at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K336) egui, verify: the widgets' number field (`spin_box.rs`) against K270 and the
-      row (M58, K336; Qt Quick's `SpinBox` differs, and the crate follows Qt Widgets). Decided:
-      reviews/design-batch-triage.md §2.14, §2.17, §3.3 item 9. Lane: egui; no file of the crate cites K336 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
-      (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
-      drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
-      item 7. Lane: egui; no file of the crate cites K341 at dbdcee5bf.
+      *2026-12-24 (egui round AF, the stale audit):* the arrows' hover line is compared and built (e79b21e92,
+      test `a_navigation_buttons_hover_line_comes_at_once_and_fades_out`). Left: the year button is
+      `.selected(state.year.is_some())` in date_picker.rs, which no test asserts, and the today button's three
+      looks, not compared.
 
 ### native-theme-gpui connector
 
@@ -5617,17 +5607,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       release, what was tried and what stopped it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
-- [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
-      disabled; other weak text in the menu takes it too. On a highlighted or disabled row the shortcut has
-      the wrong colour. Crate: egui; size M; checked: mapping.toml; backlog.md 2074 holds the missing values
-      only. Way round: a menu item of our own, with the pressed look and the paddings below; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.4] (limits L60) egui README, Limits: One stroke per box: the fourth side's colour is dropped.
       As in gpui: Windows' darker edge is missing. Crate: egui; size M; checked: README *Strokes & borders*.
       Way round: the edge painted as a line of its own; release in the sorting: 0.8.4.
 - [ ] [error 0.8.3] (limits L61) egui README, Limits: Any other per-side stroke keeps egui's own. A line on
       one side only is drawn round the whole box, in egui's look. Crate: egui; size M; checked: as above;
       rationale C10; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, the stale audit):* 5966b9d68 (E8) draws one-sided panel lines, framed
+      windows and dialogs, `input_frame` and the progress bar (`paint_edges`). Left: every other per-side
+      stroke, which keeps egui's own and is reported as a `Note::Unmapped`, as the README says.
 - [ ] [error 0.8.4] (limits L62) egui README, Limits: Continuous corners are drawn as circles. As in gpui.
       Crate: egui; size L; checked: A shape of our own with the curve's points (not tried); release in the
       sorting: 0.8.4.
@@ -5647,6 +5635,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the marks at `slider.tick_length` (8a166eb9d; tests `a_mark_under_each_value_at_the_handles_centre`,
       `marks_on_each_side_and_none_outside_the_range`, `marks_above_alone_take_their_stated_length`). Left:
       egui-widgets' and gpui's parts.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets draws the marks
+      (`Slider::ticks`, `RangeSlider::ticks`, 7b6fe9d63, test `a_mark_stands_at_each_values_handle_centre`),
+      and both egui READMEs no longer say so. Left: gpui and iced.
 - [ ] [error 0.8.4] (limits L84) egui README, Limits: A button's image has the label's colour; the application
       loads the icon per state. Icons do not follow the stated colour by themselves. Crate: egui; size S;
       checked: README *Buttons*; goes with the button above; release in the sorting: 0.8.4.
@@ -5889,13 +5880,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.2. Run: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5, which settles whether
       the row's height or the line's place is built. Crate: egui-widgets; size M; checked: K205, K417, the test
       `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a line thinner than a device pixel round a rounded frame,
-      a circle or a path is egui's antialiased line at Qt's whole pass) native-theme-egui `pixels::thin_strokes`:
-      Qt's thin drawer lays such a line over two pixels across it, 255 − f and f of its whole pass; the plugin
-      hands epaint a curved line one device pixel wide at the whole pass, which epaint feathers by its own rule.
-      Run: core's passes (`qt_thin_pen_path`) on the logical path per device pixel, Qt's 8-bit composite where
-      the ground is known and opaque (round AB item 2, its rest). Crate: egui; size M; checked: K416, K440, the
-      ruling on G1's pen; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, probe Q29, KQ-29.4):* Qt keeps the check box 22 and a line edit 32 logical high
+      at every scale from 1 to 0.5, the line on floor(s (y + 22)) where frac(s (y + 22)) >= 0.5 alone: the fix
+      is the control's height, kept 22 where egui's text row grows (a line edit 32), not the line's place.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a thin line along a path follows egui's flattening of its
+      curves, and an ellipse's and a Bézier curve's stay one device pixel at the whole pass) native-theme-egui
+      `pixels::qt_line`: the plugin lays Qt's thin drawer along the points egui flattened a path's curves to
+      (0.1 points; the frames on Qt's path, `pixels::rounded_box`, included), where Qt cuts each cubic itself;
+      an `EllipseShape`'s and a Bézier shape's thin line is one device pixel at the whole pass. Run: the
+      producers lay a thin frame's line from `pixels::box_path` themselves; the ellipse and the curve through
+      core's `QtPath::ellipse` and `cubic_to`. Crate: egui; size S; checked: the ruling on G1's pen, round AD
+      item 5 (60f039f89); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A tab bar's base line under its tabs is not drawn) native-theme
+      `presets/kde.rs` `tab`, the egui showcase's `tab_bar`: Breeze lays the bar's line (#c6c8c9 / #4c4e51) on
+      the tabs' last row, open under the selected tab, first and aliased (K249, probe G1); `kde-breeze`'s
+      `tab.bar` states no line, so the showcase draws none and composites the current tab below 1 over the
+      bar's fill. Run: core states the line, then each connector draws it by its aliased pen rule under the
+      tabs (review AB question 1). Crate: native-theme, egui; size M; checked: K249, K440; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A hovered or selected header section's line under it and its separator
       are egui's blend) egui-widgets `table::Look::paint_title`, `Look::finish_titles`: Breeze lays the stated
       translucent line over the section's own fill in its state, #b2c5ce / #566a76 over #d6ecf8 / #2d4655 (K152);
@@ -5903,13 +5905,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Run: per section `list.header(state)`'s bottom line and `list.header_separator(state)`, laid opaque by Qt's
       8-bit composite over its shown fill, the hover fade followed (round AB item 3). Crate: egui-widgets; size S;
       checked: K152, core 04b115b44; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A menu title, a menu entry or a labelled control has no mnemonic)
-      egui-widgets `menu::BarTitle`, `Item`, `SubMenu` and the labels the crate draws: Qt reads `&x` in a label
-      as a mnemonic (Alt+x opens a bar's title, x in an open menu runs an entry or opens a submenu; K171, K580),
-      and under Breeze a menu bar is reached by the keyboard only so; the crate shows `&` as written and does
-      not read Breeze's setting for when underlines show. Run: the design ruling on mnemonics (2026-12-23),
-      opt-in, slice 1 the menus, slice 2 the labelled controls, after probe Q17. Crate: egui-widgets; size L;
-      checked: K171, K580, review AA S5; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A labelled control has no mnemonic) egui-widgets, the labelled
+      controls the crate draws (`button`, `check_box`, `radio_button`, `group_box`): Qt reads `&x` in a
+      control's label as a mnemonic (probe Q17, core's `fonts::mnemonic_in_window`); the menus took theirs in
+      egui round AC (slice 1: `BarTitle::mnemonic`, `Item::mnemonic`, `SubMenu::mnemonic`); a control's label
+      shows `&` as written. Run: the design ruling on mnemonics (2026-12-23), slice 2. Crate: egui-widgets;
+      size M; checked: K171, K580, review AA S5, probe Q17; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, items 4 and 5):* since filed, probe Q26 measured a push button's split label and
+      line (K707, K708: the label centred on the pieces' summed advances, `trunc((W × 64 − A) / 2) / 64`, while the
+      line shows; the line cut at the button's rect less 2 px, core's `QtMnemonicLine::cut_to_push_button`) and
+      probe Q28 a window's shortcuts in a tie (K696 to K700, `MnemonicControlKind::Shortcut`); slice 2 builds the
+      push button's split and line by them, and its window tie with `mnemonic_in_window`. egui-widgets' `Button`
+      marks no letter yet, so neither has a label or a tie to apply to; the application's own shortcuts stay
+      limits.md's K691 row (egui hands no list of them, test
+      `an_applications_alt_shortcut_is_no_member_of_the_bars_tie`).
 - [ ] [toolkit] (limits, 2026-12-23: A press that moves a table's focus to another cell leaves Escape's filter
       off for one pass) egui-widgets `table::Rows::row`: KDE's view keeps the focus at Escape (K381); egui sets
       an event filter only on a widget that had the focus in the last pass too (egui 0.38.0
@@ -5918,6 +5927,62 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: egui-widgets; size -; checked: egui 0.38.0 `memory/mod.rs`, read; review U, minor 4; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: AltGr and a key reaches the menus' mnemonics as the character it types,
+      on X11 and Wayland) egui-widgets `menu::mnemonic`, `typed`: core's `MnemonicKey` keeps keys with AltGr
+      held out of the mnemonics (not measured); egui's `Modifiers` has no AltGr and egui-winit hands on the
+      composed text with `alt` from winit's `alt_key()` alone, so AltGr+o reaches the crate as a plain `ø`,
+      which a label marking `&ø` in an open menu takes. Crate: egui-widgets; size -; checked: egui-winit
+      0.38.0 `lib.rs`, read; test `altgr_is_not_the_plain_letter`; review AC, minor 4; release in the sorting:
+      -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: With a bar's menu open, a key the menu passes on reaches no plain key
+      handler of the window) egui-widgets `menu::mnemonic`, `menu_key`: in KDE's Qt the key goes on to the bar
+      and the window as a plain key press, firing no shortcut and reaching no focused widget (K682, K694), but
+      the window's key handler sees it; egui hands an application its shortcuts and its key handling in one
+      input, so the crate uses the key up (core round 43's `PassOn`) and a plain handler does not see it.
+      Crate: egui-widgets; size -; checked: kde-more.md K682, K694, core round 43; egui 0.38.0
+      `src/input_state/mod.rs`, read; test `a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: A popup egui lays for the application, not through the crate, lands where
+      egui rounds it on X11, not where KDE's Qt puts it) native-theme-egui `popups::place`, `place_popup`: egui
+      keeps only the place it rounded an area to, so K558's r(s × (r(W / s) + o)) − W is applied only where the
+      crate hands the plugin egui's place for the popup before it rounds it (the drop-down's lists, the date
+      picker's calendar and month menu, a `BarTitle`'s and a `SubMenu`'s menu); egui's own `ComboBox`, `Popup`,
+      menu bar menus and context menus an application opens itself stay one device pixel off where the
+      roundings differ, unless it calls `place_popup`. Crate: egui; size -; checked: kde-more.md K558; egui
+      0.38.0 `src/containers/area.rs`, read; tests `the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it`,
+      `the_open_list_lands_where_kdes_qt_puts_a_popup`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: egui's own context menu opens at the pointer's place in the window and
+      lets a press outside it through) egui `Response::context_menu`, `Popup::context_menu`: KDE's Qt opens a context
+      menu at the pointer's global logical position rounded, flipped or slid at the edges (K701 to K703), and a press
+      outside it closes it and reaches no widget (K705, K706); egui's own, which an application opens itself, keeps
+      egui's place and hands the press on, and egui gives no hook for either. The crate's `menu::ContextMenu` does
+      both where the theme states `layout.popup_placement` `GlobalRounded` and `layout.context_menu_dismissal`
+      `OutsidePressConsumed` (`native_theme_egui::context_menu_place`, `consume_outside_press`). Crate: egui; size -;
+      checked: egui 0.38.0 `src/containers/popup.rs`, read; tests
+      `a_context_menu_opens_at_the_pointers_rounded_logical_place`,
+      `a_context_menu_flips_and_slides_at_the_edges_as_kdes`,
+      `a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [error 0.8.3] (limits, 2026-12-23: A frame egui's own widget draws lies on egui's stroke kind, not on
+      the part's stated stroke inset) egui: a `Button`'s, `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn
+      by egui keeps egui's place (inside by its `StrokeKind`, half-width inset, circular corners), where
+      Breeze lays the pen on the part's stated inset with its corners cut per axis (K215; probe FP); egui's
+      `Visuals` and `Frame` hold no inset. Crate: egui; size M; checked: K215, probe FP, round AD's report
+      item 4; review AD S2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A fill the crate lays through `filled_to` ends by its share of the
+      line's width, not by the part's stated stroke inset) egui-widgets `layers::Drawn::filled_to`: the
+      table frame's fill, the switch's, the slider's and the segmented control's fills end where a
+      half-width line would, not at the pen's centre line on the stated inset (K215; probe FP);
+      `indicator::fill_end` already does it for an `Outline`. Crate: egui-widgets; size S; checked: K215,
+      probe FP, round AD's report item 4; review AD S2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Where the theme states nothing the crate must draw itself, a check
+      box's frame is egui's own, on egui's stroke kind) egui-widgets `check_box::CheckBox`: `egui::Checkbox`
+      draws the box there, inside by egui's stroke kind with circular corners, not on the indicator's stated
+      inset with its corners cut per axis (K215; probe FP). Crate: egui-widgets; size S; checked: K215, probe
+      FP, round AD's report item 4; review AD S2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a table's titles and columns stand off KDE's whole
       logical places) egui-widgets `table::Table`: Qt lays a header's sections on whole logical pixels
       (K454); egui lays a table's columns below 1 where its layout puts them, half a point off at some scales
@@ -5925,37 +5990,25 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it,
       can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built. Crate: egui-widgets; size M;
       checked: K152, K256, K454; round U's report; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the device row a selected row's edge cuts is its fill)
-      egui-widgets `table::Table`: below 1 KDE's table gives the device row an edge between two rows cuts
-      wholly to one row, and where it goes to a selected row draws a lighter tint than the fill #c2e0f5:
-      #c5e2f5 at 0.75, #c7e2f5 at 0.6 (K508), not coverage blends, no closed form found; egui draws the
-      fill. Crate: egui-widgets; size S; checked: K508 (probe Q6); the test
-      `below_one_the_rows_meet_on_whole_device_rows`. Sources to read: a probe of the tint at other scales,
-      dark, a list view and the view with the focus; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a label's text row is laid on whole device pixels, its
-      height not read from KDE) egui-widgets `check_box::CheckBox`, egui's `Label`: below 1 egui's text row grows
-      on whole device pixels (22.66 at 0.75 for 22 at 1), moving the control's last device row and so the
-      focus line's (the [error 0.8.3] entry "Below 0.8 a focused check box shows its label's line"); KDE's text
-      row below 1 is in no K row. Crate: egui-widgets; size S; checked: K205, K417; the test
-      `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`. Sources to read: a probe of a
-      `QCheckBox`'s and a `QLineEdit`'s text box (device rows, the control's height) at 0.9 to 0.5, light, at a
-      window y as K417's 50; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered cell on a selected row of a view without the focus is
-      not measured) egui-widgets `table::Table`: K478 read a selected row's hovered cell (#44bfff, the
-      row's other cells #3daee9) in a focused table alone; egui asks that cell `SELECTED`, `HOVER` and
-      `UNFOCUSED_VIEW` in a view without the focus and draws what the theme states. Crate: egui-widgets;
-      size S; checked: K478 (probe Q2, cases T1, T2); the test
-      `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
-      K478's table with the focus elsewhere in an active window, light and dark; release in the sorting:
-      0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A scrolled table's rows below scale 1 keep the header's phase and
-      move by whole device pixels; KDE's at a scroll value are not measured) egui-widgets `table::Table`: egui
-      scrolls the body by whole device pixels and the table keeps its rows in the header's frame moved by that
-      whole number; where a `QTableView` scrolled by a value that is no whole number of device pixels puts its grid
-      rows below 1 is not read. Crate: egui-widgets; size S; checked: K152 (unscrolled); the test
-      `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`. Sources to read: a probe of K152's table
-      scrolled by 1 to 5 logical pixels at 0.9 to 0.5, the grid rows' device places against floor(s × (Y − v +
-      0.5)) from the window's origin and against the rigid form; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the device row a selected row's edge cuts is its fill)
+      egui-widgets `table::Table`: below 1 KDE's table gives the device row an edge between two rows cuts wholly
+      to one row, and where it goes to a selected AlternateBase row, alternating colours on, draws a lighter tint
+      than the fill (K508; probe Q29, KQ-29.1 to KQ-29.3: unfocused light #c5e2f5, #c6e2f5, #c7e2f5 against
+      #c2e0f5, dark #1b3f52, #1b3f51, #1b3e50 against #1b4155, focused light #48b2ea to #4fb5ea and dark #3ba5dd to
+      #3aa1d6 against #3daee9, by the scale from 0.9 to 0.6 and not by the row's cover; alternating colours off,
+      the fill); egui draws the fill. No rule giving the tints was found; the crate draws a colour only where the
+      theme states one. Run: find the rule in KQ-29.1's readings, then core states it by a datum and the crate
+      draws it. Crate: egui-widgets, native-theme; size M; checked: K508, KQ-29.1 to KQ-29.3; the test
+      `below_one_the_rows_meet_on_whole_device_rows`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A scrolled table's rows below scale 1 keep the header's phase and
+      move by whole device pixels; KDE's at a scroll value are not measured) egui-widgets `table::Table`,
+      `body_shift`: probe Q29 (KQ-29.6) read a `QTableView` scrolled by 0 to 5 logical pixels at 0.9 to 0.5, light
+      and dark: every grid line at floor(s (Y − v + 0.5)) on the window's device grid, so its body does not move
+      rigidly (at 0.75 the lines shift by 1 and 2 device rows at v = 2); egui moves every row by one whole number of
+      device pixels (the test `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`). Run: lay each
+      row's edge and line at floor(s (Y − v + 0.5)) from the window's origin, the scroll offset in the vertical
+      shift (the ruling on the body against the header, 3a). Crate: egui-widgets; size M; checked: K152,
+      KQ-29.6; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row holds what iced's bar
       draws there) native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's
       last device row holds what iced's bar draws there, not the current tab's outline. Probe G1 (K440)
@@ -6325,6 +6378,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the plugin lays a rectangle's and a circle's
+      thin line with Qt's thin-drawer passes, their coverage folded into one (`pixels::thin_strokes`,
+      `qt_line`), not piece by piece as Qt composites a corner's curve. Left: K306's corner pixels (#e5e7e9,
+      #1d2124), which no egui test checks, and the other connectors.
 - [ ] [measure 0.8.3] (limits, 2026-12-24: Under an empty icon theme two colour icons differ from `Theme=breeze`'s)
       presets/kde.rs, the empty `[Icons] Theme`: under an empty `Theme=` Qt draws dialog-information (#31a1f1, 224
       opaque px) and dialog-warning (#f29038, 128) where `Theme=breeze` draws #4ab3ea (244) and #f7831c (126), in both
@@ -6368,6 +6425,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whether the platforms have keyboard mnemonics, and so whether stating none is right, was not
       gathered. Crate: native-theme; size S; checked: the mnemonics ruling §4 Core ("Other presets"), the
       test `a_mnemonic_s_line_follows_breeze_s_mode`; release in the sorting: 0.8.5.
+- [ ] [error 0.8.4] (limits, 2026-12-23: Under a preset other than kde-breeze a line thinner than a device
+      pixel is laid by Qt's thin-pen arithmetic) native-theme-egui `pixels::thin_strokes`: the plugin lays
+      every stroke thinner than a device pixel at Qt's whole pass (K416) under every installed atlas, the
+      non-KDE presets too, whose toolkits' rules for such a line were not gathered; the model states no datum
+      naming a theme's raster rules to keep it to Breeze's. Crate: egui; size S; checked: review AB question
+      2, the test `a_thin_pens_line_is_k416s_colour`; release in the sorting: 0.8.4.
 - [ ] [error 0.8.3] (limits, 2026-12-24: The gpui dialog's panel is centred on device pixels, not by the overlay
       dialog placement) native-theme-gpui src/widgets/overlay/centred.rs, `Centred`: (1) the panel is placed by
       Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is
@@ -6379,16 +6442,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `ceil(s × (x + 1))` (K412) is not checked. Crate: gpui; size S; checked: the code read at b95808d00,
       the arithmetic computed (whole rooms 300 to 899, panels 192, 119, 110: 450 of 1800 differ at 0.75
       and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5, 2); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-24: The egui dialog's panel is centred by Kirigami's rule under every
-      theme) native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up`: (1) the panel stands at half the
-      spare room rounded up under every theme, not where `layout.overlay_dialog_placement` is
-      `RoundedHalfUp`, which kde-breeze alone states (core round 44); (2) the room is `ctx.content_rect()`'s
-      size in points, where Kirigami's overlay is the window's size as the window holds it,
-      `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (one asked 403) is a room of
-      402.67, where a panel 192 wide stands at 105 and Kirigami's overlay of 403 puts it at 106 (computed,
-      not drawn); with a whole room the two agree; (3) the fill's first device pixel against
-      `ceil(s × (x + 1))` (K412) is not checked. Crate: egui; size S; checked: the code read at 14ac4d341,
-      the arithmetic computed; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K674) fonts/text_width/mnemonic_line.rs, `qt_mnemonic_line`: what probe QU left
       open about the mnemonic's line, each refused (`None`) or named there: the first column at an exact
       half pixel under a line thicker than 1 px, not antialiased (`QtMnemonicLine::aliased_columns`); a
@@ -6578,6 +6631,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *iced, 2026-12-24 (stale audit; each test named run green):* In iced, closed for `widgets::Button`,
       `widgets::TextField` and the segments (test `a_segments_fill_ends_at_its_lines_inner_edge`). Left for iced:
       `TextArea`, the number field and iced's and iced_aw's own widgets, which keep the toolkit's end (README).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' own painters end the fill on
+      the stated inset (7c24f9fb5: `indicator::fill_end`, `pixels::rounded_box`; tests
+      `a_frame_s_corners_are_cut_per_axis`, `an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis`).
+      Left: the parts egui itself draws keep its end (limits.md's rows on egui's own widgets).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
@@ -6972,10 +7029,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.5] (exceptions 537) `material-3:basic.column_1.w` and 5 more: column edges on half pixels,
       rounded apart. Below the widget, by the sorting (class U), until a trial says so. Size -; checked:
       gpui-pre 0.3.16 taffy.rs rounds each edge to device pixels; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (exceptions 530) `rest@kde-breeze/light:basic.table.row_2.text` and 1 more (`menu@`): the
-      group's reason in `docs/showcase-exceptions.toml`, "kde-breeze states no outline of a selected row", is no
-      longer true: kde-breeze outlines a selected row in its fill's own colour since 180baafd2 (kde.md D38; backlog
-      755, closed). The egui lane's: remove the group, or give it the reason a capture of the showcases shows.
 - [ ] [error 0.8.3] (exceptions 548) `adwaita:basic.column_2.w` and 6 more: as 537: a column's width is the
       difference of two rounded edges. Below the widget, by the sorting (class U), until a trial says so. Size
       -; checked: as 537; release in the sorting: 0.8.3+0.8.4+0.8.5.
@@ -7030,6 +7083,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `widgets::Checkbox` draws kde-breeze's mark at its stated size 16 (K36, K37; test
       `mark_svg_holds_the_points`), so "iced draws egui's tick" no longer holds. Left: egui's tick and
       material-3's part (0.8.5); the group stands until a parity run of the three showcases' dumps.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* "no preset states a check mark's size" no
+      longer holds for KDE: kde-breeze states `checkbox.checkmark` 16 (K36, K37), and egui-widgets draws it
+      (c152cdb22, test `the_check_mark_has_k36s_points_at_16_px`). Left: the group's other toolkits and
+      presets.
 - [ ] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
       is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
       and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
@@ -7150,6 +7207,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: iced draws Breeze's
       chevron (2a72d3899; see backlog 821), so "iced and egui fill a triangle" no longer holds for iced. Left:
       egui's triangle; the group stands until a parity run of the three showcases' dumps.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' expander draws the theme's
+      chevron (c152cdb22, test `the_expander_draws_the_themes_arrow`). Left: iced.
 - [ ] [error 0.8.3] (exceptions 972) `kde-breeze:basic.expander.more.title.y`: the reason speaks of
       material-3, the key is kde-breeze's; kde.md D24 changes the header there. Size S; checked: keys read;
       release in the sorting: 0.8.3.
@@ -7443,16 +7502,6 @@ ruling.
       the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
       `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
       connector lays them too.
-- [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
-      `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
-      resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
-      it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
-      text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
-      round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
-      *Core round 60 (2026-12-24):* `rich_text` states besides `layout` (`RichTextLayout::QTextDocument`: markers by
-      the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
-      `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
-      connector lays them too.
 - [ ] [measure 0.8.3] (limits, 2026-12-24: Rich text's right-to-left bullet) presets/kde.rs, `rich_text`;
       widgets/rich_text.rs, `RichTextLayout::QTextDocument`: probe Q35 read a right-to-left bullet's ink at 354 to 360
       beside a text ending at 352 (kde-more.md K794) but fitted no rule for its place; probe Q37 read the disc 2 to 3
@@ -7623,7 +7672,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       `the_basic_lists_scroll_bar_keeps_inside_the_frames_corners`. Items (3) and (4) stay.
 
 ### egui: the font plan reads the light variant's families only
-- [ ] [error 0.8.3] (backlog 5654) Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
 
 ### iced: a drop-down on the popover's fill
 
@@ -7794,11 +7842,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### Model: the part of a check box its focus ring surrounds (2026-11-24)
 
-- [ ] [error 0.8.3] (backlog 5875) The egui connector rings a check box's, a radio button's and a slider's whole
-      response (as this entry found it on 2026-11-24, not read again in core round 50), where kde-breeze states
-      Breeze's band on `checkbox.indicator`, `radio.indicator` and `slider.thumb` alone (kde-more.md K139; its
-      KDE part closed in docs/archive/todo_closed.md). Crate: egui; size S; checked: the test
-      `the_focus_rings_the_indicator_and_the_handle` (the KDE preset's tests); release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5875) adwaita and windows-11 ring the box of a check box's or a radio button's
       indicator and its label (*0.8.0's platform units: what has no source yet*, the **adwaita** focus-ring item
       and its **windows-11** paragraph), which `CheckboxParts` and `RadioParts` have no part for; the model

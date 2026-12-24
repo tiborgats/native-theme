@@ -278,12 +278,13 @@ fn line(part: &PartStyle) -> egui::Color32 {
     crate::reads::stroke_color_of(part).expect("kde-breeze states it")
 }
 
-/// kde-breeze's check box at `place`, its corners' radius of 4.5 as stated.
+/// kde-breeze's check box at `place`, its corners' radius of 4.5005 as stated: the path's 4 and
+/// its inset, half the 1.001 pen (kde.md D27, the frame pen's probe FP, K215).
 fn box_outline(r: &Resolved, place: egui::Rect) -> Outline {
     let part = r.checkbox.indicator(S::NONE);
     let outline = Outline::stated_box(place, &part, egui::CornerRadius::ZERO);
     assert!(
-        matches!(outline, Outline::Rounded(_, 4.5)),
+        matches!(outline, Outline::Rounded(_, 4.5005)),
         "kde.md D27: {outline:?}"
     );
     outline
@@ -506,6 +507,35 @@ fn checking_draws_the_mark_along_and_fades_it_in() {
     assert!((reach[3] - reach[4]).abs() < 0.01, "{reach:?}");
     let end = shot(&mut scene, &r, 110.0, vec![]);
     assert_eq!((end.fill(), end.line()), (fill(&on), line(&on)));
+}
+
+/// The drawing along is the theme's `checkbox.check_reveal`, not its mark's and fade's shape:
+/// kde-breeze with the datum taken away fades the whole mark in, as long at every frame, at
+/// opacity `c`.
+#[test]
+fn without_the_reveal_stated_the_whole_mark_fades_in() {
+    let theme =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.checkbox.check_reveal = None);
+    let r = light(&theme);
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, check_box(&shown));
+    let _ = shot(&mut scene, &r, 0.0, vec![]);
+    shown.set(Check::On);
+    let _ = shot(&mut scene, &r, 10.0, vec![]);
+    let reach: Vec<f32> = [20.0, 40.0, 90.0]
+        .into_iter()
+        .map(|ms| {
+            let c = ((ms - 10.0) / 100.0) as f32;
+            let drawn = shot(&mut scene, &r, ms, vec![]);
+            let (right, alpha) = drawn.mark().expect("the mark on its way");
+            assert!((f32::from(alpha) - 255.0 * c).abs() <= 1.0, "{ms}: {alpha}");
+            right
+        })
+        .collect();
+    assert!(
+        reach.iter().all(|right| (right - reach[2]).abs() < 0.01),
+        "{reach:?}"
+    );
 }
 
 /// Half checked while the check still comes in, the box goes on with the running fade; at rest
@@ -896,4 +926,45 @@ fn reduced_motion_shows_the_end_first() {
     };
     assert_eq!(drawn.fill(), fill(&r.checkbox.indicator(S::CHECKED)));
     assert_eq!(drawn.mark().map(|(_, alpha)| alpha), Some(255));
+}
+
+/// An outline's line on its stated inset and its corners cut per axis (`native_theme::
+/// CornerRadius`, Qt's `drawRoundedRect`): a box 8 by 40 with corners of 5 and a line 1 wide
+/// half its width in runs its left side from 5 down, the corner 3.5 across and 4.5 along, not
+/// from egui's circle's 4; the same line on an inset of 0.75 lies on that path, its corners cut
+/// alike; a square box whose corners fit keeps egui's own rectangle.
+#[test]
+fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> TestResult {
+    let ctx = egui::Context::default();
+    let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::EVERYTHING);
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(8.0, 40.0));
+    let line = egui::Stroke::new(1.0, egui::Color32::RED);
+    let path_of = |shapes: Vec<egui::Shape>| -> Result<Vec<egui::Pos2>, String> {
+        match shapes.as_slice() {
+            [egui::Shape::Path(path)] if path.closed => Ok(path.points.clone()),
+            other => Err(format!("{other:?}")),
+        }
+    };
+    let corners = egui::CornerRadius::same(5);
+    for (inset, side) in [(None, 0.5), (Some(0.75), 0.75)] {
+        let points =
+            path_of(Outline::Box(rect, corners).shapes_at(&painter, None, line, (0.0, inset)))?;
+        let left: Vec<_> = points
+            .iter()
+            .filter(|p| (p.x - side).abs() < 1e-4)
+            .collect();
+        let top = left.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+        // the corner's 5 less the inset along the bar, below the path's top at the inset
+        let along = 5.0 - side;
+        assert!(
+            (top - (side + along)).abs() < 1e-4,
+            "{inset:?}: {top}, {points:?}"
+        );
+        let right = points.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+        assert!((right - (8.0 - side)).abs() < 1e-4, "{inset:?}: {right}");
+    }
+    let square = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(16.0, 16.0));
+    let own = Outline::Box(square, corners).shapes_at(&painter, None, line, (0.0, None));
+    assert!(matches!(own.as_slice(), [egui::Shape::Rect(_)]), "{own:?}");
+    Ok(())
 }

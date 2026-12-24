@@ -70,12 +70,16 @@ fn kde_percentage_stands_at_the_bars_end() -> TestResult {
             .collect::<Vec<_>>();
         let parts = Parts::of(&r).ok_or("no parts")?;
         // on the pixels egui lays a box on, ending under its line where the line's alignment
-        // puts it (kde-more.md K215)
+        // puts it (kde-more.md K215), from the line's centre at its stated inset (probe FP)
         let fill = light(&patched_theme(Preset::KdeBreeze, ""))
             .progress_bar
             .fill(WidgetState::NONE);
         let width = native_theme_egui::stroke_width_of(&fill).ok_or("no fill line")?;
-        let inset = crate::indicator::under_line(&fill) * width;
+        let inset = crate::indicator::fill_end(
+            width,
+            crate::indicator::under_line(&fill),
+            crate::indicator::line_centre(&fill, width),
+        );
         let filled = {
             use egui::emath::GuiRounding as _;
             let rect = parts.get("fill").ok_or("no fill")?;
@@ -165,6 +169,37 @@ fn an_unstated_place_is_eguis_own() -> TestResult {
     assert!(r.rect.contains(text.pos) || text.pos.x >= r.rect.left());
     let (left, right) = place(&r, "fill")?;
     assert!((left, right) == (0.0, 0.4 * WIDTH), "{left} {right}");
+    Ok(())
+}
+
+/// K237's box is the theme's `progress_bar.label_layout`, not its distances alone: adwaita with
+/// `label_gap` 4 stated by a patch keeps egui's own text over a groove of the whole length; with
+/// `q_progress_bar` stated too, the groove ends before the text's box.
+#[test]
+fn the_text_takes_its_box_where_the_theme_states_the_layout() -> TestResult {
+    for stated in [false, true] {
+        let layout = if stated {
+            "label_layout = \"q_progress_bar\"\n"
+        } else {
+            ""
+        };
+        let toml = format!("[widgets.progress_bar]\nlabel_gap = 4.0\n{layout}");
+        let ctx = installed(&patched_theme(Preset::Adwaita, &toml));
+        let (out, r) = response(&ctx, at(1.0), forty);
+        let text = painted_text(&out, "40%")?;
+        let (left, right) = place(&r, "fill")?;
+        let whole = (left, right) == (0.0, 0.4 * WIDTH);
+        assert_eq!(
+            whole, !stated,
+            "stated {stated}: the fill {left} to {right}"
+        );
+        let beside = text.pos.x >= r.rect.left() + 0.4 * WIDTH;
+        assert_eq!(
+            beside, stated,
+            "stated {stated}: the text at {:?}",
+            text.pos
+        );
+    }
     Ok(())
 }
 

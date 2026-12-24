@@ -171,8 +171,8 @@ pub(crate) struct SliderCell {
     pub thumb_diameter: Read<f32>,
     /// The thumb at rest, hovered and pressed.
     pub thumb: [Read<Rgba>; 3],
-    /// The rail's radius (§6.8).
-    pub radius: Option<f32>,
+    /// The rail's radius, `slider.track(NONE).corners` (§6.8).
+    pub radius: Read<f32>,
 }
 
 pub(crate) struct ProgressBarCell {

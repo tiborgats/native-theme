@@ -45,7 +45,9 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// inside it takes the role's corners: the plugin uses the innermost recorded `Ui` whose
     /// final rect contains the focused widget's `interact_rect` on its layer (spec §6.18).
     ///
-    /// In `Role::Input` a focused text field (a `TextEdit`) inside it keeps the focus at Escape,
+    /// Where the theme states `input.interaction` `QLineEdit` (else egui's own field lets the
+    /// focus go at Escape), in `Role::Input` a focused text field (a `TextEdit`) inside it
+    /// keeps the focus at Escape,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
     /// lets the focus go. A field in a `ScrollArea` inside the scope counts too, scrolled out of
@@ -184,7 +186,11 @@ impl NativeThemeUiExt for egui::Ui {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
-            let first = (role == Role::Input).then(|| crate::plugin::widgets_laid(child));
+            let keeps = role == Role::Input
+                && atlas.resolved(child.ctx()).is_some_and(|r| {
+                    r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
+                });
+            let first = keeps.then(|| crate::plugin::widgets_laid(child));
             let inner = add_contents(child);
             if let Some(first) = first {
                 crate::plugin::mark_focused_field(child, first);

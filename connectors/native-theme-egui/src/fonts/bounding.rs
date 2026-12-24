@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::FontData;
 use egui::FontDefinitions;
-use native_theme::fonts::{ShapedGlyph, TextWidthFace};
+use native_theme::fonts::{MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace};
 
 /// A face's bytes as epaint shares them (`FontData::font`).
 type Shared = Arc<dyn AsRef<[u8]> + Send + Sync>;
@@ -176,10 +176,101 @@ pub fn space_advance(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32>
     Some(advance as f32)
 }
 
+/// Where KDE's Qt draws a mnemonic's line under a label in `font`, and how thick
+/// (kde-more.md K667 to K673): the core's `native_theme::fonts::qt_mnemonic_line` in the face
+/// the marked character `mark` is shaped in, the first face of `font`'s family that holds a
+/// glyph for it, as epaint falls back (K640: a fallback face's line lies where its own position
+/// puts it), at `font.size` and `scale` device pixels to a point (`pixels_per_point`), for a
+/// label of `host`. `baseline` is the label's unrounded baseline ([`line_ascent`] below its line
+/// box's top) and `piece` the left and right edges of the piece holding the marked character,
+/// in points from the window's top left corner; the band comes back in device pixels, and
+/// whether Qt antialiases it.
+///
+/// `None` where no face of the family holds the character, and every case the core refuses (its
+/// documentation lists each): a face that does not parse, has no `post` table, an underline
+/// thickness of 0 or less or an odd one, or embedded bitmaps; a size or a `scale` it refuses, a
+/// baseline that is not finite, a piece starting left of the window's edge or not ending at or
+/// after its start.
+pub fn mnemonic_line(
+    defs: &FontDefinitions,
+    font: &egui::FontId,
+    mark: char,
+    scale: f32,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: std::ops::Range<f32>,
+) -> Option<QtMnemonicLine> {
+    let data = holding(defs, font, mark)?;
+    native_theme::fonts::qt_mnemonic_line(
+        (*data.font).as_ref(),
+        data.index,
+        font.size,
+        scale,
+        host,
+        baseline,
+        piece,
+    )
+}
+
+/// How far below the top of a label's line box in `font` KDE's Qt lays its baseline, unrounded,
+/// in points: the core's `native_theme::fonts::qt_line_ascent` in the face that heads `font`'s
+/// family, the label's own, at `font.size` (kde-more.md K672, K673). A label whose line box egui
+/// lays at a top `y` has Qt's baseline at `y` plus this, whatever device row epaint draws its
+/// glyphs on.
+///
+/// `None` where no face heads the family, and every case the core refuses: a face that does not
+/// parse, has embedded bitmaps, no ascent and descent pair or one that sums to 0 or less, or 0
+/// units per em; a size it refuses.
+pub fn line_ascent(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32> {
+    let data = heading(defs, font)?;
+    native_theme::fonts::qt_line_ascent((*data.font).as_ref(), data.index, font.size)
+}
+
+/// Whether a label's marked character kerns, so that KDE's Qt cuts its mnemonic's line at the
+/// label's rect (kde-more.md K670): the core's `native_theme::fonts::qt_mark_kerns` in the face
+/// the marked character `mark` is drawn in, the first of `font`'s family whose character map
+/// holds it (the face its band is taken from, K640), at `font.size`, `pieces` the widths of the
+/// pieces the label is drawn in summed and `unsplit` the unsplit text's width, in points from 0.
+///
+/// `None` where no face of the family holds `mark`, and every case the core answers `None`: no
+/// rule covers it (the pieces narrower than the text by more than half a font unit, K674), a
+/// width that is not finite, a face or a size it refuses.
+pub fn mark_kerns(
+    defs: &FontDefinitions,
+    font: &egui::FontId,
+    mark: char,
+    (pieces, unsplit): (f32, f32),
+) -> Option<bool> {
+    let data = holding(defs, font, mark)?;
+    native_theme::fonts::qt_mark_kerns(
+        (*data.font).as_ref(),
+        data.index,
+        font.size,
+        pieces,
+        unsplit,
+    )
+}
+
 /// The face that heads `font`'s family.
 fn heading<'a>(defs: &'a FontDefinitions, font: &egui::FontId) -> Option<&'a FontData> {
     let name = defs.families.get(&font.family)?.first()?;
     defs.font_data.get(name).map(|data| &**data)
+}
+
+/// The first face of `font`'s family whose character map holds `ch`, the one epaint draws it
+/// in: epaint takes a character from the first face of the family's chain whose charmap
+/// supports it (`epaint-0.38.0` `src/text/family.rs`, `find_face_for_char`).
+fn holding<'a>(defs: &'a FontDefinitions, font: &egui::FontId, ch: char) -> Option<&'a FontData> {
+    use skrifa::MetadataProvider as _;
+    defs.families
+        .get(&font.family)?
+        .iter()
+        .filter_map(|name| defs.font_data.get(name))
+        .map(|data| &**data)
+        .find(|data| {
+            skrifa::FontRef::from_index((*data.font).as_ref(), data.index)
+                .is_ok_and(|face| face.charmap().map(ch).is_some())
+        })
 }
 
 /// `text` shaped in the face `data` holds as [`shaped`] shapes it, in the language Qt shapes in,
@@ -499,6 +590,62 @@ mod runs {
         }
         let nameless = egui::FontId::new(13.0, egui::FontFamily::Name("no such family".into()));
         assert_eq!(space_advance(&defs, &nameless), None);
+        Ok(())
+    }
+
+    /// The line's baseline is the core's ascent of the face that heads the family, the label's
+    /// (K672); its band is the core's in the face epaint draws the marked character in: the
+    /// family's head for a Latin letter, the first fallback holding it for one the head lacks
+    /// (K640). A family no face heads has neither.
+    #[test]
+    fn the_line_s_ascent_and_face_are_the_label_s_and_the_mark_s()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let defs = FontDefinitions::default();
+        let font = egui::FontId::proportional(13.0);
+        let head = heading(&defs, &font).ok_or("no face")?;
+        let core = native_theme::fonts::qt_line_ascent(head.bytes(), head.index, font.size);
+        assert!(core.is_some());
+        assert_eq!(line_ascent(&defs, &font), core);
+        let held = holding(&defs, &font, 'F').ok_or("no face holds F")?;
+        assert!(std::ptr::eq(held, head), "F in the head");
+        // a character egui's head face lacks and a later face of the family holds
+        use skrifa::MetadataProvider as _;
+        let map = skrifa::FontRef::from_index(head.bytes(), head.index)?.charmap();
+        let names = defs.families.get(&font.family).ok_or("no family")?;
+        let second = names.get(1).and_then(|name| defs.font_data.get(name));
+        let second = second.ok_or("no fallback face in egui's family")?;
+        let lacking = skrifa::FontRef::from_index(second.bytes(), second.index)?
+            .charmap()
+            .mappings()
+            .filter_map(|(code, _)| char::from_u32(code))
+            .find(|c| map.map(*c).is_none())
+            .ok_or("the fallback holds nothing the head lacks")?;
+        let held = holding(&defs, &font, lacking).ok_or("no fallback holds it")?;
+        assert!(!std::ptr::eq(held, head), "{lacking:?}: a fallback");
+        let piece = 10.0..20.0;
+        let own = native_theme::fonts::qt_mnemonic_line(
+            held.bytes(),
+            held.index,
+            font.size,
+            1.0,
+            MnemonicLineHost::MenuEntry,
+            20.0,
+            piece.clone(),
+        );
+        assert_eq!(
+            mnemonic_line(
+                &defs,
+                &font,
+                lacking,
+                1.0,
+                MnemonicLineHost::MenuEntry,
+                20.0,
+                piece
+            ),
+            own
+        );
+        let nameless = egui::FontId::new(13.0, egui::FontFamily::Name("no such family".into()));
+        assert_eq!(line_ascent(&defs, &nameless), None);
         Ok(())
     }
 

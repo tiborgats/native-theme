@@ -22,6 +22,8 @@ pub(crate) struct Indicator {
     pub(crate) check: Option<f32>,
     /// How far from the line's outer edge a fill ends, as a share of the line's width.
     under_line: f32,
+    /// How far inside the outline the line's centre lies ([`line_inset`]).
+    inset: Option<f32>,
 }
 
 /// Where the fill of `part` ends under its line, as a share of the line's width from its outer
@@ -34,6 +36,69 @@ pub(crate) fn under_line(part: &PartStyle) -> f32 {
         _ => StrokeAlign::Outside,
     };
     share_under(align)
+}
+
+/// How far inside its outline `part` lays its line's centre, where it states it
+/// (`PartStyle::stroke_inset`, Breeze's frame pen: kde-more.md K215, probe FP); `None`: half the
+/// line's width, as egui lays a line inside its box.
+pub(crate) fn line_inset(part: &PartStyle) -> Option<f32> {
+    part.stroke_inset.filter(|inset| inset.is_finite())
+}
+
+/// How far inside its edge `part` lays the centre of its line `width` wide: [`line_inset`] where
+/// stated, else half the width (`PartStyle::stroke_inset`).
+pub(crate) fn line_centre(part: &PartStyle, width: f32) -> f32 {
+    let half = 0.5 * width;
+    line_inset(part).unwrap_or(half)
+}
+
+/// Where the fill and the line of `part` laid in its box `rect` are cut, where it states a clip
+/// (`PartStyle::clip`): for `PartClip::DevicePixelBox`, the box on whole device pixels at
+/// `pixels_per_point`, each edge's device place rounded to the nearest pixel, halves away from
+/// zero, the pixels from the smaller rounded edge up to the larger drawn, each at the coverage
+/// the shapes give it, those outside not at all (Qt's `qt_clip_rect`, kde-more.md K217, K449);
+/// `None` where the part states no clip.
+#[cfg(any(feature = "tables", test))]
+pub(crate) fn clip_box(
+    part: &PartStyle,
+    rect: egui::Rect,
+    pixels_per_point: f32,
+) -> Option<egui::Rect> {
+    match part.clip? {
+        native_theme_egui::native_theme::PartClip::DevicePixelBox => {
+            let on_pixels = |v: f32| (v * pixels_per_point).round() / pixels_per_point;
+            Some(egui::Rect::from_min_max(
+                egui::pos2(on_pixels(rect.min.x), on_pixels(rect.min.y)),
+                egui::pos2(on_pixels(rect.max.x), on_pixels(rect.max.y)),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// The parts of a logical pixel a length is taken to before it is compared or rounded: the
+/// frame-pen design sums a round layout to 1/1024 px before it rounds (its section 5).
+pub(crate) const GRID: f32 = 1024.0;
+
+/// Whether a line `width` wide whose centre lies `at` inside its edge lies on Qt's path at a
+/// stated inset rather than where egui lays a line inside its box, half its width in: `at` off
+/// the half by half a step of the [`GRID`] or more, so an inset a rounding away from the half
+/// keeps egui's box: Breeze's pen 1.001 at its stated 0.5005 lies on its own half, egui's box; a
+/// 1.0 pen at 0.5005 lies 0.0005 off its half, 0.512 of a step, Qt's path, 0.012 of a step past
+/// the threshold.
+pub(crate) fn off_half(at: f32, width: f32) -> bool {
+    (at - 0.5 * width).abs() * GRID >= 0.5
+}
+
+/// How far inside the edge a fill ends under a line `width` wide whose centre lies `at` inside
+/// it: `under_line`'s share of the width, moved by as much as `at` lies from half the width; at
+/// the edge under a line inside the fill, and where there is no line.
+pub(crate) fn fill_end(width: f32, under_line: f32, at: f32) -> f32 {
+    if under_line > 0.0 && width > 0.0 {
+        under_line * width + at - 0.5 * width
+    } else {
+        0.0
+    }
 }
 
 /// [`under_line`] for a line `part` states on some of its sides alone, which its own `align`
@@ -94,6 +159,7 @@ impl Indicator {
             passes: fades.indicator_passes(check, alpha, over),
             check: check.map(|(_, come)| come),
             under_line: under_line(now),
+            inset: line_inset(now),
         }
     }
 
@@ -122,7 +188,7 @@ impl Indicator {
             };
             let fill = fill.map(|fill| fill.gamma_multiply(pass.opacity));
             let line = egui::Stroke::new(line.width, line.color.gamma_multiply(pass.opacity));
-            outline.paint(painter, fill, line, self.under_line);
+            outline.paint_at(painter, fill, line, (self.under_line, self.inset));
         }
     }
 }
@@ -171,7 +237,7 @@ impl Outline {
         }
     }
 
-    /// Paints `fill` and over it `line` ([`Self::shapes`]).
+    /// Paints `fill` and over it `line` ([`Self::shapes_at`]).
     pub(crate) fn paint(
         self,
         painter: &egui::Painter,
@@ -179,38 +245,134 @@ impl Outline {
         line: egui::Stroke,
         under_line: f32,
     ) {
-        painter.extend(self.shapes(painter, fill, line, under_line));
+        self.paint_at(painter, fill, line, (under_line, None));
     }
 
-    /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
-    /// shape of its own, which ends `under_line` of the line's width in from the edge
-    /// ([`under_line`]), its corners' radii less by as much. A line narrower than a physical
-    /// pixel is one pixel wide at that share of its alpha. An opaque line in the fill's colour is
-    /// one shape with it.
-    pub(crate) fn shapes(
+    /// [`Self::paint`] with the line's centre `inset` inside the edge where that is stated
+    /// ([`Self::shapes_at`]).
+    pub(crate) fn paint_at(
         self,
         painter: &egui::Painter,
         fill: Option<egui::Color32>,
         line: egui::Stroke,
-        under_line: f32,
+        bed: (f32, Option<f32>),
+    ) {
+        painter.extend(self.shapes_at(painter, fill, line, bed));
+    }
+
+    /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
+    /// shape of its own, which ends `under_line` of the line's width in from the edge
+    /// ([`under_line`]), its corners' radii less by as much. A line narrower than a device pixel
+    /// keeps its width: the connector's install plugin lays it as Qt's thin line drawer does
+    /// (`native_theme_egui::pixels`, `thin_strokes`), the one place thin lines are laid. An opaque
+    /// line in the fill's colour is one shape with it.
+    ///
+    /// The line's centre lies `inset` inside the edge where that is stated ([`line_inset`]; half
+    /// the line's width where it is `None`), the fill ending as far from the line's centre as
+    /// `under_line` ends it at that width ([`fill_end`]): a box's path then built as Qt's
+    /// `drawRoundedRect` builds it (`native_theme_egui::pixels::rounded_box`), its corners less
+    /// the inset cut to half the path's side on each axis alone, as they are too where that cut
+    /// is not epaint's circular one (a corner longer than half the shorter side of a box that is
+    /// no square, `native_theme::CornerRadius`).
+    pub(crate) fn shapes_at(
+        self,
+        painter: &egui::Painter,
+        fill: Option<egui::Color32>,
+        line: egui::Stroke,
+        (under_line, inset): (f32, Option<f32>),
     ) -> Vec<egui::Shape> {
         let outline = self.snapped(painter);
         let fill = fill.filter(|fill| *fill != egui::Color32::TRANSPARENT);
+        let half = 0.5 * line.width;
+        // with no line the inset places nothing (`PartStyle::stroke_inset`)
+        let inset = inset.filter(|_| line.width > 0.0);
+        let at = inset.unwrap_or(half);
+        let path = outline.path(painter, at, off_half(at, line.width));
         // an opaque line in the fill's own colour: one shape, as the pixels of a round corner
         // that the fill and the line each cover partly show the ground between them
         if fill == Some(line.color) && line.color.is_opaque() && !line.is_empty() {
-            return vec![outline.filled(0.0, line.color)];
+            return vec![outline.filled_at(0.0, line.color, path)];
         }
-        let pixels = line.width * painter.pixels_per_point();
-        let drawn = if pixels < 1.0 {
-            let width = 1.0 / painter.pixels_per_point();
-            egui::Stroke::new(width, line.color.gamma_multiply(pixels))
-        } else {
-            line
-        };
-        let fill = fill.map(|fill| outline.filled(under_line * line.width, fill));
-        let line = (!line.is_empty()).then(|| outline.lined(drawn));
+        let end = fill_end(line.width, under_line, at);
+        let fill = fill.map(|fill| outline.filled_at(end, fill, path));
+        let line = (!line.is_empty()).then(|| outline.lined_at(line, at, path));
         fill.into_iter().chain(line).collect()
+    }
+
+    /// epaint's tolerance for laying this box on Qt's path ([`Self::shapes_at`]), where its
+    /// line's centre `at` inside its edge is `moved` from half the line's width, where egui lays
+    /// it, or its corners are cut per axis ([`Self::cut_per_axis`]); `None`: as egui lays a box.
+    pub(crate) fn path(self, painter: &egui::Painter, at: f32, moved: bool) -> Option<f32> {
+        (moved || self.cut_per_axis(at))
+            .then(|| painter.ctx().tessellation_options(|o| o.bezier_tolerance))
+    }
+
+    /// A box and its corners' radii.
+    fn radii(self) -> Option<(egui::Rect, egui::epaint::CornerRadiusF32)> {
+        match self {
+            Self::Box(rect, corners) => Some((rect, corners.into())),
+            Self::Rounded(rect, radius) => {
+                Some((rect, egui::epaint::CornerRadiusF32::same(radius)))
+            }
+            Self::Circle(..) => None,
+        }
+    }
+
+    /// Whether a path `at` inside this box that is no square has a corner, less `at`, longer
+    /// than half its shorter side and not a pill (`u8::MAX`): Qt cuts it to half each side
+    /// alone, a quarter ellipse, where epaint cuts it to half the shorter on both.
+    fn cut_per_axis(self, at: f32) -> bool {
+        let Some((rect, radii)) = self.radii() else {
+            return false;
+        };
+        let path = rect.shrink(at);
+        let (w, h) = (path.width(), path.height());
+        w != h
+            && [radii.nw, radii.ne, radii.se, radii.sw]
+                .iter()
+                .any(|r| *r < f32::from(u8::MAX) && r - at > 0.5 * w.min(h))
+    }
+
+    /// [`Self::filled`], on Qt's path where `path` (epaint's tolerance) is given and the box's
+    /// corners `inset` in are cut per axis ([`Self::cut_per_axis`]); else egui's own box, its
+    /// edges where the path's would be.
+    pub(crate) fn filled_at(
+        self,
+        inset: f32,
+        fill: egui::Color32,
+        path: Option<f32>,
+    ) -> egui::Shape {
+        let laid = path
+            .filter(|_| self.cut_per_axis(inset))
+            .zip(self.radii())
+            .and_then(|(tolerance, (rect, radii))| {
+                native_theme_egui::pixels::rounded_box(rect, radii, inset, tolerance)
+            });
+        match laid {
+            Some(points) => egui::Shape::convex_polygon(points, fill, egui::Stroke::NONE),
+            None => self.filled(inset, fill),
+        }
+    }
+
+    /// [`Self::lined`], the line's centre `at` inside the edge where `path` (epaint's tolerance)
+    /// is given: a box's on Qt's path, a circle's at that radius.
+    fn lined_at(self, line: egui::Stroke, at: f32, path: Option<f32>) -> egui::Shape {
+        let Some(tolerance) = path else {
+            return self.lined(line);
+        };
+        match self {
+            // epaint strokes a circle outside its radius
+            Self::Circle(centre, radius) if radius - at - 0.5 * line.width > 0.0 => {
+                egui::Shape::circle_stroke(centre, radius - at - 0.5 * line.width, line)
+            }
+            Self::Circle(centre, radius) => egui::Shape::circle_filled(centre, radius, line.color),
+            _ => match self.radii().and_then(|(rect, radii)| {
+                native_theme_egui::pixels::rounded_box(rect, radii, at, tolerance)
+            }) {
+                Some(points) => egui::Shape::closed_line(points, line),
+                None => self.lined(line),
+            },
+        }
     }
 
     /// This shape `inset` from its edge, filled.
@@ -307,7 +469,8 @@ pub(crate) fn item_focus_shapes(
     let corners = reads::radius_of(part).map_or(square, |radius| {
         native_theme_egui::convert::to_corner_radius(square, radius)
     });
-    Outline::Box(inset(rect, part), corners).shapes(painter, fill, line, under_line(part))
+    let bed = (under_line(part), line_inset(part));
+    Outline::Box(inset(rect, part), corners).shapes_at(painter, fill, line, bed)
 }
 
 /// `rect` and its `corners` `inset` from the edge, egui's radii whole points.

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use native_theme_egui::egui;
 use native_theme_egui::egui::layers::ShapeIdx;
-use native_theme_egui::native_theme::{TextStated, TextStyle};
+use native_theme_egui::native_theme::{TextMetrics, TextStated, TextStyle};
 use native_theme_egui::{ThemeAtlas, text_color_of};
 
 use crate::scope;
@@ -207,15 +207,29 @@ struct Measured {
     last: std::collections::HashMap<egui::Id, Option<f32>>,
 }
 
+/// Whether the theme installed in `ctx` states that texts are measured as Qt measures them
+/// (`typography.text_metrics` `TextMetrics::QtFontMetrics`).
+pub(crate) fn qt_metrics(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx)
+        .and_then(|atlas| atlas.resolved(ctx).map(|r| r.typography.text_metrics))
+        .flatten()
+        == Some(TextMetrics::QtFontMetrics)
+}
+
 /// `text` in `font` as Qt measures it by `rule` at the scale it is drawn at, `ctx`'s pixels per
-/// point, kept from pass to pass while it is asked for; `None` where the rule does not reach the
-/// text or its face (the connector's `fonts` module says where).
+/// point, kept from pass to pass while it is asked for, where the installed theme states
+/// `typography.text_metrics` `TextMetrics::QtFontMetrics`; `None` where it states none, the
+/// toolkit's own measure, or the rule does not reach the text or its face (the connector's
+/// `fonts` module says where).
 pub(crate) fn qt_width(
     ctx: &egui::Context,
     font: &egui::FontId,
     text: &str,
     rule: QtWidth,
 ) -> Option<f32> {
+    if !qt_metrics(ctx) {
+        return None;
+    }
     // the face by its name and its data, which an application may replace under the same name
     let (face, data) = ctx.fonts(|f| {
         let defs = f.definitions();

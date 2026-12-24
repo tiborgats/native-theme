@@ -25,8 +25,8 @@ use std::time::Duration;
 use egui::{Color32, FontId};
 use native_theme::{
     Contrast, CornerRadius, DialogButtonOrder, FontStyle, MotionPreference, Orientation,
-    PartStated, PartStyle, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated, TextStyle,
-    WidgetState, WindowState,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated,
+    TextStyle, WidgetState, WindowState,
 };
 
 use crate::accessors::text_size_or_stock;
@@ -287,12 +287,20 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// overlap. Each rectangle's edges are rounded to the painter's physical pixels
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
 /// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
-/// one physical pixel wide at that share of its alpha. The sides are straight: a box's
-/// corner radius is not followed. For a box whose stroke egui cannot draw as one, so that
-/// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
-/// application paints itself.
+/// one physical pixel wide at that share of its alpha, by Qt's thin pen where the installed
+/// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). The sides
+/// are straight: a box's corner radius is not followed. For a box whose stroke egui cannot draw
+/// as one, so that egui's frame or widget is given none: a line on one side of a field, a panel
+/// or a frame the application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
-    painter.extend(edge_shapes(rect, part, painter.pixels_per_point()));
+    let at = (painter.pixels_per_point(), installed_raster(painter.ctx()));
+    painter.extend(edge_shapes(rect, part, at));
+}
+
+/// The installed theme's `layout.raster_rule`; none where no atlas is installed.
+pub(crate) fn installed_raster(ctx: &egui::Context) -> Option<RasterRule> {
+    let atlas = crate::ThemeAtlas::from_ctx(ctx)?;
+    atlas.resolved(ctx)?.layout.raster_rule
 }
 
 /// How far in from the edge of `part`'s box its fill ends under its stroke, top, right, bottom,
@@ -317,18 +325,25 @@ pub fn fill_insets_of(part: &PartStyle) -> [f32; 4] {
 }
 
 /// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
-/// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10).
+/// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10). A
+/// line narrower than a pixel is one pixel at Qt's thin pen's share of its alpha where `raster`
+/// is `QtRaster`, else at its width times the scale.
 pub(crate) fn edge_shapes(
     rect: egui::Rect,
     part: &PartStyle,
-    pixels_per_point: f32,
+    (pixels_per_point, raster): (f32, Option<RasterRule>),
 ) -> Vec<egui::Shape> {
     use egui::emath::GuiRounding as _;
     let pixel = 1.0 / pixels_per_point;
+    let qt = raster == Some(RasterRule::QtRaster);
     let strokes = edge_strokes_of(part).map(|stroke| {
         stroke.map(
             |line| match crate::pixels::ThinPen::at(0.0, line.width, pixels_per_point) {
-                Some(pen) => egui::Stroke::new(pixel, line.color.gamma_multiply(pen.share)),
+                Some(pen) if qt => egui::Stroke::new(pixel, line.color.gamma_multiply(pen.share)),
+                Some(_) => egui::Stroke::new(
+                    pixel,
+                    line.color.gamma_multiply(line.width * pixels_per_point),
+                ),
                 None => line,
             },
         )
@@ -822,12 +837,21 @@ pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
 }
 
 impl FocusUnderline {
-    /// `color`, the line's colour as it stands (a fade's), as drawn at `pixels_per_point`: at the
-    /// line's width times the scale of its alpha where that is less than one device pixel (rule
-    /// PEN, [`crate::pixels::ThinPen`]; kde-more.md K164, K201, K205: one device row at alpha
-    /// s), else as it is.
+    /// `color`, the line's colour as it stands (a fade's), as drawn at `pixels_per_point` by the
+    /// theme's `raster` rule (`layout.raster_rule`): under `QtRaster` at the line's width times
+    /// the scale of its alpha where that is less than one device pixel (rule PEN,
+    /// [`crate::pixels::ThinPen`]; kde-more.md K164, K201, K205: one device row at alpha s), else
+    /// as it is; as it is where the theme states no rule.
     #[must_use]
-    pub fn drawn_color(&self, color: Color32, pixels_per_point: f32) -> Color32 {
+    pub fn drawn_color(
+        &self,
+        color: Color32,
+        pixels_per_point: f32,
+        raster: Option<RasterRule>,
+    ) -> Color32 {
+        if raster != Some(RasterRule::QtRaster) {
+            return color;
+        }
         match crate::pixels::ThinPen::at(0.0, self.width, pixels_per_point) {
             Some(pen) => pen.color(color),
             None => color,
@@ -838,7 +862,9 @@ impl FocusUnderline {
 /// The rectangle a focus line fills, in logical pixels, under the label's box `text_box`
 /// (`FocusKind::Underline`; the 0.8.3 design run 9, ruling 5, from Breeze's `renderFocusLine`):
 /// `line.width` thick, its centre line `line.offset` below the box's lower edge, reaching
-/// `line.width / 2` beyond the box's left and right edges; each of its four edges at
+/// `line.width / 2` beyond the box's left and right edges. Where the theme states no `raster`
+/// rule (`layout.raster_rule`) that rectangle cut to `widget`, egui rounding it to pixels as it
+/// paints; under `QtRaster` each of its four edges at
 /// `pixels_per_point` rounded to a whole physical pixel, halves up. Where the line is narrower
 /// than a device pixel it is one device row, `floor(s × c)` with `c` the row it is drawn on at
 /// scale 1 (its upper edge rounded, halves up), from the column that holds the box's left edge to the one that holds its
@@ -853,6 +879,7 @@ pub fn focus_underline_rect(
     line: &FocusUnderline,
     widget: egui::Rect,
     pixels_per_point: f32,
+    raster: Option<RasterRule>,
 ) -> Option<egui::Rect> {
     use crate::pixels::{DeviceBox, ThinPen, device_scale};
     let ppp = pixels_per_point;
@@ -861,6 +888,14 @@ pub fn focus_underline_rect(
     }
     let half = 0.5 * line.width;
     let centre = text_box.bottom() + line.offset;
+    if raster != Some(RasterRule::QtRaster) {
+        let own = egui::Rect::from_min_max(
+            egui::pos2(text_box.left() - half, centre - half),
+            egui::pos2(text_box.right() + half, centre + half),
+        )
+        .intersect(widget);
+        return own.is_positive().then_some(own);
+    }
     // the row the line's upper edge rounds to at scale 1, halves up, as it is drawn there
     let row = (centre - half + 0.5).floor();
     let drawn = match ThinPen::at(row, line.width, ppp) {
@@ -1972,8 +2007,8 @@ pub fn mixed_checkbox(
 /// pointer the fill, label colour and outline `button.body(HOVER;
 /// variant=Flat)` and `button.label(HOVER; variant=Flat)` state; pressed or
 /// focused, which egui draws alike (`active`, `Widgets::style`,
-/// `src/style.rs:1383-1394`), `PRESSED`'s fill and label colour and the
-/// outline of `FOCUS_VISIBLE`, else of `PRESSED`. Each value is the one a
+/// `src/style.rs:1383-1394`), `PRESSED`'s fill, label colour and outline, a
+/// keyboard focus being the install plugin's ring. Each value is the one a
 /// rule states for the state (0.8.0 spec §2, `from_state`; a rule that names no
 /// variant is the flat button's too), an unstated one egui's own treatment
 /// of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Returns the

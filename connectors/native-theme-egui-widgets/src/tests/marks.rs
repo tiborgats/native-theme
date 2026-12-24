@@ -13,12 +13,12 @@ use native_theme_egui::native_theme::MarkShape;
 use crate::check_box::CheckBox;
 use crate::marks;
 
-/// K42's arrow, pointing down, in its square of 10 (breezehelper.cpp `renderArrow`).
+/// K42's arrow, pointing down, in its square of 10 (kde-more.md K42).
 const K42: [[f32; 2]; 3] = [[0.5, 3.5], [5.0, 8.0], [9.5, 3.5]];
-/// K36's check mark in its box of 16 (breezehelper.cpp `renderCheckBox`).
+/// K36's check mark in its box of 16 (kde-more.md K36).
 const K36: [[f32; 2]; 3] = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]];
 /// K37's half-checked mark in its box of 16, `[left, top, width, height]`: three squares of 2
-/// (breezehelper.cpp `renderCheckBox`, `CheckPartial`).
+/// (kde-more.md K37).
 const K37: [[f32; 4]; 3] = [
     [3.0, 7.0, 2.0, 2.0],
     [7.0, 7.0, 2.0, 2.0],
@@ -88,7 +88,7 @@ fn the_check_mark_has_k36s_points_at_16_px() {
     for (p, w) in points.iter().zip(&want) {
         assert!(close(*p, *w), "{points:?} != {want:?}");
     }
-    let strips = marks::strokes(&points, 2.0, false);
+    let strips = marks::strokes(&points, 2.0, false, true);
     let [strip] = strips.as_slice() else {
         panic!("one stroke: {strips:?}");
     };
@@ -119,7 +119,7 @@ fn the_corner_is_mitred_at_every_turn() {
         for degrees in 0..360 {
             let turn = (degrees as f32).to_radians();
             let points = placed(mark, square(side), turn);
-            let strips = marks::strokes(&points, pen, false);
+            let strips = marks::strokes(&points, pen, false, true);
             let [strip] = strips.as_slice() else {
                 panic!("{name} at {degrees}°: one stroke: {strips:?}");
             };
@@ -194,14 +194,14 @@ fn the_mixed_mark_is_k37s_three_squares() {
     }
 }
 
-/// A sharp turn is cut short as Qt cuts a `MiterJoin` past its limit of twice the pen
-/// (qstroker.cpp `QStroker::joinPoints`, qpen.cpp at qtbase v6.12.1): a V of 100 whose tip turns
+/// A sharp turn is cut short past a mitre limit of twice the pen (`marks::MITRE_LIMIT`, Qt's
+/// documented default, how Breeze's pens cut it not yet measured): a V of 100 whose tip turns
 /// about 174° at pen 2 reaches 4 past its corner, each outer edge carried on by twice the pen,
 /// where the whole mitre would reach about 20; a right angle keeps its whole mitre, √2 times
 /// half the pen.
 #[test]
 fn a_sharp_turn_is_cut_at_twice_the_pen() {
-    let ctx = egui::Context::default();
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     ctx.tessellation_options_mut(|o| o.feathering = false);
     let pen = 2.0;
     let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
@@ -231,7 +231,7 @@ fn a_sharp_turn_is_cut_at_twice_the_pen() {
         egui::pos2(10.0, 0.0),
         egui::pos2(10.0, 10.0),
     ];
-    let strips = marks::strokes(&points, pen, false);
+    let strips = marks::strokes(&points, pen, false, true);
     let [strip] = strips.as_slice() else {
         panic!("one stroke: {strips:?}");
     };
@@ -239,6 +239,38 @@ fn a_sharp_turn_is_cut_at_twice_the_pen() {
         panic!("three points: {strip:?}");
     };
     assert!((mitre.length() - SQRT_2).abs() < 1e-4, "{mitre:?}");
+}
+
+/// Qt's mitre limit is the theme's `layout.raster_rule`: under adwaita, which states none, the V
+/// of [`a_sharp_turn_is_cut_at_twice_the_pen`] keeps its whole mitre, as epaint mitres it,
+/// reaching about 20 past its corner; with `qt_raster` stated by a patch, cut 4 past it.
+#[test]
+fn a_sharp_turn_is_cut_where_the_theme_states_the_raster_rule() {
+    let pen = 2.0;
+    let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
+    let mark = MarkShape::Lines {
+        lines: Arc::from([Arc::from(&[[0.0, 0.0], [1.0, 0.05], [0.0, 0.1]][..])]),
+        round_ends: false,
+    };
+    let corner = egui::pos2(110.0, 15.0);
+    let mut reach = Vec::new();
+    for stated in [false, true] {
+        let theme = if stated {
+            patched_theme(Preset::Adwaita, "[layout]\nraster_rule = \"qt_raster\"\n")
+        } else {
+            NtTheme::preset(Preset::Adwaita)
+        };
+        let ctx = installed(&theme);
+        ctx.tessellation_options_mut(|o| o.feathering = false);
+        let shape = marks::shape(&ctx, square(100.0), &mark, 0.0, stroke).expect("a known mark");
+        reach.push(mesh_bounds(shape).right() - corner.x);
+    }
+    let [own, cut] = reach[..] else {
+        panic!("two reaches: {reach:?}");
+    };
+    assert!(own > 15.0, "egui's mitre reaches {own}");
+    // the limit's twice the pen along the segment, and at most half the pen across it
+    assert!(cut < 2.5 * pen, "Qt's cut reaches {cut}");
 }
 
 /// A line of one point, of none, or with a point that is not finite draws nothing, and does
@@ -535,12 +567,17 @@ fn the_mark_lies_in_the_box_egui_paints_in_a_centred_justified_layout() {
     let _ = response(&ctx, idle(), add);
     let (out, row) = response(&ctx, idle(), add);
     let shapes = flat(&out.shapes);
+    // egui's box in the check box's pen, kde-breeze's 1.001 (the frame pen's K215)
+    let pen = native_theme_egui::stroke_width_of(
+        &r.checkbox
+            .indicator(native_theme_egui::native_theme::WidgetState::NONE),
+    );
     let boxes: Vec<egui::Rect> = shapes
         .iter()
         .filter_map(|s| match s {
             egui::Shape::Rect(b)
                 if b.round_to_pixels.is_none()
-                    && b.stroke.width == 1.0
+                    && Some(b.stroke.width) == pen
                     && b.stroke.color == egui::Color32::TRANSPARENT
                     && (b.rect.width() - b.rect.height()).abs() < 0.01 =>
             {

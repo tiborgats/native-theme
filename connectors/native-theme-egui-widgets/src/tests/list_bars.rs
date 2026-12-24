@@ -1,6 +1,7 @@
 //! The scroll bars of the drop-downs' open lists (the 0.8.3 spec's E13): `scrollbar.thumb` and
 //! `scrollbar.track` as in every other view, the handle the focused view's, since an open list
-//! has the keyboard (`qcombobox.cpp`, `QComboBox::showPopup`: `view()->setFocus()`).
+//! has the keyboard (kde-more.md K233: while a `QComboBox`'s list is open the focus stays in
+//! it).
 
 use super::*;
 

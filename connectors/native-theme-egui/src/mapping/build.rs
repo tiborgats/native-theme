@@ -16,7 +16,9 @@ use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
 use crate::Note;
 use crate::convert::Rgba;
 use crate::plugin::FocusRingSource;
-use crate::style::base::{BaseSource, ButtonStates, CompositionLine, DropShadow, Read, Sides};
+use crate::style::base::{
+    BaseSource, ButtonStates, CodeSource, CompositionLine, DropShadow, Read, Sides,
+};
 use crate::style::cells::{
     ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
     ExpanderCell, HoverFade, InputCell, ListCell, MarkRoom, MenuCell, Outline, PanelCell,
@@ -569,6 +571,29 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         } else {
             drop_shadow(&r.popover.panel, "popover.panel.shadows")
         },
+        code: code_source(r, notes),
+    }
+}
+
+/// Inline code's box and colour as the base style takes them (`rich_text.code`,
+/// `rich_text.code_label`): the label's colour only where it is not the window's text.
+fn code_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CodeSource {
+    let code = &r.rich_text.code;
+    CodeSource {
+        fill: fill(code, "rich_text.code.fill", notes),
+        line: line_of(code, "rich_text.code.stroke.width", notes),
+        radius: radius_at(code, "rich_text.code.corners", notes),
+        padding: sides(
+            code,
+            [
+                "rich_text.code.padding.top",
+                "rich_text.code.padding.right",
+                "rich_text.code.padding.bottom",
+                "rich_text.code.padding.left",
+            ],
+        ),
+        text: text_color(&r.rich_text.code_label)
+            .filter(|&own| r.colors.window.foreground.map(rgba) != Some(own)),
     }
 }
 
@@ -596,25 +621,20 @@ fn button_states(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ButtonStates {
         border,
         border_paths,
         align,
-        // egui's `active` is press and keyboard focus alike: the focus ring's border where
-        // the theme states one, else the pressed one
+        // egui's `active` is press and keyboard focus alike: the pressed border, a keyboard
+        // focus being the install plugin's ring
         state_border: [
             state_line(&hover, "button.body(HOVER).stroke.width", notes),
-            state_line(
-                &b.body(WidgetState::FOCUS_VISIBLE),
-                "button.body(FOCUS_VISIBLE).stroke.width",
-                notes,
-            )
-            .or_else(|| state_line(&pressed, "button.body(PRESSED).stroke.width", notes)),
+            state_line(&pressed, "button.body(PRESSED).stroke.width", notes),
         ],
     }
 }
 
 /// The flat button's states, `button.body(<state>; variant=Flat)` and its label, each where a
 /// rule states it for the state (a rule that names no variant is the flat button's too, 0.8.0
-/// spec §3, `VariantMatcher`): the fill and the label of `HOVER` and `PRESSED`, the hovered border, and, as egui's
-/// `active` is press and keyboard focus alike, the `FOCUS_VISIBLE` border, else the `PRESSED`
-/// one, as [`button_states`] reads the push button's.
+/// spec §3, `VariantMatcher`): the fill and the label of `HOVER` and `PRESSED`, the hovered border, and
+/// the `PRESSED` one, a keyboard focus being the install plugin's ring, as [`button_states`] reads
+/// the push button's.
 pub(crate) fn flat_button(r: &ResolvedTheme, notes: &mut Vec<Note>) -> FlatButton {
     let b = &r.button;
     let flat = ButtonQuery::flat();
@@ -639,17 +659,10 @@ pub(crate) fn flat_button(r: &ResolvedTheme, notes: &mut Vec<Note>) -> FlatButto
                 notes,
             ),
             state_line(
-                &b.body(at(WidgetState::FOCUS_VISIBLE)),
-                "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
+                &pressed,
+                "button.body(PRESSED; variant=Flat).stroke.width",
                 notes,
-            )
-            .or_else(|| {
-                state_line(
-                    &pressed,
-                    "button.body(PRESSED; variant=Flat).stroke.width",
-                    notes,
-                )
-            }),
+            ),
         ],
         align: edge(&b.body(flat)).1,
     }
@@ -1329,7 +1342,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 state_fill_at(&sl.thumb(S::HOVER), "slider.thumb(HOVER).fill", notes),
                 state_fill_at(&sl.thumb(S::PRESSED), "slider.thumb(PRESSED).fill", notes),
             ],
-            radius: Some(r.layout.corner_radius),
+            radius: radius_at(&sl.track(S::NONE), "slider.track(NONE).corners", notes),
         },
         progress_bar: ProgressBarCell {
             fill: fill(&p.fill(S::NONE), "progress_bar.fill(NONE).fill", notes),

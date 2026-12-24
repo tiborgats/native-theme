@@ -12,8 +12,9 @@ use crate::{scope, text};
 /// The least width of a text-only tab showing `label`, an `egui::Button` in the connector's
 /// `Role::Tab` scope, to give it as `Button::min_size`, which egui's `Button` never reads from the
 /// style: the larger of `tab.tab(NONE).min_size[0]` and the label's natural width as Qt sizes a
-/// label (`native_theme_egui::fonts::natural_width`; as egui lays it where that rule does not
-/// reach its face or text) in the scope's padding, egui's frame margin of the button
+/// label (`native_theme_egui::fonts::natural_width`, where the theme states
+/// `typography.text_metrics`; as egui lays it where it states none or that rule does not reach
+/// its face or text) in the scope's padding, egui's frame margin of the button
 /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K257: max(80, W + 16) under kde-breeze).
 /// Call it in the tab's scope, whose padding and font it reads; egui lays `label` in the
 /// button's font unless it states its own. Every `&` of the label counts as egui draws it, not as
@@ -37,7 +38,8 @@ pub fn least_width(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> Option<
 /// wider than that, which would widen the tab and move every tab after it off the pixel grid; the
 /// text stands in the middle of the atom and runs that fraction into the padding. Call it in the
 /// tab's scope, as [`least_width`]. `label` as it is, egui's own width, where no 0.8.0 theme is
-/// installed or the rule does not reach the label's face or text.
+/// installed, it states no `typography.text_metrics` or the rule does not reach the label's face
+/// or text.
 pub fn label(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> egui::Atom<'static> {
     let label = label.into();
     let themed =

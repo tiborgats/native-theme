@@ -252,10 +252,11 @@ style's `panel_fill`, the theme's `colors.window.background`, from
 
 ### A long press
 
-A mouse press clicks at its release however long it was held, and the widget
-stays pressed, as a Qt button does. egui ends a click after
-`InputOptions::max_click_duration` (0.8 s); while an atlas is installed, the
-connector sets that limit aside for every pass in which no finger touches the
+Where the theme states `timings.long_press_clicks` (kde-breeze), a mouse press
+clicks at its release however long it was held, and the widget stays pressed,
+as a Qt button does (K759). egui ends a click after
+`InputOptions::max_click_duration` (0.8 s); while such an atlas is installed,
+the connector sets that limit aside for every pass in which no finger touches the
 window and puts it back at the pass's end. A touch keeps it: held still that
 long it is egui's long touch (a context menu), not a click. A mouse press
 already held when a finger touches stays a click; where the integration makes a
@@ -267,11 +268,13 @@ the limit for the mouse too, build the atlas with `keep_click_limit()`.
 A view's key shows the row it reaches in the key's own frame, as KDE's views
 do, which takes egui up to three passes: the key's, one laid at the new scroll,
 and for a row taller than the view one at the offset that shows its top. The
-first `install` into a `Context` raises `Options::max_passes` (egui's own 2) to
-three where it is lower and keeps a higher one. The cost: a frame in which a
+first `install` into a `Context` of an atlas whose theme states Qt's item view
+(`list.interaction` `qt_item_view`, kde-breeze) raises `Options::max_passes`
+(egui's own 2) to three where it is lower and keeps a higher one; an atlas
+whose theme states none leaves it. The cost: a frame in which a
 pass asks to run again (`Context::request_discard`) runs up to three passes in
 place of two; a frame that asks for none still runs one. To keep a value of
-your own, set it after the first `install`
+your own, set it after that first `install`
 (`ctx.options_mut(|o| o.max_passes = …)`): no later `install`, of the same
 atlas or another, and no `ThemeAtlas::clear` touches it again; a row the key
 reaches is then shown a frame later where the passes run out.
@@ -782,6 +785,17 @@ row marked `unmappable`, with the reason; the mapping document in the API
 reference lists them all. A value the atlas draws otherwise than stated is
 reported as a `Note` in `ThemeAtlas::notes()`.
 
+- **Qt's pixels where the theme states them:** a stroke thinner than a device
+  pixel is laid as Qt's thin pen, a tab's focus line and a current tab below
+  scale 1 as Breeze's Qt lays them, only where the theme states
+  `layout.raster_rule` `qt_raster` (kde-breeze; K252, K249). Every other preset
+  states none, and egui's own strokes stand there.
+- **Qt's fields and views where the theme states them:** a focused text field
+  in `Role::Input` keeps the focus at Escape only where the theme states
+  `input.interaction` `q_line_edit` (kde-breeze; K264, K270); elsewhere egui's
+  field lets it go. The third pass a frame a view's key takes (K569) is asked
+  only by an atlas whose theme states `list.interaction` `qt_item_view`
+  (kde-breeze); under any other egui's own two stay.
 - **Shared `Style` slots:** egui shares `visuals.extreme_bg_color` (scrollbar
   track, progress bar track, canvas) and `widgets.inactive.bg_fill` (unfocused
   scrollbar thumb, unscoped slider rail and handle, checkbox, radio button);
@@ -820,18 +834,22 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   scale 1 and one tone where Breeze draws two at scale 2, about half those
   differences (computed, not measured).
   A line thinner than a device pixel, below scale 1 or a hairline stated
-  under a point, is drawn one device pixel wide at the share of its colour
-  Breeze's Qt lays where its pen wholly covers a pixel, the lines of egui's own widgets and the application's own
-  painting included: while an atlas is installed this crate hands epaint every
-  such stroke so, where epaint alone would draw a ridge two device pixels wide.
-  Where the line lies is egui's: below scale 1 a line egui's own widget draws
-  (a `Separator`, a frame) sits on the device pixels egui rounds its place to
-  from an `f32` product, which at 0.7 rounds some ties the other way, and not
-  on Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
+  under a point, is drawn as Breeze's Qt draws a thin pen, the lines of egui's
+  own widgets and the application's own painting included: while an atlas is
+  installed this crate hands epaint a straight line segment (an aliased line in
+  Qt, rule PEN, K416) one device pixel wide at the share of its colour Qt lays
+  where its pen wholly covers a pixel, and lays a rectangle's, a circle's and a
+  path's line, which Qt draws antialiased, as Qt's thin line drawer lays it: its
+  passes on the line's logical path, over two device pixels across it, each
+  pixel the line's colour at their coverage, where epaint alone would draw a
+  ridge two device pixels wide. A line segment's place is egui's: below scale 1
+  a `Separator` sits on the device pixels egui rounds its place to from an
+  `f32` product, which at 0.7 rounds some ties the other way, and not on
+  Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
   themselves follow Breeze's rule (`pixels::ThinPen`, `pixels::DeviceBox`).
-  Only a straight line is so exact: the antialiased line round a rounded
-  frame, a circle or a path is egui's at that share, where Qt's thin drawer
-  lays two pixels across the line. Below scale 1 the showcase's selected tab is
+  A path's line is laid along the points egui flattened its curves to, not
+  Qt's own cut of them, and an ellipse's and a Bézier curve's line stay one
+  device pixel at the share. Below scale 1 the showcase's selected tab is
   laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
   foot's line on the bar's last device row.
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag

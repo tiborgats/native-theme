@@ -114,7 +114,7 @@ fn a_drop_downs_text_is_on_its_row() -> TestResult {
 #[test]
 fn a_list_rows_text_is_on_its_row() -> TestResult {
     let add = |ui: &mut egui::Ui| combo_box::row(ui, false, "Banana");
-    rows::on_the_row(|r| r.list.item_label(REST), "Banana", add, centre)
+    rows::on_the_row(|r| combo_box::item_label(r, REST), "Banana", add, centre)
 }
 
 #[test]
@@ -169,6 +169,35 @@ fn a_menu_items_label_is_on_its_row() -> TestResult {
     };
     rows::on_the_row(|r| r.menu.item_label(REST), "Open", add, middle)?;
     rows::on_the_row(|r| r.menu.item_label(REST), "Ctrl+O", add, middle)
+}
+
+/// K181's whole-point line top is the theme's `menu.label_centring`: kde-breeze with the datum
+/// taken away stands a menu item's label on its row from egui's own middle of the paddings, not
+/// from the line's top made whole, which it is at some sizes and scales.
+#[test]
+fn a_menu_items_label_takes_k181s_top_where_the_theme_states_it() -> TestResult {
+    let mut apart = 0;
+    for points in [9.0, 10.0, 13.5] {
+        let theme = rows::breeze(points).with_transform(|r| r.menu.label_centring = None);
+        let r = light(&theme);
+        let label = r.menu.item_label(REST);
+        let below = label.centre_baseline.ok_or("no baseline stated")?;
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&r.menu.item(REST));
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let (out, response) = rows::settled(&theme, ppp, |ui| ui.add(menu::Item::new("Open")));
+            let middle = within(&response, top, bottom);
+            let row = rows::row_of(&painted_text(&out, "Open")?, ppp);
+            let want = (ppp * (middle + below) + 0.5).floor();
+            assert!(
+                (row - want).abs() < 0.01,
+                "{points} pt at {ppp}: {row}, not {want}"
+            );
+            let whole = (middle - 0.5 * label.line_height + 0.5).floor() + 0.5 * label.line_height;
+            apart += usize::from(((ppp * (whole + below) + 0.5).floor() - want).abs() > 0.01);
+        }
+    }
+    assert!(apart > 0, "K181's top and egui's middle part somewhere");
+    Ok(())
 }
 
 /// The rows measured in a `QMenu` (K181, `design-run-5/menu_x1.txt`): the baseline below the

@@ -37,10 +37,12 @@ struct Combination {
     key: &'static str,
     scheme: Theme,
     atlas: ThemeAtlas,
-    resolved: native_theme::ResolvedTheme,
+    /// Boxed, as the inactive theme is: a `ResolvedTheme` is some 34 KB, and the harness moves
+    /// combinations by value through arrays and `Case`s on libtest's 2 MiB test thread.
+    resolved: Box<native_theme::ResolvedTheme>,
     /// The theme resolved for the scheme's window without the focus, which the
     /// `WindowTitleBar` frame fills from (`mapping::build::frame_source`).
-    inactive: native_theme::ResolvedTheme,
+    inactive: Box<native_theme::ResolvedTheme>,
     json: serde_json::Value,
 }
 
@@ -101,7 +103,7 @@ fn pair(
         ThemeContext::dark(),
         ThemeContext::dark().with_window_active(false),
     ]
-    .map(|ctx| theme.resolve(&ctx));
+    .map(|ctx| Box::new(theme.resolve(&ctx)));
     pair_of(key, [light, light_inactive, dark, dark_inactive])
 }
 
@@ -109,10 +111,13 @@ fn pair(
 /// names: light, light without the focus, dark, dark without the focus.
 fn pair_of(
     key: &'static str,
-    [light, light_inactive, dark, dark_inactive]: [native_theme::ResolvedTheme; 4],
+    [light, light_inactive, dark, dark_inactive]: [Box<native_theme::ResolvedTheme>; 4],
 ) -> Result<[Combination; 2], Box<dyn std::error::Error>> {
     let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
-    let one = |scheme, resolved, inactive| -> Result<Combination, String> {
+    let one = |scheme,
+               resolved: Box<native_theme::ResolvedTheme>,
+               inactive: Box<native_theme::ResolvedTheme>|
+     -> Result<Combination, String> {
         Ok(Combination {
             key,
             scheme,
@@ -974,7 +979,7 @@ fn converted(native: Native, sink: &Sink, inherited: Val) -> Result<Option<Val>,
             convert::unit_interval(x)
         } else if sink.path.ends_with("stroke.width") {
             convert::finite_or(x, base).max(0.0) // the stroke width rule (§7.2)
-        } else if sink.path.contains("_margin.") {
+        } else if sink.path.contains("_margin.") || sink.path.starts_with("visuals.code.margin.") {
             f32::from(convert::i8_from_f32_saturating(x)) // an `i8` margin side (§7.2)
         } else {
             size(x)
@@ -1551,9 +1556,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         // ---- §6.1 on the 0.8.0 model (0.8.0 spec §6, step 2): a hovered or pressed fill or
         // outline is the state's own, as given (an outline drawn over its entry's fill); one the
-        // theme states nothing for, egui's own (rule 0). egui's `active` is press and keyboard
-        // focus alike: the button's focus ring border where stated, else the pressed one
-        // (`mapping::build::button_states`) ----
+        // theme states nothing for, egui's own (rule 0). egui's `active` takes the pressed border
+        // alone; a keyboard focus is the install plugin's ring (`mapping::build::button_states`) ----
         (_, "normal", None, p)
             if hover_or_press
                 && state_part(scope, kind).is_some()
@@ -1563,7 +1567,6 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 ) =>
         {
             let part = state_part(scope, kind).ok_or("a stateful part")?;
-            let focus = scope.is_none_or(|s| s == "button") && state == "active";
             let at = |q: &str| format!("{part}({q})");
             // a tab and a segmented control, drawn as buttons, keep the base's hovered and
             // pressed outline colour (width) where the theme states none, at rest or for either
@@ -1591,27 +1594,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "bg_stroke.color" => {
                     let fill = entry_fill(loc, state, scope);
                     let rest = rest_outline(scope).ok_or("a resting outline")?;
-                    let mut x = None;
-                    if focus {
-                        x = state_outline(c, &at("FOCUS_VISIBLE"), rest, fill)?;
-                    }
-                    match x {
-                        Some(x) => Some(x),
-                        None => state_outline(c, &at(flag), rest, fill)?,
-                    }
-                    .map(c32)
+                    state_outline(c, &at(flag), rest, fill)?.map(c32)
                 }
-                "bg_stroke.width" => {
-                    let mut w = None;
-                    if focus {
-                        w = number_at(c, &format!("{}.stroke.width", at("FOCUS_VISIBLE")))?;
-                    }
-                    match w {
-                        Some(w) => Some(w),
-                        None => number_at(c, &format!("{}.stroke.width", at(flag)))?,
-                    }
-                    .map(|w| Val::F32(convert::clamp_length(w)))
-                }
+                "bg_stroke.width" => number_at(c, &format!("{}.stroke.width", at(flag)))?
+                    .map(|w| Val::F32(convert::clamp_length(w))),
                 _ => colour_at(c, &format!("{}.fill", at(flag)))?.map(c32),
             };
             Some(or_rule_0(stated, p)?)
@@ -1936,23 +1922,17 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (_, _, None, "visuals.handle_shape") => Some(Val::Handle(egui::style::HandleShape::Circle)),
         // §5.5, §5.9: the scroll handle reads `bg_fill`, never `fg_stroke`.
         (None, _, None, "spacing.scroll.foreground_color") => Some(Val::Bool(false)),
-        // kde-more.md K192: code is its text alone, no fill, line, corner or margin, in the
-        // text's own colour.
-        (None, _, None, "visuals.code.bg_color" | "visuals.code.stroke.color") => {
-            Some(Val::Color(Color32::TRANSPARENT))
+        // inline code's fill, transparent where stated as none (the serialised theme holds no
+        // colour for it), else egui's own
+        (None, _, None, "visuals.code.bg_color") => crate::fill_color(&r.rich_text.code).map(c32),
+        // inline code's colour: `rich_text.code_label`'s where it is not the window's text,
+        // else none, the colour of the `Ui` it stands in
+        (None, _, None, "visuals.code.text_color") => {
+            let text = colour_at(c, "colors.window.foreground")?;
+            Some(Val::OptColor(
+                crate::text_color_of(&r.rich_text.code_label).filter(|&own| Some(own) != text),
+            ))
         }
-        (
-            None,
-            _,
-            None,
-            "visuals.code.stroke.width"
-            | "visuals.code.margin.left"
-            | "visuals.code.margin.right"
-            | "visuals.code.margin.top"
-            | "visuals.code.margin.bottom",
-        ) => Some(Val::F32(0.0)),
-        (None, _, None, "visuals.code.corner_radius") => Some(Val::Radius(CornerRadius::ZERO)),
-        (None, _, None, "visuals.code.text_color") => Some(Val::OptColor(None)),
         // §6.1: the expander's hover fill lies in the collapsing-header frame.
         (Some("expander"), _, None, "visuals.collapsing_header_frame") => Some(Val::Bool(true)),
         // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths and
@@ -2053,14 +2033,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             let m = convert::finite_or(m, 0.0);
             Some(Val::F32(convert::clamp_length(d.max(m))))
         }
-        // ---- §6.8 D4: the slider's radius, `layout.corner_radius` capped at half the rail ----
+        // ---- §6.8 D4: the slider's radius, `slider.track(NONE).corners` capped at half the
+        // rail; unstated, egui's own ----
         (Some("slider"), "normal", None, "visuals.widgets.inactive.corner_radius") => {
             let Val::Radius(base) = inherited else {
                 return Err("a radius sink".to_owned());
             };
             let cell = cell().ok_or("a scoped sink")?;
-            let Some(radius) = number_at(c, "layout.corner_radius")? else {
-                return Ok(Some(None));
+            let Some(radius) = number_at(c, "slider.track(NONE).corners")? else {
+                return Ok(Some(Some(Val::Radius(
+                    c.scheme
+                        .default_style()
+                        .visuals
+                        .widgets
+                        .inactive
+                        .corner_radius,
+                ))));
             };
             let cap = cell.spacing.slider_rail_height * 0.5;
             Some(Val::Radius(convert::to_corner_radius(

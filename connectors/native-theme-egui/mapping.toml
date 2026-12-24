@@ -216,6 +216,7 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color" },
   { path = "visuals.widgets.active.fg_stroke.color" },
+  { path = "visuals.code.text_color", when = "rich_text.code_label.color is stated: inline code takes its colour only where it is not this one (rich_text.code_label.color's row)" },
 ]
 
 ["colors.window.foreground_muted"]
@@ -302,7 +303,6 @@ sinks   = [
   { path = "visuals.widgets.inactive.corner_radius", scope = "scrollbar", when = "scrollbar.thumb(NONE).corners is stated" },
   { path = "visuals.widgets.hovered.corner_radius", scope = "scrollbar", when = "scrollbar.thumb(NONE).corners is stated" },
   { path = "visuals.widgets.active.corner_radius", scope = "scrollbar", when = "scrollbar.thumb(NONE).corners is stated" },
-  { path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "the radius is below half the slider rail height, §6.8" },
 ]
 
 ["layout.corner_radius_lg"]
@@ -641,18 +641,60 @@ tested_by = "T6(d)"
 ["typography.monospace.size_px"]
 leaf    = "defaults.mono_font.size"
 verdict = "direct"
-sinks   = [
-  { path = "text_styles[Monospace].size" },
-  { path = "visuals.code.bg_color", when = "never: transparent in the base style, so code is the monospace text alone on the ground: no theme states a fill, a line, a corner or a margin for code, and Breeze's rich text draws none (kde-more.md K192)" },
-  { path = "visuals.code.stroke.width", when = "never: 0 in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.stroke.color", when = "never: transparent in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.corner_radius", when = "never: 0 in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.margin.left", when = "never: 0 in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.margin.right", when = "never: 0 in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.margin.top", when = "never: 0 in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.margin.bottom", when = "never: 0 in the base style, as visuals.code.bg_color" },
-  { path = "visuals.code.text_color", when = "never: None in the base style, so code takes the text's own colour, as Breeze's rich text (kde-more.md K192); a colour here would be the code's in every Ui, over the text colour of the Ui it stands in (egui-0.38.0/src/widget_text.rs:524-525)" },
-]
+sinks   = [{ path = "text_styles[Monospace].size" }]
+
+["rich_text.code.fill"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no inline code style; inline code's box (Ui::code, RichText::code), its text in the Monospace slot; unstated, egui's own grey; kde-breeze states none (kde-more.md K192, K746), so code is its text alone on the ground"
+sinks   = [{ path = "visuals.code.bg_color" }]
+probe   = "#ff000080"
+
+["rich_text.code.stroke.color"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.fill; a line stated as none is transparent"
+sinks   = [{ path = "visuals.code.stroke.color" }]
+probe   = { width = 2.0, color = "#ff000080" }
+
+["rich_text.code.stroke.width"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.fill"
+sinks   = [{ path = "visuals.code.stroke.width" }]
+probe   = { width = 2.0, color = "#ff000080" }
+
+["rich_text.code.corners"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.fill"
+sinks   = [{ path = "visuals.code.corner_radius" }]
+probe   = 4.0
+
+["rich_text.code.padding.left"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.fill; egui's side margins take room in the line (egui-0.38.0/src/style/text_style.rs, CodeVisuals::margin)"
+sinks   = [{ path = "visuals.code.margin.left" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["rich_text.code.padding.right"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.padding.left"
+sinks   = [{ path = "visuals.code.margin.right" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["rich_text.code.padding.top"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.fill; egui's top and bottom margins are drawn and take no room (egui-0.38.0/src/style/text_style.rs, CodeVisuals::margin)"
+sinks   = [{ path = "visuals.code.margin.top" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["rich_text.code.padding.bottom"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: as rich_text.code.padding.top"
+sinks   = [{ path = "visuals.code.margin.bottom" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["rich_text.code_label.color"]
+verdict = "direct"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no inline code style; the code's font is the Monospace slot's (typography.monospace), as egui draws code in it"
+sinks   = [{ path = "visuals.code.text_color", when = "the colour is not colors.window.foreground: egui's code colour holds in every Ui, over a hovered button's or a selected row's text (egui-0.38.0/src/widget_text.rs, RichText::get_text_color), so code in the text's own colour is left None and takes the colour of the Ui it stands in, as the text around it does" }]
 
 ["typography.monospace.style"]
 leaf    = "defaults.mono_font.style"
@@ -1924,22 +1966,17 @@ sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "button"
 probe   = 2.0
 
 ["button.body(FOCUS_VISIBLE).stroke.color"]
-leaf    = "button.focus_border_color"
-verdict = "direct"
-sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", when = "stated; else the stroke a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "stated; else the stroke a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
-]
-note    = "egui draws a focused button, push or flat, in its one active entry, the pressed look (egui-0.37.0/src/widget_style/mod.rs:212-222): a focused button takes the pressed fill and label, outlined in this colour"
-probe   = "#ff000080"
+leaf     = "button.focus_border_color"
+verdict  = "unmappable"
+note     = "a focused button's outline; egui's active entry is press and focus alike, and a press takes no focus outline"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button, which draws each state its own look, a focus that followed a key FOCUS_VISIBLE (Button doc, Tier W); egui draws a focused button in its one active entry, the pressed look, which takes the PRESSED stroke alone (mapping::build::button_states), a keyboard focus being the install plugin's ring (the egui sweep of 2026-12-24, item 4)"
 
 ["button.body(FOCUS_VISIBLE).stroke.width"]
-verdict = "direct"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no focus_visible outline width; the width a rule states for FOCUS_VISIBLE (mapping::build::state_line), egui's active entry being press and keyboard focus alike (mapping::build::button_states), else egui's own (0.8.0 spec §10, rule 0)"
-sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for FOCUS_VISIBLE; else the one a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for FOCUS_VISIBLE; else the one a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
-]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's model has no focus_visible outline width; as button.body(FOCUS_VISIBLE).stroke.color"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button, which draws each state its own look, a focus that followed a key FOCUS_VISIBLE (Button doc, Tier W); egui draws a focused button in its one active entry, the pressed look, which takes the PRESSED stroke alone (mapping::build::button_states), a keyboard focus being the install plugin's ring (the egui sweep of 2026-12-24, item 4)"
 
 ["button.body(HOVER).fill"]
 leaf    = "button.hover_background"
@@ -2155,16 +2192,16 @@ sinks   = [
 leaf    = "button.hover_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE, whose stroke egui's active entry takes first (mapping::build::button_states)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE, whose stroke egui's active entry takes first (mapping::build::button_states)" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "a rule states the stroke for PRESSED (mapping::build::button_states); else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "a rule states the stroke for PRESSED (mapping::build::button_states); else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["button.body(PRESSED).stroke.width"]
 verdict = "direct"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["button.disabled_opacity"]
@@ -2292,26 +2329,26 @@ tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline width, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"]
-verdict   = "scoped"
-tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline, which egui draws in its one active entry, the pressed look, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
-probe     = "#ff000080"
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline colour, as button.body(FOCUS_VISIBLE).stroke.color: flat_button lays the PRESSED outline alone over egui's active entry"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button, which draws each state its own look, a focus that followed a key FOCUS_VISIBLE (Button doc, Tier W); egui draws a focused button in its one active entry, the pressed look, which takes the PRESSED stroke alone (mapping::build::button_states), a keyboard focus being the install plugin's ring (the egui sweep of 2026-12-24, item 4)"
 
 ["button.body(FOCUS_VISIBLE; variant=Flat).stroke.width"]
-verdict   = "scoped"
-tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline width, which egui draws in its one active entry, the pressed look, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
-probe     = 2.0
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline width, as button.body(FOCUS_VISIBLE).stroke.color: flat_button lays the PRESSED outline alone over egui's active entry"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button, which draws each state its own look, a focus that followed a key FOCUS_VISIBLE (Button doc, Tier W); egui draws a focused button in its one active entry, the pressed look, which takes the PRESSED stroke alone (mapping::build::button_states), a keyboard focus being the install plugin's ring (the egui sweep of 2026-12-24, item 4)"
 
 ["button.body(PRESSED; variant=Flat).stroke.color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline where the theme states none for FOCUS_VISIBLE, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline (a keyboard focus is the install plugin's ring), which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(PRESSED; variant=Flat).stroke.width"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline width where the theme states none for FOCUS_VISIBLE, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline width (a keyboard focus is the install plugin's ring), which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(DISABLED; variant=Primary).fill"]
 verdict = "scoped"
@@ -2516,6 +2553,7 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no checked pressed outline; the checked box's active outline (mapping::build::variant_source, style::variants::marked_box), drawn over its fill"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its width with its colour, in place of egui's own (mapping::build::marked_box, line_of; style::states::state_borders)" },
 ]
 
 ["checkbox.indicator(PRESSED|CHECKED).stroke.width"]
@@ -3164,6 +3202,8 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no checked pressed outline; the checked circle's active outline (mapping::build::checked_radio, style::variants::marked_box), drawn over its fill"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its width with its colour, in place of egui's own (mapping::build::marked_box, line_of; style::states::state_borders)" },
+  { path = "visuals.widgets.active.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its width with its colour, the expansion moved in by what the width gained (mapping::build::checked_radio, style::derived::hold_circle)" },
 ]
 
 ["radio.indicator(PRESSED|CHECKED).stroke.width"]
@@ -5676,6 +5716,12 @@ note     = "a home of the 0.8.0 model alone: a disabled slider's rail line where
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
 
+["slider.track(NONE).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no rail radius; the rail's radius, egui's Slider drawing the rail and its trailing fill in inactive.corner_radius (egui-0.38.0/src/widgets/slider_core.rs, paint_rail and paint_fill), capped at half the rail height; unstated, egui's own, not the base style's button corners (style::roles::slider)"
+sinks   = [{ path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "the radius is below half the slider rail height, §6.8" }]
+probe   = 1.0
+
 ["slider.track(NONE).fill"]
 leaf    = "slider.track_color"
 verdict = "scoped"
@@ -5708,7 +5754,7 @@ leaf    = "slider.track_height"
 verdict = "direct"
 sinks   = [
   { path = "spacing.slider_rail_height" },
-  { path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "layout.corner_radius exceeds half the rail height, §6.8" },
+  { path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "slider.track(NONE).corners exceeds half the rail height, §6.8" },
 ]
 
 ["slider.track(NONE; orientation=Vertical).max_size[0]"]

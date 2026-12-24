@@ -7,11 +7,14 @@ use std::time::Duration;
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, PartStyle, ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
+    Direction, PartStyle, ProgressLabelLayout, ResolvedTheme as NtResolvedTheme, TextStyle,
+    WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
-use crate::indicator::{Outline, inset_box, under_line};
+use crate::indicator::{
+    Outline, fill_end, inset_box, line_centre, line_inset, off_half, under_line,
+};
 use crate::parts::Parts;
 use crate::{reads, scope, text};
 
@@ -361,11 +364,11 @@ fn striped(
         Some((line, color)) => egui::Stroke::new(line, color),
         None => egui::Stroke::NONE,
     };
-    Outline::Box(rect, track_radius.into()).paint(
+    Outline::Box(rect, track_radius.into()).paint_at(
         painter,
         Some(ground),
         outline,
-        under_line(track),
+        (under_line(track), line_inset(track)),
     );
     if bar.outline.is_none() && sided(track) {
         native_theme_egui::paint_edges(painter, rect, track);
@@ -389,7 +392,7 @@ fn striped(
         None => egui::Stroke::NONE,
     };
     // the bands end under the line as a fill does, each staying where it is on the bar
-    let inset = under_line(fill) * line.width;
+    let inset = fill_end(line.width, under_line(fill), line_centre(fill, line.width));
     let pair = look.width + look.width;
     let (left, pairs) = (inset / pair, rect.width() / pair);
     let start = look.start(time, moving);
@@ -405,7 +408,12 @@ fn striped(
         stripes = stripes.with_round_to_pixels(false);
     }
     painter.add(stripes);
-    Outline::Box(rect, radius.into()).paint(painter, None, line, under_line(fill));
+    Outline::Box(rect, radius.into()).paint_at(
+        painter,
+        None,
+        line,
+        (under_line(fill), line_inset(fill)),
+    );
     response
 }
 
@@ -499,8 +507,11 @@ struct Label {
 
 impl Label {
     /// `words` as `r` states the text of a bar in `ui`; `None` where it states no
-    /// `progress_bar.label_gap`.
+    /// `progress_bar.label_layout` `QProgressBar` or no `progress_bar.label_gap`.
     fn of(ui: &egui::Ui, atlas: &ThemeAtlas, r: &NtResolvedTheme, words: String) -> Option<Self> {
+        if r.progress_bar.label_layout != Some(ProgressLabelLayout::QProgressBar) {
+            return None;
+        }
         let gap = r.progress_bar.label_gap.and_then(scope::length)?;
         let inset = r.progress_bar.label_end_inset.and_then(scope::length);
         let style = r.progress_bar.label(if ui.is_enabled() {
@@ -581,11 +592,16 @@ fn determinate(
     let rtl = r.context.direction == Direction::Rtl;
     let stated = radius.map(|r| to_corner_radius(egui::CornerRadius::default(), r));
     let track = r.progress_bar.track(WidgetState::NONE);
-    let track_line =
-        outline.map(|(width, color)| (egui::Stroke::new(width, color), under_line(&track)));
+    let track_line = outline.map(|(width, color)| {
+        let bed = (under_line(&track), line_inset(&track));
+        (egui::Stroke::new(width, color), bed)
+    });
     let fill_line = fill_line.map(|(width, color)| {
-        let under = under_line(&r.progress_bar.fill(WidgetState::NONE));
-        (egui::Stroke::new(width, color), under)
+        let part = r.progress_bar.fill(WidgetState::NONE);
+        (
+            egui::Stroke::new(width, color),
+            (under_line(&part), line_inset(&part)),
+        )
     });
     // The track where its stroke is stated per side and not reduced to one outline.
     let sided = Some(track).filter(sided);
@@ -704,11 +720,12 @@ fn determinate(
 }
 
 /// A part of a bar egui has painted: its fill's index, its box, and its line with the share of
-/// the line's width from its outer edge where the fill ends under it; `None`, no line.
+/// the line's width from its outer edge where the fill ends under it and its centre's stated
+/// inset ([`line_inset`]); `None`, no line.
 type Lined = (
     egui::layers::ShapeIdx,
     egui::Rect,
-    Option<(egui::Stroke, f32)>,
+    Option<(egui::Stroke, (f32, Option<f32>))>,
 );
 
 /// Lays the lines of a bar egui has painted, each over its own part as Breeze paints them
@@ -721,29 +738,32 @@ fn lay_lines(ui: &egui::Ui, corners: egui::CornerRadius, parts: &[Lined]) {
     let painter = ui.painter();
     let mut laid = Vec::new();
     for &(at, rect, line) in parts {
-        let Some((line, under)) = line else {
+        let Some((line, (under, inset))) = line else {
             continue;
         };
         let outline = Outline::Box(rect, corners).snapped(painter);
-        let drawn = outline.shapes(painter, None, line, under);
+        let drawn = outline.shapes_at(painter, None, line, (under, inset));
+        let half = 0.5 * line.width;
+        let centre = inset.unwrap_or(half);
         laid.push((
             at,
             outline,
-            under * line.width,
+            fill_end(line.width, under, centre),
+            outline.path(painter, centre, off_half(centre, line.width)),
             painter.add(egui::Shape::Vec(drawn)),
         ));
     }
     let layer = ui.layer_id();
     ui.ctx().graphics_mut(|graphics| {
         let list = graphics.entry(layer);
-        for (at, outline, inset, drawn) in laid {
+        for (at, outline, end, path, drawn) in laid {
             let mut line = egui::Shape::Noop;
             list.mutate_shape(drawn, |c| {
                 line = std::mem::replace(&mut c.shape, egui::Shape::Noop);
             });
             list.mutate_shape(at, |c| {
                 let fill = match &c.shape {
-                    egui::Shape::Rect(fill) => outline.filled(inset, fill.fill),
+                    egui::Shape::Rect(fill) => outline.filled_at(end, fill.fill, path),
                     other => other.clone(),
                 };
                 c.shape = egui::Shape::Vec(vec![fill, line]);

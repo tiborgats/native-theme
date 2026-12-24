@@ -313,17 +313,20 @@ struct Case {
 fn cases(preset: Preset) -> Result<([Combination; 2], Vec<Case>), Box<dyn std::error::Error>> {
     let key = preset.as_str();
     let theme = native_theme::Theme::preset(preset);
-    let own = pair_of(key, contexts(1.0).map(|ctx| theme.resolve(&ctx)))?;
+    let own = pair_of(key, contexts(1.0).map(|ctx| Box::new(theme.resolve(&ctx))))?;
     let mut out = Vec::new();
     for scale in TEXT_SCALES {
         out.push(Case {
             what: format!("{key} at text scale {scale}"),
             bound: None,
-            pair: pair_of(key, contexts(scale).map(|ctx| theme.resolve(&ctx)))?,
+            pair: pair_of(
+                key,
+                contexts(scale).map(|ctx| Box::new(theme.resolve(&ctx))),
+            )?,
         });
     }
     for v in BOUNDS {
-        let mut themes = contexts(1.0).map(|ctx| theme.resolve(&ctx));
+        let mut themes = contexts(1.0).map(|ctx| Box::new(theme.resolve(&ctx)));
         for r in &mut themes {
             let patch = bound_patch(r, v)?;
             r.apply_patch(&patch);
@@ -454,6 +457,7 @@ fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> P
                 || s.path.starts_with("spacing.window_margin.")
                 || s.path.starts_with("spacing.menu_margin.")
                 || s.path.starts_with("visuals.table.cell_margin.")
+                || s.path.starts_with("visuals.code.margin.")
         });
         for (a, b) in own.iter().zip(case) {
             let (Ok(before), Ok(Native::Number(v))) = (at_home(a, home), at_home(b, home)) else {

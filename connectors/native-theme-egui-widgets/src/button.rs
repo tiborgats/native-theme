@@ -4,7 +4,7 @@ use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    StyleQuery, TextStated, TextStyle, WidgetState,
+    StyleQuery, TextStated, TextStyle, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -241,11 +241,12 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
 /// The width a button of `atoms` takes with `spaces` advances of its font's space beside its
 /// text, each rounded to a whole point, halves up (kde-more.md K258: `QToolButton::sizeHint`
 /// adds two to a text-only label): egui's frame margin, each text at its natural width as Qt
-/// sizes a label (`native_theme_egui::fonts::natural_width`, K257; as egui lays it where that
-/// rule does not reach its face or text) and the gaps between them, and that room. `None` where
+/// sizes a label (`native_theme_egui::fonts::natural_width`, K257, where the theme states
+/// `typography.text_metrics`; as egui lays it where it states none or that rule does not reach
+/// its face or text) and the gaps between them, and that room. `None` where
 /// `atoms` is no text alone, an icon among them or no text at all. The space's advance is Qt's in
 /// the text's face (`native_theme_egui::fonts::space_advance`, K258), and egui's own, rounded,
-/// where that rule does not reach the face, as the model allows a connector without that face's
+/// where the theme states no `typography.text_metrics` or that rule does not reach the face, as the model allows a connector without that face's
 /// reading (`ToolbarWidget::button_label_spaces`).
 fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f32> {
     let pictured = atoms
@@ -612,7 +613,8 @@ struct ToolRow {
     now: f32,
 }
 
-/// `add`, a tool button, laid inside `margin` as [`in_margin`] lays it; in a row its box is
+/// `add`, a tool button, laid inside `margin` as [`in_margin`] lays it; in a row, where the theme
+/// states `toolbar.item_centring` `OddPixelBelow` (elsewhere the row's own centring), its box is
 /// grown to the row's height, the room it adds above the button half of it rounded down to a
 /// whole point, so the odd point is below (kde-more.md K266), the rest below it, a part of a
 /// point that is left inside the box under the button, and the row's own centring
@@ -629,7 +631,12 @@ fn in_tool_box<R>(
     margin: egui::Margin,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    if !ui.layout().is_horizontal() {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let odd_below = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .is_some_and(|r| r.toolbar.item_centring == Some(WholePixelCentring::OddPixelBelow));
+    if !ui.layout().is_horizontal() || !odd_below {
         return in_margin(ui, margin, add);
     }
     let ctx = ui.ctx().clone();

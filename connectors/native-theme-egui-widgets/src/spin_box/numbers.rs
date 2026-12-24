@@ -146,7 +146,7 @@ impl Numbers {
 
     /// `text` read as a decimal number: an optional `+` or `-`, digits, and the separator with
     /// digits after it, a digit at least; then an exponent where one is written, `e` or `E`, an
-    /// optional `+` or `-` and digits, as `QLocale::toDouble` reads `1.234e1` as 12.34.
+    /// optional `+` or `-` and digits, as the clean-room description reads `1.234e1` as 12.34.
     fn decimal(&self, text: &str) -> Option<f64> {
         let (negative, rest) = match text.strip_prefix(['+', '-']) {
             Some(rest) => (text.starts_with('-'), rest),

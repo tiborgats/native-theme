@@ -504,6 +504,47 @@ fn a_click_on_an_arrow_leaves_the_focus_in_the_days() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the calendar lands
+/// where KDE's Qt puts a popup on X11 (K558): below its opener, from the opener's bottom left
+/// corner, `r(s × (r(W / s) + o)) − W` from the window's device place W.
+#[test]
+fn the_calendar_lands_where_kdes_qt_puts_a_popup_on_x11() -> TestResult {
+    let mut apart = 0_u32;
+    for (scale, window) in X11_WINDOWS {
+        let x11 = |input| on_x11(input, (scale, window));
+        let mut picker = Picker {
+            ctx: installed_still(&breeze()),
+            date: TODAY,
+            out: egui::FullOutput::default(),
+            opener: egui::Rect::NOTHING,
+            changed: false,
+        };
+        let keep: Change = |picker| picker;
+        picker.frame(x11(idle()), keep);
+        let at = picker.opener.center();
+        picker.frame(x11(moved(at)), keep);
+        picker.frame(x11(pointer(at, true)), keep);
+        picker.frame(x11(pointer(at, false)), keep);
+        for _ in 0..3 {
+            picker.frame(x11(idle()), keep);
+        }
+        assert!(picker.is_open(), "{scale} {window:?}: the calendar opened");
+        let calendar = picker
+            .ctx
+            .memory(|m| m.areas().visible_layer_ids())
+            .into_iter()
+            .find(|layer| layer.order == egui::Order::Foreground)
+            .ok_or("no calendar's layer")?;
+        let drawn = drawn_at(&picker.ctx, calendar.id, scale).ok_or("no calendar")?;
+        let o = picker.opener.left_bottom();
+        let want = kde_place(scale, window, o);
+        assert_eq!(drawn, want, "{scale} {window:?}: o {o:?}");
+        apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
+    }
+    assert!(apart > 0, "KDE's place and egui's agree in every case");
+    Ok(())
+}
+
 /// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
 /// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]
@@ -1184,11 +1225,17 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 egui::pos2(table.right(), monday.top()),
             );
             let shapes = rects(&picker.out);
-            let panel = shapes
-                .iter()
-                .map(|shape| shape.rect)
-                .filter(|rect| rect.contains_rect(row.union(table)) && *rect != row.union(table))
-                .min_by(|a, b| a.area().total_cmp(&b.area()))
+            // the popup's panel as egui lays it: its area (a popup's frame has no outer margin),
+            // where the drawn box of a frame whose line the plugin lays apart lies on the device
+            // grid as epaint rounds it
+            let panel = picker
+                .ctx
+                .memory(|m| {
+                    m.layer_ids()
+                        .filter_map(|layer| m.area_rect(layer.id))
+                        .filter(|rect| rect.contains_rect(row.union(table)))
+                        .min_by(|a, b| a.area().total_cmp(&b.area()))
+                })
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
             // the popup's height with its rows at their own height, the window's that holds the
@@ -1384,6 +1431,98 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert_eq!(seen, (true, true), "the rule ends some short and some not");
+    Ok(())
+}
+
+/// KDE's end of the names' ground and line is the theme's `calendar.table_placement`, not a KDE
+/// theme's alone: adwaita, whose calendar states none, ends both at the table's right edge at
+/// every scale, egui's own; adwaita with `k_date_table` stated by a patch ends them on KDE's
+/// last column from 1 up ([`names_last_from_one`]), which at some widths falls one device column
+/// short of the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule
+/// picks is the kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts
+/// from the panel's corner.
+#[test]
+fn the_names_end_where_the_theme_states_it() -> TestResult {
+    let theme = |extra: f32, stated: bool| {
+        let end = if stated {
+            "table_placement = \"k_date_table\"\n"
+        } else {
+            ""
+        };
+        // the names' line, its ground and the view's ground stated apart, so each is found
+        let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#ffffff\"\n\
+                       [colors.window]\nbackground = \"#e0e0e0\"\n";
+        patched_theme(
+            Preset::Adwaita,
+            &format!("{colours}[widgets.calendar]\ncell_extra_width = {extra}\n{end}"),
+        )
+    };
+    let (wide, _) = Names::of(&theme(30.0, false), false, 1.0).map(|n| (n.table, n.row))?;
+    let widest = wide.width() / COLUMNS - 30.0;
+    let mut wrong = Vec::new();
+    let mut short = 0;
+    for stated in [false, true] {
+        for rtl in [false, true] {
+            for (width, ppp) in (283..=300).flat_map(|w| [(w, 1.0), (w, 1.25), (w, 2.0)]) {
+                let width = width as f32;
+                let names = Names::of(&theme(width / COLUMNS - widest, stated), rtl, ppp)?;
+                let case = format!("{stated} {width} {rtl} at {ppp}: {:?}", names.table);
+                let (edge, end) = (names.table.right(), names.line.right());
+                let column = (end * ppp - (end * ppp).round()).abs() < 0.01;
+                let ends = if stated {
+                    column && end <= edge + 0.01 && end >= edge - 1.0 / ppp - 0.01
+                } else {
+                    (end - edge).abs() < 0.01
+                };
+                if !ends || (names.ground.right() - end).abs() > 0.01 {
+                    wrong.push(format!("{case}: {:?} and {:?}", names.line, names.ground));
+                }
+                if end < edge - 0.01 {
+                    short += 1;
+                }
+                if (names.line.left() - names.table.left()).abs() > 0.01 {
+                    wrong.push(format!("{case}: the line from {:?}", names.line));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(short > 0, "the stated rule ends some tables short");
+    Ok(())
+}
+
+/// KDE's rows below 1 are the theme's `calendar.table_placement` too: adwaita with its rows'
+/// height stated (`cell_min_height` 24, by a patch) lays each week 24 below the one before at
+/// every scale below 1, egui's own; with `k_date_table` stated as well, the rows are a seventh of
+/// what the window holds ([`row_height`]), which at some scales is not 24.
+#[test]
+fn below_one_the_rows_are_kdes_where_the_theme_states_it() -> TestResult {
+    let mut unlike = 0;
+    for stated in [false, true] {
+        let placement = if stated {
+            "table_placement = \"k_date_table\"\n"
+        } else {
+            ""
+        };
+        let theme = patched_theme(
+            Preset::Adwaita,
+            &format!("[widgets.calendar]\ncell_min_height = 24\n{placement}"),
+        );
+        for ppp in [0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+            let ctx = installed_still(&theme);
+            ctx.set_pixels_per_point(ppp);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let (first, _) = picker.day(date(2026, 11, 30))?;
+            let (next, _) = picker.day(date(2026, 12, 7))?;
+            let step = next.top() - first.top();
+            if stated {
+                unlike += usize::from((step - 24.0).abs() > 0.001);
+            } else {
+                assert!((step - 24.0).abs() < 0.001, "at {ppp}: a week {step} below");
+            }
+        }
+    }
+    assert!(unlike > 0, "KDE's rows are not 24 at some scale");
     Ok(())
 }
 
@@ -1868,6 +2007,21 @@ fn navigation_buttons(icons: bool) -> TestResult {
                 assert!(!svg.contains("currentColor"), "{name}: {svg}");
                 assert!(svg.contains("#ffffff"), "{name}: {svg}");
             }
+            // a tool button's icon, `toolbar.button_icon` (K272)
+            let size = crate::dialog::stated_size(&r.toolbar.button_icon(WidgetState::NONE))
+                .ok_or("kde-breeze states a tool button's icon size")?;
+            let sizes: Vec<egui::Vec2> = flat(&picker.out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Rect(s)
+                        if s.brush.is_some() && place.expand(1.0).contains_rect(s.rect) =>
+                    {
+                        Some(s.rect.size())
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(sizes, [egui::Vec2::splat(size)], "{name}: the icon's size");
         }
         let text = |picker: &Picker| -> Result<Option<egui::Color32>, String> {
             (!arrow)

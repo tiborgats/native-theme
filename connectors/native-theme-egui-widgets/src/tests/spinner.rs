@@ -240,6 +240,53 @@ fn the_arc_stands_in_for_a_missing_busy_icon() -> TestResult {
     Ok(())
 }
 
+/// The arc sweeps as egui's own, 240° times the sine of the time from where the turn has come to
+/// (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::paint_at`), backwards where the sine is
+/// below 0.
+#[test]
+fn the_arc_sweeps_as_eguis() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.icons.set = IconSet::SfSymbols;
+    });
+    let ctx = installed(&theme);
+    for time in [1.0_f64, 2.5, 4.0] {
+        let _ = pass(&ctx, at(time - 0.5), |ui| {
+            ui.add(Spinner::new());
+        });
+        let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
+        let paths: Vec<Vec<egui::Pos2>> = flat(&out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Path(path) => Some(path.points),
+                _ => None,
+            })
+            .collect();
+        let [points] = paths.as_slice() else {
+            return Err(format!("{time}: one arc: {paths:?}").into());
+        };
+        let n = f64::from(u32::try_from(points.len())?);
+        let angle = |p: egui::Pos2| {
+            let d = p - r.rect.center();
+            f64::from(d.y).atan2(f64::from(d.x))
+        };
+        let wrap = |a: f64| {
+            (a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+        };
+        let turn = time * std::f64::consts::TAU;
+        let sweep = 240f64.to_radians() * time.sin();
+        let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
+            return Err(format!("{time}: an arc of no points").into());
+        };
+        assert!(
+            wrap(angle(first) - turn).abs() < 1.0e-3,
+            "{time}: the start"
+        );
+        let want = wrap(turn + sweep * (n - 1.0) / n);
+        assert!(wrap(angle(last) - want).abs() < 1.0e-3, "{time}: the end");
+    }
+    Ok(())
+}
+
 /// K68: the spinner comes from nothing in 100 ms by an ease-out cubic, goes back to nothing when
 /// it is stopped, keeping its room, and is drawn and asks for frames no more; it comes again the
 /// same way. A theme that states no fade, and a user who asked for less motion, have it whole at
