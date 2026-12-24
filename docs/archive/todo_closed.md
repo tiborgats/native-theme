@@ -3363,6 +3363,31 @@ and many have since drifted, as the archive's [README](README.md) warns.
       component's `ThumbInteraction::is_active` ring; a held scroll bar handle keeps HOVER with PRESSED only under
       `scrollbar.interaction` `QScrollBar` (K206), elsewhere PRESSED as gpui-base's dragged handle. Tests
       `without_qslider_a_held_thumb_is_drawn_hovered` (qt off and on) and the scroll bar's five-fill tests.
+- [x] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
+      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
+      K808, K954, K955; release in the sorting: 0.8.3.
+      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
+      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
+      release restarting it.
+  *Closed 2026-12-25, fixed (gpui round 29, 3d25f23c9):* the held key and the modifier as core round 67 states
+      them (K954, K955): a modifier's press no longer restarts the blink and its release does; a held key blinks
+      from its press until it repeats, each repeat a press. The read-only caret, the text area's `ShownAtPress`
+      and the direction flag stood since round 28. Test `a_held_key_and_a_modifier_keep_the_caret_as_kde_does`.
+- [x] [measure 0.8.3] (KDE K806) widgets/input.rs, `CaretTyping::SolidUntilRelease` past the blink's half period: K806
+      read the caret of a `QLineEdit` held solid for keys held up to 450 ms, so whether a key held longer than the
+      blink's shown time (`caret.blink_on_ms`) and released before its first repeat still shows the caret is not known
+      (the review names 500 ms and a 600 ms repeat delay; not verified here); the gpui connector restarts the blink at
+      the press and at the release (`typing_keeps_the_caret`), which hides the caret then (the gpui lane's review of
+      round 28, a question; kept as it is by the coordinator). Crate: native-theme; size S; checked: K806. Run: probe
+      Q42, a `QLineEdit` with a key held past the blink's shown time and released before its repeat, the caret read
+      every 16 ms, light, at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (probe Q42, K954, K955; core round 67):* a key held past the shown half and
+      released before its repeat blinks from its press, hidden one shown half after it (490 to 623 ms at a flash
+      time of 1000), and its release starts the blink again; built in the gpui connector (3d25f23c9).
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 

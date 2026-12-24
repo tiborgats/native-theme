@@ -1272,16 +1272,6 @@ model, the platform presets and the three connectors
       Built: `CaretSpec::shown_in_read_only`, `CaretSpec::direction_mark` (`CaretDirectionMark`) and
       `InputWidget::caret_typing` (`CaretTyping`), kde-breeze stating them; the connectors' part is
       their [error 0.8.3] (KDE K806) entries below. Left: the other platforms' parts (0.8.4, 0.8.5).
-- [ ] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
-      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
-      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
-      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
-      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
-      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
-      K808, K954, K955; release in the sorting: 0.8.3.
-      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
-      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
-      release restarting it.
 - [ ] [error 0.8.3] (KDE K806) The egui connector does not follow KDE's caret beyond its blink in egui's `TextEdit`,
       single-line and multi-line: kde-breeze states that a read-only field shows no caret
       (`caret.shown_in_read_only` `Some(false)`, K803), that a single-line field keeps it solid while typed in and
@@ -2466,9 +2456,12 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `calendar.popup` where stated (the gpui sweep's F1, F2); the reversed header's one-pixel shift gated on
       `list.header_line_placement` (F6); a spinner's size by `spinner.icon_sizes` (F10; K831: Kirigami draws the icon
       size at or below the item). gpui-component's own where a datum is `None`, and where none exists: a chart's grid
-      (F7; KDE has no themed one, K832), a table's footer (F8; K847) and the title bar's bottom line (F9;
-      `window.title_bar` states none for kde-breeze until the asset run reads it, K848). Crate: gpui; size M; checked:
-      the sweeps' findings, the datums' docs (core round 62); release in the sorting: 0.8.3.
+      (F7; KDE has no themed one, K832), a table's footer (F8; K847) and the first-row line under the title bar
+      (F9; K950, probe Q42: the line is the window's own paint, #b9bbbd / #535659 at row 0 with neither bar, at the
+      foot of a Header-coloured block under a menu bar or a top tool bar; no part of the title bar or a bar draws
+      it, so it is no `window.title_bar` value; the model's decision on it is coming, core round 68,
+      `WindowChrome::tools_area`). Crate: gpui; size M; checked: the sweeps' findings, the datums' docs (core round
+      62), K950; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K818) The egui connector's table lines take `separator.thickness` (the egui sweep's 2): read
       `list.grid_width` for the grid's rows and columns and `list.header_separator(NONE).min_size[0]` for the header's
       lines (K818: 1 logical px), egui_extras' own where `None`. A check box's and a radio button's least row (3) is
@@ -2597,14 +2590,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `platform-measure/kde/trace-699.md`, K105, K906, D33. Run: the asset run: a maximized window's title bar and
       frame under KWin, light and dark, at 1; for `icons.set`, a row that reads which icon set KDE's Qt loads
       (the next probe); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K806) widgets/input.rs, `CaretTyping::SolidUntilRelease` past the blink's half period: K806
-      read the caret of a `QLineEdit` held solid for keys held up to 450 ms, so whether a key held longer than the
-      blink's shown time (`caret.blink_on_ms`) and released before its first repeat still shows the caret is not known
-      (the review names 500 ms and a 600 ms repeat delay; not verified here); the gpui connector restarts the blink at
-      the press and at the release (`typing_keeps_the_caret`), which hides the caret then (the gpui lane's review of
-      round 28, a question; kept as it is by the coordinator). Crate: native-theme; size S; checked: K806. Run: probe
-      Q42, a `QLineEdit` with a key held past the blink's shown time and released before its repeat, the caret read
-      every 16 ms, light, at 1; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
@@ -3066,6 +3051,13 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (`widgets/date_field.rs`), under it elsewhere; a button's menu opens at the press only under `menu.interaction`
       (`widgets/menu.rs` `ButtonMenu::pressed`), at the click elsewhere (test
       `without_qmenu_a_buttons_menu_opens_at_the_click`). The probes stay for kde-breeze.
+- [ ] [error 0.8.3] (KDE K939) Under `dialog.interaction` `KirigamiDialog` the gpui connector gives a dialog opened
+      again the focus on its first Tab stop (`widgets/overlay.rs` `enter`, `again`), where the datum's doc (core
+      round 67) states K939's rule: back on the control that had it as the dialog closed, the title's close button
+      and the content's controls included; on the accepting button where that was a footer button; on the footer
+      itself where the footer is one Close button. Left: the dialog's last focused control kept by its identity
+      (the opening closure's type, as `again` is) and given back at the next opening. Crates: gpui; size S;
+      checked: the datum's doc, K939; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (gpui round 29, the audit's row 10 left) Under `tab.interaction` `QTabBar` the gpui connector's
       tab bar answers Left and Right with Ctrl as without, Ctrl+Tab and Ctrl+Shift+Tab from the page or the bar
       (the next and the previous tab, wrapping, past a disabled one, the focus into the new page from the page),
