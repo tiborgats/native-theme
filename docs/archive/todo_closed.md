@@ -1746,6 +1746,129 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_switch_follows_the_button_set_s_hover_colour`,
       `asked_about_disabled_the_disabled_checked_indicators_state_their_frame`).
 
+### GNOME: the reader's dark mode does not read `GTK_THEME`
+
+- [x] [error 0.8.3] (backlog 1100) From M4 T15 (ruled 2026-10-12): `detect::system_is_dark` checks
+      `GTK_THEME` first (`:dark` or `-dark`, `native-theme/src/detect.rs:560-563`),
+      while the GNOME reader takes its mode from the portal's colour scheme,
+      then gsettings' `color-scheme` (`color_scheme_is_dark`,
+      `native-theme/src/gnome/mod.rs:497`). A `GTK_THEME=Adwaita:dark` session
+      reads dark in `detect` and light in the reader. `GTK_THEME` is a
+      developer override, not a GNOME setting. Decide whether the reader follows
+      it, or `detect` stops reading it, so the two agree.
+  *Closed 2026-12-24, fixed (e1833da87):* `detect` reads no `GTK_THEME`: `detect.rs` `linux_is_dark` gives the
+      desktop's answer, as the GNOME reader and libadwaita's style manager do (the variable changes what GTK draws in a
+      GTK program; `adw-style-manager.c` at libadwaita 1.10.0); `system_is_dark`'s doc says so (test
+      `the_gtk_theme_variable_leaves_the_desktop_s_answer`).
+
+### Theme watcher: the trailing debounce has no maximum wait
+
+- [x] [error 0.8.3] (backlog 1145) From M4 T20's review (2026-10-13): the watchers fire once,
+      `DEBOUNCE` (300 ms) after the last relevant event of a burst
+      (`native-theme/src/watch/mod.rs:253-264`), with no maximum wait: relevant
+      writes that keep arriving less than 300 ms apart never fire. Unrealistic
+      for settings writes, so harmless today. Decide whether a burst fires at
+      the latest after some maximum wait (a value to rule, there is no
+      platform source) or record that none is needed.
+  *Closed 2026-12-24, fixed (29599a638, 9c5e99f22):* a burst of changes that never pauses for 300 ms fires at
+      the latest `MAX_WAIT_MS` 2000 ms after its first message, on Linux, macOS and Windows, through one `burst_wait`
+      in `watch/mod.rs`; a value of ours, as `DEBOUNCE_MS` is, its doc giving the reason (tests
+      `a_burst_that_never_pauses_fires_after_the_longest_wait`, `the_burst_wait_is_the_sooner_of_both_ends`).
+
+### Linux: button order and `detect_platform` decide by the raw desktop
+
+- [x] [error 0.8.3] (backlog 1166) From M4 T16 (2026-10-12): since 62c13acf the reader, the watcher
+      and the icon theme decide by the refined desktop (the font DPI did too until
+      0.7.1 made it 96 on every Linux desktop)
+      (`DetectionContext::refined_linux_desktop_sync`,
+      `native-theme/src/detect.rs:1150`), but `platform_button_order`
+      (`native-theme/src/resolve/inheritance.rs:62-71`) and
+      `presets::detect_platform` (`native-theme/src/presets.rs:129-142`) still
+      read `XDG_CURRENT_DESKTOP` alone. On an unrecognised desktop refined to
+      KDE the button order still agrees, through kde-breeze's stated
+      `primary_left`, but `list_presets_for_platform` (`:164`) leaves kde-breeze
+      out (pre-existing). Make both read the refined desktop.
+  *Closed 2026-12-24, fixed (85f4dc403):* `Preset::list_for_platform` asks the refined desktop, as
+      `Preset::detect` does (`preset.rs` `platform_tag` through `linux_platform_tag`), so on a KDE session refined from
+      `kdeglobals` the list holds kde-breeze (test `the_platform_list_follows_the_refined_desktop`).
+
+### Linux: an application that only resolves presets never gets the portal's answer
+
+- [x] [error 0.8.3] (backlog 1180) From M4 T16 (2026-10-12; the M3-25 split, documented):
+      `refined_linux_desktop_sync` asks no portal and caches nothing until a
+      system read (`from_system`, `from_system_async`,
+      `AccessibilityPreferences::from_system`) has refined the desktop
+      (`native-theme/src/detect.rs:1139-1145`), so an application that resolves
+      presets without one gets only the `kdeglobals` check: on an unrecognised
+      desktop a KDE portal backend without `kdeglobals` stays `Unknown`. Also,
+      `invalidate_linux_desktop()` (`:1192`) clears the desktop but no slot
+      derived from it. Decide whether the sync path may ask the portal (through
+      `pollster`, bounded as the readers are) or whether the docs stay as they
+      are; give `invalidate_linux_desktop` the line its doc needs.
+  *Closed 2026-12-24, fixed (85f4dc403, ca72383bc):* `refined_linux_desktop_sync` is the refined desktop a
+      system read caches, the portal asked, bounded by `PORTAL_DEADLINE`, where `XDG_CURRENT_DESKTOP` names none, so
+      `Preset::detect` gives one answer before and after a read; `invalidate_linux_desktop` also clears what was
+      detected from the desktop (the icon theme, dark mode, reduced motion and the accessibility preferences), and its
+      doc says so (test `invalidating_the_desktop_clears_what_was_read_from_it`).
+
+### Closed items from Readers: what a reader reads for the whole desktop reaches one variant
+
+- [x] [error 0.8.3] (backlog 1671) The KDE, GNOME and Windows readers fill the variant of the
+      mode the desktop is in, and the pipeline takes the other from the
+      preset (`native-theme/src/lib.rs`, `ReaderOutput::Single`: "The
+      pipeline fills the inactive variant from the platform preset.";
+      `native-theme/src/pipeline.rs`, "the merge keeps the preset's own
+      there"). For what a reader reads for the
+      desktop as a whole (the fonts, the scroll bars' overlay mode, the icon
+      theme, the caret's blink), an application that switches between light
+      and dark by itself and applies the other variant gets the preset's
+      value there until the next read: a user who turned blinking off sees
+      the caret blink in that mode. The gpui connector is spared it for the
+      blink, which gpui-component keeps across its own mode switch. A rule
+      for which reader values go into both variants is a design of its own:
+      the icon theme and the accent's shades are meant to differ by mode
+      (`docs/archive/todo_v0.7.1_caret-blink-rationale.md` B1).
+  *Closed 2026-12-24, fixed for KDE (316460df1, 5765d9b99):* KDE has one icon theme setting, and the user's
+      icon theme and its sizes hold in both schemes (the scheme guard before the icon theme went from
+      `presets/kde.rs` `resolve()`); where `AutomaticLookAndFeel` is on, the other scheme takes the other global
+      theme's icon theme with its colours (kde-more.md K103) (tests
+      `the_icon_theme_holds_with_its_sizes_where_the_system_was_in_the_other_scheme`,
+      `with_automatic_switching_the_other_scheme_is_the_other_global_theme_s`). The fonts and the caret were done
+      before (backlog.md's row). What is left, adwaita's guard, stands in docs/todo.md as
+      `[error 0.8.4] (backlog 1671)`.
+
+### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
+
+- [x] [error 0.8.3] (backlog 1911) From M4's final review (P2-2, 2026-10-13):
+      `detect::prefers_reduced_motion()` (`native-theme/src/detect.rs:699`) and
+      `accessibility_preferences().reduce_motion` (`:740`) cache one read
+      apart; `from_system()` refreshes the second, not the first, so after a
+      watched change without `invalidate_caches()` they disagree. T19's
+      equality test runs both cold and cannot see it. Fill the reduced-motion
+      slot from the reader's block too, or say so in
+      `prefers_reduced_motion`'s docs.
+  *Closed 2026-12-24, fixed (977c071a4):* a system read stores the reduced motion its context states beside the
+      accessibility block (`Theme::read_cached`, `begin_reduced_motion` and `store_reduced_motion`), so
+      `prefers_reduced_motion` and `accessibility_preferences` agree after it (test
+      `a_system_read_refreshes_the_reduced_motion_slot`).
+
+### KDE: the icon sizes and the icon lookup search the base dirs in different orders
+
+- [x] [error 0.8.3] (backlog 1922) From M4's final review (P3-2, 2026-10-13): the KDE reader looks
+      for the icon theme's `index.theme` in KIconTheme's order, the data home,
+      the data dirs, then `~/.icons` (`kde_icon_base_dirs`,
+      `native-theme/src/kde/mod.rs:198`), and the icon lookup in the Icon
+      Theme Specification's, `~/.icons` first (`icon_base_dirs_in`,
+      `native-theme/src/icons.rs:899`). Both orders are cited; with a copy of
+      the theme in both `~/.icons` and `~/.local/share/icons`, the sizes and
+      the icons come from different copies. Rare. Decide whether one order
+      serves both, or document it.
+  *Closed 2026-12-24, fixed (fe60c7521):* one search order, the lookup crate's (freedesktop-icons 0.4.0: the data
+      dirs, the data home, `~/.icons`), for the index, the inheritance chain, `FollowsColorScheme` and the KDE sizes
+      alike (`icons.rs` `icon_base_dirs_in`; `kde_icon_base_dirs` gone), so all come from the copy the icons come from
+      (tests `the_sizes_come_from_the_copy_the_icons_come_from`, `icon_base_dirs_follow_the_lookup_s_order`,
+      `the_lookup_s_copy_of_a_theme_decides_its_chain`).
+
 
 
 
@@ -5359,3 +5482,15 @@ platform (`native-theme/src/watch/`).
       kde-more.md K173 to K176, measured), so one font has one line box (test
       `every_text_style_states_qt_s_text_line`). The spec's rule (`docs/archive/v0.8.0-spec.md` §4) gives a line
       height only where the source states none, so it does not reach these.
+
+### Closed items from 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
+
+- [x] [error 0.8.3] (backlog 5915) The KDE reader guesses the scheme from `[Colors:Window] BackgroundNormal` where
+      kdeglobals states none (`window_background_is_dark` in `native-theme/src/kde/mod.rs`):
+      BT.601 luma below 128 is dark. The coefficients are ITU-R BT.601's; the threshold of 128
+      has no cited source. Find KDE's own rule (KColorScheme, Plasma's dark-scheme test) and
+      cite or replace it.
+  *Closed 2026-12-24, fixed (e1833da87):* one dark-or-light rule, the KDE reader's: `kde/mod.rs`
+      `window_background_is_dark` calls `kde_color_scheme`, `qGray` below 192 (`DARK_BELOW`; kde-more.md K103:
+      Plasma's own test), with KConfig's colour forms; the BT.601 luma below 128 is gone (test
+      `detect_and_the_reader_agree_at_the_threshold`).

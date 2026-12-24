@@ -834,17 +834,6 @@ model, the platform presets and the three connectors
       size to the Segoe loader, and a `GGO_NATIVE` outline pipeline is
       Windows-only code this host cannot run.
 
-### GNOME: the reader's dark mode does not read `GTK_THEME`
-
-- [ ] [error 0.8.3] (backlog 1100) From M4 T15 (ruled 2026-10-12): `detect::system_is_dark` checks
-      `GTK_THEME` first (`:dark` or `-dark`, `native-theme/src/detect.rs:560-563`),
-      while the GNOME reader takes its mode from the portal's colour scheme,
-      then gsettings' `color-scheme` (`color_scheme_is_dark`,
-      `native-theme/src/gnome/mod.rs:497`). A `GTK_THEME=Adwaita:dark` session
-      reads dark in `detect` and light in the reader. `GTK_THEME` is a
-      developer override, not a GNOME setting. Decide whether the reader follows
-      it, or `detect` stops reading it, so the two agree.
-
 ### The GNOME reader applies libadwaita's high-contrast rules
 
 - [ ] [error 0.8.4] (backlog 1111) From the v0.7.0 entry *the gpui connector reads
@@ -879,16 +868,6 @@ model, the platform presets and the three connectors
       with it on (and its text colour); then the reader writes them only when
       the setting is on, and the watcher reports its change.
 
-### Theme watcher: the trailing debounce has no maximum wait
-
-- [ ] [error 0.8.3] (backlog 1145) From M4 T20's review (2026-10-13): the watchers fire once,
-      `DEBOUNCE` (300 ms) after the last relevant event of a burst
-      (`native-theme/src/watch/mod.rs:253-264`), with no maximum wait: relevant
-      writes that keep arriving less than 300 ms apart never fire. Unrealistic
-      for settings writes, so harmless today. Decide whether a burst fires at
-      the latest after some maximum wait (a value to rule, there is no
-      platform source) or record that none is needed.
-
 ### Readerless Linux desktops: text scaling and high contrast are not read
 
 - [ ] [error 0.8.4] (backlog 1155) From M4 T19 (2026-10-13): on a Linux desktop with no reader the
@@ -899,34 +878,6 @@ model, the platform presets and the three connectors
       Decide, per desktop and with a source for each, whether a readerless
       desktop has a text-scaling or high-contrast setting the fallback should
       read.
-
-### Linux: button order and `detect_platform` decide by the raw desktop
-
-- [ ] [error 0.8.3] (backlog 1166) From M4 T16 (2026-10-12): since 62c13acf the reader, the watcher
-      and the icon theme decide by the refined desktop (the font DPI did too until
-      0.7.1 made it 96 on every Linux desktop)
-      (`DetectionContext::refined_linux_desktop_sync`,
-      `native-theme/src/detect.rs:1150`), but `platform_button_order`
-      (`native-theme/src/resolve/inheritance.rs:62-71`) and
-      `presets::detect_platform` (`native-theme/src/presets.rs:129-142`) still
-      read `XDG_CURRENT_DESKTOP` alone. On an unrecognised desktop refined to
-      KDE the button order still agrees, through kde-breeze's stated
-      `primary_left`, but `list_presets_for_platform` (`:164`) leaves kde-breeze
-      out (pre-existing). Make both read the refined desktop.
-
-### Linux: an application that only resolves presets never gets the portal's answer
-
-- [ ] [error 0.8.3] (backlog 1180) From M4 T16 (2026-10-12; the M3-25 split, documented):
-      `refined_linux_desktop_sync` asks no portal and caches nothing until a
-      system read (`from_system`, `from_system_async`,
-      `AccessibilityPreferences::from_system`) has refined the desktop
-      (`native-theme/src/detect.rs:1139-1145`), so an application that resolves
-      presets without one gets only the `kdeglobals` check: on an unrecognised
-      desktop a KDE portal backend without `kdeglobals` stays `Unknown`. Also,
-      `invalidate_linux_desktop()` (`:1192`) clears the desktop but no slot
-      derived from it. Decide whether the sync path may ask the portal (through
-      `pollster`, bounded as the readers are) or whether the docs stay as they
-      are; give `invalidate_linux_desktop` the line its doc needs.
 
 ### Presets: expander hover fills with no source
 
@@ -1371,21 +1322,12 @@ model, the platform presets and the three connectors
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
-- [ ] [error 0.8.3] (backlog 1671) The KDE, GNOME and Windows readers fill the variant of the
-      mode the desktop is in, and the pipeline takes the other from the
-      preset (`native-theme/src/lib.rs`, `ReaderOutput::Single`: "The
-      pipeline fills the inactive variant from the platform preset.";
-      `native-theme/src/pipeline.rs`, "the merge keeps the preset's own
-      there"). For what a reader reads for the
-      desktop as a whole (the fonts, the scroll bars' overlay mode, the icon
-      theme, the caret's blink), an application that switches between light
-      and dark by itself and applies the other variant gets the preset's
-      value there until the next read: a user who turned blinking off sees
-      the caret blink in that mode. The gpui connector is spared it for the
-      blink, which gpui-component keeps across its own mode switch. A rule
-      for which reader values go into both variants is a design of its own:
-      the icon theme and the accent's shades are meant to differ by mode
-      (`docs/archive/todo_v0.7.1_caret-blink-rationale.md` B1).
+- [ ] [error 0.8.4] (backlog 1671) GNOME's icon theme in the other scheme. KDE's part is built and closed
+      (docs/archive/todo_closed.md, *Readers: what a reader reads for the whole desktop reaches one variant*). Left:
+      `presets/adwaita.rs` still applies the user's icon theme only where the application shows the scheme the
+      desktop is in (the filter `s.scheme.is_none_or(|scheme| scheme == ctx.scheme)` before the icon theme), though
+      GNOME has one icon theme setting for both: with Papirus chosen, an application that switches by itself gets
+      Adwaita's icons.
 
 ### macOS: the caret's blink
 
@@ -1608,29 +1550,6 @@ model, the platform presets and the three connectors
 
       *0.8.2's release (2026-12-13, the full check at 0eab8d21f):* eight listed, the
       seven above and xcap 0.10.1 (0.9.11 in `Cargo.lock`), new and not looked into.
-
-### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
-
-- [ ] [error 0.8.3] (backlog 1911) From M4's final review (P2-2, 2026-10-13):
-      `detect::prefers_reduced_motion()` (`native-theme/src/detect.rs:699`) and
-      `accessibility_preferences().reduce_motion` (`:740`) cache one read
-      apart; `from_system()` refreshes the second, not the first, so after a
-      watched change without `invalidate_caches()` they disagree. T19's
-      equality test runs both cold and cannot see it. Fill the reduced-motion
-      slot from the reader's block too, or say so in
-      `prefers_reduced_motion`'s docs.
-
-### KDE: the icon sizes and the icon lookup search the base dirs in different orders
-
-- [ ] [error 0.8.3] (backlog 1922) From M4's final review (P3-2, 2026-10-13): the KDE reader looks
-      for the icon theme's `index.theme` in KIconTheme's order, the data home,
-      the data dirs, then `~/.icons` (`kde_icon_base_dirs`,
-      `native-theme/src/kde/mod.rs:198`), and the icon lookup in the Icon
-      Theme Specification's, `~/.icons` first (`icon_base_dirs_in`,
-      `native-theme/src/icons.rs:899`). Both orders are cited; with a copy of
-      the theme in both `~/.icons` and `~/.local/share/icons`, the sizes and
-      the icons come from different copies. Rare. Decide whether one order
-      serves both, or document it.
 
 ### detect: `refined_linux_desktop_sync` stats `kdeglobals` on every call before a system read
 
@@ -6590,11 +6509,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
         Breeze constants; Breeze derives them from the colour set and
         `[ColorEffects:Disabled]`, which the reader would compute from kdeglobals the same way.
         Check whether 0.7.2 did, then plan it with the reader's next change.
-- [ ] [error 0.8.3] (backlog 5915) The KDE reader guesses the scheme from `[Colors:Window] BackgroundNormal` where
-      kdeglobals states none (`window_background_is_dark` in `native-theme/src/kde/mod.rs`):
-      BT.601 luma below 128 is dark. The coefficients are ITU-R BT.601's; the threshold of 128
-      has no cited source. Find KDE's own rule (KColorScheme, Plasma's dark-scheme test) and
-      cite or replace it.
 
 ### 0.8.0's context: flags and axes without data (2026-11-24)
 
