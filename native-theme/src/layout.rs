@@ -85,6 +85,33 @@ pub enum OverlayDialogPlacement {
     RoundedHalfUp,
 }
 
+/// How a dialog's title beside its close button is centred down the header
+/// on whole pixels, where the spare height is odd
+/// ([`DialogWidget::title_placement`](crate::DialogWidget::title_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogTitlePlacement {
+    /// Kirigami's `Dialog`: a title `h` high beside the close button's box
+    /// `b` high stands `r((b − h) / 2)` below the box's top, `r(v)` being
+    /// `floor(v + 0.5)`, in logical pixels: a whole logical pixel, the odd
+    /// spare pixel above the title, never on the half, at every scale
+    /// (kde-more.md K269 (4): a title 25 high beside the box 34 high at
+    /// y 8 stands at y 13, 5 above it and 4 below, at scales 1 and 2,
+    /// light; K334 (4): at y `8 + ceil((34 − h) / 2)` for titles of 7, 8, 9,
+    /// 11, 12, 13.5 and 14 pt at scale 1, 9, 11 and 13.5 pt at 2 too, the
+    /// odd pixel above at 8, 12 and 13.5 pt, the title 35 high of 14 pt at
+    /// the box's top; K405: below 1 the close button moves the title's ink
+    /// 5 logical pixels down, to the device row `r(s × (Y + 5))`, `Y` its
+    /// first logical row without the button, in 42 of 48 readings, one row
+    /// lower in the other 6, at 0.8).
+    RoundedHalfUp,
+}
+
 /// How a popup's position is turned into device pixels at a fractional
 /// scale, where rounding the whole position and rounding the offset from its
 /// window land one pixel apart.

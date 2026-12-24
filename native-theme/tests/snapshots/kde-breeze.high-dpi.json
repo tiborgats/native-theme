@@ -3759,6 +3759,7 @@
     "grid_color_disabled": "#282c30",
     "grid_line_after_last_column": true,
     "rows_end_at_last_column": true,
+    "selected_edge_fills": null,
     "container": {
       "exclusive": [
         [
@@ -6650,6 +6651,7 @@
       "color": "#52595f"
     },
     "close_button": true,
+    "title_placement": "rounded_half_up",
     "panel": {
       "fill": "#232629",
       "stroke": {
@@ -7724,7 +7726,11 @@
     "origin": "native",
     "code": {
       "fill": "none",
-      "stroke": "none"
+      "stroke": "none",
+      "padding": {
+        "right": 0.0,
+        "left": 0.0
+      }
     },
     "code_label": {
       "family": "Hack",
@@ -7741,7 +7747,7 @@
     },
     "bullet": {
       "fill": "#fcfcfc",
-      "corners": 3.0,
+      "corners": "pill",
       "min_size": [
         6.0,
         6.0

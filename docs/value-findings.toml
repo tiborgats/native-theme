@@ -616,7 +616,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "expander.header(NONE).padding.left"
 value = 5.0
-source = "kde-more.md K739, K740 (measured, probe Q31, scales 1 and 2): the expanded arrow's ink [4, 16), centred on 10, the 10 px arrow (U87) centred in the 20 px indicator box (U89) at the header's edge, so (20 - 10) / 2 before it; with U88's gap 9 the title's origin is 24, as measured"
+source = "kde-more.md K739, K740 (inferred, geometry: probe Q31 read the light scheme alone, scales 1 and 2, and the sides are the scheme's geometry, no colour): the expanded arrow's ink [4, 16), centred on 10, the 10 px arrow (U87) centred in the 20 px indicator box (U89) at the header's edge, so (20 - 10) / 2 before it; with U88's gap 9 the title's origin is 24, as measured"
 
 [[entry]]
 row = "KDE K741"
@@ -625,7 +625,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "expander.header(NONE).padding.right"
 value = 0.0
-source = "kde-more.md K741 (measured, probe Q31): the header's content ends with the title's box (logical 24 + 84.83); at the least width, 105, the title is cut on the box's last column, so no padding follows the title"
+source = "kde-more.md K741 (inferred, geometry: probe Q31 read the light scheme alone, and the sides are the scheme's geometry, no colour): the header's content ends with the title's box (logical 24 + 84.83); at the least width, 105, the title is cut on the box's last column, so no padding follows the title"
 
 [[entry]]
 row = "KDE U86"

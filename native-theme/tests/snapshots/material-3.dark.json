@@ -1696,6 +1696,7 @@
     "grid_color_disabled": null,
     "grid_line_after_last_column": null,
     "rows_end_at_last_column": null,
+    "selected_edge_fills": null,
     "container": {
       "base": {
         "fill": "#141218",
@@ -2394,6 +2395,7 @@
     "header_footer_from_outer_edge": null,
     "area_line": null,
     "close_button": null,
+    "title_placement": null,
     "panel": {
       "fill": "#2b2930",
       "stroke": {

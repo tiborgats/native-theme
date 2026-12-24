@@ -620,6 +620,21 @@ What probe Q29 (`kde-measure/batch/q29-rows.md`; K715 to K733) left unsettled of
 |---|---|---|---|---|---|---|---|---|
 | native-theme src/reader/kde.rs, `with_named_face` | Qt's artificial bold over a face of 601 to 699 | M | No installed face lies between 601 and 699 (K723), and making one would need a font file the probes do not read; the reader reports the bold over such a face by the rule of 100 to 600, marked not measured (`UNMEASURED_FACE`) | native-theme | S | NEW | K533 to K535, K723; the test `an_unmeasured_artificial_bold_or_slant_is_marked` | - |
 
+## What probes Q29 and Q31 left of rich text, the empty icon theme and a selected row's edge (core round 51, 2026-12-24)
+
+The parts of kde-breeze's `rich_text` (kde-more.md K743 to K746, probe Q31) and of the empty `[Icons] Theme` (K726, probe
+Q29) that no probe read, which the review of core round 50 (S3, minor 5) asked for; and what probe Q29 did not read of
+the device row holding a selected row's edge below scale 1 (K715 to K717, #197).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme src/presets/kde.rs, `rich_text` | The end of a rich-text list's number column is not read | M | K744 reads the numbers right-aligned, their right ink within one device pixel (39 to 40 at 1, 79 to 80 at 2), and the item's text at 44, but not the end of the box a number is aligned in (where its last ink stands against that end, and what lies between the end and the text), so `number_align` `End` is laid against a column a connector chooses | native-theme | S | NEW | K744; the test `rich_text_is_qt_s_markdown_view` | 0.8.3 |
+| native-theme src/presets/kde.rs, `rich_text` | A rich-text bullet's size and gap at another font are not read | M | K743 reads the disc 6 x 6 and the gap 3 with Noto Sans 10 alone; kde-breeze states 6 and 3 at every font, so under a kdeglobals font of 14 pt it still lays a 6 px disc 3 before the text, which Qt may size from the font | native-theme | S | NEW | K743; the test `rich_text_is_qt_s_markdown_view` | 0.8.3 |
+| native-theme src/presets/kde.rs, `rich_text` | Rich text right to left is not read | M | K743 to K746 read a left-to-right document alone: where the bullet, the numbers (and the side they are aligned at) and a quote's margins stand right to left is not read; the preset's values are laid by the model's mirroring | native-theme | S | NEW | K743 to K746 | 0.8.3 |
+| native-theme src/presets/kde.rs, `rich_text` | A nested rich-text list is not read | M | K743 and K744 read lists of one level (indent 1): the indent of a second level (whether `list_indent` adds per level) and its marker (Qt's list styles hold a circle and a square besides the disc) are not read, nor a quote inside a quote | native-theme | S | NEW | K743, K744, K745 | 0.8.3 |
+| native-theme src/presets/kde.rs, the empty `[Icons] Theme` | An empty icon theme in the light scheme is not read | M | K726 read an empty `Theme=` in the dark scheme alone (breeze's light-scheme glyphs, #232629, on the dark window); kde-breeze lays `breeze` with `follows_scheme` `Some(false)` in the light scheme by the same rule, where the files' colours and the scheme's may agree or not | native-theme | S | NEW | K726; the tests `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours`, `an_empty_kde_icon_theme_keeps_the_files_colours` | 0.8.3 |
+| native-theme src/presets/kde.rs, `selected_edge_fills` | A selected row's edge is read at seven scales, at rest, under Breeze's own colours alone | M | K747 to K752 (probe Q32, correcting K715 of probe Q29) read the device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7, 0.6, 1.25 and 1.5, at every cover whole logical rows give there (the view moved by logical y 0 to 9 and scrolled by 0 to 9 pixels, rows 24, 30 and 36 high), at both edges, beside a selected and beside a hovered neighbour, light and dark, with the focus and without it: one colour per scale, edge and cover, which kde-breeze states (`ListWidget::selected_edge_fills`, `selected_edge_fill(query, scale, edge, cover)`, core round 54). Not read: any other scale (0.95, 0.85, 0.65, 0.55, below 0.5, above 1 but 1.25 and 1.5), where no colour is stated and a connector draws the highlight's fill; a cover no whole logical row gives (a row at a fractional logical y, where a toolkit places rows so): `selected_edge_fill` matches a cover to the hundredth, so a share within half a hundredth of a read one takes that one's colour, and any other gets none; a hovered, pressed or disabled selected row; a selected row showing the keyboard focus (the probes gave the view the focus by `Qt::OtherFocusReason`), dragged or a drop target, for which `selected_edge_fill` gives none; the grid with the view focused, and the grid at other covers (K717 read one cover per scale, without the focus); three or more adjacent selected rows; a custom scheme or accent, where none is stated; right to left; another font. Read but not stated: at 0.7 a cover of 1/2 goes to either row (K752: top edges 4 the tint, 7 the neighbour; bottom 11 the tint, 1 the neighbour), so no colour is stated and a connector draws the highlight's fill where it gives that device row to the selected row; with the focus, at 0.7 and 0.6, the last whole device row of a selected odd row above a bottom edge on an exact device edge reads one step off the fill in some rows (K752: 11 of 29 at 0.7, 3 of 59 at 0.6); inside a hovered neighbour's cell, the device row whose centre lies in the hovered row moves toward the selection's fill as the selected row's cover rises (K750). No formula fits the readings (K747: up to 23 steps from the fill in one channel, not monotonic in the cover), so each needs its reading | native-theme | S | NEW | K747 to K752; the test `a_selected_alternate_row_s_edge_reads_q32_s_tints` | 0.8.3 |
+
 ## Mnemonics (design ruling, core round 39, 2026-12-23)
 
 What the mnemonics ruling (`reviews/design-mnemonics.md`, ruling 4 and §4 "Core") puts outside the model, and the parts
@@ -670,13 +685,13 @@ it goes with, so it stands in no size column either.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 137 | 86 | 33 | 34 | 13 |
-| M | 33 | 27 | 24 | 2 | 1 |
+| E | 136 | 85 | 33 | 33 | 13 |
+| M | 40 | 34 | 31 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 40 | 37 | 0 | 0 | 0 |
-| D | 69 | 55 | 0 | 0 | 0 |
+| U | 41 | 38 | 0 | 0 | 0 |
+| D | 72 | 58 | 0 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 324 | 223 | 59 | 37 | 14 |
+| all | 334 | 233 | 64 | 36 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

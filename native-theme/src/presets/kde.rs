@@ -238,8 +238,8 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, LayoutMetrics,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -308,8 +308,8 @@ use crate::widgets::{
     ToolbarWidget,
 };
 use crate::widgets::{
-    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, SeparatorWidget, SliderWidget,
-    SpinnerKind, SpinnerWidget, SplitterWidget,
+    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
+    SeparatorWidget, SliderWidget, SpinnerKind, SpinnerWidget, SplitterWidget,
 };
 use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 
@@ -2917,6 +2917,106 @@ const TABLE_CELL_PADDING_HORIZONTAL: f32 = 6.0;
 // cell 29 and the grid line 1 (qcommonstyle.cpp `QCommonStyle::pixelMetric` at qtbase v6.12.1; measured
 // `docs/evidence/breeze-offscreen/2026-12-01/table_light.txt`, `table_dark.txt`)
 const TABLE_ROW_HEIGHT: f32 = 30.0;
+
+/// A view's Base, AlternateBase and selection fills with the focus and without it, as `0xRRGGBBAA`.
+type EdgePalette = [u32; 4];
+
+/// A scale, the selected row's edge, the share of the device row the selected row covers, and the
+/// colours of that device row there, with the view's focus and without it, as `0xRRGGBBAA`.
+type EdgeReading = (f32, RowEdge, f32, u32, u32);
+
+/// The colour of the device row holding a selected alternate row's edge in a table, at each
+/// scale, edge and cover read where it shows a tint: the view's colours it was read under (Base,
+/// AlternateBase, the selection's fill with the view's focus and without it), then the scale, the
+/// edge, the cover and that device row's colour with the focus and without it; the light scheme,
+/// then the dark.
+// `list.selected_edge_fills`: kde-more.md K747 (measured, probe Q32, a `QTableWidget` with
+// alternating colours, grid off, rows 1 to 4 selected in turn, moved by logical y 0 to 9 and
+// scrolled by 0 to 9 pixels, rows 24, 30 and 36 high, light and dark, the view focused and not,
+// scales 0.9, 0.8, 0.75, 0.7, 0.6, 1.25 and 1.5, each run twice, equal byte for byte): the device
+// row an edge cuts goes to the row holding its centre; where it goes to a selected odd
+// (AlternateBase) row it reads one colour per scale, edge and cover, the same at every row height,
+// place and scroll offset, these colours; K748: the two edges differ by at most one step; K749:
+// the same beside a selected neighbour; K750: the same beside a hovered one; K751: at 1.25 a tint
+// at cover 0.75 alone (0.5 the plain fill), at 1.5 none; K752: at 0.7 a cover of 1/2 goes to
+// either row, so no colour is stated for it; at 0.9 and 0.75 it goes to the upper row, where the
+// bottom edge's colour is stated. Covers below 1/2, and 1/2 at a top edge, are the neighbour's.
+// K716: with alternating colours off, always the plain fill. K717: with the grid, at 0.9 to 0.7
+// the grid's line takes that device row, at 0.6 the top edges of odd rows read the tint; a
+// `QListWidget` insets its selection, so its edge rows
+// never hold the fill. The palettes: probe Q32's (`q32-rows.md`'s header), Q29's (K715).
+const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 30]); 2] = [
+    (
+        [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
+        [
+            (0.9, RowEdge::Top, 0.6, 0x46b1_e9ff, 0xc4e1_f5ff),
+            (0.9, RowEdge::Top, 0.7, 0x48b2_eaff, 0xc5e1_f5ff),
+            (0.9, RowEdge::Top, 0.8, 0x49b3_e9ff, 0xc5e2_f5ff),
+            (0.9, RowEdge::Top, 0.9, 0x45b1_e9ff, 0xc4e0_f5ff),
+            (0.9, RowEdge::Bottom, 0.5, 0x42b0_e9ff, 0xc3e0_f5ff),
+            (0.9, RowEdge::Bottom, 0.6, 0x46b1_e9ff, 0xc4e1_f5ff),
+            (0.9, RowEdge::Bottom, 0.7, 0x47b2_eaff, 0xc5e2_f5ff),
+            (0.9, RowEdge::Bottom, 0.8, 0x48b2_eaff, 0xc5e2_f5ff),
+            (0.9, RowEdge::Bottom, 0.9, 0x44b1_e9ff, 0xc5e1_f5ff),
+            (0.8, RowEdge::Top, 0.6, 0x4ab3_e9ff, 0xc6e1_f5ff),
+            (0.8, RowEdge::Top, 0.8, 0x4ab4_eaff, 0xc6e2_f5ff),
+            (0.8, RowEdge::Bottom, 0.6, 0x49b3_eaff, 0xc6e2_f5ff),
+            (0.8, RowEdge::Bottom, 0.8, 0x4bb3_eaff, 0xc6e2_f5ff),
+            (0.75, RowEdge::Top, 0.75, 0x4cb3_ebff, 0xc7e1_f5ff),
+            (0.75, RowEdge::Bottom, 0.5, 0x49b2_eaff, 0xc5e2_f5ff),
+            (0.75, RowEdge::Bottom, 0.75, 0x4cb4_ebff, 0xc7e2_f5ff),
+            (0.7, RowEdge::Top, 0.6, 0x4eb4_eaff, 0xc7e2_f5ff),
+            (0.7, RowEdge::Top, 0.7, 0x4eb5_ebff, 0xc7e2_f5ff),
+            (0.7, RowEdge::Top, 0.8, 0x4cb4_eaff, 0xc7e2_f5ff),
+            (0.7, RowEdge::Top, 0.9, 0x47b1_eaff, 0xc5e1_f5ff),
+            (0.7, RowEdge::Bottom, 0.6, 0x4eb5_eaff, 0xc6e2_f5ff),
+            (0.7, RowEdge::Bottom, 0.7, 0x4eb4_ebff, 0xc7e1_f5ff),
+            (0.7, RowEdge::Bottom, 0.8, 0x4db4_eaff, 0xc6e2_f5ff),
+            (0.7, RowEdge::Bottom, 0.9, 0x47b2_eaff, 0xc5e1_f5ff),
+            (0.6, RowEdge::Top, 0.6, 0x52b6_eaff, 0xc7e2_f5ff),
+            (0.6, RowEdge::Top, 0.8, 0x4fb5_eaff, 0xc7e2_f5ff),
+            (0.6, RowEdge::Bottom, 0.6, 0x51b6_eaff, 0xc8e3_f5ff),
+            (0.6, RowEdge::Bottom, 0.8, 0x4fb5_eaff, 0xc7e2_f5ff),
+            (1.25, RowEdge::Top, 0.75, 0x42b0_eaff, 0xc3e1_f5ff),
+            (1.25, RowEdge::Bottom, 0.75, 0x42b0_eaff, 0xc3e1_f5ff),
+        ],
+    ),
+    (
+        [0x1416_18ff, 0x1d1f_22ff, 0x3dae_e9ff, 0x1b41_55ff],
+        [
+            (0.9, RowEdge::Top, 0.6, 0x3ca7_dfff, 0x1b3f_53ff),
+            (0.9, RowEdge::Top, 0.7, 0x3ba6_ddff, 0x1b3f_52ff),
+            (0.9, RowEdge::Top, 0.8, 0x3ba5_dcff, 0x1c3f_52ff),
+            (0.9, RowEdge::Top, 0.9, 0x3ca8_e0ff, 0x1b40_52ff),
+            (0.9, RowEdge::Bottom, 0.5, 0x3caa_e4ff, 0x1b40_53ff),
+            (0.9, RowEdge::Bottom, 0.6, 0x3ca7_e0ff, 0x1b40_53ff),
+            (0.9, RowEdge::Bottom, 0.7, 0x3ba6_ddff, 0x1b3f_52ff),
+            (0.9, RowEdge::Bottom, 0.8, 0x3ba5_ddff, 0x1b3f_52ff),
+            (0.9, RowEdge::Bottom, 0.9, 0x3ba8_e1ff, 0x1b3f_52ff),
+            (0.8, RowEdge::Top, 0.6, 0x3aa5_dbff, 0x1b3f_51ff),
+            (0.8, RowEdge::Top, 0.8, 0x3aa4_dbff, 0x1c3f_52ff),
+            (0.8, RowEdge::Bottom, 0.6, 0x3ba5_dcff, 0x1b3f_51ff),
+            (0.8, RowEdge::Bottom, 0.8, 0x3ba4_dbff, 0x1b3f_51ff),
+            (0.75, RowEdge::Top, 0.75, 0x3aa2_d9ff, 0x1b3f_51ff),
+            (0.75, RowEdge::Bottom, 0.5, 0x3ba5_ddff, 0x1b3f_52ff),
+            (0.75, RowEdge::Bottom, 0.75, 0x3aa3_d9ff, 0x1b3e_51ff),
+            (0.7, RowEdge::Top, 0.6, 0x3aa1_d7ff, 0x1b3e_50ff),
+            (0.7, RowEdge::Top, 0.7, 0x3aa1_d7ff, 0x1b3e_50ff),
+            (0.7, RowEdge::Top, 0.8, 0x3aa2_d8ff, 0x1b3e_51ff),
+            (0.7, RowEdge::Top, 0.9, 0x3ba6_dfff, 0x1b3f_52ff),
+            (0.7, RowEdge::Bottom, 0.6, 0x3ba2_d7ff, 0x1b3e_51ff),
+            (0.7, RowEdge::Bottom, 0.7, 0x3aa1_d7ff, 0x1b3e_50ff),
+            (0.7, RowEdge::Bottom, 0.8, 0x3ba2_d8ff, 0x1b3f_51ff),
+            (0.7, RowEdge::Bottom, 0.9, 0x3ba7_dfff, 0x1b40_52ff),
+            (0.6, RowEdge::Top, 0.6, 0x3a9e_d2ff, 0x1b3e_4fff),
+            (0.6, RowEdge::Top, 0.8, 0x3aa1_d6ff, 0x1b3e_50ff),
+            (0.6, RowEdge::Bottom, 0.6, 0x399e_d3ff, 0x1b3d_4fff),
+            (0.6, RowEdge::Bottom, 0.8, 0x3aa0_d6ff, 0x1b3e_50ff),
+            (1.25, RowEdge::Top, 0.75, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.25, RowEdge::Bottom, 0.75, 0x3dab_e5ff, 0x1b40_54ff),
+        ],
+    ),
+];
 
 /// The width of a table cell's pen, centred on the cell's edge and cut by
 /// the cell's clip, which leaves its inner half.
@@ -8856,6 +8956,32 @@ fn item_focus<M: Default>(
         )
 }
 
+/// The colours probe Q32 read in the device row holding a selected alternate row's edge
+/// ([`SELECTED_EDGE_FILLS`]), where the view's Base, AlternateBase and selection fills are the ones
+/// it read them under; none under other colours, which no probe read.
+fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[SelectedEdgeFill]>> {
+    // `list.selected_edge_fills`: kde-more.md K747 (measured, probe Q32): the view's colours the
+    // tints were read under, compared with the scheme's, the selection's fill among them
+    let laid = [
+        c.view_background,
+        c.list_alternate_row,
+        roles.selection.background,
+        c.selection_unfocused_background,
+    ]
+    .map(|color| u32::from_be_bytes(color.to_srgb8()));
+    let (_, fills) = SELECTED_EDGE_FILLS
+        .iter()
+        .find(|(palette, _)| *palette == laid)?;
+    Some(
+        fills
+            .iter()
+            .map(|&(scale, edge, cover, focused, unfocused)| {
+                SelectedEdgeFill::new(scale, edge, cover, srgb8(focused), srgb8(unfocused))
+            })
+            .collect(),
+    )
+}
+
 /// The list or table view: the view's background in the default frame
 /// (`list.background_color`: platform-facts.md (§2.15), `[Colors:View]`
 /// BackgroundNormal, the source of the view role; 0.7.2: `list.border.color`
@@ -9297,6 +9423,7 @@ fn list(
     // (qtableview.cpp `QTableView::paintEvent` at qtbase v6.12.1)
     list.grid_line_after_last_column = Some(true);
     list.rows_end_at_last_column = Some(true);
+    list.selected_edge_fills = selected_edge_fills(c, roles);
     list
 }
 
@@ -11616,6 +11743,10 @@ fn dialog(
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
+    // kde-more.md K269 (4), K334 (4), K405 (measured): the title beside the close button's box 34
+    // high stands `r((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
+    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes at 1)
+    dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
     dialog
 }
 
@@ -12358,8 +12489,6 @@ fn calendar(
     calendar
 }
 
-/// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
-/// ForegroundActive (kde-more.md K117).
 /// Rich text in a Qt Widgets text view (`QTextBrowser` with Markdown, kde-more.md K192, K743 to
 /// K746, measured): inline code in the fixed font on the view's own background, no fill and no
 /// frame; a bullet a filled disc in the view's text colour; a number in the body font, its column
@@ -12370,8 +12499,14 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     let mut bullet = PartStyle::default();
     let mut quote = PartStyle::default();
     // `rich_text.code`: kde-more.md K192, K746 (measured): no fill, no frame; every pixel of the
-    // code's box with a one-colour neighbourhood is the view's Base, light and dark, scales 1 and 2
-    for prop in [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)] {
+    // code's box with a one-colour neighbourhood is the view's Base, light and dark, scales 1 and 2;
+    // no padding at its sides: the fragment's cursor runs from 41 to 72, its text's advance 31.25,
+    // its first ink at 41
+    for prop in [
+        PartProp::Fill(Paint::None),
+        PartProp::Stroke(Stroke::None),
+        PartProp::PaddingSides(Edges::ZERO, EdgeFlags::LEFT | EdgeFlags::RIGHT),
+    ] {
         code.apply(&prop);
     }
     // `rich_text.bullet`: kde-more.md K743 (measured): the disc's core pixels the palette's Text,
@@ -12379,7 +12514,7 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     for prop in [
         fill(c.view_foreground),
         PartProp::MinSize([Some(RICH_TEXT_BULLET_SIZE), Some(RICH_TEXT_BULLET_SIZE)]),
-        PartProp::Corners(Corners::uniform(RICH_TEXT_BULLET_SIZE / 2.0)),
+        PartProp::Corners(Corners::pill()),
     ] {
         bullet.apply(&prop);
     }
@@ -12415,6 +12550,8 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     rich_text
 }
 
+/// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
+/// ForegroundActive (kde-more.md K117).
 fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
     match kind {
         StatusKind::Error => c.error,

@@ -387,7 +387,7 @@ these places are empty in the bundled presets (motion tokens and the shadows
 of most parts are stated by kde-breeze alone, since 0.8.3), and filling them is the work
 of the 0.8.x releases, one measured or cited step at a time. The model has no
 flavor and no density axis (KDE Kirigami, Material 3 Expressive, compact or
-touch density) and no control beyond its 33 widgets; each comes with its
+touch density) and no control beyond its 34 widgets; each comes with its
 data.
 
 The gap map and the model-completeness documents written for the first,

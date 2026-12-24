@@ -2090,6 +2090,35 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       fractional scale; `ios-13`'s and `material`'s `layout.overlay_dialog_placement` follows, `None` until then.
       Crate: native-theme; size S; checked: kde-more.md K412, K269; release in the sorting: 0.8.5.
 
+### Model: a dialog's title beside its close button (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K269) The other desktops' centring of a dialog's title beside its close button on whole
+      pixels (`dialog.title_placement`, `DialogTitlePlacement`). KDE's is built: Kirigami's title `h` high beside
+      the close button's box `b` high stands `r((b − h) / 2)` below the box's top, a whole logical pixel, the odd
+      spare pixel above (K269 (4), K334 (4) at seven title sizes, K405 below 1), `RoundedHalfUp` in
+      `presets/kde.rs` (core round 54). Left: how libadwaita's `AdwDialog` header, WinUI's `ContentDialog` and
+      AppKit's sheet or panel centre a title beside a close button at an odd spare height and a fractional scale,
+      or whether they have one, by a capture per platform; their presets' `dialog.title_placement` follows, `None`
+      until then. Crate: native-theme; size S; checked: kde-more.md K269, K334, the test
+      `a_patch_states_the_dialog_title_placement`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K269) iOS's and Material's centring of a dialog's title beside a close button on whole
+      pixels, as the 0.8.4 entry above for the desktops: UIKit's and Compose's dialogs, where they have such a
+      button; `ios-13`'s and `material`'s `dialog.title_placement` follows, `None` until then. Crate:
+      native-theme; size S; checked: kde-more.md K269, K334; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K269) The gpui connector's dialog header centres the title beside the close button by
+      Kirigami's rule (`Centred`, the odd pixel above) under every preset, not where `dialog.title_placement` is
+      `RoundedHalfUp`, which kde-breeze alone states (core round 54); gate the rule on the field, the toolkit's
+      own centring where it is `None`. Crate: gpui; size S; checked: core round 54's field, the code read
+      (`widgets/overlay.rs`, the header's `Centred::new(title, column, false, true)`); release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (KDE K269) The egui connector's dialog (egui-widgets `dialog::Dialog`, `half_up`) centres
+      the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
+      hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's
+      field, the code read; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K269) The iced connector's dialog (`widgets::Dialog`, `dialog_header`) centres the
+      title beside the close button by Kirigami's rule under every preset, as the gpui entry above. Crate: iced;
+      size S; checked: core round 54's field, the code read; release in the sorting: 0.8.3.
+
 ### Model: a press outside an open context menu (2026-12-24)
 
 - [ ] [measure 0.8.4] (KDE K705) The other desktops' dismissal of a context menu by a press outside it
@@ -2115,6 +2144,43 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 - [ ] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
       as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
       release in the sorting: 0.8.3.
+
+### Model: a selected row's edge on a device row (2026-12-24)
+
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A selected row's edge is read at seven scales, at rest, under
+      Breeze's own colours alone) presets/kde.rs, `selected_edge_fills`: K747 to K752 (probe Q32, correcting
+      K715 of probe Q29) read the device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7, 0.6,
+      1.25 and 1.5, at every cover whole logical rows give, both edges, beside a selected and a hovered
+      neighbour, light and dark, with the focus and without it; kde-breeze states one colour per scale, edge and
+      cover (`ListWidget::selected_edge_fills`, core round 54). Not read: other scales (0.95, 0.85, 0.65, 0.55,
+      below 0.5, above 1 but 1.25 and 1.5), a cover no whole logical row gives (matched to the hundredth), a
+      hovered, pressed or disabled selected row, one showing the keyboard focus, dragged or a drop target, the
+      grid with the view focused and at other covers, three or more adjacent selected rows, a custom scheme or
+      accent, right to left, another font. Read but not stated: 0.7's cover of 1/2 (either row, K752), the
+      one-step rows beside an exact device edge with the focus at 0.7 and 0.6 (K752), the device row inside a
+      hovered neighbour's cell whose centre lies in the hovered row (K750). Crate: native-theme; size S; checked:
+      K747 to K752, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`, the review of core round 51
+      (S1). Run: Q32's `q32_rows.py` at 0.95, 0.85, 0.65 and 0.55 and at scales above 1 but 1.25 and 1.5, with `focus` and the grid at every
+      cover, a selected row hovered, pressed and disabled, three adjacent rows selected, under a custom
+      Highlight, right to left; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
+      states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
+      and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an
+      edge cuts a device row, that device row goes to the selected row (the row holding its centre) and no grid
+      line takes it, fill it with `selected_edge_fill(query, scale, edge, cover)`: `edge` the selected row's
+      `RowEdge::Top` or `RowEdge::Bottom`, `cover` the selected row's share of that device row (the bottom edge's
+      device y's fractional part, or 1 minus the top edge's), for a shared edge of two selected rows the row
+      holding the centre's; the highlight's fill where it gives none; the gpui lane's own entry of the tint known
+      at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
+      round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
+      Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it
+      draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
+      Crate: iced; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
 
@@ -3234,11 +3300,19 @@ What is still open on the iced side:
 #### Research
 
 - [ ] [measure 0.8.4] (backlog 3649) The other desktops' text-on-background pairs below WCAG AA (the count of
-      2026-09-20: 174 of 512 across 16 presets): KDE's part is settled (docs/archive/todo_closed.md, core round 50:
-      33 of 60 kde-breeze pairs below 4.5, each Breeze's own colour or the model's required status default).
-      Left: `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, computed the same way from their snapshots,
-      each pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`). Crate:
-      native-theme; size S; checked: the KDE computation; release in the sorting: 0.8.4.
+      2026-09-20: 174 of 512 across the 16 presets of 0.5.9, light and dark, nord among them): KDE's colour roles are
+      settled (docs/archive/todo_closed.md, core round 50: 33 of 60 kde-breeze pairs below 4.5, each Breeze's own colour
+      or the model's required status default), and so are its widget-level pairs (core round 52: each enabled pair below
+      4.5 KDE's own colour). Left: for `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, light and dark, the
+      colour roles' pairs and every text-on-fill pair the model states, as the closed 0.8.3 entry
+      (docs/archive/todo_closed.md, core round 52) computed them for KDE (a widget's label on its part's fill at each
+      state a rule names, a field's placeholder on the field, a translucent fill laid over the surface below it), each
+      pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`); and the fifteen
+      bundled palettes (`Palette::BUNDLED_NAMES`), each laid with `Theme::with_palette` over each of those four presets
+      and over `kde-breeze` in the palette's own scheme, the same pairs: the 2026-09-20 count read them as presets of
+      their own, where `nord` dark put `input.placeholder_color` at 1.36 against the field. A palette's colours are no
+      desktop's, KDE's included, so they stand here with the other pairs that are not KDE's. Crate: native-theme; size
+      S; checked: the KDE computation, the review of core round 51 (S3, minor 4); release in the sorting: 0.8.4.
 - [ ] [measure 0.8.5] (backlog 3649) `ios-13`'s and `material-3`'s pairs, as the 0.8.4 entry above; material-3's
       `tab.active_text_color` on `tab.active_background` named there. Crate: native-theme; size S; checked: as the
       0.8.4 entry; release in the sorting: 0.8.5.
@@ -5465,6 +5539,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       thin line with Qt's thin-drawer passes, their coverage folded into one (`pixels::thin_strokes`,
       `qt_line`), not piece by piece as Qt composites a corner's curve. Left: K306's corner pixels (#e5e7e9,
       #1d2124), which no egui test checks, and the other connectors.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: An empty icon theme in the light scheme is not read) presets/kde.rs,
+      the empty `[Icons] Theme`: K726 read an empty `Theme=` in the dark scheme alone; kde-breeze lays `breeze` with
+      `follows_scheme` `Some(false)` in the light scheme by the same rule. Crate: native-theme; size S; checked:
+      K726, the tests `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours` and
+      `an_empty_kde_icon_theme_keeps_the_files_colours`. Run: Q29's icon case under `cfg-light`: an empty `Theme=`
+      against `Theme=breeze`, the monochrome and the colour icons' MD5s and colours; release in the sorting: 0.8.3.
 - [ ] [unknown] (limits, 2026-12-24: Qt's artificial bold over a face of 601 to 699) reader/kde.rs,
       `with_named_face`: probe Q29 (kde-more.md K723) read the bold over faces of 100 and 200 and the ExtraBold face
       plain; no installed face lies between 601 and 699, and making one would need a font file the probes do not
@@ -6154,6 +6234,38 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
       `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
       round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
+      `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
+      resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
+      it fails once core's widget is merged. Give `rich_text` a role that reads its parts where egui draws rich
+      text, or a reason row in `WIDGETS_WITHOUT_A_ROLE` naming what draws it. Crate: egui; size S; checked: core
+      round 50's widget (63b7473ac), the review of core round 50 (M1); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (backlog 5481) The iced connector does not read `ResolvedTheme::rich_text`: the iced showcase
+      draws Markdown with inline code and lists (`markdown::Settings`, `MARKDOWN_SAMPLE` in
+      `connectors/native-theme-iced/examples/showcase-iced.rs`) in iced's own look. Pass `code`/`code_label`, the
+      bullet, the numbers and the quote into its Markdown style and settings where iced takes them, iced's own
+      where a part is unstated, and name what iced cannot take. Crate: iced; size S; checked: core round 50's
+      widget, the test `rich_text_is_qt_s_markdown_view`, the review of core round 50 (M1); release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: The end of a rich-text list's number column is not read)
+      presets/kde.rs, `rich_text`: K744 reads the numbers right-aligned, their right ink within one device pixel,
+      and the item's text at 44, but not the end of the box a number is aligned in, so `number_align` `End` is laid
+      against a column a connector chooses. Crate: native-theme; size S; checked: K744, the test
+      `rich_text_is_qt_s_markdown_view`. Run: a `QTextBrowser` list of "1." to "10." and of "100.", the markers'
+      ink against the item text's cursor and the list's indent, at 1 and 2; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A rich-text bullet's size and gap at another font are not read)
+      presets/kde.rs, `rich_text`: K743 reads the disc 6 x 6 and the gap 3 with Noto Sans 10 alone; kde-breeze
+      states them at every font. Crate: native-theme; size S; checked: K743. Run: Q31's bulleted list under a
+      kdeglobals font of 8, 14 and 20 pt, the disc's ink and the text's cursor, at 1 and 2; release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: Rich text right to left is not read) presets/kde.rs, `rich_text`:
+      K743 to K746 read a left-to-right document alone. Crate: native-theme; size S; checked: K743 to K746. Run:
+      Q31's document laid right to left (and a Hebrew or Arabic text): the bullet's and the numbers' side, the
+      numbers' alignment, a quote's margins; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-24: A nested rich-text list is not read) presets/kde.rs, `rich_text`:
+      K743 and K744 read lists of one level. Crate: native-theme; size S; checked: K743 to K745. Run: Markdown
+      lists of two and three levels, bulleted and numbered, and a quote in a quote: each level's text cursor, its
+      marker's glyph and place; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from

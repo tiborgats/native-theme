@@ -1299,6 +1299,7 @@ footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 header_footer_from_outer_edge = false
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
+title_placement = "rounded_half_up"
 exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 window_margin = 12.0
 width_from_content = false
@@ -1350,6 +1351,7 @@ header_align = "start"
 grid_color_disabled = "#ff0000"
 grid_line_after_last_column = false
 rows_end_at_last_column = false
+selected_edge_fills = [{ scale = 1.25, edge = "top", cover = 0.75, focused = "#ff0000", unfocused = "#00ff00" }]
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1472,6 +1474,21 @@ fn a_theme_file_states_the_popup_placement() -> TestResult {
     );
     let base = Theme::preset(Preset::Adwaita).resolve_current();
     assert_eq!(base.layout.popup_placement, None);
+    Ok(())
+}
+
+/// `dialog.title_placement` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_dialog_title_placement() -> TestResult {
+    let file = "name = \"titles\"\nbase = \"adwaita\"\n\n[widgets.dialog]\n\
+                title_placement = \"rounded_half_up\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.dialog.title_placement,
+        Some(crate::DialogTitlePlacement::RoundedHalfUp)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.dialog.title_placement, None);
     Ok(())
 }
 
@@ -1613,6 +1630,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.close_button, Some(false));
+    assert_eq!(
+        dialog.title_placement,
+        Some(crate::DialogTitlePlacement::RoundedHalfUp)
+    );
     assert_eq!(dialog.header_footer_from_outer_edge, Some(false));
     let quart = Some(Transition {
         duration_ms: 300,
@@ -1708,6 +1729,19 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
+    assert_eq!(
+        resolved.list.selected_edge_fills.as_deref(),
+        Some(
+            [crate::SelectedEdgeFill::new(
+                1.25,
+                crate::RowEdge::Top,
+                0.75,
+                RED,
+                GREEN
+            )]
+            .as_slice()
+        )
+    );
     assert_eq!(
         resolved.combo_box.swatch,
         Some(ColorSwatch::new(
@@ -1926,6 +1960,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.header_align);
     differs_from_base!(list.grid_line_after_last_column);
     differs_from_base!(list.rows_end_at_last_column);
+    differs_from_base!(list.selected_edge_fills);
     differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);
@@ -2162,6 +2197,27 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.spinner]\nicon_sizes = [16.0, -22.0]",
             "widgets.spinner.icon_sizes[1]",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.0, edge = \"top\", cover = 0.75, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].scale",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = 0.4, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = 1.0, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"bottom\", cover = \
+             0.75, focused = \"#ff0000\", unfocused = \"#00ff00\" }, { scale = 0.75, edge = \
+             \"bottom\", cover = 0.751, focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[1].cover",
         ),
         (
             "[widgets.dialog]\nbutton_roles = [\"help\", \"accept\", \"reject\", \"accept\"]",
