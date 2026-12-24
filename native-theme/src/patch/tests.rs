@@ -1542,6 +1542,62 @@ fn spacing_scale_scales_the_dialog_s_and_the_highlight_s_margin_and_not_the_cell
     assert_eq!(theme.spinner.fade, base.spinner.fade);
 }
 
+/// Backlog 5481: a patch states rich text's parts and metrics over a preset that states none of
+/// them (`adwaita`); a negative indent or gap is refused; `spacing_scale` scales the list's indent
+/// and the bullet's gap.
+#[test]
+fn a_patch_states_rich_text() -> Result<(), String> {
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().rich_text(
+                    RichTextPatch::new()
+                        .code(PartPatch::new().fill(Paint::Solid(RED)))
+                        .code_label(TextPatch::new().color(BLUE))
+                        .bullet(PartPatch::new().fill(Paint::Solid(GREEN)))
+                        .number(TextPatch::new().color(RED))
+                        .quote(PartPatch::new().margin(Edges::new(0.0, 8.0, 0.0, 8.0)))
+                        .quote_label(TextPatch::new().color(GREEN))
+                        .number_align(TitleAlign::End)
+                        .list_indent(24.0)
+                        .bullet_gap(2.0),
+                ),
+            ),
+        )
+        .resolve_current();
+    let r = &theme.rich_text;
+    assert_eq!(r.code.fill, Paint::Solid(RED));
+    assert_eq!(r.code_label.color, BLUE);
+    assert_eq!(r.bullet.fill, Paint::Solid(GREEN));
+    assert_eq!(r.number.color, RED);
+    assert_eq!(r.quote.margin, Edges::new(0.0, 8.0, 0.0, 8.0));
+    assert_eq!(r.quote_label.color, GREEN);
+    assert_eq!(r.number_align, Some(TitleAlign::End));
+    assert_eq!((r.list_indent, r.bullet_gap), (Some(24.0), Some(2.0)));
+
+    let rich_text = |patch: RichTextPatch| {
+        ThemePatch::new().widget_rules(WidgetPatchMap::new().rich_text(patch))
+    };
+    assert_rejected(
+        &rich_text(RichTextPatch::new().list_indent(-1.0)),
+        "widgets.rich_text.list_indent",
+        "negative",
+    )?;
+    assert_rejected(
+        &rich_text(RichTextPatch::new().bullet_gap(-1.0)),
+        "widgets.rich_text.bullet_gap",
+        "negative",
+    )?;
+
+    let base = breeze();
+    let scaled = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.rich_text.list_indent, Some(40.0));
+    assert_eq!(base.rich_text.bullet_gap, Some(3.0));
+    assert_eq!(scaled.rich_text.list_indent, Some(40.0 * SCALE));
+    assert_eq!(scaled.rich_text.bullet_gap, Some(3.0 * SCALE));
+    Ok(())
+}
+
 /// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
 /// it scales the row's padding, and not the icon's size.
 #[test]

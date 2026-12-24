@@ -196,7 +196,8 @@
 //! system's colours, and on the direction: from right to left, a value the
 //! preset states per side for a left-to-right layout has its left and right
 //! sides swapped (the menu item's, the status bar's and the combo box's
-//! padding, the sidebar's line, kde-more.md S2), as Qt lays a widget out
+//! padding, the sidebar's line, kde-more.md S2; the expander header's
+//! padding, K742), as Qt lays a widget out
 //! mirrored (`QStyle::visualRect`, qstyle.cpp at qtbase v6.11.0), the
 //! scroll bar's line takes its side from Breeze's own rule (`S1`), and the
 //! first segment's rounded corners are the leading ones (K26); every other
@@ -292,7 +293,7 @@ use crate::style::{
 use crate::typography::{FontHinting, MnemonicUnderline, Typography};
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    TagWidget,
+    RichTextWidget, TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -2277,6 +2278,16 @@ const SLIDER_THUMB_FOCUS_OFFSET: f32 = -SLIDER_THUMB_BORDER_WIDTH / 2.0;
 // `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0)
 const ICON_SET: IconSet = IconSet::Freedesktop;
 
+/// The icon theme whose icons Qt draws where kdeglobals' `[Icons] Theme` is
+/// written empty (`SystemOverrides::kde_icon_theme_empty`), in their files'
+/// own colours.
+// `icons.theme`, `icons.follows_scheme` under an empty `Theme=`: kde-more.md K548 (measured): Qt
+// reports `hicolor` and its fallback `breeze` in every run; K726 (measured, probe Q29, dark): the
+// monochrome icons drawn #232629 on the window's #202326, breeze's own glyphs, whose pixmaps
+// differ from breeze-dark's, where `Theme=breeze`, `Theme=breeze-dark` and no line all draw the
+// same #fcfcfc glyphs; the light scheme under an empty `Theme=` not measured
+const EMPTY_ICON_THEME_FALLBACK: &str = "breeze";
+
 /// A toolbar icon's size.
 // `defaults.icon_sizes.toolbar`: platform-facts.md (§2.1.8): KIconLoader's MainToolbar 22, Small
 // 16, Desktop 48, Dialog 32 and Panel 48, Breeze's sizes
@@ -2422,7 +2433,9 @@ const DOUBLE_CLICK_DISTANCE_PX: f32 = 5.0;
 // steps) / steps`) (breezeanimationdata.h at breeze v6.8.4; measured, design run 8 and 9: 0.1,
 // 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same); K516 (measured): the key
 // sets them, 5, 10 and 20 on a check box's and a field's fades; K524, K525 (measured): on a
-// push button's leaving fades too, the falling value rounded down, fitted to the recorded frames
+// push button's leaving fades too, the falling value rounded down, fitted to the recorded frames;
+// K722 (measured, probe Q29): a scroll bar's handle, a header section and a spin box's arrow fade
+// in multiples of 1 / steps, a tool button's hover comes at once and its leaving fade is stepped
 const ANIMATION_STEPS: u16 = 10;
 
 /// Breeze's animation of its Qt Widgets controls: 100 ms, linear, shown in
@@ -4146,6 +4159,20 @@ const EXPANDER_HEADER_MIN_HEIGHT: f32 = 20.0;
 // breezemetrics.h:88 at breeze v6.8.2)
 const EXPANDER_HEADER_PADDING_VERTICAL: f32 = 2.0;
 
+/// An expander header's padding before its arrow, on the leading side: the
+/// arrow centred in the indicator's box at the header's edge.
+// `expander.header` leading padding: kde-more.md K739, K740, K742 (measured, probe Q31, scales 1
+// and 2, both directions): the expanded arrow's ink [4, 16) at 1, [9, 31) device at 2, centred on
+// logical 10, the 10 px arrow (U87) centred in D24's 20 px box from the header's edge, so
+// (20 - 10) / 2 before it; with U88's gap of 9 the title's origin is 24, as measured
+const EXPANDER_HEADER_PADDING_LEADING: f32 = (EXPANDER_CONTENT_INDENT - EXPANDER_ARROW_SIZE) / 2.0;
+
+/// An expander header's padding after its title, on the trailing side.
+// `expander.header` trailing padding: kde-more.md K741 (measured, probe Q31): the header ends with
+// the title's box (logical 24 + 84.83); at its least width, 105, the title is cut on the box's last
+// column, so nothing follows the title
+const EXPANDER_HEADER_PADDING_TRAILING: f32 = 0.0;
+
 /// The thickness of the line under a key-focused expander header's title.
 // `expander.header` focus stroke: kde-more.md K201 (measured, design run 8): `renderFocusLine`'s 1
 // px line, as under a tab's label (K164), drawn by `drawCheckBoxLabelControl` for the title
@@ -4258,6 +4285,33 @@ const CALENDAR_YEAR_BEVEL_WIDTHS: [f32; 2] = [1.0, 2.0];
 // `calendar.year_field_chars`: kde-more.md K241: 17 (qlineedit.cpp `QLineEdit::sizeHint` at qtbase
 // v6.12.1; measured 123 at Noto Sans 10 pt, 17 x 7 and the margins' 4)
 const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
+
+/// The side of a rich-text bullet, a filled disc.
+// `rich_text.bullet` size: kde-more.md K743 (measured, probe Q31, `QTextBrowser` with Markdown,
+// light and dark, scales 1 and 2): a filled disc 6 x 6 at 1 (12 x 12 at 2), logical rows 6 to 12
+// of the item's 18 px line, centred on it; with Noto Sans 10 alone (how it follows the font is
+// not measured)
+const RICH_TEXT_BULLET_SIZE: f32 = 6.0;
+
+/// How far each level of a rich-text list indents its items' text.
+// `rich_text.list_indent`: kde-more.md K743, K744 (measured): the item text's cursor at logical 44,
+// the document's margin 4 and the list's indent 1 x `indentWidth` 40, bullets and numbers alike
+const RICH_TEXT_LIST_INDENT: f32 = 40.0;
+
+/// The distance from a rich-text bullet to its item's text.
+// `rich_text.bullet_gap`: kde-more.md K743 (measured): the disc at logical x 35 to 41, the text at
+// 44
+const RICH_TEXT_BULLET_GAP: f32 = 3.0;
+
+/// Where a rich-text list's numbers stand in their column.
+// `rich_text.number_align`: kde-more.md K744 (measured, left to right): "8.", "9." and "10." end on
+// the same device column (39 to 40 at 1, 79 to 80 at 2), "10." starting further left
+const RICH_TEXT_NUMBER_ALIGN: TitleAlign = TitleAlign::End;
+
+/// A rich-text block quote's distance from the left and the right edge of the document's text.
+// `rich_text.quote` margin: kde-more.md K745 (measured): the block's left and right margin 40, its
+// text at logical 44 as a list item's
+const RICH_TEXT_QUOTE_INDENT: f32 = 40.0;
 
 /// The share of the status colour in a message's and a badge's fill.
 // kde-more.md K117: a message lays the status colour at `opacity: 0.20` over the set's background
@@ -6554,9 +6608,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 s.other_scheme_icon_sizes,
             ))
         });
+    // Where `[Icons] Theme` is written empty: the fallback's icons in their files' colours.
+    let empty_theme = other_scheme.is_none()
+        && system.is_some_and(|s| s.icon_theme.is_none() && s.kde_icon_theme_empty);
     let (icon_theme, icon_sizes) = other_scheme
         .or_else(|| system.and_then(|s| Some((s.icon_theme.clone()?, s.icon_sizes))))
-        .unwrap_or_else(|| (Arc::from(c.icon_theme), None));
+        .unwrap_or_else(|| {
+            let preset = if empty_theme {
+                EMPTY_ICON_THEME_FALLBACK
+            } else {
+                c.icon_theme
+            };
+            (Arc::from(preset), None)
+        });
     let icon_size = |pick: fn(&IconSizes) -> Option<f32>, preset: f32| {
         icon_sizes.as_ref().and_then(pick).unwrap_or(preset)
     };
@@ -6590,6 +6654,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 Some(icon_size(|s| s.dialog, ICON_DIALOG)),
                 Some(icon_size(|s| s.panel, ICON_PANEL)),
             ),
+            follows_scheme: empty_theme.then_some(false),
         },
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
@@ -6792,7 +6857,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         segmented_control: segmented_control(c, &colors, &typography, ctx.direction, motion),
         card: card(c, &colors),
-        expander: expander(c, &colors, &typography, &layout),
+        expander: expander(c, &colors, &typography, &layout, ctx.direction),
         group_box: group_box(c, &typography, &layout),
         message: message(c, &as_read, &typography, &layout),
         tag: tag(c, &typography, &layout),
@@ -6813,6 +6878,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             units,
             inputs.requested_contrast != Contrast::Normal && palette.is_none(),
         ),
+        rich_text: rich_text(c, &typography),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -7659,9 +7725,10 @@ fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
 /// (K516, K524, K527: a check box's, a field's and a slider handle's
 /// fades and a push button's leaving hover and focus line in multiples of 1 /
 /// steps at 5, 10 and 20 steps, at the factor 1 and 0.5, their duration
-/// unchanged; K526: 1 one jump), linear where it is 0 (K526: 0, -3 and -5
-/// not digitized); else [`ANIMATION_STEPS`]. A tab bar's two animations are
-/// not digitized (K49).
+/// unchanged; K526: 1 one jump; K722: a scroll bar's handle, a header
+/// section, a spin box's arrow and a tool button's leaving fade at 5 and 10),
+/// linear where it is 0 (K526: 0, -3 and -5 not digitized); else
+/// [`ANIMATION_STEPS`]. A tab bar's two animations are not digitized (K49).
 fn breeze_steps(system: Option<&SystemOverrides>) -> Timing {
     match system.and_then(|s| s.kde_style_animation_steps) {
         Some(0) => Timing::Linear,
@@ -8965,9 +9032,12 @@ fn list(
         // cell's edge, 1 device px (K310: the model's 1 px line and K217's 0.5).
         // A table's cells, not the list rows' 0.5005: probe FP2 recorded Breeze's pen of 1 centred
         // on the cell's edge and clipped to the cell, hovered and selected, so its inner half
-        // drawn, 0 to 0.5 inside (K217); probe G8 (K449) the clip on whole device pixels, which
-        // drops the pen's outer passes at every scale and its share of the pixel the edge falls
-        // in at a fractional place (K217 at 0.75: the row the top crosses shows no pen).
+        // drawn, 0 to 0.5 inside (K217); probe G8 (K449) and probe Q30 (K734 to K738, at 1.25
+        // and 1.5) the clip as a mask of whole device pixels, each edge rounded halves up: a pixel
+        // in the mask keeps the pen's and the fill's own coverage, the band beyond the cell's
+        // exact edge included where the edge rounds outward (1.25, a left edge at 151.25: the
+        // band from 150.625 in pixel 151); a pixel outside gets nothing where it rounds inward
+        // (K217 at 0.75: the row the top crosses shows no pen; 1.25, 152.5: pixel 152 untouched).
         .rule(
             table,
             [
@@ -12057,6 +12127,7 @@ fn expander(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    direction: Direction,
 ) -> ExpanderWidget {
     // `expander.border.line_width`: kde.md U27: the default width
     let line = |color| PartProp::Stroke(Stroke::uniform(layout.border_width, color));
@@ -12082,10 +12153,15 @@ fn expander(
     let header = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([None, Some(header_height)]),
-            PartProp::PaddingSides(
-                Edges::symmetric(EXPANDER_HEADER_PADDING_VERTICAL, 0.0),
-                EdgeFlags::TOP | EdgeFlags::BOTTOM,
-            ),
+            PartProp::Padding(physical_edges(
+                Edges::new(
+                    EXPANDER_HEADER_PADDING_VERTICAL,
+                    EXPANDER_HEADER_PADDING_TRAILING,
+                    EXPANDER_HEADER_PADDING_VERTICAL,
+                    EXPANDER_HEADER_PADDING_LEADING,
+                ),
+                direction,
+            )),
             // `expander.header` focus: kde-more.md K201 (measured, design run 8): a line under the
             // title in `focusColor`, the View set's DecorationFocus, at once both ways, no ring;
             // a `KCollapsibleGroupBox` takes the focus by Tab alone (`Qt::TabFocus`), and a
@@ -12284,6 +12360,61 @@ fn calendar(
 
 /// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
 /// ForegroundActive (kde-more.md K117).
+/// Rich text in a Qt Widgets text view (`QTextBrowser` with Markdown, kde-more.md K192, K743 to
+/// K746, measured): inline code in the fixed font on the view's own background, no fill and no
+/// frame; a bullet a filled disc in the view's text colour; a number in the body font, its column
+/// aligned at its end; a block quote indented 40 from both sides, no line and no fill, its text
+/// the view's, regular and upright. Right to left, nested lists and quotes are not measured.
+fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
+    let mut code = PartStyle::default();
+    let mut bullet = PartStyle::default();
+    let mut quote = PartStyle::default();
+    // `rich_text.code`: kde-more.md K192, K746 (measured): no fill, no frame; every pixel of the
+    // code's box with a one-colour neighbourhood is the view's Base, light and dark, scales 1 and 2
+    for prop in [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)] {
+        code.apply(&prop);
+    }
+    // `rich_text.bullet`: kde-more.md K743 (measured): the disc's core pixels the palette's Text,
+    // #232629 light and #fcfcfc dark
+    for prop in [
+        fill(c.view_foreground),
+        PartProp::MinSize([Some(RICH_TEXT_BULLET_SIZE), Some(RICH_TEXT_BULLET_SIZE)]),
+        PartProp::Corners(Corners::uniform(RICH_TEXT_BULLET_SIZE / 2.0)),
+    ] {
+        bullet.apply(&prop);
+    }
+    // `rich_text.quote`: kde-more.md K745 (measured): the left and right margin 40, no line and no
+    // fill, the margins' pixels Base
+    for prop in [
+        PartProp::Fill(Paint::None),
+        PartProp::Stroke(Stroke::None),
+        PartProp::MarginSides(
+            Edges::new(0.0, RICH_TEXT_QUOTE_INDENT, 0.0, RICH_TEXT_QUOTE_INDENT),
+            EdgeFlags::LEFT | EdgeFlags::RIGHT,
+        ),
+    ] {
+        quote.apply(&prop);
+    }
+    let mut rich_text = RichTextWidget::new(
+        WidgetOrigin::Native,
+        code,
+        // `rich_text.code_label`: kde-more.md K192, K746 (measured): the system's fixed font, Hack
+        // 10, in Text
+        label(&typography.monospace, Some(c.view_foreground)),
+        bullet,
+        // `rich_text.number`: kde-more.md K744 (measured): the item's font in Text
+        label(&typography.body, Some(c.view_foreground)),
+        quote,
+        // `rich_text.quote_label`: kde-more.md K745 (measured): Noto Sans 10, regular, not italic,
+        // in Text
+        label(&typography.body, Some(c.view_foreground)),
+    );
+    rich_text.number_align = Some(RICH_TEXT_NUMBER_ALIGN);
+    rich_text.list_indent = Some(RICH_TEXT_LIST_INDENT);
+    rich_text.bullet_gap = Some(RICH_TEXT_BULLET_GAP);
+    rich_text
+}
+
 fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
     match kind {
         StatusKind::Error => c.error,

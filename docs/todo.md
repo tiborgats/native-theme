@@ -2090,6 +2090,46 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       fractional scale; `ios-13`'s and `material`'s `layout.overlay_dialog_placement` follows, `None` until then.
       Crate: native-theme; size S; checked: kde-more.md K412, K269; release in the sorting: 0.8.5.
 
+### Model: a press outside an open context menu (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K705) The other desktops' dismissal of a context menu by a press outside it
+      (`layout.context_menu_dismissal`, `ContextMenuDismissal`). KDE's is built: a right or left press outside
+      the open menu closes it and is used up, neither the press nor its release reaching a widget, the focus kept
+      (K705, K706), `OutsidePressConsumed` in `presets/kde.rs` (core round 49). Left: what GTK 4, WinUI and AppKit
+      do with that press (closes the menu and reaches the widget under it, or is used up), by a recording per
+      platform; their presets' `layout.context_menu_dismissal` follows, `None` until then. Crate: native-theme;
+      size S; checked: kde-more.md K705, K706, the test `a_patch_states_the_context_menu_dismissal`; release in
+      the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K705) iOS's and Material's dismissal of a context menu by a touch outside it, as the
+      0.8.4 entry above for the desktops: UIKit's context menu and Compose's `DropdownMenu`; `ios-13`'s and
+      `material`'s `layout.context_menu_dismissal` follows, `None` until then. Crate: native-theme; size S;
+      checked: kde-more.md K705, K706; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K705) The gpui connector's context menu does not read `layout.context_menu_dismissal`:
+      under kde-breeze (`OutsidePressConsumed`) a right or left press outside the open menu must close it and
+      reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
+      toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
+      49 (M2); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
+      as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
+      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
+      as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
+      release in the sorting: 0.8.3.
+
+### Model: a part's clip on whole device pixels (2026-12-24)
+
+- [ ] [error 0.8.3] (KDE K449) The gpui connector does not read `PartStyle::clip`: kde-breeze's table cells state
+      a pen of 1 at the inset 0 under `PartClip::DevicePixelBox` since core round 49, so a connector that reads
+      `stroke_inset` and not `clip` draws half the pen outside the cell (at scales 1 and 2 it drew the cell's line
+      right before). Lay the fill and the stroke under the clip, a mask of whole device pixels each pixel inside
+      keeping its coverage (`qt_clip_rect`; K449, K734 to K738). Crate: gpui; size S; checked: the review of round
+      49 (S5), the test `a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels`; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
+      Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
+      Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
+
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
 Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
@@ -2121,6 +2161,16 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
 
 ### native-theme-egui connector
 
+- [ ] [error 0.8.3] (core round 50, 2026-12-24: egui's inline code does not read `rich_text`) native-theme-egui
+      `style::base`, `base_style_from`: egui boxes inline code (`Ui::code`, `RichText::code`) with
+      `visuals.code`, which the connector writes as no fill, line, corner or margin under every theme (kde-more.md
+      K192) and not from `rich_text.code` (its fill, line, corners and padding) and `rich_text.code_label` (its
+      colour; its font is the `Monospace` slot's, as egui draws code in it). kde-breeze states code with no fill
+      and no frame in the fixed font in Text (K746), which the drawn result matches; a theme stating a box for
+      code would not get it. egui lays no list or quote, so the bullet, number, indent and quote fields have no
+      sink (roles.rs `WIDGETS_WITHOUT_A_ROLE`). Crate: egui; size S; checked: egui 0.38.0
+      `src/style/text_style.rs` (`CodeVisuals`), read; core round 50's `RichTextWidget`; release in the sorting:
+      0.8.3.
 - [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
@@ -3174,20 +3224,15 @@ What is still open on the iced side:
 
 #### Research
 
-- [ ] [measure 0.8.3] (backlog 3649) 174 of 512 text-on-background pairs sit below WCAG AA across the 16
-      presets in both modes (measured 2026-09-20, before macos-tahoe; 16
-      presets; alpha composited; on 2026-10-11 the gpui contract test
-      `no_pair_contrasts_worse_than_the_platforms_own` prints 284 sub-AA lines
-      over a larger pair set, 23 asserted pairs and the reported ones × 34
-      combinations, so the two counts are not comparable). Most are
-      the platform's own choice — macOS ships `success_color = "#34c759"` with
-      white text at about 2.2:1 — and the connectors must not override a
-      platform. But some look like preset data errors rather than platform
-      facts, and `preset-validator` should judge them: `material-3` light and
-      dark give `tab.active_text_color` and `tab.active_background` values
-      that leave the label on its own fill, and `nord` dark puts
-      `input.placeholder_color` at 1.36 against the field. The contrast test
-      added in v0.5.9 prints the whole list on every run, so it stays visible.
+- [ ] [measure 0.8.4] (backlog 3649) The other desktops' text-on-background pairs below WCAG AA (the count of
+      2026-09-20: 174 of 512 across 16 presets): KDE's part is settled (docs/archive/todo_closed.md, core round 50:
+      33 of 60 kde-breeze pairs below 4.5, each Breeze's own colour or the model's required status default).
+      Left: `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, computed the same way from their snapshots,
+      each pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`). Crate:
+      native-theme; size S; checked: the KDE computation; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (backlog 3649) `ios-13`'s and `material-3`'s pairs, as the 0.8.4 entry above; material-3's
+      `tab.active_text_color` on `tab.active_background` named there. Crate: native-theme; size S; checked: as the
+      0.8.4 entry; release in the sorting: 0.8.5.
 
 - [ ] [error 0.8.4] (backlog 3737) The macOS presets' segmented track. KDE's part is built and closed
       (docs/archive/todo_closed.md, *Closed items from native-theme-gpui connector*). Left, as backlog.md's row gives
@@ -5433,14 +5478,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       thin line with Qt's thin-drawer passes, their coverage folded into one (`pixels::thin_strokes`,
       `qt_line`), not piece by piece as Qt composites a corner's curve. Left: K306's corner pixels (#e5e7e9,
       #1d2124), which no egui test checks, and the other connectors.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on the digitized fades no probe read)
-      presets/kde.rs, `breeze_steps`: K516 and K524 to K527 read the key on a check box's, a field's
-      and a slider handle's fades and a push button's leaving hover and focus line; the preset lays it on
-      every digitized fade (K49), also a scroll bar's handle, a list's header, a tool button and a spin box's
-      arrows, which no probe read with the key. Crate: native-theme; size S; checked: K516, K524 to
-      K527, the test `breeze_s_digitized_animations_take_breezerc_s_steps`; Run: K524's probe on a scroll
-      bar's handle, a header section, a tool button and a spin box's arrow at `AnimationSteps=5`; release in
-      the sorting: 0.8.3.
+- [ ] [unknown] (limits, 2026-12-24: Qt's artificial bold over a face of 601 to 699) reader/kde.rs,
+      `with_named_face`: probe Q29 (kde-more.md K723) read the bold over faces of 100 and 200 and the ExtraBold face
+      plain; no installed face lies between 601 and 699, and making one would need a font file the probes do not
+      read (D10). The reader reports the bold over such a face by the rule of 100 to 600, marked not measured
+      (`UNMEASURED_FACE`). The run that failed: Q29's search of the installed faces. Crate: native-theme; size S;
+      checked: K533 to K535, K723, the test `an_unmeasured_artificial_bold_or_slant_is_marked`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A busy bar's short step durations at a real display's frame rate)
       presets/kde.rs, `seen_busy_motion`: K532 read Qt Widgets' busy bar at 2 to 30 ms a pair on the
       offscreen platform, its paints every 15 to 17 ms, the stripes moving 28 × 16 / d px a frame, seen as
@@ -5450,42 +5493,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_short_busy_step_is_seen_folded_by_breeze_s_frames`; Run: K532's probe on a Plasma session's
       display (and one of another refresh rate) at 5, 17 and 30 ms, and K531's Qt Quick bar at 5 and 17
       ms; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold over a face of 601 to 699, of 701 to 899 or
-      below 300) reader/kde.rs, `with_named_face`: K480, K518, K519 and K533 to K535 read the bold over
-      faces of 300, 400, 500 and 600 and the Bold face plain at 800 and 900; no installed face lies between
-      601 and 699, and none below 300 or of 701 to 899 was run. The reader reports the bold over such a face
-      by the same rule, marked not measured, and a weight asked above a face of 701 to 899 as perhaps
-      emboldened, marked not measured. Crate: native-theme; size S; checked: K533 to K535, the test
-      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a
-      variable font's named instance, or one installed for it), a Thin or ExtraLight face, and an ExtraBold
-      face at 900; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: The double-click distance at its corner and the drag distance at
-      scale 2) motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px`: K541 read a double
-      click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and (6, 1)
-      were not run, so a limit per axis is the fit, not proved at the corner. K565 and K566 read the drag's
-      start off the horizontal at scale 1 (the Manhattan length from the press point, strictly greater), so
-      logical or device pixels at scale 2 was not read; K542 read scale 2 for horizontal moves only. Crate:
-      native-theme; size S; checked: K541, K542, K544, K565, K566, the docs of both fields; Run: K541's case
-      `dist diag` at (5, 5), (5, 6), (6, 1) and (1, 6); K565's `q14_drag.py list` at `QT_SCALE_FACTOR=2`
-      with moves (6, 6), (5, 5) and (11, 0) at the default 10; K542's at scale 2 vertically; release in the
-      sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: `QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its
-      effect on input unmeasured) reader/kde.rs, `qt_double_click_distance`: K545 and K561 read Qt's
-      distance as -3 for "-3", 1000 for "1000" and the ends of an `i32` as written, and the reader states
-      them so; real presses were tried at 0, 1, 2, 5 and 12 alone (K541, K543, K546), so what a negative
-      distance or one of 1000 does to a double click was not run; which side reads the variable (Qt or
-      Plasma's platform theme) was not settled (K561). Crate: native-theme; size S; checked: K545, K546,
-      K561, the test `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at
-      `QT_DBL_CLICK_DIST` -3 and 1000 with moves 0, 1, 5, 6 and 999; K545's read-back with
-      `QT_QPA_PLATFORMTHEME` unset; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: An empty `[Icons] Theme` gives the scheme's own icon theme)
-      kde/mod.rs, `icon_theme`: K548: an empty `[Icons] Theme` hides a name below it and Qt reports
-      `hicolor` (its fallback `breeze`); the reader states no theme and `kde-breeze` lays `breeze` or
-      `breeze-dark`; which glyphs Qt draws then was not shown. Crate: native-theme; size S; checked: K548,
-      the tests `an_empty_icon_theme_hides_the_files_below` and
-      `kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below`; Run: K548's case `icons` with the
-      user's `Theme=` empty in the dark scheme, comparing the drawn pixmaps of icons breeze and breeze-dark
-      draw apart; release in the sorting: 0.8.3.
+      *Core round 50 (2026-12-24):* stays open for the asset run, which runs on the real desktop (a Plasma
+      session's display): K532's probe at 5, 17 and 30 ms is to run there; probe Q29 ran offscreen and could not
+      give a display's frame rate.
 - [ ] [error 0.8.4] (limits, 2026-12-23: The mnemonic underline mode of GNOME, Windows and macOS)
       presets/adwaita.rs, windows.rs, macos.rs, `typography`: `adwaita`, `windows-11`,
       `macos-monterey` and `macos-tahoe` state no `typography.mnemonic_underline`, so a connector shows a
@@ -5520,13 +5530,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       half pixel under a line thicker than 1 px, not antialiased (`QtMnemonicLine::aliased_columns`); a
       title's right edge cutting its band and a left cut of a band that is not antialiased outside a
       push button (`QtMnemonicLine::cut_to_label`); that a mark's kerning, not the label's overflow, makes Qt cut
-      (a reading of QU's lines), and a mark whose pieces sum to less than the unsplit text; a face whose
+      (a reading of QU's lines); a face whose
       `underlineThickness` is 0 or less, or that has embedded bitmaps, or an odd one where its two
       halvings put the line in two places; the descent under hinting medium or full at scale 1, and
       the descent's bound under a fallback face; a pen left of the window's edge; the light scheme at
       scales 1.25 and 1.5, disabled labels, other faces than QU's seven, other controls than push
       buttons, check boxes, radio buttons and left-aligned labels;
       `hhea`'s pair met by no QU face (read only on the repository's Fira Mono with its OS/2 table cut).
+      Probe Q29 settled a mark whose pieces sum to less than the unsplit text (kde-more.md K727): Qt does not
+      cut its line, and `qt_mark_kerns` says `Some(false)` there (105b76a24, the test
+      `a_mark_kerns_by_more_than_half_a_font_unit`).
       Probe Q26 settled: the left cut of a band that is not antialiased, for push buttons, at the
       button's rect less 2 px on each side, kerning or not (K708, `QtMnemonicLine::cut_to_push_button`);
       the light scheme at scales 1 and 2 for push buttons, check boxes, radio buttons and left-aligned
@@ -5542,8 +5555,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_push_button_centres_its_label_on_the_width_drawn` and
       `k708_k709_a_push_button_cuts_its_line_inside_its_edge_a_check_box_at_its_label`;
       Run: QU's `sweep` at scale 1.25 with the pen x on a half pixel at 40 pt and more, a title whose
-      last letter kerns at its right edge and a mark whose
-      pieces sum to less, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
+      last letter kerns at its right edge, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
       pair, `hintstyle` medium and full; release in
       the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
@@ -5972,16 +5984,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whether an expander has a frame, its arrow's side, gap and indent: gpui draws a frame, iced and egui
       none. Partly covered (material.md 29, 30, 89, 90, C7); side, gap and indent in no row. Size S; checked:
       snapshots expander; material.md; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (exceptions 951) `kde-breeze:basic.expander.details.arrow.x` and 3 more: the group's reason
-      holds for kde-breeze: the preset states the expander header's padding above and below, 2 (kde.md D24), and
-      not at its sides (`expander()` states `PaddingSides` for the top and the bottom alone), so the arrow's and the
-      title's x (`details.arrow.x`, `details.title.x`, `more.arrow.x`, `more.title.x`) are each toolkit's own. No
-      kde.md or kde-more.md row states the header's side padding (D24 and U86 are vertical; U88 is the gap from the
-      arrow to the title). Reopened 2026-12-24 (review of core round 48, MUST 1): the closing note said the reason
-      named material-3 alone, which it does not. Needs: the header's side padding measured (the arrow's first ink
-      column against the header's left edge, `KCollapsibleGroupBox`, light, scales 1 and 2), then stated and
-      tested. Size S; checked: the group's reason and keys, `expander()`, the snapshots; release in the sorting:
-      0.8.3.
 - [ ] [error 0.8.5] (exceptions 951) `material-3:basic.expander.details.arrow.x` and 4 more: as 937. KDE's part is
       `[error 0.8.3] (exceptions 951)`'s. Size S; checked: as 937; release in the sorting: 0.8.5.
 - [ ] [error 0.8.3] (exceptions 965) `kde-breeze:basic.expander.details.arrow.mark` and 1 more: iced and egui
@@ -6159,24 +6161,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       a change (`native-theme/src/windows.rs`, *Sources not watched*).
 
 ### Markdown: inline code, list markers and blockquotes in the model
-- [ ] [error 0.8.3] (backlog 5481) gpui-component 0.8.1's `TextView` takes refinements for its
-      inline code, its list markers and its blockquotes:
-      `TextView::inline_code_style`, `list_style` and `blockquote_style`
-      (`text/compat.rs:114`, `:121`, `:127`). The model states none of them,
-      so the connector passes none, and the gpui showcase's TextView panel
-      names inline code's fill, gpui-component's `accent`, as this gap. What
-      exists: the connector already feeds `defaults.mono_font` as
-      `mono_font_family` (`connectors/native-theme-gpui/src/config.rs:62` at
-      3987442e), which gpui-component projects into gpui-base's mono token
-      (`theme/mod.rs:595`), the family inline code falls back to (gpui-base
-      0.8.1 `text/node.rs:2760-2766`). What is missing: `docs/platform-facts.md`
-      has no rows a value could come from, and these are not platform
-      controls.
-      *Core round 49 (2026-12-24):* KDE's code in rich text is measured (kde-more.md K192): a fenced block, an
-      indented block and inline code are the fixed font on the view's own background, with no fill and no frame.
-      KDE's list markers and blockquotes are not measured. Whether the model carries rich text's look at all (a
-      widget of its own with code, list-marker and quote parts, or no field and the connector clearing
-      gpui-component's code fill) is a model design choice not made yet.
+- [ ] [error 0.8.3] (backlog 5481) The gpui connector does not read `ResolvedTheme::rich_text`: gpui-component's
+      `TextView` takes `inline_code_style`, `list_style` and `blockquote_style`, and the connector passes none, so
+      inline code keeps gpui-component's `accent` fill where kde-breeze states none (kde-more.md K746), and the list
+      markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
+      `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
+      round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
+      `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
+      `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from
+      their sources; their presets' `rich_text` follows. Crate: native-theme; size S; checked: kde-more.md K743 to
+      K746 for KDE's; release in the sorting: 0.8.4.
+- [ ] [error 0.8.5] (backlog 5481) iOS's and Material's rich text, as the 0.8.4 entry above: UIKit's attributed
+      text and Compose's text; `ios-13`'s and `material-3`'s `rich_text` follows. Crate: native-theme; size S;
+      checked: as the 0.8.4 entry; release in the sorting: 0.8.5.
 
 ---
 
@@ -6500,23 +6498,11 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### Model: the part of a check box its focus ring surrounds (2026-11-24)
 
-- [ ] [error 0.8.3] (backlog 5875) Breeze draws a keyboard-focused check box's or radio button's band around the
-      indicator alone, not around the label (*platform-facts: which part of a control the
-      focus ring surrounds*, the issue #4 note, from `breezestyle.cpp` at Breeze f0b1d753), where
-      the egui connector rings a check box's, a radio button's and a slider's whole response
-      (the same entry); adwaita and windows-11 ring the box of the indicator and its label,
-      which `CheckboxParts` has no part for (*0.8.0's platform units: what has no source yet*,
-      the **adwaita** focus-ring item and its **windows-11** paragraph). The model has a
-      per-part `PartStyle::focus`, which adwaita states on the primary button, the switch, the
-      slider thumb, a segment and the expander header (8e78e9d0c) and no preset on a check box
-      or a radio button: no field says which part of a check box or a radio button the ring
-      goes around, so a connector cannot draw Breeze's indicator ring and its neighbours'
-      whole-control ring alike. Whether a stated `checkbox.indicator` focus is that field, or
-      the model needs a part for the whole control, is to be settled with the facts question
-      above and the platform-units item, and then stated per platform from its source.
-      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states `part_focus` on the check
-      box's and the radio button's indicator, and egui-widgets rings the indicator alone (fdf0522a5, test
-      `the_indicator_is_ringed_and_not_its_label`). Left: adwaita's and windows-11's ring (0.8.4).
+- [ ] [error 0.8.4] (backlog 5875) adwaita and windows-11 ring the box of a check box's or a radio button's
+      indicator and its label (*0.8.0's platform units: what has no source yet*, the **adwaita** focus-ring item
+      and its **windows-11** paragraph), which `CheckboxParts` and `RadioParts` have no part for; the model
+      needs a part for the whole control, or the presets state the ring on the container, to be settled from
+      those platforms' sources. Crate: native-theme; size M; checked: the entry; release in the sorting: 0.8.4.
 
 ### 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

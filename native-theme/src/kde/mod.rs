@@ -172,9 +172,10 @@ pub(crate) fn caret_blink(ini: &configparser::ini::Ini) -> crate::SystemOverride
 /// The icon theme `ini` names: `[Icons] Theme`, `None` where it is absent or
 /// empty. In KConfig's cascade ([`read_kconfig_files`]) an empty value is a
 /// value: it hides a name in the files below it (K548, measured), so the
-/// reader states no icon theme and `kde-breeze` lays its scheme's own
-/// (`breeze`, `breeze-dark`), where Qt reports `hicolor` (limits.md, "An
-/// empty `[Icons] Theme` gives the scheme's own icon theme").
+/// reader states no icon theme and reads the value as written empty
+/// (`SystemOverrides::kde_icon_theme_empty`): Qt reports `hicolor` and draws
+/// its fallback `breeze`'s icons in their files' own colours, in the dark
+/// scheme too (K726, measured), as `kde-breeze` then lays them.
 pub(crate) fn icon_theme(ini: &configparser::ini::Ini) -> Option<String> {
     ini.get("Icons", "Theme").filter(|s| !s.is_empty())
 }

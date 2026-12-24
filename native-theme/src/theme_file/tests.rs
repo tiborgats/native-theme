@@ -516,6 +516,7 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "min_size",
         "max_size",
         "stroke_inset",
+        "clip",
     ] {
         assert_eq!(
             invalid(ThemePatch::from_toml(&fade(property)))?,
@@ -1486,6 +1487,24 @@ fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
     );
     let base = Theme::preset(Preset::Adwaita).resolve_current();
     assert_eq!(base.layout.context_menu_dismissal, None);
+    Ok(())
+}
+
+/// `widgets.rich_text` read from a theme file over a base that states none (backlog 5481).
+#[test]
+fn a_theme_file_states_rich_text() -> TestResult {
+    let file = "name = \"documents\"\nbase = \"adwaita\"\n\n[widgets.rich_text]\n\
+                number_align = \"end\"\nlist_indent = 30.0\nbullet_gap = 4.0\n\
+                code = { fill = \"#ff0000\" }\n\
+                quote = { margin = { top = 0.0, right = 20.0, bottom = 0.0, left = 20.0 } }\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    let r = &resolved.rich_text;
+    assert_eq!(r.number_align, Some(TitleAlign::End));
+    assert_eq!((r.list_indent, r.bullet_gap), (Some(30.0), Some(4.0)));
+    assert_eq!(r.code.fill, Paint::Solid(RED));
+    assert_eq!(r.quote.margin.left, 20.0);
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.rich_text.list_indent, None);
     Ok(())
 }
 

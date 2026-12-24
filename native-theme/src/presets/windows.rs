@@ -246,7 +246,8 @@ use crate::style::{
 };
 use crate::typography::{TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
+    TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -1771,6 +1772,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                     size(|s| s.panel, ICON_PANEL),
                 )
             },
+            follows_scheme: None,
         },
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
@@ -1911,6 +1913,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
         calendar: CalendarWidget::unstated(WidgetOrigin::Native),
+        // Backlog 5481: not read for this platform yet.
+        rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,

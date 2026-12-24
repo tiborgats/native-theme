@@ -6370,7 +6370,9 @@
       "base": {
         "padding": {
           "top": 2.0,
-          "bottom": 2.0
+          "right": 0.0,
+          "bottom": 2.0,
+          "left": 5.0
         },
         "min_size": [
           "none",
@@ -7717,6 +7719,71 @@
       "mid_width": 2.0
     },
     "year_field_chars": 17.0
+  },
+  "rich_text": {
+    "origin": "native",
+    "code": {
+      "fill": "none",
+      "stroke": "none"
+    },
+    "code_label": {
+      "family": "Hack",
+      "color": "#232629",
+      "size_px": 13.0,
+      "weight": 400,
+      "style": "normal",
+      "line_height": 16.0,
+      "defined_size": {
+        "pt": 10.0
+      },
+      "centre_baseline": 4.5,
+      "line_gap": 0.0
+    },
+    "bullet": {
+      "fill": "#232629",
+      "corners": 3.0,
+      "min_size": [
+        6.0,
+        6.0
+      ]
+    },
+    "number": {
+      "family": "Noto Sans",
+      "color": "#232629",
+      "size_px": 13.0,
+      "weight": 400,
+      "style": "normal",
+      "line_height": 18.0,
+      "defined_size": {
+        "pt": 10.0
+      },
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
+    },
+    "number_align": "end",
+    "list_indent": 40.0,
+    "bullet_gap": 3.0,
+    "quote": {
+      "fill": "none",
+      "stroke": "none",
+      "margin": {
+        "right": 40.0,
+        "left": 40.0
+      }
+    },
+    "quote_label": {
+      "family": "Noto Sans",
+      "color": "#232629",
+      "size_px": 13.0,
+      "weight": 400,
+      "style": "normal",
+      "line_height": 18.0,
+      "defined_size": {
+        "pt": 10.0
+      },
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
+    }
   },
   "custom_colors": {},
   "custom_metrics": {}
