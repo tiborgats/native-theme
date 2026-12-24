@@ -5059,6 +5059,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (`message_fill`): light Error #eaced2, dark Information #263f4c and dark Success #223f31, all 8 enabled
       fills as K223's run read them (`a_message_is_a_fifth_of_its_status_colour_inside_its_line`). limits.md's
       row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A press kept by a cell's content leaves the current cell) gpui's
+      `widgets::TableMirror`: the mirror takes a cell's press as it bubbles, so content inside the cell that
+      keeps its press (a check box, a button) leaves the current cell, the selection and the wait as they
+      were; no K row records a press on a widget in a cell of KDE's view (`setIndexWidget`). Crate: gpui;
+      size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
+      `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
+      current and selected after it; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed:* probe Q29 measured it (KQ-29.17): a click on a widget set in a cell of KDE's view
+      makes its cell current, selects its row and gives the widget the focus, the view seeing no press. gpui
+      round 26 builds it: a press on a cell's content chooses the cell, the table leaves the focus to content
+      that took or declined it, and a press the content keeps chooses the cell after it with no wait
+      (`TableMirror::kept`); test `a_click_on_a_cells_content_makes_its_cell_current`
+      (`widgets/tests/tables_mirror.rs`), shown failing without each half. limits.md's row is class D.
 
 ### Closed items from Limits: ROADMAP.md
 

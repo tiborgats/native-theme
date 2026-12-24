@@ -5747,13 +5747,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       rule for another scale; gpui lays the edge on a whole device pixel and paints the whole highlight.
       Crate: gpui; size S; checked: K508 read. Run: KDE's `QTableWidget`, a row selected, at 0.5, 0.7, 0.8
       and 0.9: the device row of the selected row's lower and upper edges; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A press kept by a cell's content leaves the current cell) gpui's
-      `widgets::TableMirror`: the mirror takes a cell's press as it bubbles, so content inside the cell that
-      keeps its press (a check box, a button) leaves the current cell, the selection and the wait as they
-      were; no K row records a press on a widget in a cell of KDE's view (`setIndexWidget`). Crate: gpui;
-      size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
-      `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
-      current and selected after it; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A fourth quick press near the third pairs with it; a right press
       after a left press on another row starts its own wait) gpui's `widgets::PressSeen`,
       `widgets::TableMirror`, `widgets::Sidebar` and the showcase's List: a press pairs with the press just

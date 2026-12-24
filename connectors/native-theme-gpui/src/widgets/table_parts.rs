@@ -74,6 +74,9 @@ pub(super) struct CurrentCell {
     pub(super) chosen: bool,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
+    /// What a press on it tells its table before its content hears it, the
+    /// content then keeping it or not.
+    pub(super) reach: Option<CellPress>,
     /// What a release over it tells its table.
     pub(super) release: Option<CellRelease>,
 }
@@ -1003,6 +1006,7 @@ impl TableParts {
             current: cell.current && !self.unfocused && !self.disabled,
             paddings: self.padding,
             press: cell.press,
+            reach: cell.reach,
             release: cell.release,
         }
     }
@@ -1056,6 +1060,8 @@ pub struct TableCell {
     paddings: Edges<Pixels>,
     /// What a press on it tells its table.
     press: Option<CellPress>,
+    /// What a press on it tells its table before its content hears it.
+    reach: Option<CellPress>,
     /// What a release over it tells its table.
     release: Option<CellRelease>,
 }
@@ -1082,6 +1088,9 @@ impl RenderOnce for TableCell {
             .right(back(pad.right))
             .bottom(back(pad.bottom))
             .left(back(pad.left))
+            .when_some(self.reach, |whole, reach| {
+                whole.capture_any_mouse_down(move |event, window, cx| reach(event, window, cx))
+            })
             .when_some(self.press, |whole, press| {
                 whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
             })

@@ -5738,3 +5738,175 @@ fn below_scale_one_a_rows_line_is_the_scales_share_of_the_grid(base: &mut TestAp
         }
     }
 }
+
+/// A table of four rows of two columns, in column 1 content that keeps
+/// its press (row 0), a field taking the focus (row 1), a check box
+/// (row 2) and a button (row 3), telling how often each was acted on.
+struct Boxed {
+    parts: TableParts,
+    field: gpui::FocusHandle,
+    checked: Rc<Cell<bool>>,
+    clicks: Rc<Cell<usize>>,
+}
+
+/// A [`Boxed`] table's state.
+type BoxedState = Entity<TableState<TableMirror<Boxed>>>;
+
+impl TableSource for Boxed {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        4
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(120.))
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let content = match (row_ix, col_ix) {
+            (0, 1) => div()
+                .debug_selector(|| "boxed-keeps".into())
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child("Keep")
+                .into_any_element(),
+            (1, 1) => div()
+                .id("boxed-field")
+                .debug_selector(|| "boxed-field".into())
+                .track_focus(&self.field)
+                .child("Field")
+                .into_any_element(),
+            (2, 1) => {
+                let checked = self.checked.clone();
+                div()
+                    .debug_selector(|| "boxed-check".into())
+                    .child(
+                        Checkbox::new("boxed-check")
+                            .label("Box")
+                            .checked(checked.get())
+                            .on_change(move |value, _, _| checked.set(*value)),
+                    )
+                    .into_any_element()
+            }
+            (3, 1) => {
+                let clicks = self.clicks.clone();
+                div()
+                    .debug_selector(|| "boxed-button".into())
+                    .child(
+                        Button::new("boxed-button")
+                            .label("Push")
+                            .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
+                    )
+                    .into_any_element()
+            }
+            _ => format!("Cell {row_ix} {col_ix}").into_any_element(),
+        };
+        self.parts.cell(content, false)
+    }
+}
+
+/// KQ-29.17: a click on a widget in a cell of KDE's view
+/// (`setIndexWidget`) makes its cell current, selects its row and gives the
+/// widget the focus, which acts on it; the view itself sees no press. So a
+/// press on a cell's content chooses its cell as a press on the cell does,
+/// also where the content keeps the press; a field taking the focus keeps
+/// it; and the check box and the button act.
+#[gpui::test]
+fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let checked = Rc::new(Cell::new(false));
+    let clicks = Rc::new(Cell::new(0));
+    let field: Rc<RefCell<Option<gpui::FocusHandle>>> = Rc::default();
+    let held: Rc<RefCell<Option<BoxedState>>> = Rc::default();
+    let (source_checked, source_clicks, keep) = (checked.clone(), clicks.clone(), held.clone());
+    let kept_field = field.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let (checked, clicks) = (source_checked.clone(), source_clicks.clone());
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let own = parts.clone();
+            let field = kept_field.clone();
+            let state = window.use_keyed_state("boxed", cx, |window, cx| {
+                let handle = cx.focus_handle();
+                *field.borrow_mut() = Some(handle.clone());
+                let source = Boxed {
+                    parts: own,
+                    field: handle,
+                    checked,
+                    clicks,
+                };
+                TableMirror::state(source, window, cx)
+            });
+            *keep.borrow_mut() = Some(state.clone());
+            let table = TableMirror::data_table(&state, cx);
+            div()
+                .w(px(300.))
+                .h(px(220.))
+                .child(TablePlace::new(&state, &parts, table.bordered(true), cx))
+                .into_any_element()
+        }),
+    );
+    cx.update(|window, _| window.activate_window());
+    redraw(cx);
+    let state = held.borrow().clone().expect("the table was drawn");
+    let doubles = Rc::new(Cell::new(0));
+    let told = doubles.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&state, move |_, event: &TableEvent, _| {
+            if matches!(
+                event,
+                TableEvent::DoubleClickedRow(_) | TableEvent::DoubleClickedCell(..)
+            ) {
+                told.set(told.get() + 1);
+            }
+        })
+        .detach();
+    });
+    let field = field.borrow().clone().expect("the field's handle");
+    let table = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
+    for (name, row) in [
+        ("boxed-keeps", 0),
+        ("boxed-field", 1),
+        ("boxed-check", 2),
+        ("boxed-button", 3),
+    ] {
+        let at = bounds(cx, name).center();
+        cx.simulate_click(at, Modifiers::default());
+        redraw(cx);
+        let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
+        let selection = cx.update(|_, cx| state.read(cx).selection());
+        assert_eq!(
+            (current, selection),
+            (Some((row, 1)), TableSelection::Row(row)),
+            "{name}: its cell current, its row selected"
+        );
+        let focused = cx.update(|window, cx| window.focused(cx));
+        assert!(
+            focused.as_ref() != Some(&table),
+            "{name}: the table took the content's focus"
+        );
+        // The connector's check box takes no focus on a press, so the
+        // field keeps it; the button takes it.
+        match row {
+            1 | 2 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
+            3 => assert!(
+                focused.is_some() && focused != Some(field.clone()),
+                "{name}: the button's focus"
+            ),
+            _ => {}
+        }
+    }
+    assert!(checked.get(), "the box was toggled");
+    assert_eq!(clicks.get(), 1, "the button was clicked");
+    assert_eq!(doubles.get(), 0, "no double click told");
+}
