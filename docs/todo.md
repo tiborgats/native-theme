@@ -2050,6 +2050,46 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       fractional scale; `ios-13`'s and `material`'s `layout.overlay_dialog_placement` follows, `None` until then.
       Crate: native-theme; size S; checked: kde-more.md K412, K269; release in the sorting: 0.8.5.
 
+### Model: a press outside an open context menu (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K705) The other desktops' dismissal of a context menu by a press outside it
+      (`layout.context_menu_dismissal`, `ContextMenuDismissal`). KDE's is built: a right or left press outside
+      the open menu closes it and is used up, neither the press nor its release reaching a widget, the focus kept
+      (K705, K706), `OutsidePressConsumed` in `presets/kde.rs` (core round 49). Left: what GTK 4, WinUI and AppKit
+      do with that press (closes the menu and reaches the widget under it, or is used up), by a recording per
+      platform; their presets' `layout.context_menu_dismissal` follows, `None` until then. Crate: native-theme;
+      size S; checked: kde-more.md K705, K706, the test `a_patch_states_the_context_menu_dismissal`; release in
+      the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K705) iOS's and Material's dismissal of a context menu by a touch outside it, as the
+      0.8.4 entry above for the desktops: UIKit's context menu and Compose's `DropdownMenu`; `ios-13`'s and
+      `material`'s `layout.context_menu_dismissal` follows, `None` until then. Crate: native-theme; size S;
+      checked: kde-more.md K705, K706; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K705) The gpui connector's context menu does not read `layout.context_menu_dismissal`:
+      under kde-breeze (`OutsidePressConsumed`) a right or left press outside the open menu must close it and
+      reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
+      toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
+      49 (M2); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
+      as the gpui entry above. Crate: egui; size S; checked: core round 49's field, the review of round 49 (M2);
+      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K705) The iced connector's context menu does not read `layout.context_menu_dismissal`,
+      as the gpui entry above. Crate: iced; size S; checked: core round 49's field, the review of round 49 (M2);
+      release in the sorting: 0.8.3.
+
+### Model: a part's clip on whole device pixels (2026-12-24)
+
+- [ ] [error 0.8.3] (KDE K449) The gpui connector does not read `PartStyle::clip`: kde-breeze's table cells state
+      a pen of 1 at the inset 0 under `PartClip::DevicePixelBox` since core round 49, so a connector that reads
+      `stroke_inset` and not `clip` draws half the pen outside the cell (at scales 1 and 2 it drew the cell's line
+      right before). Lay the fill and the stroke under the clip, a mask of whole device pixels each pixel inside
+      keeping its coverage (`qt_clip_rect`; K449, K734 to K738). Crate: gpui; size S; checked: the review of round
+      49 (S5), the test `a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels`; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K449) The egui connector does not read `PartStyle::clip`, as the gpui entry above.
+      Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
+      Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
+
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
 Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
@@ -6332,20 +6372,16 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### Model: the part of a check box its focus ring surrounds (2026-11-24)
 
-- [ ] [error 0.8.3] (backlog 5875) Breeze draws a keyboard-focused check box's or radio button's band around the
-      indicator alone, not around the label (*platform-facts: which part of a control the
-      focus ring surrounds*, the issue #4 note, from `breezestyle.cpp` at Breeze f0b1d753), where
-      the egui connector rings a check box's, a radio button's and a slider's whole response
-      (the same entry); adwaita and windows-11 ring the box of the indicator and its label,
-      which `CheckboxParts` has no part for (*0.8.0's platform units: what has no source yet*,
-      the **adwaita** focus-ring item and its **windows-11** paragraph). The model has a
-      per-part `PartStyle::focus`, which adwaita states on the primary button, the switch, the
-      slider thumb, a segment and the expander header (8e78e9d0c) and no preset on a check box
-      or a radio button: no field says which part of a check box or a radio button the ring
-      goes around, so a connector cannot draw Breeze's indicator ring and its neighbours'
-      whole-control ring alike. Whether a stated `checkbox.indicator` focus is that field, or
-      the model needs a part for the whole control, is to be settled with the facts question
-      above and the platform-units item, and then stated per platform from its source.
+- [ ] [error 0.8.3] (backlog 5875) The egui connector rings a check box's, a radio button's and a slider's whole
+      response (as this entry found it on 2026-11-24, not read again in core round 50), where kde-breeze states
+      Breeze's band on `checkbox.indicator`, `radio.indicator` and `slider.thumb` alone (kde-more.md K139; its
+      KDE part closed in docs/archive/todo_closed.md). Crate: egui; size S; checked: the test
+      `the_focus_rings_the_indicator_and_the_handle` (the KDE preset's tests); release in the sorting: 0.8.3.
+- [ ] [error 0.8.4] (backlog 5875) adwaita and windows-11 ring the box of a check box's or a radio button's
+      indicator and its label (*0.8.0's platform units: what has no source yet*, the **adwaita** focus-ring item
+      and its **windows-11** paragraph), which `CheckboxParts` and `RadioParts` have no part for; the model
+      needs a part for the whole control, or the presets state the ring on the container, to be settled from
+      those platforms' sources. Crate: native-theme; size M; checked: the entry; release in the sorting: 0.8.4.
 
 ### 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

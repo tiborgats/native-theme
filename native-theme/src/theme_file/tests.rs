@@ -516,6 +516,7 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "min_size",
         "max_size",
         "stroke_inset",
+        "clip",
     ] {
         assert_eq!(
             invalid(ThemePatch::from_toml(&fade(property)))?,

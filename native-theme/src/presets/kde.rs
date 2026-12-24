@@ -8989,9 +8989,12 @@ fn list(
         // cell's edge, 1 device px (K310: the model's 1 px line and K217's 0.5).
         // A table's cells, not the list rows' 0.5005: probe FP2 recorded Breeze's pen of 1 centred
         // on the cell's edge and clipped to the cell, hovered and selected, so its inner half
-        // drawn, 0 to 0.5 inside (K217); probe G8 (K449) the clip on whole device pixels, which
-        // drops the pen's outer passes at every scale and its share of the pixel the edge falls
-        // in at a fractional place (K217 at 0.75: the row the top crosses shows no pen).
+        // drawn, 0 to 0.5 inside (K217); probe G8 (K449) and probe Q30 (K734 to K738, at 1.25
+        // and 1.5) the clip as a mask of whole device pixels, each edge rounded halves up: a pixel
+        // in the mask keeps the pen's and the fill's own coverage, the band beyond the cell's
+        // exact edge included where the edge rounds outward (1.25, a left edge at 151.25: the
+        // band from 150.625 in pixel 151); a pixel outside gets nothing where it rounds inward
+        // (K217 at 0.75: the row the top crosses shows no pen; 1.25, 152.5: pixel 152 untouched).
         .rule(
             table,
             [

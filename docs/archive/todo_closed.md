@@ -986,7 +986,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       *Issue #4 (0.7.2, 2026-11-18, b1fc42ba):* (9) is fixed: kde-breeze and the reader
       state Breeze's band, and the iced and egui connectors and the gpui connector's
       own controls draw it only after a key press.
-  *Closed 2026-12-24, all of it fixed for KDE:* (1), (4), (6) and (9) as above. (2) the reader takes the
+  *Closed 2026-12-24, all of it fixed for KDE:* (1), (4), (6) and (9) as above. (3) went on in "The
+      selection of a view without the focus", closed in this file under its own heading. (2) the reader takes the
       title bars from `[Colors:Header]` and `[Colors:Header][Inactive]` where the scheme has a Header group,
       `[WM]` only where it has none, and kde-breeze states Breeze's Header colours (kde.md R1, D33 to D35;
       180baafd2, a764459b1; test `the_title_bars_are_the_header_set_s_where_there_is_one`). (5) a non-editable
@@ -1343,12 +1344,17 @@ and many have since drifted, as the archive's [README](README.md) warns.
       macOS's `NSBox` 5 — awaits the maintainer's ruling on whether a group box
       is the model's card.
   *Closed 2026-12-24, settled by logic and fixed for KDE (`GroupBoxWidget` and kde-breeze's values, 72e9a8795):*
-      a group box is not the model's card. On KDE the two differ in every drawn value: a `QGroupBox` is the menu's
-      fill #f4f5f5 / #1c1f22 in a 1 px `frameOutlineColor` line #c6c8c9 / #4c4e51, corners 5, no shadow, no hover
-      or focus look, with a centred title (kde-more.md K112, K113), where Kirigami's `Card` is the View set's
-      #ffffff / #141618 (§2.26), and a card has no title whose place a field would give. One widget could state
-      only one of the two, so the model holds a group box of its own beside the card (`GroupBoxWidget`: its frame
-      part, `title_align`, `title_padding`; KDE spec §2.7), and kde-breeze states each from its own source: the
+      a group box is not the model's card. On KDE the two share their corners (5), their line's width (1) and their
+      padding (7 inside the line), and differ in the rest: a `QGroupBox` is the menu's fill #f4f5f5 / #1c1f22 in a
+      1 px `frameOutlineColor` line #c6c8c9 / #4c4e51 with no shadow (kde-more.md K112, K113), where Kirigami's
+      `Card` is the View set's #ffffff / #141618 in a line #ced1d4 with Kirigami's shadow layers (§2.26); and a
+      group box has a title, centred above its content, whose alignment and padding (`title_align`,
+      `title_padding`) a card has no use for. A card variant would carry those title fields and a second fill,
+      line and shadow under one widget for one platform's sake, so the model holds a group box of its own beside
+      the card (`GroupBoxWidget`: its frame part, `title_align`, `title_padding`; KDE spec §2.7), and kde-breeze
+      states each from its own source (correction of core round 50: the close's first reasoning said the two
+      differ in every drawn value and that one widget could state only one of them; neither holds, the review of
+      round 49, S1): the
       content 8 from the outer edge, 7 inside the 1 px line (K114; the entry's 8 is the outer edge's), the title 5
       below the line and 1 from its sides, the content 10 below the title (test
       `kde_s_group_box_is_qt_widgets_frame_with_a_centred_title`). What is left, the other platforms' group box,
@@ -2087,8 +2093,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (offset -0.5005) (kde-more.md K139); the label gets its own 1 px line under its text, on any focus (K205).
       The model registers the shape by the part that carries it: kde-breeze states the ring on
       `checkbox.indicator`, `radio.indicator` and `slider.thumb` (test
-      `the_focus_rings_the_indicator_and_the_handle`). A keyboard-focused tab gets no band but one 1 px Highlight
-      line under the current tab's label (K164, K252; tests `a_tab_s_label_and_focus_line_follow_k252`,
+      `the_focus_rings_the_indicator_and_the_handle`). A keyboard-focused tab gets no band but one 1 px line, #3daee9,
+      under the current tab's label (K164, K252, where Highlight and DecorationFocus are both #3daee9; the preset
+      follows DecorationFocus; tests `a_tab_s_label_and_focus_line_follow_k252`,
       `a_focused_tab_draws_a_line_under_its_label`). `docs/platform-facts.md` §2.1.5's KDE cells say both (core
       round 49). What is left, the other platforms' part, stands in docs/todo.md as `[error 0.8.4] (backlog 558)`
       and `[error 0.8.5] (backlog 558)`.
@@ -5879,6 +5886,30 @@ platform (`native-theme/src/watch/`).
       kde-more.md K173 to K176, measured), so one font has one line box (test
       `every_text_style_states_qt_s_text_line`). The spec's rule (`docs/archive/v0.8.0-spec.md` §4) gives a line
       height only where the source states none, so it does not reach these.
+
+### Closed items from Model: the part of a check box its focus ring surrounds (2026-11-24)
+
+- [x] [error 0.8.3] (backlog 5875) Breeze draws a keyboard-focused check box's or radio button's band around the
+      indicator alone, not around the label (*platform-facts: which part of a control the
+      focus ring surrounds*, the issue #4 note, from `breezestyle.cpp` at Breeze f0b1d753), where
+      the egui connector rings a check box's, a radio button's and a slider's whole response
+      (the same entry); adwaita and windows-11 ring the box of the indicator and its label,
+      which `CheckboxParts` has no part for (*0.8.0's platform units: what has no source yet*,
+      the **adwaita** focus-ring item and its **windows-11** paragraph). The model has a
+      per-part `PartStyle::focus`, which adwaita states on the primary button, the switch, the
+      slider thumb, a segment and the expander header (8e78e9d0c) and no preset on a check box
+      or a radio button: no field says which part of a check box or a radio button the ring
+      goes around, so a connector cannot draw Breeze's indicator ring and its neighbours'
+      whole-control ring alike. Whether a stated `checkbox.indicator` focus is that field, or
+      the model needs a part for the whole control, is to be settled with the facts question
+      above and the platform-units item, and then stated per platform from its source.
+  *Closed 2026-12-24, fixed for KDE (kde-breeze 7a066f977; core round 50, the review of round 49, S6):* the
+      facts question above is backlog 558, closed for KDE in core round 49: Breeze rings the indicator, the
+      circle and the handle alone (kde-more.md K139), and kde-breeze states the ring on `checkbox.indicator`,
+      `radio.indicator` and `slider.thumb` (test `the_focus_rings_the_indicator_and_the_handle`): a stated
+      part's focus is the field that says which part the ring goes around. What is left stands in docs/todo.md
+      as `[error 0.8.3] (backlog 5875)` (the egui connector's whole-response ring) and `[error 0.8.4] (backlog
+      5875)` (adwaita's and windows-11's whole-control ring).
 
 ### Closed items from 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

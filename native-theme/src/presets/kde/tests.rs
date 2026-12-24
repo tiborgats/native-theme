@@ -13447,7 +13447,9 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
 /// ([`qt_clip_rect`]), gives K217's edge pixel at scales 1 and 2 and its scale row's at 0.75 and
 /// 0.5, the thin drawer's at 1 and below and the wide pen's at 2. The pixel outside the edge keeps
 /// the view's base: the pen's outer passes are cut. At 0.75 the cell's top falls on device row
-/// 22.5 and row 22 shows no pen and no fill (K217's scale row: #ffffff).
+/// 22.5 and row 22 shows no pen and no fill (K217's scale row: #ffffff). Core round 50 (probe
+/// Q30, K734 to K738): at 1.25 and 1.5 the edges at every fraction those scales give, the near
+/// and the far edge at a half among them.
 #[test]
 fn a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels() -> TestResult {
     let [light, _] = both_schemes();
@@ -13519,6 +13521,71 @@ fn a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels() -> TestResu
             );
         }
     }
+    // Probe Q30 (K734, K735, K738): G8's cell with its left edge at 120 to 123 and its right
+    // edge at 220 to 223 at 1.25 and 1.5, every fraction those scales give, light, grid off:
+    // device column, measured pixel; `base` where the pixel lies outside the clip, which must be
+    // untouched exactly. Inside, each channel within one 8-bit step (Q30: Qt's own replay of the
+    // recorded paint meets its grab within two; 19 of the 24 pixels here exact, 5 one step off in
+    // one channel). The far edge at a half, 277.5 at 1.25 and 331.5 at 1.5, tells the clip's
+    // rounding halves up from any other: pixel 277 inside, 278 outside.
+    let q30 = [
+        (1.25, [120.0, 220.0], [(149, base), (150, 0x81caf1)]),
+        (1.25, [121.0, 220.0], [(150, base), (151, 0x6ac0ed)]),
+        (1.25, [122.0, 220.0], [(152, base), (153, 0xb6e0f6)]),
+        (1.25, [123.0, 220.0], [(153, base), (154, 0x9bd5f3)]),
+        (1.25, [120.0, 220.0], [(274, 0x81caf1), (275, base)]),
+        (1.25, [120.0, 221.0], [(275, 0x9bd5f3), (276, base)]),
+        (1.25, [120.0, 222.0], [(277, 0x5ebcec), (278, base)]),
+        (1.25, [120.0, 222.0], [(276, 0xb6e0f6), (277, 0x5ebcec)]),
+        (1.25, [120.0, 223.0], [(278, 0x6ac0ed), (279, base)]),
+        (1.5, [120.0, 220.0], [(179, base), (180, 0x73c4ee)]),
+        (1.5, [121.0, 221.0], [(181, base), (182, 0xa9dbf5)]),
+        (1.5, [121.0, 221.0], [(330, 0xa9dbf5), (331, 0x5ebcec)]),
+    ];
+    let mut misses = Vec::new();
+    for (scale, [left, right], pixels) in q30 {
+        let laid = [left, 30.0, right - left, 30.0];
+        let [x, y, w, h] = laid;
+        let mut outline = crate::QtPath::default();
+        outline.add_rect(laid);
+        let mut pen_path = crate::QtPath::default();
+        pen_path.add_rect([x + inset, y + inset, w - 2.0 * inset, h - 2.0 * inset]);
+        let device = crate::DevicePixels::new(0, 0, 599, 299);
+        let clip = crate::qt_clip_rect(&outline, scale, [0.0; 2], device).ok_or("no clip")?;
+        let brush =
+            crate::qt_fill_path(&outline, crate::QtFillRule::OddEven, scale, [0.0; 2], clip)
+                .ok_or("no brush")?;
+        let pen = crate::qt_pen_path(
+            &pen_path,
+            scale,
+            [0.0; 2],
+            width,
+            crate::QtPenJoin::default(),
+            device,
+            clip,
+        )
+        .ok_or("no pen")?;
+        let row = (scale * (y + h / 2.0)) as i64;
+        for (column, measured) in pixels {
+            let filled = crate::qt_raster_composite([r, g, b], fill8, brush.passes_at(column, row))
+                .ok_or("no fill pixel")?;
+            let [pr, pg, pb] = pen
+                .composite(filled, line8, column, row)
+                .ok_or("no pen pixel")?;
+            let laid = u32::from_be_bytes([0, pr, pg, pb]);
+            let [_, mr, mg, mb] = measured.to_be_bytes();
+            let off = [(pr, mr), (pg, mg), (pb, mb)]
+                .iter()
+                .any(|(laid, measured)| laid.abs_diff(*measured) > 1);
+            let outside = measured == base && laid != base;
+            if off || outside {
+                misses.push(format!(
+                    "{scale} {left} {right} {column}: {laid:06x} {measured:06x}"
+                ));
+            }
+        }
+    }
+    assert_eq!(misses, Vec::<String>::new());
     Ok(())
 }
 
