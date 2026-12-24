@@ -908,8 +908,8 @@ where
             }
         }
         // iced's field gives up the focus at Escape and keeps the key; Qt's
-        // passes it on, to a dialog that it closes (`QWidgetLineControl::
-        // processKeyEvent`, `QDialog::keyPressEvent`, Qt 6.12.1).
+        // passes it on, to a dialog that it closes (kde-more.md K264, K359:
+        // a line edit ignores Escape, one press closes its `QDialog`).
         if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
             && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
         {

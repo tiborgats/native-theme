@@ -949,7 +949,10 @@ pub(crate) const K257: [(f32, [f32; 3]); 9] = [
 /// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt
 /// and scales 1, 1.25 and 2, the bar laid out under a
 /// [`crate::widgets::window_scale`]; skipped where the face is not static
-/// Noto Sans Regular.
+/// Noto Sans Regular. The same where the theme states
+/// `typography.text_metrics` `QtFontMetrics` and no
+/// `typography.font_whole_pixels` (review 45, S1): the width is the
+/// metrics' rule, not the whole pixels'.
 #[test]
 fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
     if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
@@ -957,8 +960,12 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
         return Ok(());
     }
     let mut wrong = Vec::new();
-    for (points, widths) in K257 {
-        let r = crate::widgets::drop_down::tests::kde_at_points(points);
+    for ((points, widths), whole) in K257
+        .into_iter()
+        .flat_map(|reading| [(reading, Some(true)), (reading, None)])
+    {
+        let mut r = crate::widgets::drop_down::tests::kde_at_points(points);
+        r.typography.font_whole_pixels = whole;
         let style = r.tab.label(WidgetState::NONE);
         for scale in [1.0_f32, 1.25, 2.0] {
             let labels: Vec<El<'static>> = LABELS
@@ -989,7 +996,8 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
                 .collect();
             if found != want {
                 wrong.push(format!(
-                    "{points} pt at {scale}: (label, tab) {found:?}, Qt {want:?} ({tabs:?})"
+                    "{points} pt at {scale}, whole pixels {whole:?}: (label, tab) {found:?}, Qt \
+                     {want:?} ({tabs:?})"
                 ));
             }
         }
@@ -1310,8 +1318,9 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
     Ok(())
 }
 
-/// The wheel over the strip chooses tabs, as `QTabBar::wheelEvent` does
-/// under Breeze: a whole line, up or left the tab before, down or right
+/// The wheel over the strip chooses tabs, as `TabBar`'s doc states (not
+/// measured, the `[measure 0.8.3] (KDE K243)` entry, item 6): a whole
+/// line, up or left the tab before, down or right
 /// the one after, not swapped from right to left, stopping at the ends; a
 /// turn up or down is kept at an end, one sideways passes on, and lines
 /// add up to whole ones; a touchpad's stroke on a strip that cannot move

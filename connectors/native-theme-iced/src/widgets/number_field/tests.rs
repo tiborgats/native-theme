@@ -854,8 +854,8 @@ fn refused_text_leaves_the_field_as_it_was() -> TestResult {
 /// Leaving the field takes what was typed as Enter does: by a press
 /// elsewhere, by an operation, and with the window's focus. Escape is not
 /// a way out: the field passes it on and keeps the focus and the text, as
-/// Qt's line edit in a spin box does (`QWidgetLineControl::processKeyEvent`
-/// ignores it, Qt 6.12.1).
+/// KDE's spin box does (kde-more.md K270: `QSpinBox` ignores Escape, the
+/// value, the text and the focus stay).
 #[test]
 fn leaving_the_field_takes_the_number() -> TestResult {
     let r = kde();

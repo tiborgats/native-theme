@@ -33,7 +33,7 @@ mod tests;
 const LONG: u32 = 10;
 
 /// How many parts a wheel's notch has: what a wheel sends is summed in
-/// them until it makes a notch (`QWheelEvent::angleDelta`).
+/// them until it makes a notch (K243: eight events of 15 give one step).
 const NOTCH: f32 = 120.0;
 
 /// How many logical pixels of a touchpad's scroll are one notch: 12 of a
@@ -244,9 +244,10 @@ where
         self
     }
 
-    /// How many digits stand after the separator, as
-    /// `QDoubleSpinBox::decimals` says: a number is rounded to them, and a
-    /// digit typed past them is refused. Unset, a number is written as `T`
+    /// How many digits stand after the separator, as KDE's double spin
+    /// box's decimals do (not measured: the `[measure 0.8.3] (KDE K243)`
+    /// entry, item 1): a number is rounded to them, and a digit typed past
+    /// them is refused. Unset, a number is written as `T`
     /// writes itself; a whole number has none either way.
     #[must_use]
     pub fn decimals(mut self, decimals: u8) -> Self {

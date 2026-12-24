@@ -328,8 +328,8 @@ fn the_header_by_state() -> TestResult {
     assert!(near(px(&window, &shot, corner.0, corner.1), pressed, 2.0));
     let _ = send(&mut window, release(), at(header.center()));
     assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "sorted at the release");
-    // Pressed on one section and released on another: no sort
-    // (`QHeaderView::mouseReleaseEvent`).
+    // Pressed on one section and released on another: no sort (the
+    // `[measure 0.8.3] (KDE K243)` entry, item 7).
     let other = *headers.get(1).ok_or("no second header")?;
     let _ = send(&mut window, press(), at(header.center()));
     let _ = send(&mut window, release(), at(other.center()));
@@ -804,8 +804,8 @@ fn the_header_follows_the_horizontal_scroll() -> TestResult {
     Ok(())
 }
 
-/// The keys as `QTableView::moveCursor` moves a table's current cell, rows
-/// selected: Home and End alone move the column and leave the row (taken,
+/// The keys as KDE's table moves its current cell, rows selected (K271,
+/// K296): Home and End alone move the column and leave the row (taken,
 /// nothing sent); Control with Home or End the first or the last row; Page
 /// Up and Page Down by the view; with no row chosen each key chooses the
 /// first.
@@ -968,8 +968,9 @@ fn a_page_from_a_table_scrolled_part_of_a_row() -> TestResult {
     Ok(())
 }
 
-/// Page Up as `QTableView::moveCursor` takes it with the grid shown: the
-/// selected row's visual rectangle is a row less its grid line, so from
+/// Page Up with the grid shown, as read of KDE's table (not measured: the
+/// `[measure 0.8.3] (KDE K243)` entry, item 4): the selected row's visual
+/// rectangle is a row less its grid line, so from
 /// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
 /// row with no line under it would land on row 11 (the I11 review's case).
 #[test]
@@ -5551,10 +5552,20 @@ fn edge_table(
     rows: usize,
     height: Length,
 ) -> Result<Window<'static>, Box<dyn std::error::Error>> {
-    let r = kde();
+    edge_table_of(&kde(), dy, scale, rows, height)
+}
+
+/// [`edge_table`] of the theme `r`.
+fn edge_table_of(
+    r: &ResolvedTheme,
+    dy: f32,
+    scale: f32,
+    rows: usize,
+    height: Length,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
     let columns = vec![Column::new(label("Name")).width(Length::Fixed(100.0))];
     let rows = (0..rows).map(|_| vec![label("Cell")]).collect();
-    let table: El<'static> = Table::new(&r, columns, rows, Some(1), |_| ())?
+    let table: El<'static> = Table::new(r, columns, rows, Some(1), |_| ())?
         .grid(false)
         .stripes(true)
         .height(height)
@@ -5770,5 +5781,58 @@ fn above_one_rows_lie_on_device_rows_only_under_qts_rule() -> TestResult {
         }
         assert_eq!(blended.is_empty(), whole, "{rule:?}: {blended:?}");
     }
+    Ok(())
+}
+
+/// Review 45, minor 4: where the theme states no selected row's edge fills
+/// (`list.selected_edge_fills` unstated, kde-breeze's other data kept), the
+/// device row holding a selected row's edge takes no tint: the look asks
+/// none ([`edge_tint`] gives `None` at every scale, edge and cover), and at
+/// 0.9, 0.75, 0.6, 1.25 and 1.5, from 0 to 9 below the window's top, an
+/// edge row where kde-breeze's stated fills draw probe Q32's tint is
+/// another colour in some case.
+#[test]
+fn a_selected_row_s_edge_takes_no_tint_where_no_fills_are_stated() -> TestResult {
+    let r = kde();
+    let mut plain = kde();
+    plain.list.selected_edge_fills = None;
+    let (stated, unstated) = (table_look(&r, true)?, table_look(&plain, true)?);
+    let chosen = Chosen {
+        alternate: true,
+        pointer: 0,
+        view: 0,
+    };
+    assert!(unstated.edge_fills.is_none());
+    assert!(edge_tint(&stated, chosen, 0.75, RowEdge::Top, 0.75).is_some());
+    for scale in [0.9_f32, 0.75, 0.6, 1.25, 1.5] {
+        for edge in [RowEdge::Top, RowEdge::Bottom] {
+            for cover in [0.25_f32, 0.5, 0.75] {
+                assert_eq!(edge_tint(&unstated, chosen, scale, edge, cover), None);
+            }
+        }
+    }
+    let mut untinted = 0;
+    for scale in [0.9_f32, 0.75, 0.6, 1.25, 1.5] {
+        for dy in 0..10_u8 {
+            let mut tinted = edge_table_of(&r, f32::from(dy), scale, 3, Length::Shrink)?;
+            let mut window = edge_table_of(&plain, f32::from(dy), scale, 3, Length::Shrink)?;
+            let cell = selected_cell(&window)?;
+            let (shot, tinted_shot) = (window.shot(scale), tinted.shot(scale));
+            let (edges, x) = edge_rows_of(cell, scale, 0.0);
+            for (edge, row, cover) in edges {
+                let Some(want) = q32_light_unfocused(scale, edge, cover) else {
+                    continue;
+                };
+                let (got, tint) = (
+                    window.pixel(&shot, scale, x, row),
+                    tinted.pixel(&tinted_shot, scale, x, row),
+                );
+                if tint == Some(want) && got != tint {
+                    untinted += 1;
+                }
+            }
+        }
+    }
+    assert!(untinted > 0, "no edge row where the tint is left out");
     Ok(())
 }

@@ -664,3 +664,31 @@ fn two_held_presses_in_one_batch_click_once_each() -> TestResult {
     assert_eq!(batch(&mut window, &[down]), 0, "Down clicks nothing");
     Ok(())
 }
+
+/// Review 45, minor 3: a press an overlay held that its window never asked
+/// for (an overlay outside the window took it) is not the window's once
+/// another event lies at its address: the later event is not handed to the
+/// overlays again, and the same press there still is.
+#[test]
+fn a_press_left_held_is_not_another_event_at_its_address() {
+    const WINDOW: usize = 7;
+    let mut event = alt("c");
+    let press = std::ptr::from_ref(&event).addr();
+    HELD.with(|held| {
+        held.borrow_mut().push(Held {
+            press,
+            window: WINDOW,
+            event: event.clone(),
+        });
+    });
+    event = crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Character("a".into()),
+        Some("a"),
+        false,
+        Modifiers::empty(),
+    );
+    assert!(!deferred(&event, WINDOW), "a typed letter at the address");
+    event = alt("c");
+    assert!(deferred(&event, WINDOW), "the press held there");
+    assert!(!deferred(&event, WINDOW), "asked once");
+}

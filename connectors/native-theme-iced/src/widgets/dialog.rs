@@ -508,14 +508,18 @@ pub(super) fn middle_down(spare: f32, odd_above: bool) -> f32 {
 }
 
 /// How far down a title (`odd_above`) or the close button beside it stands
-/// in a header `spare` higher than it: [`middle_down`] where the theme
-/// states Kirigami's title placement (`half_up`, `dialog.title_placement`
-/// `RoundedHalfUp`, K269 (4)); else at the exact half, as iced centres.
+/// in a header `spare` higher than it, where the theme states Kirigami's
+/// title placement (`half_up`, `dialog.title_placement` `RoundedHalfUp`,
+/// K269 (4)): the title `r(spare / 2)`, `r(v)` being `floor(v + 0.5)`,
+/// [`kirigami_middle`], the same as `ceil((b − ceil(h)) / 2)` beside a box
+/// `b` high, on a fractional height `h` too (K754: h 24.2 to 30.7 beside 34,
+/// 432 of 432), the close button [`middle_down`] with the odd pixel below;
+/// else at the exact half, as iced centres.
 pub(super) fn title_down(spare: f32, odd_above: bool, half_up: bool) -> f32 {
-    if half_up {
-        middle_down(spare, odd_above)
-    } else {
-        (spare / 2.0).max(0.0)
+    match (half_up, odd_above) {
+        (true, true) => kirigami_middle(spare),
+        (true, false) => middle_down(spare, false),
+        (false, _) => (spare / 2.0).max(0.0),
     }
 }
 

@@ -1468,7 +1468,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   selected row's edge rows take the tint the theme states for the scale,
   the edge and the share of the device row the row covers
   (`list.selected_edge_fills`; kde-breeze K747 to K751), above 1 too,
-  its rows then on whole device rows. A list
+  its rows then on whole device rows under Qt's raster rule
+  (`window_scale_ruled`, `layout.raster_rule`); the share is counted from
+  the window's top with the scroll of the crate's own `widgets::scroll`
+  taken off, and inside iced's own `Scrollable`, whose offset the
+  connector is not told, from the cells' place, so a tint there can be
+  the wrong one or none. A list
   row's hover box and a list's focus rect are cut to the row inset by
   the row highlight's own margins, under kde-breeze (its margin 1) the
   row's rect less 1 on each side, as KDE's (probe G9, K450, K451),
@@ -1781,10 +1786,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **A text's width where KDE sizes a widget by it:** a `widgets::DropDown`
   whose theme states `combo_box.text_end_room` (kde-breeze) is as wide as
   its widest row or placeholder as KDE's Qt measures a text
-  (`QFontMetrics::boundingRect`: the glyphs' boxes in whole pixels on a pen
+  (K251, `QFontMetrics::boundingRect`: the glyphs' boxes in whole pixels on a pen
   in 1/64 px, read from the font by
   `native_theme::fonts::qt_bounding_width`). Where the theme states
-  `typography.font_whole_pixels` (kde-breeze), a `TabBar`'s label and a
+  `typography.text_metrics` `QtFontMetrics` (kde-breeze), a `TabBar`'s label and a
   text-only tool button's are as wide as Qt's natural width of their text
   (`QFontMetrics::size`, `fonts::qt_natural_width`), the tool button with
   `toolbar.button_label_spaces` advances of the space beside it, read in

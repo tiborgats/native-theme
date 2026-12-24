@@ -1605,10 +1605,6 @@ fn lined_cuts(bounds: Rectangle, depths: [f32; 4], drawn: [bool; 4]) -> Vec<Rect
         .collect()
 }
 
-/// The stroke `line` of a part on `bounds` with corners of `radii`, its
-/// centre line `inset` inside the edge where the part states it, over
-/// what is drawn, its alphas times `opacity`: a band of its width along the
-/// inside of the edge, whatever its alignment ([`under_line`]).
 /// The box, its radii and the layer a border band `band` wide (the line's
 /// band at the scale, [`band`]) is drawn on, of a part on `bounds` with
 /// corners of `radii` whose line's centre lies `inset` inside its edge:
@@ -1636,6 +1632,10 @@ fn clipped_band(
     }
 }
 
+/// The stroke `line` of a part on `bounds` with corners of `radii`, its
+/// centre line `inset` inside the edge where the part states it, over
+/// what is drawn, its alphas times `opacity`: a band of its width along the
+/// inside of the edge, whatever its alignment ([`under_line`]).
 fn stroke<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,

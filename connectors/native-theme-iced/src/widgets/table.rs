@@ -960,8 +960,9 @@ where
 /// last one's. A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
-/// sends [`Table::on_sort`]'s message (`QHeaderView::mouseReleaseEvent`
-/// flips the sort indicator only there).
+/// sends [`Table::on_sort`]'s message (KDE's header flips its sort only
+/// there, as read and not measured: the `[measure 0.8.3] (KDE K243)`
+/// entry, item 7).
 ///
 /// A cell is drawn as a list's row is, by the crate's row painter, queried
 /// as a table: `list.row` where it states a fill or a line (an alternate
@@ -2245,8 +2246,9 @@ where
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
                 if state.pressed.is_some() =>
             {
-                // QHeaderView::mouseReleaseEvent flips the sort only where
-                // the release falls on the section pressed.
+                // The sort flips only where the release falls on the
+                // section pressed (the `[measure 0.8.3] (KDE K243)` entry,
+                // item 7).
                 let released = !matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
                 if released
                     && let Some(i) = state.pressed.filter(|i| hovered == Some(*i))

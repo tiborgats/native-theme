@@ -1099,9 +1099,9 @@ pub(crate) struct RowPaint {
     pub(crate) icon: MarkPaint,
 }
 
-/// How far a row's last pixel row stands above its foot: Qt's
-/// `QRect::bottom()` is `top() + height() - 1` (qrect.h at qtbase
-/// v6.12.1), and Page Up measures from it.
+/// How far a row's last pixel row stands above its foot, which Page Up
+/// measures from: one logical pixel (not measured; the `[measure 0.8.3]
+/// (KDE K243)` entry, item 4, holds the probe).
 const QT_RECT_BOTTOM: f32 = 1.0;
 
 /// The keys a view answers while it holds the focus.

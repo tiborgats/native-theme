@@ -2332,26 +2332,36 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       it makes at 0 to 100, not the split); the width is made for at most 18 characters of a range's ends
       (`WIDEST`); typed text is judged as `QSpinBox` and `QDoubleSpinBox` judge it beyond K336's "4x" (the
       signs, group separators and where they are taken, `GROUPED_FROM` 1000, the decimals, an intermediate
-      text). (2) `fade::mix`: `KColorUtils::mix` clamps each channel to 0 to 1 and gives a transparent colour
+      text), a number rounded to the decimals and a digit past them refused (`NumberField::decimals`), and an
+      exponent read (`decimal`: `e` or `E`, a sign, a digit at least; `1e2` pasted is 100). (2) `fade::mix`: `KColorUtils::mix` clamps each channel to 0 to 1 and gives a transparent colour
       where the mixed alpha is not above 0 (K199 reads the mix premultiplied). (3) Qt's `QEasingCurve` follows
       Penner's `easeInOutSine` and `easeInOutQuad`, and its `easeOutExpo` is 1.001 (1 - 2^(-10t)). (4) A
       table's Page Up and Page Down measure from the selected row's rectangle less its grid line (`key_target`;
       K296 and K472 read the pages, not a case where the line decides the row: rows 30 high in a view 299 high,
-      Page Up from row 20, row 10 with the grid, 11 without). (5) A bar's menus (`widgets::menu`): one
+      Page Up from row 20, row 10 with the grid, 11 without), from the row's last pixel row one above its foot
+      (`QT_RECT_BOTTOM`). (5) A bar's menus (`widgets::menu`): one
       current row, drawn pressed while the button is down whichever row the press went down on; a release
       over another row that acts acts and closes the menus, over a separator or a disabled row nothing, over
       no row closes them without acting, from a submenu to its parent closes them, into an open submenu
       nothing; a press of any button or a finger outside every open menu and the bar closes them up to the
       bar and goes no further (K705 and K706 read a context menu's, not a bar's). (6) `TabBar`: a held arrow
-      key's repeats move as presses (K231 reads the presses). Crate: native-theme (facts), iced; size M;
+      key's repeats move as presses (K231 reads the presses); the wheel's whole lines choose the tab before or
+      after, stopping at the ends, not swapped from right to left, kept at an end where turned up or down, a
+      touchpad's pixels scrolling the strip; a press chooses a tab at the press, not at the release. (7)
+      `Table`: a click on a header sorts only where the release falls on the section pressed. Crate:
+      native-theme (facts), iced; size M;
       checked: the coordinator's D10 grep at origin/v0.8.3-iced (19 sites) and the other `qtbase v` citations
       of the crate, each replaced by its K row where one states the claim (K177, K178, K243, K251, K256,
-      K271, K296, K472, platform-facts.md §2.21) or softened to this entry (iced round 45). Run: a probe of
+      K271, K296, K472, platform-facts.md §2.21) or softened to this entry (iced round 45); review 45's M3
+      sites (iced round 46): Escape in a field and in a spin box to K264, K359 and K270, a wheel's notch to
+      K243, the table's keys to K271 and K296, the decimals, the exponent, `QT_RECT_BOTTOM`, the tab bar's
+      wheel and press and the header's release softened to this entry. Run: a probe of
       `QSpinBox` under a touchpad on Wayland and at range ends of 19 and more characters, typed text with
-      signs, separators and decimals; `KColorUtils::mix` at alpha 0 and with channels out of range; the
-      three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a bar's menu
-      pressed and released over each kind of row and pressed outside; a tab bar's held arrow key; release in
-      the sorting: 0.8.3.
+      signs, separators, decimals and exponents; `KColorUtils::mix` at alpha 0 and with channels out of
+      range; the three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a
+      bar's menu pressed and released over each kind of row and pressed outside; a tab bar's held arrow key,
+      its wheel and a touchpad over it, and a press on a tab; a header pressed on one section and released on
+      another; release in the sorting: 0.8.3.
 
 
 ### Model: a part's clip on whole device pixels (2026-12-24)

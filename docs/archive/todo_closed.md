@@ -6584,6 +6584,11 @@ platform (`native-theme/src/watch/`).
       the close button by Kirigami's rule (whole pixels, the odd one above, the header's height rounded up) only
       where the theme states `dialog.title_placement` `RoundedHalfUp`, else at the exact half, as iced centres
       (test `dialog_headers_title_is_kirigamis_only_where_stated`).
+  *Reopened by review 45 (M1) and closed again 2026-12-24 (iced round 46):* the title's place took
+      `ceil((b − h) / 2)` on a fractional height, which K754 refutes; `title_down` now lays it `r((b − h) / 2)`,
+      `r(v)` being `floor(v + 0.5)`, the same as `ceil((b − ceil(h)) / 2)` (tests
+      `a_title_of_a_fractional_height_lies_as_k754_read`, the 25.5 case of
+      `dialog_headers_title_is_kirigamis_only_where_stated`).
 
 - [x] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it

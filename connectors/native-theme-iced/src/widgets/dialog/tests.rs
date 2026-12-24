@@ -1237,6 +1237,42 @@ fn the_title_beside_the_close_button_lies_as_kirigamis_at_every_size() {
         let head = f32::max(h, CLOSE);
         assert_eq!(8.0 + middle_down(head - h, true), y, "h {h}");
         assert_eq!(8.0 + middle_down(head - CLOSE, false), 8.0, "h {h}: close");
+        assert_eq!(
+            8.0 + title_down(head - h, true, true),
+            y,
+            "h {h}: title_down"
+        );
+    }
+}
+
+/// kde-more.md K754 (review 45, M1): beside the close button, 34 high at y
+/// 8, a title of the fractional heights 24.2, 24.6, 25.01, 25.4, 25.5,
+/// 25.9, 26.5, 27.3 and 30.7 lies at y 13, 13, 12, 12, 12, 12, 12, 11 and
+/// 10 where the theme states `RoundedHalfUp`: 8 + r((34 − h) / 2), not
+/// 8 + ceil((34 − h) / 2), which gives 13 at 25.01 to 25.9 and 12 at 27.3;
+/// the close button stays at 8. Where the theme states no placement it is
+/// at the exact half.
+#[test]
+fn a_title_of_a_fractional_height_lies_as_k754_read() {
+    const CLOSE: f32 = 34.0;
+    for (h, y) in [
+        (24.2_f32, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ] {
+        assert_eq!(8.0 + title_down(CLOSE - h, true, true), y, "h {h}");
+        assert_eq!(8.0 + title_down(0.0, false, true), 8.0, "h {h}: close");
+        assert_eq!(
+            title_down(CLOSE - h, true, false),
+            (CLOSE - h) / 2.0,
+            "h {h}"
+        );
     }
 }
 

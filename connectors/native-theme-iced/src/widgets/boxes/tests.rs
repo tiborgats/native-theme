@@ -510,6 +510,23 @@ fn dialog_headers_title_is_kirigamis_only_where_stated() -> TestResult {
             .bounds();
         assert_eq!(title.y, want, "{preset:?}");
     }
+    // K754 (review 45, M1): a title 25.5 high beside 34 stands 4 down under
+    // kde-breeze, r(8.5 / 2), not ceil(8.5 / 2) = 5; 4.25 under adwaita.
+    for (preset, want) in [(Preset::Adwaita, 4.25), (Preset::KdeBreeze, 4.0)] {
+        let r = Model::preset(preset).resolve(&ThemeContext::light());
+        let header = dialog_header(
+            &r,
+            Space::new().width(40.0).height(25.5),
+            Space::new().width(34.0).height(34.0),
+        );
+        let window = Window::new(header, Size::new(200.0, 100.0))?;
+        let title = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no title")?
+            .bounds();
+        assert_eq!(title.y, want, "{preset:?}: 25.5 high");
+    }
     let r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let header = dialog_header(
         &r,

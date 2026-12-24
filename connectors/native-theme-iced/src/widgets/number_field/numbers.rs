@@ -328,8 +328,9 @@ impl<T: FieldNumber> Numbers<T> {
         self.ranged(number)
     }
 
-    /// `text` read as a decimal number, as Qt's `QLocale::toDouble` reads
-    /// one: an optional `+` or `-`, digits, and the separator with digits
+    /// `text` read as a decimal number, as KDE's spin box reads one (not
+    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 1): an
+    /// optional `+` or `-`, digits, and the separator with digits
     /// after it, a digit at least; then an exponent where one is written,
     /// `e` or `E`, an optional sign and a digit at least.
     fn decimal(&self, text: &str) -> Option<T> {
@@ -607,7 +608,8 @@ mod tests {
         assert_eq!(whole.tidied("1..5", 2), ("1..5".to_owned(), 2));
     }
 
-    /// A float reads an exponent, as Qt's `QLocale::toDouble` does: a
+    /// A float reads an exponent, as `decimal` states (not measured: the
+    /// `[measure 0.8.3] (KDE K243)` entry, item 1): a
     /// pasted `1e2` in a range holding 100 is 100, `1E+2` and `+1e2` too;
     /// typed key by key it is refused at `1e`, which no rule keeps
     /// unfinished, as are `1e+` and `e2`, and so is a number beyond the

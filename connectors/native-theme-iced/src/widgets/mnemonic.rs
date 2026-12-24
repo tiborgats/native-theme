@@ -172,9 +172,12 @@ pub(crate) fn defers(
         }
     }
     // Held only where the window can be told, so that a press is never
-    // held and then lost.
+    // held and then lost. A press another event at its address left held
+    // (one that an overlay outside the window took, so the window never
+    // asked) is dropped (review 45, minor 3).
     HELD.with(|held| {
         held.try_borrow_mut().is_ok_and(|mut held| {
+            held.retain(|each| each.press != press || each.event == *event);
             if !held
                 .iter()
                 .any(|each| each.press == press && each.window == window)
@@ -192,15 +195,19 @@ pub(crate) fn defers(
 
 /// Whether an overlay of the window whose tree lies at `window` held
 /// `event` back ([`defers`]), forgotten once asked: the press held at the
-/// event's address, else the first held of an equal event, where the
-/// event reaches the window as a copy.
+/// event's address where it is that event, else the first held of an equal
+/// event, where the event reaches the window as a copy. A press held at
+/// that address that is another event (one left held when an overlay
+/// outside the window took it) is not this one (review 45, minor 3).
 pub(crate) fn deferred(event: &Event, window: usize) -> bool {
     let press = std::ptr::from_ref(event).addr();
     HELD.with(|held| {
         held.try_borrow_mut().is_ok_and(|mut held| {
             let at = held
                 .iter()
-                .position(|each| each.window == window && each.press == press)
+                .position(|each| {
+                    each.window == window && each.press == press && each.event == *event
+                })
                 .or_else(|| {
                     held.iter()
                         .position(|each| each.window == window && each.event == *event)
