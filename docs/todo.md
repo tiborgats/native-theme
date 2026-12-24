@@ -2114,12 +2114,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
       `list.header_line_placement`. Crate: egui-widgets; size S; checked: core round 55's field, the code read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K721) The iced connector's table header (`widgets/table.rs`: `rule_r`, `cut_to`,
-      `section_line_at`, `halved_bottom`, `bottom_line_at`, `above_bottom_line`, `MIRRORED_ONE_RIGHT`) draws
-      K721's rule R, the cut to a section's device span and K454's one column right wherever the header's bottom
-      line is drawn inside or `list.header_separator`'s fill is stated (iced review 44, minor 4), as the gpui
-      entry above; gate them on `list.header_line_placement`. Crate: iced; size S; checked: core round 55's
-      field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 
 ### Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
 
@@ -2161,6 +2155,11 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       (`scale::stated`), under every preset, as the gpui entry above; gate both on `layout.raster_rule`. Crate:
       iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core round 55); release in
       the sorting: 0.8.3.
+      *iced, 2026-12-24 (iced round 45):* not built: the painter (`paint.rs`, `focus_ring.rs`, `slider.rs`,
+      `table.rs`, `mark.rs`) is handed no theme, only a part's `Look` and the scale `window_scale` states, and
+      the public `part_box` and `window_scale` take no datum, so the gate needs a way to carry
+      `layout.raster_rule` to it (a `Look` field set at every `Look::of`, or a datum stated through
+      `window_scale`), a choice of the public API held for the coordinator.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
       shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
@@ -2195,11 +2194,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       natural width and K258's space wherever `typography.font_whole_pixels` is `true`, a field that states the
       size's rounding alone; gate them on `typography.text_metrics`, as the egui entry above. Crate: gpui; size S;
       checked: core round 56's field, the code read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K251) The iced connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
-      `widgets/drop_down.rs` takes K251's bounding width wherever `combo_box.text_end_room` is stated
-      (`look.text_end_room`), `widgets/tab_bar.rs` K257's natural width wherever `typography.font_whole_pixels` is
-      `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui entry above. Crate: iced; size
-      S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K667) The other desktops' mnemonic line on device pixels, where their toolkits draw
       one (`typography.mnemonic_line`, `MnemonicLinePlacement`). KDE's is built: Qt's band from the face's
       underline position and thickness under the unrounded baseline, antialiased on a menu bar's title and solid
@@ -2219,6 +2213,9 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       56), the toolkit's own underline where it is `None`. Crate: gpui, egui-widgets, iced; size S; checked: core
       round 56's field, the code read on `v0.8.3-egui`, `v0.8.3-iced` and `origin/v0.8.3-gpui`; release in the
       sorting: 0.8.3.
+      *iced, 2026-12-24 (iced round 45, 077e784bc):* built: `TextLook::qt_band` is `typography.mnemonic_line`
+      `QtBand` and `qt_line_of` gives no line elsewhere, the connector's own underline drawn there (test
+      `a_theme_that_states_no_qt_band_draws_its_own_line`).
 - [ ] [measure 0.8.4] (KDE K334) The other desktops' end of a date table's weekday names' ground and line on
       device pixels (`calendar.names_end`, `CalendarNamesEnd`). KDE's is built: `KDateTable`'s, at 1 and above
       device column j painted where `j + 0.5 <= s × E` (K269 (1), K334 (1), K356, K357), below 1 the last column

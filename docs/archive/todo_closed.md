@@ -6639,3 +6639,35 @@ platform (`native-theme/src/watch/`).
       `8 + ceil((34 − ceil(h)) / 2)` (K754, 432 of 432 each), while `ceil` on the fractional `h` misses 120 of
       432. `DialogTitlePlacement::RoundedHalfUp`'s doc states both forms and the scales read; the name fits the
       rule on the text's height (review of core round 55, minor 3).
+
+### Closed items from Model: a table header's lines on device pixels (2026-12-24)
+
+- [x] [error 0.8.3] (KDE K721) The iced connector's table header (`widgets/table.rs`: `rule_r`, `cut_to`,
+      `section_line_at`, `halved_bottom`, `bottom_line_at`, `above_bottom_line`, `MIRRORED_ONE_RIGHT`) draws
+      K721's rule R, the cut to a section's device span and K454's one column right wherever the header's bottom
+      line is drawn inside or `list.header_separator`'s fill is stated (iced review 44, minor 4), as the gpui
+      entry above; gate them on `list.header_line_placement`. Crate: iced; size S; checked: core round 55's
+      field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 45, 077e784bc):* `TableLook::qt_lines` is `list.header_line_placement`
+      `AliasedClipped`; rule R, the cuts to a section's device span, the bottom line laid apart above 1 and
+      `MIRRORED_ONE_RIGHT` apply only there; elsewhere a separator stands at its section's trailing edge, uncut
+      and not moved, and ends where the bottom line begins (test
+      `a_header_with_no_placement_stated_has_no_qt_cut_or_shift`; the K721 and K454 tests pass the placement).
+      Review 44's minor 4 entry, merged into this one, closes with it.
+
+### Closed items from Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
+
+- [x] [error 0.8.3] (KDE K251) The iced connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
+      `widgets/drop_down.rs` takes K251's bounding width wherever `combo_box.text_end_room` is stated
+      (`look.text_end_room`), `widgets/tab_bar.rs` K257's natural width wherever `typography.font_whole_pixels` is
+      `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui entry above. Crate: iced; size
+      S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 45, 077e784bc):* `bounding::qt_metrics` (`typography.text_metrics`
+      `QtFontMetrics`) gates K251's bounding width and the whole pixels of 7 x in `widgets/drop_down.rs`, and
+      `bounding::whole_pixels` (that and `font_whole_pixels`) the whole pixels of `tab_bar` (K257's natural
+      width), `segmented`, `drop_down`'s `multiplied` and `marked`'s `TextLook::line`; `button/spaced.rs`
+      `Spaced` takes K257 and K258 only there, else the label's own width and the face's own space
+      (`space_advance`'s `qt`), the sites the review of core round 56 added. Tests
+      `a_tabs_label_is_its_own_width_where_the_theme_measures_not_as_qt`,
+      `a_space_not_asked_as_qt_s_is_the_face_s_own` and
+      `a_drop_down_measures_each_text_once_while_its_paragraph_stays`'s case with the datum unstated.
