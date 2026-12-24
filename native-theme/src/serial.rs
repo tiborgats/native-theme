@@ -1398,7 +1398,7 @@ ruled_widget! {
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
         arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
-        trailing_padding_without_shortcuts;
+        trailing_padding_without_shortcuts, width_columns;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }

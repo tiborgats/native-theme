@@ -2557,7 +2557,7 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
       (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
       bar's padding, the titles' gap and the menu's place from `menu_bar.bar(NONE).padding`, `menu_bar.item_gap` and
-      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4); the sort
+      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4, since core round 64 3 from the label's box, K902); the sort
       arrow from `list.sort_arrow`'s size and pen (K3; K817); the grid and section lines from `list.grid_width` and
       `list.header_separator(NONE).min_size[0]` (K4; K818); the title-to-close gap from `dialog.title_close_gap` (K5;
       K833); a drop-down's placeholder from `combo_box.placeholder` (K7; K820); the date picker's panel from
@@ -2620,28 +2620,26 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (kde-breeze, trace 699) presets/kde.rs, values no row holds: kde-breeze states these from a
       source read or the platform-facts sections alone, and no K, U, D or B row holds them (core round 63, item 3,
-      after the review of round 62, M1): `button.body(NONE).focus` corners 5 and no inner line, and
-      `combo_box.field(NONE).focus` corners 5, no inner line and offset 0 (K139 reads the check box, the radio button
-      and the slider; K825 the push button's ring outside, not its radius); `window.title_bar(maximized).fill` and
-      `window.frame(maximized).fill` (K105 reads the corners, line and shadow, D33 the active title bar);
-      `button.icon_text_gap` 4; `colors.view.foreground_muted` #707d8a / #a1a9b1; `icons.set` freedesktop;
-      `progress_bar.fill.stroke_inset` and `slider.active_track.stroke_inset` 0.5; `switch.label_gap` 4,
-      `label_gap_stretches` false and `label_side` trailing. Each is an error until a row holds it or the value
-      changes (`combo_box.list`'s margins left this list in core round 64: K132's measured rows hold all four).
-      Crate: native-theme; size M; checked: the work folder's `platform-measure/kde/trace-699.md`, K105,
-      K132, K139, K825, D33. Run: probe Q40: a `QPushButton` and a `QComboBox` focused by Tab (the ring's corners and
-      inner edge), a maximized window's title bar and frame under KWin (the asset run), a `QPushButton` with an icon
-      and text (the gap), a `QLabel` in the View set's inactive text, a `QProgressBar`'s and a `QSlider`'s groove fill against its line at 1 and 2, a qqc2-desktop-style
-      `Switch` with text in both directions; light and dark; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K246) presets/kde.rs and widgets/combo_box.rs, an editable combo box's text room: K246's
-      table reads an editable `QComboBox`'s Latin text 9 columns from the left edge, a line edit's 8 and a plain
-      combo box's 8, by ink, the texts not named, so whether the 1 px is room or a glyph's bearing is not known
-      (letters start 1 to 2 px inside their box, the table's note); the model states no editable field's text room,
-      and iced lays it with `input.field`'s padding (the work folder's `reviews/sweep-unsourced-iced.md`, K6), where
-      `combo_box.field` states 4.999 (core round 63, item 4: not built, the 1 px not shown). Crate: native-theme;
-      size S; checked: K246, K240, K254. Run: probe Q40: an editable and a plain `QComboBox` and a `QLineEdit` of
-      one text, the editor's `lineEdit().geometry()`, `textMargins()` and the start caret's `cursorRect()`, light, at
-      1 and 2; release in the sorting: 0.8.3.
+      after the review of round 62, M1): `window.title_bar(maximized).fill` and `window.frame(maximized).fill` (K105
+      reads the corners, line and shadow, D33 the active title bar; K906: offscreen and without a window manager no
+      decoration exists) and `icons.set` freedesktop. Each is an error until a row holds it or the value changes.
+      Left this list: `combo_box.list`'s margins (core round 64: K132's measured rows and K909 hold all four), and
+      after probe Q40 the push button's and the plain combo field's focus corners, inner line and offset (K904,
+      K905), `button.icon_text_gap` (K907), `colors.view.foreground_muted` (K908), the two groove insets (K910) and
+      the switch's three label fields (K911). Crate: native-theme; size S; checked: the work folder's
+      `platform-measure/kde/trace-699.md`, K105, K906, D33. Run: the asset run: a maximized window's title bar and
+      frame under KWin, light and dark, at 1; for `icons.set`, a row that reads which icon set KDE's Qt loads
+      (the next probe); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K905) presets/kde.rs and widgets/combo_box.rs, an editable combo box's focus ring: a
+      focused editable `QComboBox` recolours its frame at x 0 and draws a band 1 px wide wholly outside the widget
+      (alpha 0.301 / 0.292, its centre line's radius 6 at 1 and 6.5 at 2 by fit, not concentric with the frame's
+      4.5), where a plain one's band is 2 px from 1 outside the widget to its frame at x 1 (K904, K905); kde-breeze
+      states `combo_box.field`'s ring, the plain box's, and nothing for the editable field, whose line and padding
+      are the text field's, and the text field draws no ring (K162), so a connector draws an editable combo box
+      without its band or with the plain one's. Crate: native-theme; size S; checked: K162, K904, K905,
+      `ComboBoxWidget::edit_height`'s doc. Run: the next probe, a finer fit of the band's radius (between 6 and
+      6.5), then the model's change, the editable field's ring stated apart from the plain one's; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
       corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
       it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).
@@ -2656,12 +2654,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       activated left the main window active, offscreen and on Xvfb without a window manager (K884). Crate:
       native-theme; size S; checked: K865, K882 to K884, D35. Run: the asset run (a desktop): the same Kirigami
       `Rectangle` with another window holding the focus, light and dark, at 1; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K874) presets/kde.rs, widgets/menu.rs, the menu's width: K816's widest label + widest
-      shortcut + 55 fits Q37's three menus but misses Q39's (b) by 2 to 16 and (f) by 1 (K874), so no width rule is
-      stated (`MenuWidget::shortcut_gap`'s doc says so); a connector lays its toolkit's own width round the stated
-      paddings and gap. Crate: native-theme; size S; checked: K816, K873 to K876. Run: probe Q40: menus of one and
-      of several key rows, the key rows' labels and the plain rows' each the widest in turn, `sizeHint` against the
-      label and key advances in 1/64 px, light, at 1 and 2; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
@@ -2719,9 +2711,9 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       kde-breeze states one `combo_box.row_padding` for every row (6 and 6 around the line 18), so a connector
       draws the first row 1 px short and every row under it 1 px high. Whether the pixel is the first row's own or
       the list's room above the rows (the rows lie over the panel's line, K131) is not read. Crate: native-theme;
-      size S; checked: K131, K132, K861, the measurement of 2026-12-15 (`kde-measure/lists-tables/`). Run: probe
-      Q40: the popup's rows' `visualRect` against the grab, the item's text ink in the first and the second row,
-      light, at 1 and 2; release in the sorting: 0.8.3.
+      size S; checked: K131, K132, K861, the measurement of 2026-12-15 (`kde-measure/lists-tables/`). Run: the next
+      probe (Q40 did not read it; K909 reads the popup's place alone): the popup's rows' `visualRect` against the
+      grab, the item's text ink in the first and the second row, light, at 1 and 2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
       states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
       and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an

@@ -3489,8 +3489,12 @@
     },
     "interaction": "q_menu",
     "label_centring": "odd_pixel_below",
-    "shortcut_gap": 4.0,
-    "trailing_padding_without_shortcuts": 15.0,
+    "shortcut_gap": 3.0,
+    "trailing_padding_without_shortcuts": 14.0,
+    "width_columns": [
+      22.0,
+      22.0
+    ],
     "panel": {
       "base": {
         "fill": "#f4f5f5",

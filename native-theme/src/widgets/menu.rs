@@ -149,22 +149,49 @@ pub struct MenuWidget {
     /// below are this rule's extension and were not measured. Not measured:
     /// fractional scales.
     pub label_centring: Option<WholePixelCentring>,
-    /// The least space between an item's label and its shortcut, in logical
-    /// pixels: the labels stand in one column and the shortcuts in another,
-    /// each shortcut ending at the item's trailing padding; `None` where no
-    /// source states it (the toolkit's own space). The menu's width is not
-    /// stated: Breeze's menus are not their widest label, this and their
-    /// widest shortcut between the paddings in every case read (kde-more.md
-    /// K874).
+    /// The least space between an item's label box and its shortcut, in
+    /// logical pixels: the labels stand in one column and the shortcuts in
+    /// another, each shortcut ending at the item's trailing padding; `None`
+    /// where no source states it (the toolkit's own space). The label's box
+    /// is the one [`width_columns`](Self::width_columns)'s width rule takes.
     pub shortcut_gap: Option<f32>,
-    /// The item's trailing padding in a menu none of whose items has a
-    /// shortcut, in logical pixels, in place of [`item`](Self::item)'s; a
-    /// submenu's arrow takes no room of its own: it is laid by
-    /// [`arrow_column`](Self::arrow_column), and it may reach past this
-    /// padding over the widest label's last glyph (kde-more.md K875: by 2
+    /// The trailing room after an item's label box where the item has no
+    /// shortcut, in logical pixels, in place of [`item`](Self::item)'s
+    /// trailing padding: every item of a menu none of whose items has a
+    /// shortcut, and for the width rule of
+    /// [`width_columns`](Self::width_columns) an item without one in a menu
+    /// with shortcuts too. A submenu's arrow takes no room of its own: it is
+    /// laid by [`arrow_column`](Self::arrow_column), and it may reach past
+    /// this room over the widest label's last glyph (kde-more.md K875: by 2
     /// device pixels at 1). `None` where no source states it (the item's
     /// trailing padding).
     pub trailing_padding_without_shortcuts: Option<f32>,
+    /// The width a menu adds to every item where any of its items has an
+    /// icon, and where any is checkable, in logical pixels, both where both;
+    /// a submenu's arrow and a separator add nothing, and a disabled item
+    /// counts as an enabled one. With it the
+    /// menu's width is stated: the panel's line and padding at both sides,
+    /// plus the widest item, plus the widest shortcut. An item is
+    /// [`label_inset`](Self::label_inset), its label's box `B`, then, with a
+    /// shortcut, [`shortcut_gap`](Self::shortcut_gap) and the item's trailing
+    /// padding, else
+    /// [`trailing_padding_without_shortcuts`](Self::trailing_padding_without_shortcuts),
+    /// plus these rooms. The widest shortcut is the greatest whole-pixel
+    /// advance of the menu's shortcuts (Qt's `horizontalAdvance`; a text
+    /// after a tab in a label is a shortcut), added to every item, one
+    /// without a shortcut too. `B` is Qt's bounding width of the label, its
+    /// mnemonic marker left out, `QFontMetrics::boundingRect(QRect(),
+    /// TextSingleLine | TextShowMnemonic, label).width()`: the ceiling of the
+    /// label's advance or of the advance plus 1, which the advance does not
+    /// predict (kde-more.md K897, K898, K899). The rooms do not move a label:
+    /// [`icon_text_gap`](Self::icon_text_gap) and
+    /// [`check_column`](Self::check_column) place it. The width is the same
+    /// in logical pixels at every scale read (1, 1.25 and 2, K901). Not
+    /// read: a least width below 42, icons larger than 16 (K900, K901).
+    /// `spacing_scale` leaves the rooms as they are: each holds an icon's
+    /// or an indicator's own size. `None` where no source states it (the
+    /// toolkit's own width).
+    pub width_columns: Option<[f32; 2]>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -226,6 +253,7 @@ impl MenuWidget {
             label_centring: None,
             shortcut_gap: None,
             trailing_padding_without_shortcuts: None,
+            width_columns: None,
             panel,
             item,
             item_label,

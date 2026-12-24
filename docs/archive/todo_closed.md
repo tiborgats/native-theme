@@ -6776,3 +6776,29 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, measured (core round 63; kde-more.md K877):* a title with the button held is pixel-identical
       to the hovered and the open one (#3daee9, the text #ffffff / #fcfcfc), so kde-breeze states PRESSED as OPEN for
       `menu_bar.item` and `menu_bar.item_label`. Test `probe_q39_s_chrome_is_stated`.
+- [x] [measure 0.8.3] (KDE K246) presets/kde.rs and widgets/combo_box.rs, an editable combo box's text room: K246's
+      table reads an editable `QComboBox`'s Latin text 9 columns from the left edge, a line edit's 8 and a plain
+      combo box's 8, by ink, the texts not named, so whether the 1 px is room or a glyph's bearing is not known
+      (letters start 1 to 2 px inside their box, the table's note); the model states no editable field's text room,
+      and iced lays it with `input.field`'s padding (the work folder's `reviews/sweep-unsourced-iced.md`, K6), where
+      `combo_box.field` states 4.999 (core round 63, item 4: not built, the 1 px not shown). Crate: native-theme;
+      size S; checked: K246, K240, K254. Run: probe Q40: an editable and a plain `QComboBox` and a `QLineEdit` of
+      one text, the editor's `lineEdit().geometry()`, `textMargins()` and the start caret's `cursorRect()`, light, at
+      1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 64; kde-more.md K912):* the text starts at x 8 in the line edit and in
+      the editable combo box (its editor at x 6, frameless, `textMargins` 0, the caret 2 into it), at 7 in the plain
+      one, every text, scheme and scale: the editable field's room is the line edit's, so iced's `input.field`
+      padding for it is right, and K246's 9 against 8 is not reproduced (its texts not named). Nothing built.
+- [x] [measure 0.8.3] (KDE K874) presets/kde.rs, widgets/menu.rs, the menu's width: K816's widest label + widest
+      shortcut + 55 fits Q37's three menus but misses Q39's (b) by 2 to 16 and (f) by 1 (K874), so no width rule is
+      stated (`MenuWidget::shortcut_gap`'s doc says so); a connector lays its toolkit's own width round the stated
+      paddings and gap. Crate: native-theme; size S; checked: K816, K873 to K876. Run: probe Q40: menus of one and
+      of several key rows, the key rows' labels and the plain rows' each the widest in turn, `sizeHint` against the
+      label and key advances in 1/64 px, light, at 1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 64; kde-more.md K897 to K903):* one rule fits 1062 of 1062 menus and
+      set2's 216 of 216: 8 + the widest of (B + 30, + 16 with a shortcut, + 22 with icons in the menu, + 22 with
+      check marks in it) + the widest shortcut's advance, B the label's bounding width. The new datum
+      `MenuWidget::width_columns` (kde-breeze [22, 22]) states the rule in its doc from the datums that hold each
+      term: the panel's line and padding (8), `menu.label_inset` 16, `menu.shortcut_gap` 3 and the item's trailing
+      padding 27 (46), `menu.trailing_padding_without_shortcuts` 14 (30), the last two now counted from the label's
+      box B (they were 4 and 15 by ink, K873, K874). Test `the_menu_width_rule_gives_q40_s_widths`.

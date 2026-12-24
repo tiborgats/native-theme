@@ -1327,6 +1327,7 @@ widget_patch! {
             label_centring: WholePixelCentring => none,
             shortcut_gap: f32 => size,
             trailing_padding_without_shortcuts: f32 => size,
+            width_columns: [f32; 2] => sizes,
         }
     }
 }

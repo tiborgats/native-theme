@@ -1592,6 +1592,7 @@
     "label_centring": null,
     "shortcut_gap": null,
     "trailing_padding_without_shortcuts": null,
+    "width_columns": null,
     "panel": {
       "base": {
         "fill": "#ffffff"

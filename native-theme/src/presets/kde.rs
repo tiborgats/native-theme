@@ -1013,7 +1013,9 @@ const LIGHT: SchemeColors = SchemeColors {
     scrollbar_thumb_bar_hover: None,
     caret: None,
     // `colors.view.foreground_muted`: [Colors:View] ForegroundInactive 112,125,138
-    // (BreezeLight.colors `[Colors:View]` at breeze v6.8.4), which the reader states for Breeze
+    // (BreezeLight.colors `[Colors:View]` at breeze v6.8.4), which the reader states for Breeze;
+    // kde-more.md K908 (measured, probe Q40): the palettes' PlaceholderText, the painted
+    // placeholder and Kirigami's View set the same
     view_foreground_muted: Some(srgb8(0x707d_8aff)),
     // `link.visited_text_color`: platform-facts.md (§2.28): [Colors:View] ForegroundVisited
     // 155,89,182 (BreezeLight.colors:125, breeze v6.7.5)
@@ -1744,7 +1746,8 @@ const DARK: SchemeColors = SchemeColors {
     scrollbar_thumb_bar_hover: None,
     caret: None,
     // `colors.view.foreground_muted`: [Colors:View] ForegroundInactive 161,169,177
-    // (BreezeDark.colors `[Colors:View]` at breeze v6.8.4), which the reader states for Breeze
+    // (BreezeDark.colors `[Colors:View]` at breeze v6.8.4), which the reader states for Breeze;
+    // kde-more.md K908 (measured, probe Q40), as the light scheme's
     view_foreground_muted: Some(srgb8(0xa1a9_b1ff)),
     // `link.visited_text_color`: platform-facts.md (§2.28): [Colors:View] ForegroundVisited
     // 155,89,182 (BreezeDark.colors:126, breeze v6.7.5)
@@ -2188,7 +2191,8 @@ const FRAME_PATH_INSET: f32 = 0.5005;
 /// groove and fill lies.
 // `slider.track`, `slider.active_track`, `progress_bar.track`, `progress_bar.fill` stroke_inset:
 // probe FP: the 1.001 pen's path 0.5 inside the groove's rectangle at scales 1 and 0.75 (kde.md
-// B1-B3's `adjust(0.5, …)`); design-pen-inset.md §4.2
+// B1-B3's `adjust(0.5, …)`); design-pen-inset.md §4.2; kde-more.md K910 (measured, probe Q40):
+// the filled part's line fits a stroke centred 0.5 inside the edge at 1 and 2
 const GROOVE_PATH_INSET: f32 = 0.5;
 
 /// How far inside its 16 px box the path of a radio button's circle lies.
@@ -2261,7 +2265,10 @@ const CHECKBOX_FOCUS_RADIUS: f32 = 5.0;
 // wide): `drawFocusFrame` takes a `QPushButton`'s and a `QComboBox`'s rectangle less 1 a side for
 // the band's inner edge, and the box lies 1 inside it ([`BUTTON_MARGIN`]; the frame's 1.001 pen
 // lies [`FRAMED_CONTROL_PATH_INSET`] inside the box) (breezestyle.cpp `Style::drawFocusFrame`,
-// `drawComboBoxComplexControl` at breeze v6.8.4)
+// `drawComboBoxComplexControl` at breeze v6.8.4); kde-more.md K904, K905 (measured, probe Q40, a
+// `QPushButton` and a plain `QComboBox` focused by Tab, light and dark, 1 and 2): the band 2 px
+// from 1 outside the widget to the frame at x 1, so its inner edge on the box's edge, the box 1
+// inside the widget, and nothing changed inside the frame (no inner line)
 const BUTTON_FOCUS_OFFSET: f32 = 0.0;
 
 /// The radius of the focus band's inner edge round a push button and a
@@ -2269,7 +2276,9 @@ const BUTTON_FOCUS_OFFSET: f32 = 0.0;
 // `button.body`, `combo_box.field` focus corners: kde-more.md K139 (`Frame_FrameRadius` inside):
 // `drawFocusFrame` rounds the inner edge of a `QPushButton`'s and a `QComboBox`'s band, the
 // widget's rectangle less 1 a side, by `innerRadius = Metrics::Frame_FrameRadius` 5, the outer
-// edge by 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
+// edge by 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4);
+// kde-more.md K904, K905 (measured, probe Q40): the band's centre line radius 6 by fit,
+// concentric with the frame's 4.5, so its inner edge 5
 const BUTTON_FOCUS_RADIUS: f32 = 5.0;
 
 /// The focus band's offset from a slider's 18 px handle: its inner edge on
@@ -2745,7 +2754,8 @@ const BUTTON_PADDING_VERTICAL: f32 = BUTTON_CONTENT_INSET - BUTTON_MARGIN - FRAM
 
 /// The space between a button's icon and its label.
 // `button.icon_text_gap`: Button_ItemSpacing 4 between a push button's icon and its text
-// (breezemetrics.h:76, breezestyle.cpp:5404-5409, breeze v6.8.2)
+// (breezemetrics.h:76, breezestyle.cpp:5404-5409, breeze v6.8.2); kde-more.md K907 (measured,
+// probe Q40): the sizeHint with a 16 px icon 20 more than without, 16 + 4
 const BUTTON_ICON_TEXT_GAP: f32 = 4.0;
 
 /// The side of a check box's box and of a radio button's circle (0.7.2:
@@ -3926,20 +3936,31 @@ const MENU_ARROW_COLUMN: [f32; 2] = [4.0, 20.0];
 // breezemetrics.h at breeze v6.8.4; platform-facts.md §2.6)
 const MENU_LABEL_INSET: f32 = 16.0;
 
-/// The least space between a menu item's label and its shortcut.
-// `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37): the widest label + the widest
-// shortcut + 55 fitted Q37's three menus, 4 between them; K874 (measured, probe Q39): the 4 from
-// the key row's own label ink to the key's where that label is the widest (4.5 at 2), 7 where a
-// plain row's is; the sum misses two of Q39's menus by 1 to 2 px, so the menu's width is no rule
-const MENU_SHORTCUT_GAP: f32 = 4.0;
+/// The least space between a menu item's label box and its shortcut.
+// `menu.shortcut_gap`: kde-more.md K897, K899 (measured, probe Q40, 1062 of 1062 menus and K903's
+// 216 of 216): an item with a shortcut is B + 46 wide, B the label's bounding width (K898), so
+// with the label at `MENU_LABEL_INSET` 16 and the key ending at `MENU_ITEM_PADDING_RIGHT` 27 the
+// key stands 3 after the label's box (K902; K874's 4 was ink to ink)
+const MENU_SHORTCUT_GAP: f32 = 3.0;
 
-/// The trailing padding of a menu item in a menu without shortcuts.
-// `menu.trailing_padding_without_shortcuts`: kde-more.md K873 (measured, probe Q39, `QMenu`s of
-// three labels without shortcuts, light, 1 and 2, both directions): the widest label's last ink
-// 19 logical px from the panel's trailing edge, 15 from the row's, K816's 15; K875, K876: a
-// submenu row adds no width, its arrow's ink ends 14 from the panel's edge, over a widest
-// label's last glyph by 2 device px at 1
-const MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS: f32 = 15.0;
+/// The trailing room after a menu item's label box where the item has no
+/// shortcut.
+// `menu.trailing_padding_without_shortcuts`: kde-more.md K897, K899 (measured, probe Q40): an item
+// without a shortcut is B + 30 wide, so with the label at `MENU_LABEL_INSET` 16 the room after
+// its box is 14 (K902: Q39's "Save as", B 46 against its advance 45, its ink 15 from the row's
+// edge, K873), the widest shortcut added in a menu with shortcuts; K875, K876: a submenu row
+// adds no width, its arrow's ink ends 14 from the panel's edge, over a widest label's last glyph
+// by 2 device px at 1
+const MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS: f32 = 14.0;
+
+/// The width a menu adds to every item for its icons and for its check
+/// indicators.
+// `menu.width_columns`: kde-more.md K900 (measured, probe Q40, 59 menus at 9, 10 and 11 pt, scales
+// 1, 1.25 and 2): an icon (16 px) anywhere in the menu adds 22 to every item, a checkable action
+// (check box or radio) 22, both 44; a submenu or a separator nothing, a disabled item as an
+// enabled one; K901: the
+// panel's 4 a side (`PM_MenuHMargin` 4) the whole frame, no least width down to 42
+const MENU_WIDTH_COLUMNS: [f32; 2] = [22.0, 22.0];
 
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
@@ -4265,7 +4286,8 @@ const SWITCH_THUMB_BORDER_WIDTH: f32 = 1.0;
 /// The gap between a switch's track and its label.
 // `switch.label_gap`: qqc2-desktop-style's Switch `spacing: Kirigami.Units.smallSpacing`
 // (Switch.qml:26, the label's left padding the indicator's width plus it, :70, at
-// qqc2-desktop-style v6.31.0), `smallSpacing(4)` (units.cpp:37 at Kirigami 8319acc7)
+// qqc2-desktop-style v6.31.0), `smallSpacing(4)` (units.cpp:37 at Kirigami 8319acc7);
+// kde-more.md K911 (measured, probe Q40): `spacing` 4, the indicator's end to the text 4
 const SWITCH_LABEL_GAP: f32 = 4.0;
 
 /// The switch's thumb's distance from the track's end it stands at.
@@ -11240,10 +11262,16 @@ fn menu(
     // `menu.shortcut_gap`: kde-more.md K816 (measured, probe Q37, `QMenu`s of short and long labels
     // and shortcuts, light and dark, 1, 1.25 and 2, both directions): the shortcuts right-aligned
     // in a column ending 27 from the row's right edge (`menu.item`'s trailing padding; K874: the
-    // key's ink 27 from the row's edge in every menu with a key, at 1 and 2), 4 between the key
-    // row's label and its key (K874)
+    // key's ink 27 from the row's edge in every menu with a key, at 1 and 2), 3 between the key
+    // row's label box and its key (K897 to K902)
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     menu.trailing_padding_without_shortcuts = Some(MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS);
+    // `menu.width_columns` and the width rule: kde-more.md K897 to K903 (measured, probe Q40):
+    // 8 + max over the items (B + 30, + 16 with a shortcut, + 22 with icons, + 22 with check
+    // marks) + the widest shortcut's advance, 1062 of 1062 and 216 of 216 menus; the 8 the panel's
+    // line 1 and padding 3 a side, 30 `MENU_LABEL_INSET` + `MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS`,
+    // 46 `MENU_LABEL_INSET` + `MENU_SHORTCUT_GAP` + `MENU_ITEM_PADDING_RIGHT`
+    menu.width_columns = Some(MENU_WIDTH_COLUMNS);
     menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
@@ -12293,7 +12321,8 @@ fn switch(
         // padding the indicator's width plus `spacing` (Switch.qml:31-33, :70 at
         // qqc2-desktop-style v6.31.0), `spacing: Kirigami.Units.smallSpacing` (:26), 4
         // (units.cpp:37 at Kirigami 8319acc7), the label left-aligned (:79), so it keeps to the
-        // switch.
+        // switch; kde-more.md K911 (measured, probe Q40, both directions, natural and 300 wide):
+        // the text after the indicator, 4 from it, beside it at any width.
         Some(LabelSide::Trailing),
         Some(SWITCH_LABEL_GAP),
         Some(false),
@@ -12623,6 +12652,8 @@ fn combo_box(
             // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Opened above
             // the box, the list's bottom is the box's top + 1, the frame's upper edge, so the
             // bottom margin is 0 too (kde-more.md K132, measured 2026-12-15, `m5_combo.py`).
+            // K909 (measured, probe Q40, plain and editable, 1 and 2): the popup at the combo's
+            // x and of its width, its top 1 above the combo's bottom, the field's lower edge.
             PartProp::MarginSides(
                 Edges::new(0.0, COMBO_LIST_SIDE_MARGIN, 0.0, COMBO_LIST_SIDE_MARGIN),
                 EdgeFlags::ALL,

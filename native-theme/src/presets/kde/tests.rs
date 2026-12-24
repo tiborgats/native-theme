@@ -15938,7 +15938,8 @@ fn probe_q37_s_chrome_is_stated() {
                 StrokeAlign::Inside,
             )
         );
-        assert_eq!(theme.menu.shortcut_gap, Some(4.0));
+        // K897 to K902: 3 from the label's box B
+        assert_eq!(theme.menu.shortcut_gap, Some(3.0));
         assert_eq!(theme.status_bar.item_gap, Some(6.0));
         assert_eq!(
             theme.tab.bar(WidgetState::NONE).padding,
@@ -16065,6 +16066,50 @@ fn probe_q38_s_chrome_is_stated() -> TestResult {
     Ok(())
 }
 
+/// The menu's width rule (kde-more.md K897 to K903), from the theme's datums, gives probe Q40's
+/// widths at 10 pt: Q39's (a), (b), (c) and (f) rebuilt (K902) and set2's s02 (K903), each from
+/// its labels' bounding widths B and its widest shortcut's advance K.
+#[test]
+fn the_menu_width_rule_gives_q40_s_widths() -> TestResult {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let menu = &theme.menu;
+        let panel = menu.panel(WidgetState::NONE);
+        let Stroke::Uniform { width: line, .. } = panel.stroke else {
+            return Err(format!("{scheme:?}: the panel's line is not uniform").into());
+        };
+        let frame = 2.0 * line + panel.padding.left + panel.padding.right;
+        let inset = menu.label_inset.ok_or("no label inset")?;
+        let gap = menu.shortcut_gap.ok_or("no shortcut gap")?;
+        let plain_end = menu
+            .trailing_padding_without_shortcuts
+            .ok_or("no trailing room")?;
+        let key_end = menu.item(WidgetState::NONE).padding.right;
+        let [icons, checks] = menu.width_columns.ok_or("no width columns")?;
+        assert_eq!(menu.width_columns, Some([22.0, 22.0]), "{scheme:?}");
+        // (labels' B, whether each has a shortcut), the widest shortcut's advance, the width
+        type Menu = (&'static [(f32, bool)], f32, f32);
+        let menus: [Menu; 5] = [
+            (&[(46.0, false)], 0.0, 84.0),
+            (&[(46.0, false), (29.0, true)], 39.0, 123.0),
+            (&[(46.0, false), (42.0, false)], 0.0, 84.0),
+            (&[(93.0, true)], 39.0, 186.0),
+            (&[(100.0, true)], 39.0, 193.0),
+        ];
+        for (items, keys, width) in menus {
+            let widest = items
+                .iter()
+                .map(|&(b, key)| inset + b + if key { gap + key_end } else { plain_end })
+                .fold(0.0_f32, f32::max);
+            assert_eq!(frame + widest + keys, width, "{scheme:?} {items:?}");
+        }
+        // K901: the narrowest menu, one item "i" of B 4, is 42; K900: icons and check marks add 44
+        assert_eq!(frame + inset + 4.0 + plain_end, 42.0, "{scheme:?}");
+        assert_eq!(icons + checks, 44.0, "{scheme:?}");
+    }
+    Ok(())
+}
+
 /// The date field's popup is a `QMenu` (kde-more.md K859): the menu panel's shadow and fade, and
 /// below the calendar a separator 5 high and nine rows 29 high, the menu's separator and rows.
 #[test]
@@ -16093,10 +16138,10 @@ fn the_date_popup_is_a_menu_with_its_actions() {
     }
 }
 
-/// Probe Q39 (kde-more.md K873 to K896): a menu without shortcuts ends 15 after its widest label
-/// (K873) where a shortcut's ends 27 from the row's edge (K874); a menu bar title with the button
-/// held is the open one (K877); a disabled tab widget's line (K881); a disabled editable combo
-/// box's placeholder (K896).
+/// Probe Q39 (kde-more.md K873 to K896): a menu without shortcuts ends 14 after its widest label's
+/// box (K873, the box Q40's K902) where a shortcut's ends 27 from the row's edge (K874); a menu
+/// bar title with the button held is the open one (K877); a disabled tab widget's line (K881); a
+/// disabled editable combo box's placeholder (K896).
 #[test]
 fn probe_q39_s_chrome_is_stated() {
     for (theme, [line, text, placeholder]) in both_schemes().into_iter().zip([
@@ -16111,7 +16156,7 @@ fn probe_q39_s_chrome_is_stated() {
         );
         assert_eq!(
             theme.menu.trailing_padding_without_shortcuts,
-            Some(15.0),
+            Some(14.0),
             "{scheme:?}"
         );
         for state in [

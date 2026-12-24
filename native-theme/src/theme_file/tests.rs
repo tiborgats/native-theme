@@ -2589,6 +2589,13 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `menu.width_columns`; the trailing room alone states none.
+    a_theme_file_states_the_menu_width_columns:
+    menu.width_columns = [22.0, 22.0];
+    "widgets.menu", "width_columns = [22.0, 22.0]"; "trailing_padding_without_shortcuts = 14.0"
+}
+
+a_theme_file_states! {
     /// `calendar.popup_date_actions`; the table placement alone states none.
     a_theme_file_states_the_calendar_popup_date_actions:
     calendar.popup_date_actions = true;
