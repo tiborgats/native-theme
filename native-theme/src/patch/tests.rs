@@ -1305,6 +1305,52 @@ fn a_patch_states_the_dialog_title_placement() {
     );
 }
 
+/// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
+/// preset states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing leaves it; a patch that states a header separator's fill alone does not state it.
+#[test]
+fn a_patch_states_the_header_line_placement() {
+    use crate::layout::HeaderLinePlacement;
+    assert_eq!(
+        patched([]).list.header_line_placement,
+        Some(HeaderLinePlacement::AliasedClipped)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.list.header_line_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .list
+            .header_line_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().list(
+                ListPatch::new().rule(
+                    ListRule::new().header_separator(PartPatch::new().fill(Paint::Solid(RED)))
+                )
+            )
+        )),
+        None
+    );
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().list(
+                    ListPatch::new().header_line_placement(HeaderLinePlacement::AliasedClipped)
+                )
+            )
+        ),
+        Some(HeaderLinePlacement::AliasedClipped)
+    );
+}
+
 #[test]
 fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     let theme = patched([ThemePatch::new()

@@ -21989,3 +21989,23 @@ scheme = "dark"
 at = "layout.overlay_dialog_placement"
 value = "rounded_half_up"
 source = "kde-more.md K412 (probe P21f, Kirigami Dialog in windows asked 799 x 599, 800 x 600 and 801 x 601, with and without its close button, scales 2 to 0.5: the overlay by rule A, r(r(s × L) / s), 48 of 48; the dialog at Math.round((overlay − dialog) / 2), 48 of 48; the panel's fill from ceil(s × (x + 1)) and ceil(s × (y + 1)), 48 of 48) and K269 (3) (scales 1 and 2); K334: the place Math.round((parent - size) / 2) also in the dark scheme at scales 1 and 2 (the overlay's rounding and the fill below 1 measured in the light one)"
+
+# kde-more.md K721, K454, K429, K458: a table header's lines on device pixels (0.8.3 core round 55)
+
+[[entry]]
+row = "KDE K721"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header_line_placement"
+value = "aliased_clipped"
+source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 a direction, the bottom line 24 of 24), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped)"
+
+[[entry]]
+row = "KDE K721"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header_line_placement"
+value = "aliased_clipped"
+source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 a direction, the bottom line 24 of 24), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped); measured in the light scheme, the dark one not run"

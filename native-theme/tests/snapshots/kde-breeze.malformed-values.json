@@ -3751,6 +3751,7 @@
     "grid_line_after_last_column": true,
     "rows_end_at_last_column": true,
     "selected_edge_fills": null,
+    "header_line_placement": "aliased_clipped",
     "container": {
       "exclusive": [
         [

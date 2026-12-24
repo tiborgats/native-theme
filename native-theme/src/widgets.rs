@@ -14,7 +14,7 @@ use std::sync::Arc;
 use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
-use super::layout::{LayoutMetrics, TitleAlign};
+use super::layout::{HeaderLinePlacement, LayoutMetrics, TitleAlign};
 use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, Transition, UiTimings};
 use super::preset::Preset;
@@ -706,6 +706,12 @@ pub struct ListWidget {
     /// fill).
     /// [`selected_edge_fill`](Self::selected_edge_fill) reads it for a query.
     pub selected_edge_fills: Option<Arc<[SelectedEdgeFill]>>,
+    /// How a table's column header lays its section separators and its
+    /// bottom line on device pixels, and where its sections stand from
+    /// right to left; `None` where no source states it (the toolkit's own).
+    /// A connector draws the lines by its rule where it is stated, whatever
+    /// the header's line colours, and not where it is `None`.
+    pub header_line_placement: Option<HeaderLinePlacement>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -780,6 +786,7 @@ impl ListWidget {
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
             selected_edge_fills: None,
+            header_line_placement: None,
             container,
             row,
             highlight,

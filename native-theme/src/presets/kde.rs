@@ -238,8 +238,9 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, LayoutMetrics,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide,
+    TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -9424,6 +9425,13 @@ fn list(
     list.grid_line_after_last_column = Some(true);
     list.rows_end_at_last_column = Some(true);
     list.selected_edge_fills = selected_edge_fills(c, roles);
+    // `list.header_line_placement`: kde-more.md K721 (measured, probe Q29: above 1 a line on
+    // logical column x covers the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)],
+    // cut to the section's device span, at 1.25 to 4, both directions), K454 (measured, probe
+    // G10: right to left each section's rect one column right of its mirrored place, at 2 to
+    // 0.5), K429 and K458 (measured, probes F5 and H2: below 1 floor(s × c), the separators
+    // clipped to their section, the empty rest's line unclipped)
+    list.header_line_placement = Some(HeaderLinePlacement::AliasedClipped);
     list
 }
 

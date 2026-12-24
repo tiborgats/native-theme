@@ -112,6 +112,65 @@ pub enum DialogTitlePlacement {
     RoundedHalfUp,
 }
 
+/// How a table's column header lays its section separators and its bottom
+/// line on device pixels, and where its sections stand from right to left
+/// ([`ListWidget::header_line_placement`](crate::ListWidget::header_line_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum HeaderLinePlacement {
+    /// Qt's `QHeaderView` under Breeze: each line an aliased line one
+    /// logical pixel wide on a logical column (the bottom line on a logical
+    /// row), a section's lines clipped to the section's rect.
+    ///
+    /// * **Places.** Left to right a section's separator stands on its last
+    ///   column, clipped to its rect; the last section draws none, and the
+    ///   header's empty rest beyond it draws its own line on its first
+    ///   column, unclipped (kde-more.md K458: section 0 from 0, 102 wide,
+    ///   its line on 101, the rest from 199 its line on 199; K429). Right
+    ///   to left each section's rect stands one column right of its
+    ///   mirrored place, at `W − position − size + 1` in a header `W` wide,
+    ///   its separator on the rect's first column, clipped to it, and the
+    ///   empty rest's line on the rest's last column, unclipped (K454, at
+    ///   scales 2 to 0.5; K721, at 1.25 to 4). The bottom line lies on the
+    ///   header's last logical row, along each section and along the rest.
+    /// * **Above scale 1** (K721's rule R): a line on the logical column or
+    ///   row `x` covers the device pixels whose centre lies in
+    ///   `(s (x − 1/2), s (x + 1/2)]`, `s` the scale: at 2 the device
+    ///   pixels `[2x − 1, 2x + 1)`, at 4 `[4x − 2, 4x + 2)`. A section's
+    ///   clip from `a` to `b` is its device span, from `r(s × a)` to
+    ///   `r(s × b)`, `r(v)` being `floor(v + 0.5)`: it cuts each section's
+    ///   bottom line at the section's start and, right to left, the inner
+    ///   separator, which it cuts away whole at 1.5 with the header at
+    ///   window x 10. Left to right the rest's bottom line, unclipped,
+    ///   starts at the last separator's first device pixel. Measured with
+    ///   sections 102 and 97 wide, the header 30 high at window x 10 and
+    ///   13, left to right and right to left, at 1.25, 1.5, 1.75, 2, 3 and
+    ///   4: the separators 12 of 12 in each direction, the bottom line 24
+    ///   of 24; at 2 also K163 left to right (sections from 0, 100 wide,
+    ///   the lines on device columns 197 to 198 and 397 to 398) and K454
+    ///   right to left (the outer line on 141 to 142, the inner cut to
+    ///   338).
+    /// * **At scale 1 and below**: a line on the window's logical column
+    ///   `c` covers the device column `floor(s × c)` where the clip leaves
+    ///   it. Left to right every separator stands (K429, 28 of 28 at 1, 0.9,
+    ///   0.8, 0.75, 0.7, 0.6 and 0.5; K458, 12 of 12 at 1 to 0.6); right to
+    ///   left the outer line always and the inner one only where the
+    ///   fraction of `s × c` is below 1/2, the column left of the clip
+    ///   otherwise (K454, 14 of 14 at 1 to 0.5, with the header at window
+    ///   x 10 and 13).
+    ///
+    /// All in the light scheme. Not measured: the dark scheme, scales
+    /// between those read, other fonts and header heights, lines wider
+    /// than a logical pixel, a header whose sections fill it (no empty
+    /// rest), and a vertical header.
+    AliasedClipped,
+}
+
 /// How a popup's position is turned into device pixels at a fractional
 /// scale, where rounding the whole position and rounding the offset from its
 /// window land one pixel apart.

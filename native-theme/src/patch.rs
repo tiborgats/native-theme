@@ -19,8 +19,8 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, MenuCheckStyle,
-    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1345,6 +1345,7 @@ widget_patch! {
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
             selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
+            header_line_placement: HeaderLinePlacement => none,
         }
     }
 }
@@ -1837,6 +1838,7 @@ finite_without_numbers!(
     DialogEntranceStyle,
     DialogPlacement,
     DialogTitlePlacement,
+    HeaderLinePlacement,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,

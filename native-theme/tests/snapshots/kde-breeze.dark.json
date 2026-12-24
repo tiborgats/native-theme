@@ -3971,6 +3971,7 @@
         "unfocused": "#1b4054"
       }
     ],
+    "header_line_placement": "aliased_clipped",
     "container": {
       "exclusive": [
         [

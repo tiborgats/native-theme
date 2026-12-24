@@ -1697,6 +1697,7 @@
     "grid_line_after_last_column": null,
     "rows_end_at_last_column": null,
     "selected_edge_fills": null,
+    "header_line_placement": null,
     "container": {
       "base": {
         "fill": "#fef7ff",

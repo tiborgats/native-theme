@@ -1352,6 +1352,7 @@ grid_color_disabled = "#ff0000"
 grid_line_after_last_column = false
 rows_end_at_last_column = false
 selected_edge_fills = [{ scale = 1.25, edge = "top", cover = 0.75, focused = "#ff0000", unfocused = "#00ff00" }]
+header_line_placement = "aliased_clipped"
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1489,6 +1490,26 @@ fn a_theme_file_states_the_dialog_title_placement() -> TestResult {
     );
     let base = Theme::preset(Preset::Adwaita).resolve_current();
     assert_eq!(base.dialog.title_placement, None);
+    Ok(())
+}
+
+/// `list.header_line_placement` read from a theme file over a base that states none; a file
+/// that states a header separator's fill alone does not state it.
+#[test]
+fn a_theme_file_states_the_header_line_placement() -> TestResult {
+    let file = "name = \"headers\"\nbase = \"adwaita\"\n\n[widgets.list]\n\
+                header_line_placement = \"aliased_clipped\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.list.header_line_placement,
+        Some(crate::HeaderLinePlacement::AliasedClipped)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.list.header_line_placement, None);
+    let separator = "name = \"separators\"\nbase = \"adwaita\"\n\n[[widgets.list.rules]]\n\
+                     header_separator.fill = \"#00ff00\"\n";
+    let resolved = Theme::from_toml(separator)?.resolve_current();
+    assert_eq!(resolved.list.header_line_placement, None);
     Ok(())
 }
 
@@ -1729,6 +1750,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
+    assert_eq!(
+        resolved.list.header_line_placement,
+        Some(crate::HeaderLinePlacement::AliasedClipped)
+    );
     assert_eq!(
         resolved.list.selected_edge_fills.as_deref(),
         Some(

@@ -2050,6 +2050,41 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       fractional scale; `ios-13`'s and `material`'s `layout.overlay_dialog_placement` follows, `None` until then.
       Crate: native-theme; size S; checked: kde-more.md K412, K269; release in the sorting: 0.8.5.
 
+### Model: a table header's lines on device pixels (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K721) The other desktops' placement of a table header's section separators and bottom
+      line on device pixels, and of its sections right to left (`list.header_line_placement`,
+      `HeaderLinePlacement`). KDE's is built: `QHeaderView`'s aliased lines clipped to their section, the empty
+      rest's unclipped, right to left each section one column right of its mirrored place, above 1 on the device
+      pixels whose centre lies in `(s (x − 1/2), s (x + 1/2)]`, at 1 and below `floor(s × c)` (K721, K454, K429,
+      K458), `AliasedClipped` in `presets/kde.rs` (core round 55). Left: how GTK's `GtkColumnView` header,
+      WinUI's and AppKit's `NSTableHeaderView` lay those lines at fractional scales and right to left, by a capture
+      per platform; their presets' `list.header_line_placement` follows, `None` until then. Crate: native-theme;
+      size S; checked: kde-more.md K721, K454, the test `a_patch_states_the_header_line_placement`; release in
+      the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K721) iOS's and Material's table header lines on device pixels, as the 0.8.4 entry
+      above for the desktops, where their tables have a header with lines; `ios-13`'s and `material`'s
+      `list.header_line_placement` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md
+      K721; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K721) The gpui connector's table header draws `QHeaderView`'s line rules (right to left
+      the sections one column right, `table_parts::rtl_section_line` and `rtl_section_pen`, the empty area's line
+      in `TablePlace`, the thin pen below 1, K454, K458) wherever the theme states `list.header_separator`'s
+      fill, so a theme file that states a header separator gets Qt's rule; gate the rules on
+      `list.header_line_placement` being `AliasedClipped`, which kde-breeze alone states (core round 55), the
+      toolkit's own lines where it is `None`. Crate: gpui; size S; checked: core round 55's field, the code read
+      on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K721) The egui connector's table header (egui-widgets `table.rs`: `in_title`, the
+      separator clipped to its title, and the empty area's thin line, K454, K458) draws Qt's line rules wherever
+      the theme states `list.header_separator`'s fill, as the gpui entry above; gate them on
+      `list.header_line_placement`. Crate: egui-widgets; size S; checked: core round 55's field, the code read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K721) The iced connector's table header (`widgets/table.rs`: `rule_r`, `cut_to`,
+      `section_line_at`, `halved_bottom`, `bottom_line_at`, `above_bottom_line`, `MIRRORED_ONE_RIGHT`) draws
+      K721's rule R, the cut to a section's device span and K454's one column right wherever the header's bottom
+      line is drawn inside or `list.header_separator`'s fill is stated (iced review 44, minor 4), as the gpui
+      entry above; gate them on `list.header_line_placement`. Crate: iced; size S; checked: core round 55's
+      field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+
 ### Model: a dialog's title beside its close button (2026-12-24)
 
 - [ ] [measure 0.8.4] (KDE K269) The other desktops' centring of a dialog's title beside its close button on whole
