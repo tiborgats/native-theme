@@ -447,6 +447,7 @@ pub fn ruled_style(
         ("combo_box", "item") => Styled::Part(theme.combo_box.item(q.style()?)),
         ("combo_box", "item_label") => Styled::Text(theme.combo_box.item_label(q.style()?)),
         ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
+        ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
         ("segmented_control", "track") => Styled::Part(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => {
             Styled::Part(theme.segmented_control.segment(q.style()?))
@@ -812,7 +813,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 64] = [
+const LENGTHS: [&str; 76] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -877,6 +878,18 @@ const LENGTHS: [&str; 64] = [
     "edit_arrow_inset",
     "edit_height",
     "fill_corners",
+    "arrow_inset",
+    "stroke_inset",
+    "icon_centred_up_to",
+    "remove_gap",
+    "list_indent",
+    "bullet_gap",
+    "block_spacing",
+    "shortcut_gap",
+    "menu_offset",
+    "grid_width",
+    "title_close_gap",
+    "thumb_inset",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
@@ -887,8 +900,9 @@ const LENGTHS: [&str; 64] = [
 /// (`Timing::CubicBezier`, in its square of one by one), a share of a
 /// colour's alpha or of its brightest channel, a width in advances of the
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
-/// (`toolbar.button_label_spaces`).
-const UNITLESS: [&str; 17] = [
+/// (`toolbar.button_label_spaces`), a display scale and a share of a device
+/// row (`list.selected_edge_fills`' `scale` and `cover`).
+const UNITLESS: [&str; 19] = [
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -906,6 +920,8 @@ const UNITLESS: [&str; 17] = [
     "dark_text_above",
     "year_field_chars",
     "button_label_spaces",
+    "scale",
+    "cover",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`

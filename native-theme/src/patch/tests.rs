@@ -1567,6 +1567,82 @@ a_patch_states! {
 }
 
 a_patch_states! {
+    /// `menu.shortcut_gap` (K816): a label inset alone states no shortcut gap.
+    a_patch_states_the_menu_shortcut_gap:
+    menu.shortcut_gap = 4.0;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `status_bar.item_gap` (K811): a menu bar's gap alone states no status bar's.
+    a_patch_states_the_status_bar_item_gap:
+    status_bar.item_gap = 6.0;
+    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
+    widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)))
+}
+
+a_patch_states! {
+    /// `menu_bar.menu_offset` (K810): the titles' gap alone states no offset.
+    a_patch_states_the_menu_bar_menu_offset:
+    menu_bar.menu_offset = [0.0, 0.0];
+    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(0.0)));
+    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().menu_offset([0.0, 0.0])))
+}
+
+a_patch_states! {
+    /// `list.grid_width` (K818): the grid shown alone states no width.
+    a_patch_states_the_list_grid_width:
+    list.grid_width = 1.0;
+    widgets(WidgetPatchMap::new().list(ListPatch::new().grid_shown(true)));
+    widgets(WidgetPatchMap::new().list(ListPatch::new().grid_width(1.0)))
+}
+
+a_patch_states! {
+    /// `tab.document_line_one_device_pixel` (K813): the tabs' gap alone states no line.
+    a_patch_states_the_tab_document_line:
+    tab.document_line_one_device_pixel = true;
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().document_line_one_device_pixel(true)))
+}
+
+a_patch_states! {
+    /// `dialog.title_close_gap` (K255, K833): a title placement alone states no gap.
+    a_patch_states_the_dialog_title_close_gap:
+    dialog.title_close_gap = 4.0;
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp),
+    ));
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `dialog.button_row_stacks` (K833): a title's gap alone states no stacking.
+    a_patch_states_the_dialog_button_row_stacks:
+    dialog.button_row_stacks = false;
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)));
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)))
+}
+
+a_patch_states! {
+    /// `segmented_control.wraps` (K829): square segments alone state no wrapping.
+    a_patch_states_the_segmented_control_wraps:
+    segmented_control.wraps = false;
+    widgets(WidgetPatchMap::new().segmented_control(
+        SegmentedControlPatch::new().segment_at_least_square(true),
+    ));
+    widgets(WidgetPatchMap::new().segmented_control(SegmentedControlPatch::new().wraps(false)))
+}
+
+a_patch_states! {
+    /// `switch.thumb_inset` (K830): a label gap alone states no inset.
+    a_patch_states_the_switch_thumb_inset:
+    switch.thumb_inset = 0.0;
+    widgets(WidgetPatchMap::new().switch(SwitchPatch::new().label_gap(4.0)));
+    widgets(WidgetPatchMap::new().switch(SwitchPatch::new().thumb_inset(0.0)))
+}
+
+a_patch_states! {
     /// `badge.icon_text_gap` (K123): a message's gap alone states no badge's.
     a_patch_states_the_badge_icon_text_gap:
     badge.icon_text_gap = 4.0;

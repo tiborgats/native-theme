@@ -55,16 +55,24 @@ pub enum RichTextLayout {
     ///   ([`right_to_left_number_start`](Self::right_to_left_number_start);
     ///   K795: 24 of 24 exact fits at scale 1, 18 of 18 at 2, light and
     ///   dark), its text drawn right to left (".1"). Where a right-to-left
-    ///   bullet stands was read (its ink columns 354 to 360 beside a text
-    ///   ending at 352, K794) but not fitted. A quote keeps its margins on
-    ///   both sides.
+    ///   bullet stands was read but not fitted: its ink 2 to 3 px right of
+    ///   the text's start, its first column moving by one device pixel with
+    ///   the item text's width (K794; K841, probe Q37: 17 widths at scales 1,
+    ///   1.25 and 2). A quote keeps its margins on both sides. Arabic is laid
+    ///   as Hebrew (K842).
     /// * **Levels.** Each level of a nested list indents its items' text by
     ///   [`list_indent`](RichTextWidget::list_indent) more, the markers
     ///   following their text; every bulleted level draws the same bullet,
     ///   and a nested numbered list counts from 1 again; a nested quote adds
     ///   the quote's left margin once per level, its right margin the same at
     ///   every level (K796: three levels of each, light and dark, scales 1
-    ///   and 2).
+    ///   and 2; K839, probe Q37: five levels of bullets and numbers, every
+    ///   bulleted level a disc). A list inside a quote indents its text by
+    ///   the quote's margin and the list's indent together, its markers as
+    ///   outside a quote, and nothing is drawn for the quote (K840).
+    /// * **A bullet's height.** A left-to-right bullet is centred on its
+    ///   line's box (K843, probe Q37: rows 6 to 11 of an 18 px line at
+    ///   Noto Sans 10 pt).
     ///
     /// * **Blocks.** Every block, a paragraph or a list item, has the same
     ///   margin above and below, a half of the font's size in logical pixels
@@ -80,13 +88,15 @@ pub enum RichTextLayout {
     ///   list (blank lines between its items) is laid as a tight one
     ///   (kde-more.md K797 to K801, probe Q36: Noto Sans 8, 10, 13, 14, 16,
     ///   20 and 24 pt, 7 of 7 sizes, light at scale 1; 10 and 14 pt also
-    ///   dark and at scale 2).
+    ///   dark and at scale 2). A heading and a fenced code block have no
+    ///   margins of their own: the paragraphs' margin stands between them
+    ///   and a paragraph (K834, K835, probe Q37).
     ///
-    /// Not measured: four levels and more, a quote holding a list, Arabic,
-    /// a bullet's height off the line (read, not fitted: K793), why the
-    /// digit 4 makes a right-to-left line one pixel wider (K795), and the
-    /// margins of headings, quotes, code blocks and items of more than one
-    /// line, fonts other than Noto Sans, a logical dpi other than 96 and
+    /// Not measured: the rule of a right-to-left bullet's column (K841), a
+    /// bullet's height at other fonts than K843's, why the digit 4 makes a
+    /// right-to-left line one pixel wider (K795), and the margins of quotes
+    /// and items of more than one line, fonts other than Noto Sans, a
+    /// logical dpi other than 96 and
     /// fractional point sizes, where the size at 96 dpi and Qt's whole
     /// pixel size of it give two margins (8.7 pt: 11.6 px gives 5, 12 px
     /// gives 6) (K797, K798).

@@ -1376,7 +1376,8 @@ ruled_widget! {
         indicator, dot, label, container
     }
     SwitchWidget {
-        origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
+        origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity,
+        thumb_inset;
         track, thumb, label
     }
     SliderWidget {
@@ -1390,17 +1391,18 @@ ruled_widget! {
     }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
-        origin, item_gap, indicator_side, active_outward_corner_radius;
+        origin, item_gap, indicator_side, active_outward_corner_radius,
+        document_line_one_device_pixel;
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
-        arrow_column, label_inset, exit_transition, interaction, label_centring;
+        arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
-    MenuBarWidget { origin, item_gap; bar, item, item_label }
+    MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
-        origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
+        origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
         icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
         grid_line_after_last_column, rows_end_at_last_column, selected_edge_fills,
         header_line_placement, interaction;
@@ -1420,10 +1422,10 @@ ruled_widget! {
         disabled_opacity,
         row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent,
         interaction;
-        field, label, list, item, item_label, chevron, edit_chevron
+        field, label, list, item, item_label, chevron, edit_chevron, placeholder
     }
     SegmentedControlWidget {
-        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square;
+        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;
         track, segment, label, separator
     }
     ExpanderWidget {

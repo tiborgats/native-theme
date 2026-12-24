@@ -94,6 +94,14 @@ pub struct DialogWidget {
     /// whole pixels; `None` where no source states it (the toolkit's own
     /// centring).
     pub title_placement: Option<DialogTitlePlacement>,
+    /// The space between the title's end and the close button's box, in
+    /// logical pixels: a longer title is cut there; `None` where no source
+    /// states it.
+    pub title_close_gap: Option<f32>,
+    /// Whether the button row stacks its buttons in a column where they do
+    /// not fit its width (`true`), or keeps them in one row, each narrower
+    /// (`false`); `None` where no source states it.
+    pub button_row_stacks: Option<bool>,
     /// The panel.
     pub panel: PartStyle,
     /// The title.
@@ -141,6 +149,8 @@ impl DialogWidget {
             area_line: None,
             close_button: None,
             title_placement: None,
+            title_close_gap: None,
+            button_row_stacks: None,
             panel,
             title,
             body,

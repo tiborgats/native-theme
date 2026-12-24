@@ -1315,6 +1315,7 @@ highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
 refused_day_fill = "#ff0000"
 refused_day_hover_fill = "#00ff00"
 year_popup = { fill = "#0000ff", padding = { top = 4.0, right = 5.0, bottom = 4.0, left = 5.0 } }
+popup = { fill = "#00ff00" }
 year_bevel = { light = "#ff0000", mid = "#00ff00", dark = "#0000ff", line_width = 2.0, mid_width = 1.0 }
 year_field_chars = 12.0
 
@@ -1398,6 +1399,7 @@ list_enter_reaches_parent = false
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
+placeholder.color = "#ff0000"
 
 [[widgets.combo_box.rules]]
 states = ["hover"]
@@ -1869,6 +1871,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.combo_box.edit_arrow_inset, Some(1.0));
     assert_eq!(resolved.combo_box.arrow_inset, Some(0.5));
     assert_eq!(resolved.combo_box.edit_height, Some(30.0));
+    assert_eq!(resolved.combo_box.placeholder(WidgetState::NONE).color, RED);
     assert_eq!(resolved.spinner.fade, quart);
 
     let calendar = &resolved.calendar;
@@ -1884,6 +1887,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
     assert_eq!(calendar.year_popup.fill, Paint::Solid(BLUE));
     assert_eq!(calendar.year_popup.padding, Edges::new(4.0, 5.0, 4.0, 5.0));
+    assert_eq!(calendar.popup.fill, Paint::Solid(GREEN));
     assert_eq!(
         calendar.year_bevel,
         Some(BevelFrame::new(RED, GREEN, BLUE, 2.0, 1.0))
@@ -2143,6 +2147,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(calendar.refused_day_hover_fill);
     differs_from_base!(calendar.year_popup.fill);
     differs_from_base!(calendar.year_popup.padding);
+    differs_from_base!(calendar.popup.fill);
     differs_from_base!(calendar.year_bevel);
     differs_from_base!(calendar.year_field_chars);
     differs_from_base!(progress_bar.label_gap);
@@ -2525,4 +2530,67 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
         assert!(path.starts_with("line 2, column "), "{text}: {path}");
     }
     Ok(())
+}
+
+a_theme_file_states! {
+    /// `status_bar.item_gap`; the bar's fill alone states none.
+    a_theme_file_states_the_status_bar_item_gap:
+    status_bar.item_gap = 6.0;
+    "widgets.status_bar", "item_gap = 6.0"; "bar = { fill = \"#ff0000\" }"
+}
+
+a_theme_file_states! {
+    /// `menu_bar.menu_offset`; the titles' gap alone states none.
+    a_theme_file_states_the_menu_bar_menu_offset:
+    menu_bar.menu_offset = [1.0, -2.0];
+    "widgets.menu_bar", "menu_offset = [1.0, -2.0]"; "item_gap = 3.0"
+}
+
+a_theme_file_states! {
+    /// `menu.shortcut_gap`; the label inset alone states none.
+    a_theme_file_states_the_menu_shortcut_gap:
+    menu.shortcut_gap = 4.0;
+    "widgets.menu", "shortcut_gap = 4.0"; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `list.grid_width`; the grid shown alone states none.
+    a_theme_file_states_the_list_grid_width:
+    list.grid_width = 1.0;
+    "widgets.list", "grid_width = 1.0"; "grid_shown = true"
+}
+
+a_theme_file_states! {
+    /// `tab.document_line_one_device_pixel`; the tabs' gap alone states none.
+    a_theme_file_states_the_tab_document_line:
+    tab.document_line_one_device_pixel = true;
+    "widgets.tab", "document_line_one_device_pixel = true"; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `dialog.title_close_gap`; the title placement alone states none.
+    a_theme_file_states_the_dialog_title_close_gap:
+    dialog.title_close_gap = 4.0;
+    "widgets.dialog", "title_close_gap = 4.0"; "title_placement = \"rounded_half_up\""
+}
+
+a_theme_file_states! {
+    /// `dialog.button_row_stacks`; the title's gap alone states none.
+    a_theme_file_states_the_dialog_button_row_stacks:
+    dialog.button_row_stacks = true;
+    "widgets.dialog", "button_row_stacks = true"; "title_close_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `segmented_control.wraps`; square segments alone state none.
+    a_theme_file_states_the_segmented_control_wraps:
+    segmented_control.wraps = false;
+    "widgets.segmented_control", "wraps = false"; "segment_at_least_square = true"
+}
+
+a_theme_file_states! {
+    /// `switch.thumb_inset`; the label gap alone states none.
+    a_theme_file_states_the_switch_thumb_inset:
+    switch.thumb_inset = 2.0;
+    "widgets.switch", "thumb_inset = 2.0"; "label_gap = 4.0"
 }
