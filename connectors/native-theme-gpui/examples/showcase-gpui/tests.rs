@@ -10294,8 +10294,8 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
 }
 
 /// Qt's item view is kde-breeze's alone (`list.interaction`, K267): under
-/// adwaita the Basic List keeps no current row and its own Up and Down
-/// move the selection.
+/// adwaita no key or press moves the Basic List's current row, which stays
+/// as the theme before left it, and its own Up and Down move the selection.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
@@ -10312,12 +10312,15 @@ fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
             )
         })
     };
+    let kept = state(&mut cx).0;
+    click(&mut cx, "basic-list-row-0");
+    assert_eq!(state(&mut cx), (kept, Some(0)), "a click on the first row");
     click(&mut cx, "basic-list-row-1");
-    assert_eq!(state(&mut cx), (None, Some(1)), "the click");
+    assert_eq!(state(&mut cx), (kept, Some(1)), "the click");
     for (key, selected) in [("up", 0), ("down", 1)] {
         cx.simulate_keystrokes(key);
         draw(&mut cx);
-        assert_eq!(state(&mut cx), (None, Some(selected)), "{key}");
+        assert_eq!(state(&mut cx), (kept, Some(selected)), "{key}");
     }
     // The List's own presses, none of Qt's view's: Control with a press on
     // the selected row keeps it selected; a right press marks its row for
@@ -10348,10 +10351,10 @@ fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
     let zero = on(&mut cx, "basic-list-row-0");
     let left = gpui::MouseButton::Left;
     press(&mut cx, one, left, gpui::Modifiers::control(), 1);
-    assert_eq!(state(&mut cx), (None, Some(1)), "Control and a press");
+    assert_eq!(state(&mut cx), (kept, Some(1)), "Control and a press");
     for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
         press(&mut cx, zero, button, gpui::Modifiers::none(), 1);
-        assert_eq!(state(&mut cx), (None, Some(1)), "{button:?}");
+        assert_eq!(state(&mut cx), (kept, Some(1)), "{button:?}");
     }
     let marked = read(&mut cx, &showcase, |this, cx| {
         this.basic_list
@@ -10363,7 +10366,7 @@ fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
     let outside = point(zero.x, zero.y - px(200.));
     press(&mut cx, outside, left, gpui::Modifiers::none(), 1);
     press(&mut cx, zero, left, gpui::Modifiers::none(), 2);
-    assert_eq!(state(&mut cx), (None, Some(0)), "a paired press");
+    assert_eq!(state(&mut cx), (kept, Some(0)), "a paired press");
 }
 
 /// The Basic List's current row and its selection under the keys and the
@@ -29069,7 +29072,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:941",
+                        "native-theme-gpui/widgets/slider.rs:949",
                     ),
                 ),
                 (
@@ -29077,7 +29080,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:948",
+                        "native-theme-gpui/widgets/slider.rs:956",
                     ),
                 ),
                 (
