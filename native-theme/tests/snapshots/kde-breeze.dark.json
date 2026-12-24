@@ -239,6 +239,7 @@
     "cursor_size_px": null,
     "cursor_theme": null,
     "popup_placement": "global_rounded",
+    "context_menu_dismissal": "outside_press_consumed",
     "overlay_dialog_placement": "rounded_half_up"
   },
   "timings": {

@@ -85,10 +85,13 @@ pub fn qt_mnemonic_underlines(text: &str) -> Vec<Range<usize>> {
 /// entry's right, K711).
 ///
 /// Right to left and in other scripts the label is drawn in the same pieces (K711 to K713, in
-/// push buttons and popup menu entries, either direction): a Hebrew or an Arabic label's pieces
-/// lose no advance, their advances summing to the unsplit text's, and an Arabic letter keeps its
-/// joined form, each piece shaped in its context; a mixed label's piece after the mark is drawn
-/// in its bidi runs (`&File קובץ`: `F`, then `ile ` and `קובץ`). A push button's figures are the
+/// push buttons and popup menu entries, either direction): the Hebrew and Arabic labels measured,
+/// none with a kerning pair at its mark and all drawn in the fallback DejaVu Sans, lose no
+/// advance, their pieces' advances summing to the unsplit text's (a label with a pair at its mark
+/// was not measured), and an Arabic letter keeps its joined form, each piece shaped in its
+/// context; a mixed label's piece after the mark is drawn in its bidi runs, which depend on the
+/// direction (`&File קובץ`: left to right `F`, then `ile ` and `קובץ`; right to left `קובץ`, then
+/// ` ` a run of its own, `F` and `ile`). A push button's figures are the
 /// same under either direction. Not measured: right-to-left check boxes, radio buttons and
 /// labels, a mark on a mixed label's right-to-left part or on a label's last letter, dark, and
 /// scales other than 1 and 2 (K707 to K713).
@@ -238,9 +241,9 @@ mod tests {
     }
 
     /// Probe Q19's labels (K637, K640) and Q26's (K711 to K713: `م&لف`, the mixed `&File קובץ`,
-    /// whose piece after the mark Qt draws in its bidi runs, `ile ` and `קובץ`): the text before
-    /// the mark, the marked character and the text after it, in logical order, empty pieces left
-    /// out; a label without a mark one piece; several marks not measured.
+    /// whose piece after the mark Qt draws in its bidi runs, left to right `ile ` and `קובץ`): the
+    /// text before the mark, the marked character and the text after it, in logical order, empty
+    /// pieces left out; a label without a mark one piece; several marks not measured.
     #[test]
     fn a_label_is_drawn_in_pieces_split_at_its_mark() {
         /// A label and the pieces of its shown text.

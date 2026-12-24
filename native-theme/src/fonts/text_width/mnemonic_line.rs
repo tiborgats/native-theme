@@ -142,7 +142,9 @@ impl QtMnemonicLine {
     /// Hebrew `&קובץ` at scale 2, whose `ק`'s descender crosses the line, have the rule's ends).
     ///
     /// Not measured: scales 1.25 and 1.5, dark, whether the glyphs of a label wider than the
-    /// button are cut there too, and an antialiased band (a push button's is not).
+    /// button are cut there too, an antialiased band (a push button's is not), a push button cut
+    /// right to left (every cut measured was left to right; the right-to-left buttons were too
+    /// wide to cut), and a push button with an icon, whose text's rect is not the button's.
     ///
     /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
     /// for an antialiased band (a menu bar title's), where an edge or the scale is not a finite
