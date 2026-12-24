@@ -1016,7 +1016,7 @@ fn click_on(button: egui::Id) -> egui::Event {
 /// odd point goes before the box (above it, or left of it), never on the half: as Kirigami
 /// centres its dialog in its window and a title beside the close button (kde-more.md K269, JS
 /// `Math.round`: −0.5 gives 0, 0.5 gives 1).
-fn half_up(spare: f32) -> f32 {
+pub(crate) fn half_up(spare: f32) -> f32 {
     (0.5 * spare + 0.5).floor()
 }
 

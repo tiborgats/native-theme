@@ -355,6 +355,36 @@ fn the_panel_and_the_title_stand_on_whole_points_the_half_up() -> TestResult {
     Ok(())
 }
 
+/// K754: a title of a fractional height `h` beside the close button's box of 34 at y 8 stands at
+/// `8 + floor((34 − h) / 2 + 0.5)` ([`half_up`] of the spare height, which the dialog's title
+/// line takes under `RoundedHalfUp`), Q33's y for every `h` it read, not `ceil((34 − h) / 2)`,
+/// which misses 25.01, 25.4, 25.5, 25.9 and 27.3 (25.5: 4 below the box's top, not 5).
+#[test]
+fn a_title_of_a_fractional_height_stands_where_q33_read_it() {
+    use crate::dialog::half_up;
+    let read = [
+        (24.2, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ];
+    let mut ceil_misses = 0;
+    for (h, y) in read {
+        let f32_h: f32 = h;
+        assert_eq!(8.0 + half_up(34.0 - f32_h), y, "h {h}");
+        ceil_misses += usize::from(8.0 + ((34.0 - f32_h) / 2.0).ceil() != y);
+    }
+    assert_eq!(
+        ceil_misses, 5,
+        "K754: ceil misses 25.01, 25.4, 25.5, 25.9 and 27.3"
+    );
+}
+
 /// Review AF minor 5, core round 54: a title beside the close button stands by
 /// `dialog.title_placement`. Where the theme states `RoundedHalfUp` (kde-breeze; adwaita by a
 /// patch) the close button moves the title down by whole points, the odd point of the spare
