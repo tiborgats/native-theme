@@ -666,7 +666,7 @@ Not read from a comment: what of K357 (probe P11) `iced_aw`'s calendar cannot dr
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar does not mirror from right to left | E | KDE's date picker mirrors every part right to left, 7 of 7 at x' = W - x - w, the arrow buttons' icons swapped, at 1, 1.25, 1.5 and 2 (K327, K357); `iced_aw` 0.14.1's `DatePicker` lays its month and year rows, the weekday names and the days left to right whatever the direction, and takes no direction from its style | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs` (no direction read); README: "does not mirror from right to left"; not built in iced round 43 (review 42, S6) | closed when the connector draws its own calendar, or upstream lays it by the direction |
+| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar does not mirror from right to left | D | No longer true (iced round 44, 9d00515e0; review 43, M1): `widgets::date_picker` wraps `iced_aw`'s `DatePicker` and from right to left mirrors its overlay's layout, every part at x' = W - x - w (K327, K357), as `iced_aw` 0.14.1 draws and hit-tests every part by its layout's children; it draws and operates it with the month's and the year's arrows back at their sides, so the ◀ at a row's left end goes to the next month or year and the ▶ at its right end to the previous, as KDE's pictures change places with their meaning (K235); the arrow keys as from left to right (K235). `iced_aw`'s own `DatePicker` keeps the limit, as the README says | iced | L | NEW | K235, K327, K357; iced_aw 0.14.1 `src/widget/overlay/date_picker.rs` (`month_year`, `day_table`, `on_event_month_year`, `on_event_days`); the test `from_right_to_left_the_calendar_is_mirrored_as_kdes` (1, 1.25, 1.5, 2) | - |
 
 ## Counts
 
@@ -677,13 +677,13 @@ column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 122 | 71 | 28 | 25 | 12 |
+| E | 121 | 70 | 28 | 25 | 11 |
 | M | 33 | 26 | 23 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 38 | 35 | 0 | 0 | 0 |
-| D | 80 | 67 | 0 | 0 | 0 |
+| D | 81 | 68 | 0 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 318 | 217 | 51 | 28 | 13 |
+| all | 318 | 217 | 51 | 28 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

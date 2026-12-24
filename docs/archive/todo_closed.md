@@ -4445,6 +4445,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `widgets::DropDown` draw their disabled looks (tests `disabled_radio_draws_disabled_parts`,
       `a_disabled_slider_fades_over_its_backdrop`, the drop-down's `disabled`: `combo_box.field(DISABLED)`, no
       shadow).
+- [x] [error 0.8.3] (limits, 2026-12-24: `[toolkit]`: `iced_aw`'s calendar does not mirror from right to left)
+      native-theme-iced README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar does
+      not mirror from right to left. KDE's date picker mirrors every part right to left, 7 of 7 at x' = W - x - w,
+      the arrow buttons' icons swapped, at 1, 1.25, 1.5 and 2 (K327, K357); `iced_aw` 0.14.1's `DatePicker` lays
+      its month and year rows, the weekday names and the days left to right whatever the direction, and takes no
+      direction from its style. Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`
+      (no direction read); not built in iced round 43 (review 42, S6); release in the sorting: closed when the
+      connector draws its own calendar, or upstream lays it by the direction.
+  *Closed 2026-12-24, fixed (9d00515e0; review 43, M1):* `widgets::date_picker` lays `iced_aw`'s `DatePicker` by the
+      theme's direction: from right to left its calendar's layout mirrored, every part at x' = W - x - w, drawn
+      with the month's and the year's arrows back at their sides, so the ◀ at a row's left end goes to the next
+      month or year (K235); the test `from_right_to_left_the_calendar_is_mirrored_as_kdes` at 1, 1.25, 1.5 and 2.
+      `iced_aw`'s own `DatePicker` keeps the limit, as the README says. limits.md's row is class D.
 
 ### Closed items from Limits: ROADMAP.md
 
