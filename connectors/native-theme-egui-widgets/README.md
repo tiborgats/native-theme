@@ -419,11 +419,13 @@ egui_extras' own `TableBuilder::striped`.
   steps through or opens a submenu as `QMenuBar` and `QMenu` do (core's
   `native_theme::fonts` rules, K580, K590 to K646); the marked character is
   underlined as Breeze's Qt draws it while the mode shows the line, the label
-  then shaped in pieces split at its mark (K637, K639). The line's band is
+  then shaped in pieces split at its mark (K637, K639). Where the theme
+  states `typography.mnemonic_line` `qt_band` (kde-breeze), the line's band is
   core's `fonts::qt_mnemonic_line` for the label's face and size (K667 to
   K673), antialiased under a title and solid under an entry; Qt's baseline
   is taken 0.0469 past the glyphs' row, Noto Sans 10's (K639), under every
-  face, and no line is drawn where the core refuses the face (K674).
+  face, and no line is drawn where the core refuses the face (K674); where
+  it states none, the line is egui's own underline of one point.
   A labelled control (a button, a check box) takes no mnemonic yet. egui keeps
   no list of an application's shortcuts: a window's own Alt and letter
   shortcuts join the bar's ties only where the application hands them in each

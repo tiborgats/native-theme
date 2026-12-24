@@ -662,7 +662,7 @@ impl<'a> BarTitle<'a> {
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
             if let Some((marked, galley)) = &underlined {
-                marked.underline(ui, first, galley, MnemonicLineHost::MenuBarTitle);
+                marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
             }
             let popup = egui::Popup::default_response_id(&response);
             let enabled = response.enabled();
@@ -739,7 +739,7 @@ impl<'a> BarTitle<'a> {
             let first = text::next_shape(ui);
             let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
             if let Some((marked, galley)) = &underlined {
-                marked.underline(ui, first, galley, MnemonicLineHost::MenuBarTitle);
+                marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
             }
             mnemonic::lay_title(
                 ui.ctx(),
@@ -1620,7 +1620,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             let first = text::next_shape(ui);
             let (shown, _) = text::settled_round(ui, Some(&words), middle, |ui| contents.show(ui));
             if let Some((marked, galley)) = &underlined {
-                marked.underline(ui, first, galley, MnemonicLineHost::MenuEntry);
+                marked.underline(ui, r, first, galley, MnemonicLineHost::MenuEntry);
             }
             let rect = shown.response.rect;
             if let Some(indicator) = &indicator {

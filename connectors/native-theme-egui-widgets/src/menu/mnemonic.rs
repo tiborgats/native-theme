@@ -12,11 +12,11 @@ use std::sync::Arc;
 
 use native_theme_egui::egui::layers::ShapeIdx;
 use native_theme_egui::egui::{self, Id};
-use native_theme_egui::native_theme::ResolvedTheme;
 use native_theme_egui::native_theme::fonts::{
     self, MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect, MnemonicItem,
     MnemonicKey, MnemonicTarget,
 };
+use native_theme_egui::native_theme::{MnemonicLinePlacement, ResolvedTheme};
 
 use super::current::Bar;
 use crate::indicator::GRID;
@@ -156,8 +156,12 @@ impl Marked {
     }
 
     /// Paints in `ui` the line under each character the label marks, under the text `galley`
-    /// was painted as in `ui`'s layer since `first`, as KDE's Qt draws it under a label of
-    /// `host`, in the text's colour: the band `native_theme_egui::fonts::mnemonic_line` gives
+    /// was painted as in `ui`'s layer since `first`, in the text's colour. Where the theme `r`
+    /// states no `typography.mnemonic_line`, egui's own underline: the line of one point epaint
+    /// lays under the glyphs of an underlined section (`epaint::text::text_layout`,
+    /// `add_row_hline`), from the marked glyphs' place to their advance at their face's bottom.
+    /// Where it states `MnemonicLinePlacement::QtBand`, as KDE's Qt draws it under a label of
+    /// `host`: the band `native_theme_egui::fonts::mnemonic_line` gives
     /// for the face the marked character is drawn in (K640) and its section's size (K667 to
     /// K673), under Qt's unrounded baseline, the label's face's ascent
     /// (`native_theme_egui::fonts::line_ascent`) below the top of the row the galley is laid
@@ -174,6 +178,7 @@ impl Marked {
     pub(super) fn underline(
         &self,
         ui: &egui::Ui,
+        r: &ResolvedTheme,
         first: ShapeIdx,
         galley: &Arc<egui::Galley>,
         host: fonts::MnemonicLineHost,
@@ -203,6 +208,10 @@ impl Marked {
         let (Some(row), Some(section)) = (galley.rows.first(), galley.job.sections.first()) else {
             return;
         };
+        if r.typography.mnemonic_line != Some(MnemonicLinePlacement::QtBand) {
+            Self::own_underline(ui, (pos, colour), row, &shown, self.0.text());
+            return;
+        }
         let (lead, font) = (section.leading_space, &section.format.font_id);
         // the pen's place before each glyph: epaint draws a glyph's fraction of a device pixel
         // apart from its place (`Glyph::pos` is whole), so the advances give it
@@ -307,6 +316,50 @@ impl Marked {
             ui.painter().add(
                 egui::epaint::RectShape::filled(rect, egui::CornerRadius::ZERO, colour)
                     .with_round_to_pixels(false),
+            );
+        }
+    }
+
+    /// egui's own underline under each character `text` marks, the galley's `row` painted at
+    /// `pos` in `colour`, `shown` its text without the marks: as epaint's `add_row_hline` lays
+    /// an underlined section's (`epaint::text::text_layout`), a line of one point from the first
+    /// marked glyph's place to the last one's advance, at the first one's face's bottom, its
+    /// centre on a device pixel's, the galley moved to whole device pixels as the tessellator
+    /// moves it.
+    fn own_underline(
+        ui: &egui::Ui,
+        (pos, colour): (egui::Pos2, egui::Color32),
+        row: &egui::epaint::text::PlacedRow,
+        shown: &str,
+        text: &str,
+    ) {
+        let ppp = ui.ctx().pixels_per_point();
+        let corner = (pos.to_vec2() * ppp).round() / ppp;
+        let stroke = egui::Stroke::new(1.0, colour);
+        for range in fonts::qt_mnemonic_underlines(text) {
+            let (Some(from), Some(count)) = (
+                shown.get(..range.start).map(|s| s.chars().count()),
+                shown.get(range.clone()).map(|s| s.chars().count()),
+            ) else {
+                continue;
+            };
+            let glyphs = row
+                .row
+                .glyphs
+                .get(from..from.saturating_add(count))
+                .unwrap_or_default();
+            let (Some(head), Some(tail)) = (glyphs.first(), glyphs.last()) else {
+                continue;
+            };
+            let mut y = corner.y + row.pos.y + head.font_rect().bottom();
+            stroke.round_center_to_pixel(ppp, &mut y);
+            let x = corner.x + row.pos.x;
+            ui.painter().line_segment(
+                [
+                    egui::pos2(x + head.pos.x, y),
+                    egui::pos2(x + tail.max_x(), y),
+                ],
+                stroke,
             );
         }
     }

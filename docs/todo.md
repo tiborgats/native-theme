@@ -2220,9 +2220,11 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       window's scale are stated; gpui `widgets/mnemonic.rs` `line_under` and `Underlined::paint_line` wherever
       the theme's mode shows a line (`line_mode`) and the core reads the face. Gate them on
       `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which kde-breeze alone states (core round
-      56), the toolkit's own underline where it is `None`. Crate: gpui, egui-widgets, iced; size S; checked: core
-      round 56's field, the code read on `v0.8.3-egui`, `v0.8.3-iced` and `origin/v0.8.3-gpui`; release in the
-      sorting: 0.8.3.
+      56), the toolkit's own underline where it is `None`. Crate: gpui, iced (egui-widgets' part built 2026-12-24,
+      egui round AG: `Marked::underline` lays Qt's band only under `QtBand`, epaint's own underline of one point
+      elsewhere; test `the_mnemonic_line_is_qts_where_the_theme_states_it`, adwaita with and without the
+      placement); size S; checked: core round 56's field, the code read on `v0.8.3-egui`, `v0.8.3-iced` and
+      `origin/v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K334) The other desktops' end of a date table's weekday names' ground and line on
       device pixels (`calendar.names_end`, `CalendarNamesEnd`). KDE's is built: `KDateTable`'s, at 1 and above
       device column j painted where `j + 0.5 <= s × E` (K269 (1), K334 (1), K356, K357), below 1 the last column

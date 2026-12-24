@@ -633,6 +633,79 @@ fn a_titles_line_is_qts() -> TestResult {
     Ok(())
 }
 
+/// Qt's band is the theme's `typography.mnemonic_line`, not a mode's alone: adwaita with the
+/// line shown (`mnemonic_underline` `always`, by a patch) and no placement stated draws egui's
+/// own underline under `&File`'s F, the 1-point line epaint lays under a glyph of an underlined
+/// section (`epaint::text::text_layout`, `add_row_hline`: from the glyph's place to its advance,
+/// at its face's bottom, its centre on a device pixel's), in the text's colour, and no band;
+/// with `qt_band` stated too, the core's band ([`qt_line`]) and no egui line; at scales 1 and 2.
+#[test]
+fn the_mnemonic_line_is_qts_where_the_theme_states_it() -> TestResult {
+    for stated in [false, true] {
+        let band = if stated {
+            "mnemonic_line = \"qt_band\"\n"
+        } else {
+            ""
+        };
+        let theme = patched_theme(
+            Preset::Adwaita,
+            &format!("[typography]\nmnemonic_underline = \"always\"\n{band}"),
+        );
+        for ppp in [1.0, 2.0] {
+            let window = Window::new(&theme);
+            window.ctx.set_pixels_per_point(ppp);
+            let _ = window.pass(Vec::new());
+            let out = window.pass(Vec::new());
+            let case = format!("{stated} at {ppp}");
+            let text = text_shape(&out, "File").ok_or("no text")?;
+            let title = *window
+                .seen
+                .borrow()
+                .titles
+                .iter()
+                .find(|t| t.contains(text.pos))
+                .ok_or("no File title")?;
+            let around = title.expand2(egui::vec2(0.0, 8.0));
+            let bands = lines_in(&out, around);
+            let own_lines: Vec<[egui::Pos2; 2]> = flat(&out.shapes)
+                .into_iter()
+                .filter_map(|s| match s {
+                    egui::Shape::LineSegment { points, .. }
+                        if around.contains(points[0]) && points[0].y == points[1].y =>
+                    {
+                        Some(points)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if stated {
+                let qt = qt_line(&window.ctx, &text, MnemonicLineHost::MenuBarTitle)?;
+                let [line] = <[_; 1]>::try_from(bands).map_err(|l| format!("{case}: {l:?}"))?;
+                let want = egui::Rect::from_min_max(
+                    egui::pos2(qt.left, qt.top),
+                    egui::pos2(qt.right, qt.top + qt.height),
+                );
+                assert_eq!(line.rect, want / ppp, "{case}: the core's band");
+                assert!(own_lines.is_empty(), "{case}: {own_lines:?}");
+                continue;
+            }
+            assert!(bands.is_empty(), "{case}: no band, {bands:?}");
+            let row = text.galley.rows.first().ok_or("no row")?;
+            let glyph = row.row.glyphs.first().ok_or("no glyph")?;
+            let corner = (text.pos.to_vec2() * ppp).round() / ppp;
+            let mut y = corner.y + row.pos.y + glyph.font_rect().bottom();
+            egui::Stroke::new(1.0, egui::Color32::BLACK).round_center_to_pixel(ppp, &mut y);
+            let x = corner.x + row.pos.x;
+            let want = [
+                egui::pos2(x + glyph.pos.x, y),
+                egui::pos2(x + glyph.max_x(), y),
+            ];
+            assert_eq!(own_lines, [want], "{case}: egui's own underline");
+        }
+    }
+    Ok(())
+}
+
 /// K640: in a bar laid from right to left `&File`'s line lies under its F, at the title's left
 /// end, the F's advance wide, as in a bar laid from left to right: the core's band.
 #[test]
