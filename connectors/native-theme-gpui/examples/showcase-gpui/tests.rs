@@ -636,8 +636,13 @@ fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
     cx.simulate_scale_factor_change(1.0);
     for _ in 0..2 {
         cx.run_until_parked();
+        native_theme_gpui::widgets::take_fill_paths();
         draw(&mut cx);
     }
+    // kde-breeze's handle, 8 wide with corners of 4.5005, ends in quarter
+    // ellipses and is painted as a path, which official GPUI hands no test:
+    // the connector records it (`widgets::take_fill_paths`).
+    let paths = native_theme_gpui::widgets::take_fill_paths();
     let fill = theme(&mut cx, &showcase).and_then(|r| {
         native_theme_gpui::fill_of(
             &r.scrollbar.thumb(native_theme::WidgetState::UNFOCUSED_VIEW),
@@ -653,6 +658,12 @@ fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
     let inside = frame.scale(scale);
     let handles: Vec<_> = quads_filled(&mut cx, fill)
         .into_iter()
+        .chain(
+            paths
+                .iter()
+                .filter(|(_, painted)| *painted == fill)
+                .map(|(b, _)| *b),
+        )
         .filter(|q| {
             q.origin.x >= inside.origin.x
                 && q.origin.y >= inside.origin.y

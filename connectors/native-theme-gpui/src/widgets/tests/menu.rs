@@ -1069,6 +1069,69 @@ fn a_context_menu_opens_as_kdes_does_at_the_pointer(cx: &mut TestAppContext) {
     }
 }
 
+/// Review 25 M1: under a theme that states neither KDE's placement
+/// (`layout.popup_placement`) nor its dismissal
+/// (`layout.context_menu_dismissal`), adwaita's, a context menu opened near
+/// the window's foot keeps its top left corner at the pointer and slides up
+/// into the window, kept `VIEWPORT_MARGIN` from its edge, not flipped above
+/// the pointer; a left press outside it closes it and clicks what lies
+/// under it.
+#[gpui::test]
+fn a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on(
+    cx: &mut TestAppContext,
+) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(r.layout.popup_placement, None, "precondition");
+    assert_eq!(r.layout.context_menu_dismissal, None, "precondition");
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let clicks = Rc::new(Cell::new(0));
+    let counted = clicks.clone();
+    let whole: Build = Box::new(move |_, _| {
+        use gpui::StatefulInteractiveElement as _;
+        let clicks = counted.clone();
+        div()
+            .id("page")
+            .debug_selector(|| "page".into())
+            .w(px(200.))
+            .h(px(400.))
+            .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
+            .native_context_menu(|b| b.item(MenuItem::new("Cut")).item(MenuItem::new("Copy")))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, whole);
+    cx.simulate_resize(gpui::size(px(200.), px(400.)));
+    redraw(cx);
+    let view = cx.update(|window, _| window.viewport_size());
+    let low = gpui::point(px(10.), view.height - px(30.));
+    cx.simulate_mouse_down(low, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(low, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    let Some(drawn) = panel(cx, 0) else {
+        panic!("the menu did not open at the foot");
+    };
+    assert!(
+        drawn.size.height > px(40.),
+        "the menu {drawn:?} too low to tell a slide from a flip"
+    );
+    assert!(
+        near(drawn.left(), f32::from(low.x))
+            && near(
+                drawn.bottom(),
+                f32::from(view.height) - crate::widgets::menu::VIEWPORT_MARGIN
+            ),
+        "the menu {drawn:?} not slid up from the pointer {low:?} in {view:?}"
+    );
+    let away = gpui::point(px(150.), px(40.));
+    assert!(
+        !drawn.contains(&away),
+        "the press outside lands on the menu"
+    );
+    cx.simulate_click(away, Modifiers::default());
+    super::overlay::later(cx, 700);
+    assert!(panel(cx, 0).is_none(), "the menu stayed open");
+    assert_eq!(clicks.get(), 1, "the press outside did not reach the page");
+}
+
 /// G9 review, should 7: right to left the menu's top right corner lies at
 /// the pointer, as KDE's Qt opens a context menu by its width left of the
 /// pointer (kde-more.md K701).

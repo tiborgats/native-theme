@@ -1388,6 +1388,7 @@ mod field_menu {
                 return;
             }
             let menu = Menu::build(window, cx, |_| built);
+            menu.update(cx, |menu, _| menu.as_context());
             let held = open.clone();
             let closed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
                 held.update(cx, |open, cx| {
