@@ -106,6 +106,18 @@ pub trait TableSource: Sized + 'static {
         false
     }
 
+    /// Whether a table that selects cells (`TableState::cell_selectable`)
+    /// shows its strip of row headers; component's default, `true`, where
+    /// none is said. In a [`super::TablePlace`] the mirror draws the strip
+    /// in each row at the side the application's first column stands, right
+    /// to left at the right (kde-more.md K246), in the header's fill and
+    /// with the header separator's line (K152), and keeps component's own
+    /// off (`TableState::row_header`, turned off again where the application
+    /// turned it on); outside one the strip is component's, at the left.
+    fn row_headers(&self, cx: &App) -> bool {
+        true
+    }
+
     /// The size the table is drawn at (`DataTable::with_size`), whose cell
     /// padding a resize handle reaches out by.
     fn size(&self, cx: &App) -> Size {
@@ -427,9 +439,9 @@ enum HandleEdge {
 /// or in a table that selects rows its row, is unselected. A press on a row
 /// [`TableSource::row_disabled`] names gives the view the focus and changes
 /// neither the current cell nor the selection. Where the application
-/// replaces, inserts or removes rows, it tells the mirror
+/// replaces, inserts, removes or reorders rows, it tells the mirror
 /// ([`TableMirror::rows_replaced`], [`TableMirror::rows_inserted`],
-/// [`TableMirror::rows_removed`]).
+/// [`TableMirror::rows_removed`], [`TableMirror::rows_reordered`]).
 pub struct TableMirror<S: TableSource> {
     source: S,
     rtl: bool,
@@ -469,6 +481,75 @@ pub struct TableMirror<S: TableSource> {
     /// How many rows the table had when it was last drawn, those its body
     /// was laid out with ([`TableMirror::in_view`]).
     laid: Cell<usize>,
+    /// The wait a press on a row started ([`TableMirror::cell_pressed`]).
+    wait: Option<Wait>,
+    /// The presses the [`super::TablePlace`] holding the table saw last
+    /// ([`TableMirror::pressed`]).
+    presses: Cell<Presses>,
+    /// The strip of row headers the mirror draws, where a
+    /// [`super::TablePlace`] holding a table that selects cells shows one.
+    strip: Cell<Option<Strip>>,
+}
+
+/// The strip of row headers a [`TableMirror`] draws in a
+/// [`super::TablePlace`] ([`TableSource::row_headers`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Strip {
+    /// The cell padding of the table's size, which widens the strip as it
+    /// widens component's.
+    pub(super) pad: Edges<Pixels>,
+    /// Its fills and its line, where the theme states them
+    /// ([`super::TableParts::strip`]).
+    pub(super) look: super::table_parts::StripLook,
+    /// The table's selection, whose rows' sections are drawn selected.
+    pub(super) selection: TableSelection,
+}
+
+/// The width of a strip of row headers whose cell padding is `pad`:
+/// component's (`TableState::render_row_header_cell`), `w_3` but no
+/// narrower than its cell padding and its line, `border_r_1`, which layout
+/// keeps whole.
+pub(super) fn strip_width(pad: Edges<Pixels>, window: &Window) -> Pixels {
+    gpui::rems(0.75)
+        .to_pixels(window.rem_size())
+        .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.))
+}
+
+/// Which row a [`TableMirror`]'s strip of row headers is drawn in.
+#[derive(Clone, Copy)]
+enum StripRow {
+    /// The header: the corner, filled and with no line.
+    Header,
+    /// A row of the table's.
+    Row(usize),
+    /// A row below the last one that fills a striped table's height: room
+    /// and no cell, as component draws none there.
+    Filler,
+}
+
+/// The last press in a [`super::TablePlace`]'s room, on a cell or anywhere
+/// else in it, which tells a double click
+/// ([`super::current_item::PressSeen`]).
+#[derive(Clone, Copy, Default)]
+struct Presses {
+    /// The last press, on the cell that took it.
+    last: Option<super::current_item::PressSeen>,
+    /// Whether no cell took the last press yet.
+    untaken: bool,
+    /// The row a Control press on the chosen row or cell left to unselect
+    /// at the release of its button over that row, and the button.
+    unselect: Option<(usize, MouseButton)>,
+}
+
+/// The wait after a press on a row of a [`TableMirror`] table: the
+/// double-click interval and 100 ms more (`timings.row_reveal_wait_ms()`), at whose
+/// end the current cell is scrolled into view, unless a key or a scroll
+/// ended it before.
+struct Wait {
+    /// The timer that ends it; dropped, it ends nothing.
+    _end: gpui::Task<()>,
+    /// The table's scroll offsets it last saw drawn.
+    seen: super::ScrollSeen,
 }
 
 impl<S: TableSource> TableMirror<S> {
@@ -492,6 +573,9 @@ impl<S: TableSource> TableMirror<S> {
             focus: None,
             focused: false,
             laid: Cell::new(0),
+            wait: None,
+            presses: Cell::new(Presses::default()),
+            strip: Cell::new(None),
         }
     }
 
@@ -524,11 +608,20 @@ impl<S: TableSource> TableMirror<S> {
         self.current.get()
     }
 
-    /// Tells the mirror the application replaced the rows: no cell is
-    /// current, and none is made current until a key or the focus coming
-    /// back (kde-more.md K273).
-    pub fn rows_replaced(&self) {
-        self.with_current(super::CurrentItem::replaced);
+    /// Tells `table`'s mirror the application replaced the rows: no cell is
+    /// current and nothing is selected, and no cell is made current until a
+    /// key or the focus coming back, which makes the first enabled row's
+    /// first cell current, unselected, and scrolls nothing; the body keeps
+    /// its scroll, as far as the rows left allow (kde-more.md K273 (5), K286,
+    /// K355).
+    pub fn rows_replaced(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        Self::rows_changed(table);
+        let mirror = table.delegate();
+        mirror.with_current(super::CurrentItem::replaced);
+        mirror.followed.set(TableSelection::None);
+        if table.selection() != TableSelection::None {
+            table.clear_selection(cx);
+        }
     }
 
     /// The current cell changed by `change`.
@@ -539,10 +632,171 @@ impl<S: TableSource> TableMirror<S> {
         out
     }
 
-    /// A press in the [`super::TablePlace`] holding the table
-    /// ([`super::CurrentItem::pressed`]).
-    pub(super) fn pressed(&self) {
+    /// A press `event` in the [`super::TablePlace`] holding the table
+    /// ([`super::CurrentItem::pressed`]), before a cell takes it: it pairs
+    /// with the press before it anywhere in the table or not
+    /// ([`super::current_item::PressSeen::new`]), which then tells whether
+    /// a press on a cell makes a double click ([`TableMirror::cell_pressed`]).
+    pub(super) fn pressed(&self, event: &gpui::MouseDownEvent, cx: &App) {
         self.with_current(super::CurrentItem::pressed);
+        let last = self.presses.get().last;
+        self.presses.set(Presses {
+            last: Some(super::current_item::PressSeen::new(
+                cx.background_executor().now(),
+                event.position,
+                event.button,
+                last,
+                &Self::timings(cx),
+            )),
+            untaken: true,
+            unselect: None,
+        });
+    }
+
+    /// A release `event` over a cell of row `row`: where it is the release
+    /// of a Control press on the chosen row or cell of that row, it
+    /// unselects it, the cell left current ([`TableMirror::cell_pressed`]).
+    fn cell_released(
+        table: &mut TableState<Self>,
+        row: usize,
+        event: &gpui::MouseUpEvent,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate();
+        let mut presses = mirror.presses.get();
+        let unselect = presses.unselect.take();
+        mirror.presses.set(presses);
+        if unselect == Some((row, event.button)) {
+            table.clear_selection(cx);
+        }
+    }
+
+    /// Whether `at` lies on the strip component lays the body's vertical
+    /// scroll bar in, over the rows' far end, `Scrollbar::width()` wide at
+    /// the body's right (`TableState::render_vertical_scrollbar`), where the
+    /// body has rows to scroll, or on the one it lays the sideways bar in,
+    /// as high at the table's bottom, where the columns are wider than the
+    /// table: a press there is the bar's.
+    fn on_the_bar(table: &TableState<Self>, at: gpui::Point<Pixels>) -> bool {
+        let Ok(scroll) = table.vertical_scroll_handle.0.try_borrow() else {
+            return false;
+        };
+        let body = scroll.base_handle.bounds();
+        let width = f32::from(gpui_base::Scrollbar::width());
+        let right = f32::from(body.right());
+        let down = scroll.base_handle.max_offset().y > px(0.)
+            && (right - width..right).contains(&f32::from(at.x))
+            && (body.top()..body.bottom()).contains(&at.y);
+        // The sideways bar, laid over the table's bottom, the body's, as
+        // wide as the columns that scroll sideways
+        // (`TableState::render_horizontal_scrollbar`), where they are wider
+        // than the table.
+        let side = &table.horizontal_scroll_handle;
+        let wide = side.bounds();
+        let bottom = f32::from(body.bottom());
+        let across = side.max_offset().x > px(0.)
+            && (bottom - width..bottom).contains(&f32::from(at.y))
+            && (wide.left()..wide.right()).contains(&at.x);
+        down || across
+    }
+
+    /// The table's scroll offsets, sideways and its body's.
+    fn offsets(table: &TableState<Self>) -> Option<gpui::Point<Pixels>> {
+        let down = table
+            .vertical_scroll_handle
+            .0
+            .try_borrow()
+            .ok()?
+            .base_handle
+            .offset()
+            .y;
+        Some(gpui::point(table.horizontal_scroll_handle.offset().x, down))
+    }
+
+    /// Starts the wait after a press on a row anew: the theme's
+    /// `timings.row_reveal_wait_ms()`, its double-click interval and 100 ms
+    /// more, at whose end the current cell is scrolled into view
+    /// ([`TableMirror::wait_ended`]); none where the theme states no
+    /// interval.
+    fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let seen = super::ScrollSeen::at(Self::offsets(table));
+        table.delegate_mut().wait = Self::reveal_wait(cx).map(|ms| Wait {
+            _end: cx.spawn(async move |table, cx| {
+                let wait = std::time::Duration::from_millis(u64::from(ms));
+                cx.background_executor().timer(wait).await;
+                // An error is a table gone, and its wait with it.
+                let _ = table.update(cx, Self::wait_ended);
+            }),
+            seen,
+        });
+    }
+
+    /// The theme's timings, none stated where no theme is set.
+    fn timings(cx: &App) -> native_theme::UiTimings {
+        use crate::ActiveNativeTheme as _;
+        cx.native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .map(|r| r.timings)
+            .unwrap_or_default()
+    }
+
+    /// The theme's wait after a press on a row,
+    /// `timings.row_reveal_wait_ms()` (probe Q6, K503).
+    fn reveal_wait(cx: &App) -> Option<u32> {
+        use crate::ActiveNativeTheme as _;
+        cx.native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .and_then(|r| r.timings.row_reveal_wait_ms())
+    }
+
+    /// The end of the wait a press started: the least whole rows that show
+    /// the cell then current, its column too, nothing where it is in view
+    /// or none is current (kde-more.md K348, K303, K362).
+    fn wait_ended(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        if table.delegate_mut().wait.take().is_none() {
+            return;
+        }
+        let Some((row, col)) = table.delegate().current.get().get() else {
+            return;
+        };
+        let laid = table.delegate().column_at(col, cx);
+        table.scroll_to_col(laid, cx);
+        Self::reveal(table, row, cx);
+        cx.notify();
+    }
+
+    /// A key the table received with the focus, one that changes nothing
+    /// too: it ends the wait a press started, with nothing scrolled at its
+    /// end (kde-more.md K362, K363). A Tab or Shift+Tab that takes the
+    /// focus out of the table is the window's, not the table's, and ends
+    /// nothing; one the table keeps, Ctrl+Tab too, is the table's.
+    pub(super) fn key_received(table: &mut TableState<Self>) {
+        table.delegate_mut().wait = None;
+    }
+
+    /// A change of the rows: the wait a press started goes on, and the
+    /// scroll the change makes (the removal's own, the rows' new end) is
+    /// taken as where the next frame stands (kde-more.md K362: rows
+    /// inserted or removed during the wait do not end it).
+    fn rows_changed(table: &mut TableState<Self>) {
+        if let Some(wait) = table.delegate_mut().wait.as_mut() {
+            wait.seen.forget();
+        }
+    }
+
+    /// The table drawn at `scale`, its [`super::TablePlace`] painted: a
+    /// scroll since the wait last saw it drawn ends the wait with no scroll
+    /// at its end ([`super::ScrollSeen::drawn`]).
+    pub(super) fn drawn_scrolled(table: &mut TableState<Self>, scale: f32) {
+        let now = Self::offsets(table);
+        let scrolled = table
+            .delegate_mut()
+            .wait
+            .as_mut()
+            .is_some_and(|wait| wait.seen.drawn(now, scale));
+        if scrolled {
+            table.delegate_mut().wait = None;
+        }
     }
 
     /// Tells `table`'s mirror the application inserted `count` rows at
@@ -557,6 +811,7 @@ impl<S: TableSource> TableMirror<S> {
         count: usize,
         cx: &mut TableCx<'_, S>,
     ) {
+        Self::rows_changed(table);
         table
             .delegate()
             .with_current(|current| current.inserted(row, count));
@@ -573,28 +828,52 @@ impl<S: TableSource> TableMirror<S> {
         );
     }
 
+    /// Tells `table`'s mirror the application reordered its rows, by a sort
+    /// or a move, in the same update as it changed them: `to` holds each
+    /// row's new place at its old one, a row past its end keeping its
+    /// place. The current cell moves with its item, the column kept, and
+    /// the selected row or cell with its item too, selected or unselected
+    /// as before; the body does not scroll (kde-more.md K289;
+    /// [`super::CurrentItem::reordered`]). The moved selection is set as
+    /// [`TableMirror::rows_inserted`] sets it.
+    pub fn rows_reordered(table: &mut TableState<Self>, to: &[usize], cx: &mut TableCx<'_, S>) {
+        Self::rows_changed(table);
+        table
+            .delegate()
+            .with_current(|current| current.reordered(to));
+        Self::move_selection(table, |at| Some(to.get(at).copied().unwrap_or(at)), cx);
+    }
+
     /// Tells `table`'s mirror the application removed `count` rows from
     /// `row` on, in the same update as it changed its rows: rows removed
     /// before the current cell's row move it up with its item, and the
     /// selected row or cell after them too, as [`TableMirror::rows_inserted`]
     /// moves it; a selected row removed is selected no more. The current
-    /// cell's own row removed, the first enabled row after them, where none
-    /// follows the new last row, is current in the same column, selected,
-    /// and the body scrolled the least whole rows that show the place it
-    /// held before the removal whole, none where that place was in view
-    /// whole, clamped to the rows left (kde-more.md K275 (7), K277 (M5),
-    /// KA1-19, KA1-20; [`super::CurrentItem::removed_skipping`]): where it
-    /// held a place above the view, that place goes to the top, and the
-    /// row, moved up, stands one row above the view, as in KDE's views.
-    /// Not measured: several rows removed at once, which the same rules
-    /// are applied to; a view scrolled part of a row (KA1-18), where the
-    /// place in view whole leaves the row moved up partly above it.
+    /// cell's own row removed, the row made current in its place is chosen
+    /// ([`super::CurrentItem::removed_skipping`]), selected, in the same
+    /// column, and the body scrolls the least whole rows that show wholly
+    /// the place that row itself held before the removal (the first row
+    /// after the removed rows, or the row before them where none follows),
+    /// none where that place is wholly in view, then as far as the rows
+    /// left allow, as KDE's views do (kde-more.md K275 (7), K285, K297,
+    /// K298, K354). The new current row then stands as many rows above that
+    /// place as were removed before it: it can lie out of view above, by
+    /// one row for one removed above the view, by n for n, and also where
+    /// the current row lay below the view and at least as many rows were
+    /// removed before it as the view shows whole. Two differences, gpui's
+    /// list's (limits.md): at the end it stands the last row at the view's
+    /// bottom, where KDE's view stops at the rows left less the whole rows
+    /// it shows; and in a view the wheel left at part of a row, a place
+    /// below the view is brought to a whole row's top, where KDE's
+    /// per-pixel view scrolls the least pixels (K354's table at rows 30
+    /// high, from 124: 150 for KDE's 134).
     pub fn rows_removed(
         table: &mut TableState<Self>,
         row: usize,
         count: usize,
         cx: &mut TableCx<'_, S>,
     ) {
+        Self::rows_changed(table);
         let mirror = table.delegate();
         let rows = mirror.source.rows_count(cx);
         let source = &mirror.source;
@@ -683,19 +962,80 @@ impl<S: TableSource> TableMirror<S> {
     /// `press` on the cell at `row` and `col` (the application's) of
     /// `table`; whether it is taken, the table's own press of the left
     /// button then left out. A press of the right or the middle button acts
-    /// as one of the left, and goes on to the table, whose context menu a
-    /// right press opens (kde-more.md KA1-15, KA1-22). A press on a
+    /// as one of the left, with Control too (Control with another button
+    /// not measured), and goes on to the table, which in a table that
+    /// selects rows opens its context menu for the row at a right press
+    /// (kde-more.md K293, K300). The press reaches the mirror as it
+    /// bubbles, after what lies above the cell: component's scroll bar,
+    /// which it lays over the rows' far end where Qt's stands beside the
+    /// viewport, keeps its own press. A press on a
     /// disabled row gives the table the focus and changes neither the
     /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
     /// table that selects rows a press makes its cell current with the
     /// focus, as Qt's view does on the press, with Shift as without
-    /// (KA1-4): with Control it turns the cell's row over, unselected where
-    /// it was selected (K274 (2)), else selected; without, it selects the
-    /// row, and a second press tells `TableEvent::DoubleClickedRow`. In a
+    /// (K282): with Control it turns the cell's row over, unselected where
+    /// it was selected (K274 (2)), at the release over that row as KDE's
+    /// views that select one row (probe Q11, K554), else selected;
+    /// without, it selects the
+    /// row. In a
     /// table that selects cells, Control and a press on the selected cell
-    /// unselect it and make it current (K271 (3)); any other press of the
-    /// left button, and any with Shift, is the table's, the cell it selects
-    /// then made current ([`TableMirror::follow_selection`]).
+    /// unselect it and make it current (K271 (3)); any other press selects
+    /// the cell and makes it current, with Shift as without (not measured
+    /// in such a table), on the selected cell, where the table shows no row
+    /// headers and selects rows too, its row;
+    /// a column that opts out of selection (`Column::selectable`) keeps
+    /// component's press, which selects nothing there.
+    ///
+    /// A press that makes a double click with the press before it
+    /// ([`super::current_item::PressSeen::doubled`]: the same button on
+    /// the same cell, less than the theme's double-click interval after the
+    /// first press, within the theme's double-click distance of it along
+    /// each axis (`timings.double_click_distance_px`), the press before it
+    /// anywhere in the table, so left, right, left is no double click but
+    /// three presses, each starting the wait anew (probe Q10, K537), and
+    /// the press after a pair a first press, where the pair lay on two rows
+    /// or its second on a disabled row too (probe Q11, K549, K550);
+    /// gpui's own count where the theme states no interval or no distance)
+    /// changes neither
+    /// the current cell nor the selection and starts no wait, and tells
+    /// `TableEvent::DoubleClickedRow`, or `TableEvent::DoubleClickedCell` in
+    /// a table that selects cells, as KDE's views do (probe Q6, K501: the
+    /// part-shown row stays so; K504: after a key moved the current row,
+    /// the row the key left current); of the left button it ends the wait
+    /// with nothing scrolled, of the right or the middle it leaves the wait
+    /// the first press started (probe Q11, K552). A second press on
+    /// another cell is a press on it (K502). A press on a disabled row
+    /// tells the application nothing: KDE's views tell a click on it at its
+    /// release (K551), and `TableEvent` has no click.
+    ///
+    /// The press scrolls nothing: it starts the wait of one double-click
+    /// interval and 100 ms ([`TableMirror::start_wait`]), a press during it
+    /// that makes no double click starting it
+    /// anew, at whose end the least whole rows show the cell then current,
+    /// as KDE's views scroll after a click (kde-more.md K348, K303, K362).
+    /// Any key the table receives with the focus, one that changes nothing
+    /// or a lone modifier too, or a scroll by the wheel, a scroll bar or the
+    /// application, during the wait ends it with nothing scrolled at its
+    /// end (K362, K363); the focus leaving the table, a key that reaches
+    /// another widget, a Tab that takes the focus out included, a press on
+    /// a scroll bar's handle that does not move it (by half a device pixel
+    /// or more), and rows inserted, removed or
+    /// reordered during it do not end it, the cell current at its end then
+    /// shown whole wherever it went. Every button's press on an enabled row
+    /// starts it, with Control or Shift too (K363); a press on a disabled
+    /// row or below the rows starts none; a key's release, Control's after
+    /// Control and a press too, ends nothing, a modifier pressed alone ends
+    /// it (probe G4, K444: 5 of 5); the same at intervals of 250 and
+    /// 900 ms (probe Q1, K464, K465). A press on an enabled row's header
+    /// in a cell-selecting table ([`TableSource::row_headers`]) selects the
+    /// row and scrolls it into view at once, with no wait, as component's
+    /// strip does, the row's first cell current, Down then the cell below
+    /// (K273 (1)). Not measured: a press
+    /// on content inside a cell that keeps its press (a check box, a
+    /// button), which here leaves the cell, its row and the wait as they
+    /// were (a widget in a cell of KDE's view, `QAbstractItemView::
+    /// setIndexWidget`, not read; limits, 'A press kept by a cell's content
+    /// leaves the current cell').
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the
@@ -710,32 +1050,74 @@ impl<S: TableSource> TableMirror<S> {
         let cells = table.cell_selectable;
         let modifiers = press.modifiers;
         let control = modifiers.secondary(cx);
-        // component's table chooses by a press of the left button alone.
         let left = press.button == MouseButton::Left;
         let mirror = table.delegate();
+        // The press the room took, on this cell: the first cell to take
+        // it, since a right press on a disabled row reaches the row and its
+        // cell.
+        let mut presses = mirror.presses.get();
+        if std::mem::replace(&mut presses.untaken, false) {
+            presses.last = presses.last.map(|seen| seen.on((row, col)));
+        }
+        mirror.presses.set(presses);
         if mirror.source.row_disabled(row, cx) {
             table.focus_handle(cx).focus(window, cx);
             return true;
         }
+        if cells && !mirror.source.column(col, cx).selectable {
+            return false;
+        }
+        let laid = mirror.column_at(col, cx);
+        let double = if super::current_item::PressSeen::stated(&Self::timings(cx)) {
+            presses.last.is_some_and(|seen| seen.doubled())
+        } else {
+            press.click_count == 2
+        };
+        table.focus_handle(cx).focus(window, cx);
+        if double {
+            // A double click changes neither the current cell nor the
+            // selection and tells the application, of every button; of the
+            // left it ends the wait (probe Q6, K501, K504), of the right
+            // and the middle it leaves the wait the first press started
+            // (probe Q11, K552).
+            if left {
+                table.delegate_mut().wait = None;
+            }
+            cx.emit(if cells {
+                TableEvent::DoubleClickedCell(row, laid)
+            } else {
+                TableEvent::DoubleClickedRow(row)
+            });
+            return true;
+        }
+        let mirror = table.delegate();
         let count = mirror.source.columns_count(cx);
         let chosen = match table.selection() {
             TableSelection::Row(r) => !cells && r == row,
             TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
             _ => false,
         };
-        if cells && ((left && !(control && chosen)) || modifiers.shift) {
-            return false;
-        }
         mirror.with_current(|current| current.chosen(row, col));
+        // component's rule, a second press on the selected cell selecting
+        // its row where the table shows no strip of row headers
+        // (`TableState::on_cell_click`), by the source's wish, as the place
+        // keeps component's strip off.
+        let strip = mirror.source.row_headers(cx);
+        let plain = !(control || modifiers.shift);
         if control && chosen {
-            table.clear_selection(cx);
+            // Unselected at the release over the row, as KDE's views that
+            // select one row or cell (probe Q11, K554: SingleSelection
+            // at the first release, a double click's release toggling
+            // nothing).
+            let mut presses = mirror.presses.get();
+            presses.unselect = Some((row, press.button));
+            mirror.presses.set(presses);
+        } else if !cells || (chosen && plain && !strip && table.row_selectable) {
+            table.set_selected_row(row, cx);
         } else {
-            Self::select(table, row, col, cx);
+            table.set_selected_cell(row, laid, cx);
         }
-        table.focus_handle(cx).focus(window, cx);
-        if !cells && left && press.click_count == 2 {
-            cx.emit(TableEvent::DoubleClickedRow(row));
-        }
+        Self::start_wait(table, cx);
         true
     }
 
@@ -854,10 +1236,10 @@ impl<S: TableSource> TableMirror<S> {
     /// cell, or its row, it moves to and scrolls it into view
     /// ([`TableMirror::reveal`]), a page being the rows of the body the
     /// viewport holds whole from a row's top, the frozen rows left out
-    /// (kde-more.md K274 (1): 5 at 5.72 rows in view). Qt scrolls by whole
-    /// rows, so a page from a view scrolled part of a row is not measured:
-    /// the same count is taken. What the key asked: [`CurrentAct::Leave`] where the table does not
-    /// take it.
+    /// (kde-more.md K274 (1): 5 at 5.72 rows in view), the same count from a
+    /// view scrolled part of a row, where Page Up on the cut top row moves
+    /// nothing and scrolls nothing (probe Q1, K472). What the key asked:
+    /// [`CurrentAct::Leave`] where the table does not take it.
     pub(super) fn key(
         table: &mut TableState<Self>,
         key: CurrentKey,
@@ -891,6 +1273,9 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
+        if !matches!(act, CurrentAct::Leave { .. }) {
+            Self::key_received(table);
+        }
         match act {
             CurrentAct::Select(row, col) => Self::select(table, row, col, cx),
             CurrentAct::MovedUnselect(row, col) => {
@@ -958,6 +1343,125 @@ impl<S: TableSource> TableMirror<S> {
         self.placed.set(placed);
     }
 
+    /// The strip of row headers the mirror draws, the one the
+    /// [`super::TablePlace`] holding the table shows, `None` for none.
+    pub(super) fn show_strip(&self, strip: Option<Strip>) {
+        self.strip.set(strip);
+    }
+
+    /// `row`, the element the source handed for the header or a row, with
+    /// the strip of row headers the mirror draws ([`TableMirror::show_strip`])
+    /// at the side the application's first column stands: a padding as wide
+    /// as the strip, the side's own replaced, and the strip's cell in it
+    /// over the row's fills, from the element's top as high as the row, its
+    /// line at its inner edge and over the row's lower one, as KDE's
+    /// vertical header (kde-more.md K152), the section of a row that holds
+    /// a selected cell in `list.header`'s `SELECTED` fill. A press on an
+    /// enabled row's cell gives the table the focus and, in a table that
+    /// selects rows, selects the row and scrolls it into view, as a press
+    /// on component's strip and on KDE's (K273 (1): the row's first cell
+    /// current, Down then the one below); a disabled row's press is the
+    /// row's ([`TableMirror::render_tr`]).
+    fn with_strip(
+        &self,
+        row: Stateful<Div>,
+        at: StripRow,
+        window: &Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Stateful<Div> {
+        let Some(strip) = self.strip.get() else {
+            return row;
+        };
+        let rtl = self.rtl;
+        let width = strip_width(strip.pad, window);
+        let mut row = if rtl { row.pr(width) } else { row.pl(width) };
+        let theme = cx.theme();
+        let head = theme.tokens.table_head;
+        let selected = match (at, strip.selection) {
+            (StripRow::Row(row_ix), TableSelection::Row(r) | TableSelection::Cell(r, _)) => {
+                r == row_ix
+            }
+            (StripRow::Row(_), TableSelection::Column(_)) => true,
+            _ => false,
+        };
+        let fill = strip.look.fill.get(usize::from(selected)).copied();
+        // The section's line over its own fill (K152), below 1 one device
+        // pixel at the scale's share of the theme's colour, as the column
+        // headers' (`thin_share`).
+        let line_width = strip.look.width.unwrap_or(px(1.));
+        let line = match strip
+            .look
+            .line
+            .get(usize::from(selected))
+            .copied()
+            .flatten()
+        {
+            Some(line) => {
+                super::table_parts::thin_share(line, f32::from(line_width), window.scale_factor())
+            }
+            None => theme.table_row_border,
+        };
+        let cell = div()
+            .absolute()
+            .top_0()
+            .w(width)
+            .map(|cell| match fill.flatten() {
+                Some(fill) => cell.bg(fill),
+                None => cell.bg(head),
+            })
+            .map(|cell| if rtl { cell.right_0() } else { cell.left_0() });
+        match at {
+            StripRow::Filler => row,
+            StripRow::Header => {
+                let corner = self.corner.get();
+                let cell = cell
+                    .bottom_0()
+                    .debug_selector(|| "native-row-header-corner".into())
+                    .when_some(corner, |cell, radius| {
+                        if rtl {
+                            cell.rounded_tr(radius)
+                        } else {
+                            cell.rounded_tl(radius)
+                        }
+                    });
+                row.child(super::table::Layered::new(cell))
+            }
+            StripRow::Row(row_ix) => {
+                let table = cx.entity().downgrade();
+                // As high as the row, its lower line too: component lays
+                // the row at the size's height where its own states none.
+                let height = row
+                    .style()
+                    .size
+                    .height
+                    .unwrap_or_else(|| self.source.size(cx).table_row_height().into());
+                let cell = cell
+                    .h(height)
+                    .debug_selector(move || format!("native-row-header-{row_ix}"))
+                    .border_color(line)
+                    .border_b(line_width)
+                    .map(|cell| {
+                        if rtl {
+                            cell.border_l(line_width)
+                        } else {
+                            cell.border_r(line_width)
+                        }
+                    })
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        let _ = table.update(cx, |table, cx| {
+                            table.focus_handle(cx).focus(window, cx);
+                            if table.row_selectable {
+                                table.set_selected_row(row_ix, cx);
+                                Self::reveal(table, row_ix, cx);
+                            }
+                        });
+                        cx.stop_propagation();
+                    });
+                row.child(cell)
+            }
+        }
+    }
+
     /// Where the [`super::TablePlace`] holding the table sets the radius of
     /// the header's outer top corners, which the header's
     /// [`super::TableParts`] are rendered with.
@@ -1016,7 +1520,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The application's column `col`'s width: a resize's, else the
     /// source's.
-    fn width(&self, col: usize, cx: &App) -> Pixels {
+    pub(super) fn width(&self, col: usize, cx: &App) -> Pixels {
         self.widths
             .get(col)
             .copied()
@@ -1416,9 +1920,10 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 source.row_disabled(row, cx)
             })
         });
-        super::table_parts::with_header_corner(self.corner.get(), || {
+        let header = super::table_parts::with_header_corner(self.corner.get(), || {
             self.source.render_header(window, cx)
-        })
+        });
+        self.with_strip(header, StripRow::Header, window, cx)
     }
 
     fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
@@ -1512,21 +2017,33 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> Stateful<Div> {
-        let disabled = row_ix < self.source.rows_count(cx) && self.source.row_disabled(row_ix, cx);
+        let laid = row_ix < self.source.rows_count(cx);
+        let disabled = laid && self.source.row_disabled(row_ix, cx);
         let state = super::table_parts::RowState {
             disabled,
             chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
+            scale: Some(window.scale_factor()),
         };
         let row = super::table_parts::with_row(state, || self.source.render_tr(row_ix, window, cx));
+        let at = if laid {
+            StripRow::Row(row_ix)
+        } else {
+            StripRow::Filler
+        };
+        let row = self.with_strip(row, at, window, cx);
         if !(disabled && self.held.get()) {
             return row;
         }
-        // A press anywhere on a disabled row, its header and the room past
-        // its last cell too, is the mirror's.
+        // A press anywhere on a disabled row, its header, its bottom line and
+        // the room past its last cell too, is the mirror's, taken before
+        // component's row and row header take it: all but one on a scroll
+        // bar laid over the row, at its far end or along the table's
+        // bottom, which is the bar's.
         let table = cx.entity().downgrade();
         row.capture_any_mouse_down(move |event, window, cx| {
             let taken = table.update(cx, |table, cx| {
-                Self::cell_pressed(table, (row_ix, 0), event, window, cx)
+                !Self::on_the_bar(table, event.position)
+                    && Self::cell_pressed(table, (row_ix, 0), event, window, cx)
             });
             if taken.unwrap_or(false) && event.button == MouseButton::Left {
                 cx.stop_propagation();
@@ -1579,11 +2096,22 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 });
             press
         });
+        let release = held.then(|| {
+            let table = cx.entity().downgrade();
+            let release: super::table_parts::CellRelease =
+                Rc::new(move |event: &gpui::MouseUpEvent, cx| {
+                    let _ = table.update(cx, |table, cx| {
+                        Self::cell_released(table, row_ix, event, cx)
+                    });
+                });
+            release
+        });
         let cell = super::table_parts::CurrentCell {
             current,
             disabled,
             chosen: selected,
             press,
+            release,
         };
         super::table_parts::with_current_cell(cell, || {
             self.source.render_td(row_ix, col, window, cx)

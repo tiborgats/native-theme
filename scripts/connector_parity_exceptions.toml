@@ -178,10 +178,28 @@ kind = "absent"
 reason = "gpui's theme-drawn controls draw their focus ring themselves, so its `widgets` module says which ring they draw and where they cannot (connectors/native-theme-gpui/src/widgets/mod.rs); iced's crate root maps a ring the application wraps a field in (`ring_look`, `part_focus`, `part_ring_look`, connectors/native-theme-iced/src/mapping.rs), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
 
 [[exception]]
-connector = ["iced", "egui"]
+connector = "iced"
+name = "widgets::fades_unmapped"
+kind = "absent"
+reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). iced's widgets name both kinds whose timing draws no curve in one list, its own `widgets::transitions_unmapped` (connectors/native-theme-iced/src/widgets/appear.rs, re-exported by src/widgets.rs); it has no list of its own for fades, and a fade of a property its part does not mix goes unnamed there, which is due in 0.8.3 (docs/todo.md, *iced: a fade of a property its part does not mix is not named*)"
+
+[[exception]]
+connector = "egui"
 name = ["widgets::transitions_unmapped", "widgets::fades_unmapped"]
 kind = "absent"
-reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). iced's widgets name both kinds whose timing draws no curve in one list, its own `widgets::transitions_unmapped` (connectors/native-theme-iced/src/widgets/appear.rs), which src/widgets.rs re-exports from that private module and this script does not read; it has no list of its own for fades. egui's widgets are the application's: it asks each part's motion itself (connectors/native-theme-egui/src/fades.rs, `Motion::of`, re-exported at the crate root), which returns `Unmapped` at the part's home where the timing draws no curve, so there is no list to give"
+reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). egui's widgets are the application's: it asks each part's motion itself (connectors/native-theme-egui/src/fades.rs, `Motion::of`, re-exported at the crate root), which returns `Unmapped` at the part's home where the timing draws no curve, so there is no list to give"
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = ["widgets::button_kind_body", "widgets::button_kind_content_min_size", "widgets::button_kind_padding", "widgets::button_margin", "widgets::card", "widgets::close_button", "widgets::dialog", "widgets::dialog_button_icon", "widgets::dialog_header", "widgets::dialog_middle", "widgets::expander_arrow", "widgets::group_box", "widgets::labeled_frame", "widgets::mark", "widgets::own_colors_icon", "widgets::popover", "widgets::scroll", "widgets::slide_bar", "widgets::status_bar", "widgets::text_icon", "widgets::tool_bar", "widgets::tool_button_margin", "widgets::tool_button_padding", "widgets::tool_item"]
+kind = "absent"
+reason = "iced's `widgets` module re-exports from its private modules (connectors/native-theme-iced/src/widgets.rs) builders of iced elements and the box of an iced `button`: containers in a part's box (`card`, `dialog`, `dialog_header`, `dialog_middle`, `status_bar`, `tool_bar`, `tool_item` in src/widgets/boxes.rs, `group_box`, `labeled_frame` and `slide_bar` in group_box.rs and frames.rs, `popover`), marks and icons (`mark`, `expander_arrow` in mark.rs, `close_button`, `dialog_button_icon`, `text_icon`, `own_colors_icon`), the scroll bars round a content (`scroll`), and a button's body, floor, padding and margin by kind (`button_kind_body`, `button_kind_content_min_size`, `button_kind_padding`, `button_margin`, `tool_button_margin`, `tool_button_padding` in button.rs). gpui's `widgets` module draws these parts as types of its own (`PartFrame`, `Mark`, `Button`, `ToolbarItem`, `ScrollBars`, connectors/native-theme-gpui/src/widgets/mod.rs) or leaves them to gpui-component's widgets, and egui publishes no `widgets` module"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = ["widgets::close_dialog", "widgets::diff_sized", "widgets::dropped_shadows", "widgets::has_overlay_host", "widgets::h_resizable", "widgets::match_highlighted", "widgets::open_dialog", "widgets::scroll_area", "widgets::shadows_of", "widgets::splitter_handle", "widgets::splitter_reserve", "widgets::stroke_sides_of", "widgets::v_resizable"]
+kind = "absent"
+reason = "gpui's `widgets` module re-exports from its private modules (connectors/native-theme-gpui/src/widgets/mod.rs) what gpui and gpui-component need of their own: the dialogs it draws over gpui-component's `Root` (`open_dialog`, `close_dialog`, `has_overlay_host`, src/widgets/overlay.rs), the `Diff` laid out at a rem of 16 px (`diff_sized`, diff.rs), the fill of a searched row's matches (`match_highlighted`, drop_down.rs), a scroll area's wheel and bounce (`scroll_area`, scroll_bar.rs), gpui-base's resizable panels and their handles (`h_resizable`, `v_resizable`, `splitter_handle`, `splitter_reserve`, splitter.rs), and a part's shadows and sides for a gpui style refinement, with the shadows a frame left out while painting (`shadows_of`, `stroke_sides_of`, `dropped_shadows`, frame.rs). iced draws its dialogs, panes and scroll bars as iced widgets of its own (its `widgets::Dialog`, `widgets::pane_grid_lines`, `widgets::scroll`), and egui publishes no `widgets` module"
 
 # ── fonts ───────────────────────────────────────────────────────────────────
 
@@ -617,3 +635,9 @@ connector = ["iced", "egui"]
 name = "root_text"
 kind = "absent"
 reason = "gpui-base's `Root` is a styled element whose text style every text of the window inherits, so the body's weight and slant are set on it (connectors/native-theme-gpui/src/mapping.rs, `root_text`'s doc); egui and iced have no such root element: egui takes the body's face through `font_definitions`, iced through the font each widget is given"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = "widgets::take_fill_paths"
+kind = "absent"
+reason = "a hidden test accessor (`#[doc(hidden)]`, connectors/native-theme-gpui/src/widgets/frame.rs): official GPUI hands a test no painted path, so gpui records the fills it paints as paths for its showcase's tests; egui's tests read the tessellated shapes and iced's the drawn frame, so they need no such accessor"

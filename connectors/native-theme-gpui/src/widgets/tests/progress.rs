@@ -60,13 +60,20 @@ fn second_strips(cx: &mut VisualTestContext, ms: u64) -> Vec<(f32, f32)> {
 
 /// K56: under reduced motion the bar is the first colour with every second
 /// band of 14 in the stripes' colour, from 14 on, the last cut by the
-/// bar's end; and it stands still.
+/// bar's end; and where the theme does not state that they move whatever
+/// the motion (`indeterminate_ignores_motion` unstated), it stands still.
 #[gpui::test]
 fn the_stripes_are_14_wide_and_still_under_reduced_motion(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let stripes = r.progress_bar.indeterminate_stripes;
     assert_eq!(stripes.map(|s| s.width), Some(14.), "K56's width");
-    let cx = striped_window(cx);
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.progress_bar.indeterminate_ignores_motion = None,
+        Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
+    );
     cx.update(|_, cx| cx.set_reduce_motion(true));
     let width = f32::from(bounds(cx, "native-progress").size.width);
     let strips = second_strips(cx, 0);
@@ -116,6 +123,97 @@ fn the_stripes_move_one_pair_per_period(cx: &mut TestAppContext) {
         }),
         "14 on in 400 ms: {first:?} then {later:?}"
     );
+}
+
+/// Item 19 of the ruling on the class (d) items: kde-breeze's stripes go on
+/// under reduced motion, as Breeze's with its animations off (K56, K110,
+/// `indeterminate_ignores_motion` stated `true`): 14 in 400 ms.
+#[gpui::test]
+fn kde_breezes_stripes_move_under_reduced_motion(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.progress_bar.indeterminate_ignores_motion,
+        Some(true),
+        "kde-breeze states it"
+    );
+    let cx = striped_window(cx);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let first = second_strips(cx, 0);
+    let later = second_strips(cx, 400);
+    let start = |strips: &[(f32, f32)]| {
+        strips
+            .iter()
+            .find(|(from, to)| to - from > 13.99)
+            .map(|(from, _)| *from)
+    };
+    let moved = start(&first)
+        .zip(start(&later))
+        .map(|(a, b)| (b - a).rem_euclid(28.));
+    assert!(
+        moved.is_some_and(|moved| (moved - 14.).abs() < 0.5),
+        "14 on in 400 ms: {first:?} then {later:?}"
+    );
+}
+
+/// K532: where Breeze's step moves the stripes more than half a pair a
+/// frame, they are seen moving backwards at a folded period, which the
+/// theme states (`indeterminate_reversed`, `indeterminate_period_ms`; a
+/// step of 17 ms is seen as 272 ms backwards): a quarter period moves them
+/// 7 against the reading direction, 21 on modulo a pair, where kde-breeze's
+/// own, unreversed, moves them 7 with it.
+#[gpui::test]
+fn reversed_stripes_move_against_the_reading_direction(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.progress_bar.indeterminate_reversed,
+        Some(false),
+        "kde-breeze's own step moves them with the reading direction"
+    );
+    let start = |strips: &[(f32, f32)]| {
+        strips
+            .iter()
+            .find(|(from, to)| to - from > 13.99)
+            .map(|(from, _)| *from)
+    };
+    for (reversed, moved) in [(false, 7.), (true, 21.)] {
+        let mut app = cx.clone();
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            move |r| {
+                r.progress_bar.indeterminate_period_ms = Some(272);
+                r.progress_bar.indeterminate_reversed = Some(reversed);
+            },
+            Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
+        );
+        let first = second_strips(cx, 0);
+        let later = second_strips(cx, 68);
+        let seen = start(&first)
+            .zip(start(&later))
+            .map(|(a, b)| (b - a).rem_euclid(28.));
+        assert!(
+            seen.is_some_and(|seen| (seen - moved).abs() < 0.5),
+            "reversed {reversed}: {moved} on in 68 ms: {first:?} then {later:?}"
+        );
+    }
+}
+
+/// A period of 0 (`progress_bar.indeterminate_period_ms`, Breeze's
+/// ProgressBarAnimated off, K492): the stripes stand still, with motion
+/// not reduced.
+#[gpui::test]
+fn the_stripes_stand_still_at_a_period_of_0(cx: &mut TestAppContext) {
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.progress_bar.indeterminate_period_ms = Some(0),
+        Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
+    );
+    let strips = second_strips(cx, 0);
+    assert!(!strips.is_empty(), "the second stripes are painted");
+    assert_eq!(second_strips(cx, 400), strips, "still");
 }
 
 /// K55: a known value jumps where `progress_bar.fill(NONE)` states 0 ms:
@@ -524,5 +622,125 @@ fn the_kde_cog_is_still_under_reduced_motion(cx: &mut TestAppContext) {
         redraw(cx);
         let turns = cx.update(|window, _| scene_read::scene_sprite_turns(window));
         assert_eq!(turns, vec![[[1., 0.], [0., 1.]]], "still at {ms} ms");
+    }
+}
+
+/// kde-breeze's spinner fades as Kirigami's busy indicator follows its
+/// `running` (kde-more.md K68): first drawn running it shows at once; told
+/// to stop it is still drawn until `spinner.fade`'s duration has passed,
+/// then only its room is kept; told to run again it is drawn at once,
+/// fading in; first drawn stopped it draws nothing.
+#[gpui::test]
+fn the_spinner_fades_as_it_stops_and_starts(base: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fade = r.spinner.fade.expect("kde-breeze states spinner.fade");
+    assert!(fade.duration_ms > 1 && fade.delay_ms == 0, "{fade:?}");
+    // The frame the spinner asked for, or the change of `running` the
+    // application tells by a refresh: GPUI Fast draws a view anew only then.
+    let frame = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+    };
+    let drawn = |cx: &mut VisualTestContext| {
+        cx.debug_bounds("native-spinner-stage").is_some()
+            || cx.debug_bounds("native-spinner-indicator").is_some()
+    };
+    for first in [true, false] {
+        let running = Rc::new(Cell::new(first));
+        let shown = running.clone();
+        let mut app = base.clone();
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |_, _| Spinner::new("s").running(shown.get()).into_any_element()),
+        );
+        let wait = |cx: &mut VisualTestContext, ms: u32| {
+            cx.executor()
+                .advance_clock(Duration::from_millis(u64::from(ms)));
+            cx.run_until_parked();
+            frame(cx);
+        };
+        redraw(cx);
+        assert_eq!(drawn(cx), first, "first drawn running {first}");
+        let room = bounds(cx, "native-spinner").size;
+        running.set(!first);
+        frame(cx);
+        assert!(drawn(cx), "running {first}, then not: fading");
+        wait(cx, fade.duration_ms - 1);
+        assert!(drawn(cx), "running {first}, a ms before the fade's end");
+        wait(cx, 2);
+        assert_eq!(drawn(cx), !first, "running {first}, after the fade");
+        assert_eq!(bounds(cx, "native-spinner").size, room, "the room kept");
+    }
+}
+
+/// kde-breeze's spinner fades along K68's curve (kde-more.md K68: its
+/// opacity over 100 ms, ease-out cubic, `Easing.OutCubic`, which is
+/// 1 - (1 - t)³ of the time t gone): told to stop, its arc's opacity is
+/// (1 - t)³ of what it was, 0.42 at 25 ms, 0.125 at 50 and 0.016 at 75;
+/// told to run again, 1 - (1 - t)³, 0.58 at 25 ms and 0.875 at 50. The
+/// spinner is the system's busy icon, a sprite, where the machine has one,
+/// else the arc, a path; GPUI Fast alone lets a test read their colours.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_spinners_fade_follows_k68s_ease_out_cubic(base: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fade = r.spinner.fade.expect("kde-breeze states spinner.fade");
+    assert_eq!(fade.duration_ms, 100, "precondition: K68's 100 ms");
+    let running = Rc::new(Cell::new(true));
+    let shown = running.clone();
+    let mut app = base.clone();
+    let cx = window_with(
+        &mut app,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| Spinner::new("s").running(shown.get()).into_any_element()),
+    );
+    let frame = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+    };
+    let alpha = |cx: &mut VisualTestContext| {
+        let (paths, sprites) = cx.update(|window, _| {
+            (
+                scene_read::scene_paths(window),
+                scene_read::scene_glyphs(window),
+            )
+        });
+        paths
+            .iter()
+            .filter_map(|(_, colour)| colour.map(|c| c.a))
+            .chain(sprites.iter().map(|(_, c)| c.a))
+            .fold(0.0_f32, f32::max)
+    };
+    redraw(cx);
+    let full = alpha(cx);
+    assert!(full > 0.0, "the arc drawn running");
+    let mut gone = 0;
+    for (running_now, readings) in [
+        (false, [(25, 0.421_875), (50, 0.125), (75, 0.015_625)]),
+        (true, [(25, 0.578_125), (50, 0.875), (75, 0.984_375)]),
+    ] {
+        running.set(running_now);
+        frame(cx);
+        for (at, want) in readings {
+            cx.executor()
+                .advance_clock(Duration::from_millis(at - gone));
+            gone = at;
+            cx.run_until_parked();
+            frame(cx);
+            let opacity = alpha(cx) / full;
+            assert!(
+                (opacity - want).abs() < 0.01,
+                "running {running_now}, {at} ms: opacity {opacity}, K68's {want}"
+            );
+        }
+        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+        frame(cx);
+        gone = 0;
     }
 }

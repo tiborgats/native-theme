@@ -506,6 +506,7 @@ impl PartFrame {
                 motion: None,
                 by_fades: false,
                 fine: false,
+                inset: None,
                 home: "",
             })
         };
@@ -906,6 +907,9 @@ struct Look {
     /// that ends there, not as a whole pixel's share of it: on a ring 1 px
     /// wide that share shows outside the line.
     fine: bool,
+    /// How far inside the box the line's centre line lies, where the theme
+    /// states it (`PartStyle::stroke_inset`); `None`: half the line's width.
+    inset: Option<f32>,
     /// The part's place in the theme model, which a shadow left out while
     /// painting is reported at ([`dropped_shadows`]).
     home: &'static str,
@@ -948,6 +952,10 @@ impl Look {
             motion: Motion::drawn(part.transition),
             by_fades: part.stated_fades().is_some(),
             fine: false,
+            inset: match part.stroke_inset {
+                Some(inset) if !inset.is_finite() => return Err(Unmapped(home)),
+                inset => inset,
+            },
             home,
         })
     }
@@ -1032,6 +1040,11 @@ impl Look {
             self.home,
             window,
         );
+        // The line lies on its own box, the part's moved by its inset
+        // ([`Look::line_offsets`]); its fill ends as its centre line lies
+        // from the part's edge ([`Look::fill_ends`]).
+        let by = self.line_offsets();
+        let (line_box, line_radii) = (moved(bounds, by), adjusted(radii, by));
         if let Some((colour, width)) = border {
             // gpui lays a quad's border over its background, which reaches
             // the quad's edge: a line inside the fill is the fill's own
@@ -1056,8 +1069,8 @@ impl Look {
                 gpui::transparent_black()
             };
             window.paint_quad(
-                gpui::fill(bounds, background)
-                    .corner_radii(corners(radii))
+                gpui::fill(line_box, background)
+                    .corner_radii(corners(line_radii))
                     .border_widths(edges([width; 4]))
                     .border_color(faded(pixel_share(colour, width, scale))),
             );
@@ -1066,7 +1079,7 @@ impl Look {
             let widths = self
                 .sides
                 .map(|side| side.map(|(_, width)| snapped_stroke(width, scale)));
-            for (band, side) in side_bands(snapped(bounds, scale), widths)
+            for (band, side) in side_bands(snapped(line_box, scale), widths)
                 .into_iter()
                 .zip(self.sides)
             {
@@ -1092,8 +1105,8 @@ impl Look {
             // Within the line, as CSS's padding box.
             let inward = self.sides.map(|side| side.map(|(_, width)| -width));
             window.paint_inset_shadows(
-                moved(bounds, inward),
-                corners(adjusted(radii, inward)),
+                moved(line_box, inward),
+                corners(adjusted(line_radii, inward)),
                 &inner_layers,
             );
         }
@@ -1148,20 +1161,50 @@ impl Look {
     /// inner edge at `Outside`, which gpui puts on a device pixel where the
     /// line is at least one wide ([`device_stroke`]), so no row is left
     /// between the two (the G5 G6 review's fixes, item 2). At the edge on a
-    /// side without a line.
+    /// side without a line. Where the theme states the line's inset, the
+    /// line lies that far in from the edge, its centre line there
+    /// (`PartStyle::stroke_inset`), and the fill ends as far in from the
+    /// line's outer edge as without one; never outside the part's edge.
     fn fill_ends(&self, scale: f32) -> [f32; 4] {
-        self.sides.map(|side| match (side, self.align) {
-            (Some((_, width)), StrokeAlign::Center) => width.max(0.0) * scale / 2.0,
-            (Some((_, width)), StrokeAlign::Outside) => {
-                let device = width.max(0.0) * scale;
-                if device < 1.0 {
-                    device
-                } else {
-                    device_stroke(width, scale)
+        let mut ends = [0.0; 4];
+        let each = self.sides.into_iter().zip(self.line_offsets());
+        for (at, (side, by)) in ends.iter_mut().zip(each) {
+            let Some((_, width)) = side else {
+                continue;
+            };
+            let width = width.max(0.0);
+            // The line's outer edge, in from the part's: at the edge
+            // where no inset is stated (its centre line half its width in).
+            let outer = match by {
+                Some(by) => -by,
+                None => 0.0,
+            };
+            let end = match self.align {
+                StrokeAlign::Center => (outer + width / 2.0) * scale,
+                StrokeAlign::Outside => {
+                    let device = width * scale;
+                    if device < 1.0 {
+                        outer * scale + device
+                    } else {
+                        round_half_toward_zero(outer * scale) + device_stroke(width, scale)
+                    }
                 }
-            }
-            _ => 0.0,
-        })
+                _ => outer * scale,
+            };
+            *at = end.max(0.0);
+        }
+        ends
+    }
+
+    /// How far each side's line lies out from the part's edge (in where
+    /// negative) where the theme states its inset: half its width less the
+    /// inset; `None` on a side without a line and where none is stated.
+    fn line_offsets(&self) -> [Option<f32>; 4] {
+        let Some(inset) = self.inset else {
+            return [None; 4];
+        };
+        self.sides
+            .map(|side| side.map(|(_, width)| width.max(0.0) / 2.0 - inset))
     }
 
     /// Paints the fill, where there is one, of the part on `bounds` with
@@ -1198,6 +1241,7 @@ impl Look {
             let by = [inward(end); 4];
             let shape = RoundBox::new(moved(edge, by), adjusted(radii, by));
             if let Some(path) = shape.path() {
+                record_fill_path(moved(edge, by).scale(scale), faded(fill));
                 window.paint_path(path, faded(fill));
                 return;
             }
@@ -1314,6 +1358,81 @@ pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
         a: colour.a * (width.max(0.0) * scale).min(1.0),
         ..colour
     }
+}
+
+/// Where a straight line a pen draws lies across its length, and how strong,
+/// where the pen is narrower than a device pixel ([`thin_pen`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ThinPen {
+    /// The device pixel's near edge, in logical pixels of the window.
+    pub(crate) start: f32,
+    /// Its far edge, one device pixel on.
+    pub(crate) end: f32,
+    /// The share of the pen's colour drawn on it: the width times the scale.
+    pub(crate) share: f32,
+}
+
+impl ThinPen {
+    /// `colour` at the pen's share.
+    pub(crate) fn colour(self, colour: Hsla) -> Hsla {
+        Hsla {
+            a: colour.a * self.share,
+            ..colour
+        }
+    }
+}
+
+/// A straight line a pen `width` wide draws at `scale` (a grid line, a
+/// separator, a focus or accent underline, a slider's mark, the calendar's
+/// line) below scale 1 where the pen is narrower than a device pixel,
+/// `width × scale < 1`, the one rule of every such site, as KDE's Qt draws
+/// one there: one device pixel thick, on the device row or column
+/// `floor(scale × centre)`, computed in doubles, `centre` the pen's
+/// middle across the line in logical pixels from `origin` (the window's, a
+/// popup's panel's for a line in a popup), its colour at `width × scale` of
+/// its alpha; drawn also where the device pixels whose middles the pen covers
+/// are none (the ruling on scales below 1, rule A: probe P18 at 0.75 and 0.5,
+/// kde-more.md K252 32 of 32 a scale, K152, K164, K201, K239; the calendar's
+/// line K356, 440 of 440 at 0.9 to 0.5). `None` where the pen is a device
+/// pixel or wider, or draws nothing, and at scale 1 and above: a site then
+/// draws its line as it does. The pixel's edges are whole device pixels from `origin`, which gpui's
+/// snapping ([`snapped`]) leaves where they are.
+pub(crate) fn thin_pen(origin: f32, centre: f32, width: f32, scale: f32) -> Option<ThinPen> {
+    let share = width * scale;
+    if !(scale < 1.0 && share > 0.0 && share < 1.0) {
+        return None;
+    }
+    let scale = device_scale(scale);
+    let row = (scale * f64::from(centre)).floor();
+    let at = |device: f64| origin + (device / scale) as f32;
+    Some(ThinPen {
+        start: at(row),
+        end: at(row + 1.0),
+        share,
+    })
+}
+
+/// `scale`, gpui's device scale, as the double the platform states it: the
+/// shortest decimal that gives back gpui's `f32` (0.9, not
+/// 0.89999997615814209), which Qt holds as a double. A rule of whole device
+/// pixels taken from KDE needs it: at a product such as 0.9 × 60 the two lie
+/// on either side of a whole device pixel (probe P18's readings below 1: by
+/// the `f32`'s own value 28 of 1,144 ends of the calendar's names' row and
+/// 152 of 572 of its rows move by one, by this none). The decimal is found
+/// by its digits after the point, the fewest that give the `f32` back, as
+/// `f32`'s own shortest form, with no string; past nine digits the `f32`'s
+/// own value.
+pub(crate) fn device_scale(scale: f32) -> f64 {
+    let wide = f64::from(scale);
+    let mut tens = 1.0_f64;
+    for _ in 0..=9 {
+        let stated = (wide * tens).round() / tens;
+        if stated as f32 == scale {
+            return stated;
+        }
+        tens *= 10.0;
+    }
+    wide
 }
 
 /// The colour and width of a line drawn on all four sides in one colour and
@@ -1541,12 +1660,21 @@ impl RoundBox {
 /// toward zero (gpui `Window::snap_bounds`, `round_half_toward_zero`, the
 /// same in GPUI Fast).
 pub(super) fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
-    let round = |logical: f32| {
-        let device = logical * scale;
-        (device.abs() - 0.5).ceil().copysign(device) / scale
-    };
+    let round = |logical: f32| round_half_toward_zero(logical * scale) / scale;
     let [l, t, r, b] = sides_of(bounds).map(round);
     from_sides(l, t, r.max(l), b.max(t))
+}
+
+/// `device` rounded to the nearest whole number, a half toward zero, as
+/// gpui rounds an edge to a device pixel (gpui `round_half_toward_zero`, the
+/// same in GPUI Fast).
+pub(super) fn round_half_toward_zero(device: f32) -> f32 {
+    (device.abs() - 0.5).ceil().copysign(device)
+}
+
+/// [`round_half_toward_zero`] in `f64`, for a figure taken further in it.
+pub(super) fn round_half_toward_zero_wide(device: f64) -> f64 {
+    (device.abs() - 0.5).ceil().copysign(device)
 }
 
 /// A line's `width` as gpui puts a quad's border on the device pixels of
@@ -1570,6 +1698,40 @@ thread_local! {
     /// The homes of the parts whose outer shadows a frame left out while
     /// painting, each once ([`dropped_shadows`]).
     static DROPPED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A fill painted as a path: its box in device pixels and its colour.
+type FillPath = (Bounds<gpui::ScaledPixels>, Hsla);
+
+thread_local! {
+    /// The fills painted as paths on this thread since the last
+    /// [`take_fill_paths`] ([`Look::paint_fill`]), while recorded: official
+    /// GPUI hands a test no path, so the tests read these beside the scene's
+    /// quads. `None` while not recorded.
+    static FILL_PATHS: RefCell<Option<Vec<FillPath>>> = const { RefCell::new(None) };
+}
+
+/// Records a fill painted as a path, where they are recorded.
+fn record_fill_path(bounds: Bounds<gpui::ScaledPixels>, fill: Hsla) {
+    FILL_PATHS.with(|paths| {
+        if let Ok(mut paths) = paths.try_borrow_mut()
+            && let Some(paths) = paths.as_mut()
+        {
+            paths.push((bounds, fill));
+        }
+    });
+}
+
+/// The fills painted as paths on this thread since the last call, in
+/// paint order, each its box in device pixels and its colour; recording
+/// from now on. For tests, an example's too: official GPUI hands a test
+/// no path.
+#[doc(hidden)]
+pub fn take_fill_paths() -> Vec<(Bounds<gpui::ScaledPixels>, Hsla)> {
+    FILL_PATHS.with(|paths| match paths.try_borrow_mut() {
+        Ok(mut paths) => paths.replace(Vec::new()).unwrap_or_default(),
+        Err(_) => Vec::new(),
+    })
 }
 
 /// The parts whose outer shadows were left out while painting on this

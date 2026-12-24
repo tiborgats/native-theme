@@ -2474,12 +2474,15 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       at factor 0 (K110). Core's part is built (995fcf7d9): `ProgressBarWidget::indeterminate_ignores_motion`,
       kde-breeze `Some(true)` cited K56 and K110, every other bundled preset `None`; the KDE specification
       §2.5's sentence replaced (test `only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar`,
-      `a_busy_bar_s_motion_is_read_written_and_checked`). egui-widgets' part is built (egui round X:
-      `progress_bar.rs`, test `the_busy_bar_stands_still_under_reduced_motion`, README). Left: gpui
-      (`widgets/progress.rs`) and iced (`widgets/progress_bar.rs`) keep the stripes' period where the field is
-      `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
-      stripes get the exception. Lanes: gpui and iced; limits L218 names it. Built in iced (test
-      `kde_breezes_stripes_move_under_every_motion`, README's sentence); gpui's part is left.
+      `a_busy_bar_s_motion_is_read_written_and_checked`). The connectors' part: gpui, egui-widgets and iced
+      keep the stripes' period where the field is `Some(true)`, under `None` and under `Reduced`, one test
+      each, and their READMEs' sentences on still stripes get the exception. Lanes: gpui, egui and iced;
+      limits L218 names it. Built in egui-widgets (egui round X: `progress_bar.rs`, test
+      `the_busy_bar_stands_still_under_reduced_motion`, README), in gpui (`widgets/progress.rs`
+      `Stripes::ignores_motion`, the stripes run on the clock where gpui's animations stand still; tests
+      `kde_breezes_stripes_move_under_reduced_motion`, `the_stripes_are_14_wide_and_still_under_reduced_motion`;
+      README's `ProgressBar` row) and in iced (test `kde_breezes_stripes_move_under_every_motion`, README's
+      sentence).
 
 ## Toolkit Connectors
 
@@ -3061,11 +3064,6 @@ connectors/native-theme-gpui/README.md*.
       open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12
       ("compare first, build what differs"). Lane: gpui; no file of the crate cites K328 at
       5c65addd4.
-- [ ] [error 0.8.3] (KDE K334) gpui: (1) the date field's names' ground and the line under them by the
-      device-pixel rule (M56, K334), in place of K242's "one device pixel short at every scale"; (4) verify
-      the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height, at
-      K334's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
-      13. Lane: gpui; no file of the crate cites K334 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K341) gpui's `tab_bar.rs`, the tab's focus line: with a close button it is centred in
       the text rect (x 8, width W - 36), not in the tab; its width is the label's bounding width with 0.5 each
       side; under an elided label it spans the text that is drawn (KDE's line past the label into the next tab
@@ -4627,6 +4625,19 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > is plain text. A dialog whose title is a composed element (an icon beside the
       > text, say) has no name a screen reader can announce. Could `Dialog` take the
       > name on its own, used where the title gives none?
+- [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
+      views: the scroll area round a disabled `List`, `Tree` or `DataTable` does not scroll by the wheel
+      turned over the view, where a disabled Qt view keeps its place and its parent scroll area scrolls
+      (K470). gpui-base 1.0.0's `ScrollableMask`, which gpui-component 1.0.0's table lays over its rows
+      whenever they overflow, takes the wheel in the capture phase and stops it (`src/scrollable_mask.rs`,
+      `ScrollableMask::paint`), and its `VirtualList`, under the `List`, claims it through the crate-private
+      `claim_scroll` (`src/scroll_bounce.rs`). A disabled `ViewFrame` stops the wheel in the capture phase
+      before them, so the view keeps its place as KDE's (review 18 S2); the parent's step is stopped with
+      it. Tried in the connector: no overflow scrolling while disabled (nothing to act on), a blocking layer
+      over the view (it hides the parent's hit region too). The request, not sent without the maintainer's
+      approval: an API that makes a view's scrolling inert, so the wheel goes on to its parent. Crate: gpui;
+      size -; checked: the test `a_wheel_over_a_disabled_table_scrolls_nothing`; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      and what stopped it being the row's own (the rationale's C13).
 
 ### native-theme-iced connector
 
@@ -4693,6 +4704,25 @@ iced's parts of those rows is built.
       `clippy.toml` per connector, each entry shown to flag a planted call.
       Its place is those crates' next upgrade, as G4's sweep is the gpui
       connector's.
+
+### iced: a fade of a property its part does not mix is not named
+
+- [ ] [error 0.8.3] iced's widgets draw a part's stated fades on its fill and line (the focus
+      frame's too where a part has one) and change everything else at once
+      (`connectors/native-theme-iced/src/fade.rs`, `faded_look`), and
+      `widgets::transitions_unmapped` names only a transition or fade whose timing draws no
+      curve (`fade.rs`, `Motion::of`, the `UNDRAWN` list). A fade a theme states on a
+      property the part does not mix (its corners, its padding) so changes at once unnamed,
+      where gpui's `widgets::fades_unmapped` names it at its home
+      (`connectors/native-theme-gpui/src/widgets/mod.rs`, its doc). The same report is due
+      in iced: a `widgets::fades_unmapped` of the same name and signature, or
+      `transitions_unmapped` extended to such fades with its doc saying so, and then
+      `scripts/connector_parity_exceptions.toml`'s iced entry for `fades_unmapped` goes or
+      names the other function. None of the presets states such a fade (kde-breeze's are
+      fills and lines), so nothing shipped draws wrong; a theme of the application's does.
+      egui needs none: its widgets ask each part's motion and each property's states
+      themselves (`connectors/native-theme-egui/src/fades.rs`, `Motion::of`,
+      `FlagFades::states`). Found 2026-12-23 (gpui round 15, item 6).
 
 ### Showcases: a gate for one showcase's citations of another's lines
 
@@ -5126,12 +5156,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
       the resolver. The mark is the toolkit's under every set. Crate: gpui; size M; checked: README. Goes with
       the check mark of every platform, backlog.md 191; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits L238) gpui README, Widgets, Disabled views: A disabled `List`, `Tree` or
-      `DataTable` still scrolls by the wheel. gpui-component's views have no disabled state; a disabled
-      `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel
-      scroll it was not read. Crate: gpui; size S; checked: Read: qtbase `QWidget::event` and
-      `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes
-      the wheel too; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
       README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
       fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner
@@ -5148,26 +5172,31 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       than once a notch; macOS was not read. Other desktops are 0.8.4's (the release split of 2026-12-14).
       Crate: gpui; size S; checked: Read gpui_platform_windows' and gpui_platform_macos' wheel events; measure
       a notch on each; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits, design run 15: A column's index is told from the left) gpui's tables right to
-      left, a screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays
-      the application's first column at the right (K246), and gpui-component tells assistive technology the
-      index it lays, counted from the left: the rightmost column is told as the last. The mirror cannot reach
-      it: the index is component's own (`TableState::a11y_cell`, and `render_th`'s
-      `aria_column_index(col_ix)`). Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs
-      `a11y_cell`, `render_th`; reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -.
-      Entered for 0.8.3, the KDE release: an error is fixed in its release, or shown the toolkit's by a trial
-      that is written down (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
+- [ ] [toolkit] (limits, design run 15: A column's index is told from the left) gpui's tables right to left, a
+      screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays the
+      application's first column at the right (K246), and gpui-component tells assistive technology the index
+      it lays, counted from the left: the rightmost column is told as the last. Tried: the index is set on
+      component's own element round the delegate's content (`TableState::a11y_cell`, and `render_th`'s
+      `aria_column_index(col_ix)`), after the delegate returns, and no delegate method is asked for it; the
+      trial reads the window's accessibility tree: right to left the headers of the application's columns 0,
+      1, 2 are told 2, 1, 0. Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs `a11y_cell`,
+      `render_th`; the tests `right_to_left_a_columns_told_index_is_its_laid_one`,
+      `left_to_right_a_columns_told_index_is_its_own`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [measure 0.8.4] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
       left, under a theme whose rows run across the view (`list.rows_end_at_last_column` not `true`): The rows
-      end at the last column's far edge, the header's empty area beside them, as under kde-breeze. K256's two
-      fields: left to right `widgets::TablePlace` follows `list.rows_end_at_last_column`, the table taking the
+      end at the last column's far edge, the header's empty area beside them, as under kde-breeze. Needs where
+      a table's rows end on GNOME, macOS and Windows, left to right and right to left; kde-breeze, the one
+      preset that states the field, is drawn as K256 measured, and no bundled preset states `false` (design D,
+      Question 2). K256's two fields: left to right `widgets::TablePlace` follows `list.rows_end_at_last_column`, the table taking the
       room where it is not `true`. Right to left the rows would run on to the room's left edge, but
       gpui-component lays its box after the last column (`TableDelegate::render_last_empty_col`) at its own
       end, the right, which is beside the application's first column there; the mirror lays it zero-wide and
-      the place stands the table at the room's right. Crate: gpui; size -; checked: gpui-component 1.0.0
-      table/state.rs `render_table_row`, table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`;
-      release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in its release, or
-      shown the toolkit's by a trial that is written down (the rationale's C13).
+      the place stands the table at the room's right. The route, not tried: the mirror pads each row at its
+      left by the room less the columns and the strip, in an element that lays the table after it knows its
+      own width (about 2 rounds where a preset states `false`). Other desktops are 0.8.4's (the release split
+      of 2026-12-14). Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs `render_table_row`,
+      table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`; release in the sorting: 0.8.4.
 - [ ] [toolkit] (limits, design run 15: A `TablePlace` table's Control and a press turn the row over also
       where the application set `TableState::select_on_modifier_click(false)`) gpui's tables, Control and a
       press where the application turned modifier clicks off: A `TablePlace` table's Control and a press turn
@@ -5193,16 +5222,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       states `true`, the others nothing). Crate: gpui; size -; checked: `table_parts.rs` `TableLook::of`,
       `TableCell`; release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what
       stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 15: A cell-selecting table's strip of row headers stays at the left)
-      gpui's tables right to left, the row headers: A cell-selecting table's strip of row headers stays at the
-      left. K246 has a table's row titles at the right right to left; gpui-component lays its strip of row
-      headers first in the header and in every row (`render_table_header`, `render_table_row`,
-      `render_row_header_cell`). Reversing the rows by style would step the keys out of order with pinned
-      columns. The crate neither themes nor shows the strip today. Crate: gpui; size -; checked:
-      gpui-component 1.0.0 table/state.rs `render_table_header`, `render_table_row`;
-      reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -. Entered for 0.8.3, the KDE
-      release: an error is fixed in its release, or shown the toolkit's by a trial that is written down (the
-      rationale's C13).
 - [ ] [toolkit] (limits, design run 15: The box stands up to 1 device pixel from Breeze's fractional height)
       gpui's combo box through `geometry::select` and `geometry::combobox`, at 1.25 and 1.5: The box stands up
       to 1 device pixel from Breeze's fractional height at 1.25 and up to 1.5 at 1.5. The refinement lays
@@ -5238,21 +5257,26 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, design run 15: Ctrl+Home and Ctrl+End change nothing) gpui's tables, the keys
-      that move the current cell alone: Ctrl+Home and Ctrl+End change nothing. Round 10 (K271, K273, K274)
-      gave a `TablePlace` table that selects cells or rows a current cell of its own (`TableMirror::current`),
-      which Home, End, Tab, Backtab, Ctrl+Left and Ctrl+Right move; a `DataTable` outside a `TablePlace`, or
-      one that selects neither, still has the limit as written below. K256: Qt moves the current cell with
-      them and leaves the selection where it was (Ctrl+Home to row 0 column 0, Ctrl+End to the last row's last
-      column, Ctrl+Left and Ctrl+Right as Left and Right; with `SelectRows` Home and End to column 0 and the
-      last column, the row kept), and Tab and Backtab go to column + 1 and − 1, wrapping to the next or the
-      previous row at a row's end (qtbase v6.12.1 `qtableview.cpp`, `QTableView::moveCursor`, `MoveNext`).
-      gpui-component's table has no current cell apart from its selection: the crate leaves Ctrl's keys
-      unbound and binds Home and End with a row selected to nothing (`keys.rs`, `TABLE_ROW_TABLE`), so the
-      selection stays as in Qt and only the unseen current cell does not move. Outside a `TablePlace` Tab is
-      gpui's move of the focus; bound to the next column it would hold the focus in the table, with no wrap to
-      the next row (a `TablePlace` table wraps as Qt's, K277). Crate: gpui; size -; checked: gpui-component
-      1.0.0 `table/data_table.rs` `init`, `table/state.rs` `action_select_first_column`; the tests
-      `left_to_right_a_selected_row_stays_under_the_keys`,
+      that move the current cell alone: Ctrl+Home and Ctrl+End change nothing in a `TablePlace` table that
+      selects neither cells nor rows. Round 10 (K271, K273, K274) gave a `TablePlace` table that selects cells
+      or rows a current cell of its own (`TableMirror::current`), which Home, End, Tab, Backtab and Control
+      with the arrows, Home and End move, Control's keys in a table that selects single cells selecting the
+      cell they reach as without Control (K294), in one that selects rows turning the row they reach over
+      (K274 (2), `a_row_tables_current_cell_moves_as_qts`); one that selects neither (columns, or nothing)
+      gets no current cell (`TablePlace::new`, its `moves`) and still has the limit as written below; a
+      `DataTable` outside a `TablePlace` is the entry *A `DataTable` outside a `TablePlace` has no current
+      cell*. K256: Qt
+      moves the current cell with them and leaves the selection where it was (Ctrl+Home to row 0 column 0,
+      Ctrl+End to the last row's last column, Ctrl+Left and Ctrl+Right as Left and Right; with `SelectRows`
+      Home and End to column 0 and the last column, the row kept), and Tab and Backtab go to column + 1 and −
+      1, wrapping to the next or the previous row at a row's end (qtbase v6.12.1 `qtableview.cpp`,
+      `QTableView::moveCursor`, `MoveNext`). gpui-component's table has no current cell apart from its
+      selection: the crate leaves Ctrl's keys unbound and binds Home and End with a row selected to nothing
+      (`keys.rs`, `TABLE_ROW_TABLE`), so the selection stays as in Qt and only the unseen current cell does
+      not move. Outside a `TablePlace` Tab is gpui's move of the focus; bound to the next column it would hold
+      the focus in the table, with no wrap to the next row (a `TablePlace` table wraps as Qt's, K277). Crate:
+      gpui; size -; checked: gpui-component 1.0.0 `table/data_table.rs` `init`, `table/state.rs`
+      `action_select_first_column`; the tests `left_to_right_a_selected_row_stays_under_the_keys`,
       `right_to_left_a_selected_row_stays_under_the_keys`; release in the sorting: -. Entered for 0.8.3, the
       KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written down
       (the rationale's C13).
@@ -5305,35 +5329,60 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       then lies from Qt's was not measured. Crate: gpui; size -; checked: `widgets/bounding.rs` read; release
       in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the
       row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current
-      cell after a sort: The current cell keeps its row index, so after a sort it stands on another item. Not
-      measured: whether Qt's current index follows its item through a sort. Crate: gpui; size S; checked:
-      `table_mirror.rs`: `TableMirror` keeps the current cell as a row and a column; release in the sorting:
-      0.8.3. Measured since: kde-more.md K289 (51a324c7c), Qt's current index and its selection follow the
-      item through a sort; WRONG in gpui, decided, not built yet (K289's verdict: gpui's limits row then
-      closes, class D).
-- [ ] [measure 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
-      disabled rows and Control keys beyond K274 to K277: Control with Page Up and Page Down, and a list's
-      Control with Home and End, select the row they reach alone, as the measured Control keys that reach
-      another row do (K277); Tab past two or more disabled rows side by side steps over them all, and
-      Shift+Tab with the last row disabled leaves the table; where every row after a removed current row is
-      disabled the nearest enabled row before it is made current. K274 to K277 measured the rest of the
-      disabled rows and the Control keys (the design ruling on disabled rows, its N rules); these cases follow
-      the measured rules and are said "not measured" in the crate's docs. Crate: gpui; size S; checked:
-      `widgets/current_item.rs`, `CurrentItem`, `CurrentItem::key_skipping` and
-      `CurrentItem::removed_skipping` docs; release in the sorting: 0.8.3. Measured since (51a324c7c):
-      kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
-      Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
-      case of a removed current row with only disabled rows after it was not looked up here.
-- [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
-      arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
-      them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
-      look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
-      gpui; size S; checked: `date_field.rs` `turn`; release in the sorting: 0.8.3. Measured since:
-      kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
-      "not known" closes by the design triage (§3.2 item 12), decided, not built yet. The triage: the work
-      folder's reviews/design-batch-triage.md §2.17, §3.2 item 12; not built at the gpui lane's head 5c65addd4
-      (no file of the crate cites K330).
+- [ ] [toolkit] (limits, design run 15: A row below the view is brought to a whole row's top) gpui's tables, a
+      row scrolled into view where the wheel left the view at part of a row: A row below the view is brought
+      to a whole row's top, where KDE's per-pixel view scrolls the least pixels. The mirror scrolls a row into
+      view by whole rows, as KDE's default views do (K274 (1), K296); gpui-component's list scrolls by pixels
+      under the wheel, so a view can stand at part of a row, which KDE's default view never does (K354: 96
+      where KDE's per-pixel list scrolls to 84, 150 for its table's 134). Crate: gpui; size -; checked:
+      `table_mirror.rs` `TableMirror::reveal`; K354; the design ruling on probes P1 to P8, G-1; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The last row stands at the view's bottom) gpui's tables, a scroll that
+      reaches the end of the rows: The last row stands at the view's bottom, where KDE's view stops at the
+      rows left less the whole rows it shows. KDE leaves the fraction blank below the last row (K298: 6 for
+      11 rows at 5.72 in view; K354: 17 and 25); gpui's `uniform_list` clamps its pixel offset to the content
+      less the viewport (gpui 0.3.0 `elements/uniform_list`, `max_scroll_offset`), so 5.28, 16.47 and 24.47
+      rows. Crate: gpui; size -; checked: gpui 0.3.0 `uniform_list` read; the tests
+      `a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place`,
+      `a_removed_block_scrolls_to_the_new_current_rows_old_place`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A click on a row of a `DataTable` outside a `TablePlace`) gpui's
+      tables outside a `TablePlace`, a click on a row: A click on a row of a `DataTable` outside a
+      `TablePlace` scrolls the row into view at once, at its release. K348 and K362 measured KDE's views
+      scroll nothing at a press and show the current item whole one double-click interval later.
+      gpui-component's table selects at the click with its scroll on: `TableState::on_row_left_click` calls
+      `select_row(row, true)` (the row to the view's top or bottom) and `on_cell_click` calls
+      `select_cell(row, col, true)` (the row to the view's centre). Tried: in a `TablePlace` the mirror takes
+      every press on a row at the press, before component's click, and chooses without a scroll
+      (`TableMirror::cell_pressed`); a bare `DataTable` has no element of the crate's round it to take the
+      press. gpui-component's `List` scrolls nothing at a click (`ListState::on_action_confirm`), and the
+      showcase's list waits as KDE's (`support.rs` `start_list_wait`). Crate: gpui; size -; checked:
+      gpui-component 1.0.0 table/state.rs `on_row_left_click`, `on_cell_click`; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A `DataTable` outside a `TablePlace` has no current cell) gpui's tables
+      outside a `TablePlace`, the keys that move the current cell alone: A `DataTable` outside a `TablePlace`
+      has no current cell: Ctrl+Home, Ctrl+End and Control with the arrows change nothing, and Tab moves the
+      focus out. K256: Qt moves the current cell with Control's keys and leaves the selection where it was,
+      and Tab and Backtab go to the next and the previous cell (qtbase v6.12.1 `qtableview.cpp`,
+      `QTableView::moveCursor`). gpui-component's table has no current cell apart from its selection. Tried:
+      the crate's current cell (`TableMirror::current`) is moved by the keys `TablePlace` takes on its own
+      element round the table (`current_keys`); gpui hands a key to the focused element and to the elements
+      round it alone (`Window::dispatch_key_event` along `DispatchTree::dispatch_path`), the table's focus
+      lies on gpui-component's own element, and the delegate's elements (`TableDelegate::render_tr`,
+      `render_th`, `render_td`) lie inside it, so none of them hears a key; a binding of the crate's in
+      component's `Table` context reaches only component's element, which has no listener for an action of
+      the crate's. A bare `DataTable` has no element of the crate's round it to take the keys. Crate: gpui;
+      size -; checked: gpui 0.3.0 `window.rs` `dispatch_key_event`, `key_dispatch.rs` `dispatch_path`;
+      gpui-component 1.0.0 `table/data_table.rs`, `table/state.rs`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [error 0.8.3] (limits, design run 15: A disabled box's check comes and goes at once) gpui's check box
+      and radio, disabled, a check that changes: A disabled box's check comes and goes at once, where KDE
+      fades it as an enabled box's. K319 measured KDE's disabled `QCheckBox` and `QRadioButton` checked and
+      unchecked by code: the fill and the mark fade as an enabled box's, settled at 103 to 131 ms; gpui draws
+      a disabled box as a still box of the disabled look, with no frame to fade. Crate: gpui; size M; checked:
+      `checkbox.rs` `Drawn::of`; K319 (design batch triage 3.2 item 13, M41); release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Composed text is underlined by gpui) gpui-base 1.0.0's text input, under
       gpui-component's `Input` and `widgets::TextField`: Composed text is underlined by gpui-base's own line: 1 px,
       solid, in the text's colour. gpui-base gives the marked range a literal `UnderlineStyle` 1 px thick, not wavy;
@@ -5509,6 +5558,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below 1 the names' cells and line are laid in the row as gpui lays
+      it) gpui, `widgets::DateField`, the names' row below 1, its height: below 1 the names' cells and line are
+      laid in the row as gpui lays it, which may be a device row off KDE's popup. KDE's table height below 1 is
+      its hint plus the rounding of the window it sits in (K488): the probes' host window (Wh 291) gives 167 at
+      0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, the picker alone (Wh 237) other heights; the popup's
+      own height under KWin (X11, Wayland) was not measured. The connector's rule is checked against the
+      probes' readings in rows of their window's table (`below_scale_one_the_names_row_ends_and_lies_where_kdes_does`).
+      Crate: gpui; size S; checked: review 20 of the gpui lane (M1), K488; release in the sorting: 0.8.3.
+      Entered for 0.8.3, the KDE release: what a measurement must settle is settled before its release (the
+      rationale's C14).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole the double-click
       interval and 100 ms later) egui-widgets README, Limits; showcase-egui, the Basic list;
       `sidebar::Sidebar`: A press on a row scrolls the current item whole the double-click interval and
@@ -6321,6 +6380,157 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Not measured: other scales, dark, the focus on the table. Crate: iced; size S; checked: probe Q6
       (K508), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
       0.9, 0.8, 0.7 and 0.5, light and dark; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: gpui lays each length on a device pixel) gpui, every widget below scale 1:
+      KDE's part spans r(s (x + w)) − r(s x) device pixels, which changes with x; gpui rounds every stated
+      length to whole device pixels before layout, halves toward zero: a box 6 wide at 0.75 has 4 device
+      pixels where KDE's 5, one 23 high at 0.5 has 11 where 12, three 6 wide in a row at 0.75 end on 12 where
+      14. No stated length mends it, since gpui asks for the lengths before it gives the places. Crate: gpui;
+      size -; checked: gpui 0.3.0 `taffy.rs`; the test `below_one_gpui_lays_each_length_on_a_device_pixel`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: The tint of the device row holding a selected row's edge below 1
+      is known at 0.75 and 0.6 alone) gpui, the selected row's edge below 1, other scales: K508 reads that
+      device row lighter than the highlight at 0.75 (#c5e2f5) and 0.6 (#c7e2f5), against #c2e0f5, with no
+      rule for another scale; gpui lays the edge on a whole device pixel and paints the whole highlight.
+      Crate: gpui; size S; checked: K508 read. Run: KDE's `QTableWidget`, a row selected, at 0.5, 0.7, 0.8
+      and 0.9: the device row of the selected row's lower and upper edges; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press kept by a cell's content leaves the current cell) gpui's
+      `widgets::TableMirror`: the mirror takes a cell's press as it bubbles, so content inside the cell that
+      keeps its press (a check box, a button) leaves the current cell, the selection and the wait as they
+      were; no K row records a press on a widget in a cell of KDE's view (`setIndexWidget`). Crate: gpui;
+      size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
+      `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
+      current and selected after it; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A fourth quick press near the third pairs with it; a right press
+      after a left press on another row starts its own wait) gpui's `widgets::PressSeen`,
+      `widgets::TableMirror`, `widgets::Sidebar` and the showcase's List: a press pairs with the press just
+      before it where that one did not pair itself (probe Q11, K549, K550), so after a pair and a
+      first press a fourth quick near press makes a double click with the third; a right press after a left
+      press pairs with nothing and starts the wait anew; probe Q11 ran neither (its open list). Crate: gpui;
+      size S; checked: amendment 7; `current_item.rs` `PressSeen::new`, `PressSeen::doubled`; the test
+      `presses_pair_by_qts_two_levels`. Run: Q11's set-up, (1) L on row 3, L on row 4 3 px away, L on row
+      4, L on row 4 again, 100 ms apart: which press is a double click; (2) L on row 3, R on the part-shown
+      row 5 within the interval: does row 5 scroll whole one wait after the right press; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: At 1 and above the selected tab's fill runs under its whole line)
+      gpui's `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1,
+      K440), its fill ending at the pen's centre line, as the connector lays it below 1; at 1 and above, where
+      `PartFrame` cannot draw the selected tab's line (kde-breeze's, K249) or the tab curves out at its feet,
+      the connector paints a quad with its border, filled under the whole line, which shows only through a
+      translucent line (kde-breeze's is opaque; the other presets' not read). The way: the fill as
+      `PartFrame::fill_ends` ends it, by the line's alignment. Crate: gpui; size S; checked: `tab_bar.rs`;
+      the review of gpui round 15, S4; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below 1 the focus line is drawn at 0.2) gpui's
+      `widgets::TabBar`: at 0.2, 13.5 pt KDE draws no focus line over the bar's last row (K441), the
+      connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
+      gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
+      G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A label whose marked letter gpui draws in a fallback face gets no
+      mnemonic line, and a label gpui lays right to left or mixed is drawn whole while the line shows) gpui's
+      mnemonics: the keys, the line (core's `fonts::qt_mnemonic_line`) and the split label are built (gpui
+      rounds 22 to 24). Left: (1) the face of a marked letter gpui draws in cosmic-text's fallback, for which
+      gpui's `TextSystem::get_font_for_id` answers `None`; tried: core's `fonts::system_face`, which finds a
+      face by family, not by the character; the way: a gpui API that names the face a run was drawn in, or
+      core finding the system face that covers the character as fontconfig would; (2) a right to left or
+      mixed label drawn whole (K640's joining kept, its cut not computed); (3) whether a push button's split
+      label is re-centred (not measured). Crate: gpui; size M; checked: gpui 0.3.0 `text_system.rs`, K637 to
+      K640, K670; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: A letter, or Alt and a letter, that a bar's open menu passes on reaches
+      no key handler of the window, where KDE's reaches the window's plain key handlers) gpui's menus: Qt
+      sends such a key as a plain press to the menu, the bar and the window, no shortcut firing (KQ-25.2);
+      gpui's bindings and key listeners share one route, so the connector uses the key up and a window's own
+      `on_key_down` listener is not reached. Crate: gpui; size -; checked: KQ-25.2, gpui 0.3.0 `window.rs`
+      `dispatch_key_event`; release in the sorting: -. `[toolkit]`: class U with no release: the key's route
+      is gpui's.
+- [ ] [error 0.8.3] (limits, 2026-12-24: A thumb's corner wider than half its side is drawn as a circle of half
+      the side, where KDE's is a quarter ellipse cut on that axis alone) gpui's scroll bar thumb: kde-breeze's
+      corners 4.5005 on an 8 px thumb end in FP2's quarter ellipses (core commit 9ddba2321, `CornerRadius`'s
+      doc); `widgets/frame.rs` `RoundBox::fitted` scales all radii by one factor and its quads and paths take
+      one radius per corner. The way: corners of two radii in `RoundBox`, cut per axis, drawn as a path of
+      elliptic arcs (gpui `PathBuilder::arc_to`). Crate: gpui; size S; checked: `widgets/frame.rs`,
+      `toolkit/base_layer.rs`, gpui-base 1.0.0 `scrollbar.rs` `clamp_thumb_radius`; release in the sorting:
+      0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
+      continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
+      unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
+      gpui lays the text's box on a device pixel and rounds each glyph's device origin to a whole row. Crate:
+      gpui; size -; checked: gpui 0.3.0 and GPUI Fast 0.1.23 `Window::paint_glyph`, `SUBPIXEL_VARIANTS_Y`;
+      the test `below_one_gpui_places_a_glyph_on_a_whole_device_row`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Below 1 the line between two header sections is drawn at every scale,
+      where KDE leaves it out at some) gpui's tables right to left below 1: KDE draws a section's separator
+      on floor(s × c) only where the fraction of s × c is below one half, c the section's rect's logical
+      left edge in the window (K454: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
+      0.8 and 0.9 at 13); gpui rounds every stated length to device pixels before layout, so the logical
+      place is lost and the line is drawn at every scale; where KDE draws it, on KDE's column in 5 of those 8
+      readings and one device column left of it in 3 (0.5 at 13, 0.8 and 0.9 at 10): the window offset and
+      the section's width, each laid on whole device pixels. `TablePlace`'s box is as wide as gpui lays the
+      columns (built, review 19 of the gpui lane, M1); the empty area's line, drawn where the columns'
+      unrounded sum rounded up puts the area's edge, on KDE's column in 9 of the 12, one left in 3 (the
+      columns gpui lays, recorded in the test). Crate: gpui; size -; checked: gpui 0.3.0
+      `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
+      `right_to_left_the_header_lines_are_k454s`, `the_box_holds_the_columns_as_gpui_lays_them`; release in
+      the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: A drag starts at a straight-line move of more than 2 logical px from
+      the press, where KDE's starts at \|dx\| + \|dy\| from the press more than `timings.drag_threshold_px`
+      (10 by default)) gpui, a drag's start: Qt starts an item's or a text's drag where the Manhattan length
+      of the move from the press is more than `startDragDistance` (probe Q14, K565, K566: at 10,
+      (5, 5) and (10, 0) none, (5, 6), (6, 6) and (11, 0) one); gpui starts every `on_drag` where the straight
+      distance from the press is more than its fixed `DRAG_THRESHOLD`, 2, which no element can change; the
+      connector's one drag, a `TableMirror` column's resize handle, starts by gpui's, and whether
+      `QHeaderView` waits for a distance before a section resizes was not read. Crate: gpui; size -; checked:
+      gpui 0.3.0 and gpui-fast 0.1.24 `src/elements/div.rs`; release in the sorting: -. `[toolkit]`: class U
+      with no release: the distance is a constant of gpui's element.
+- [ ] [toolkit] (limits, 2026-12-23: A popup lies at the window's device origin plus its own offset rounded,
+      where KDE's lies at its global logical place times the scale rounded) gpui, a popup's device place: a
+      Qt popup's device origin is r(s × g), g its whole global logical place (probe Q13, K558 on X11,
+      K559 on KWin Wayland); W + r(s × (g − w)) misses wherever the two differ. Official GPUI draws the
+      connector's popups inside the window, GPUI Fast on X11 on a window of their own at the window's device
+      origin plus r(s × the place in the window): both that form; GPUI Fast on Wayland hands the compositor a
+      whole logical offset, KDE's form. This entry is the popups the engine places (a combo's list, the date
+      picker, a tooltip); the menus the connector places itself are the `[measure 0.8.3]` entry below. Crate:
+      gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`,
+      `fast/popup_host/wayland.rs`; release in the sorting: -. `[toolkit]`: class U with no release: the
+      popup's screen place is the engine's for the popups the connector does not place.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: On X11 the connector's menus (a menu bar's menus, submenus, context
+      menus, a menu covering its row) are moved to KDE's place from the window's origin as `Window::bounds()`
+      gives it, stale in two cases; KWin's X11 session was not measured) gpui, the device place of the menus
+      the connector places: KDE's popup lies at r(s × g), g = r(W / s) + o (K558); where the theme states
+      `layout.popup_placement` `GlobalRounded` and the compositor is X11, the connector moves each menu it
+      places to (r(s × (r(W / s) + p)) − W) / s in the window (`widgets/popup.rs` `QtPlaced`), W
+      `Window::bounds()`'s origin × s. Official GPUI's `Window::bounds()` on X11 keeps the last
+      `ConfigureNotify`'s x and y, the send-event flag not looked at (`gpui_platform_linux` 0.3.0
+      `x11/client.rs`, `x11/window.rs` `set_bounds`): the creation bounds' before the first, the one before
+      after a resize; under KWin on Xwayland the client's parent is the root (probe QW). Crate: gpui; size S;
+      checked: those files, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`, the review of gpui round 21, S4,
+      the test `a_popup_moves_to_qts_rounded_global_place`; Run: on X11 under KWin at 0.75 and 1.25, official
+      GPUI's `Window::bounds()` origin × s against the client window's root origin (`xwininfo -id`), after
+      the map, a move by the title bar and a move by the application; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: Under Wayland the connector's menus lie at the window's device origin plus
+      their place rounded, where KWin's lie at r(s × (w + o))) gpui, the device place of the menus the
+      connector places, Wayland: KWin holds the window's logical place w fractional (K559) and tells the
+      client neither it nor the device place, so the connector cannot compute a popup's place inside its
+      window (`PopupPlacement::GlobalRounded`'s doc). Crate: gpui; size -; checked: K559,
+      `native-theme/src/layout.rs`; release in the sorting: -. `[toolkit]`: class U with no release: the
+      window's place is the compositor's.
+- [ ] [toolkit] (limits, 2026-12-23: Shift with Enter ends the paragraph, where KDE's breaks the line inside it)
+      gpui, Shift with Enter in a text area: in a `QPlainTextEdit` and a `QTextEdit` Shift with Return breaks the
+      line inside the paragraph, the block count staying 1, where Enter starts a new one (probe Q16, K584);
+      gpui-base's text area holds no paragraphs and inserts the same line end for both, and no key binding of
+      the connector's own can insert a break inside a paragraph: the text area cuts its rows at line feeds
+      alone. KDE's plain text reads the same after both; whether what is drawn differs was not measured.
+      Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/state.rs`, `enter`, `input/base/rope_ext.rs`;
+      release in the sorting: -. `[toolkit]`: class U with no release: the text area's model is gpui-base's.
+- [ ] [toolkit] (limits, 2026-12-23: Down makes a suggestion current without writing it into the field, where
+      KDE's completer writes it) gpui, Down in a suggestion list: a `QLineEdit`'s completer writes the current
+      row into the field at Down (K583, "alpha"); gpui-component's `Input::list` and its editor's completion
+      menu move the selection and write a row only when it is confirmed, through the application's
+      `ListDelegate`, whose row text the connector's `TextField` never sees (tried: Down then Escape keeps
+      "al"). An application can write it in its delegate's `set_selected_index`. Crate: gpui; size -; checked:
+      gpui-component 1.0.0 `input/list_popup.rs`; release in the sorting: -. `[toolkit]`: class U with no
+      release: the list and its rows are gpui-component's and the application's.
+
 
 ### Showcase exceptions: the parity groups
 

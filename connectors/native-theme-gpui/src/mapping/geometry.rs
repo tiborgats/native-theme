@@ -583,7 +583,8 @@ builders! {
     /// `px` by `refine_style`): `expander.header(NONE).min_size[1]` as the
     /// title row's least height at every text scale, the height automatic,
     /// so the row grows with its text (KDE: the text's height and 2 above and
-    /// below, at least 20, kde.md D24); `expander.header(NONE).padding`'s
+    /// below, at least 20, kde.md D24, which kde-breeze states by its font:
+    /// 22 at KDE's default, kde-more.md K201); `expander.header(NONE).padding`'s
     /// stated sides, which displace the row's own; and
     /// `expander.header_label(NONE).color` as its text.
     ///

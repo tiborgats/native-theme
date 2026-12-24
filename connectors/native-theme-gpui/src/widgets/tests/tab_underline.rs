@@ -1,5 +1,6 @@
 //! The line kde-breeze's focused tab draws under its label (kde-more.md
-//! K164, `FocusKind::Underline`).
+//! K164, `FocusKind::Underline`), and the selected tab's foot below scale 1
+//! (probe G1, K440).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -342,9 +343,153 @@ fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
     .expect("kde-breeze states the tab's underline");
     let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(255.), px(30.)));
     let label = Bounds::new(point(px(114.5), px(6.)), gpui::size(px(26.), px(18.)));
-    let rect = line.rect(label, tab, 2.).expect("the clip leaves the line");
+    let (rect, share) = line.rect(label, tab, 2.).expect("the clip leaves the line");
     let device = [rect.left(), rect.right(), rect.top(), rect.bottom()].map(|v| f32::from(v) * 2.);
     assert_eq!(device, [227., 283., 51., 53.], "columns, then rows");
+    assert_eq!(share, 1.0, "the whole colour");
+}
+
+/// The pen rule below scale 1 is the one rule of every thin line: an
+/// underline narrower than a device pixel above scale 1, 0.5 wide at 1.5,
+/// is drawn at its whole colour on the device rows its edges round to, as a
+/// separator or a grid line is (rulings 'below scale 1', rule A); below 1
+/// at the pen's share.
+#[test]
+fn an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole() {
+    use native_theme::{Color, FocusIndicator};
+    let thin = FocusIndicator::new(
+        FocusKind::Underline,
+        Stroke::uniform(0.5, Color::new(0.1, 0.2, 0.9, 1.0)),
+        Stroke::None,
+        2.25,
+        None,
+        None,
+    );
+    let line = crate::widgets::underline::Underline::of(&thin).expect("an underline");
+    let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(80.), px(30.)));
+    let label = Bounds::new(point(px(20.), px(6.)), gpui::size(px(26.), px(18.)));
+    let (rect, share) = line.rect(label, tab, 1.5).expect("the line");
+    let rows = [rect.top(), rect.bottom()].map(|v| f32::from(v) * 1.5);
+    assert_eq!((rows, share), ([39., 40.], 1.0), "26 to 26.5 at 1.5");
+    let (_, share) = line.rect(label, tab, 0.75).expect("the line below 1");
+    assert_eq!(share, 0.375, "below 1 the pen's share");
+}
+
+/// Below scale 1 kde-breeze's tab line is one device row at the scale's
+/// share of its colour, on floor(s × c), c its row at scale 1 (kde-more.md
+/// K252's rows 24, 25, 26, 28, 31 and 32 give 18, 18, 19, 21, 23, 24 at 0.75
+/// and 12, 12, 13, 14, 15, 16 at 0.5; K164's 26 gives 18 at 0.7 and 15 at
+/// 0.6), from column floor(s × L) to floor(s × R) (K341's box 26 to 54: 19
+/// to 40, 13 to 27, 18 to 37, 15 to 32), cut to the widget's device box
+/// (K341 right to left at the bar's end: a box 500 to 560 at 0.9 gives 450
+/// to 503); rulings 'below scale 1', parts 1 and 2. Today's rule drew the
+/// whole colour, and at 0.5 no row.
+#[gpui::test]
+fn below_scale_one_the_tabs_line_is_one_device_row_at_the_scale(_: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::widgets::underline::Underline::shown(
+        &r,
+        true,
+        WidgetState::SELECTED,
+        crate::widgets::RingHomes::TAB,
+        |r, s| r.tab.tab(s),
+    )
+    .expect("kde-breeze states the tab's underline");
+    let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(560.), px(60.)));
+    let label_at = |top: f32| Bounds::new(point(px(26.), px(top)), gpui::size(px(28.), px(18.)));
+    let (at_one, _) = line.rect(label_at(6.), tab, 1.).expect("the line at 1");
+    let below_label = f32::from(at_one.top()) - 6.0;
+    let device = |rect: Bounds<Pixels>, scale: f32| {
+        [rect.left(), rect.right(), rect.top(), rect.bottom()]
+            .map(|v| (f32::from(v) * scale).round())
+    };
+    let ends = [
+        (0.75, 19., 41.),
+        (0.5, 13., 28.),
+        (0.7, 18., 38.),
+        (0.6, 15., 33.),
+    ];
+    for (row, rows) in [
+        (24., [18., 12.]),
+        (25., [18., 12.]),
+        (26., [19., 13.]),
+        (28., [21., 14.]),
+        (31., [23., 15.]),
+        (32., [24., 16.]),
+    ] {
+        let label = label_at(row - below_label);
+        let (one, _) = line.rect(label, tab, 1.).expect("the line at 1");
+        assert_eq!(f32::from(one.top()), row, "the row at 1");
+        let mut expected = vec![(0.75, rows[0]), (0.5, rows[1])];
+        if row == 26. {
+            expected.extend([(0.7, 18.), (0.6, 15.)]);
+        }
+        for (scale, at) in expected {
+            let (rect, share) = line.rect(label, tab, scale).expect("a row inside the tab");
+            let (_, first, after) = ends
+                .into_iter()
+                .find(|(s, _, _)| *s == scale)
+                .expect("the ends at the scale");
+            assert_eq!(
+                device(rect, scale),
+                [first, after, at, at + 1.],
+                "row {row} at {scale}: columns, then rows"
+            );
+            assert_eq!(share, scale, "row {row} at {scale}: the share");
+        }
+    }
+    let end = Bounds::new(point(px(500.), px(6.)), gpui::size(px(60.), px(18.)));
+    let (rect, _) = line.rect(end, tab, 0.9).expect("the line at the bar's end");
+    let [left, right, ..] = device(rect, 0.9);
+    assert_eq!((left, right - 1.), (450., 503.), "K341 at the bar's end");
+}
+
+/// Below scale 1 the tab's line keeps its row under a tab gpui lays lower:
+/// gpui gives the tab's top as its device row over the scale in `f32`, so at
+/// 0.75 a tab on device row 2 has its top at 2.6666667 and K252's row 24 lies
+/// on device row 2 + 18 = 20, where floor(0.75 × 26.666666) put it on 19
+/// (review 15, M1: 133 of 400 tops at 0.75). Every device row k from 0 to
+/// 199, rows 24 (K252) at 0.75 and 0.6, 25 at 0.6, 20 at 0.9 and 30 at 0.7
+/// below the tab's top; the label's bottom a whole number of logical pixels
+/// below the top, which `f32` gives a few bits over at some tops.
+#[gpui::test]
+fn below_scale_one_the_tabs_line_keeps_its_row_under_a_lower_tab(_: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::widgets::underline::Underline::shown(
+        &r,
+        true,
+        WidgetState::SELECTED,
+        crate::widgets::RingHomes::TAB,
+        |r, s| r.tab.tab(s),
+    )
+    .expect("kde-breeze states the tab's underline");
+    let tab = |top: f32| Bounds::new(point(px(0.), px(top)), gpui::size(px(560.), px(60.)));
+    let label_at = |top: f32| Bounds::new(point(px(26.), px(top)), gpui::size(px(28.), px(18.)));
+    let (at_one, _) = line.rect(label_at(6.), tab(0.), 1.).expect("the line at 1");
+    let below_label = f32::from(at_one.top()) - 6.0;
+    let mut wrong = Vec::new();
+    for (scale, row) in [
+        (0.75_f32, 24.0_f32),
+        (0.9, 20.),
+        (0.7, 30.),
+        (0.6, 25.),
+        (0.6, 24.),
+    ] {
+        let below = (crate::widgets::frame::device_scale(scale) * f64::from(row)).floor() as f32;
+        for k in 0..200_u16 {
+            let top = f32::from(k) / scale;
+            let label = label_at(top + (row - below_label));
+            let Some((rect, _)) = line.rect(label, tab(top), scale) else {
+                wrong.push((scale, k, None));
+                continue;
+            };
+            let got = (f32::from(rect.top()) * scale).round();
+            if got != f32::from(k) + below {
+                wrong.push((scale, k, Some(got)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "rows off: {wrong:?}");
 }
 
 /// kde-more.md K252 at every measured size and at scales 1, 1.25, 1.5 and
@@ -816,4 +961,402 @@ fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
         (0, 0),
         "Right selects the previous, right to left"
     );
+}
+
+/// Probe G1's readings this test compares with (`tab_foot_below_one.txt`).
+const TAB_FOOT: &str = include_str!("tab_foot_below_one.txt");
+
+/// A recorded bar's scheme and scale.
+type FootCase = (&'static str, f32);
+
+/// A recorded row: the row, the end of the bar's device rows, the colour
+/// at Qt's quarter column.
+type FootRow = (i64, i64, String);
+
+/// The colour of column `x` in a recorded row's runs (`5-104 #eff0f1, 105
+/// #dedfe0`).
+fn run_colour(runs: &str, x: i64) -> Option<String> {
+    runs.split(", ").find_map(|run| {
+        let (span, colour) = run.trim().split_once(' ')?;
+        let (from, to) = span.split_once('-').unwrap_or((span, span));
+        let (from, to) = (from.parse::<i64>().ok()?, to.parse::<i64>().ok()?);
+        (from..=to).contains(&x).then(|| colour.to_owned())
+    })
+}
+
+/// Probe G1 (K440): below scale 1 the selected tab is Breeze's one
+/// antialiased path, its brush to the line's centre and its line by Qt's
+/// thin drawer, the foot of its path below the bar, so the line's band lies
+/// on the bar's last device row. A kde-breeze bar at (10, 50), 30 high as
+/// Breeze's at 10 pt, light and dark, at the scales where its device rows
+/// are whole (0.2, 0.4, 0.5, 0.6, 0.8): at a column a quarter into the
+/// selected first tab, clear of its sides and its label, the bar's last
+/// three device rows are the colours G1 recorded at Qt's quarter column
+/// (light 0.4: #eff0f1, #eff0f1, #ebeced), the pen's band on the last row
+/// alone, and on the window's row below the bar nothing of the tab laid:
+/// 40 of 40 exactly, with kde-breeze's pen at Breeze's 1.001 (K440; at 1
+/// the two last rows at 0.5 were a step off).
+#[gpui::test]
+fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
+    let mut readings = 0;
+    let mut off = Vec::new();
+    let mut scheme_scale: Option<(&str, f32)> = None;
+    let mut by_case: Vec<(FootCase, Vec<FootRow>)> = Vec::new();
+    let mut ten = false;
+    for line in TAB_FOOT.lines().filter(|l| !l.starts_with('#')) {
+        let tag = line.split(']').next().map(|t| t.trim_start_matches('['));
+        if line.contains("| Window ") {
+            let Some((scheme, scale)) = tag.and_then(|t| t.split_once("_x")) else {
+                panic!("a tag: {line}");
+            };
+            let scale: f32 = scale.parse().expect("a scale");
+            scheme_scale = Some((if scheme == "dark" { "dark" } else { "light" }, scale));
+            continue;
+        }
+        if line.contains("pt, drawBase False") {
+            // The 13.5 and 14 pt bars are the test after this one's.
+            ten = line.contains("== 10 pt,");
+            continue;
+        }
+        let Some((_, rest)) = line.split_once("window row ") else {
+            continue;
+        };
+        if !ten {
+            continue;
+        }
+        let (row, runs) = rest.split_once(": ").expect("a row's runs");
+        let row: i64 = row
+            .split(' ')
+            .next()
+            .and_then(|r| r.parse().ok())
+            .expect("a row");
+        let bottom: i64 = row_bar_end(line).expect("the bar's device rows");
+        let (scheme, scale) = scheme_scale.expect("a row before its window");
+        let column = (f64::from(scale) * (10.0 + 255.0 / 4.0)).floor() as i64;
+        let colour = run_colour(runs, column).expect("the column's colour");
+        match by_case
+            .iter_mut()
+            .find(|(case, _)| *case == (scheme, scale))
+        {
+            Some((_, rows)) => rows.push((row, bottom, colour)),
+            None => by_case.push(((scheme, scale), vec![(row, bottom, colour)])),
+        }
+    }
+    assert_eq!(by_case.len(), 10, "two schemes at five scales");
+    for ((scheme, scale), rows) in by_case {
+        let ctx = if scheme == "dark" {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        let mut app = base.clone();
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::KdeBreeze,
+            ctx.clone(),
+            |_| {},
+            Box::new(|_, _| {
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .w(px(800.))
+                    .child(
+                        TabBar::new("t")
+                            .w_full()
+                            .children(
+                                TAB_NAMES[..3]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(0),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        redraw(cx);
+        let tab = bounds(cx, TAB_NAMES[0]);
+        let s = f64::from(scale);
+        assert_eq!(
+            [tab.top(), tab.bottom()].map(|v| (f64::from(f32::from(v)) * s).round() as i64),
+            [(50.0 * s).round() as i64, (80.0 * s).round() as i64],
+            "{scheme} {scale}: the tab on Breeze's device rows"
+        );
+        let column = (s
+            * (f64::from(f32::from(tab.left())) + f64::from(f32::from(tab.size.width)) / 4.0))
+            .floor() as f32;
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let bar = crate::colors::hsla_to_hex(
+            crate::widgets::TabLook::of(&r)
+                .map(|look| look.bar)
+                .expect("kde-breeze's tab look"),
+        );
+        for (row, bottom, want) in rows {
+            // The tab's own quads are one device row high; where none lies,
+            // the bar's fill shows.
+            let laid = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        let b = q.bounds;
+                        (b.size.height.0 - 1.0).abs() < 0.01
+                            && b.origin.x.0 <= column + 0.5
+                            && column + 0.5 < b.origin.x.0 + b.size.width.0
+                            && (b.origin.y.0 - row as f32).abs() < 0.01
+                    })
+                    .filter_map(|q| q.background.as_solid())
+                    .next_back()
+                    .map(crate::colors::hsla_to_hex)
+            });
+            if row >= bottom {
+                // Below the bar the window, which the tab lays nothing on.
+                if let Some(got) = laid {
+                    off.push(format!(
+                        "{scheme} {scale}: row {row} below the bar's rows to {bottom}: {got} laid"
+                    ));
+                }
+                readings += 1;
+                continue;
+            }
+            let got = laid.unwrap_or_else(|| bar.clone());
+            if got != want {
+                off.push(format!(
+                    "{scheme} {scale}: row {row} of the bar's rows to {bottom}: {got}, Qt {want}"
+                ));
+            }
+            readings += 1;
+        }
+    }
+    assert_eq!(readings, 40, "four rows of ten bars");
+    assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
+}
+
+/// Review 20 of the gpui lane, S2: G1's 13.5 pt bars at 0.4 and 0.6 and its
+/// 14 pt bars at 0.3 and 0.6, light and dark (K440), the bar at (10, 50)
+/// under kde-breeze with Noto Sans at that size as the system's UI font: at
+/// Qt's quarter column of the selected first tab, each recorded row of the
+/// bar is G1's colour, the row a 13.5 pt bar ends inside at 0.4 (row 32:
+/// light #e8eaea, dark #272a2d) among them, and on the rows below the bar's
+/// last nothing of the tab is laid (at 0.6 row 49, which the 13.5 pt bar
+/// covers a fifth of, left untouched).
+#[gpui::test]
+fn below_scale_one_the_current_tabs_foot_at_13_5_and_14_pt(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced_in;
+    // (scheme, scale, points, the bar's height in Qt, the rows).
+    type Bar = (&'static str, f32, f32, f32, Vec<(i64, f64, String)>);
+    let mut bars: Vec<Bar> = Vec::new();
+    let mut scheme_scale: Option<(&str, f32)> = None;
+    for line in TAB_FOOT.lines().filter(|l| !l.starts_with('#')) {
+        let tag = line.split(']').next().map(|t| t.trim_start_matches('['));
+        if line.contains("| Window ") {
+            let Some((scheme, scale)) = tag.and_then(|t| t.split_once("_x")) else {
+                panic!("a tag: {line}");
+            };
+            let scale: f32 = scale.parse().expect("a scale");
+            scheme_scale = Some((if scheme == "dark" { "dark" } else { "light" }, scale));
+            continue;
+        }
+        if let Some((_, rest)) = line.split_once("== ") {
+            let points = rest.split(' ').next().and_then(|p| p.parse::<f32>().ok());
+            let height = line
+                .split_once("bar in the window L(")
+                .and_then(|(_, b)| b.split_once(" h "))
+                .and_then(|(_, h)| h.split(')').next())
+                .and_then(|h| h.parse::<f32>().ok());
+            let (Some(points), Some(height), Some((scheme, scale))) =
+                (points, height, scheme_scale)
+            else {
+                panic!("a bar's line: {line}");
+            };
+            if points != 10.0 {
+                bars.push((scheme, scale, points, height, Vec::new()));
+            }
+            continue;
+        }
+        let Some((_, rest)) = line.split_once("window row ") else {
+            continue;
+        };
+        let Some((_, _, points, _, rows)) = bars.last_mut() else {
+            continue;
+        };
+        if *points == 10.0 {
+            continue;
+        }
+        let (row, runs) = rest.split_once(": ").expect("a row's runs");
+        let row: i64 = row
+            .split(' ')
+            .next()
+            .and_then(|r| r.parse().ok())
+            .expect("a row");
+        let end = line
+            .split_once("bar device rows ")
+            .and_then(|(_, r)| r.split_once(')'))
+            .and_then(|(r, _)| r.split_once(".."))
+            .and_then(|(_, e)| e.parse::<f64>().ok())
+            .expect("the bar's device rows");
+        let (_, scale) = scheme_scale.expect("a row after its window");
+        let column = (f64::from(scale) * (10.0 + 255.0 / 4.0)).floor() as i64;
+        rows.push((
+            row,
+            end,
+            run_colour(runs, column).expect("the column's colour"),
+        ));
+    }
+    assert_eq!(bars.len(), 8, "two schemes, two sizes at two scales each");
+    let mut off = Vec::new();
+    let mut readings = 0;
+    for (scheme, scale, points, height, rows) in bars {
+        let ctx = if scheme == "dark" {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        let r = breeze_spaced_in(points, 0, &ctx);
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .w(px(800.))
+                    .child(
+                        TabBar::new("t")
+                            .w_full()
+                            .children(
+                                TAB_NAMES[..3]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(0),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        redraw(cx);
+        let tab = bounds(cx, TAB_NAMES[0]);
+        let s = f64::from(scale);
+        let laid_rows =
+            [tab.top(), tab.bottom()].map(|v| (f64::from(f32::from(v)) * s).round() as i64);
+        let qt_rows = [
+            (50.0 * s).round() as i64,
+            ((50.0 + f64::from(height)) * s).round() as i64,
+        ];
+        if laid_rows != qt_rows {
+            off.push(format!(
+                "{scheme} {scale} {points} pt: the tab on device rows {laid_rows:?}, Qt's bar {qt_rows:?}"
+            ));
+        }
+        let column = (s
+            * (f64::from(f32::from(tab.left())) + f64::from(f32::from(tab.size.width)) / 4.0))
+            .floor() as f32;
+        let bar = crate::colors::hsla_to_hex(
+            crate::widgets::TabLook::of(&r)
+                .map(|look| look.bar)
+                .expect("kde-breeze's tab look"),
+        );
+        for (row, end, want) in rows {
+            let laid = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        let b = q.bounds;
+                        (b.size.height.0 - 1.0).abs() < 0.01
+                            && b.origin.x.0 <= column + 0.5
+                            && column + 0.5 < b.origin.x.0 + b.size.width.0
+                            && (b.origin.y.0 - row as f32).abs() < 0.01
+                    })
+                    .filter_map(|q| q.background.as_solid())
+                    .next_back()
+                    .map(crate::colors::hsla_to_hex)
+            });
+            readings += 1;
+            if row as f64 >= end.ceil() {
+                // Below the bar the window, which the tab lays nothing on.
+                if let Some(got) = laid {
+                    off.push(format!(
+                        "{scheme} {scale} {points} pt: row {row} below the bar's rows to {end}: {got} laid"
+                    ));
+                }
+                continue;
+            }
+            let got = laid.unwrap_or_else(|| bar.clone());
+            if got != want {
+                off.push(format!(
+                    "{scheme} {scale} {points} pt: row {row}, the bar's rows to {end}: {got}, Qt {want}"
+                ));
+            }
+        }
+    }
+    assert_eq!(readings, 32, "four rows of eight bars");
+    assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
+}
+
+/// Review 20 of the gpui lane, S1: in a bar that wraps, which lays no
+/// content mask, the selected tab's Qt path below 1 is cut to its own row:
+/// nothing of it, one device row high, lies below the tab, in the gap
+/// before the next row or on that row's tabs.
+#[gpui::test]
+fn below_scale_one_a_wrapped_bars_selected_tab_stays_in_its_row(cx: &mut TestAppContext) {
+    let scale = 0.4_f32;
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            div()
+                .pl(px(10.))
+                .pt(px(50.))
+                .w(px(200.))
+                .child(
+                    TabBar::new("t")
+                        .wrap()
+                        .w_full()
+                        .children(
+                            TAB_NAMES[..3]
+                                .iter()
+                                .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                        )
+                        .selected_index(0),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    redraw(cx);
+    let (tab, next) = (bounds(cx, TAB_NAMES[0]), bounds(cx, TAB_NAMES[2]));
+    assert!(
+        next.top() >= tab.bottom(),
+        "the bar wraps: {tab:?}, {next:?}"
+    );
+    let below: Vec<_> = cx.update(|window, _| {
+        let tab = tab.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                let b = q.bounds;
+                (b.size.height.0 - 1.0).abs() < 0.01
+                    && b.top() >= tab.bottom()
+                    && b.left() < tab.right()
+                    && tab.left() < b.right()
+                    && q.background.as_solid().is_some_and(|c| c.a > 0.0)
+            })
+            .map(|q| q.bounds)
+            .collect()
+    });
+    assert!(below.is_empty(), "laid below the tab {tab:?}: {below:?}");
+}
+
+/// The end of the bar's device rows in a recorded row's line (`window row 31
+/// (bar device rows 20..32)`).
+fn row_bar_end(line: &str) -> Option<i64> {
+    let (_, rest) = line.split_once("bar device rows ")?;
+    let (range, _) = rest.split_once(')')?;
+    range.split_once("..")?.1.parse().ok()
 }

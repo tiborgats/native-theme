@@ -1966,6 +1966,48 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: list.container(NONE).stroke.width, the frame's line, which the row lies inside; taken off the frame's radius for the inner radius of the last row's bottom corners (demo::files_table, list_inner_radius)",
     ),
     (
+        "basic.table.row_",
+        &[
+            "list.item_focus(FOCUSED).fill",
+            "list.item_focus(FOCUSED).stroke.color",
+            "list.item_focus(FOCUSED).stroke.width",
+            "list.item_focus(FOCUSED).margin.top",
+            "list.item_focus(FOCUSED).margin.right",
+            "list.item_focus(FOCUSED).margin.bottom",
+            "list.item_focus(FOCUSED).margin.left",
+            "list.item_focus(FOCUSED).corners",
+        ],
+        "not drawn: the Basic table is drawn row by row, takes no focus and has no current cell (demo::files_table); the Data page's table frames its current, unselected cell in list.item_focus(FOCUSED) while it has the focus, its fill and line in the cell's box inset by the margin, less the grid's line, with its corners (native_theme_gpui::widgets::TableParts::cell, current_ring)",
+    ),
+    (
+        "basic.list.row_",
+        &[
+            "list.item_focus(FOCUSED).fill",
+            "list.item_focus(FOCUSED).stroke.color",
+            "list.item_focus(FOCUSED).stroke.width",
+            "list.item_focus(FOCUSED).margin.top",
+            "list.item_focus(FOCUSED).margin.right",
+            "list.item_focus(FOCUSED).margin.bottom",
+            "list.item_focus(FOCUSED).margin.left",
+            "list.item_focus(FOCUSED).corners",
+        ],
+        "gpui: list.item_focus(FOCUSED), the current row's frame while the List has the focus, over the highlight: its fill and line in the row's rectangle inset by its margin, with its corners, at the row's state with FOCUSED, at rest, under the pointer and pressed (native_theme_gpui::widgets::ListRow::current, support::SampleListDelegate); none in a build without widgets, where the row is gpui-component's ListItem",
+    ),
+    (
+        "basic.list.row_",
+        &[
+            "list.item_focus(FOCUSED|DISABLED).fill",
+            "list.item_focus(FOCUSED|DISABLED).stroke.color",
+            "list.item_focus(FOCUSED|DISABLED).stroke.width",
+            "list.item_focus(FOCUSED|DISABLED).margin.top",
+            "list.item_focus(FOCUSED|DISABLED).margin.right",
+            "list.item_focus(FOCUSED|DISABLED).margin.bottom",
+            "list.item_focus(FOCUSED|DISABLED).margin.left",
+            "list.item_focus(FOCUSED|DISABLED).corners",
+        ],
+        "gpui: list.item_focus(FOCUSED|DISABLED), the frame a disabled current row takes while its view has the focus, as list.item_focus(FOCUSED) is drawn, at rest alone (kde-more.md K275 (5); native_theme_gpui::widgets::ListRow::current); not drawn here: the Basic list makes its disabled third row current neither by a key nor by a press (support::SampleListDelegate, CurrentItem::seen_skipping), and a build without widgets draws gpui-component's ListItem",
+    ),
+    (
         "basic.table",
         &["list.container(NONE).corners"],
         "gpui: list.container(NONE).corners through native_theme_gpui::geometry::list, the frame's corner radius (demo::files_table, TableLook)",
@@ -2814,6 +2856,26 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "",
         &["spinner.stroke_width"],
         "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator (SpinnerLook::of_size)",
+    ),
+    (
+        "",
+        &["spinner.kind"],
+        "gpui: spinner.kind, where it is Icon the set's busy icon turned in place of the arc (SpinnerLook::of_size, widgets::Spinner)",
+    ),
+    (
+        "",
+        &["spinner.room"],
+        "gpui: spinner.room, the square the spinner stands in at Medium, what it draws centred in it (SpinnerLook::of_size, widgets::Spinner)",
+    ),
+    (
+        "",
+        &["spinner.period_ms"],
+        "gpui: spinner.period_ms, one turn of the busy icon at an even speed; still under reduced motion (SpinnerLook::of_size, widgets::Spinner)",
+    ),
+    (
+        "",
+        &["spinner.fade"],
+        "gpui: spinner.fade, the opacity over which widgets::Spinner fades out as it stops and in as it starts (Spinner::running); this sample always runs, so it shows no fade",
     ),
     // --- splitter: widgets::splitter_handle -----------------------------------------
     (

@@ -1,0 +1,939 @@
+//! Mnemonics slice 2 (design ruling on mnemonics, §4 "Slice 2"): the
+//! labelled controls the connector draws, read with mnemonics, take Alt and
+//! their letter wherever the focus is in their window, as KDE's Qt Widgets
+//! do (kde-more.md K616 to K626, K644, K647 to K654), through core's
+//! `fonts::mnemonic_in_window`.
+
+use gpui::{App, FocusHandle, prelude::FluentBuilder as _};
+use native_theme::{ResolvedTheme, ThemeContext};
+
+use super::*;
+
+/// What the controls of a stage did, by name.
+type Log = Rc<RefCell<Vec<&'static str>>>;
+
+/// The state the stage's controls show and change.
+#[derive(Default)]
+struct Shown {
+    wrap: Cell<bool>,
+    red: Cell<bool>,
+    tab: Cell<usize>,
+}
+
+fn kde() -> ResolvedTheme {
+    preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
+}
+
+/// A key pressed and the window drawn again.
+fn key(cx: &mut VisualTestContext, key: &str) {
+    activate_key(cx, key);
+    redraw(cx);
+}
+
+/// A window under `r` drawing `controls` beside an element that holds the
+/// focus.
+fn stage<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    controls: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+) -> (&'a mut VisualTestContext, FocusHandle) {
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let build: Build = Box::new(move |window, cx| {
+        div()
+            .child(controls(window, cx))
+            .child(div().id("anchor").track_focus(&focus).size(px(10.)))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, r, build);
+    let held = anchor.clone();
+    cx.update(|window, cx| held.focus(window, cx));
+    redraw(cx);
+    (cx, anchor)
+}
+
+/// A push button `&Go`, a check box `&Wrap`, a radio button `&Red` and a
+/// tab bar `&Alpha`, `&Beta`, each read with mnemonics, logging and
+/// keeping what they do in `log` and `shown`.
+fn controls(
+    log: &Log,
+    shown: &Rc<Shown>,
+) -> impl Fn(&mut Window, &mut App) -> AnyElement + 'static {
+    let (log, shown) = (log.clone(), shown.clone());
+    move |_, _| {
+        let (go, wrap, red, tab) = (log.clone(), shown.clone(), shown.clone(), shown.clone());
+        div()
+            .child(
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+            )
+            .child(
+                Checkbox::new("wrap")
+                    .label("&Wrap")
+                    .mnemonics()
+                    .checked(shown.wrap.get())
+                    .on_change(move |on, _, _| wrap.wrap.set(*on)),
+            )
+            .child(
+                Radio::new("red")
+                    .label("&Red")
+                    .mnemonics()
+                    .checked(shown.red.get())
+                    .on_change(move |on, _, _| red.red.set(*on)),
+            )
+            .child(
+                TabBar::new("tabs")
+                    .mnemonics()
+                    .child(Tab::new("&Alpha"))
+                    .child(Tab::new("&Beta"))
+                    .selected_index(shown.tab.get())
+                    .on_click(move |ix, _, _| tab.tab.set(*ix)),
+            )
+            .into_any_element()
+    }
+}
+
+/// K616, K617, K618, K624, K625: under kde-breeze, Alt and a push button's
+/// letter clicks it, the focus staying where it was; a check box's toggles
+/// it and gives it the focus, which Space then toggles again; a radio
+/// button's checks it; a tab's that is not current makes it current, the
+/// focus staying; the current tab's does nothing; the letter alone does
+/// nothing.
+#[gpui::test]
+fn alt_and_a_controls_letter_acts_on_it(cx: &mut TestAppContext) {
+    let (log, shown) = (Log::default(), Rc::new(Shown::default()));
+    let (cx, anchor) = stage(cx, &kde(), controls(&log, &shown));
+    let on_anchor = |cx: &mut VisualTestContext| {
+        let anchor = anchor.clone();
+        cx.update(|window, _| anchor.is_focused(window))
+    };
+    key(cx, "g");
+    assert!(log.borrow().is_empty(), "K625: g alone clicked Go");
+    key(cx, "alt-g");
+    assert_eq!(*log.borrow(), vec!["Go"], "K616: Alt+G");
+    assert!(on_anchor(cx), "K616: the click moved the focus");
+    key(cx, "alt-b");
+    assert_eq!(shown.tab.get(), 1, "K624: Alt+B");
+    assert!(on_anchor(cx), "K624: the tab took the focus");
+    key(cx, "alt-b");
+    assert_eq!(shown.tab.get(), 1, "K624: Alt+B on the current tab");
+    key(cx, "alt-w");
+    assert!(shown.wrap.get(), "K617: Alt+W did not toggle Wrap");
+    assert!(!on_anchor(cx), "K617: Wrap took no focus");
+    key(cx, "space");
+    assert!(!shown.wrap.get(), "K617: Space did not reach Wrap");
+    key(cx, "alt-r");
+    assert!(shown.red.get(), "K618: Alt+R did not check Red");
+    assert_eq!(*log.borrow(), vec!["Go"], "a letter clicked Go again");
+}
+
+/// Ruling 2 and K595: under a theme that states no mnemonic mode
+/// (`adwaita`) no letter acts, and the labels show without their marks.
+#[gpui::test]
+fn without_a_stated_mode_no_letter_acts(cx: &mut TestAppContext) {
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let (log, shown) = (Log::default(), Rc::new(Shown::default()));
+    let (cx, _) = stage(cx, &adwaita, controls(&log, &shown));
+    for k in ["alt-g", "alt-w", "alt-r", "alt-b"] {
+        key(cx, k);
+    }
+    assert!(log.borrow().is_empty(), "Go clicked");
+    assert!(
+        !shown.wrap.get() && !shown.red.get() && shown.tab.get() == 0,
+        "a control changed"
+    );
+}
+
+/// K621, K644, K623: push buttons sharing a letter take the focus in turn,
+/// in the order they were made, wrapping, none clicked; Space then presses
+/// the one focused. A disabled one neither reacts nor counts: beside one,
+/// the letter clicks the other.
+#[gpui::test]
+fn push_buttons_sharing_a_letter_take_the_focus_in_turn(base: &mut TestAppContext) {
+    let log = Log::default();
+    let shared = log.clone();
+    let mut app = base.new_app();
+    let (cx, _) = stage(&mut app, &kde(), move |_, _| {
+        let (go, gold) = (shared.clone(), shared.clone());
+        div()
+            .child(
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+            )
+            .child(
+                Button::new("gold")
+                    .label("&Gold")
+                    .mnemonics()
+                    .on_click(move |_, _, _| gold.borrow_mut().push("Gold")),
+            )
+            .into_any_element()
+    });
+    key(cx, "alt-g");
+    key(cx, "alt-g");
+    assert!(log.borrow().is_empty(), "K621: a press clicked");
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["Gold"], "K621: the second press");
+    key(cx, "alt-g");
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["Gold", "Go"], "K621: wrapping");
+
+    let log = Log::default();
+    let shared = log.clone();
+    let mut app = base.new_app();
+    let (cx, _) = stage(&mut app, &kde(), move |_, _| {
+        let (go, gold) = (shared.clone(), shared.clone());
+        div()
+            .child(
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .disabled(true)
+                    .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+            )
+            .child(
+                Button::new("gold")
+                    .label("&Gold")
+                    .mnemonics()
+                    .on_click(move |_, _, _| gold.borrow_mut().push("Gold")),
+            )
+            .into_any_element()
+    });
+    key(cx, "alt-g");
+    assert_eq!(*log.borrow(), vec!["Gold"], "K623");
+}
+
+/// K662, K664: a check box and a radio button sharing a letter each take
+/// the focus alone on their turn, nothing toggled or checked, Space then
+/// acting on the one focused; K678: tabs of two tab bars sharing a letter
+/// are each made current in its own bar on their turns; a toolbar's button
+/// and a button with a menu take no key, so beside them a letter is
+/// another control's alone.
+#[gpui::test]
+fn sharers_take_their_turns_and_some_buttons_take_no_key(cx: &mut TestAppContext) {
+    let shown = Rc::new(Shown::default());
+    let wide = Rc::new(Cell::new(false));
+    let other = Rc::new(Cell::new(0_usize));
+    let log = Log::default();
+    let (state, checked, second, clicked) =
+        (shown.clone(), wide.clone(), other.clone(), log.clone());
+    let (cx, anchor) = stage(cx, &kde(), move |_, _| {
+        let (wrap, tab, wide, second) = (
+            state.clone(),
+            state.clone(),
+            checked.clone(),
+            second.clone(),
+        );
+        let (tool, menu, theme) = (clicked.clone(), clicked.clone(), clicked.clone());
+        div()
+            .child(
+                Checkbox::new("wrap")
+                    .label("&Wrap")
+                    .mnemonics()
+                    .checked(state.wrap.get())
+                    .on_change(move |on, _, _| wrap.wrap.set(*on)),
+            )
+            .child(
+                Radio::new("wide")
+                    .label("&Wide")
+                    .mnemonics()
+                    .checked(checked.get())
+                    .on_change(move |on, _, _| wide.set(*on)),
+            )
+            .child(
+                TabBar::new("first")
+                    .mnemonics()
+                    .child(Tab::new("&Alpha"))
+                    .child(Tab::new("&Beta"))
+                    .selected_index(state.tab.get())
+                    .on_click(move |ix, _, _| tab.tab.set(*ix)),
+            )
+            .child(
+                TabBar::new("second")
+                    .mnemonics()
+                    .child(Tab::new("&Cat"))
+                    .child(Tab::new("&Bird"))
+                    .selected_index(second.get())
+                    .on_click({
+                        let second = second.clone();
+                        move |ix, _, _| second.set(*ix)
+                    }),
+            )
+            .child(
+                Button::new("tool")
+                    .label("&Tool")
+                    .toolbar()
+                    .mnemonics()
+                    .on_click(move |_, _, _| tool.borrow_mut().push("Tool")),
+            )
+            .child(
+                Button::new("more")
+                    .label("&More")
+                    .mnemonics()
+                    .menu(|b| b)
+                    .on_click(move |_, _, _| menu.borrow_mut().push("More")),
+            )
+            .child(
+                Button::new("theme")
+                    .label("&Theme")
+                    .mnemonics()
+                    .on_click(move |_, _, _| theme.borrow_mut().push("Theme")),
+            )
+            .into_any_element()
+    });
+    key(cx, "alt-w");
+    assert!(!shown.wrap.get(), "K662: Wrap toggled on its turn");
+    assert!(
+        !cx.update(|window, _| anchor.is_focused(window)),
+        "K662: Wrap took no focus"
+    );
+    key(cx, "space");
+    assert!(shown.wrap.get(), "K662: Space did not reach Wrap");
+    key(cx, "alt-w");
+    assert!(!wide.get(), "K664: Wide checked on its turn");
+    key(cx, "space");
+    assert!(wide.get(), "K664: Space did not reach Wide");
+    key(cx, "alt-b");
+    assert_eq!(
+        (shown.tab.get(), other.get()),
+        (1, 0),
+        "K678: the first bar's turn"
+    );
+    key(cx, "alt-b");
+    assert_eq!(
+        (shown.tab.get(), other.get()),
+        (1, 1),
+        "K678: the second bar's turn"
+    );
+    key(cx, "alt-t");
+    assert_eq!(
+        *log.borrow(),
+        vec!["Theme"],
+        "a toolbar's button shared Alt+T"
+    );
+    key(cx, "alt-m");
+    assert_eq!(
+        *log.borrow(),
+        vec!["Theme"],
+        "a button with a menu took Alt+M"
+    );
+}
+
+/// K660: push buttons sharing a letter take their turns in the layout's
+/// order, as Qt's creation order was in every probe: a button hidden, as
+/// on a tab not shown, and shown again takes its first turn again before
+/// the one laid after it.
+#[gpui::test]
+fn a_control_shown_again_keeps_its_place_in_the_turns(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let shared = log.clone();
+    let named = Rc::new(Cell::new(true));
+    let shown = named.clone();
+    let (cx, _) = stage(cx, &kde(), move |_, _| {
+        let (name, new) = (shared.clone(), shared.clone());
+        div()
+            .when(shown.get(), |page| {
+                page.child(
+                    Button::new("name")
+                        .label("&Name")
+                        .mnemonics()
+                        .on_click(move |_, _, _| name.borrow_mut().push("Name")),
+                )
+            })
+            .child(
+                Button::new("new")
+                    .label("&New")
+                    .mnemonics()
+                    .on_click(move |_, _, _| new.borrow_mut().push("New")),
+            )
+            .into_any_element()
+    });
+    named.set(false);
+    redraw(cx);
+    named.set(true);
+    redraw(cx);
+    key(cx, "alt-n");
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["Name"], "K660: the first turn");
+    key(cx, "alt-n");
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["Name", "New"], "K660: the second turn");
+}
+
+/// K622: a push button sharing its letter with a menu title takes the
+/// first press (the focus alone), the title's menu opens at the second.
+#[gpui::test]
+fn a_button_and_a_title_sharing_a_letter_take_turns(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let shared = log.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown_bar = held.clone();
+    let (cx, anchor) = stage(cx, &kde(), move |_, _| {
+        let go = shared.clone();
+        div()
+            .children(shown_bar.borrow().clone())
+            .child(
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+            )
+            .into_any_element()
+    });
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&Go", |b| b.item(MenuItem::new("&Back")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    redraw(cx);
+    let open =
+        |cx: &mut VisualTestContext| bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix));
+    key(cx, "alt-g");
+    assert_eq!(open(cx), None, "K622: press 1 opened the menu");
+    assert!(log.borrow().is_empty(), "K622: press 1 clicked Go");
+    let focus = anchor.clone();
+    cx.update(|window, _| assert!(!focus.is_focused(window), "K622: Go took no focus"));
+    key(cx, "alt-g");
+    assert_eq!(open(cx), Some(0), "K622: press 2");
+}
+
+/// gpui's no-op test text system with a font id of its own for each font,
+/// and a line laid in its runs' font, so that gpui tells which font a glyph
+/// is drawn in (`TextSystem::get_font_for_id`), where the no-op one lays
+/// every line in a font it gives no font.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[derive(Default)]
+struct FontsTold(std::sync::Mutex<Vec<gpui::Font>>, Kern);
+
+/// How far a line laid by [`FontsTold`] moves a `V` after an `A` to the
+/// left, as a kerning pair of a face would: none by default.
+#[derive(Default)]
+struct Kern(f32);
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+impl gpui::PlatformTextSystem for FontsTold {
+    fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
+        gpui::NoopTextSystem.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        gpui::NoopTextSystem.all_font_names()
+    }
+    fn font_id(&self, descriptor: &gpui::Font) -> gpui::Result<gpui::FontId> {
+        let mut told = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let at = match told.iter().position(|font| font == descriptor) {
+            Some(at) => at,
+            None => {
+                told.push(descriptor.clone());
+                told.len() - 1
+            }
+        };
+        Ok(gpui::FontId(10 + at))
+    }
+    fn font_metrics(&self, font_id: gpui::FontId) -> gpui::FontMetrics {
+        gpui::NoopTextSystem.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: gpui::FontId,
+        glyph_id: gpui::GlyphId,
+    ) -> gpui::Result<Bounds<f32>> {
+        gpui::NoopTextSystem.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(
+        &self,
+        font_id: gpui::FontId,
+        glyph_id: gpui::GlyphId,
+    ) -> gpui::Result<gpui::Size<f32>> {
+        gpui::NoopTextSystem.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: gpui::FontId, ch: char) -> Option<gpui::GlyphId> {
+        gpui::NoopTextSystem.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &gpui::RenderGlyphParams,
+    ) -> gpui::Result<Bounds<gpui::DevicePixels>> {
+        gpui::NoopTextSystem.glyph_raster_bounds(params)
+    }
+    fn rasterize_glyph(
+        &self,
+        params: &gpui::RenderGlyphParams,
+        raster_bounds: Bounds<gpui::DevicePixels>,
+    ) -> gpui::Result<(gpui::Size<gpui::DevicePixels>, Vec<u8>)> {
+        gpui::NoopTextSystem.rasterize_glyph(params, raster_bounds)
+    }
+    fn layout_line(
+        &self,
+        text: &str,
+        font_size: Pixels,
+        runs: &[gpui::FontRun],
+    ) -> gpui::LineLayout {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
+        )]
+        let mut line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+        if let Some(first) = runs.first() {
+            line.runs
+                .iter_mut()
+                .for_each(|run| run.font_id = first.font_id);
+        }
+        let kerned: Vec<usize> = text.match_indices("AV").map(|(at, _)| at + 1).collect();
+        let pull = |index: usize| kerned.iter().filter(|at| **at <= index).count() as f32;
+        for run in &mut line.runs {
+            let moved = run.glyphs.iter().map(|glyph| {
+                let mut glyph = glyph.clone();
+                glyph.position.x -= px(self.1.0 * pull(glyph.index));
+                glyph
+            });
+            run.glyphs = gpui::ShapedGlyphs::from_vec(moved.collect());
+        }
+        line.width -= px(self.1.0 * kerned.len() as f32);
+        line
+    }
+    fn recommended_rendering_mode(
+        &self,
+        font_id: gpui::FontId,
+        font_size: Pixels,
+    ) -> gpui::TextRenderingMode {
+        gpui::NoopTextSystem.recommended_rendering_mode(font_id, font_size)
+    }
+}
+
+/// A quad's left, top, right and bottom edges in device pixels, and its
+/// opacity.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+type Band = ([f32; 4], f32);
+
+/// The band of a mnemonic's line as the quads painted only while Alt is
+/// held inside `label` give it, and those still painted once Alt is
+/// released.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn line_rows(cx: &mut VisualTestContext, label: Bounds<Pixels>) -> (Vec<Band>, Vec<Band>) {
+    let read = |cx: &mut VisualTestContext| -> Vec<Band> {
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            let b = label.scale(s);
+            scene_quads(window)
+                .into_iter()
+                // Under the metrics of gpui's test text system gpui lays
+                // the baseline near the label box's foot, and the line
+                // under it may lie below the box: up to a box's height. The
+                // band starts at the integer part of the label's left edge
+                // (K669), at a scale of 2 a device pixel left of a box on a
+                // half pixel.
+                .filter(|q| {
+                    f32::from(label.left()).floor() * s <= q.bounds.origin.x.0
+                        && q.bounds.origin.x + q.bounds.size.width <= b.origin.x + b.size.width
+                        && b.origin.y <= q.bounds.origin.y
+                        && q.bounds.origin.y + q.bounds.size.height
+                            <= b.origin.y + b.size.height + b.size.height
+                })
+                .filter_map(|q| {
+                    let a = q.background.as_solid()?.a;
+                    let (x, y) = (q.bounds.origin.x.0, q.bounds.origin.y.0);
+                    let (w, h) = (q.bounds.size.width.0, q.bounds.size.height.0);
+                    Some(([x, y, x + w, y + h], a))
+                })
+                .collect()
+        })
+    };
+    let before = read(cx);
+    cx.simulate_modifiers_change(Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    });
+    redraw(cx);
+    let held = read(cx);
+    cx.simulate_modifiers_change(Modifiers::default());
+    redraw(cx);
+    let after = read(cx);
+    let new = |all: &[Band]| -> Vec<Band> {
+        all.iter()
+            .filter(|quad| !before.contains(quad))
+            .copied()
+            .collect()
+    };
+    (new(&held), new(&after))
+}
+
+/// K593, K612, K613, K671: under kde-breeze, in its 10 pt Noto Sans, the
+/// line under a menu entry's mark shows only while Alt is held, solid, on
+/// one device row at a scale of 1 and two at a scale of 2 (its line 1 px
+/// thick, K613); the line under a bar title's mark is antialiased, its rows'
+/// covers summing to the line's thickness at the scale (K612), every row on
+/// the same columns. Each starts at the integer part of the marked first
+/// character's pen, the label's left edge (K639). Skipped without the
+/// system's static Noto Sans Regular, its reason printed after "Noto Sans
+/// figures skipped:", on which `scripts/check_release.sh` fails.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    for scale in [1.0_f32, 2.0] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(FontsTold::default()),
+        );
+        let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+        let shown_bar = held.clone();
+        let (cx, _) = stage(&mut app, &kde(), move |_, _| {
+            div()
+                .children(shown_bar.borrow().clone())
+                .into_any_element()
+        });
+        cx.simulate_scale_factor_change(scale);
+        let bar = cx.update(|_, cx| {
+            cx.new(|cx| {
+                MenuBar::of(Vec::new(), cx)
+                    .menu("&File", |b| b.item(MenuItem::new("&New")))
+                    .mnemonics()
+            })
+        });
+        *held.borrow_mut() = Some(bar.clone());
+        redraw(cx);
+        let title = bounds(cx, "native-menu-title-label");
+        let (rows, after) = line_rows(cx, title);
+        assert!(
+            after.is_empty(),
+            "{scale}: a title's line after Alt: {after:?}"
+        );
+        assert!(!rows.is_empty(), "{scale}: no title line while Alt is held");
+        let cover: f32 = rows.iter().map(|(_, a)| a).sum();
+        assert!(
+            (cover - scale).abs() < 1e-3,
+            "{scale}: K612: the title's rows cover {cover}: {rows:?}"
+        );
+        let [left, _, right, _] = rows[0].0;
+        for ([l, top, r, bottom], a) in &rows {
+            assert_eq!((*l, *r), (left, right), "{scale}: a row on other columns");
+            assert_eq!(bottom - top, 1.0, "{scale}: a row not one device pixel");
+            assert!(*a > 0.0 && *a <= 1.0, "{scale}: a cover of {a}");
+        }
+        let rows_top: Vec<f32> = rows.iter().map(|([_, top, _, _], _)| *top).collect();
+        assert!(
+            rows_top.windows(2).all(|pair| pair[1] == pair[0] + 1.0),
+            "{scale}: the title's rows not adjacent: {rows_top:?}"
+        );
+        assert_eq!(
+            left,
+            f32::from(title.left()).floor() * scale,
+            "{scale}: K639: the title's line from the label's left edge"
+        );
+
+        key(cx, "alt-f");
+        super::menu::faded_in(cx);
+        assert_eq!(
+            bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix)),
+            Some(0),
+            "{scale}: Alt+F"
+        );
+        let entry = bounds(cx, "native-menu-label-0-0");
+        let (rows, after) = line_rows(cx, entry);
+        assert!(
+            after.is_empty(),
+            "{scale}: an entry's line after Alt: {after:?}"
+        );
+        let [([l, top, r, bottom], a)] = rows[..] else {
+            panic!("{scale}: K613: the entry's line is not one quad: {rows:?}");
+        };
+        assert_eq!(a, 1.0, "{scale}: K613: the entry's line not solid");
+        assert_eq!(bottom - top, scale, "{scale}: K613: the entry's rows");
+        assert_eq!(
+            l,
+            f32::from(entry.left()).floor() * scale,
+            "{scale}: K639: the entry's line from the label's left edge"
+        );
+        assert!(r > l, "{scale}: the entry's line has no width");
+
+        key(cx, "escape");
+        super::menu::faded_in(cx);
+        bar.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));
+        redraw(cx);
+        let title = bounds(cx, "native-menu-title-label");
+        let (rows, after) = line_rows(cx, title);
+        assert!(
+            !rows.is_empty() && after.is_empty(),
+            "{scale}: K690: a disabled bar's title line while Alt is held: {rows:?}, after: {after:?}"
+        );
+    }
+}
+
+/// K627, K667 to K669, K674: under kde-breeze, in its 10 pt Noto Sans, the
+/// line under the mark of a push button's, a check box's, a radio button's
+/// and a tab's label read with mnemonics shows only while Alt is held, one
+/// solid band (a control's is not antialiased), one device row at a scale
+/// of 1 and two at a scale of 2, inside the label's box; a check box's,
+/// a radio button's and a tab's from the label's left edge, their marks
+/// the first character (K639); a push button's text is centred in its even
+/// box (K180), its line inside it. Skipped as
+/// [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    type Make = fn() -> AnyElement;
+    let controls: [(&str, &'static str, bool, Make); 4] = [
+        ("button", "go-label", false, || {
+            Button::new("go")
+                .label("&Go")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("check box", "native-checkbox-label", true, || {
+            Checkbox::new("wrap")
+                .label("&Wrap")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("radio button", "native-checkbox-label", true, || {
+            Radio::new("red")
+                .label("&Red")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("tab", "alpha-label", true, || {
+            TabBar::new("tabs")
+                .mnemonics()
+                .child(Tab::new("&Alpha").debug_selector(|| "alpha".into()))
+                .child(Tab::new("&Beta"))
+                .into_any_element()
+        }),
+    ];
+    for scale in [1.0_f32, 2.0] {
+        for (name, selector, from_left, make) in controls {
+            let mut app = TestAppContext::build_with_text_system(
+                base.dispatcher.clone(),
+                None,
+                std::sync::Arc::new(FontsTold::default()),
+            );
+            let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let label = bounds(cx, selector);
+            let (rows, after) = line_rows(cx, label);
+            assert!(
+                after.is_empty(),
+                "{scale} {name}: a line after Alt: {after:?}"
+            );
+            let [([l, top, r, bottom], a)] = rows[..] else {
+                panic!("{scale} {name}: K674: the line is not one quad: {rows:?}");
+            };
+            assert_eq!(a, 1.0, "{scale} {name}: the line not solid");
+            assert_eq!(bottom - top, scale, "{scale} {name}: K669: the line's rows");
+            let edge = f32::from(label.left()).floor() * scale;
+            if from_left {
+                assert_eq!(l, edge, "{scale} {name}: K639: from the label's left edge");
+            } else {
+                assert!(l >= edge, "{scale} {name}: the line left of the label");
+            }
+            assert!(r > l, "{scale} {name}: the line has no width");
+        }
+    }
+}
+
+/// The line under `A&V`'s mark, Alt held, as a bar title and as its menu's
+/// entry, at `scale`, under a text system that kerns `AV` by `kern`; and
+/// the title's and the entry's label boxes.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn kerned_lines(
+    base: &TestAppContext,
+    scale: f32,
+    kern: f32,
+) -> ([Vec<Band>; 2], [Bounds<Pixels>; 2]) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
+    );
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown_bar = held.clone();
+    let (cx, _) = stage(&mut app, &kde(), move |_, _| {
+        div()
+            .children(shown_bar.borrow().clone())
+            .into_any_element()
+    });
+    cx.simulate_scale_factor_change(scale);
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("A&V", |b| b.item(MenuItem::new("A&V")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(bar);
+    redraw(cx);
+    // The split label is drawn wider than its laid-out box (K638).
+    let wider = |label: Bounds<Pixels>| Bounds {
+        origin: point(label.origin.x - px(kern), label.origin.y),
+        size: gpui::size(label.size.width + px(kern + kern), label.size.height),
+    };
+    let title = bounds(cx, "native-menu-title-label");
+    let (title_rows, _) = line_rows(cx, wider(title));
+    key(cx, "alt-v");
+    super::menu::faded_in(cx);
+    let entry = bounds(cx, "native-menu-label-0-0");
+    let (entry_rows, _) = line_rows(cx, wider(entry));
+    ([title_rows, entry_rows], [title, entry])
+}
+
+/// K637, K638, K669, K670: while the line shows a label is drawn in the
+/// pieces KDE's Qt shapes apart, so a kerning pair across the mark is
+/// lost: under a text system that kerns `AV` by 3 px, `A&V`'s laid-out
+/// width stays the kerned one, the entry's `V` stands where it does
+/// without the kern, its line from there (and cut at the label's start
+/// plus its width rounded up, the mark kerning in Noto Sans, K637), and
+/// the title, centred on the width drawn, moves left by half the 3 px, its
+/// line with it. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
+/// is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    const KERN: f32 = 3.0;
+    for scale in [1.0_f32, 2.0] {
+        let ([plain_title, plain_entry], [title0, entry0]) = kerned_lines(base, scale, 0.0);
+        let ([title_rows, entry_rows], [title, entry]) = kerned_lines(base, scale, KERN);
+        assert_eq!(
+            f32::from(title0.size.width) - f32::from(title.size.width),
+            KERN,
+            "{scale}: K638: the title's laid-out width is not the kerned text's"
+        );
+        assert_eq!(entry.origin.x, entry0.origin.x, "{scale}: the entry moved");
+        let column = |rows: &[Band], what: &str| -> [f32; 2] {
+            match rows.first() {
+                Some(([l, _, r, _], _)) => [*l, *r],
+                None => panic!("{scale}: no line under {what}"),
+            }
+        };
+        let [entry_l, entry_r] = column(&entry_rows, "the kerned entry");
+        let [plain_l, plain_r] = column(&plain_entry, "the plain entry");
+        assert_eq!(
+            entry_l, plain_l,
+            "{scale}: K637: the entry's V moved with the kern: drawn whole"
+        );
+        assert!(
+            entry_l < entry_r && entry_r < plain_r,
+            "{scale}: K670: the kerned entry's line not cut at its rect: {entry_rows:?}"
+        );
+        let [title_l, _] = column(&title_rows, "the kerned title");
+        let [plain_title_l, _] = column(&plain_title, "the plain title");
+        let moved = (plain_title_l - title_l) / scale;
+        assert!(
+            moved > 0.0 && moved <= (KERN / 2.0).ceil(),
+            "{scale}: K638: the title not centred on the width drawn: moved {moved}"
+        );
+    }
+}
+
+/// A letter's turn kept from sharers no longer in the window (another bar's
+/// title) is no turn among those there now, a tie core leaves unmeasured:
+/// the letter starts its turns again as at its first press, Go first (the
+/// focus, as a push button in a tie, K660), then the title, and is not
+/// dead.
+#[gpui::test]
+fn a_turn_kept_from_sharers_gone_starts_the_turns_again(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let shared = log.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let with_go = Rc::new(Cell::new(false));
+    let (shown_bar, shown_go) = (held.clone(), with_go.clone());
+    let (cx, anchor) = stage(cx, &kde(), move |_, _| {
+        let go = shared.clone();
+        div()
+            .children(shown_bar.borrow().clone())
+            .when(shown_go.get(), |page| {
+                page.child(
+                    Button::new("go")
+                        .label("&Go")
+                        .mnemonics()
+                        .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+                )
+            })
+            .into_any_element()
+    });
+    let open = |cx: &mut VisualTestContext, bar: &Entity<MenuBar>| {
+        bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix))
+    };
+    let first = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&File", |b| b.item(MenuItem::new("&New")))
+                .menu("&Go", |b| b.item(MenuItem::new("&Back")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(first.clone());
+    redraw(cx);
+    key(cx, "alt-g");
+    assert_eq!(open(cx, &first), Some(1), "Alt+G under the first bar");
+    key(cx, "escape");
+    assert_eq!(open(cx, &first), None, "Escape");
+    let second = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&Go", |b| b.item(MenuItem::new("&Back")))
+                .menu("&Help", |b| b.item(MenuItem::new("&About")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(second.clone());
+    with_go.set(true);
+    drop(first);
+    redraw(cx);
+    let focus = anchor.clone();
+    cx.update(|window, _| assert!(focus.is_focused(window), "the anchor lost the focus"));
+    key(cx, "alt-g");
+    assert_eq!(open(cx, &second), None, "press 1 opened Go's menu");
+    let focus = anchor.clone();
+    cx.update(|window, _| assert!(!focus.is_focused(window), "press 1: Go took no focus"));
+    assert!(log.borrow().is_empty(), "press 1 clicked Go in a tie");
+    key(cx, "alt-g");
+    assert_eq!(open(cx, &second), Some(0), "press 2");
+}

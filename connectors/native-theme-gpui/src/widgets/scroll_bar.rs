@@ -753,8 +753,9 @@ fn placed(
 }
 
 /// The listeners of a bar laid out as `laid`: the pointer on the bar and
-/// on its handle, a press that holds the handle, a drag, the release, and
-/// the wheel over the bar.
+/// on its handle, a press of any button, which reaches nothing under the
+/// bar, the left one holding the handle, a drag, the release, and the wheel
+/// over the bar.
 fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
     let view = window.current_view();
     let axis = bar.axis;
@@ -801,13 +802,15 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
         let handle = bar.handle.clone();
         let focus = bar.view.clone();
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-            if phase != DispatchPhase::Bubble
-                || event.button != MouseButton::Left
-                || !hitbox.is_hovered(window)
-            {
+            if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
                 return;
             }
+            // A press of another button is the bar's too: it reaches
+            // nothing the bar floats over, as on a bar beside its content.
             cx.stop_propagation();
+            if event.button != MouseButton::Left {
+                return;
+            }
             if let Some(focus) = focus.as_ref().filter(|f| !f.contains_focused(window, cx)) {
                 window.focus(focus, cx);
             }

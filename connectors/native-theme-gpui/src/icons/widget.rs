@@ -1673,7 +1673,7 @@ mod tests {
     }
 
     /// The handle's loads so far.
-    #[cfg(any(feature = "lucide-icons", feature = "material-icons"))]
+    #[cfg(feature = "lucide-icons")]
     fn loads(icons: &WidgetIcons) -> usize {
         icons.shared.loads.load(Ordering::SeqCst)
     }

@@ -397,14 +397,14 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 |---|---|
 | `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one faded by `button.disabled_opacity`; a loading one with the theme's `Spinner` in the icon's place, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so, and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
 | `ToolbarItem` | gpui-component's `Toolbar`'s centring of an item: the item placed in the bar's row as Qt places a tool button, its own height kept, its top half the spare room rounded down to a whole logical pixel |
-| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s |
+| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s; with `mnemonics`, labels read as Qt reads `&File` and their letters as KDE's keys |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
 | `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row, and exact radio dot diameter growing over the dot's `transition` |
 | `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
 | `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change` |
-| `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes, and a known value that jumps where its `transition` is 0; with `show_value` the percent beside the groove in `progress_bar.label`, `label_gap` after it and `label_end_inset` before the bar's end, in room for "100%", none on a loading bar; `disabled` asks its parts with `DISABLED` |
-| `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
-| `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label's box centred in the tab inside its padding where the theme states an underline (KDE's), whose tabs Left, Right, Home and End then also select; `disabled` as a whole |
+| `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes (against the reading direction where the theme states `indeterminate_reversed`, kde-breeze where Breeze's step moves them more than half a pair a frame, K532; still at a period of 0, and under reduced motion unless the theme states `indeterminate_ignores_motion`, as kde-breeze does: Breeze's stripes move with its animations off, K56, K110), and a known value that jumps where its `transition` is 0; with `show_value` the percent beside the groove in `progress_bar.label`, `label_gap` after it and `label_end_inset` before the bar's end, in room for "100%", none on a loading bar; `disabled` asks its parts with `DISABLED` |
+| `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor; `running(false)` fades it out over `spinner.fade` and `running(true)` in, its room kept, as Kirigami's busy indicator (K68), one first drawn appearing at once |
+| `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline (below scale 1, where it is open at its bottom as kde-breeze's, the selected tab as Breeze's Qt paints it: one path whose foot lies below the bar, its line's band on the bar's last device row, K440), outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label's box centred in the tab inside its padding where the theme states an underline (KDE's), whose tabs Left, Right, Home and End then also select; `disabled` as a whole |
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
@@ -420,7 +420,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
 | `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
 | `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
-| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); `disabled` as a whole |
+| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), whose Left and Right, with Control too, do nothing and go nowhere else (K468), and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); a right or a middle press chooses the item at the press as a list's, the handler told a click of that button (K467), each press of any button starting the wait anew and pairing into a double click only with the press just before it, the press after a pair a first press (probe Q10, K537; probe Q11, K549); a double click chooses nothing again, so Control and a double click on the current item turn it over once (K446, K554), and of the right or the middle button leaves the wait the first press started (K552); a press on no item gives the side bar the focus and changes nothing else (K538, K539); `disabled` as a whole |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -574,10 +574,15 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   gpui-kit's `component` feature (gpui-kit's default features do). With the
   default features off here and on gpui-kit, and `gpui-fast` named, the build
   holds no official GPUI engine crate on Linux, macOS and Windows (GPUI Fast
-  keeps official GPUI's helper crates, such as `gpui_util`). `gpui-kit/gpui-fast` with
-  gpui-kit's `component` feature still switches every crate without this
-  crate's feature; `gpui-component/gpui-fast` alone leaves gpui-kit on
-  official GPUI, which then fails to compile. Linux's `x11` (since gpui-kit 0.11.0)
+  keeps official GPUI's helper crates, such as `gpui_util`). Choose the
+  engine through this crate's own feature, never through gpui-kit's or
+  gpui-component's: this crate is built for the engine its own feature names
+  and cannot see which one gpui-kit was built with, so `gpui-kit/gpui-fast`
+  beside this crate's default `gpui-pre` does not build, and
+  `gpui-component/gpui-fast` alone leaves gpui-kit on official GPUI, which
+  then fails to compile. gpui-kit itself takes both engines' features at
+  once, GPUI Fast then its engine (gpui-base 1.0.0 `lib.rs`, which stops the
+  build only where neither is on). Linux's `x11` (since gpui-kit 0.11.0)
   and `web-threads` (since 0.12.0) are default features of gpui-kit, which this
   crate does not turn on: an application that turns gpui-kit's default
   features off asks for what it needs there. The documentation on docs.rs is
@@ -867,6 +872,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `combo_box.list_exit_transition`; gpui-component removes its own menus and
   lists at once. A list that was searched goes at once too, as its other rows
   come back when the search ends.
+- **Mnemonics:** `MenuBar::mnemonics` and `MenuBuilder::mnemonics` read the
+  menus' labels as Qt does, `&File`, and give their letters KDE's keys where
+  the theme states a mnemonic mode (`kde-breeze`); without them a label shows
+  its `&` as written. The connectors give no automatic mnemonics: the
+  application writes `&` as in Qt; KXmlGui's automatic choice of letters is
+  KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
+  read theirs with their own `mnemonics`. While Alt is held the line under
+  the marked letter shows, the label drawn in Qt's pieces; no line is drawn
+  where gpui draws the letter in a fallback face, and a label laid right to
+  left is drawn whole. A window's own binding on Alt and a letter shares the
+  letter as Qt's window shortcut does. On X11, under a theme that states
+  `layout.popup_placement`, the menus lie on the device pixel KDE's do.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
@@ -911,10 +928,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   as a Qt view does (kde-more.md K271, K273): the focus with none makes the
   first enabled row current, unselected; a press on no enabled item keeps
   the current item, and with none current makes none current; rows
-  replaced leave none; its `key` moves it and says what to select, and
+  replaced leave none, and `TableMirror::rows_replaced` clears the table's
+  selection and keeps its scroll (K286, K355); its `key` moves it and says what to select, and
   with none current a moving key, a table's Tab and a list's Control with
-  Left or Right select the first enabled row (KA1-15). A press of the
-  right or the middle button acts as one of the left (KA1-15, KA1-22). A `List`'s application
+  Left or Right select the first enabled row (K293). A press of the
+  right or the middle button acts as one of the left (K293, K300). A `List`'s application
   holds one in its delegate, marks the row with it, and calls its `key`
   from the List's keys; in a `TablePlace` the mirror holds the table's
   (`TableMirror::current`), its keys move it, and `TableParts` frames the
@@ -922,10 +940,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   focus. In a table that selects rows the current item is still a cell
   (kde-more.md K274): a click makes its cell current, Control with a key
   or a press turns the row it reaches over, unselected where it was
-  selected, else selected (K274, K277), and the frame stands only while
+  selected, else selected (K274, K277), a press unselecting it at its
+  release over the row, as KDE's views that select one row (probe Q11,
+  K554), and the frame stands only while
   its row is unselected; in a table that selects cells Control with a key
   selects the cell it reaches alone, as the key without Control
-  (KA1-16). Page Up and Page
+  (K294). Page Up and Page
   Down move by the rows wholly in view, a list's by one fewer (K274 (1),
   K275 (3)). The keys step over the rows `TableSource::row_disabled` names,
   or stop short of them, Tab leaving the table where its wrap would land on
@@ -933,11 +953,80 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   rows gives the focus and keeps the current cell and the selection
   (K274 to K277); `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
-  `rows_removed` the table's selection too, a removed current row's
-  successor's old place scrolled into view whole by the least whole rows,
-  clamped to the rows left, so a successor that was above the view stands
-  one row above it, as in KDE's views (K275 (7), K277 (M5), KA1-19,
-  KA1-20). Two of KDE's
+  `rows_removed` the table's selection too. Where the current row is
+  removed, the row made current in its place is chosen, and the view
+  scrolls the least that shows wholly the place that row itself held
+  before the removal (the first row after the removed rows, or the row
+  before them where none follows), none where that place is wholly in
+  view, then as far as the rows left allow, as KDE's views do (K275 (7),
+  K285, K297, K298, K354). The new current row then stands as many rows
+  above that place as were removed before it: it can lie out of view
+  above, by one row for one removed above the view, by n for n, and also
+  where the current row lay below the view and at least as many rows were
+  removed before it as the view shows whole. With every row left disabled
+  the row before the removed ones is current, unselected (K287). Two
+  differences are gpui's list's, below the widget: where a scroll reaches
+  the end, gpui stands the last row at the view's bottom, where KDE's view
+  stops at the rows left less the whole rows it shows and leaves the
+  fraction blank below (K298: 5.28 rows for 6; End and Page Down alike);
+  and the mirror scrolls a row into view by whole rows, as KDE's default
+  views do (K274 (1), K296), so in a view the wheel left at part of a row a
+  row below the view is brought to a whole row's top, where KDE's
+  per-pixel view scrolls the least pixels (K354: 84 where whole rows give
+  96 in a list, 134 where they give 150 in a table). A row taller than
+  the view is shown from its top, from above, from below and where it
+  covers the view, as Qt shows one (probe Q10, K540).
+  `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
+  of a sort or a move, keep the current item and its selection on their
+  item, and scroll nothing (K289). A press on a row of a `TablePlace`
+  table, of any button and with Control or Shift too, scrolls nothing: the
+  double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
+  counted from the press, a second press that
+  makes no double click starting it anew; probe Q6, K503, at 250, 400
+  and 900 ms) the view scrolls the least whole
+  rows that show the item then current, wherever a sort, a move, an insert
+  or a removal took it, as KDE's views do (kde-more.md K348, K303, K362,
+  K363); any key the table receives with the focus, one that changes
+  nothing too, Ctrl+Tab and a Tab the table keeps, and any scroll in
+  between end the wait with nothing scrolled, while the focus leaving does
+  not, nor a key that reaches another widget, a Tab or Shift+Tab that takes
+  the focus out included, nor a press on the scroll bar's handle released
+  where it was pressed (a move under half a device pixel is no scroll); a
+  press on a disabled row or below the rows starts none, and a theme that
+  states no interval none. A second press of the same button on the same
+  cell, less than the interval after the first press and within the
+  theme's double-click distance of it on each axis
+  (`timings.double_click_distance_px`, kde-breeze's 5 px; gpui's own count
+  where the theme states none), the press just before it anywhere in the
+  table, is a
+  double click: it changes neither the current cell nor the
+  selection and tells `TableEvent::DoubleClickedRow` (probes Q1 and Q6,
+  K465, K500 to K505; probe Q10, K537, K541: left, right, left
+  within the interval are three presses, each starting the wait anew, and
+  (4, 4) px apart is a double click); of the left button it ends the wait
+  with nothing scrolled, of the right or the middle it leaves the wait the
+  first press started (probe Q11, K552). The press after a pair is a
+  first press, where the pair lay on two rows or its second on a disabled
+  row too (K549, K550). `widgets::PressSeen` tells a double click by
+  that rule for an application's own view. A click on a disabled row tells
+  the application nothing (KDE's views tell `clicked` at its release,
+  K551; `TableEvent` has no click). A
+  press on component's scroll bars, which it
+  lays over the rows' far end and over the table's bottom, is the bar's,
+  not the row's under it.
+  Escape on a focused `TablePlace` table changes neither the current cell
+  nor the selection, and the table keeps the focus, as KDE's views do
+  (kde-more.md K381), where gpui-component's table clears its
+  selection; with nothing selected the key goes on as component lets it;
+  in a dialog it closes the dialog, the selection kept (probe G5,
+  K445).
+  A modifier pressed alone ends the wait as a key does; a key's release,
+  Control's after Control and a press too, ends nothing (probe G4,
+  K444). A scroll put back before the next frame is not seen. A press
+  on an enabled row's header in a cell-selecting
+  table selects the row and scrolls it into view at once, with no wait,
+  as gpui-component's strip and KDE's do, the row's first cell current
+  and Down then the one below (K273 (1)). Two of KDE's
   measured results are taken for defects and not copied (the design
   ruling's D1 and D2). A list's Home, End, Page Up and Page Down where the
   row they would reach is disabled: KDE's list does nothing, even with
@@ -965,7 +1054,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
   gpui-component lays. The application sorts in `HeadCell::on_sort`, which a
   click anywhere on the cell runs and which selects no column, one column at
-  a time, and leaves its columns unsortable for gpui-component, whose own
+  a time, telling the mirror of the new order (`TableMirror::rows_reordered`),
+  and leaves its columns unsortable for gpui-component, whose own
   sort buttons, and its sort by several keys, an application that needs
   them keeps instead. Where a column is resizable gpui-component paints its
   own 1 px line in `table_row_border` (`list.grid_color`), `border` under
@@ -993,7 +1083,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application's own round the table in its box. Right to left the mirror resizes a column from its left edge,
   pins a column fixed at the start at the right, and its `TableParts` draw a
   section's separator at its left edge and its content one pixel right of
-  its column, as Breeze does; Home and End move to the first and the last
+  its column, as Breeze does, and the empty area's on the column past its
+  edge against the sections (K454); below scale 1 a section's separator
+  is drawn at every scale, where KDE's clip leaves it out at some, which
+  depend on the section's logical place that gpui's layout rounds away
+  (K454: 4 of 12 readings); Home and End move to the first and the last
   column, at the right and the left. Left to right `TablePlace` ends the
   rows at the last column only where the theme says so
   (`list.rows_end_at_last_column`), else the table takes the room; right to
@@ -1012,9 +1106,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   before its first frame: a `TableState::scroll_to_col` made then, after the
   application turned the pinning off (`col_fixed`) in a table whose source
   pins a column, is replaced by that first column. A
-  screen reader is still told a column's index from the left, and a
-  cell-selecting table's strip of row headers stays at the left
-  (gpui-component's `TableState::a11y_cell`, `render_table_row`). It draws a 1 px
+  screen reader is still told a column's index from the left
+  (gpui-component's `TableState::a11y_cell`). In a `TablePlace` a
+  cell-selecting table's strip of row headers stands at the side of the
+  application's first column, right to left at the right, in the
+  header's fill with the header separator's line at its inner edge and
+  under each section, a section whose row holds a selected cell in the
+  header's selected fill, as KDE's vertical header (K152;
+  `TableSource::row_headers` turns it off); outside one it is gpui-component's, at the left. It draws a 1 px
   line in `border` along the header row's lower edge, outside the cells it
   clips, so a theme whose header has a bottom line of its own (`kde-breeze`)
   shows two lines there, unless `render_header` hands its row through
@@ -1043,7 +1142,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `disabled` where the row alone is. gpui-component's `List`, `Tree` and
   `DataTable` have no such state, so there the application draws the parts
   disabled in a disabled `ViewFrame`, which takes presses and the focus from
-  the view; the wheel still scrolls it. A disabled
+  the view, and stops the wheel over it, so the view keeps its place as a
+  disabled Qt view does (K470); the area round it does not scroll either,
+  where Qt's does: the kit's views take the wheel themselves (a
+  `DataTable`'s `ScrollableMask` stops it in the capture phase), and GPUI
+  Kit has no way to make their scrolling inert. A disabled
   `DataTable` needs all of `TableParts`' parts, `header` and `filler`
   included, inside a `TableLayer`, and `striped` where the application
   stripes it; its own scroll bars stay as they are, so lay `ScrollBars` there.
@@ -1081,13 +1184,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component draws, and in `widgets` a selected tab that curves out at its
   feet (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot
   draw (kde-breeze's, open at its bottom beside its round upper corners,
-  K249), a quad with its border, and a slider's handle that is disabled or
-  whose theme states no fades for it, a disc of the line's colour with the
-  fill inside it. Under an opaque line that shows on the pixels
-  the line covers partly, the rim of a round corner, where Breeze shows what
+  K249), a quad with its border, where KDE's current tab is one path filled
+  to its pen's centre line (probe G1, K440): a known error, the limits
+  row of the selected tab's fill. A slider's handle whose theme states its
+  line is a `PartFrame` in every state. Under an opaque line that shows on
+  the pixels the line covers partly, the rim of a round corner, where Breeze shows what
   lies behind the part (kde-more.md K215): a button up to 20 steps of 255 on 56
-  pixels, a selected row 83 on 64, a pressed menu item 71 on 64, a text field 7
-  on 40, a panel on its window 9 on 40.
+  pixels, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu
+  item 71 on 64, a text field 7 on 40, a panel on its window 9 on 40, on a
+  contrasting ground 112 on 60 (design run 13, `kde-measure/fill-extent/`).
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback

@@ -908,8 +908,8 @@ fn the_sidebars_line_ignores_hover_and_focus(cx: &mut TestAppContext) {
 
 /// Up, Down, Home and End walk the items of every section and choose the
 /// item they reach, as KDE's page list turns the page (kde-more.md K278),
-/// a key that reaches no other item choosing nothing; Enter and Space
-/// choose the current one, and Tab leaves the whole; a click moves the
+/// a key that reaches no other item choosing nothing; Enter tells the
+/// current one's handler, Space on it, selected, nothing (K360), and Tab leaves the whole; a click moves the
 /// place too. The chosen item of the focused sidebar is drawn at
 /// `SELECTED` alone, no hover, as K278's Tab changes the selected row's
 /// fill and nothing else.
@@ -949,18 +949,207 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow_mut().pop(), Some(2), "Enter");
     activate_key(cx, "up");
     activate_key(cx, "space");
-    assert_eq!(*chosen.borrow(), [1, 1], "Up, then Space");
+    assert_eq!(*chosen.borrow(), [1], "Up, then Space on the selected item");
     click_on(cx, ITEMS[0]);
-    assert_eq!(*chosen.borrow(), [1, 1, 0]);
+    assert_eq!(*chosen.borrow(), [1, 0]);
     assert_eq!(cx.update(|window, cx| window.focused(cx)), first);
     settle(cx);
     activate_key(cx, "down");
-    assert_eq!(*chosen.borrow(), [1, 1, 0, 1], "from the one clicked");
+    assert_eq!(*chosen.borrow(), [1, 0, 1], "from the one clicked");
     focus_next(cx);
     assert_ne!(cx.update(|window, cx| window.focused(cx)), first);
     activate_key(cx, "enter");
     activate_key(cx, "down");
-    assert_eq!(chosen.borrow().len(), 4, "the focus is past the sidebar");
+    assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
+}
+
+/// A sidebar of twelve items in a window 200 high, the last part-shown
+/// item `ix`'s bounds and the sidebar's.
+fn long_sidebar(cx: &mut VisualTestContext) -> (&'static str, Bounds<Pixels>, Bounds<Pixels>) {
+    const LONG: [&str; 12] = [
+        "native-sidebar-item-0",
+        "native-sidebar-item-1",
+        "native-sidebar-item-2",
+        "native-sidebar-item-3",
+        "native-sidebar-item-4",
+        "native-sidebar-item-5",
+        "native-sidebar-item-6",
+        "native-sidebar-item-7",
+        "native-sidebar-item-8",
+        "native-sidebar-item-9",
+        "native-sidebar-item-10",
+        "native-sidebar-item-11",
+    ];
+    let side = bounds(cx, "side");
+    let name = LONG
+        .into_iter()
+        .find(|name| {
+            let row = bounds(cx, name);
+            row.top() < side.bottom() && row.bottom() > side.bottom()
+        })
+        .expect("a part-shown item");
+    (name, bounds(cx, name), side)
+}
+
+/// Probe Q1 (K466): a press on the part-shown item chooses it and
+/// scrolls nothing; kde-breeze's double-click interval (400 ms, K83) and
+/// 100 ms later, 500 ms (KDE: 477 to 530 ms), the item is shown whole by
+/// the least scroll, nothing just before; a key the sidebar receives in
+/// between ends the wait with nothing scrolled, a second press 399 ms
+/// after the first at the same point, a double click, too (K465), and a
+/// scroll by the wheel (K362).
+#[gpui::test]
+fn a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let build = || -> Build {
+        Box::new(|_, _| {
+            let side = (0..12).fold(Sidebar::new("side"), |side, ix| {
+                side.item(SidebarItem::new(format!("Item {ix}")))
+            });
+            div().size(px(200.)).flex().child(side).into_any_element()
+        })
+    };
+    let wait = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    for ending in ["none", "key", "double", "wheel"] {
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, build());
+        settle(cx);
+        let (name, row, side) = long_sidebar(cx);
+        let at = point(row.center().x, row.top() + px(4.));
+        let press = |cx: &mut VisualTestContext| {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::none());
+            redraw(cx);
+        };
+        press(cx);
+        assert_eq!(bounds(cx, name), row, "{ending}: the press scrolls nothing");
+        match ending {
+            "key" => {
+                wait(cx, 200);
+                cx.simulate_keystrokes("x");
+            }
+            "double" => {
+                wait(cx, 399);
+                press(cx);
+            }
+            "wheel" => {
+                wait(cx, 200);
+                cx.simulate_event(gpui::ScrollEvent {
+                    position: at,
+                    delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-5.))),
+                    modifiers: Modifiers::default(),
+                    touch_phase: gpui::TouchPhase::Moved,
+                    source: gpui::ScrollSource::Pointer,
+                });
+                redraw(cx);
+                wait(cx, 1601);
+                let moved = row.top() - px(5.);
+                assert_eq!(bounds(cx, name).top(), moved, "wheel: nothing more");
+                continue;
+            }
+            _ => {
+                wait(cx, 499);
+                assert_eq!(bounds(cx, name), row, "just before the wait's end");
+                wait(cx, 1);
+                let shown = bounds(cx, name);
+                assert_eq!(shown.bottom(), side.bottom(), "shown whole at 500 ms");
+                assert!(shown.top() < row.top(), "scrolled");
+                continue;
+            }
+        }
+        wait(cx, 1601);
+        assert_eq!(
+            bounds(cx, name),
+            row,
+            "{ending}: the wait ended with nothing scrolled"
+        );
+    }
+}
+
+/// KDE's page list takes Page Up and Page Down, with Control the same, and
+/// moves its current page by the whole rows it shows less one, choosing it
+/// (probe Q1, K469: 0, 5, 10, 11 and back 6, 1, 0 in 6.19 rows); Left
+/// and Right, with Control or without, do nothing and go nowhere else, the
+/// focus kept (K468), where a key the sidebar does not take goes on.
+#[gpui::test]
+fn the_sidebar_pages_as_kdes_page_list_and_keeps_left_and_right(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    let chosen = Chosen::default();
+    let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+    let build: Build = {
+        let (chosen, heard) = (chosen.clone(), heard.clone());
+        Box::new(move |_, _| {
+            let side = (0..12).fold(Sidebar::new("side"), |side, ix| {
+                let chosen = chosen.clone();
+                side.item(
+                    SidebarItem::new(format!("Item {ix}"))
+                        .on_click(move |_, _, _| chosen.borrow_mut().push(ix)),
+                )
+            });
+            let heard = heard.clone();
+            div()
+                .size(px(200.))
+                .flex()
+                .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                    heard.borrow_mut().push(event.keystroke.key.clone());
+                })
+                .child(side)
+                .into_any_element()
+        })
+    };
+    let cx = window_with_preset_resolved(cx, &r, build);
+    settle(cx);
+    let (side, first) = (bounds(cx, "side"), bounds(cx, ITEMS[0]));
+    let shown = f32::from(side.bottom() - first.top()) / f32::from(first.size.height);
+    assert!(shown > 3.0, "precondition: {shown} rows shown");
+    let page = shown.floor() as usize - 1;
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    let focused = cx.update(|window, cx| window.focused(cx));
+    let mut at = 0;
+    for key in [
+        "pagedown",
+        "ctrl-pagedown",
+        "pagedown",
+        "pageup",
+        "ctrl-pageup",
+        "pageup",
+    ] {
+        let to = if key.ends_with("down") {
+            (at + page).min(11)
+        } else {
+            at - page.min(at)
+        };
+        activate_key(cx, key);
+        settle(cx);
+        let told = chosen.borrow_mut().pop();
+        assert_eq!(told, (to != at).then_some(to), "{key} from {at}");
+        at = to;
+    }
+    for key in ["left", "right", "ctrl-left", "ctrl-right"] {
+        activate_key(cx, key);
+        settle(cx);
+        assert!(chosen.borrow().is_empty(), "{key} chose nothing");
+        assert!(
+            heard.borrow().is_empty(),
+            "{key} went on: {:?}",
+            heard.borrow()
+        );
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), focused, "{key}");
+    }
+    activate_key(cx, "x");
+    assert_eq!(
+        *heard.borrow(),
+        ["x"],
+        "a key the sidebar does not take goes on"
+    );
 }
 
 /// While the sidebar has the focus its current, unselected item is framed
@@ -972,7 +1161,7 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
 /// choice as it was, and the second selects it again; the frame goes with
 /// the focus and comes back with it, the item still unselected; on the
 /// last item Down and End, which cannot move, leave it current and
-/// unselected, choosing nothing (KA1-23); the next key that moves chooses
+/// unselected, choosing nothing (K301); the next key that moves chooses
 /// again, and Control and a press on another item choose that one,
 /// selected (kde-more.md K278).
 #[gpui::test]
@@ -1060,6 +1249,291 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
         "Control and a press on another item chose it, selected"
     );
     assert_eq!(*chosen.borrow(), [2, 1, 0]);
+}
+
+/// How presses pair on the sidebar, at kde-breeze's 400 ms: a double click
+/// tells the item's handler once (review 17, S2); a right press chooses the
+/// item at the press, as KDE's page list (K467), and left, right, left
+/// within the interval are three presses, no double click (probe Q10,
+/// K537), each telling the handler; a press on no item between two
+/// left presses on an item makes them no double click; a press on no item
+/// gives the sidebar the focus and chooses nothing (K538, K539); a
+/// press near the end of one item, then two on the next item 2 px from it,
+/// are three presses, the third a first press (probe Q11, K549); two
+/// right presses are a double click, the second telling nothing (K552);
+/// and Control with a double click on the chosen current item turns it
+/// over once, left current and unselected (S2; K446; K554).
+#[gpui::test]
+fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Right};
+    let r = kde(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let chosen = Chosen::default();
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
+    settle(cx);
+    let press = |cx: &mut VisualTestContext, at, button, modifiers: Modifiers| {
+        cx.simulate_mouse_down(at, button, modifiers);
+        cx.simulate_mouse_up(at, button, modifiers);
+        redraw(cx);
+    };
+    let tick = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    let none = Modifiers::none();
+    let zero = bounds(cx, ITEMS[0]).center();
+    press(cx, zero, Left, none);
+    tick(cx, 200);
+    press(cx, zero, Left, none);
+    assert_eq!(*chosen.borrow(), [0], "a double click tells once");
+    settle(cx);
+    let two = bounds(cx, ITEMS[2]).center();
+    press(cx, two, Right, none);
+    assert_eq!(*chosen.borrow(), [0, 2], "a right press chooses");
+    for button in [Left, Right, Left] {
+        tick(cx, 100);
+        press(cx, two, button, none);
+    }
+    assert_eq!(
+        *chosen.borrow(),
+        [0, 2, 2, 2, 2],
+        "right, left, right, left: no double click"
+    );
+    settle(cx);
+    let under = point(two.x, bounds(cx, ITEMS[2]).bottom() + px(20.));
+    assert!(bounds(cx, "side").contains(&under), "precondition");
+    let one = bounds(cx, ITEMS[1]).center();
+    press(cx, one, Left, none);
+    let side = cx.update(|window, cx| window.focused(cx));
+    tick(cx, 100);
+    press(cx, under, Left, none);
+    tick(cx, 100);
+    press(cx, one, Left, none);
+    assert_eq!(
+        *chosen.borrow(),
+        [0, 2, 2, 2, 2, 1, 1],
+        "a press on no item between"
+    );
+    settle(cx);
+    focus_next(cx);
+    settle(cx);
+    assert_ne!(cx.update(|window, cx| window.focused(cx)), side, "away");
+    press(cx, under, Left, none);
+    settle(cx);
+    assert_eq!(
+        cx.update(|window, cx| window.focused(cx)),
+        side,
+        "a press on no item gives the focus"
+    );
+    assert_eq!(chosen.borrow().len(), 7, "and chooses nothing");
+    let (above, below) = (bounds(cx, ITEMS[0]), bounds(cx, ITEMS[1]));
+    let (end, start) = (
+        point(one.x, above.bottom() - px(1.)),
+        point(one.x, below.top() + px(1.)),
+    );
+    assert!(
+        f32::from(start.y - end.y) <= 5.0,
+        "precondition: {end:?} and {start:?} near"
+    );
+    press(cx, end, Left, none);
+    for _ in 0..2 {
+        tick(cx, 100);
+        press(cx, start, Left, none);
+    }
+    assert_eq!(
+        chosen.borrow()[7..],
+        [0, 1, 1],
+        "a near pair across two items, then a third: no double click (K549)"
+    );
+    settle(cx);
+    press(cx, two, Right, none);
+    tick(cx, 100);
+    press(cx, two, Right, none);
+    assert_eq!(
+        chosen.borrow()[10..],
+        [2],
+        "two right presses: a double click (K552)"
+    );
+    settle(cx);
+    press(cx, one, Left, none);
+    settle(cx);
+    let colour: gpui::Hsla = gpui::rgba(0x23262aff).into();
+    let frames = |cx: &mut VisualTestContext| {
+        let side = bounds(cx, "side");
+        let scale = cx.update(|window, _| window.scale_factor());
+        let mut frames = quads_within(cx, side)
+            .into_iter()
+            .filter(|q| {
+                q.border_widths.left.0 == scale
+                    && q.border_widths.top.0 == scale
+                    && same(q.border_color, colour)
+            })
+            .map(|q| q.bounds)
+            .collect::<Vec<_>>();
+        frames.dedup();
+        frames
+    };
+    assert_eq!(frames(cx), [], "item 1 chosen and current");
+    let row = bounds(cx, ITEMS[1]);
+    let want = Bounds::from_corners(
+        point(row.left() + px(24.), row.top() + px(1.)),
+        point(row.right() - px(2.), row.bottom() - px(1.)),
+    );
+    let want = cx.update(|window, _| want.scale(window.scale_factor()));
+    cx.simulate_mouse_down(one, Left, Modifiers::control());
+    redraw(cx);
+    assert_eq!(frames(cx), [], "at the Control press: still chosen (K554)");
+    cx.simulate_mouse_up(one, Left, Modifiers::control());
+    redraw(cx);
+    assert_eq!(frames(cx), [want], "at its release: unselected (K554)");
+    tick(cx, 200);
+    press(cx, one, Left, Modifiers::control());
+    settle(cx);
+    assert_eq!(
+        frames(cx),
+        [want],
+        "Control and a double click turn it over once"
+    );
+    assert_eq!(chosen.borrow().len(), 12, "telling nothing");
+}
+
+/// Probe Q13 (K560) and probe Q14 (K562, K563: KDE's page list),
+/// at kde-breeze's 400 ms, of the left, the middle and the right button:
+/// after Down moved the current item from 0 to 1, a second press on item 0
+/// within the interval is a double click and chooses nothing, item 1
+/// staying chosen; with Down before both presses, the first press on item
+/// 2 chooses it and the second, a double click, nothing.
+#[gpui::test]
+fn a_key_between_two_presses_keeps_the_sidebars_item(base: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Middle, Right};
+    let r = kde(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let tick = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    for button in [Left, Middle, Right] {
+        let press = |cx: &mut VisualTestContext, at| {
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+            redraw(cx);
+        };
+        let mut app = base.clone();
+        let chosen = Chosen::default();
+        let cx = window_with_preset_resolved(&mut app, &r, sidebar(None, &chosen));
+        settle(cx);
+        let zero = bounds(cx, ITEMS[0]).center();
+        press(cx, zero);
+        activate_key(cx, "down");
+        redraw(cx);
+        assert_eq!(*chosen.borrow(), [0, 1], "{button:?}: Down");
+        tick(cx, 200);
+        press(cx, zero);
+        settle(cx);
+        assert_eq!(
+            *chosen.borrow(),
+            [0, 1],
+            "{button:?}: a double click after a key"
+        );
+
+        let mut app = base.clone();
+        let chosen = Chosen::default();
+        let cx = window_with_preset_resolved(&mut app, &r, sidebar(None, &chosen));
+        settle(cx);
+        let (zero, two) = (bounds(cx, ITEMS[0]).center(), bounds(cx, ITEMS[2]).center());
+        press(cx, zero);
+        tick(cx, 1100);
+        activate_key(cx, "down");
+        redraw(cx);
+        tick(cx, 100);
+        press(cx, two);
+        tick(cx, 100);
+        press(cx, two);
+        settle(cx);
+        assert_eq!(
+            *chosen.borrow(),
+            [0, 1, 2],
+            "{button:?}: Down before both presses"
+        );
+    }
+}
+
+/// K360: on the current item Control left unselected, Enter activates it
+/// alone, its handler told and the item left unselected, the choice the
+/// same; Space selects it again, its handler told; a second Space tells
+/// nothing.
+#[gpui::test]
+fn enter_activates_and_space_reselects_an_unselected_current_item(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::dark());
+    let chosen = Chosen::default();
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
+    let selected = |cx: &mut VisualTestContext| {
+        let colour = crate::fill_of(&r.sidebar.item(WidgetState::SELECTED), "sidebar.item")
+            .ok()
+            .flatten();
+        let row = bounds(cx, ITEMS[1]);
+        quads_within(cx, row)
+            .iter()
+            .any(|q| colour.is_some() && q.background.as_solid() == colour)
+    };
+    let key = |cx: &mut VisualTestContext, key: &str| {
+        activate_key(cx, key);
+        settle(cx);
+    };
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    assert!(selected(cx), "the chosen item, selected");
+    key(cx, "ctrl-space");
+    assert!(!selected(cx), "Control and Space left it unselected");
+    key(cx, "enter");
+    assert!(!selected(cx), "Enter left it unselected");
+    assert_eq!(*chosen.borrow(), [1], "Enter told its handler");
+    key(cx, "space");
+    assert!(selected(cx), "Space selected it again");
+    assert_eq!(*chosen.borrow(), [1, 1], "Space told its handler");
+    key(cx, "space");
+    assert!(selected(cx));
+    assert_eq!(*chosen.borrow(), [1, 1], "a second Space told nothing");
+}
+
+/// K363: Enter on the current item tells its handler and goes on to what
+/// holds the sidebar, a dialog's default button, also on an item Control
+/// left unselected; Space stays the sidebar's.
+#[gpui::test]
+fn enter_goes_on_past_the_sidebar(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::dark());
+    let chosen = Chosen::default();
+    let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+    let inner = sidebar(Some(1), &chosen);
+    let held = heard.clone();
+    let build: Build = Box::new(move |window, cx| {
+        let held = held.clone();
+        div()
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                held.borrow_mut().push(event.keystroke.key.clone());
+            })
+            .child(inner(window, cx))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, build);
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    activate_key(cx, "enter");
+    assert_eq!(*chosen.borrow(), [1], "Enter told the item's handler");
+    activate_key(cx, "ctrl-space");
+    activate_key(cx, "enter");
+    activate_key(cx, "space");
+    assert_eq!(
+        *heard.borrow(),
+        ["enter", "enter"],
+        "Enter went on, selected and unselected; Space and Control with Space did not"
+    );
 }
 
 /// No state moves a row or what is in it.

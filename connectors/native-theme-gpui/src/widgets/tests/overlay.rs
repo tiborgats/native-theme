@@ -752,28 +752,158 @@ fn cancel() -> DialogButton {
     DialogButton::new("Cancel")
 }
 
-/// Enter in a text area in a dialog is the text's: it breaks the line and
-/// accepts nothing.
+/// Keypad Enter as gpui names it on Linux, the name of its key symbol less
+/// `kp_` (`gpui_platform_linux` and `gpui-fast-linux`, `linux/platform.rs`,
+/// `keystroke_from_xkb`): Return's name, so every binding of Return is
+/// keypad Enter's too, as KDE treats the two alike (K584 to K586). The
+/// tests' keypad runs repeat Return's keystroke, `"enter"`, which never
+/// passes through `keystroke_from_xkb`: they pin nothing of gpui's naming
+/// of keypad Enter, which is read from its source, and stand for keypad
+/// Enter only while gpui names it so.
+const KEYPAD_ENTER: &str = "enter";
+
+/// Enter and keypad Enter in a text area in a dialog are the text's: they
+/// break the line and accept nothing (K584).
 #[gpui::test]
-fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
+fn enter_in_a_dialogs_text_area_breaks_the_line(base: &mut TestAppContext) {
     use crate::widgets::TextField;
     use gpui_component::input::{Textarea, TextareaState};
 
+    for key in ["enter", KEYPAD_ENTER] {
+        let mut app = base.clone();
+        let (mut cx, _) = themed(&mut app, &kde());
+        let cx = &mut cx;
+        let text = cx.update(|window, cx| cx.new(|cx| TextareaState::new(window, cx)));
+        let field = text.clone();
+        open(cx, move |dialog| {
+            dialog
+                .child(TextField::area(&field, Textarea::new(&field)))
+                .buttons(DialogButton::new("OK"), cancel())
+        });
+        settle(cx);
+        for lines in ["\n", "\n\n"] {
+            press(cx, key);
+            assert!(shown(cx, "native-dialog-0"), "{key}");
+            assert_eq!(cx.update(|_, cx| text.read(cx).value()), lines, "{key}");
+        }
+    }
+}
+
+/// Probe Q16 (K584 to K586): in a dialog, Control with Enter or with
+/// keypad Enter (K585) in a text area or a text field accepts the dialog
+/// through its accepting button and leaves the text as it was; Shift with
+/// Enter breaks a text area's line and leaves a text field's dialog open,
+/// accepting nothing.
+#[gpui::test]
+fn control_enter_accepts_a_dialog_from_its_text(cx: &mut TestAppContext) {
+    use crate::widgets::TextField;
+    use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+
+    let keypad = format!("ctrl-{KEYPAD_ENTER}");
+    for (area, key, text, accepted) in [
+        (true, "ctrl-enter", "hello", true),
+        (true, keypad.as_str(), "hello", true),
+        (true, "shift-enter", "hello\n", false),
+        (false, "ctrl-enter", "hello", true),
+        (false, keypad.as_str(), "hello", true),
+        (false, "shift-enter", "hello", false),
+    ] {
+        let mut app = cx.clone();
+        let (mut cx, _) = themed(&mut app, &kde());
+        let cx = &mut cx;
+        let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+        let said = log.clone();
+        let ok = move || {
+            let said = said.clone();
+            DialogButton::new("OK").on_click(move |_, _| {
+                said.borrow_mut().push("ok");
+                true
+            })
+        };
+        let held: Rc<dyn Fn(&App) -> gpui::SharedString> = if area {
+            let state = cx.update(|window, cx| {
+                cx.new(|cx| TextareaState::new(window, cx).default_value("hello"))
+            });
+            let field = state.clone();
+            open(cx, move |dialog| {
+                dialog
+                    .child(TextField::area(&field, Textarea::new(&field)))
+                    .buttons(ok(), cancel())
+            });
+            Rc::new(move |cx| state.read(cx).value())
+        } else {
+            let state = cx.update(|window, cx| {
+                cx.new(|cx| InputState::new(window, cx).default_value("hello"))
+            });
+            let field = state.clone();
+            open(cx, move |dialog| {
+                dialog
+                    .child(TextField::input(&field, Input::new(&field)))
+                    .buttons(ok(), cancel())
+            });
+            Rc::new(move |cx| state.read(cx).value())
+        };
+        settle(cx);
+        press(cx, "ctrl-end");
+        press(cx, key);
+        let words = std::mem::take(&mut *log.borrow_mut());
+        let what = format!("area {area}, {key}");
+        assert_eq!(words.is_empty(), !accepted, "{what}: {words:?}");
+        assert_eq!(shown(cx, "native-dialog-0"), !accepted, "{what}");
+        assert_eq!(cx.update(|_, cx| held(cx)), text, "{what}");
+    }
+}
+
+/// K583: in a dialog, an editor's open completion list, gpui-component's
+/// completion menu, takes the first Escape, which closes the list only and
+/// keeps the text; the second Escape closes the dialog. K583's Down case
+/// (its line edit's completer writes the current row, "alpha", into the
+/// field) is not this list's: gpui-component's completion menu and
+/// `Input::list` write a row only when it is confirmed (limits, 'gpui, Down
+/// in a suggestion list').
+#[gpui::test]
+fn escape_closes_a_dialogs_completion_list_first(cx: &mut TestAppContext) {
+    use crate::widgets::CodeEditor;
+    use gpui_component::input::{Editor, EditorState};
+
     let (mut cx, _) = themed(cx, &kde());
     let cx = &mut cx;
-    let text = cx.update(|window, cx| cx.new(|cx| TextareaState::new(window, cx)));
-    let field = text.clone();
+    let state =
+        cx.update(|window, cx| cx.new(|cx| EditorState::new(window, cx).default_value("al")));
+    let editor = state.clone();
     open(cx, move |dialog| {
         dialog
-            .child(TextField::area(&field, Textarea::new(&field)))
+            .child(CodeEditor::new(&editor, Editor::new(&editor)).height(px(200.)))
             .buttons(DialogButton::new("OK"), cancel())
     });
     settle(cx);
-    for lines in ["\n", "\n\n"] {
-        press(cx, "enter");
-        assert!(shown(cx, "native-dialog-0"));
-        assert_eq!(cx.update(|_, cx| text.read(cx).value()), lines);
-    }
+    cx.update(|window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+    press(cx, "ctrl-end");
+    let items = ["alpha", "alpine", "alps"].map(|label| lsp_types::CompletionItem {
+        label: label.into(),
+        ..Default::default()
+    });
+    cx.update(|_, cx| {
+        state.update(cx, |state, cx| {
+            state.present_completion_items(0, "al", items.to_vec(), cx)
+        })
+    });
+    settle(cx);
+    let listed =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).completion_menu_state().open);
+    assert!(listed(cx), "the list is open");
+    press(cx, "escape");
+    assert!(!listed(cx), "the first Escape closes the list");
+    assert!(
+        shown(cx, "native-dialog-0"),
+        "the first Escape leaves the dialog open"
+    );
+    assert_eq!(cx.update(|_, cx| state.read(cx).value()), "al");
+    press(cx, "escape");
+    assert!(
+        !shown(cx, "native-dialog-0"),
+        "the second Escape closes the dialog"
+    );
 }
 
 /// A text field (K264's `QLineEdit`, "hello world") or a text area (its
@@ -1574,6 +1704,41 @@ fn the_title_beside_the_close_button_has_the_odd_pixel_above(cx: &mut TestAppCon
                 title.top() - panel.top(),
                 px(top),
                 "at {scale}, closable {closable}"
+            );
+        }
+    }
+}
+
+/// K334 (4): the title beside the close button stands at y 8 +
+/// ceil((34 - h) / 2) from the panel's outer top, h the title's height, at
+/// the heights K334 measured from 7 to 14 pt (18, 21, 22, 28, 29, 33, 35:
+/// y 16, 15, 14, 11, 11, 9, 8), at scales 1 and 2: the odd spare pixel
+/// above it, and a title taller than the button at the button's top.
+#[gpui::test]
+fn the_title_beside_the_close_button_stands_at_k334s_place(cx: &mut TestAppContext) {
+    for scale in [1.0, 2.0] {
+        for (h, y) in [
+            (18.0_f32, 16.0),
+            (21.0, 15.0),
+            (22.0, 14.0),
+            (28.0, 11.0),
+            (29.0, 11.0),
+            (33.0, 9.0),
+            (35.0, 8.0),
+        ] {
+            let mut r = kde();
+            r.dialog.title.line_height = h;
+            let (mut cx, _) = themed(cx, &r);
+            cx.simulate_scale_factor_change(scale);
+            open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+            settle(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let title = bounds(&mut cx, "native-dialog-title");
+            assert_eq!(title.size.height, px(h), "at {scale}");
+            assert_eq!(
+                title.top() - panel.top(),
+                px(y),
+                "at {scale}, the title {h} high"
             );
         }
     }

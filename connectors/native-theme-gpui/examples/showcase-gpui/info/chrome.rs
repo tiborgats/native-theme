@@ -372,6 +372,10 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
             "menus",
             "File, View, Theme and Help, built from the application's gpui::Menus (MenuBar::new); each item runs a gpui action, and where the item has a key binding it shows it, and the binding runs the same action",
         )
+        .instance(
+            "mnemonics",
+            "each title and row written with a letter marked by hand as a KDE application writes its labels, &File, B&uttons, the titles' letters apart and each menu's rows' letters apart (chrome::marked), and read so (MenuBar::mnemonics): shown without the &; where the theme states a mnemonic mode (kde-breeze), Alt and a title's letter opens its menu and a row's letter in an open menu runs it (fonts::mnemonic_in_window, mnemonic_in_open_menu; kde-more.md K171, K580); while Alt is held the line under the letter shows, antialiased under a title and solid under a row (mnemonic::line_under, fonts::qt_mnemonic_line; K593, K612, K613)",
+        )
 }
 
 /// The application's menus as the showcase draws them without `widgets`
@@ -854,26 +858,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2565",
+                "native-theme-gpui/widgets/menu.rs:2751",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2572",
+                "native-theme-gpui/widgets/menu.rs:2758",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2218"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2375"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:2569",
+                "native-theme-gpui/widgets/menu.rs:2755",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2573"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2759"))
             .config(
                 "look",
                 match look {
@@ -912,13 +916,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2370",
+                "native-theme-gpui/widgets/menu.rs:2553",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2421",
+                "native-theme-gpui/widgets/menu.rs:2604",
             ))
             .config(
                 "danger row",

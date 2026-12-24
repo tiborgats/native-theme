@@ -7,11 +7,11 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, InspectorElementId,
     InteractiveElement as _, IntoElement as _, KeyDownEvent, LayoutId, ParentElement as _, Pixels,
-    Styled as _, Window, deferred, div, px,
+    Point, Styled as _, Window, deferred, div, px,
 };
 use gpui_base::{Align, Placement, Positioner};
 use gpui_component::ThemeStyled as _;
-use native_theme::{PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{PartStyle, PopupPlacement, ResolvedTheme, WidgetState};
 
 use super::frame::{Fade, Motion, padding_inside};
 use super::{PartFrame, ThemeSource};
@@ -72,6 +72,115 @@ impl Element for Inert {
     }
 }
 
+/// A popup the connector places, laid out as its child is and moved so that
+/// its device origin is where KDE's Qt puts a popup on X11, where the theme
+/// states that placement (`layout.popup_placement`
+/// `PopupPlacement::GlobalRounded`, K558; [`global_rounded_shift`]); in
+/// place elsewhere, and under Wayland, whose compositor tells the client
+/// neither its window's logical place nor its device one (K559).
+pub(super) struct QtPlaced(pub(super) AnyElement);
+
+impl Element for QtPlaced {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let rounded = cx.compositor_name() == "X11"
+            && ThemeSource::of(cx)
+                .and_then(|t| t.look(|r| Ok(r.layout.popup_placement)))
+                .flatten()
+                == Some(PopupPlacement::GlobalRounded);
+        let shift = rounded
+            .then(|| {
+                global_rounded_shift(bounds.origin, window.bounds().origin, window.scale_factor())
+            })
+            .flatten();
+        match shift {
+            Some(shift) => window.with_element_offset(shift, |window| {
+                self.0.prepaint(window, cx);
+            }),
+            None => {
+                self.0.prepaint(window, cx);
+            }
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.paint(window, cx);
+    }
+}
+
+/// How far a popup laid at `place` in its window, whose logical origin on
+/// the screen is `window`, moves at `scale` to stand where KDE's Qt puts it
+/// on X11 (K558, `PopupPlacement::GlobalRounded`): Qt holds the window's
+/// logical place as its device place `W` over the scale rounded, `w =
+/// floor(W / s + 0.5)`, the popup's global place `g` as `w` plus its offset
+/// `o` in the window, and lays it at `floor(s × g + 0.5)`, that is
+/// `floor(s × g + 0.5) − W` in the window, on each axis; gpui lays it at
+/// `W` plus `s × place` rounded half toward zero, a device pixel off where
+/// the two differ (at 1.25 with `W` 127 and `o` 10: Qt's 140, gpui's 139).
+/// `W` is `window` times the scale, a whole number as gpui got it from the
+/// window's device place, rounded back to it. Qt's offsets are whole
+/// pixels; a `place` that is not is taken as it is. `None` at a scale that
+/// is not positive and finite.
+pub(super) fn global_rounded_shift(
+    place: Point<Pixels>,
+    window: Point<Pixels>,
+    scale: f32,
+) -> Option<Point<Pixels>> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let s = f64::from(scale);
+    let axis = |place: Pixels, window: Pixels| {
+        let device = (f64::from(f32::from(window)) * s).round();
+        let w = (device / s + 0.5).floor();
+        let o = f64::from(f32::from(place));
+        let at = (s * (w + o) + 0.5).floor() - device;
+        let shift = at / s - o;
+        shift.is_finite().then_some(px(shift as f32))
+    };
+    Some(gpui::point(
+        axis(place.x, window.x)?,
+        axis(place.y, window.y)?,
+    ))
+}
+
 /// What closing a popup does.
 pub(super) type Close = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -90,13 +199,13 @@ pub(super) struct Popup {
     /// at once: its fill, corners and padding, the padding counted from the
     /// box's edge.
     pub(super) own: Option<PartStyle>,
-    /// Where the panel's outer left edge is set as it is prepainted, before
-    /// its content.
-    pub(super) left: Option<PanelLeft>,
+    /// Where the panel's outer top left corner is set as it is prepainted,
+    /// before its content.
+    pub(super) left: Option<PanelOrigin>,
 }
 
-/// A panel's outer left edge, in the window ([`Popup::left`]).
-pub(super) type PanelLeft = Rc<Cell<Option<Pixels>>>;
+/// A panel's outer top left corner, in the window ([`Popup::left`]).
+pub(super) type PanelOrigin = Rc<Cell<Option<gpui::Point<Pixels>>>>;
 
 /// `menu.panel`, or the popup's own box, and how it appears and leaves.
 struct PanelLook {
@@ -165,7 +274,7 @@ impl Popup {
         let name = self.id.clone();
         let left = self.left.map(|left| {
             gpui::canvas(
-                move |bounds, _, _| left.set(Some(bounds.left())),
+                move |bounds, _, _| left.set(Some(bounds.origin)),
                 |_, (), _, _| {},
             )
             .absolute()
@@ -207,5 +316,45 @@ impl Popup {
             layer
         };
         Some(layer.into_any_element())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{point, px};
+
+    use super::global_rounded_shift;
+
+    /// K558: a popup `o` px into a window at device `W` lands, in the
+    /// window, at `floor(s × (floor(W / s + 0.5) + o) + 0.5) − W`: at 0.75,
+    /// `W` 76, `o` 10, at 83 − 76 (the doc's example of
+    /// `PopupPlacement::GlobalRounded`); at 1.25, `W` 127, `o` 10, at 140 −
+    /// 127, where gpui's `W` plus 12.5 rounded half toward zero is 139; at a
+    /// scale of 1 in place; at no scale, no answer.
+    #[test]
+    fn a_popup_moves_to_qts_rounded_global_place() {
+        for (scale, device, place, at) in [
+            (0.75_f32, 76.0_f32, 10.0_f32, 7.0_f32),
+            (1.25, 127.0, 10.0, 13.0),
+            (1.0, 40.0, 10.0, 10.0),
+        ] {
+            let window = px(device / scale);
+            let Some(shift) =
+                global_rounded_shift(point(px(place), px(place)), point(window, window), scale)
+            else {
+                panic!("{scale}: no shift");
+            };
+            for moved in [shift.x, shift.y] {
+                let device_at = (place + f32::from(moved)) * scale;
+                assert!(
+                    (device_at - at).abs() < 1e-3,
+                    "{scale}: at {device_at}, not {at}"
+                );
+            }
+        }
+        assert_eq!(
+            global_rounded_shift(point(px(1.0), px(1.0)), point(px(0.0), px(0.0)), 0.0),
+            None
+        );
     }
 }

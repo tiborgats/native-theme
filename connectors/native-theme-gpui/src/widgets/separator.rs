@@ -6,6 +6,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
+use super::table_parts::thin_share;
 use super::{ThemeSource, finite, length};
 use crate::{Mapped, hsla};
 
@@ -106,9 +107,15 @@ impl RenderOnce for Separator {
         // border (gpui-pre-apple 0.3.12 `src/shaders.metal:133-137`,
         // gpui-pre-wgpu 0.3.12 `src/shaders.wgsl:603-611`, gpui-pre-windows
         // 0.3.12 `src/shaders.hlsl:590-593`). A filled box is drawn by them all.
-        let device_pixel = px(1.0 / window.scale_factor());
+        // Below scale 1 a line narrower than a device pixel is one at the
+        // share of its colour the pen covers, as KDE's Qt draws it
+        // (kde-more.md K239; the ruling on scales below 1, rule A): its
+        // device pixel is the one gpui lays the box on.
+        let scale = window.scale_factor();
+        let device_pixel = px(1.0 / scale);
         let thickness = look.width.max(device_pixel);
-        let line = div().flex_none().bg(look.color);
+        let color = thin_share(look.color, f32::from(look.width), scale);
+        let line = div().flex_none().bg(color);
         match self.axis {
             Axis::Horizontal => line.w_full().h(thickness),
             Axis::Vertical => line.self_stretch().w(thickness),

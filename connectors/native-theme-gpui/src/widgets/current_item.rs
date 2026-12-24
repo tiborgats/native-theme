@@ -7,7 +7,9 @@
 /// [`super::TableParts::cell`] ring while the view has the focus and the
 /// item is unselected (kde-more.md K267). It behaves as a Qt item view's
 /// current index in a view that selects one item (kde-more.md K271, K273 to
-/// K276, measured on `QListWidget` and `QTableWidget` under Breeze):
+/// K276, measured on `QListWidget` and `QTableWidget` under Breeze, the same
+/// on `QListView` and `QTableView` over a model (K279), and at scale 2, in
+/// light and right to left (K302)):
 ///
 /// - the view taking the focus with no current item, by Tab, Shift+Tab, a
 ///   program or the window's activation, makes the first enabled row's
@@ -27,20 +29,25 @@
 /// - the keys ([`CurrentItem::key_skipping`]) move it and select the item
 ///   they move to, or do nothing where the item would not change; with no
 ///   current item every key that moves, a table's Tab and Shift+Tab with
-///   or without Control, and a list's Control with Left or Right, make the
-///   first enabled row's first item current and selected (KA1-15), and
+///   or without Control, and a list's Left and Right with or without
+///   Control, make the first enabled row's first item current and
+///   selected (K293, K349), and
 ///   Space does nothing; Up and Down step
 ///   over disabled rows, and Home, End and the page keys go to the nearest
 ///   enabled row short of their target; a table's Tab and Shift+Tab step
 ///   over disabled rows and wrap to the far end's own cell, and leave the
 ///   table where that cell's row is disabled, or where the table has no
-///   rows ([`CurrentAct::Leave`]); from
+///   rows ([`CurrentAct::Leave`]), or none enabled (not measured, the
+///   crate's own, by those two rules); from
 ///   a disabled current row a table's Left, Right, Home and End, Space and
 ///   Control and Space do nothing;
 /// - rows inserted or removed before it move it with its item
 ///   ([`CurrentItem::inserted`], [`CurrentItem::removed_skipping`]); its
 ///   own row removed, the first enabled row after it is current and
-///   selected, where none follows the new last row.
+///   selected, where none follows the new last row;
+/// - a sort or a move of the rows moves it with its item, its selection
+///   state kept, and scrolls nothing ([`CurrentItem::reordered`],
+///   kde-more.md K289).
 ///
 /// Two of KDE's measured results are taken for defects and not copied
 /// (README Limits): a list's Home, End and page keys do nothing where the
@@ -57,14 +64,16 @@
 /// K275 (2), (6), K277); in a table that selects one cell Control with a
 /// key selects the cell it reaches alone, as the key without Control does,
 /// Control and Home the first enabled row's first cell, Control and End
-/// the last enabled row's last cell (KA1-16, from a selected and an
+/// the last enabled row's last cell (K294, from a selected and an
 /// unselected cell).
 ///
-/// Not measured, and so the connector's own, by the rules above: Control
-/// with Page Up and Page Down, and a list's Control with Home and End; Tab
-/// past two or more disabled rows side by side, and Shift+Tab with the last
-/// row disabled; the row taken where every row after a removed current row
-/// is disabled; several rows removed at once.
+/// Measured too, and following the rules above: Control with Page Up and
+/// Page Down, and a list's Control with Home and End (kde-more.md K290);
+/// Tab past two or more disabled rows side by side, and Shift+Tab with the
+/// last row disabled (K291); the row taken where every row after a removed
+/// current row is disabled (K287); several rows removed at once (K285,
+/// K354); with no current item a list's plain Left and Right and its
+/// Control with Page Up and Page Down (K349).
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -173,7 +182,7 @@ pub enum CurrentAct {
     /// The view does not take the key, Tab onto a disabled row or in a
     /// table of no rows: the focus goes on to the next widget, or the one
     /// before where `back`, the current item and the selection as they were
-    /// (kde-more.md K275 (2), KA1-17).
+    /// (kde-more.md K275 (2), K295).
     Leave {
         /// Shift+Tab.
         back: bool,
@@ -269,7 +278,7 @@ impl CurrentItem {
     }
 
     /// A press of the pointer on the view, of any button (a right press as a
-    /// left one, KA1-15, KA1-22), called before the press gives it the
+    /// left one, K293, K300), called before the press gives it the
     /// focus, on no enabled item or before the item it chooses is told
     /// ([`CurrentItem::chosen`]): the current item stays, and with none
     /// current none is made current until the focus leaves (kde-more.md
@@ -305,6 +314,18 @@ impl CurrentItem {
         }
     }
 
+    /// The view's rows were reordered, by a sort or a move: `to` holds each
+    /// row's new place at its old one, a row past its end keeping its
+    /// place. The current item moves with its item, the column kept, and
+    /// its selection with it, which the application moves with its data
+    /// ([`super::TableMirror::rows_reordered`] moves its table's); the view
+    /// does not scroll (kde-more.md K289).
+    pub fn reordered(&mut self, to: &[usize]) {
+        if let Some((at, col)) = self.at {
+            self.at = Some((to.get(at).copied().unwrap_or(at), col));
+        }
+    }
+
     /// [`CurrentItem::removed_skipping`] with every row enabled.
     pub fn removed(&mut self, row: usize, count: usize, rows: usize) -> CurrentAct {
         self.removed_skipping(row, count, rows, |_| false)
@@ -316,12 +337,15 @@ impl CurrentItem {
     /// enabled row after the removed ones is current in the same column
     /// and is to be selected ([`CurrentAct::Select`]), and where no row
     /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
-    /// K277), and shown by the least whole rows that show it whole at the
-    /// place it held before the removal, which KDE's views scroll to (K277
-    /// (M5); [`super::TableMirror::rows_removed`] does it for its table).
-    /// Not measured: several rows removed at once, which these rules are
-    /// applied to; where every row after them is disabled, the nearest
-    /// enabled row before them is taken; with none enabled none is current.
+    /// K277), and the place that row itself held before the removal is
+    /// shown whole by the least whole rows, which KDE's views scroll to
+    /// (K277 (M5), K297, K298, K354; [`super::TableMirror::rows_removed`]
+    /// does it for its table). Several rows removed at once follow the same
+    /// rules (K285, K354). Where every row after them is disabled, the
+    /// nearest enabled row before them is taken (K287); with none enabled
+    /// the row before them is current, unselected, and nothing scrolls
+    /// (K287), with none before them the row after them (not measured, the
+    /// crate's own).
     pub fn removed_skipping(
         &mut self,
         row: usize,
@@ -344,11 +368,18 @@ impl CurrentItem {
         let next = (row..rows)
             .find(enabled)
             .or_else(|| (0..row.min(rows)).rev().find(enabled));
-        self.at = next.map(|next| (next, col));
-        match next {
-            Some(next) => CurrentAct::Select(next, col),
-            None => CurrentAct::Nothing,
+        if let Some(next) = next {
+            self.at = Some((next, col));
+            return CurrentAct::Select(next, col);
         }
+        // No enabled row left: the row before them, disabled, current and
+        // unselected (K287); with none before, the row after them (not
+        // measured, the crate's own).
+        let before = row.min(rows).checked_sub(1);
+        self.at = before
+            .or_else(|| (row < rows).then_some(row))
+            .map(|at| (at, col));
+        CurrentAct::Nothing
     }
 
     /// [`CurrentItem::key_skipping`] with every row enabled.
@@ -372,7 +403,7 @@ impl CurrentItem {
     /// disabled rows; past the last enabled one they wrap to the far end's
     /// own cell, (0, 0) or the last, and leave the view where that cell's
     /// row is disabled (K275 (2), K277), and a table of no rows does not
-    /// take them (KA1-17). Space selects the current item,
+    /// take them (K295). Space selects the current item,
     /// Control and Space toggles it, each nothing on a disabled one (K275
     /// (5)).
     pub fn key_skipping(
@@ -406,15 +437,28 @@ impl CurrentItem {
         }
         let motion = key.motion(view);
         let Some((row, col)) = at else {
-            // A list's Control with Left or Right moves nothing, but with no
-            // current item starts at the first, as the moving keys (KA1-15).
+            // A list's Left and Right, with Control or without, move
+            // nothing, but with no current item start at the first, as the
+            // moving keys (K293, K349).
             let starts = motion.is_some()
-                || matches!(key, CurrentKey::ControlLeft | CurrentKey::ControlRight);
+                || matches!(
+                    key,
+                    CurrentKey::Left
+                        | CurrentKey::Right
+                        | CurrentKey::ControlLeft
+                        | CurrentKey::ControlRight
+                );
             if !starts {
                 return CurrentAct::Nothing;
             }
             let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
-                return CurrentAct::Nothing;
+                // Every row disabled: a table's Tab leaves, as onto a
+                // disabled row (K275 (2)) and from a table of no rows
+                // (K295); not measured, the crate's own.
+                return match key {
+                    CurrentKey::Tab { back, .. } if view.table => CurrentAct::Leave { back },
+                    _ => CurrentAct::Nothing,
+                };
             };
             self.at = Some((first, 0));
             self.held_off = false;
@@ -513,6 +557,174 @@ impl CurrentItem {
     }
 }
 
+/// The scroll a view's reveal wait saw drawn last: the wait a press on an
+/// item starts, at whose end the current item is scrolled into view, ends
+/// with nothing scrolled at a scroll during it, by the wheel, a scroll bar
+/// or the application (kde-more.md K362), which the view tells it frame by
+/// frame ([`ScrollSeen::drawn`]); a scroll put back before the next frame
+/// is not seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrollSeen {
+    seen: Option<gpui::Point<gpui::Pixels>>,
+}
+
+impl ScrollSeen {
+    /// The view's scroll offsets `at` the press, where they are known.
+    #[must_use]
+    pub fn at(at: Option<gpui::Point<gpui::Pixels>>) -> Self {
+        Self { seen: at }
+    }
+
+    /// The view's scroll offsets `now`, none where they cannot be read, as
+    /// the view is drawn at `scale`: whether it stands elsewhere than at the
+    /// press ([`ScrollSeen::at`]), or than at the first frame after the last
+    /// [`ScrollSeen::forget`], which ends the wait. A scroll is a move of half a device pixel
+    /// or more: a press on a scroll bar's handle that does not move it sets
+    /// the offset again from the handle's place, a few bits off, and ends
+    /// nothing (K363). Where nothing was seen yet ([`ScrollSeen::forget`]),
+    /// `now` is taken as where the view stands.
+    pub fn drawn(&mut self, now: Option<gpui::Point<gpui::Pixels>>, scale: f32) -> bool {
+        let Some(seen) = self.seen else {
+            self.seen = now;
+            return false;
+        };
+        now.is_none_or(|now| {
+            let off = |a: gpui::Pixels, b: gpui::Pixels| {
+                (f32::from(a) - f32::from(b)).abs() * scale >= 0.5
+            };
+            off(now.x, seen.x) || off(now.y, seen.y)
+        })
+    }
+
+    /// A change of the view's items: the scroll the change makes is taken
+    /// as where the next frame stands (K362: items inserted or removed
+    /// during the wait do not end it).
+    pub fn forget(&mut self) {
+        self.seen = None;
+    }
+}
+
+/// A press in a view, kept to tell whether the next press makes a double
+/// click with it, by the rule the crate's table and side bar tell one by,
+/// for an application's own view that does as KDE's. The rule has two
+/// levels, as Qt's (probe Q6, probe Q10 and probe Q11 together): a press
+/// pairs with the press just before it, anywhere in the view, on an item
+/// or not, an enabled one or not, and a press that pairs makes a double
+/// click where both lie on one item ([`PressSeen::doubled`]).
+///
+/// Where the theme states no double-click interval or no double-click
+/// distance ([`PressSeen::stated`]), no press pairs: a view then tells a
+/// double click by gpui's own count instead (`MouseDownEvent::click_count`
+/// 2), as the crate's table, side bar and the showcase's List do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PressSeen {
+    at: std::time::Instant,
+    position: gpui::Point<gpui::Pixels>,
+    button: gpui::MouseButton,
+    item: Option<(usize, usize)>,
+    paired: bool,
+    /// The item of the press before it, where it pairs with that one.
+    paired_item: Option<(usize, usize)>,
+}
+
+impl PressSeen {
+    /// Whether `timings` state the rule presses pair by: the double-click
+    /// interval (`double_click_ms`) and distance
+    /// (`double_click_distance_px`). Where they do not, a view tells a
+    /// double click by gpui's own count (`MouseDownEvent::click_count` 2).
+    #[must_use]
+    pub fn stated(timings: &native_theme::UiTimings) -> bool {
+        timings.double_click_ms.is_some() && timings.double_click_distance_px.is_some()
+    }
+
+    /// A press of `button` at `position` at `at`, the time of the executor
+    /// that times the view's other waits (`BackgroundExecutor::now`),
+    /// after `before`, the press just before it in the view (none for the
+    /// first), put on its item by then ([`PressSeen::on`]): it pairs with
+    /// `before` where it is the same button, pressed less than the
+    /// double-click interval (`timings.double_click_ms`) after it, the
+    /// releases playing no part, at most the double-click distance
+    /// (`timings.double_click_distance_px`, logical pixels) from it on
+    /// each axis, not along a straight line, and `before` did not pair
+    /// itself, so the press after a pair is a first press again, on its
+    /// item or on the next, an enabled one or not (probe Q11, K549, K550);
+    /// a press of another button between breaks a pair (probe Q10, K537:
+    /// left, right, left and left, middle, left within the interval no
+    /// double click in 120 of 120). kde-breeze's distance is Qt's 5 (probe
+    /// Q6, K505: a second press 4 or 5 px to the right a double click, 6 to
+    /// 20 px none; probe Q10, K541: (4, 4), (0, 5) and (5, 0) a double
+    /// click, (0, 6) and (6, 0) none; K542: at scale 2, 10 device pixels a
+    /// double click, 11 none). None pairs where the timings do not state
+    /// both ([`PressSeen::stated`]). It lies on no item until
+    /// [`PressSeen::on`] puts it on one.
+    #[must_use]
+    pub fn new(
+        at: std::time::Instant,
+        position: gpui::Point<gpui::Pixels>,
+        button: gpui::MouseButton,
+        before: Option<Self>,
+        timings: &native_theme::UiTimings,
+    ) -> Self {
+        let rule = timings
+            .double_click_ms
+            .zip(timings.double_click_distance_px);
+        let paired = match (before, rule) {
+            (Some(before), Some((ms, distance))) => {
+                let near = |a: gpui::Pixels, b: gpui::Pixels| {
+                    (f32::from(a) - f32::from(b)).abs() <= distance
+                };
+                !before.paired
+                    && button == before.button
+                    && at.saturating_duration_since(before.at)
+                        < std::time::Duration::from_millis(u64::from(ms))
+                    && near(position.x, before.position.x)
+                    && near(position.y, before.position.y)
+            }
+            _ => false,
+        };
+        Self {
+            at,
+            position,
+            button,
+            item: None,
+            paired,
+            paired_item: before.and_then(|before| before.item).filter(|_| paired),
+        }
+    }
+
+    /// The press, on `item`, its row and column (a list's column 0).
+    #[must_use]
+    pub fn on(self, item: (usize, usize)) -> Self {
+        Self {
+            item: Some(item),
+            ..self
+        }
+    }
+
+    /// Whether it pairs with the press before it ([`PressSeen::new`]): Qt's
+    /// double-click press, which is a double click on the first press's
+    /// item ([`PressSeen::doubled`]) and a first press on another.
+    #[cfg(test)]
+    fn paired(self) -> bool {
+        self.paired
+    }
+
+    /// Whether it makes a double click: it pairs with the press before it
+    /// ([`PressSeen::new`]) and lies on that press's item, as KDE's views
+    /// tell one under real input (probe Q6: K500, every second press under
+    /// the interval a double click and none at it or above, at 250, 400 and
+    /// 900 ms; K505; K502 and probe Q11, K549, a second press on the
+    /// neighbouring row 3 px away a press on that row; K504, the same row
+    /// after a key moved the current item a double click; probe Q11,
+    /// K552, of the right and of the middle button too; K553, a right
+    /// press, then two left presses on another row, the second a double
+    /// click).
+    #[must_use]
+    pub fn doubled(self) -> bool {
+        self.paired && self.item.is_some() && self.paired_item == self.item
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,7 +762,7 @@ mod tests {
     /// focus: Control with Tab and with Right select the row reached as the
     /// keys without Control do, Shift and Tab wraps to the last cell; in a
     /// table that selects one cell Control with Right selects the cell it
-    /// reaches alone (KA1-16).
+    /// reaches alone (K294).
     #[test]
     fn a_row_tables_keys_from_the_first_cell() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -595,7 +807,7 @@ mod tests {
     /// to another row selects it. In a table that selects one cell Control
     /// with Up, Down and End selects the cell it reaches alone, from a
     /// selected and an unselected cell, and Control with Left inside the
-    /// row never unselects (KA1-16).
+    /// row never unselects (K294).
     #[test]
     fn control_turns_the_reached_row_over() {
         let selected = CurrentView {
@@ -949,6 +1161,55 @@ mod tests {
         assert_eq!(item.get(), Some((5, 1)), "no row after it");
         assert_eq!(item.removed(0, 6, 0), CurrentAct::Nothing);
         assert_eq!(item.get(), None, "no row left");
+        // K287: rows 0 to 4 and 6 to 11 disabled, row 5 removed: row 4,
+        // disabled, current and unselected; rows 6 to 11 disabled, row 4.
+        let mut item = CurrentItem::default();
+        item.chosen(5, 1);
+        assert_eq!(
+            item.removed_skipping(5, 1, 11, |_| true),
+            CurrentAct::Nothing
+        );
+        assert_eq!(item.get(), Some((4, 1)), "every row left disabled");
+        let mut item = CurrentItem::default();
+        item.chosen(5, 1);
+        assert_eq!(
+            item.removed_skipping(5, 1, 11, |row| row >= 5),
+            CurrentAct::Select(4, 1),
+            "every row after it disabled"
+        );
+    }
+
+    /// K289: a reorder moves the current item with its item, the
+    /// column kept: `moveRow` 2 to 8 lands at 7, 0 to 5 gives 1, 7 to 1
+    /// gives 3, row 2 current each time; a row past the map keeps its
+    /// place, and with none current none is made current.
+    #[test]
+    fn a_reorder_moves_the_current_item_with_its_item() {
+        // Row `from` moved to land at `to` (`moveRow` 2 to 8 lands at 7,
+        // 0 to 5 at 4), the rows between closing up.
+        let moved = |from: usize, to: usize, rows: usize| -> Vec<usize> {
+            (0..rows)
+                .map(|row| match row {
+                    row if row == from => to,
+                    row if from < to && row > from && row <= to => row - 1,
+                    row if to < from && row >= to && row < from => row + 1,
+                    row => row,
+                })
+                .collect()
+        };
+        for (from, to, now) in [(2, 7, 7), (0, 4, 1), (7, 1, 3)] {
+            let mut item = CurrentItem::default();
+            item.chosen(2, 1);
+            item.reordered(&moved(from, to, 12));
+            assert_eq!(item.get(), Some((now, 1)), "row {from} to {to}");
+        }
+        let mut item = CurrentItem::default();
+        item.chosen(5, 0);
+        item.reordered(&[1, 0]);
+        assert_eq!(item.get(), Some((5, 0)), "past the map");
+        let mut item = CurrentItem::default();
+        item.reordered(&[1, 0]);
+        assert_eq!(item.get(), None, "none current");
     }
 
     /// A view focused by Tab with no current item.
@@ -1052,7 +1313,7 @@ mod tests {
 
     /// K271 (5): Tab and Shift+Tab move along the row and wrap, selecting;
     /// with Control too in a table that selects one cell, as its other
-    /// Control keys do (KA1-16; Control and Tab not measured there).
+    /// Control keys do (K294; Control and Tab not measured there).
     #[test]
     fn tab_moves_along_the_row_and_wraps() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -1098,15 +1359,20 @@ mod tests {
         assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
     }
 
-    /// KA1-15: with no current item a list's Control with Left or Right
-    /// makes its first enabled row current and selects it, and a table's
-    /// Tab, Shift+Tab and Control with either selects the first enabled
-    /// row's cell in column 0; a list's Control with Left or Right from a
-    /// current row does nothing.
+    /// K293, K349: with no current item a list's Left and Right, with
+    /// Control or without, make its first enabled row current and select
+    /// it, and a table's Tab, Shift+Tab and Control with either selects the
+    /// first enabled row's cell in column 0; a list's Left and Right from a
+    /// current row do nothing.
     #[test]
     fn with_no_current_item_control_and_tab_select_the_first() {
         let off = |row| row == 0;
-        for key in [CurrentKey::ControlLeft, CurrentKey::ControlRight] {
+        for key in [
+            CurrentKey::ControlLeft,
+            CurrentKey::ControlRight,
+            CurrentKey::Left,
+            CurrentKey::Right,
+        ] {
             let mut item = CurrentItem::default();
             assert_eq!(
                 item.key_skipping(key, LIST, off),
@@ -1135,9 +1401,10 @@ mod tests {
         }
     }
 
-    /// KA1-17: a table of no rows does not take Tab or Shift+Tab, with or
+    /// K295: a table of no rows does not take Tab or Shift+Tab, with or
     /// without Control: the focus goes on to the next widget or the one
-    /// before; its other keys do nothing.
+    /// before, and so where every row is disabled (not measured, the
+    /// crate's own); its other keys do nothing.
     #[test]
     fn a_table_of_no_rows_lets_tab_leave() {
         let empty = CurrentView { rows: 0, ..TABLE };
@@ -1149,6 +1416,16 @@ mod tests {
                 CurrentAct::Leave { back },
                 "back {back}, select {select}"
             );
+        }
+        for (back, select) in [(false, true), (true, true), (false, false), (true, false)] {
+            let mut item = CurrentItem::default();
+            item.seen_skipping(true, 5, |_| true);
+            assert_eq!(
+                item.key_skipping(CurrentKey::Tab { back, select }, TABLE, |_| true),
+                CurrentAct::Leave { back },
+                "every row disabled: back {back}, select {select}"
+            );
+            assert_eq!(item.get(), None);
         }
         let mut item = CurrentItem::default();
         assert_eq!(item.key(CurrentKey::Down, empty), CurrentAct::Nothing);
@@ -1180,5 +1457,204 @@ mod tests {
         assert_eq!(item.key(CurrentKey::Right, view), CurrentAct::Select(1, 1));
         assert_eq!(item.key(CurrentKey::Home, view), CurrentAct::Select(1, 0));
         assert_eq!(item.key(CurrentKey::End, view), CurrentAct::Select(1, 2));
+    }
+
+    /// A press: ms after the first, x, y, the button and the item.
+    type Press = (u64, f32, f32, gpui::MouseButton, Option<(usize, usize)>);
+
+    /// KDE's double-click interval in the probes, 400 ms, and Qt's
+    /// distance, 5 (K505).
+    fn kde_timings() -> native_theme::UiTimings {
+        let mut timings = native_theme::UiTimings::default();
+        timings.double_click_ms = Some(400);
+        timings.double_click_distance_px = Some(5.0);
+        timings
+    }
+
+    /// Presses one after the other at the interval of 400 ms and the
+    /// distance of 5: whether each pairs and whether each makes a double
+    /// click.
+    fn presses(list: &[Press]) -> Vec<(bool, bool)> {
+        presses_by(list, &kde_timings())
+    }
+
+    /// Presses one after the other by `timings`: whether each pairs and
+    /// whether each makes a double click.
+    fn presses_by(list: &[Press], timings: &native_theme::UiTimings) -> Vec<(bool, bool)> {
+        let start = std::time::Instant::now();
+        let mut before: Option<PressSeen> = None;
+        let mut out = Vec::new();
+        for &(ms, x, y, button, item) in list {
+            let mut seen = PressSeen::new(
+                start + std::time::Duration::from_millis(ms),
+                gpui::point(gpui::px(x), gpui::px(y)),
+                button,
+                before,
+                timings,
+            );
+            if let Some(item) = item {
+                seen = seen.on(item);
+            }
+            out.push((seen.paired(), seen.doubled()));
+            before = Some(seen);
+        }
+        out
+    }
+
+    /// Probe Q11's sequences, the interval 400 ms: K549, a near pair
+    /// across two rows, then a third press on the second row, a first
+    /// press; K550, a press on a disabled row between two on a row pairs
+    /// with the first and leaves the third a first press; K552, two
+    /// right and two middle presses on a row a double click; K553, a
+    /// right press, then two left presses on another row, the second a
+    /// double click; K554, a Control double click, two left presses on
+    /// one row 200 ms apart; probe Q10, K537, left, right, left none;
+    /// K541, (4, 4), (5, 0) and (0, 5) apart a double click, (0, 6) none;
+    /// K542, 5.5 on either axis none (11 device pixels at scale 2), the
+    /// limit per axis; K500, at the
+    /// interval none; and a press on no item (a header, under the rows)
+    /// pairs and spends the pair as one on an item.
+    #[test]
+    fn presses_pair_by_qts_two_levels() {
+        use gpui::MouseButton::{Left, Middle, Right};
+        let (three, four, five) = (Some((3, 0)), Some((4, 0)), Some((5, 0)));
+        for gap in [100, 250] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 94., Left, three),
+                    (gap, 10., 97., Left, four),
+                    (2 * gap, 10., 97., Left, four),
+                ]),
+                [(false, false), (true, false), (false, false)],
+                "K549 at {gap}"
+            );
+        }
+        for gap in [100, 180] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 94., Left, three),
+                    (gap, 10., 97., Left, four),
+                    (2 * gap, 10., 94., Left, three),
+                ]),
+                [(false, false), (true, false), (false, false)],
+                "K550 at {gap}"
+            );
+        }
+        for button in [Right, Middle] {
+            for gap in [100, 250] {
+                assert_eq!(
+                    presses(&[(0, 10., 102., button, four), (gap, 10., 102., button, four)]),
+                    [(false, false), (true, true)],
+                    "K552, {button:?} at {gap}"
+                );
+            }
+        }
+        for gap in [100, 250] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 84., Right, three),
+                    (gap, 10., 127., Left, five),
+                    (2 * gap, 10., 127., Left, five),
+                ]),
+                [(false, false), (false, false), (true, true)],
+                "K553 at {gap}"
+            );
+        }
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (200, 10., 84., Left, three)]),
+            [(false, false), (true, true)],
+            "K554"
+        );
+        assert_eq!(
+            presses(&[
+                (0, 10., 84., Left, three),
+                (100, 10., 84., Right, three),
+                (200, 10., 84., Left, three),
+            ]),
+            [(false, false), (false, false), (false, false)],
+            "K537"
+        );
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (200, 14., 88., Left, three)]),
+            [(false, false), (true, true)],
+            "K541, (4, 4)"
+        );
+        for (dx, dy, double) in [
+            (5., 0., true),
+            (0., 5., true),
+            (5.5, 0., false),
+            (0., 5.5, false),
+        ] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 84., Left, three),
+                    (200, 10. + dx, 84. + dy, Left, three)
+                ]),
+                [(false, false), (double, double)],
+                "K541, K542: ({dx}, {dy})"
+            );
+        }
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (200, 10., 90., Left, three)]),
+            [(false, false), (false, false)],
+            "K541, (0, 6)"
+        );
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (400, 10., 84., Left, three)]),
+            [(false, false), (false, false)],
+            "K500, at the interval"
+        );
+        assert_eq!(
+            presses(&[
+                (0, 10., 84., Left, three),
+                (100, 10., 84., Left, None),
+                (200, 10., 84., Left, three),
+            ]),
+            [(false, false), (true, false), (false, false)],
+            "a press on no item between"
+        );
+        let pair = [(0, 10., 84., Left, three), (100, 10., 84., Left, three)];
+        let mut no_interval = kde_timings();
+        no_interval.double_click_ms = None;
+        let mut no_distance = kde_timings();
+        no_distance.double_click_distance_px = None;
+        for (timings, what) in [(no_interval, "interval"), (no_distance, "distance")] {
+            assert!(!PressSeen::stated(&timings), "no {what} stated");
+            assert_eq!(
+                presses_by(&pair, &timings),
+                [(false, false), (false, false)],
+                "no {what} stated, no pair"
+            );
+        }
+        assert!(PressSeen::stated(&kde_timings()));
+    }
+
+    /// The distance is the theme's (`timings.double_click_distance_px`),
+    /// on each axis, a press at the distance pairing and one beyond it
+    /// not: at 0 only a press on the same point (Qt's `QT_DBL_CLICK_DIST`,
+    /// as the KDE reader reads it), at 12 one 12 px away on both axes.
+    #[test]
+    fn presses_pair_within_the_themes_distance() {
+        use gpui::MouseButton::Left;
+        let three = Some((3, 0));
+        for (distance, near, far) in [(0., 0., 0.5), (12., 12., 12.5)] {
+            let mut timings = kde_timings();
+            timings.double_click_distance_px = Some(distance);
+            for (d, pairs) in [(near, true), (far, false)] {
+                for (dx, dy) in [(d, 0.), (0., d), (d, d)] {
+                    assert_eq!(
+                        presses_by(
+                            &[
+                                (0, 10., 84., Left, three),
+                                (200, 10. + dx, 84. + dy, Left, three)
+                            ],
+                            &timings
+                        ),
+                        [(false, false), (pairs, pairs)],
+                        "distance {distance}: ({dx}, {dy})"
+                    );
+                }
+            }
+        }
     }
 }

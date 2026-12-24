@@ -2802,6 +2802,50 @@ fn the_theme_settings_switch_the_icon_theme(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 22's S4: the showcase's menus are written with mnemonics as a KDE
+/// application writes its own, by hand: every title and row marks a
+/// letter (`fonts::qt_mnemonic`), the titles each their own, and each
+/// menu's rows each their own, so that a row's letter runs it rather than
+/// taking turns (K580, K606).
+#[test]
+fn every_menu_row_marks_a_letter_of_its_own() {
+    use native_theme::fonts::qt_mnemonic;
+    let marked = crate::chrome::marked(menus());
+    let letter = |label: &str| {
+        qt_mnemonic(label)
+            .map(|(mark, _)| mark.to_lowercase().collect::<String>())
+            .unwrap_or_else(|| panic!("{label:?} marks no letter"))
+    };
+    let titles: Vec<String> = marked.iter().map(|m| letter(&m.name)).collect();
+    let mut seen = titles.clone();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(
+        seen.len(),
+        titles.len(),
+        "titles share a letter: {titles:?}"
+    );
+    for menu in marked {
+        let rows: Vec<String> = menu
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                gpui::MenuItem::Action { name, .. } => Some(letter(name)),
+                _ => None,
+            })
+            .collect();
+        let mut seen = rows.clone();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(
+            seen.len(),
+            rows.len(),
+            "{}: rows share a letter: {rows:?}",
+            menu.name
+        );
+    }
+}
+
 /// The action a menu item named `item` in the menu named `menu` carries.
 fn menu_action(menu: &str, item: &str) -> Box<dyn gpui::Action> {
     menus()
@@ -4220,15 +4264,41 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     hover(&mut cx, point(px(4.), px(4.)));
     // A new theme's colours are drawn at once, not faded to.
     cx.run_until_parked();
+    native_theme_gpui::widgets::take_fill_paths();
     draw(&mut cx);
+    let paths = native_theme_gpui::widgets::take_fill_paths();
+    let mut as_paths = Vec::new();
     for ((control, home, _), sentinel) in BASIC_FILLS
         .iter()
         .zip([box_on, box_off, track_on, track_off, rail])
     {
+        let painted = painted_fill(&mut cx, control);
+        if painted.is_none() {
+            as_paths.push((*control, *home, sentinel));
+            continue;
+        }
         assert_eq!(
-            painted_fill(&mut cx, control),
+            painted,
             Some(crate::info::stated(sentinel)),
             "{control} is not painted in the patched {home}"
+        );
+    }
+    // A fill that ends within a device pixel is painted as a path (the
+    // 1.001 pen's, kde-more.md K215), which official GPUI hands no test:
+    // the connector records it (`widgets::take_fill_paths`).
+    for (control, home, sentinel) in as_paths {
+        let within = bounds_of(&mut cx, control);
+        let within = cx.update(|window, _| within.scale(window.scale_factor()));
+        let area = |b: &Bounds<gpui::ScaledPixels>| b.size.width.0 * b.size.height.0;
+        let painted = paths
+            .iter()
+            .filter(|(b, _)| within.contains(&b.origin) && within.contains(&b.bottom_right()))
+            .max_by(|(a, _), (b, _)| area(a).total_cmp(&area(b)))
+            .map(|(_, fill)| *fill);
+        assert_eq!(
+            painted,
+            Some(crate::info::stated(sentinel)),
+            "{control} is not painted in the patched {home}, as a quad or a path"
         );
     }
     for (control, home, sentinel) in [
@@ -4252,9 +4322,15 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
                 crate::support::resolved(cx).and_then(|r| drawn_fill(&part(r)))
             })
             .filter(|c| !c.is_transparent());
+            let painted = match painted_fill(&mut cx, control) {
+                // A path, as above: the info's claim.
+                None => settle_on(&mut cx, &showcase, control)
+                    .and_then(|info| claim_of(&info, home))
+                    .filter(|c| !c.is_transparent()),
+                painted => painted,
+            };
             assert_eq!(
-                painted_fill(&mut cx, control),
-                want,
+                painted, want,
                 "{preset}: {control} is not painted in {home}"
             );
         }
@@ -6439,7 +6515,7 @@ fn toggle_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpu
 /// inside its edge on each side, top, right, bottom, left, read from the
 /// theme: its whole width, whatever its alignment; `None` on a side that
 /// draws no line. A `widgets::Button` adds it to its padding.
-#[cfg(feature = "widgets")]
+#[cfg(all(feature = "widgets", feature = "material-icons"))]
 fn framed_band_inside(framed: &native_theme::PartStyle) -> [Option<f32>; 4] {
     native_theme_gpui::widgets::stroke_sides_of(framed, "button.body")
         .unwrap_or_default()
@@ -9792,6 +9868,49 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     );
 }
 
+/// A sort keeps the table's current cell and its selected row on their
+/// row's data, as a Qt view's current index follows its item through a
+/// sort (kde-more.md K289): with the given rows' row 1 (Bob) selected and
+/// current, a click on the Role column's header cell sorts the rows, and
+/// the selected row and the current cell are the row of the same name at
+/// its new place; a second click, the other way, the same.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_sort_keeps_the_current_cell_on_its_row(cx: &mut TestAppContext) {
+    const ROLE: usize = 1;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let given = table_rows(&mut cx, &showcase);
+    let name = given.get(1).map(|row| row[0].clone());
+    showcase.update_in(&mut cx, |this, _, cx| {
+        this.table_state
+            .update(cx, |table, cx| table.set_selected_row(1, cx));
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let table = this.table_state.read(cx);
+            (
+                table.selected_row(),
+                table.delegate().current().get().map(|(row, _)| row),
+            )
+        })
+    };
+    assert_eq!(state(&mut cx), (Some(1), Some(1)), "row 1 chosen");
+    for label in ["ascending", "descending"] {
+        click_sort(&mut cx, ROLE);
+        let rows = table_rows(&mut cx, &showcase);
+        let at = rows.iter().position(|row| Some(&row[0]) == name.as_ref());
+        assert!(at.is_some(), "sorted {label}: {name:?} is gone");
+        assert_eq!(
+            state(&mut cx),
+            (at, at),
+            "sorted {label}: the selected row and the current cell are not {name:?}'s"
+        );
+    }
+}
+
 /// A selected column's own title is drawn as a selected section, the others
 /// not, as a `QTableView` marks a section that holds a selected cell
 /// (kde-more.md K248): `SampleTableDelegate::follow` keeps the selected
@@ -10302,34 +10421,87 @@ fn a_press_below_the_data_lists_rows_makes_none_current(cx: &mut TestAppContext)
     assert_eq!(state(&mut cx), (Some(5), Some(5)), "Page Down");
 }
 
-/// KA1-15: with no current row, after a press below the Data page's List's
-/// rows, Control and Left makes the first row current and selects it.
+/// K293: a right or a middle press below the Data page's List's
+/// rows gives it the focus with no row current, as a left one; Down then
+/// selects the first.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn with_no_current_row_control_and_left_select_the_lists_first(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    show(&mut cx, &showcase, Page::Data);
-    activate(&mut cx);
-    let state = |cx: &mut VisualTestContext| {
-        read(cx, &showcase, |this, cx| {
-            let list = this.list_state.read(cx);
-            (
-                list.delegate().current.get().map(|(row, _)| row),
-                list.selected_index().map(|ix| ix.row),
-            )
-        })
-    };
-    let last = bounds_of(&mut cx, "data-list-row-5");
-    let below = point(last.center().x, last.bottom() + px(2.));
-    cx.simulate_click(below, Modifiers::default());
-    draw(&mut cx);
-    assert_eq!(state(&mut cx), (None, None), "the press below the rows");
-    cx.simulate_keystrokes("ctrl-left");
-    draw(&mut cx);
-    assert_eq!(state(&mut cx), (Some(0), Some(0)), "Control and Left");
+fn a_right_or_middle_press_below_the_lists_rows_makes_none_current(base: &mut TestAppContext) {
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        let mut app = base.clone();
+        let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+        show(&mut cx, &showcase, Page::Data);
+        activate(&mut cx);
+        let state = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                let list = this.list_state.read(cx);
+                (
+                    list.delegate().current.get().map(|(row, _)| row),
+                    list.selected_index().map(|ix| ix.row),
+                )
+            })
+        };
+        let last = bounds_of(&mut cx, "data-list-row-5");
+        let below = point(last.center().x, last.bottom() + px(2.));
+        cx.simulate_mouse_down(below, button, Modifiers::default());
+        cx.simulate_mouse_up(below, button, Modifiers::default());
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(state(&mut cx), (None, None), "{button:?} below the rows");
+        cx.simulate_keystrokes("down");
+        draw(&mut cx);
+        assert_eq!(state(&mut cx), (Some(0), Some(0)), "{button:?}: Down after");
+    }
 }
 
-/// KA1-15, KA1-22: a right or a middle press on an enabled row of the
+/// K293, K349: with no current row, after a press below the Data page's
+/// List's rows, Left and Right with Control or without, Page Up and Page
+/// Down with Control or without, Down and Control and Down each make the
+/// first row current and select it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn with_no_current_row_control_and_left_select_the_lists_first(base: &mut TestAppContext) {
+    for key in [
+        "ctrl-left",
+        "ctrl-right",
+        "left",
+        "right",
+        "ctrl-pageup",
+        "ctrl-pagedown",
+        "pageup",
+        "pagedown",
+        "down",
+        "ctrl-down",
+    ] {
+        let mut app = base.clone();
+        let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+        show(&mut cx, &showcase, Page::Data);
+        activate(&mut cx);
+        let state = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                let list = this.list_state.read(cx);
+                (
+                    list.delegate().current.get().map(|(row, _)| row),
+                    list.selected_index().map(|ix| ix.row),
+                )
+            })
+        };
+        let last = bounds_of(&mut cx, "data-list-row-5");
+        let below = point(last.center().x, last.bottom() + px(2.));
+        cx.simulate_click(below, Modifiers::default());
+        draw(&mut cx);
+        assert_eq!(
+            state(&mut cx),
+            (None, None),
+            "{key}: the press below the rows"
+        );
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+        assert_eq!(state(&mut cx), (Some(0), Some(0)), "{key}");
+    }
+}
+
+/// K293, K300: a right or a middle press on an enabled row of the
 /// Basic List makes it current and selects it, as a left one, the right
 /// press still marking the row for the List's context menu; a middle press
 /// on the disabled third row changes nothing.
@@ -10373,6 +10545,769 @@ fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
             .map(|ix| ix.row)
     });
     assert_eq!(marked, Some(1), "the row the context menu is for");
+    let at = bounds_of(&mut cx, "basic-list-row-1").center();
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::default()
+    };
+    cx.simulate_mouse_down(at, MouseButton::Middle, control);
+    cx.simulate_mouse_up(at, MouseButton::Middle, control);
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(
+        state(&mut cx),
+        (Some(1), None),
+        "Control and a middle press on the selected row"
+    );
+}
+
+/// K348, K303, K362, K363: with the Basic List scrolled 5 px, its first
+/// row cut at the top, a press on that row scrolls nothing; kde-breeze's
+/// double-click interval (400 ms) and 100 ms after it, 500 ms (probe Q6,
+/// K503), the row is shown whole, nothing just before; a key during the wait, one the List does
+/// nothing with too, and Ctrl+Tab, ends it with nothing scrolled; Tab,
+/// which takes the focus out of the List, and F5 after it, the focus then
+/// elsewhere, end nothing (K363 (1)); nor does a press on the List's
+/// scroll bar's handle released where it was pressed (K363 (3)).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
+    let handle = "the handle";
+    for keys in [
+        &[][..],
+        &["f5"],
+        &["ctrl-tab"],
+        &["tab"],
+        &["tab", "f5"],
+        &[handle],
+    ] {
+        let mut app = base.clone();
+        let (showcase, _root, mut cx) = open(&mut app, WINDOW_SIZE);
+        use_preset(&mut cx, &showcase, "kde-breeze");
+        show(&mut cx, &showcase, Page::Basic);
+        activate(&mut cx);
+        let offset = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+            })
+        };
+        read(&mut cx, &showcase, |this, cx| {
+            let handle = this.basic_list.read(cx).scroll_handle().clone();
+            handle.set_offset(gpui::point(px(0.), px(-5.)));
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(offset(&mut cx), -5.0, "the List scrolls by 5 px");
+        let row = bounds_of(&mut cx, "basic-list-row-0");
+        let at = gpui::point(row.center().x, row.bottom() - px(3.));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(offset(&mut cx), -5.0, "the press scrolls nothing");
+        for &key in keys {
+            if key == handle {
+                let frame = bounds_of(&mut cx, "basic-list");
+                let thumb = bounds_of(&mut cx, "native-scroll-bar-vertical-thumb");
+                assert!(
+                    frame.contains(&thumb.center()),
+                    "the List's handle {thumb:?} in {frame:?}"
+                );
+                cx.simulate_mouse_down(thumb.center(), MouseButton::Left, Modifiers::default());
+                cx.simulate_mouse_up(thumb.center(), MouseButton::Left, Modifiers::default());
+            } else {
+                cx.simulate_keystrokes(key);
+            }
+            cx.run_until_parked();
+            draw(&mut cx);
+        }
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let pressed = offset(&mut cx);
+        assert!(
+            (pressed + 5.0).abs() < 0.5,
+            "{keys:?}: nothing moved before the interval, {pressed}"
+        );
+        wait(&mut cx, 499);
+        assert_eq!(
+            offset(&mut cx),
+            pressed,
+            "{keys:?}: just before the wait's end"
+        );
+        wait(&mut cx, 1);
+        let ends = matches!(keys, ["f5"] | ["ctrl-tab"]);
+        let want = if ends { pressed } else { 0.0 };
+        assert_eq!(offset(&mut cx), want, "{keys:?}: at 500 ms");
+    }
+}
+
+/// Probe Q6 (K500, K501, K505), probe Q1 (K465): with the Basic
+/// List's first row cut at the top, a second press on it 399 ms after the
+/// first, at the same point or 5 px to its right, is a double click: the
+/// row stays cut 2 s later, current and selected; 6 px to its right, or
+/// 400 ms after the first, it is a press, whose wait shows the row whole
+/// 500 ms after it and not 499.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
+    for (gap, dx, double) in [
+        (399, 0.0, true),
+        (399, 5.0, true),
+        (399, 6.0, false),
+        (400, 0.0, false),
+    ] {
+        let what = format!("{gap} ms, {dx} px");
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let offset = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+            })
+        };
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let row = bounds_of(&mut cx, "basic-list-row-0");
+        let at = gpui::point(row.center().x, row.bottom() - px(3.));
+        press(&mut cx, at);
+        wait(&mut cx, gap);
+        press(&mut cx, gpui::point(at.x + px(dx), at.y));
+        let chosen = read(&mut cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        });
+        assert_eq!(chosen, (Some(0), Some(0)), "{what}");
+        if double {
+            wait(&mut cx, 2000);
+            assert_eq!(offset(&mut cx), -5.0, "{what}: a double click");
+        } else {
+            wait(&mut cx, 499);
+            assert_eq!(offset(&mut cx), -5.0, "{what}: 499 ms after");
+            wait(&mut cx, 1);
+            assert_eq!(offset(&mut cx), 0.0, "{what}: 500 ms after");
+        }
+    }
+}
+
+/// Probes Q10 and Q11, with the Basic List's first row cut at the top,
+/// presses 100 ms apart: left, right, left on it are three presses, no
+/// double click, the row shown whole 500 ms after the third and not 499
+/// (K537); a second press 4 px right and 4 px down of the first is a
+/// double click, the row still cut 2 s later (K541); a press on the
+/// disabled row between two left presses makes the third a first press
+/// (K550), and so does a pair before it (K549); two right presses
+/// make a double click that leaves the wait the first press started, the
+/// row shown whole 500 ms after the first (K552).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
+    for case in [
+        "left, right, left",
+        "diagonal",
+        "the disabled row between",
+        "a pair, then a third",
+        "two right presses",
+    ] {
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let offset = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+            })
+        };
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>, button| {
+            cx.simulate_mouse_down(at, button, Modifiers::default());
+            cx.simulate_mouse_up(at, button, Modifiers::default());
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let row = bounds_of(&mut cx, "basic-list-row-0");
+        let at = gpui::point(row.center().x, row.bottom() - px(8.));
+        let off = bounds_of(&mut cx, "basic-list-row-2").center();
+        let diagonal = gpui::point(at.x + px(4.), at.y + px(4.));
+        use MouseButton::{Left, Right};
+        // The presses after the first, and the ms after the last press the
+        // row is shown whole at, none for a double click.
+        let (then, shown): (&[_], _) = match case {
+            "left, right, left" => (&[(at, Right), (at, Left)], Some(500)),
+            "diagonal" => (&[(diagonal, Left)], None),
+            "the disabled row between" => (&[(off, Left), (at, Left)], Some(500)),
+            "a pair, then a third" => (&[(at, Left), (at, Left)], Some(500)),
+            _ => (&[(at, Right)], Some(400)),
+        };
+        press(
+            &mut cx,
+            at,
+            if case == "two right presses" {
+                Right
+            } else {
+                Left
+            },
+        );
+        for &(point, button) in then {
+            wait(&mut cx, 100);
+            press(&mut cx, point, button);
+        }
+        match shown {
+            Some(ms) => {
+                wait(&mut cx, ms - 1);
+                assert_eq!(
+                    offset(&mut cx),
+                    -5.0,
+                    "{case}: {} ms after the last",
+                    ms - 1
+                );
+                wait(&mut cx, 1);
+                assert_eq!(offset(&mut cx), 0.0, "{case}: {ms} ms after the last");
+            }
+            None => {
+                wait(&mut cx, 2000);
+                assert_eq!(offset(&mut cx), -5.0, "{case}: a double click");
+            }
+        }
+    }
+}
+
+/// Probe Q13 (K560) and probe Q14 (K564), the Basic List, of the
+/// left, the middle and the right button: after Down moved the current row
+/// from 0 to 1, a second press on row 0 within the
+/// interval is a double click that leaves row 1 current and selected; with
+/// Down before both presses, the first press makes row 0 current and
+/// selected and the second, a double click, changes nothing.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_key_between_two_presses_keeps_the_lists_current_row(base: &mut TestAppContext) {
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+        for key_first in [false, true] {
+            let what = format!("{button:?}, Down first {key_first}");
+            let mut app = base.clone();
+            let (showcase, mut cx) = cut_basic_list(&mut app);
+            let cx = &mut cx;
+            let wait = |cx: &mut VisualTestContext, ms: u64| {
+                cx.executor()
+                    .advance_clock(std::time::Duration::from_millis(ms));
+                cx.run_until_parked();
+                draw(cx);
+            };
+            let shown = |cx: &mut VisualTestContext| {
+                read(cx, &showcase, |this, cx| {
+                    let list = this.basic_list.read(cx);
+                    (
+                        list.delegate().current.get().map(|(row, _)| row),
+                        list.selected_index().map(|ix| ix.row),
+                    )
+                })
+            };
+            let row = bounds_of(cx, "basic-list-row-0");
+            let at = gpui::point(row.center().x, row.bottom() - px(3.));
+            let press = |cx: &mut VisualTestContext| {
+                cx.simulate_mouse_down(at, button, Modifiers::default());
+                cx.simulate_mouse_up(at, button, Modifiers::default());
+                cx.run_until_parked();
+                draw(cx);
+            };
+            press(cx);
+            if key_first {
+                wait(cx, 1100);
+            }
+            cx.simulate_keystrokes("down");
+            cx.run_until_parked();
+            draw(cx);
+            assert_eq!(shown(cx), (Some(1), Some(1)), "{what}: Down");
+            wait(cx, 100);
+            press(cx);
+            if key_first {
+                assert_eq!(shown(cx), (Some(0), Some(0)), "{what}: the first press");
+                wait(cx, 100);
+                press(cx);
+                assert_eq!(shown(cx), (Some(0), Some(0)), "{what}: the double click");
+            } else {
+                assert_eq!(
+                    shown(cx),
+                    (Some(1), Some(1)),
+                    "{what}: a double click after a key"
+                );
+            }
+        }
+    }
+}
+
+/// Probe Q11 (K554): the Basic List, which selects one row, unselects
+/// its chosen row at the release of a Control press on it, left or right,
+/// not at the press; a release over another row unselects nothing (the
+/// release elsewhere not measured).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_control_press_unselects_the_lists_chosen_row_at_its_release(base: &mut TestAppContext) {
+    let selected = |cx: &mut VisualTestContext, showcase: &Entity<Showcase>| {
+        read(cx, showcase, |this, cx| {
+            this.basic_list.read(cx).selected_index().map(|ix| ix.row)
+        })
+    };
+    for button in [MouseButton::Left, MouseButton::Right] {
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let cx = &mut cx;
+        assert_eq!(selected(cx, &showcase), Some(1), "row 1 chosen");
+        let at = bounds_of(cx, "basic-list-row-1").center();
+        let control = Modifiers::control();
+        cx.simulate_mouse_down(at, button, control);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(selected(cx, &showcase), Some(1), "{button:?}: at the press");
+        cx.simulate_mouse_up(at, button, control);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(selected(cx, &showcase), None, "{button:?}: at the release");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        cx.simulate_click(at, Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(selected(cx, &showcase), Some(1), "{button:?}: chosen again");
+        let other = bounds_of(cx, "basic-list-row-0").center();
+        cx.simulate_mouse_down(at, button, control);
+        cx.simulate_mouse_up(other, button, control);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(
+            selected(cx, &showcase),
+            Some(1),
+            "{button:?}: released over row 0"
+        );
+    }
+}
+
+/// A List in a view lower than its rows, as [`a_row_taller_than_the_view_is_shown_from_its_top`].
+#[cfg(feature = "widgets")]
+struct ShortList(Entity<gpui_component::list::ListState<crate::support::SampleListDelegate>>);
+
+#[cfg(feature = "widgets")]
+impl gpui::Render for ShortList {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        gpui::div()
+            .w(px(260.))
+            .h(px(12.))
+            .child(gpui_component::list::List::new(&self.0))
+    }
+}
+
+/// Probe Q10 (K540): the showcase's List in a view lower than a row: a
+/// key that reaches a row below, one whose row covers the view and one
+/// that reaches a row whose top lies above the view show the row with its
+/// top at the view's top, as Qt reveals a row taller than its view, where
+/// gpui-base's list would bring a row below to the view's bottom.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_row_taller_than_the_view_is_shown_from_its_top(cx: &mut TestAppContext) {
+    use crate::support::{SampleListDelegate, list_key};
+    use native_theme_gpui::widgets::CurrentKey;
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::app::init(cx);
+    });
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let delegate = SampleListDelegate {
+            ui: cx.new(|_| InfoRegistry::new()),
+            id_prefix: "short-list-row",
+            items: (1..=6)
+                .map(|n| gpui::SharedString::from(format!("Item {n}")))
+                .collect(),
+            selected: None,
+            focus: None,
+            current: Default::default(),
+            wait: None,
+            escaping: false,
+            last_press: None,
+            unselect: None,
+            disabled: None,
+        };
+        ShortList(cx.new(|cx| gpui_component::list::ListState::new(delegate, window, cx)))
+    });
+    draw(cx);
+    let list = cx.update(|_, cx| view.read(cx).0.clone());
+    let read = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let handle = list.read(cx).scroll_handle().clone();
+            (
+                f32::from(handle.content_size().height) / 6.0,
+                f32::from(handle.bounds().size.height),
+                -f32::from(handle.offset().y),
+            )
+        })
+    };
+    let (high, shown, _) = read(cx);
+    assert!(
+        shown > 0.0 && high > shown,
+        "precondition: {shown} in view, rows {high} high"
+    );
+    // (where the view stands, in rows, the key, the row it reaches).
+    for (at, key, row) in [
+        (0.0, CurrentKey::Down, 1),
+        (1.0, CurrentKey::Down, 2),
+        (3.5, CurrentKey::Down, 3),
+        (2.2, CurrentKey::Up, 2),
+    ] {
+        cx.update(|_, cx| {
+            list.read(cx)
+                .scroll_handle()
+                .set_offset(gpui::point(px(0.), px(-at * high)))
+        });
+        draw(cx);
+        list.update_in(cx, |list, window, cx| {
+            if list.delegate().current.get().is_none() {
+                list.delegate_mut().current.chosen(0, 0);
+            }
+            list_key(list, key, window, cx);
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let current = cx.update(|_, cx| list.read(cx).delegate().current.get());
+        assert_eq!(current, Some((row, 0)), "{key:?} from {at}");
+        let (_, _, scrolled) = read(cx);
+        assert!(
+            (scrolled - row as f32 * high).abs() < 0.5,
+            "{key:?} from {at}: scrolled {scrolled}, row {row}'s top {}",
+            row as f32 * high
+        );
+    }
+}
+
+/// Probe Q1 (K472: a per-pixel `QListView` scrolled 7 px): Page Up on
+/// the cut top row moves nothing and leaves it cut, and Page Down from it
+/// moves by the whole rows the view fits less one, as from a whole-row
+/// scroll (5 of 6.5 rows there), short of the disabled third row.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_lists_page_from_a_cut_top_row_is_k472s(app: &mut TestAppContext) {
+    let (showcase, mut cx) = cut_basic_list(app);
+    let list = read(&mut cx, &showcase, |this, _| this.basic_list.clone());
+    cx.update(|window, cx| list.read(cx).focus_handle(cx).focus(window, cx));
+    cx.run_until_parked();
+    draw(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    cx.simulate_keystrokes("home");
+    read(&mut cx, &showcase, |this, cx| {
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        handle.set_offset(gpui::point(px(0.), px(-5.)));
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "home");
+    assert_eq!(
+        basic_list_offset(&mut cx, &showcase),
+        -5.0,
+        "the top row cut"
+    );
+    cx.simulate_keystrokes("pageup");
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "pageup");
+    assert_eq!(
+        basic_list_offset(&mut cx, &showcase),
+        -5.0,
+        "the cut row left cut"
+    );
+    let whole = read(&mut cx, &showcase, |this, cx| {
+        use gpui_base::ScrollbarHandle as _;
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        let high = f32::from(handle.content_size().height) / 8.0;
+        let view = f32::from(handle.bounds().size.height);
+        (view / high + 1e-3).floor()
+    });
+    assert!(whole >= 2.0, "{whole} rows in view");
+    let page = (whole as usize).saturating_sub(1).max(1);
+    let down = match page {
+        2 => 1,
+        row => row.min(7),
+    };
+    cx.simulate_keystrokes("pagedown");
+    draw(&mut cx);
+    assert_eq!(
+        state(&mut cx),
+        (Some(down), Some(down)),
+        "pagedown by {page}"
+    );
+}
+
+/// What comes between a press on the Basic List's cut first row and the
+/// end of its wait.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ListWaitBetween {
+    Nothing,
+    ControlLetGo,
+    ShiftAlone,
+    Wheel,
+    WheelBack,
+}
+
+/// The Basic List under kde-breeze, scrolled 5 px so its first row is cut
+/// at the top, the window active.
+#[cfg(feature = "widgets")]
+fn cut_basic_list(app: &mut TestAppContext) -> (Entity<Showcase>, VisualTestContext) {
+    let (showcase, _root, mut cx) = open(app, WINDOW_SIZE);
+    let cx_ref = &mut cx;
+    use_preset(cx_ref, &showcase, "kde-breeze");
+    show(cx_ref, &showcase, Page::Basic);
+    activate(cx_ref);
+    read(cx_ref, &showcase, |this, cx| {
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        handle.set_offset(gpui::point(px(0.), px(-5.)));
+    });
+    cx_ref.run_until_parked();
+    draw(cx_ref);
+    (showcase, cx)
+}
+
+/// The Basic List's vertical offset.
+#[cfg(feature = "widgets")]
+fn basic_list_offset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> f32 {
+    read(cx, showcase, |this, cx| {
+        f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+    })
+}
+
+/// K362, K363: a right, a middle and a Control press on the Basic List's
+/// cut first row start the wait as a left one does, and Control let go of
+/// after its press ends nothing (probe G4, K444: 5 of 5 releases left the
+/// wait running): the wait's length later the row is shown whole.
+/// Shift pressed alone during the wait ends it as a key does, and a wheel's
+/// scroll ends it too, the List left where the wheel put it, one put back
+/// by the wheel a frame later as well, as the table's wait sees every
+/// frame (review 14, minor 2).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll(
+    base: &mut TestAppContext,
+) {
+    use ListWaitBetween::{ControlLetGo, Nothing, ShiftAlone, Wheel, WheelBack};
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::default()
+    };
+    for (button, modifiers, between) in [
+        (MouseButton::Right, Modifiers::default(), Nothing),
+        (MouseButton::Middle, Modifiers::default(), Nothing),
+        (MouseButton::Left, control, ControlLetGo),
+        (MouseButton::Left, Modifiers::default(), ShiftAlone),
+        (MouseButton::Left, Modifiers::default(), Wheel),
+        (MouseButton::Left, Modifiers::default(), WheelBack),
+    ] {
+        let what = format!("{button:?}, {modifiers:?}, {between:?}");
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let cx = &mut cx;
+        let row = bounds_of(cx, "basic-list-row-0");
+        let list = bounds_of(cx, "basic-list").center();
+        let at = gpui::point(row.center().x, row.bottom() - px(3.));
+        if modifiers != Modifiers::default() {
+            cx.simulate_modifiers_change(modifiers);
+        }
+        cx.simulate_mouse_down(at, button, modifiers);
+        cx.simulate_mouse_up(at, button, modifiers);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(
+            basic_list_offset(cx, &showcase),
+            -5.0,
+            "{what}: the press scrolls nothing"
+        );
+        let wheel = |cx: &mut VisualTestContext, down: f32| {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: list,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(down))),
+                modifiers: Modifiers::default(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            })
+        };
+        match between {
+            Nothing => {}
+            ControlLetGo => cx.simulate_modifiers_change(Modifiers::default()),
+            ShiftAlone => {
+                cx.simulate_modifiers_change(Modifiers::shift());
+                cx.simulate_modifiers_change(Modifiers::default());
+            }
+            Wheel => wheel(cx, -3.),
+            WheelBack => {
+                wheel(cx, -3.);
+                cx.run_until_parked();
+                draw(cx);
+                assert!(
+                    basic_list_offset(cx, &showcase) < -5.5,
+                    "{what}: the wheel scrolled"
+                );
+                wheel(cx, 3.);
+            }
+        }
+        cx.run_until_parked();
+        draw(cx);
+        let before = basic_list_offset(cx, &showcase);
+        if between == Wheel {
+            assert!(before < -5.5, "{what}: the wheel scrolled, {before}");
+        }
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(500));
+        cx.run_until_parked();
+        draw(cx);
+        if between == WheelBack {
+            assert_eq!(before, -5.0, "{what}: the wheel put the List back");
+        }
+        let ends = matches!(between, ShiftAlone | Wheel | WheelBack);
+        let want = if ends { before } else { 0.0 };
+        assert_eq!(
+            basic_list_offset(cx, &showcase),
+            want,
+            "{what}: at the wait's end"
+        );
+    }
+}
+
+/// Where the theme's bar floats over the rows (`scrollbar.overlay_mode`), a
+/// left or a right press on the Basic List's bar handle, over a row, is the
+/// bar's: it leaves the current and the selected row (the sample's row 1)
+/// as they were and starts no wait, the List the wait's length
+/// later where the press left it (within half a device pixel: a
+/// press on the handle sets the offset again from its place, K363 (3)).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_press_on_the_lists_floating_bar_chooses_no_row_and_starts_no_wait(base: &mut TestAppContext) {
+    for button in [MouseButton::Left, MouseButton::Right] {
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let cx = &mut cx;
+        let r = theme(cx, &showcase);
+        assert!(r.is_some(), "no 0.8.0 theme is installed");
+        let Some(mut r) = r else {
+            return;
+        };
+        assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+        r.scrollbar.overlay_mode = true;
+        install_next(cx, &r);
+        // The selected row 1 out of view, where a wait would bring it back.
+        read(cx, &showcase, |this, cx| {
+            let handle = this.basic_list.read(cx).scroll_handle().clone();
+            handle.set_offset(gpui::point(px(0.), px(-50.)));
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let frame = bounds_of(cx, "basic-list");
+        let thumb = bounds_of(cx, "native-scroll-bar-vertical-thumb");
+        let rows = [
+            bounds_of(cx, "basic-list-row-2"),
+            bounds_of(cx, "basic-list-row-3"),
+            bounds_of(cx, "basic-list-row-4"),
+        ];
+        assert!(
+            frame.contains(&thumb.center()) && rows.iter().any(|row| row.contains(&thumb.center())),
+            "the floating handle {thumb:?} over a row {rows:?}"
+        );
+        let chosen = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                let list = this.basic_list.read(cx);
+                (
+                    list.delegate().current.get().map(|(row, _)| row),
+                    list.selected_index().map(|ix| ix.row),
+                )
+            })
+        };
+        let was = chosen(cx);
+        cx.simulate_mouse_down(thumb.center(), button, Modifiers::default());
+        cx.simulate_mouse_up(thumb.center(), button, Modifiers::default());
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(chosen(cx), was, "{button:?}: no row chosen");
+        let before = basic_list_offset(cx, &showcase);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(500));
+        cx.run_until_parked();
+        draw(cx);
+        let after = basic_list_offset(cx, &showcase);
+        assert!(
+            (after - before).abs() < 0.5 && after < -40.0,
+            "{button:?}: no wait, the List at {after} from {before}"
+        );
+    }
+}
+
+/// K381: Escape on the focused Basic List, once and twice, changes
+/// neither its current row nor its selection, and the List keeps the focus, where gpui-component's
+/// List clears its selection (`ListState::on_action_cancel`); and Escape
+/// goes on past the List, as the List lets it, to the application's own
+/// listeners.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn escape_changes_nothing_in_the_focused_list(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let reached = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = reached.clone();
+    cx.update(|_, cx| {
+        cx.on_action(move |_: &gpui_base::actions::Cancel, _| {
+            counted.set(counted.get() + 1);
+        });
+    });
+    let row = bounds_of(&mut cx, "basic-list-row-1");
+    cx.simulate_mouse_down(row.center(), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(row.center(), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    draw(&mut cx);
+    let seen = |cx: &mut VisualTestContext| {
+        let list = read(cx, &showcase, |this, _| this.basic_list.clone());
+        cx.update(|window, cx| {
+            let state = list.read(cx);
+            (
+                state.selected_index().map(|ix| ix.row),
+                state.delegate().current.get(),
+                list.focus_handle(cx).contains_focused(window, cx),
+            )
+        })
+    };
+    let before = seen(&mut cx);
+    assert_eq!(before.0, Some(1), "the press selected row 1");
+    assert!(before.2, "the press gave the List the focus");
+    for time in [1, 2] {
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(seen(&mut cx), before, "Escape {time}");
+        assert_eq!(reached.get(), time, "Escape {time} went on past the List");
+    }
 }
 
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap
@@ -11184,19 +12119,32 @@ fn the_typography_page_shows_a_diff(cx: &mut TestAppContext) {
     );
 }
 
-/// The bounds of the quads [`quads_inside`] finds filled exactly in
-/// `colour`: [`painted_fill`]'s reading, filtered by colour instead of by
-/// area.
+/// The painted parts of the quads filled exactly in `colour` whose painted
+/// part lies inside the element tagged `selector`: each quad's bounds cut to
+/// its content mask, so a row an element's own clip cuts at its edge counts
+/// by what it shows.
 fn quads_filled_in(
     cx: &mut VisualTestContext,
     selector: &'static str,
     colour: gpui::Hsla,
 ) -> Vec<Bounds<gpui::ScaledPixels>> {
-    quads_inside(cx, selector)
-        .into_iter()
-        .filter(|q| q.background.as_solid() == Some(colour))
-        .map(|q| q.bounds)
-        .collect()
+    let bounds = bounds_of(cx, selector);
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(colour))
+            .map(|q| q.bounds.intersect(&q.content_mask.bounds))
+            .filter(|b| {
+                b.size.width > gpui::ScaledPixels(0.)
+                    && b.size.height > gpui::ScaledPixels(0.)
+                    && b.left() >= bounds.left()
+                    && b.top() >= bounds.top()
+                    && b.right() <= bounds.right()
+                    && b.bottom() <= bounds.bottom()
+            })
+            .collect()
+    })
 }
 
 /// The colour of the claim `role` of the info the inspector shows once the
@@ -11211,12 +12159,6 @@ fn settled_claim(
     info.and_then(|info| info.colors.iter().find(|c| c.role == role).map(|c| c.value))
 }
 
-/// The preset the Diff's paint tests install, whatever the platform's: the
-/// sample is 240 px high, and under adwaita, CI's runner's platform preset,
-/// whose rows are taller, no quad inside it is painted in the decorated
-/// line's colour (seen 2026-12-23; why is not settled).
-const DIFF_PRESET: &str = "kde-breeze";
-
 /// The Diff's decorated line is painted in the colour its Widget Info
 /// claims, upstream's default decoration background, warning at 20%
 /// (gpui-component diff/mod.rs, code_line).
@@ -11224,7 +12166,6 @@ const DIFF_PRESET: &str = "kde-breeze";
 fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
     const ROLE: &str = "decorated line, warning at 20%";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, DIFF_PRESET);
     show(&mut cx, &showcase, Page::Typography);
     let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
     assert!(claimed.is_some(), "the Diff's info has no `{ROLE}` claim");
@@ -11247,7 +12188,6 @@ fn the_diffs_highlighted_span_is_painted_in_its_claim(cx: &mut TestAppContext) {
     const ROLE: &str = "span highlight, warning at 50%";
     const DECORATION: &str = "decorated line, warning at 20%";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, DIFF_PRESET);
     show(&mut cx, &showcase, Page::Typography);
     let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
     let decoration = settled_claim(&mut cx, &showcase, "typography-diff", DECORATION);
@@ -13500,11 +14440,6 @@ fn quads_below(
 #[gpui::test]
 fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    // Whatever the platform's preset: under adwaita, CI's runner's, the
-    // quad edged in `ring` has a 2 px edge and the popup is as wide as its
-    // outer edge, not as its box inside the edge (seen 2026-12-23; why is
-    // not settled).
-    use_preset(&mut cx, &showcase, "kde-breeze");
     // The popup slides in, and the test platform's clock stands still.
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Inputs);
@@ -13526,31 +14461,72 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     );
     click(&mut cx, crate::INPUTS_LIST_INPUT);
     press(&mut cx, "down");
-    // The Input's root, focused: the quad inside the field's frame edged in
-    // `ring`, the colour a focused Input gives its own border, the ring band
-    // or not (gpui-component styled.rs, `focus_style`).
-    let ring = read(&mut cx, &showcase, |_, cx| Theme::global(cx).ring);
-    let root = cx.update(|window, _| {
+    // Focused, a quad inside the field's frame is edged in the theme's
+    // focused field line, `input.field(FOCUSED)`'s stroke: the frame the
+    // connector's `TextField` draws as the theme states it.
+    #[cfg(feature = "widgets")]
+    let ring = theme(&mut cx, &showcase).and_then(|r| {
+        native_theme_gpui::state_stroke_color_of(&r.input.field(native_theme::WidgetState::FOCUSED))
+    });
+    // Without `widgets` the field is upstream's Input, which edges its
+    // focused border in the gpui theme's `ring` (input/input.rs), the colour
+    // the connector maps from `focus_ring` for every part that takes it.
+    #[cfg(not(feature = "widgets"))]
+    let ring = Some(read(&mut cx, &showcase, |_, cx| Theme::global(cx).ring));
+    assert!(ring.is_some(), "the theme states the focused field's line");
+    let Some(ring) = ring else { return };
+    let (ringed, root, edges) = cx.update(|window, _| {
         let across = field.scale(window.scale_factor());
-        scene_quads(window).into_iter().find(|q| {
+        let quads = scene_quads(window);
+        let edges: Vec<_> = quads
+            .iter()
+            .filter(|q| {
+                q.border_widths.left > gpui::ScaledPixels(0.)
+                    && q.bounds.left() >= across.left()
+                    && q.bounds.top() >= across.top()
+                    && q.bounds.right() <= across.right()
+                    && q.bounds.bottom() <= across.bottom()
+            })
+            .map(|q| (q.border_color, q.bounds))
+            .collect();
+        let ringed = quads.iter().any(|q| {
             q.border_color == ring
                 && q.border_widths.left > gpui::ScaledPixels(0.)
                 && q.bounds.left() >= across.left()
                 && q.bounds.top() >= across.top()
                 && q.bounds.right() <= across.right()
                 && q.bounds.bottom() <= across.bottom()
-        })
+        });
+        // The Input's root: the first quad painted at the field's bounds,
+        // its children's after it. gpui paints a box's fill with no border
+        // and its border after its children, in a quad of its own (gpui
+        // 0.3.0 style.rs, `Style::paint`), so the root's border is the widest
+        // one laid at the field's bounds.
+        let at_field: Vec<_> = quads.into_iter().filter(|q| q.bounds == across).collect();
+        let border = at_field
+            .iter()
+            .map(|q| q.border_widths)
+            .max_by(|a, b| a.left.0.total_cmp(&b.left.0));
+        let root = at_field
+            .into_iter()
+            .min_by_key(|q| q.order)
+            .map(|q| (q, border));
+        (ringed, root, edges)
     });
     assert!(
-        root.is_some(),
-        "the focused list Input drew no root edged in ring {ring:?} inside its field"
+        ringed,
+        "the focused list Input drew nothing edged in ring {ring:?} inside its field {field:?}: {edges:?}"
     );
-    let Some(root) = root else { return };
+    assert!(
+        root.is_some(),
+        "the list Input drew no quad at its field's bounds {field:?}"
+    );
+    let Some((root, border)) = root else { return };
     // Upstream sets the popup to the bounds the Input's root reports in
     // prepaint (gpui-component input/list_popup.rs:430, `.w(field.size.width)`),
     // and those are its box inside its border: they come from an absolute
     // canvas child (gpui-base element_ext.rs, `ElementExt::on_prepaint`).
-    let edge = root.border_widths;
+    let edge = border.unwrap_or(root.border_widths);
     let (left, width) = (
         root.bounds.left() + edge.left,
         root.bounds.size.width - edge.left - edge.right,
@@ -15044,9 +16020,11 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
 /// The Markdown's footnote reference, the number its paragraph between the
 /// code block and the table ends with, is lettered in `link`, the colour of
 /// the link it is (gpui-base text/format/markdown.rs, the footnote reference's
-/// `LinkMark`): of the glyphs below the code block's fill (`muted`) and above
-/// the table head's (`table_head`), exactly one is in `link`. Read in the
-/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+/// `LinkMark`): of the glyphs below the code block's fill (`muted`, the widest
+/// fill in it, where a theme fills the inline code above in `muted` too, as
+/// adwaita does) and above the table head's (`table_head`), exactly one is in
+/// `link`. Read in the GPUI Fast form, which paints glyphs under
+/// [`PaintedGlyphs`].
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext) {
@@ -15064,7 +16042,7 @@ fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext
     });
     let code_block = quads_filled_in(&mut cx, MARKDOWN, code)
         .into_iter()
-        .min_by(|a, b| a.top().0.total_cmp(&b.top().0));
+        .max_by(|a, b| a.size.width.0.total_cmp(&b.size.width.0));
     let table_head = code_block.and_then(|code_block| {
         quads_filled_in(&mut cx, MARKDOWN, head)
             .into_iter()
@@ -26735,22 +27713,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:826",
+                "native-theme-gpui/widgets/checkbox.rs:887",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:828",
+                "native-theme-gpui/widgets/checkbox.rs:889",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:825",
+                "native-theme-gpui/widgets/checkbox.rs:886",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:827",
+                "native-theme-gpui/widgets/checkbox.rs:888",
             ),
         )
     } else {
@@ -26861,7 +27839,7 @@ fn checkbox_homes(
     } else {
         (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:805",
+            "native-theme-gpui/widgets/checkbox.rs:866",
         )
     };
     let mark_ruled = two_queries(
@@ -26883,7 +27861,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:768",
+                "native-theme-gpui/widgets/checkbox.rs:829",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
@@ -27262,17 +28240,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:287");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:296");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:305");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:285");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:290");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:299");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:308");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:288");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:294",
+        "native-theme-gpui/widgets/button.rs:297",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:303",
+        "native-theme-gpui/widgets/button.rs:306",
     );
     let mut wrong = Vec::new();
     let mut checked = 0usize;
@@ -28008,7 +28986,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:832",
+                        "native-theme-gpui/widgets/slider.rs:941",
                     ),
                 ),
                 (
@@ -28016,7 +28994,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:839",
+                        "native-theme-gpui/widgets/slider.rs:948",
                     ),
                 ),
                 (
@@ -33345,7 +34323,10 @@ fn the_segmented_control_keeps_its_segments_on_one_row(cx: &mut TestAppContext) 
 }
 
 /// [`open_with_widget_icons`], in a window of `window_size`.
-#[cfg(feature = "svg-rasterize")]
+#[cfg(all(
+    feature = "svg-rasterize",
+    any(feature = "material-icons", feature = "lucide-icons")
+))]
 fn open_icons(
     cx: &mut TestAppContext,
     window_size: gpui::Size<Pixels>,
@@ -33360,7 +34341,10 @@ fn open_icons(
 }
 
 /// What the showcase's widget icons report; `None` where none are installed.
-#[cfg(feature = "svg-rasterize")]
+#[cfg(all(
+    feature = "svg-rasterize",
+    any(feature = "material-icons", feature = "lucide-icons")
+))]
 fn widget_icons_report(
     cx: &mut VisualTestContext,
 ) -> Option<native_theme_gpui::icons::WidgetIconsReport> {
@@ -33369,7 +34353,11 @@ fn widget_icons_report(
 
 /// The set the widget icons loaded, and whether it is fixed (else they
 /// follow the theme); `None` where they loaded none.
-#[cfg(feature = "svg-rasterize")]
+#[cfg(all(
+    feature = "svg-rasterize",
+    feature = "material-icons",
+    any(feature = "lucide-icons", target_os = "linux")
+))]
 fn widget_icons_set(cx: &mut VisualTestContext) -> Option<(native_theme::icons::IconSet, bool)> {
     match widget_icons_report(cx) {
         Some(native_theme_gpui::icons::WidgetIconsReport::Loaded(set)) => {

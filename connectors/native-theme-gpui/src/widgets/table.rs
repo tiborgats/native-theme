@@ -8,13 +8,14 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Edges, Element, ElementId, Entity, FocusHandle, Focusable as _,
     Global, GlobalElementId, InspectorElementId, InteractiveElement as _, IntoElement,
-    KeyDownEvent, LayoutId, ParentElement as _, Pixels, RenderOnce, Styled as _, Window, canvas,
-    div, prelude::FluentBuilder as _, px,
+    KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce,
+    Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
 
-use super::table_mirror::{TableMirror, TableSource};
+use super::frame::round_half_toward_zero;
+use super::table_mirror::{Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame};
 
@@ -223,9 +224,12 @@ impl Element for Layered {
 /// the last column whatever the theme says (README Limits).
 ///
 /// Where the columns are wider than the room the box is the room, and the
-/// table scrolls. The box's width is the columns' rounded up to a whole
-/// device pixel, with a cell-selecting table's strip of row headers
-/// (`TableState::cell_selectable`, `TableState::row_header`), and the
+/// table scrolls. The box's width is the columns' as gpui lays each on
+/// whole device pixels, with a cell-selecting table's strip of row headers
+/// (`TableState::cell_selectable`, [`TableSource::row_headers`]), which
+/// the mirror draws at the side the application's first column stands,
+/// right to left at the right (kde-more.md K246), component's own kept off
+/// (`TableState::row_header`), and the
 /// table's box after its last column (`TableDelegate::render_last_empty_col`)
 /// is none. The place sets the table's border itself, none unless asked
 /// ([`TablePlace::bordered`]), whatever the table was given
@@ -279,10 +283,13 @@ pub struct TablePlace {
     ends: bool,
     /// Whether a row is selected.
     row: bool,
-    columns: Pixels,
+    /// The columns' widths, in the application's order.
+    columns: Vec<Pixels>,
     /// The cell padding of a cell-selecting table's row headers, where it
     /// shows them.
     row_header: Option<Edges<Pixels>>,
+    /// Turns component's strip of row headers off, before the table renders.
+    unstripped: Box<dyn FnOnce(&mut App)>,
     header: Pixels,
     area: Option<EmptyArea>,
     /// The table, given its border.
@@ -301,13 +308,30 @@ pub struct TablePlace {
 #[derive(Clone)]
 struct OnCurrent {
     key: OnKey,
-    pressed: Rc<dyn Fn(&mut App)>,
+    pressed: OnPress,
+    /// The table drawn at a scale, its place painted
+    /// ([`TableMirror::drawn_scrolled`]).
+    drawn: OnDrawn,
+    /// A key the table received ([`TableMirror::key_received`]).
+    typed: Rc<dyn Fn(&mut App)>,
+    /// Whether the table selects anything.
+    chosen: Rc<dyn Fn(&App) -> bool>,
     focus: FocusHandle,
+    /// A node of the room's beside the table, which Escape is passed on
+    /// from to what holds the room, past component's table.
+    beside: FocusHandle,
 }
+
+/// A [`TablePlace`]'s table drawn at a scale.
+type OnDrawn = Rc<dyn Fn(f32, &mut App)>;
 
 /// A key pressed in a [`TablePlace`]'s room, to its table: what the table
 /// made of it.
 type OnKey = Rc<dyn Fn(CurrentKey, &mut App) -> CurrentAct>;
+
+/// A press in a [`TablePlace`]'s room, to its table, before a cell takes
+/// it.
+type OnPress = Rc<dyn Fn(&MouseDownEvent, &mut App)>;
 
 /// A key pressed in a [`TablePlace`]'s room, taken where its table has the
 /// focus.
@@ -338,6 +362,7 @@ impl TablePlace {
         let moves = table_state.cell_selectable || table_state.row_selectable;
         let current = moves.then(|| {
             let (keyed, pressed) = (state.downgrade(), state.downgrade());
+            let (drawn, typed, chosen) = (state.downgrade(), state.downgrade(), state.downgrade());
             OnCurrent {
                 key: Rc::new(move |key, cx: &mut App| {
                     // A table that is gone takes no key.
@@ -345,9 +370,9 @@ impl TablePlace {
                         .update(cx, |table, cx| TableMirror::key(table, key, cx))
                         .unwrap_or(CurrentAct::Nothing)
                 }),
-                pressed: Rc::new(move |cx: &mut App| {
-                    let _ = pressed.update(cx, |table, _| {
-                        table.delegate().pressed();
+                pressed: Rc::new(move |event: &MouseDownEvent, cx: &mut App| {
+                    let _ = pressed.update(cx, |table, cx| {
+                        table.delegate().pressed(event, cx);
                         // A press on a column's header in a table that
                         // selects rows alone gives the focus and nothing
                         // else (kde-more.md K274 (3), K276 (1)).
@@ -356,7 +381,19 @@ impl TablePlace {
                         }
                     });
                 }),
+                drawn: Rc::new(move |scale, cx: &mut App| {
+                    let _ = drawn.update(cx, |table, _| TableMirror::drawn_scrolled(table, scale));
+                }),
+                typed: Rc::new(move |cx: &mut App| {
+                    let _ = typed.update(cx, |table, _| TableMirror::key_received(table));
+                }),
+                chosen: Rc::new(move |cx: &App| {
+                    chosen
+                        .upgrade()
+                        .is_some_and(|table| table.read(cx).selection() != TableSelection::None)
+                }),
                 focus: table_state.focus_handle(cx),
+                beside: cx.focus_handle(),
             }
         });
         let (ends, row_selected) = if moves {
@@ -368,6 +405,15 @@ impl TablePlace {
             TableMirror::follow_selection(table_state, cx);
         }
         let mirror = table_state.delegate();
+        let size = mirror.source().size(cx);
+        let strip =
+            (table_state.cell_selectable && mirror.source().row_headers(cx)).then(|| Strip {
+                pad: size.table_cell_padding(),
+                look: parts.strip(),
+                selection: table_state.selection(),
+            });
+        mirror.show_strip(strip);
+        let unstripped = state.downgrade();
         let rtl = mirror.right_to_left();
         let area = parts.empty_area();
         // Right to left the table stands at the room's right whatever the
@@ -375,7 +421,6 @@ impl TablePlace {
         // own end, the left one.
         let placed = rtl || area.as_ref().is_some_and(|area| area.rows_end);
         mirror.place(placed);
-        let size = mirror.source().size(cx);
         let groups = match mirror.group_headers(cx) {
             Some(rows) => rows.len(),
             None => 0,
@@ -387,21 +432,19 @@ impl TablePlace {
         // follow a drag of component's handle on every move and a fit as it
         // happens; the mirror's kept widths only where the table has not
         // laid every column yet.
-        let laid: Option<f32> = (0..mirror.source().columns_count(cx))
-            .map(|col| table_state.col_width(col).map(f32::from))
-            .sum();
-        let columns = match laid {
-            Some(width) => px(width),
-            None => mirror.columns_width(cx),
-        };
+        let count = mirror.source().columns_count(cx);
+        let laid: Option<Vec<Pixels>> = (0..count).map(|col| table_state.col_width(col)).collect();
+        let columns = laid.unwrap_or_else(|| (0..count).map(|col| mirror.width(col, cx)).collect());
         Self {
             rtl,
             placed,
             ends: rtl && ends,
             row: row_selected,
             columns,
-            row_header: (table_state.cell_selectable && table_state.row_header)
-                .then(|| size.table_cell_padding()),
+            row_header: strip.map(|strip| strip.pad),
+            unstripped: Box::new(move |cx| {
+                let _ = unstripped.update(cx, |table, _| table.row_header = false);
+            }),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area,
             table: Box::new(move |bordered| table.bordered(bordered).into_any_element()),
@@ -438,17 +481,39 @@ impl TablePlace {
 /// Space, Tab and the keys with Control in its own context, the focus
 /// passed on along the window's order where the table does not take Tab
 /// ([`CurrentAct::Leave`]); and noting a press in it before the press gives
-/// the table the focus.
+/// the table the focus. Escape changes neither the current cell nor the
+/// selection, and the table keeps the focus, as KDE's views do
+/// (kde-more.md K381), where component's table clears its selection
+/// (`TableState::action_cancel`) and keeps the key: it is passed on to what
+/// holds the room from a node beside the table, so a dialog round it
+/// closes (probe G5, K445: 27 of 27); with nothing selected it goes on as
+/// component lets it.
 fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     use gpui_base::actions::{
-        SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown, SelectPageUp,
-        SelectPrevColumn, SelectUp,
+        Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown,
+        SelectPageUp, SelectPrevColumn, SelectUp,
     };
     let OnCurrent {
         key: keyed,
         pressed,
         focus,
+        typed,
+        chosen,
+        beside,
+        ..
     } = current;
+    let pressed_focus = focus.clone();
+    let cancel_focus = focus.clone();
+    // Escape passed on from beside the table, which the room lets go.
+    let (passing, pass_from) = (Rc::new(Cell::new(false)), beside.clone());
+    // Any key the table receives with the focus, a lone modifier pressed
+    // too, ends the wait a press started (kde-more.md K363); a modifier let
+    // go of, as after a Control+click, does not (probe G4, K444: 5 of 5
+    // releases left the wait running).
+    let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
+    let changed_focus = focus.clone();
+    let held = Rc::new(Cell::new(gpui::Modifiers::none()));
+    let pressed_held = held.clone();
     let act: KeyIn = Rc::new(move |key, window, cx| {
         if !focus.is_focused(window) {
             return;
@@ -485,12 +550,56 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .capture_action(move |_: &SelectLast, window, cx| end(window, cx))
         .capture_action(move |_: &SelectPageUp, window, cx| page_up(window, cx))
         .capture_action(move |_: &SelectPageDown, window, cx| page_down(window, cx))
+        .capture_action(move |_: &Cancel, window, cx| {
+            if passing.get() || !cancel_focus.is_focused(window) || !chosen(cx) {
+                return;
+            }
+            passing.set(true);
+            pass_from.dispatch_action(&Cancel, window, cx);
+            passing.set(false);
+            // After the dispatch, which starts with the propagation on.
+            cx.stop_propagation();
+        })
+        .capture_key_down(move |event: &KeyDownEvent, window, cx| {
+            // A Tab ends the wait where the table keeps the focus
+            // (`TableMirror::key`).
+            let tab = event.keystroke.key == "tab" && !event.keystroke.modifiers.alt;
+            if !tab && typed_focus.is_focused(window) {
+                typed(cx);
+            }
+        })
+        .on_modifiers_changed(move |event: &gpui::ModifiersChangedEvent, window, cx| {
+            let before = held.replace(event.modifiers);
+            if changed_focus.is_focused(window) && modifier_added(before, event.modifiers) {
+                typed_alone(cx);
+            }
+        })
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             if let Some(key) = control_key(event, cx) {
                 act(key, window, cx);
             }
         })
-        .capture_any_mouse_down(move |_, _, cx| pressed(cx))
+        .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+            pressed_held.set(event.modifiers);
+            pressed(event, cx);
+            // A right press gives the focus as a left one (K293):
+            // component's context menu stops it before gpui passes the
+            // focus (`menu/context_menu.rs`, its `MouseDownEvent` listener).
+            if event.button == MouseButton::Right {
+                pressed_focus.focus(window, cx);
+            }
+        })
+        .child(div().absolute().size_0().track_focus(&beside))
+}
+
+/// Whether `now` holds a modifier `before` did not: a modifier pressed, not
+/// only let go of.
+fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
+    (now.control && !before.control)
+        || (now.alt && !before.alt)
+        || (now.shift && !before.shift)
+        || (now.platform && !before.platform)
+        || (now.function && !before.function)
 }
 
 /// The key of the current cell's that `event` is, beside component's
@@ -529,6 +638,7 @@ impl RenderOnce for TablePlace {
             row,
             columns,
             row_header,
+            unstripped,
             header,
             area,
             table,
@@ -537,14 +647,10 @@ impl RenderOnce for TablePlace {
             current,
         } = self;
         super::keys::claim(cx);
+        unstripped(cx);
         let scale = window.scale_factor();
-        // component's strip of row headers (`TableState::render_row_header_cell`):
-        // `w_3`, but no narrower than its cell padding and its line on the
-        // right, `border_r_1`, which layout keeps whole.
         let strip = match row_header {
-            Some(pad) => gpui::rems(0.75)
-                .to_pixels(window.rem_size())
-                .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.)),
+            Some(pad) => strip_width(pad, window),
             None => px(0.),
         };
         // The table's line on each side, component's `border_1`, where it
@@ -554,9 +660,18 @@ impl RenderOnce for TablePlace {
         } else {
             0.0
         };
-        let width = px((((f32::from(columns) + f32::from(strip)) * scale).ceil()
-            + 2.0 * line * scale)
-            / scale);
+        // gpui lays each column, and the strip, on whole device pixels,
+        // halves toward zero (gpui 0.3.0 and GPUI Fast `util.rs`
+        // `round_to_device_pixel`), so the box is as wide as those, and the
+        // table has nothing to scroll where its columns fit.
+        let device = |logical: Pixels| round_half_toward_zero(f32::from(logical) * scale);
+        let laid = columns.iter().copied().map(device).sum::<f32>() + device(strip);
+        let width = px((laid + 2.0 * line * scale) / scale);
+        // Right to left the empty area's line stays where the columns'
+        // unrounded sum, rounded up, puts the box's edge: KDE's column in 9
+        // of K454's 12 readings (review 19 of the gpui lane, M1).
+        let sum = columns.iter().copied().map(f32::from).sum::<f32>() + f32::from(strip);
+        let shift = (sum * scale).ceil() - laid;
         corner.set(bordered.then(|| px((f32::from(cx.theme().radius) - 1.0).max(0.0))));
         let table = table(bordered);
         let theme = cx.theme();
@@ -572,12 +687,35 @@ impl RenderOnce for TablePlace {
                             if f32::from(bounds.size.width) * scale <= 1.0 {
                                 return;
                             }
-                            let width = width.max(px(1.0 / scale));
+                            let fill =
+                                super::table_parts::thin_share(fill, f32::from(width), scale);
+                            // Right to left `QHeaderView` lays the empty
+                            // area's rect one pixel wider, its sections one
+                            // pixel right, and Breeze's aliased line lies at
+                            // its last column, centred on the area's edge
+                            // against the sections: column 71 of the probe's
+                            // header at 1, device columns 141 and 142 at 2
+                            // (probe G10, K454). Below 1 on the device
+                            // column the columns' unrounded sum, rounded
+                            // up, puts the area's edge at, `shift` left of
+                            // the box's, where KDE draws floor(s × x): KDE's
+                            // column in 9 of K454's 12 readings, one left of
+                            // it in 3 (limits, 'gpui's tables right to left
+                            // below 1, a section's separator').
                             let left = if rtl {
-                                f32::from(bounds.right()) - f32::from(width)
+                                let s = super::frame::device_scale(scale);
+                                let edge = s
+                                    .mul_add(
+                                        f64::from(f32::from(bounds.right())),
+                                        -f64::from(shift),
+                                    )
+                                    .round();
+                                let half = (s * f64::from(f32::from(width)) / 2.0).floor();
+                                ((edge - half) / s) as f32
                             } else {
                                 f32::from(bounds.left())
                             };
+                            let width = width.max(px(1.0 / scale));
                             let line = Bounds::new(
                                 gpui::point(px(left), bounds.top()),
                                 gpui::size(width, bounds.size.height),
@@ -593,7 +731,11 @@ impl RenderOnce for TablePlace {
                     .relative()
                     .size_full()
                     .children(rest.map(|rest| rest.size_full()))
-                    .children(separator)
+                    .children(separator.map(|line| {
+                        // Over the header's sections, which are painted in
+                        // layers of their own.
+                        Layered::new(div().absolute().inset_0().child(line))
+                    }))
                     .into_any_element()
             }
             // component's header row: its fill and its line below
@@ -625,7 +767,18 @@ impl RenderOnce for TablePlace {
                     boxed.flex_1().min_w_0()
                 }
             })
-            .child(table);
+            .child(table)
+            .children(current.as_ref().map(|current| {
+                // Painted after the table, whose layout has then clamped
+                // its scroll.
+                let drawn = current.drawn.clone();
+                canvas(
+                    |_, _, _| {},
+                    move |_, (), window, cx| drawn(window.scale_factor(), cx),
+                )
+                .absolute()
+                .size_0()
+            }));
         h_flex()
             .debug_selector(|| "native-table-place".into())
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
@@ -636,7 +789,9 @@ impl RenderOnce for TablePlace {
                 if !placed {
                     room.child(boxed)
                 } else if rtl {
-                    room.child(empty).child(boxed)
+                    // Laid at the left but painted after the box: its line
+                    // lies on the box's first column (K454).
+                    room.flex_row_reverse().child(boxed).child(empty)
                 } else {
                     room.child(boxed).child(empty)
                 }

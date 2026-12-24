@@ -58,6 +58,70 @@ pub(crate) fn menus() -> Vec<Menu> {
     ]
 }
 
+/// The labels of [`menus`] as they are written with mnemonics, by hand, as a
+/// KDE application writes its own: the titles' letters apart, and within
+/// each menu one letter a row of its own, so that a row's letter runs it
+/// rather than taking turns with another (K580, K606).
+#[cfg(feature = "widgets")]
+const MARKS: [(&str, &str); 24] = [
+    ("File", "&File"),
+    ("View", "&View"),
+    ("Theme", "&Theme"),
+    ("Help", "&Help"),
+    ("Quit", "&Quit"),
+    ("Basic", "&Basic"),
+    ("Buttons", "B&uttons"),
+    ("Inputs", "&Inputs"),
+    ("Data", "&Data"),
+    ("Feedback", "&Feedback"),
+    ("Typography", "T&ypography"),
+    ("Layout", "&Layout"),
+    ("Overlays", "&Overlays"),
+    ("Charts", "C&harts"),
+    ("Icons", "I&cons"),
+    ("Theme Map", "&Theme Map"),
+    ("Toggle Side Panel", "Toggle &Side Panel"),
+    ("Command Palette", "Command &Palette"),
+    ("Reload System Theme", "&Reload System Theme"),
+    ("System", "&System"),
+    ("Light", "&Light"),
+    ("Dark", "&Dark"),
+    ("Preferences…", "&Preferences…"),
+    ("About", "&About"),
+];
+
+/// `menus` with their titles and rows written with mnemonics, as [`MARKS`]
+/// writes them, for a bar that reads them (`widgets::MenuBar::mnemonics`);
+/// a label it does not write is marked nowhere, a `&` it holds written
+/// `&&`.
+#[cfg(feature = "widgets")]
+pub(crate) fn marked(menus: Vec<Menu>) -> Vec<Menu> {
+    fn mark(label: &str) -> SharedString {
+        match MARKS.iter().find(|(plain, _)| *plain == label) {
+            Some((_, written)) => (*written).into(),
+            None => label.replace('&', "&&").into(),
+        }
+    }
+    fn marked_menu(mut menu: Menu) -> Menu {
+        menu.name = mark(&menu.name);
+        menu.items = menu
+            .items
+            .into_iter()
+            .map(|item| match item {
+                MenuItem::Submenu(menu) => MenuItem::Submenu(marked_menu(menu)),
+                mut item => {
+                    if let MenuItem::Action { name, .. } = &mut item {
+                        *name = mark(name);
+                    }
+                    item
+                }
+            })
+            .collect();
+        menu
+    }
+    menus.into_iter().map(marked_menu).collect()
+}
+
 /// The application's name, as the macOS app menu takes it: its title, and
 /// the name its About, Hide and Quit rows give.
 pub(crate) const APP_NAME: &str = env!("CARGO_BIN_NAME");

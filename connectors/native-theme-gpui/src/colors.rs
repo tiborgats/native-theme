@@ -1591,7 +1591,10 @@ mod tests {
 
     /// The primary button's hovered and pressed fills are the theme's where a
     /// rule states them for that state; kde-breeze states both as its accent
-    /// fill at rest (kde.md D25; kde-more.md K193, K418).
+    /// fill at rest: hovered as Breeze's hover changes only the pen (kde.md
+    /// D25; platform-facts.md §2.3), pressed by the model's design
+    /// (platform-facts.md §2.3; backlog 593), Breeze's own pressed fill
+    /// (kde-more.md K193) not applied to the Primary.
     #[test]
     fn the_primary_buttons_states_are_read_where_stated() -> Mapped<()> {
         use native_theme::{ButtonRule, ButtonVariant, Color, PartPatch, ThemePatch};

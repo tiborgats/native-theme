@@ -1868,8 +1868,10 @@ mod tests {
 
     /// `toolbar_button_rest` keeps a tool button's padding box: under
     /// kde-breeze light, which states the toolbar's hover outline,
-    /// `toolbar.button(HOVER).stroke.color`, each side is the stated 6 of
-    /// `button.body(NONE)`'s padding less its stroke width, the border that
+    /// `toolbar.button(HOVER).stroke.color`, each side is the stated 5.999 of
+    /// `button.body(NONE)`'s padding (Breeze's content inset 8 less the
+    /// margin 1 and the 1.001 pen, kde.md U34, D29; probe FP, K215) less its
+    /// stroke width, the border that
     /// wide and transparent, the fill transparent; under macos-tahoe, which
     /// states no outline, it sets no padding and no border, only the toolbar
     /// button's capsule (`a_macos_toolbar_button_takes_its_rest_and_disabled_capsule`).
@@ -1886,9 +1888,10 @@ mod tests {
         assert!(hover_outline(&r).is_some());
         assert_eq!(
             crate::padding_of(&body),
-            [Some(6.0); 4],
+            [Some(5.999); 4],
             "kde-breeze's stated button padding"
         );
+        let padding = 5.999;
         assert_eq!(
             crate::fill_of(
                 &r.toolbar.button(WidgetState::NONE),
@@ -1900,7 +1903,7 @@ mod tests {
         let w = crate::stroke_width(&body, "button.body(NONE).stroke.width")?;
         assert!(w > 0.0, "a border width of 0 would prove nothing");
         let out = crate::geometry::toolbar_button_rest(&r)?;
-        let inside = def(6.0 - w);
+        let inside = def(padding - w);
         assert_eq!(out.padding.top, inside, "top");
         assert_eq!(out.padding.right, inside, "right");
         assert_eq!(out.padding.bottom, inside, "bottom");

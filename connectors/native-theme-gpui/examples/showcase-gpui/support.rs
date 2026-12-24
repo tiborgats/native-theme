@@ -1280,6 +1280,8 @@ pub(crate) struct SampleTableDelegate {
     /// The rows in the order they were given, which an unsorted column
     /// restores.
     pub(crate) unsorted: Vec<[SharedString; 3]>,
+    /// The place in `unsorted` of each row in `rows`.
+    pub(crate) order: Vec<usize>,
     /// The table's selected row (`TableState::selected_row`).
     pub(crate) selected_row: Option<usize>,
     /// Whether the table selects rows rather than a column, so paints its
@@ -1335,8 +1337,10 @@ pub(crate) fn data_table_stripes(cx: &App) -> bool {
 
 impl SampleTableDelegate {
     /// Sort the rows by `keys`, first key first; no key restores the rows as
-    /// given, and a key no column holds is skipped.
-    fn sort_rows(&mut self, keys: &[(SharedString, ColumnSort)]) {
+    /// given, and a key no column holds is skipped. Returns each row's new
+    /// place at its old one, as `widgets::TableMirror::rows_reordered`
+    /// takes it.
+    fn sort_rows(&mut self, keys: &[(SharedString, ColumnSort)]) -> Vec<usize> {
         let keys: Vec<(usize, ColumnSort)> = keys
             .iter()
             .filter_map(|(key, sort)| {
@@ -1346,17 +1350,36 @@ impl SampleTableDelegate {
                     .map(|ix| (ix, *sort))
             })
             .collect();
-        self.rows.clone_from(&self.unsorted);
-        self.rows.sort_by(|a, b| {
+        let mut order: Vec<usize> = (0..self.unsorted.len()).collect();
+        let unsorted = &self.unsorted;
+        order.sort_by(|&a, &b| {
+            let (a, b) = (unsorted.get(a), unsorted.get(b));
             keys.iter()
-                .map(|&(ix, sort)| match sort {
-                    ColumnSort::Ascending => a.get(ix).cmp(&b.get(ix)),
-                    ColumnSort::Descending => b.get(ix).cmp(&a.get(ix)),
-                    ColumnSort::Default => std::cmp::Ordering::Equal,
+                .map(|&(ix, sort)| {
+                    let (a, b) = (a.and_then(|a| a.get(ix)), b.and_then(|b| b.get(ix)));
+                    match sort {
+                        ColumnSort::Ascending => a.cmp(&b),
+                        ColumnSort::Descending => b.cmp(&a),
+                        ColumnSort::Default => std::cmp::Ordering::Equal,
+                    }
                 })
                 .find(|order| order.is_ne())
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+        let mut to = vec![0; order.len()];
+        for (new, &given) in order.iter().enumerate() {
+            if let Some(old) = self.order.iter().position(|&shown| shown == given)
+                && let Some(slot) = to.get_mut(old)
+            {
+                *slot = new;
+            }
+        }
+        self.rows = order
+            .iter()
+            .filter_map(|&given| unsorted.get(given).cloned())
+            .collect();
+        self.order = order;
+        to
     }
 
     /// The next step of column `col_ix`'s sort, as a click on a Qt header
@@ -1365,19 +1388,21 @@ impl SampleTableDelegate {
     /// (`qheaderview.cpp`, `QHeaderViewPrivate::flipSortIndicator`, with
     /// `sortIndicatorClearable` off, its default, and no
     /// `Qt::InitialSortOrderRole`, so `AscendingOrder` first), the rows
-    /// sorted to match.
+    /// sorted to match. Returns each row's new place at its old one, which
+    /// the table's mirror is told (`widgets::TableMirror::rows_reordered`),
+    /// so that its current cell and selection follow their row, as a Qt
+    /// view's do through a sort (kde-more.md K289); none where `col_ix` is
+    /// no column.
     #[cfg(feature = "widgets")]
-    pub(crate) fn step_sort(&mut self, col_ix: usize) {
-        let Some(key) = self.columns.get(col_ix).map(|column| column.key.clone()) else {
-            return;
-        };
+    pub(crate) fn step_sort(&mut self, col_ix: usize) -> Option<Vec<usize>> {
+        let key = self.columns.get(col_ix).map(|column| column.key.clone())?;
         let next = match &self.sort {
             Some((sorted, ColumnSort::Ascending)) if *sorted == key => ColumnSort::Descending,
             _ => ColumnSort::Ascending,
         };
         self.sort = Some((key, next));
         let keys: Vec<_> = self.sort.iter().cloned().collect();
-        self.sort_rows(&keys);
+        Some(self.sort_rows(&keys))
     }
 
     /// Whether the table's view had not the focus when its header was last
@@ -1555,7 +1580,9 @@ sample_table_delegate! {
                     || self.selected_column == Some(col_ix),
             )
             .on_sort(cx.listener(move |table, _: &gpui::ClickEvent, _, cx| {
-                sample_table_mut(table).step_sort(col_ix);
+                if let Some(to) = sample_table_mut(table).step_sort(col_ix) {
+                    native_theme_gpui::widgets::TableMirror::rows_reordered(table, &to, cx);
+                }
                 cx.notify();
             }))
     }
@@ -1581,7 +1608,7 @@ sample_table_delegate! {
     fn render_tr(
         &mut self,
         row_ix: usize,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<SampleTableState>,
     ) -> Stateful<Div> {
         // Where `demo::data_table` stripes the table, it shades its odd rows
@@ -1608,16 +1635,17 @@ sample_table_delegate! {
         let filler = cells.is_none();
         let tr = demo::data_table_row(&self.ui, cx, row_ix, row, cells);
         // A row of data outlined under the pointer and its grid as the theme
-        // states them (`widgets::TableParts::row`); the rows filling the
+        // states them (`widgets::TableParts::row_in`); the rows filling the
         // table's height below the data are no rows a pointer marks.
         #[cfg(feature = "widgets")]
         let tr = if filler {
             self.parts.filler(row_ix, tr)
         } else {
-            self.parts.row(row_ix, tr, self.row_shown_selected(row_ix))
+            self.parts
+                .row_in(row_ix, tr, self.row_shown_selected(row_ix), window)
         };
         #[cfg(not(feature = "widgets"))]
-        let _ = filler;
+        let _ = (filler, window);
         tr
     }
 
@@ -1778,6 +1806,25 @@ pub(crate) struct SampleListDelegate {
     /// move it (`list_key`).
     #[cfg(feature = "widgets")]
     pub(crate) current: native_theme_gpui::widgets::CurrentItem,
+    /// The wait a press on an enabled row started (`start_list_wait`): its
+    /// timer, and the List's scroll it saw drawn last (`list_drawn`).
+    #[cfg(feature = "widgets")]
+    pub(crate) wait: Option<(gpui::Task<()>, native_theme_gpui::widgets::ScrollSeen)>,
+    /// The row a Control press on the chosen row left to unselect at the
+    /// release of its button over that row, and the button (probe Q11,
+    /// K554).
+    #[cfg(feature = "widgets")]
+    pub(crate) unselect: Option<(usize, gpui::MouseButton)>,
+    /// The last press in the List, on the row that took it (`list_pressed`,
+    /// `widgets::PressSeen::doubled`).
+    #[cfg(feature = "widgets")]
+    pub(crate) last_press: Option<native_theme_gpui::widgets::PressSeen>,
+    /// Escape on the focused List with a row selected: the List clears its
+    /// selection as it goes on (`ListState::on_action_cancel`), which the
+    /// delegate keeps and puts back (`cancel`), the current row as it was,
+    /// as KDE's views change nothing on Escape (kde-more.md K381).
+    #[cfg(feature = "widgets")]
+    pub(crate) escaping: bool,
     /// The row drawn disabled, where one is: never selected nor made
     /// current by a press, which gives the List the focus alone, and
     /// stepped over by the keys (kde-more.md K274 (6), K275). Without the
@@ -1822,17 +1869,149 @@ pub(crate) fn list_key(
         CurrentAct::Select(row, _) => {
             let ix = IndexPath::default().row(row);
             list.set_selected_index(Some(ix), window, cx);
-            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+            show_list_row(list, row, window, cx);
         }
         CurrentAct::Unselect => list.set_selected_index(None, window, cx),
         CurrentAct::MovedUnselect(row, _) => {
             list.set_selected_index(None, window, cx);
-            let ix = IndexPath::default().row(row);
-            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+            show_list_row(list, row, window, cx);
         }
         CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
     }
     cx.notify();
+}
+
+/// A press `event` of any button anywhere in the List, before a row takes
+/// it: it pairs with the press before it, on a row or not, or not
+/// (`widgets::PressSeen::new`; probe Q10, K537; probe Q11, K549,
+/// K550).
+#[cfg(feature = "widgets")]
+pub(crate) fn list_pressed(
+    list: &mut ListState<SampleListDelegate>,
+    event: &gpui::MouseDownEvent,
+    cx: &App,
+) {
+    let delegate = list.delegate_mut();
+    delegate.unselect = None;
+    delegate.last_press = Some(native_theme_gpui::widgets::PressSeen::new(
+        cx.background_executor().now(),
+        event.position,
+        event.button,
+        delegate.last_press,
+        &list_timings(cx),
+    ));
+}
+
+/// The theme's timings, none stated where no theme is set.
+#[cfg(feature = "widgets")]
+pub(crate) fn list_timings(cx: &App) -> native_theme::UiTimings {
+    use native_theme_gpui::ActiveNativeTheme as _;
+    cx.native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .map(|r| r.timings)
+        .unwrap_or_default()
+}
+
+/// Starts the wait after a press on an enabled row of `list` anew: the
+/// theme's double-click interval (`timings.double_click_ms`) and 100 ms
+/// more (`timings.row_reveal_wait_ms()`), at
+/// whose end the row then current is scrolled into view as the keys scroll
+/// it, unless a key (`end_list_wait`) or a scroll (`list_drawn`) came in
+/// between, as KDE's views do (kde-more.md K348, K303, K362, K363); none
+/// where the theme states no interval.
+#[cfg(feature = "widgets")]
+pub(crate) fn start_list_wait(
+    list: &mut ListState<SampleListDelegate>,
+    window: &mut Window,
+    cx: &mut Context<ListState<SampleListDelegate>>,
+) {
+    use native_theme_gpui::ActiveNativeTheme as _;
+    let length = cx
+        .native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .and_then(|r| r.timings.row_reveal_wait_ms());
+    let at = native_theme_gpui::widgets::ScrollSeen::at(Some(list.scroll_handle().offset()));
+    list.delegate_mut().wait = length.map(|ms| {
+        let end = cx.spawn_in(window, async move |list, cx| {
+            let wait = std::time::Duration::from_millis(u64::from(ms));
+            cx.background_executor().timer(wait).await;
+            // An error is a List gone, and its wait with it.
+            let _ = list.update_in(cx, |list, window, cx| {
+                if list.delegate_mut().wait.take().is_none() {
+                    return;
+                }
+                if let Some((row, _)) = list.delegate().current.get() {
+                    show_list_row(list, row, window, cx);
+                    cx.notify();
+                }
+            });
+        });
+        (end, at)
+    });
+}
+
+/// The List drawn at `scale`: a scroll since its wait last saw it drawn
+/// ends the wait with nothing scrolled at its end, by the table's rule
+/// (`widgets::ScrollSeen::drawn`).
+#[cfg(feature = "widgets")]
+pub(crate) fn list_drawn(list: &mut ListState<SampleListDelegate>, scale: f32) {
+    let now = Some(list.scroll_handle().offset());
+    let scrolled = list
+        .delegate_mut()
+        .wait
+        .as_mut()
+        .is_some_and(|(_, seen)| seen.drawn(now, scale));
+    if scrolled {
+        list.delegate_mut().wait = None;
+    }
+}
+
+/// A key the List received with the focus: it ends the wait a press
+/// started (`start_list_wait`; kde-more.md K363).
+#[cfg(feature = "widgets")]
+pub(crate) fn end_list_wait(list: &mut ListState<SampleListDelegate>) {
+    list.delegate_mut().wait = None;
+}
+
+/// Whether `now` holds a modifier `before` did not: a modifier pressed, not
+/// only let go of, which alone ends the wait (`end_list_wait`).
+#[cfg(feature = "widgets")]
+pub(crate) fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
+    (now.control && !before.control)
+        || (now.alt && !before.alt)
+        || (now.shift && !before.shift)
+        || (now.platform && !before.platform)
+        || (now.function && !before.function)
+}
+
+/// Scrolls `list` the least that shows `row` whole, as the keys scroll it;
+/// a row taller than the view stands with its top at the view's top, from
+/// above, from below and where it covers the view, as Qt reveals one
+/// (probe Q10, K540), where gpui-base's list would bring a row below
+/// the view to the view's bottom, its top cut (`VirtualList`'s nearest
+/// edge).
+#[cfg(feature = "widgets")]
+fn show_list_row(
+    list: &mut ListState<SampleListDelegate>,
+    row: usize,
+    window: &mut Window,
+    cx: &mut Context<ListState<SampleListDelegate>>,
+) {
+    use gpui_base::ScrollbarHandle as _;
+    let rows = list.delegate().items.len();
+    let handle = list.scroll_handle();
+    let content = f32::from(handle.content_size().height);
+    let view = f32::from(handle.bounds().size.height);
+    let high = if rows > 0 { content / rows as f32 } else { 0.0 };
+    if high > view && view > 0.0 && high.is_finite() {
+        let base = handle.base_handle();
+        let at = base.offset();
+        base.set_offset(gpui::point(at.x, px(-(row as f32) * high)));
+        cx.notify();
+        return;
+    }
+    let ix = IndexPath::default().row(row);
+    list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
 }
 
 /// How many of `list`'s `rows`, as high as each other, its view holds
@@ -1875,11 +2054,18 @@ impl ListDelegate for SampleListDelegate {
         // The current row is framed while the List has the focus; with none
         // the focus makes the first enabled one current, unselected, as a
         // Qt view does (kde-more.md K267, K271, K275 (2)). Control and a
-        // press on the selected row unselect it, which stays current
-        // (K271 (3)); a press on the disabled row gives the List the focus
+        // press on the selected row unselect it at the release over it,
+        // as a view that selects one row (probe Q11, K554), and it stays
+        // current (K271 (3)); a press on the disabled row gives the List the focus
         // and changes nothing else (K274 (6), K276 (3)). A right or a middle
         // press on an enabled row chooses it as a left one, the List keeping
-        // its own right press for its context menu (KA1-15, KA1-22).
+        // its own right press for its context menu (K293, K300), with
+        // Control too as Control and a left press (K300's rule; Control with
+        // another button not measured). A press of any button on an
+        // enabled row scrolls nothing at once: it starts the wait after
+        // which the current row is shown (`start_list_wait`), unless it
+        // makes a double click with the press before
+        // (`widgets::PressSeen::doubled`).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -1891,14 +2077,55 @@ impl ListDelegate for SampleListDelegate {
             self.current
                 .seen_skipping(focused, self.items.len(), |row| off == Some(row));
             let list = _cx.entity().downgrade();
+            let released = list.clone();
             let at = ix.row;
             row.view_focused(focused)
                 .current(focused && self.current.is(at, 0))
                 .on_press(Rc::new(
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
                         let left = event.button == gpui::MouseButton::Left;
-                        let control = left && event.modifiers.secondary(cx);
+                        let control = event.modifiers.secondary(cx);
+                        let stated =
+                            native_theme_gpui::widgets::PressSeen::stated(&list_timings(cx));
                         list.update(cx, |list, cx| {
+                            // A double click changes neither the current row
+                            // nor the selection and starts no wait; of the
+                            // left button it ends the wait with nothing
+                            // shown (probe Q6, K501, K504), of the right
+                            // or the middle it leaves the wait the first
+                            // press started, the right press going on to
+                            // the List's context menu (probe Q11,
+                            // K552). A press on the disabled row pairs
+                            // and spends a pair as any other (K550).
+                            let delegate = list.delegate_mut();
+                            let last = delegate.last_press.map(|seen| seen.on((at, 0)));
+                            delegate.last_press = last;
+                            let double = if stated {
+                                last.is_some_and(|seen| seen.doubled())
+                            } else {
+                                event.click_count == 2
+                            };
+                            if double && !disabled {
+                                if left {
+                                    end_list_wait(list);
+                                }
+                                list.focus(window, cx);
+                                cx.notify();
+                                return left;
+                            }
+                            if !disabled {
+                                start_list_wait(list, window, cx);
+                            }
+                            let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
+                            // Control on the chosen row unselects it at the
+                            // release over it, as KDE's views that select
+                            // one row (probe Q11, K554).
+                            if control && chosen && !disabled {
+                                list.delegate_mut().unselect = Some((at, event.button));
+                                list.focus(window, cx);
+                                cx.notify();
+                                return left;
+                            }
                             if !left && !disabled {
                                 let ix = IndexPath::default().row(at);
                                 list.set_selected_index(Some(ix), window, cx);
@@ -1906,20 +2133,24 @@ impl ListDelegate for SampleListDelegate {
                                 cx.notify();
                                 return false;
                             }
-                            if !(left && (control || disabled)) {
+                            if !(left && disabled) {
                                 return false;
                             }
-                            let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
-                            if chosen && !disabled {
-                                list.set_selected_index(None, window, cx);
-                            }
-                            if chosen || disabled {
-                                list.focus(window, cx);
-                                cx.notify();
-                            }
-                            chosen || disabled
+                            list.focus(window, cx);
+                            cx.notify();
+                            true
                         })
                         .unwrap_or(false)
+                    },
+                ))
+                .on_release(Rc::new(
+                    move |event: &gpui::MouseUpEvent, window: &mut Window, cx: &mut App| {
+                        let _ = released.update(cx, |list, cx| {
+                            if list.delegate_mut().unselect.take() == Some((at, event.button)) {
+                                list.set_selected_index(None, window, cx);
+                                cx.notify();
+                            }
+                        });
                     },
                 ))
         };
@@ -1943,11 +2174,34 @@ impl ListDelegate for SampleListDelegate {
             });
             return;
         }
+        // Escape's clearing is kept from the row (`escaping`), and the row
+        // put back is selected again with the current row left where it is.
+        #[cfg(feature = "widgets")]
+        if self.escaping {
+            if ix.is_some() {
+                self.escaping = false;
+                self.selected = ix.map(|i| i.row);
+            }
+            return;
+        }
         self.selected = ix.map(|i| i.row);
         #[cfg(feature = "widgets")]
         if let Some(ix) = ix {
             self.current.chosen(ix.row, 0);
         }
+    }
+
+    #[cfg(feature = "widgets")]
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<ListState<Self>>) {
+        if !self.escaping {
+            return;
+        }
+        let back = self.selected.map(|row| IndexPath::default().row(row));
+        cx.defer_in(window, move |list, window, cx| {
+            list.set_selected_index(back, window, cx);
+            list.delegate_mut().escaping = false;
+            cx.notify();
+        });
     }
 
     fn perform_search(

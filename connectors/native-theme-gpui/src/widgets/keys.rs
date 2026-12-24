@@ -14,7 +14,7 @@ use std::rc::Rc;
 use gpui::{
     App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, NoAction, Window,
 };
-use gpui_base::actions::{SelectFirst, SelectLast};
+use gpui_base::actions::{Confirm, SelectFirst, SelectLast};
 
 /// A closed drop-down's trigger.
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
@@ -36,6 +36,9 @@ pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
+/// A menu bar holding a title lit with no menu, which Escape clears and
+/// Left and Right leave for a neighbour's menu.
+pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
 /// A push button, which Enter presses in a dialog too (kde-more.md K234).
@@ -46,13 +49,17 @@ pub(super) const LINK: &str = "NativePresses";
 /// button; they claim no key.
 pub(super) const ACCEPT: &str = "NativeDialogAccept";
 pub(super) const CLOSE: &str = "NativeDialogClose";
+/// A dialog of ours, which Control with Enter accepts from wherever its
+/// focus is, a text area's too, as the shortcut KDE's dialog gives its
+/// accepting button (probe Q16, K585, K586).
+pub(super) const DIALOG: &str = "NativeDialog";
 
 /// A number field, KDE's spin box, which steps by Page Up and Page Down
 /// and by Up and Down with the step modifier.
 pub(super) const SPIN: &str = "NativeSpin";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 14] = [
+const CLAIMED: [(&str, &[&str]); 15] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -82,6 +89,10 @@ const CLAIMED: [(&str, &[&str]); 14] = [
     ),
     ("NativeSubmenu", &["escape"]),
     ("NativeSearchPanel", &["escape"]),
+    (
+        "NativeMenuBar",
+        &["escape", "left", "right", "up", "down", "enter", "space"],
+    ),
     (
         "NativeSidebar",
         &[
@@ -173,7 +184,7 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     // A context that did not parse binds no key, where no context would
     // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
-    // counts the steps and the table's ends and row.
+    // counts the steps, the table's ends and row and the dialog's key.
     let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
         .map(Rc::new)
@@ -217,7 +228,22 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
                     KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
                 })
         });
-    claimed.chain(steps).chain(ends).chain(row).collect()
+    // A text field's own binding of the key runs first and hands it on
+    // (`input/base/state.rs`, `enter`), so this one runs after it.
+    let dialog = KeyBindingContextPredicate::parse(DIALOG)
+        .ok()
+        .map(Rc::new)
+        .into_iter()
+        .map(|dialog| {
+            let action = Box::new(Confirm { secondary: true });
+            KeyBinding::load("secondary-enter", action, Some(dialog), false, None, cx)
+        });
+    claimed
+        .chain(steps)
+        .chain(ends)
+        .chain(row)
+        .chain(dialog)
+        .collect()
 }
 
 /// Binds the keys of every context, once for the application. A control
@@ -277,6 +303,6 @@ mod tests {
     fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
-        assert!(matches!(bound, Ok(n) if n == keys + 8));
+        assert!(matches!(bound, Ok(n) if n == keys + 9));
     }
 }

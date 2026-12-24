@@ -4,7 +4,7 @@
 
 use gpui::{
     AnyElement, App, Div, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement, RenderOnce, StyleRefinement, Styled, Window, div,
+    MouseButton, ParentElement, RenderOnce, StyleRefinement, Styled, Window, canvas, div,
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::StyledExt as _;
@@ -94,8 +94,11 @@ impl ViewFrame {
     /// state: the caller gives their rows, headers and scroll bars theirs
     /// ([`ListRow::view_disabled`](super::ListRow::view_disabled),
     /// [`TableParts::disabled`](super::TableParts::disabled),
-    /// [`ScrollBars::disabled`](super::ScrollBars::disabled)), and the wheel
-    /// still scrolls them.
+    /// [`ScrollBars::disabled`](super::ScrollBars::disabled)). The frame
+    /// stops the wheel turned over them, so they keep their place as a
+    /// disabled Qt view does (kde-more.md K470); the scroll area round the
+    /// view does not move either, where Qt's does: their scrolling is the
+    /// kit's, which the connector can only stop (limits L238).
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -146,6 +149,37 @@ fn unpressed(content: Div) -> Div {
                 window.prevent_default();
                 cx.stop_propagation();
             }),
+    )
+}
+
+/// `content`, its children not given yet, with a box laid before the
+/// children it is given after it, so beneath them in paint and hit order,
+/// that stops the wheel turned over it in the capture phase
+/// of the wheel's dispatch, before the view's own scrolling takes it
+/// (gpui-base's `ScrollableMask`, which gpui-component's table lays over its
+/// rows, moves in that phase after it), so a disabled view keeps its place
+/// as a disabled Qt view does (kde-more.md K470). The area round the view,
+/// whose step gpui-base takes in that phase too, after its children, does
+/// not move either, where Qt's scrolls (limits L238). The children over the
+/// box leave it in the hit test, as their hitboxes do not block
+/// (`HitboxBehavior::Normal`).
+fn wheel_stopped(content: Div) -> Div {
+    content.child(
+        canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            |_, hitbox, window, _| {
+                window.on_mouse_event(move |_: &gpui::ScrollEvent, phase, window, cx| {
+                    if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window)
+                    {
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
     )
 }
 
@@ -284,6 +318,7 @@ impl RenderOnce for ViewFrame {
             return div()
                 .flex()
                 .flex_col()
+                .when(disabled, wheel_stopped)
                 .children(self.children)
                 .when(disabled, unpressed)
                 .refine_style(&self.style)
@@ -329,6 +364,7 @@ impl RenderOnce for ViewFrame {
                     .when_some(room.cut, |content, radii| {
                         rounded(content.overflow_hidden(), radii)
                     })
+                    .when(disabled, wheel_stopped)
                     .children(self.children)
                     .when(disabled, unpressed),
             )

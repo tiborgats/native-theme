@@ -554,6 +554,112 @@ fn the_grid_follows_grid_shown(cx: &mut TestAppContext) {
     }
 }
 
+/// K152 below scale 1: the grid's line on logical column X is one device
+/// column on floor(s × (X + 0.5)) at the share s of its colour, in both
+/// directions (the ruling on scales below 1, rule A; its second amendment,
+/// items 1 and 2): X 101 gives 91, 76 and 50 at 0.9, 0.75 and 0.5, X 122
+/// gives 110, 91 and 61, and 30 and 20 for X 101 at 0.3 and 0.2. At 1 the
+/// line is the cell's last logical column, at the whole colour.
+#[test]
+fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
+    use crate::widgets::table_parts::grid_line;
+    let cell = |left: f32, right: f32| {
+        Bounds::from_corners(point(px(left), px(30.)), point(px(right), px(60.)))
+    };
+    for (column, columns) in [
+        (
+            101.,
+            [(0.9, 91.), (0.75, 76.), (0.5, 50.), (0.3, 30.), (0.2, 20.)],
+        ),
+        (
+            122.,
+            [(0.9, 110.), (0.75, 91.), (0.5, 61.), (0.3, 36.), (0.2, 24.)],
+        ),
+    ] {
+        for (scale, at) in columns {
+            for (rtl, whole) in [
+                (false, cell(column - 40., column + 1.)),
+                (true, cell(column, column + 41.)),
+            ] {
+                let (line, share) = grid_line(whole, rtl, scale);
+                let device = [line.left(), line.right()].map(|v| (f32::from(v) * scale).round());
+                assert_eq!(device, [at, at + 1.], "X {column} at {scale}, rtl {rtl}");
+                assert_eq!(share, scale, "X {column} at {scale}: the share");
+                assert_eq!((line.top(), line.bottom()), (px(30.), px(60.)));
+            }
+        }
+    }
+    let (line, share) = grid_line(cell(61., 102.), false, 1.0);
+    assert_eq!(
+        (line.left(), line.right(), share),
+        (px(101.), px(102.), 1.0)
+    );
+}
+
+/// Above scale 1 the grid's line down a cell is as wide as gpui lays a
+/// length of 1: 1 device pixel at 1.5 and 2 at 2.5, ending at the cell's
+/// right edge, where the quad's edges snapped each made it 2 and 3 (review
+/// 15, M4; the ruling on scales below 1 leaves every site at w × s ≥ 1 as
+/// it was).
+#[gpui::test]
+fn above_scale_one_the_grids_line_keeps_its_laid_width(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let grid = crate::hsla(kde.list.grid_color);
+    let (_, cx) = parted_window(cx, |_| {}, sorting(None, false));
+    for (scale, wide) in [(1.5_f32, 1.0_f32), (2.5, 2.0)] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let cell = whole_cell(bounds(cx, PARTED_CELLS[0][0]));
+        let right = (f32::from(cell.right()) * scale).round();
+        let middle = cell.center().y.scale(scale);
+        let lines: Vec<_> = quads_within(cx, cell)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(grid))
+            .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+            .map(|q| [q.bounds.left().0, q.bounds.right().0].map(f32::round))
+            .collect();
+        assert_eq!(lines, [[right - wide, right]], "at {scale}");
+    }
+}
+
+/// K308: a selected row leaves the grid as it is, focused and not: its cells
+/// keep their lines in `list.grid_color` down their right edges and along
+/// the row, and no border of another colour lies on them.
+#[gpui::test]
+fn a_selected_row_leaves_the_grid_line_as_it_is(cx: &mut TestAppContext) {
+    for focused in [true, false] {
+        let options = PartedOptions {
+            selected_row: Some(1),
+            focused,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window(cx, |_| {}, options);
+        let grid = crate::hsla(r.list.grid_color);
+        for name in PARTED_CELLS[1] {
+            let cell = bounds(cx, name);
+            assert!(right_line(cx, cell, grid), "focused {focused}: down {name}");
+            assert!(
+                lower_line(cx, cell, grid),
+                "focused {focused}: along {name}"
+            );
+            let others: Vec<_> = quads_within(cx, whole_cell(cell))
+                .into_iter()
+                .filter(|q| q.border_color != grid)
+                .filter(|q| {
+                    let w = q.border_widths;
+                    q.border_color.a > 0.0
+                        && [w.top, w.right, w.bottom, w.left].iter().any(|w| w.0 > 0.0)
+                })
+                .map(|q| (q.bounds, q.border_color))
+                .collect();
+            assert!(
+                others.is_empty(),
+                "focused {focused}: {name} lined {others:?}"
+            );
+        }
+    }
+}
+
 /// Stripes where `list.alternate_rows` is stated `true` alone: not under
 /// kde-breeze (K76), nor where it is unstated.
 #[test]
@@ -685,6 +791,55 @@ fn the_header_answers_the_pointer_only_where_it_sorts(cx: &mut TestAppContext) {
             sorting,
             "sorting {sorting}: the hovered fill"
         );
+    }
+}
+
+/// Below scale 1 kde-breeze's header separator, 1 wide, is one device
+/// column at the scale's share of its colour, the section's last device
+/// column (`QHeaderView` draws an inner one on floor(s × x), x its logical
+/// column: kde-more.md K163, on 74 and 49 for x 99 at 0.75 and 0.5; probe
+/// F5, the ruling on scales below 1, its third amendment, item 5); gpui lays
+/// the section's end where its layout rounds it.
+#[gpui::test]
+fn below_scale_one_the_header_separator_is_one_device_column_at_the_scale(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let separator = crate::fill_of(
+        &kde.list.header_separator(native_theme::WidgetState::NONE),
+        "list.header_separator",
+    )
+    .ok()
+    .flatten();
+    let Some(separator) = separator else {
+        panic!("kde-breeze states the header's separator");
+    };
+    for scale in [0.75_f32, 0.5] {
+        let (_, cx) = parted_window(cx, |_| {}, sorting(None, false));
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        let end = (f32::from(head.right()) * scale).round();
+        let want = Hsla {
+            a: separator.a * scale,
+            ..separator
+        };
+        // Across the header, the header's lower line (its frame) in the
+        // same colour.
+        let lines: Vec<_> = quads_within(cx, head)
+            .iter()
+            .filter(|q| {
+                q.bounds.size.height > q.bounds.size.width
+                    && q.background
+                        .as_solid()
+                        .is_some_and(|c| (c.h, c.s, c.l) == (separator.h, separator.s, separator.l))
+            })
+            .map(|q| {
+                (
+                    [q.bounds.left().0, q.bounds.right().0].map(f32::round),
+                    q.background.as_solid(),
+                )
+            })
+            .collect();
+        assert_eq!(lines, [([end - 1., end], Some(want))], "at {scale}");
     }
 }
 
@@ -985,6 +1140,147 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
         !filled_over(cx, head, pressed).is_empty(),
         "the held cell is not at list.header(PRESSED)"
     );
+}
+
+/// Review 20 of the gpui lane, M3: a hovered section's line and a selected
+/// column's show over the section's own fill as KDE draws them there, light
+/// #b2c5ce (kde-more.md K152). A pin of K152's composite: kde-breeze's
+/// `list.header_separator` is one see-through colour at every state but
+/// DISABLED, which the section already laid after its fill before it took
+/// its line by its state; that it takes it so is
+/// `each_sections_line_takes_its_own_states_separator`'s.
+#[gpui::test]
+fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let hovering = sorting(None, true);
+    let selecting = PartedOptions {
+        selected_head: true,
+        ..PartedOptions::default()
+    };
+    for (what, options, state) in [
+        ("hovered", hovering, WidgetState::HOVER),
+        ("selected", selecting, WidgetState::SELECTED),
+    ] {
+        let hover = state == WidgetState::HOVER;
+        let (r, cx) = parted_window(cx, |_| {}, options);
+        let fill = stated_fill(&r.list.header(table_query(state)), "list.header");
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        if hover {
+            cx.simulate_mouse_move(head.center(), None, Modifiers::default());
+            redraw(cx);
+            // Past `list.header`'s transition.
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(400));
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            redraw(cx);
+        }
+        let drawn = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let quads = scene_quads(window);
+            let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
+            let (at, line) = quads.iter().enumerate().rev().find(|(_, q)| {
+                q.bounds.right() == edge
+                    && q.bounds.size.height > q.bounds.size.width
+                    && q.bounds.top() <= middle
+                    && q.bounds.bottom() >= middle
+            })?;
+            let centre = line.bounds.center();
+            let under = quads[..at]
+                .iter()
+                .rev()
+                .find(|q| q.bounds.contains(&centre) && q.background.as_solid().is_some())?;
+            Some((line.background.as_solid()?, under.background.as_solid()?))
+        });
+        let Some((line, under)) = drawn else {
+            panic!("{what}: no section line over a fill: {drawn:?}");
+        };
+        assert_eq!(under, fill, "{what}: the fill under the line");
+        assert_eq!(
+            format!("#{:06x}", super::laid_over(line, under)),
+            "#b2c5ce",
+            "{what}: the line over the fill"
+        );
+    }
+}
+
+/// Review 21 of the gpui lane, M1: a section's line is
+/// `list.header_separator` at the look the section's frame shows, at rest,
+/// hovered or pressed, and at `SELECTED` in a selected column's section.
+/// kde-breeze states one colour at all four, so the theme is patched to
+/// state an opaque red hovered, green pressed and blue selected.
+#[gpui::test]
+fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch, WidgetState};
+    let (red, green, blue) = (
+        Color::rgb(1.0, 0.0, 0.0),
+        Color::rgb(0.0, 1.0, 0.0),
+        Color::rgb(0.0, 0.0, 1.0),
+    );
+    let patch = |r: &mut native_theme::ResolvedTheme| {
+        for (state, colour) in [
+            (WidgetState::HOVER, red),
+            (WidgetState::PRESSED, green),
+            (WidgetState::SELECTED, blue),
+        ] {
+            r.apply_patch(
+                &ThemePatch::new().list(
+                    ListRule::new()
+                        .states(state)
+                        .header_separator(PartPatch::new().fill(Paint::Solid(colour))),
+                ),
+            );
+        }
+    };
+    let selecting = PartedOptions {
+        selected_head: true,
+        ..PartedOptions::default()
+    };
+    for (what, options, pointer, want) in [
+        ("at rest", sorting(None, true), None, None),
+        ("hovered", sorting(None, true), Some(false), Some(red)),
+        ("pressed", sorting(None, true), Some(true), Some(green)),
+        ("selected", selecting, None, Some(blue)),
+    ] {
+        let (r, cx) = parted_window(cx, patch, options);
+        let want = match want {
+            Some(colour) => crate::hsla(colour),
+            None => stated_fill(
+                &r.list.header_separator(table_query(WidgetState::NONE)),
+                "list.header_separator",
+            ),
+        };
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        if let Some(press) = pointer {
+            cx.simulate_mouse_move(head.center(), None, Modifiers::default());
+            if press {
+                cx.simulate_mouse_down(
+                    head.center(),
+                    gpui::MouseButton::Left,
+                    Modifiers::default(),
+                );
+            }
+            redraw(cx);
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(400));
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            redraw(cx);
+        }
+        let line = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
+            scene_quads(window)
+                .into_iter()
+                .rev()
+                .find(|q| {
+                    q.bounds.right() == edge
+                        && q.bounds.size.height > q.bounds.size.width
+                        && q.bounds.top() <= middle
+                        && q.bounds.bottom() >= middle
+                })
+                .and_then(|q| q.background.as_solid())
+        });
+        assert_eq!(line, Some(want), "{what}: the section's line");
+    }
 }
 
 /// G7 review, should 5's trial: inside a [`TableLayer`] a header cell's
@@ -1288,6 +1584,50 @@ fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
     }
 }
 
+/// Below scale 1 the hovered cell is KDE's one antialiased rectangle (probe
+/// G8, K449; K217): Highlight #3daee9 filled at 0.3 and its pen at 0.8 by
+/// model T, cut by the cell's device clip. gpui lays the cell's edge on a
+/// device pixel, where the pixel inside the edge holds the whole fill and
+/// half the pen's device-wide box, s / 2 × 0.8: 0.36, 0.32, 0.30, 0.28, 0.24
+/// and 0.20 at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, the pen's alpha KDE's pixels
+/// give at a whole place. Over white, within two steps. Official GPUI only,
+/// whose scene is in paint order.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn below_scale_one_a_hovered_cells_edge_is_kdes_half_pen(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    let options = PartedOptions {
+        focused: true,
+        borderless: true,
+        ..PartedOptions::default()
+    };
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    let highlight = [0x3d_u8, 0xae, 0xe9].map(f32::from);
+    for (scale, pen) in [
+        (0.9_f32, 0.36_f32),
+        (0.8, 0.32),
+        (0.75, 0.30),
+        (0.7, 0.28),
+        (0.6, 0.24),
+        (0.5, 0.20),
+    ] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let cell = bounds(cx, PARTED_CELLS[0][0]);
+        cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+        redraw(cx);
+        let left = (f32::from(bounds(cx, TABLE).left()) * scale).round();
+        let y = (f32::from(cell.center().y) * scale).floor() + 0.5;
+        let over = 1.0 - (1.0 - 0.3) * (1.0 - pen);
+        let want = highlight
+            .map(|h| (255.0 + (h - 255.0) * over).round() as u32)
+            .into_iter()
+            .fold(0, |rgb, c| rgb << 8 | c);
+        let got = composited(cx, left + 0.5, y, gpui::white());
+        assert!(near(got, want), "scale {scale}: {got:02x?}, not {want:06x}");
+    }
+}
+
 /// K248: a section that holds a selected cell is titled in bold, as
 /// kde-breeze states `list.header_label(SELECTED)`; one that holds none in
 /// the weight at rest. GPUI Fast only.
@@ -1412,4 +1752,138 @@ fn a_selected_rows_cells_take_the_selected_text(base: &mut TestAppContext) {
         !other.is_empty() && other.iter().all(|&c| c != chosen),
         "a row not selected in the selected text's colour: {other:?}"
     );
+}
+
+/// A striped table of one column and six rows.
+struct Striped {
+    parts: TableParts,
+}
+
+impl TableDelegate for Striped {
+    fn columns_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        6
+    }
+
+    fn column(&self, _: usize, _: &App) -> Column {
+        Column::new("c", "").width(px(120.))
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.row(row_ix, div().id(("row", row_ix)), false)
+    }
+
+    fn render_td(
+        &mut self,
+        _: usize,
+        _: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        self.parts.cell("", false)
+    }
+}
+
+/// K508 (probe Q6), grid off: the device row that holds the edge between two
+/// alternating rows is wholly one row's colour at 0.75 and 0.6, never a
+/// blend. gpui lays each row's box on whole device pixels, its height too
+/// (limits, 'gpui, every widget below scale 1'), also where the table is
+/// scrolled by part of a pixel, so a stripe's edges lie between two device
+/// rows and none holds two rows' colours: the stripe is drawn as a box of
+/// whole device rows. At 0.6 a row 30 high is 18 device rows, and the
+/// stripe lies on the rows Qt fills (`native_theme::qt_aliased_rect`); at
+/// 0.75 gpui lays it 22 high where Qt's rows are 22.5 on average, so the
+/// second row's stripe lies on 44 to 65 where Qt's lies on 45 to 67
+/// (recorded here; that row's). The two differ by what gpui's rows and
+/// header round away above that row, the header's own rounding with them,
+/// not by one row's height.
+#[gpui::test]
+fn below_scale_one_each_device_row_is_one_rows_colour(base: &mut TestAppContext) {
+    use gpui_component::Sizable as _;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.grid_shown = Some(false);
+    let query = native_theme::ListQuery::new(native_theme::WidgetState::NONE).alternate(true);
+    let Ok(Some(stripe)) = crate::fill_of(&r.list.row(query), "list.row") else {
+        panic!("kde-breeze states the alternate row's fill");
+    };
+    // (scale, the second row's device rows as gpui lays them).
+    for (scale, laid) in [(0.75_f32, [44.0_f32, 66.0]), (0.6, [36.0, 54.0])] {
+        let parts = TableParts::new(&r, gpui_component::Size::Small)
+            .expect("the parts map")
+            .striped(true);
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |window, cx| {
+                let parts = parts.clone();
+                let state = window.use_keyed_state("striped", cx, |window, cx| {
+                    TableState::new(Striped { parts }, window, cx)
+                });
+                div()
+                    .w(px(150.))
+                    .h(px(115.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        DataTable::new(&state)
+                            .bordered(false)
+                            .stripe(true)
+                            .with_size(gpui_component::Size::Small)
+                            .into_any_element(),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        // The device rows of each stripe drawn.
+        let stripes = |cx: &mut VisualTestContext| -> Vec<[f32; 2]> {
+            cx.update(|window, _| scene_read::scene_quads(window))
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(stripe))
+                .map(|q| [q.bounds.top().0, q.bounds.bottom().0])
+                .collect()
+        };
+        assert_eq!(stripes(cx), [laid], "at {scale}");
+        // Qt's rows of the second row, 60 to 90 below the table's top.
+        let qt = native_theme::qt_aliased_rect(
+            f64::from(scale),
+            [0.0, f64::from(scale) * 60.0],
+            [150.0, 30.0],
+            false,
+            None,
+            Some([200, 200]),
+        )
+        .and_then(|painted| painted.fill)
+        .map(|fill| [fill.top as f32, fill.bottom as f32 + 1.0]);
+        let want = if scale == 0.75 { [45.0, 68.0] } else { laid };
+        assert_eq!(qt, Some(want), "Qt's at {scale}");
+        // Scrolled by part of a device pixel.
+        let at = point(px(40.), px(60.));
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-1.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        cx.simulate_mouse_move(point(px(140.), px(200.)), None, gpui::Modifiers::default());
+        redraw(cx);
+        let scrolled = stripes(cx);
+        assert!(
+            !scrolled.is_empty()
+                && scrolled != [laid]
+                && scrolled.iter().flatten().all(|edge| edge.fract() == 0.0),
+            "scrolled at {scale}: {scrolled:?}"
+        );
+    }
 }

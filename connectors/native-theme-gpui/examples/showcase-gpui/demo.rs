@@ -929,7 +929,9 @@ impl MenuBar {
         let bar = cx.new(|cx| {
             // The row draws the bar's fill, its own padding included
             // (`menu_bar`); in the title bar the title bar's shows through.
-            let mut bar = widgets::MenuBar::of(crate::chrome::menus(), cx).unfilled();
+            let mut bar = widgets::MenuBar::of(crate::chrome::marked(crate::chrome::menus()), cx)
+                .unfilled()
+                .mnemonics();
             bar.part_bounds(Rc::new(move |part, bounds, window, cx| {
                 if let Some(id) = menu_part_element(part) {
                     #[cfg(test)]
@@ -959,7 +961,8 @@ impl MenuBar {
         self.bar.read(cx).open_menu().map(|(ix, _)| ix)
     }
 
-    /// Opens the menu titled `name`, compared without case (`--open-menu`);
+    /// Opens the menu titled `name`, compared without case and with the
+    /// title's mnemonic marks stripped, as it shows (`--open-menu`);
     /// an error naming the menus where none is titled so, and for every name
     /// where `menus_are_the_systems`: the macOS system menu bar holds the
     /// menus there, and the window draws none
@@ -972,8 +975,9 @@ impl MenuBar {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let bar = self.bar.read(cx);
-        let titles: Vec<SharedString> = (0..bar.len())
-            .filter_map(|ix| bar.title_of(ix).cloned())
+        let titles: Vec<String> = (0..bar.len())
+            .filter_map(|ix| bar.title_of(ix))
+            .map(|title| native_theme::fonts::qt_strip_mnemonics(title).into_owned())
             .collect();
         let names: Vec<&str> = titles.iter().map(|title| title.as_ref()).collect();
         let name =
@@ -7567,8 +7571,9 @@ pub(crate) fn editor_scroll_bar(
 /// own handle in place of gpui-base's (`widgets::ScrollBars`), its current
 /// row moved by the keys as a Qt view's (`support::list_key`, kde-more.md
 /// K271, K275, K277): the List's Up and Down, Home, End, Page Up, Page
-/// Down and Space, each with Control too, and Control with Left or Right,
-/// which with no current row choose the first (KA1-15); a press in it of
+/// Down and Space, each with Control too, and Left and Right with Control
+/// or without, which with no current row choose the first (K293, K349)
+/// and with one do nothing; a press in it of
 /// any button on no enabled row, on the empty part, a scroll bar or a
 /// disabled row, keeps the current row and makes none current where none
 /// is, as it gives the List the focus.
@@ -7597,12 +7602,69 @@ fn list_with_bars(
         }
     };
     let (up, down, keyed) = (on(CurrentKey::Up), on(CurrentKey::Down), state.downgrade());
+    let (escaped, escape_focus) = (state.downgrade(), state.focus_handle(cx));
     let pressed = state.downgrade();
+    // Any key the List receives with the focus, a lone modifier pressed too,
+    // ends the wait a press started (`support::end_list_wait`, kde-more.md
+    // K363); a modifier let go of, as after a Control+click, does not
+    // (probe G4, K444: 5 of 5 releases left the wait running).
+    let (typed, typed_alone) = (state.downgrade(), state.downgrade());
+    let (focus, alone_focus) = (state.focus_handle(cx), state.focus_handle(cx));
+    let held = std::rc::Rc::new(std::cell::Cell::new(gpui::Modifiers::none()));
+    let pressed_held = held.clone();
+    // Painted after the List, whose layout has then clamped its scroll: a
+    // scroll since the wait last saw it ends the wait
+    // (`support::list_drawn`).
+    let drawn = state.downgrade();
+    let seen = gpui::canvas(
+        |_, _, _| {},
+        move |_, (), window, cx| {
+            let scale = window.scale_factor();
+            let _ = drawn.update(cx, |list, _| crate::support::list_drawn(list, scale));
+        },
+    )
+    .absolute()
+    .size_0();
     div()
         .size_full()
         .child(bars)
+        .child(seen)
+        .capture_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+            // Tab and Shift+Tab take the focus out of the List, the
+            // window's keys, not the List's; Ctrl+Tab is the List's.
+            let m = event.keystroke.modifiers;
+            let leaves = event.keystroke.key == "tab" && !m.control && !m.alt && !m.platform;
+            if !leaves && focus.contains_focused(window, cx) {
+                let _ = typed.update(cx, |list, _| crate::support::end_list_wait(list));
+            }
+        })
+        .on_modifiers_changed(move |event: &gpui::ModifiersChangedEvent, window, cx| {
+            let before = held.replace(event.modifiers);
+            let added = crate::support::modifier_added(before, event.modifiers);
+            if added && alone_focus.contains_focused(window, cx) {
+                let _ = typed_alone.update(cx, |list, _| crate::support::end_list_wait(list));
+            }
+        })
         .capture_action(move |_: &SelectUp, window, cx| up(window, cx))
         .capture_action(move |_: &SelectDown, window, cx| down(window, cx))
+        // Escape changes neither the current row nor the selection, and
+        // the List keeps the focus, as KDE's views do (kde-more.md
+        // K381), where the List clears its selection
+        // (`ListState::on_action_cancel`); the delegate keeps it
+        // (`SampleListDelegate::escaping`), and Escape goes on to what holds
+        // the List, as the List lets it: a dialog round it closes, as KDE's
+        // does (probe G5, K445: 27 of 27, the current row and the
+        // selection kept).
+        .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| {
+            if !escape_focus.contains_focused(window, cx) {
+                return;
+            }
+            let _ = escaped.update(cx, |list, _| {
+                if list.selected_index().is_some() {
+                    list.delegate_mut().escaping = true;
+                }
+            });
+        })
         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
             let stroke = &event.keystroke;
             let m = stroke.modifiers;
@@ -7617,6 +7679,8 @@ fn list_with_bars(
                 ("pagedown", false) => CurrentKey::PageDown,
                 ("space", false) => CurrentKey::Space,
                 ("space", true) => CurrentKey::ControlSpace,
+                ("left", false) => CurrentKey::Left,
+                ("right", false) => CurrentKey::Right,
                 ("up", true) => CurrentKey::ControlUp,
                 ("down", true) => CurrentKey::ControlDown,
                 ("left", true) => CurrentKey::ControlLeft,
@@ -7632,8 +7696,12 @@ fn list_with_bars(
             });
             cx.stop_propagation();
         })
-        .capture_any_mouse_down(move |_, _, cx| {
-            let _ = pressed.update(cx, |list, _| list.delegate_mut().current.pressed());
+        .capture_any_mouse_down(move |event: &gpui::MouseDownEvent, _, cx| {
+            pressed_held.set(event.modifiers);
+            let _ = pressed.update(cx, |list, cx| {
+                list.delegate_mut().current.pressed();
+                crate::support::list_pressed(list, event, cx);
+            });
         })
 }
 
@@ -7699,12 +7767,19 @@ pub(crate) struct ListRow {
     /// What a press on the row does (`on_press`).
     #[cfg(feature = "widgets")]
     on_press: Option<RowPress>,
+    /// What a release over the row does (`on_release`).
+    #[cfg(feature = "widgets")]
+    on_release: Option<RowRelease>,
 }
 
 /// What a press on a [`ListRow`] does: whether the row took it, the List
 /// then getting none.
 #[cfg(feature = "widgets")]
 pub(crate) type RowPress = Rc<dyn Fn(&gpui::MouseDownEvent, &mut Window, &mut App) -> bool>;
+
+/// What a release over a [`ListRow`] does, before the List hears it.
+#[cfg(feature = "widgets")]
+pub(crate) type RowRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut Window, &mut App)>;
 
 impl ListRow {
     pub(crate) fn new(
@@ -7728,6 +7803,8 @@ impl ListRow {
             current: false,
             #[cfg(feature = "widgets")]
             on_press: None,
+            #[cfg(feature = "widgets")]
+            on_release: None,
         }
     }
 
@@ -7736,6 +7813,13 @@ impl ListRow {
     #[cfg(feature = "widgets")]
     pub(crate) fn on_press(mut self, pressed: RowPress) -> Self {
         self.on_press = Some(pressed);
+        self
+    }
+
+    /// What a release over the row does, before the List hears it.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn on_release(mut self, released: RowRelease) -> Self {
+        self.on_release = Some(released);
         self
     }
 
@@ -8107,8 +8191,10 @@ impl ListRow {
             }
         }
         // A press the row takes itself gets no click from the List, which
-        // would select the row.
-        let on_press = self.on_press;
+        // would select the row: the List's listeners lie on the row's
+        // parent, so the row hears the press first as it bubbles. A scroll
+        // bar floating over the row hears it before the row and keeps it.
+        let (on_press, on_release) = (self.on_press, self.on_release);
         Ok(div()
             .flex()
             .flex_col()
@@ -8116,11 +8202,14 @@ impl ListRow {
             .info(&self.ui, SharedString::from(id.clone()), row_info)
             .w_full()
             .when_some(on_press, |row, pressed| {
-                row.capture_any_mouse_down(move |event, window, cx| {
+                row.on_any_mouse_down(move |event, window, cx| {
                     if pressed(event, window, cx) {
                         cx.stop_propagation();
                     }
                 })
+            })
+            .when_some(on_release, |row, released| {
+                row.capture_any_mouse_up(move |event, window, cx| released(event, window, cx))
             })
             .debug_selector(move || id))
     }

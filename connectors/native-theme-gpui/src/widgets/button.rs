@@ -4,6 +4,8 @@
 //! `Button`, which brings the activation, the focus and the role and draws
 //! nothing.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
@@ -11,6 +13,7 @@ use gpui::{
     prelude::FluentBuilder as _, px, rems,
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
+use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::icons::{IconData, IconSet};
 use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
 
@@ -468,7 +471,7 @@ pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>
     sides.map(|side| side.map(|(_, width)| width.max(0.0)))
 }
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
 /// a variant's own where the theme states one (`ButtonQuery`), on
@@ -522,6 +525,13 @@ pub struct Button {
     takes_focus: bool,
     bare: bool,
     menu: Option<super::menu::Build>,
+    /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
+    mnemonics: bool,
+    /// The character its label marked, read before the marks are stripped.
+    mark: Option<char>,
+    /// Its label as written where it marked a character, for the line
+    /// under the mark.
+    written: Option<SharedString>,
 }
 
 impl Button {
@@ -551,6 +561,9 @@ impl Button {
             takes_focus: false,
             bare: false,
             menu: None,
+            mnemonics: false,
+            mark: None,
+            written: None,
         }
     }
 
@@ -665,7 +678,27 @@ impl Button {
     /// What a press does.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Box::new(f));
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+
+    /// Reads its label as KDE's Qt reads it: `&x` marks x as its mnemonic
+    /// and `&&` is a literal `&` (`native_theme::fonts::qt_mnemonic`), the
+    /// label shown with its marks stripped. Where the theme states a
+    /// mnemonic mode (`typography.mnemonic_underline`), Alt and its letter
+    /// clicks a push button wherever the focus is in its window, the focus
+    /// staying where it was; push buttons, other controls and menu titles
+    /// sharing the letter take their turns in the order they were made, the
+    /// controls before the titles, wrapping, a push button's turn giving it
+    /// the focus (kde-more.md K616, K621, K622, K644, K647 to K652, K660,
+    /// K661, K675, K679; `native_theme::fonts::mnemonic_in_window`). A disabled
+    /// or loading one neither reacts nor counts. A toolbar's button and one
+    /// with a [`menu`](Self::menu) show their label stripped and take no
+    /// key: no probe measured them. Without it the label shows as written,
+    /// `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.mnemonics = true;
         self
     }
 
@@ -790,7 +823,9 @@ impl Button {
                 button.key_context(keys::BUTTON)
             })
             .map(|button| match menu {
-                None => button.when_some(self.on_click, |button, f| button.on_click(f)),
+                None => button.when_some(self.on_click, |button, f| {
+                    button.on_click(move |event, window, cx| f(event, window, cx))
+                }),
                 Some(menu) => button
                     .aria_expanded(menu.is_open())
                     .when(menu.is_open(), |button| button.selected(true))
@@ -832,6 +867,13 @@ impl Styled for Button {
 
 impl RenderOnce for Button {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if self.mnemonics
+            && let Some(label) = self.label.take()
+        {
+            self.mark = super::mnemonic::mark_of(&label);
+            self.label = Some(super::mnemonic::shown(&label, true));
+            self.written = self.mark.map(|_| label);
+        }
         let menu = self
             .menu
             .take()
@@ -872,6 +914,26 @@ impl Button {
             .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        if self.mark.is_some() && !toolbar && menu.is_none() {
+            let control = MnemonicControl::new(
+                self.mark,
+                !(self.disabled || self.loading),
+                true,
+                MnemonicControlKind::Button,
+            );
+            let (click, own) = (self.on_click.clone(), focus.clone());
+            let act: super::mnemonic::Act = Rc::new(move |effect, window, cx| match effect {
+                MnemonicEffect::Click => {
+                    if let Some(click) = &click {
+                        click(&ClickEvent::default(), window, cx);
+                    }
+                }
+                MnemonicEffect::Focus => own.focus(window, cx),
+                _ => {}
+            });
+            let id = (self.id.clone(), "mnemonic");
+            super::mnemonic::offer(id, control, Some(&focus), act, window, cx);
+        }
         let open = menu.is_some_and(ButtonMenu::is_open);
         let focused = !no_focus
             && (focus.is_focused(window) || menu.is_some_and(|menu| menu.returns_to(&focus, cx)));
@@ -986,6 +1048,8 @@ impl Button {
             return Err(self.fallback(menu));
         };
         let labelled = self.label.is_some();
+        // The line under the mark where the mark takes its key.
+        let written = self.written.clone().filter(|_| !toolbar && menu.is_none());
         let base = self.base(&focus, no_focus);
         let Self {
             id,
@@ -1068,10 +1132,17 @@ impl Button {
                     .relative(),
             )
             // A push button's box is even where the theme says so (K180).
-            .child(if !toolbar && r.button.even_label_box == Some(true) {
-                super::paragraph::even_paragraph(label, font.line_gap)
-            } else {
-                super::paragraph::paragraph(label, font.line_gap)
+            .child({
+                let even = !toolbar && r.button.even_label_box == Some(true);
+                match &written {
+                    Some(written) => super::mnemonic::lined(
+                        written,
+                        super::paragraph::laid(label, font.line_gap, even),
+                        super::mnemonic::line_mode(cx),
+                    ),
+                    None if even => super::paragraph::even_paragraph(label, font.line_gap),
+                    None => super::paragraph::paragraph(label, font.line_gap),
+                }
             })
             .children(room)
             .children(

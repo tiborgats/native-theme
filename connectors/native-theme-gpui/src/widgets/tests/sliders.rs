@@ -246,6 +246,78 @@ fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppConte
     assert_eq!(root.size.height, px(23.), "K130: 20 and 3");
 }
 
+/// K130 and probe F4 below scale 1: a mark at logical x is one device
+/// column on floor(s × x), at the share s of its colour, x 10, 46 and 82 on
+/// K130's columns 9, 41, 73 at 0.9, 8, 36, 65 at 0.8, 7, 34, 61 at 0.75, 7,
+/// 32, 57 at 0.7, 6, 27, 49 at 0.6, 5, 23, 41 at 0.5 and 4, 18, 32 at 0.4;
+/// along it the device rows floor(s × u0) to floor(s × u1), F4's ends the
+/// same at every scale: below 14 to 22, on both sides 17 to 25, above 0 to
+/// 7 (F4's −1 cut to the slider's first row, where the mark is laid). The
+/// same rows and columns turned for a vertical slider; at 1 the laid box.
+#[test]
+fn below_scale_one_a_mark_is_one_device_column_at_the_scale() {
+    use crate::widgets::slider::mark_pen;
+    let columns = [
+        (0.9, [9., 41., 73.]),
+        (0.8, [8., 36., 65.]),
+        (0.75, [7., 34., 61.]),
+        (0.7, [7., 32., 57.]),
+        (0.6, [6., 27., 49.]),
+        (0.5, [5., 23., 41.]),
+        (0.4, [4., 18., 32.]),
+    ];
+    for (scale, at) in columns {
+        for (x, column) in [10., 46., 82.].into_iter().zip(at) {
+            for (u0, length) in [(14., 9.), (17., 9.), (0., 8.)] {
+                let device = |v: f32| (v * scale).floor();
+                let rows = [device(u0), device(u0 + length - 1.) + 1.];
+                for vertical in [false, true] {
+                    let laid = if vertical {
+                        Bounds::new(point(px(u0), px(x)), gpui::size(px(length), px(1.)))
+                    } else {
+                        Bounds::new(point(px(x), px(u0)), gpui::size(px(1.), px(length)))
+                    };
+                    let (line, share) = mark_pen(laid, length, vertical, scale);
+                    let [left, right, top, bottom] =
+                        [line.left(), line.right(), line.top(), line.bottom()]
+                            .map(|v| (f32::from(v) * scale).round());
+                    let (across, along) = if vertical {
+                        ([top, bottom], [left, right])
+                    } else {
+                        ([left, right], [top, bottom])
+                    };
+                    assert_eq!(across, [column, column + 1.], "x {x} at {scale}");
+                    assert_eq!(along, rows, "x {x}, u0 {u0} at {scale}");
+                    assert_eq!(share, scale, "the share at {scale}");
+                }
+            }
+        }
+    }
+    let laid = Bounds::new(point(px(46.), px(14.)), gpui::size(px(1.), px(9.)));
+    assert_eq!(mark_pen(laid, 9., false, 1.0), (laid, 1.0), "at 1");
+}
+
+/// At 0.5 each of a slider's twelve marks is painted, one device column at
+/// half its colour (K130, F4), on the place [`mark_pen`] gives from the
+/// box gpui laid it on.
+///
+/// [`mark_pen`]: crate::widgets::slider::mark_pen
+#[gpui::test]
+fn at_half_scale_every_mark_is_painted(cx: &mut TestAppContext) {
+    let (both, _) = ticked_window(cx, TickSide::Both);
+    both.simulate_scale_factor_change(0.5);
+    redraw(both);
+    for ix in 0..12 {
+        let mark = bounds(both, format!("native-slider-tick-{ix}").leak());
+        let (line, _) = crate::widgets::slider::mark_pen(mark, 9., false, 0.5);
+        let painted = painted_on(both, line);
+        assert!(
+            painted.is_some_and(|c| (c.a - 0.5).abs() < 1e-6),
+            "mark {ix}: {painted:?} on {line:?}"
+        );
+    }
+}
+
 /// K130: without marks a slider is the thumb's 20 of room across, its 18
 /// and its margin of 1 on each side, the rail centred, horizontal and
 /// vertical.

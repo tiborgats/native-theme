@@ -370,7 +370,8 @@ mod tests {
     }
 
     /// `toolbar_button` takes the toolbar's states where the theme states
-    /// them: kde-breeze light hovers transparent, presses in #3daee94d,
+    /// them: kde-breeze light hovers transparent, presses in
+    /// `toolbar.button(PRESSED)`'s fill (core lays it as Qt's raster does),
     /// draws its outline, `toolbar.button(HOVER).stroke.color`, as the
     /// variant's colour and letters the hovered button in
     /// `toolbar.button_label(HOVER).color`. A theme that states none of the
@@ -386,20 +387,22 @@ mod tests {
             let edge = super::super::state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER));
             let label =
                 super::super::state_text_color_of(&r.toolbar.button_label(WidgetState::HOVER));
+            let pressed = crate::fill_of(
+                &r.toolbar.button(WidgetState::PRESSED),
+                "toolbar.button(PRESSED)",
+            )?;
             assert!(
-                edge.is_some() && label.is_some(),
-                "kde-breeze states the toolbar's outline and hovered label"
+                edge.is_some() && label.is_some() && pressed.is_some(),
+                "kde-breeze states the toolbar's outline, hovered label and pressed fill"
             );
-            let (Some(edge), Some(label)) = (edge, label) else {
+            let (Some(edge), Some(label), Some(pressed)) = (edge, label, pressed) else {
                 return Ok(());
             };
             assert_eq!(
                 toolbar_button(&r, cx)?,
                 crate::toolkit::variants::ghost_button(cx)
                     .hover(super::super::hsla(Color::from_srgb8(0, 0, 0, 0)))
-                    .active(super::super::hsla(Color::from_srgb8(
-                        0x3d, 0xae, 0xe9, 0x4d
-                    )))
+                    .active(pressed)
                     .color(edge)
                     .hover_foreground(label),
                 "kde-breeze light"

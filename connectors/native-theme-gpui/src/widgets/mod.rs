@@ -1150,6 +1150,8 @@ mod mark;
 mod paragraph;
 mod tooltip;
 
+#[doc(hidden)]
+pub use frame::take_fill_paths;
 pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
 pub use mark::Mark;
 pub(crate) use tooltip::Tips;
@@ -1261,7 +1263,7 @@ mod table_mirror;
 mod table_parts;
 mod view_frame;
 
-pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView};
+pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
@@ -1274,6 +1276,8 @@ into_element!(ListRow, HeadCell, TableCell, TablePlace, ViewFrame);
 
 // Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
 mod menu;
+// A window's mnemonics: its labelled controls' and its menu bar's.
+mod mnemonic;
 
 pub use menu::{
     ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,

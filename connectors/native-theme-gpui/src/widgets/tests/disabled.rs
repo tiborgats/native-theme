@@ -432,9 +432,27 @@ fn a_disabled_table_is_drawn_in_the_disabled_colours() {
         let striped = drawn(true, true, None);
         let count = seen(&striped, alternate);
         assert!(count >= 2000, "alternate row: {count} pixels");
+        // The hovered cell alone (probe Q2, K479): the selected row's
+        // other cell keeps the row's fill.
         let hovered = drawn(false, true, Some([30., 50.]));
         let count = seen(&hovered, selected_hover);
-        assert!(count >= 2000, "selected, pointed at: {count} pixels");
+        assert!(
+            (1000..1900).contains(&count),
+            "selected, pointed at: {count} pixels"
+        );
+        assert_close(hovered(75, 50), selected, "the selected cell beside it");
+        // An unselected cell under the pointer, the next row's: the
+        // disabled Highlight at 0.3 over the ground (K479: #eeefef light,
+        // #16191b dark), the cell beside it the ground.
+        let rows: Vec<u32> = (0..120)
+            .filter(|&y| at_is(&plain, 30, y, selected))
+            .collect();
+        let (top, bottom) = (rows[0], rows[rows.len() - 1]);
+        let below = bottom + 1 + (bottom + 1 - top) / 2;
+        let pointed = drawn(false, true, Some([30., below as f32]));
+        let lit = if want == light { 0xeeefef } else { 0x16191b };
+        assert_close(pointed(25, below), lit, "the hovered cell");
+        assert_close(pointed(75, below), ground, "the cell beside it");
         let enabled = drawn(false, false, None);
         let count = seen(&enabled, rest_on);
         assert!(count >= 30, "enabled empty header's line: {count} pixels");
@@ -484,6 +502,105 @@ fn a_disabled_table_sorts_nothing(cx: &mut TestAppContext) {
         let at = centre(bounds(cx, "native-head-cell-0"));
         cx.simulate_click(at, gpui::Modifiers::default());
         assert_eq!(sorts.get(), usize::from(!disabled));
+    }
+}
+
+/// A table of one column and 20 rows, more than its view shows, each row
+/// found by its index.
+struct LongTable;
+
+impl TableDelegate for LongTable {
+    fn columns_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        20
+    }
+
+    fn column(&self, _: usize, _: &App) -> Column {
+        Column::new("c", "").width(px(100.))
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id(("row", row_ix))
+            .debug_selector(move || format!("long-row-{row_ix}"))
+    }
+
+    fn render_td(
+        &mut self,
+        _: usize,
+        _: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+    }
+}
+
+/// A wheel over a `DataTable` in a disabled `ViewFrame` leaves the table where
+/// it is, as a disabled Qt view keeps its place (K470), where it scrolls an
+/// enabled one; the area round it stays still under both, where Qt's
+/// scrolls round a disabled view: gpui-component's `ScrollableMask` takes the
+/// wheel over an enabled table in the capture phase and stops it, and the
+/// frame of a disabled one stops it before, the area's step with it (limits
+/// L238, class U). The wheel beside the table scrolls the area.
+#[gpui::test]
+fn a_wheel_over_a_disabled_table_scrolls_nothing(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for disabled in [false, true] {
+        let handle = gpui::ScrollHandle::new();
+        let parent = handle.clone();
+        let cx = window_with_preset_resolved(
+            base,
+            &r,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("long", cx, |window, cx| {
+                    TableState::new(LongTable, window, cx)
+                });
+                let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+                let view = ViewFrame::new("view")
+                    .of_view(&focus)
+                    .disabled(disabled)
+                    .w(px(150.))
+                    .h(px(100.))
+                    .child(DataTable::new(&state).bordered(false));
+                let content = div().w_full().h(px(400.)).child(view);
+                scroll_area("area", &handle, content)
+                    .w(px(200.))
+                    .h(px(200.))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let wheel = |cx: &mut VisualTestContext, at| {
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+                ..Default::default()
+            });
+            redraw(cx);
+        };
+        let frame = bounds(cx, "view-frame");
+        let top = bounds(cx, "long-row-0").origin.y;
+        wheel(cx, centre(frame));
+        let moved = top - bounds(cx, "long-row-0").origin.y;
+        assert_eq!(
+            moved == px(0.),
+            disabled,
+            "disabled {disabled}: the table by {moved}"
+        );
+        assert_eq!(parent.offset().y, px(0.), "disabled {disabled}: the area");
+        wheel(cx, frame.bottom_left() + point(px(10.), px(40.)));
+        assert!(parent.offset().y < px(0.), "disabled {disabled}: beside it");
     }
 }
 

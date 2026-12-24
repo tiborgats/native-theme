@@ -1999,6 +1999,7 @@ impl Showcase {
                 ui: info_ui.clone(),
                 columns: sample_table_columns(),
                 unsorted: rows.clone(),
+                order: (0..rows.len()).collect(),
                 rows,
                 selected_row: None,
                 selection_shown: true,
@@ -2061,6 +2062,14 @@ impl Showcase {
                 focus: None,
                 #[cfg(feature = "widgets")]
                 current: Default::default(),
+                #[cfg(feature = "widgets")]
+                wait: None,
+                #[cfg(feature = "widgets")]
+                escaping: false,
+                #[cfg(feature = "widgets")]
+                last_press: None,
+                #[cfg(feature = "widgets")]
+                unselect: None,
                 disabled: None,
             };
             let list = ListState::new(delegate, window, cx);
@@ -2080,6 +2089,14 @@ impl Showcase {
                 focus: None,
                 #[cfg(feature = "widgets")]
                 current: Default::default(),
+                #[cfg(feature = "widgets")]
+                wait: None,
+                #[cfg(feature = "widgets")]
+                escaping: false,
+                #[cfg(feature = "widgets")]
+                last_press: None,
+                #[cfg(feature = "widgets")]
+                unselect: None,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
             let mut state = ListState::new(delegate, window, cx);

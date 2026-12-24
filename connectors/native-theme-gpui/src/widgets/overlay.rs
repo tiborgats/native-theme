@@ -716,6 +716,30 @@ fn host(window: &Window, cx: &App) -> Option<Entity<OverlayHost>> {
         .plugin::<OverlayHost>()
 }
 
+/// Whether a dialog or a sheet is open in `window`, ours or
+/// gpui-component's: what lies under it takes no keys of its own.
+pub(crate) fn modal_shown(window: &mut Window, cx: &mut App) -> bool {
+    use gpui_component::WindowExt as _;
+
+    let ours = host(window, cx).is_some_and(|host| {
+        let host = host.read(cx);
+        host.dialogs.iter().any(|d| !d.leaving) || host.sheet.is_some()
+    });
+    ours || (upstream_takes(window)
+        && (window.has_active_dialog(cx) || window.has_active_sheet(cx)))
+}
+
+/// The focus of the topmost dialog or sheet open in `window`, ours or
+/// gpui-component's (its focus trap), which holds what lies in it.
+pub(crate) fn modal_holder(window: &Window, cx: &App) -> Option<FocusHandle> {
+    let ours = host(window, cx).and_then(|host| host.read(cx).top().cloned());
+    ours.or_else(|| {
+        upstream_takes(window)
+            .then(|| gpui_base::active_focus_trap(window, cx))
+            .flatten()
+    })
+}
+
 /// Whether the window has a `Root` for gpui-component's own overlays, which
 /// panic without one (`root.rs`, `WindowState::update`).
 fn upstream_takes(window: &Window) -> bool {
@@ -1119,9 +1143,11 @@ impl DialogLayer {
             most,
         }
         .drawn(window, cx)?;
+        keys::claim(cx);
         let panel = div()
             .id(key)
             .debug_selector(move || format!("native-dialog-{depth}"))
+            .key_context(keys::DIALOG)
             .tab_group()
             .flex_none()
             .relative()

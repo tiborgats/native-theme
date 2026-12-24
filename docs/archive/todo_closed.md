@@ -3682,6 +3682,18 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_dialog_s_title_is_as_high_as_kirigami_s`, `typography.title1` and `dialog.title`). The level-2 heading
       (`typography.headline`) keeps 1.2 times the body unrounded: none was measured; the entry
       `[measure 0.8.3] (KDE K334)` asks for it.
+- [x] [error 0.8.3] (KDE K334) gpui: (1) the date field's names' ground and the line under them by the
+      device-pixel rule (M56, K334), in place of K242's "one device pixel short at every scale"; (4) verify
+      the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height, at
+      K334's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
+      13. Lane: gpui; no file of the crate cites K334 at 5c65addd4.
+  *Closed 2026-12-23, fixed:* both parts stand built and tested in gpui: (1) the names' ground and
+      line end by K334's device-pixel rule at every scale (`date_field.rs`, the tests
+      `the_names_end_follows_k334_at_every_scale`, `the_names_line_and_the_text_follow_kdes_cell_less_one`;
+      below scale 1 the per-cell row stays open in its own limits row, "the names' row below 1, per cell");
+      (4) the title beside the close button at y = 8 + ceil((34 - h) / 2), K334's seven heights at scales
+      1 and 2 (`overlay/centred.rs`, test `the_title_beside_the_close_button_stands_at_k334s_place`), at the
+      heights core's K334 closure now states (`title1_size`).
 - [x] [measure 0.8.3] (KDE K334) Kirigami's level-2 heading, `typography.headline` under kde-breeze with
       a system font: the preset lays it at 1.2 times the body unrounded, where the level-1 heading's eight
       measured heights (K334 (4), K255) hold only at the nearest half point of 1.35 times the body
@@ -3846,6 +3858,64 @@ and many have since drifted, as the archive's [README](README.md) warns.
       popup show a row taller than the view with its top at the view's top, from above, from below and
       where it covers the view, per item and per pixel (KQ-10.4); the connector does so in every view, the
       test `a_row_taller_than_the_view_is_shown_from_its_top`.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: The spinner appears and vanishes at once) gpui's `widgets::Spinner`:
+      core states `spinner.fade`, the opacity's transition as the spinner starts and stops (kde-breeze's 100 ms,
+      kde-more.md K68); the connector's spinner does not read it. Crate: gpui; size S; checked:
+      `widgets/spinner.rs` `SpinnerLook::of_size`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (789b1da19):* `widgets::Spinner::running` fades the spinner out as it stops and in
+      as it starts over `spinner.fade`, its room kept, one first drawn appearing at once, at once under reduced
+      motion (test `the_spinner_fades_as_it_stops_and_starts`); the Widget Info's `spinner.fade` leaf says so.
+
+- [x] [error 0.8.3] (limits, design run 15: A list's page is the rows the view fits whole, and Page Up on
+      a cut top row scrolls it whole) gpui's tables and lists, a page from a view scrolled part of a row: KDE's
+      table moves floor(viewport / row height) rows, as the connector does, its list its whole rows less one
+      (5 of 6.5), then the view scrolls the least that shows the new row whole; Page Up on the cut top row
+      moves nothing and leaves it cut (probe Q1, K472). The connector's list pages by the rows the view
+      fits whole, and its Page Up on the cut top row scrolls it into view. Crate: gpui; size S; checked:
+      probe Q1 (`kde-measure/batch/q1-rows.md`); `widgets/current_item.rs` `CurrentItem`; `table_mirror.rs`
+      `TableMirror::key`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, no longer true (f8ae719eb):* the connector already does as KDE: `CurrentItem` pages a
+      list by the whole rows the view fits less one (`CurrentItem::key_skipping`'s page), and a page key that
+      reaches no other row is `CurrentAct::Nothing`, which scrolls nothing; the tests
+      `a_page_from_a_view_scrolled_part_of_a_row_is_k472s` (the table, K472's rows from a view scrolled 7
+      px) and `a_lists_page_from_a_cut_top_row_is_k472s` (the showcase's list) show it.
+
+- [x] [error 0.8.3] (limits, design run 15: A press on a row of a table scrolls nothing) gpui's tables, the
+      scroll after a press on a row: a press on a row scrolls nothing; the double-click interval
+      (`timings.double_click_ms`) and 100 ms after the press (probe Q6, K503: at 250, 400 and 900 ms) the
+      view scrolls the least that shows the current item whole, as KDE's views do. Built in the table and the
+      showcase's lists; not in `widgets::Sidebar`, whose press scrolls nothing ever, where KDE's page list
+      waits as a list (probe Q1, K466: 477 to 530 ms after the press). K348, K303, K362 and K363 measured
+      it at the 400 ms default, K464 at 250 and 900: counted from the press, a second press starting it
+      anew, every button and Control or Shift with it, not a press on a disabled row or below the rows; a
+      key ends it at its press, a modifier pressed alone too, and its release nothing (probe G4, K444), and
+      so does a change of the scroll bar's value, while the focus leaving and a press on the handle that
+      moves nothing do not; a double click ends it with nothing scrolled (K465, K501). The connector
+      does not see a scroll put back before the next frame. A theme that states no interval: no wait. Crate:
+      gpui; size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, `start_wait`; `sidebar.rs`;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (733e688a8, 44cf48575):* a double click ends the wait with nothing scrolled in
+      the table and the showcase's lists (733e688a8, tests `a_double_click_ends_the_wait_with_nothing_shown`,
+      `a_double_click_on_a_list_row_shows_nothing`); `widgets::Sidebar` waits as KDE's page list does, a key,
+      a scroll or a double click ending the wait (44cf48575, test
+      `a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later`); the limits row is class D.
+
+- [x] [error 0.8.3] (limits, design run 15: A cell-selecting table's strip of row headers stays at the left)
+      gpui's tables right to left, the row headers: A cell-selecting table's strip of row headers stays at the
+      left. K246 has a table's row titles at the right right to left; gpui-component lays its strip of row
+      headers first in the header and in every row (`render_table_header`, `render_table_row`,
+      `render_row_header_cell`). Reversing the rows by style would step the keys out of order with pinned
+      columns. The crate neither themes nor shows the strip today. Crate: gpui; size -; checked:
+      gpui-component 1.0.0 table/state.rs `render_table_header`, `render_table_row`;
+      reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -.
+  *Closed 2026-12-23, fixed (b72ac5d69):* in a `TablePlace` the mirror draws the strip in each row's element
+      at the side of the application's first column, at the right right to left, in the header's fill with
+      the header separator's line (K221), and keeps gpui-component's own off; `TableSource::row_headers` asks
+      whether a table has it (design D, Question 2; tests `the_strip_of_row_headers_stands_beside_the_first_column`,
+      `right_to_left_the_strip_stands_beside_a_pinned_column_and_does_not_scroll`); outside a place the
+      strip is gpui-component's, at the left, and the limits row is class F. The showcase's cell-selecting
+      table with the strip is not built yet.
 
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
       current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
@@ -4395,6 +4465,71 @@ and many have since drifted, as the archive's [README](README.md) warns.
       some gets them reported as not found, as today, and native-theme's README says so. The row is class F. What is
       left, the count over the other installed icon themes, decides whether the loader learns XPM for the other
       desktops' themes, 0.8.4's: it stands in docs/todo.md as `[measure 0.8.4] (limits L232)`.
+
+### Closed items from Limits: connectors/native-theme-gpui/README.md (rows of limits.md without an id)
+
+- [x] [measure 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current
+      cell after a sort: The current cell keeps its row index, so after a sort it stands on another item. Not
+      measured: whether Qt's current index follows its item through a sort. Crate: gpui; size S; checked:
+      `table_mirror.rs`: `TableMirror` keeps the current cell as a row and a column; release in the sorting:
+      0.8.3. Measured since: kde-more.md K289 (51a324c7c), Qt's current index and its selection follow the
+      item through a sort; WRONG in gpui, decided, not built yet (K289's verdict: gpui's limits row then
+      closes, class D).
+  *Closed 2026-12-23, fixed (a04a93673):* the application tells the mirror of a sort or a move
+      (`TableMirror::rows_reordered`, `CurrentItem::reordered`), which moves the current cell and the selected
+      row or cell with their item and scrolls nothing; the showcase's sort tells it (`SampleTableDelegate::
+      step_sort`); tests `a_reorder_moves_the_current_item_with_its_item`,
+      `a_reorder_moves_the_current_cell_and_its_selection`, `a_sort_keeps_the_current_cell_on_its_row`.
+
+- [x] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
+      arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
+      them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
+      look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
+      gpui; size S; checked: `date_field.rs` `turn`; release in the sorting: 0.8.3. Measured since:
+      kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
+      "not known" closes by the design triage (§3.2 item 12), decided, not built yet.
+  *Closed 2026-12-23, fixed (e67009e1c):* K330 measured it: a press on the
+      picker's arrows, month and year gives no widget the focus, the release gives it to the day table. The
+      press on the top row gave the calendar's focus trap the focus; `navigation` now leaves it where it was,
+      and the release focuses the grid as before. Test:
+      `an_arrows_press_keeps_the_focus_and_its_release_gives_it_to_the_grid` (seen failing).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: What the bar draws on the tab line's row below 0.5) gpui's
+      `widgets::TabBar`: K252 below 0.5 draws the line in Highlight at the share s over the pixel already
+      there, as the connector does; what the bar has drawn on that row, which decides the colour read, was
+      not taken. Crate: gpui; size S; checked: the ruling on scales below 1, its second amendment, item 4.
+      Run: probe G1; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured:* probe G1 (K440, K441) took the bar's last row: below 1 it is
+      the band of the current tab's antialiased outline, whose bottom lies below the bar; the focus line
+      over it is U + s (Highlight − U), as the connector draws it, and none at 0.2, 13.5 pt. What gpui
+      lacks is limits.md's class E row "Below 1 no band of the current tab's outline lies on the bar's last
+      device row" and its `[error 0.8.3]` entry.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Six of K269's 48 title rows at 0.8 lie a device row lower) gpui's
+      `widgets::Dialog`: K269 (4)'s title, its first ink row r(s (Y + 5)), lies a row lower in six readings
+      at 0.8, by the glyphs' placement. Crate: gpui; size S; checked: the ruling on scales below 1, its second
+      amendment, item 6. Run: probe G3; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured:* probe G3 (K443): KDE places the ink continuously, at s × its
+      logical place; gpui places each glyph on a whole device row (limits.md's class U row "The title's ink
+      lies on whole device rows", its `[toolkit]` entry, the test
+      `below_one_gpui_places_a_glyph_on_a_whole_device_row`).
+
+- [x] [measure 0.8.3] (limits, design run 15: A page from a view scrolled part of a row) gpui's tables and
+      lists, pages and hovers beyond K217, K275 (1) and K296: A page from a view scrolled part of a row is the
+      rows the view fits whole; a selected row of a `TablePlace` table hovers by the cell, as an unselected
+      one; in a disabled view a row under the pointer is filled and outlined whole. KDE's default views scroll
+      by whole items, so a view scrolled part of a row does not arise there (K296); K354 measured removals in
+      a per-pixel view, not pages; K217 and K275 (1) measured the hover of unselected cells in an enabled
+      view. The row's other cases are measured since (K285, K287, K290, K291, K354) and follow the crate's
+      rules. Crate: gpui; size S; checked: `widgets/current_item.rs` `CurrentItem` docs; `table_mirror.rs`
+      `TableMirror::key`; `table_parts.rs` `TableParts::row`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured:* the hovers by probe Q2 (K478, K479): the hovered cell alone, on a
+      selected row too, opaque #44bfff under kde-breeze in light and dark, and in a disabled view the same
+      shapes at `DISABLED`, a selected cell #fafcfe light, #222528 dark; the connector now draws both so
+      (`TableParts::row`, `TableCell`; tests `the_hovered_cell_of_a_selected_row_is_lit_alone`,
+      `a_disabled_table_is_drawn_in_the_disabled_colours`). The pages by probe Q1 (K472), which differ in
+      a list: limits.md's class E row "A list's page is the rows the view fits whole" and its
+      `[error 0.8.3]` entry.
 
 ## Post-1.0 / Deferred
 
@@ -5154,3 +5289,35 @@ platform (`native-theme/src/watch/`).
       every scale (K558 at 1.25: B128,83 combo x 140, button y 185); other themes keep iced's place (tests
       `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`,
       `a_popup_is_iced_s_where_the_theme_states_no_placement`); the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Below 1 no band of the current tab's outline lay on the bar's last device
+      row) gpui's `widgets::TabBar`: KDE's current tab is one antialiased rounded path whose foot lies below the
+      bar, its line's band on the bar's last device row (probe G1, K440); gpui's current tab had no bottom side.
+  *Closed 2026-12-23, fixed:* 8236b9aae lays the selected tab below 1 as that path through native-theme's
+      `qt_pen_path` and `qt_fill_path`, cut to the bar's device pixels; test
+      `below_scale_one_the_current_tabs_foot_is_qts_pen`: G1's 10 pt bars at 0.2 to 0.8, light and dark, 28 of
+      30 readings exact, the two at 0.5 a step off by kde-breeze's line stated 1 wide (limits.md's row on
+      `TAB_BORDER_WIDTH`). What is left: the focus line at 0.2 (limits.md's class M row).
+- [x] [error 0.8.3] (limits, 2026-12-23: kde-breeze stated the selected tab's line 1 wide, Breeze's pen 1.001
+      rounded) native-theme's kde-breeze `TAB_BORDER_WIDTH`: Breeze draws the current tab with
+      `PenWidth::Frame` 1.001 (platform-facts.md §2.11); below 1 Qt's thin drawer places the line by its path,
+      half the pen inside the tab and its foot at the tab's height + s² + 1 less half the pen (K440), so laid by
+      a stated 1 it was 0.0005 off: at 0.5 a step of 255 on the bar's last row.
+  *Closed 2026-12-23, fixed:* core's dd654d427 (round 38) states `TAB_BORDER_WIDTH` 1.001; tests: gpui's
+      `below_scale_one_the_current_tabs_foot_is_qts_pen`, 40 of 40 of G1's readings exact, light and dark
+      (ef790ab07), and core's `breeze_s_current_tab_below_scale_1_is_g1_s_recording`.
+- [x] [error 0.8.3] (limits, 2026-12-23: Below 1 the names' ground was one block and its line one row of one
+      alpha, where KDE paints each cell apart) gpui's `widgets::DateField`: KDE's date table paints each cell of
+      the names' row as an aliased rectangle under a transform moved to s × (x0 + X), its fill and its pen of one
+      device pixel at Qt's coverage (K366, K368, K383 to K387).
+  *Closed 2026-12-23, fixed:* e0273a5c0 lays each cell through `native_theme::qt_aliased_rect` (`names_below_one`,
+      the egui calendar's rule), in rows as high as KDE's table where the probes read it (`names_row_height`);
+      tests `below_scale_one_the_names_row_ends_and_lies_where_kdes_does` (987 of 987 cases of
+      `names_row_below_one.txt`), `below_half_scale_the_names_line_lies_where_kdes_does`,
+      `below_scale_one_the_names_row_is_painted_as_its_cells`; the seam columns by the egui calendar's test of the
+      same rule. What is left: the calendar's own rows stay 24 high below 1, as gpui lays them.
+      *Restated 2026-12-23 (review 20 of the gpui lane, M1):* `names_row_height` took the probe window's table
+      heights (K488: the window's rounding, not the picker's) into the product; it is gone, the names' row is
+      laid at gpui's own height, and the tests give each reading its window's table by K488's rule (Wh 291,
+      `probe_row`). The difference to KDE's popup is limits.md's class M row "the names' row below 1, its
+      height".

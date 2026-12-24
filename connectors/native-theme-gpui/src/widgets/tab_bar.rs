@@ -14,6 +14,7 @@ use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as 
 use gpui_component::StyledExt as _;
 use native_theme::TabIndicatorSide;
 
+use super::frame::{round_half_toward_zero, round_half_toward_zero_wide};
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
@@ -21,6 +22,11 @@ use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 /// tab at the default `Size`, 0.75 rem at the theme's font size, the window's rem under
 /// gpui-component's `Root` (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
 const TAB_PADDING: gpui::Rems = rems(0.75);
+
+/// [`TabLook::padding_left`] and [`TabLook::padding_right`] where the theme
+/// states no side padding: gpui-component's for a tab at the default
+/// `Size`, as 0.8.2 gave it (its `TAB_PADDING`, 12 px).
+const TAB_PADDING_0_8_2: f32 = 12.;
 
 /// What a tab bar paints, from `TabWidget`, the selected tab's shape
 /// included: rounded on its top corners and, where the theme states
@@ -61,10 +67,20 @@ pub struct TabLook {
     pub min_width: Pixels,
     /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
-    /// `tab.tab(NONE).padding` left; `None` where unstated, for gpui-component's 0.75 rem.
-    pub padding_left: Option<Pixels>,
-    /// `tab.tab(NONE).padding` right; `None` where unstated, for gpui-component's 0.75 rem.
-    pub padding_right: Option<Pixels>,
+    /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated,
+    /// as 0.8.2 gave it; the bar draws
+    /// [`padding_left_stated`](Self::padding_left_stated).
+    pub padding_left: Pixels,
+    /// `tab.tab(NONE).padding` right, gpui-component's 12px where unstated,
+    /// as 0.8.2 gave it; the bar draws
+    /// [`padding_right_stated`](Self::padding_right_stated).
+    pub padding_right: Pixels,
+    /// `tab.tab(NONE).padding` left; `None` where unstated, for
+    /// gpui-component's 0.75 rem at the window's rem.
+    pub padding_left_stated: Option<Pixels>,
+    /// `tab.tab(NONE).padding` right; `None` where unstated, for
+    /// gpui-component's 0.75 rem at the window's rem.
+    pub padding_right_stated: Option<Pixels>,
     /// `tab.tab(NONE).padding` top, where stated.
     pub padding_top: Option<Pixels>,
     /// `tab.tab(NONE).padding` bottom, where stated.
@@ -84,6 +100,9 @@ pub struct TabLook {
     /// (docs/platform-facts.md §2.11, `active_outward_corner_radius`;
     /// [`TabBar`]).
     pub outward_radius: Option<Pixels>,
+    /// `tab.tab(SELECTED).stroke_inset`: how far inside the selected tab's
+    /// outer edge its outline's centre lies; `None`: half the line.
+    pub stroke_inset: Option<Pixels>,
 }
 
 /// One quad of the selected tab's flares ([`flare_quads`]): an annulus,
@@ -276,6 +295,7 @@ impl TabLook {
                 indicator_width: line.min_size[1],
                 indicator_side: t.indicator_side,
                 outward_radius: t.active_outward_corner_radius,
+                stroke_inset: selected.stroke_inset,
             }),
             "tab.tab(NONE)",
         )
@@ -284,6 +304,7 @@ impl TabLook {
     fn from_reads(t: &TabReads) -> Option<Self> {
         let [top, right, bottom, left] = t.padding;
         let (border_width, border_sides) = super::line_widths(t.border_widths)?;
+        let (left, right) = (side(left).ok()?, side(right).ok()?);
         Some(Self {
             bar: t.bar,
             idle: t.idle,
@@ -298,8 +319,10 @@ impl TabLook {
             radius: length(t.radius)?,
             min_width: length(t.min_width)?,
             min_height: length(t.min_height)?,
-            padding_left: side(left).ok()?,
-            padding_right: side(right).ok()?,
+            padding_left: left.unwrap_or(px(TAB_PADDING_0_8_2)),
+            padding_right: right.unwrap_or(px(TAB_PADDING_0_8_2)),
+            padding_left_stated: left,
+            padding_right_stated: right,
             padding_top: side(top).ok()?,
             padding_bottom: side(bottom).ok()?,
             gap: side(t.item_gap).ok()?.unwrap_or(px(TAB_GAP)),
@@ -312,6 +335,7 @@ impl TabLook {
                 _ => None,
             },
             outward_radius: side(t.outward_radius).ok()?.filter(|r| *r > px(0.)),
+            stroke_inset: side(t.stroke_inset).ok()?,
         })
     }
 
@@ -442,6 +466,218 @@ fn selected_frame(
     super::PartFrame::new(&part, "tab.tab(SELECTED)").ok()
 }
 
+/// Whether the selected tab is laid as Breeze's Qt lays it below scale 1
+/// ([`qt_selected_tab`]): below 1, a line on its left, right and top side
+/// and none on its bottom (kde-more.md K249), over a bar of an opaque fill.
+fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
+    scale < 1.0
+        && look.bar.a >= 1.0
+        && look.border_sides.is_some_and(|[top, right, bottom, left]| {
+            bottom == px(0.) && [top, right, left].iter().all(|w| *w == look.border_width)
+        })
+}
+
+/// The 8-bit colour `c` is drawn in, as the theme stated it.
+fn qt_colour(c: Hsla) -> native_theme::Color {
+    let rgba: gpui::Rgba = c.into();
+    let byte = |v: f32| f32::from(crate::colors::channel_byte(v)) / 255.0;
+    native_theme::Color {
+        r: byte(rgba.r),
+        g: byte(rgba.g),
+        b: byte(rgba.b),
+        a: byte(rgba.a),
+    }
+}
+
+/// The quads, each one device row's run of opaque pixels, of the selected
+/// tab whose outer bounds are `tab`, as Breeze's Qt paints its current tab
+/// below scale 1 (probe G1, K440): one antialiased rounded path, its top
+/// corners `radius` less the line's inset round, its bottom ones square,
+/// the inset `look.stroke_inset` (half the line `look.border_width` where
+/// the theme states none) inside the tab's sides and top, its foot at the
+/// tab's height + s² + 1 less the inset, below the bar; the brush
+/// `look.active` filled by its area over the bar's `look.bar`, to the line's
+/// centre, then the line in `look.border` by Qt's thin line drawer (the
+/// pen's passes, the path run anticlockwise from its top side's left end),
+/// all cut to `clip`, the device pixels of the bar the tab lies in (`device`
+/// the window's). `None` where the line is no thin pen at `scale` or a
+/// colour cannot be laid.
+fn qt_selected_tab(
+    tab: Bounds<Pixels>,
+    look: &TabLook,
+    scale: f32,
+    device: native_theme::DevicePixels,
+    clip: native_theme::DevicePixels,
+) -> Option<Vec<(Bounds<Pixels>, Hsla)>> {
+    use native_theme::{QtBoxPath, QtFillRule, QtPath, QtPenJoin, QtPenLaid};
+    let s = f64::from(scale);
+    let f = |v: Pixels| f64::from(f32::from(v));
+    let line = f(look.border_width);
+    let inset = look.stroke_inset.map_or(line / 2.0, f);
+    let round = (f(look.radius) - inset).max(0.0);
+    let foot = f(tab.size.height) + s * s + 1.0 - inset;
+    let path = QtPath::rounded_box(
+        [
+            f(tab.left()) + inset,
+            f(tab.top()) + inset,
+            f(tab.size.width) - inset - inset,
+            foot - inset,
+        ],
+        [[round; 2], [round; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopAnticlockwise,
+    )?;
+    let QtPenLaid::Thin(pen) = native_theme::qt_pen_path(
+        &path,
+        s,
+        [0.0, 0.0],
+        line,
+        QtPenJoin::default(),
+        device,
+        clip,
+    )?
+    else {
+        return None;
+    };
+    let brush = native_theme::qt_fill_path(&path, QtFillRule::OddEven, s, [0.0, 0.0], clip)?;
+    let ground = {
+        let c = qt_colour(look.bar);
+        [c.r, c.g, c.b].map(crate::colors::channel_byte)
+    };
+    let fill = native_theme::qt_raster_source8(qt_colour(look.active), 1.0)?;
+    let ink = native_theme::qt_raster_source8(qt_colour(look.border), 1.0)?;
+    let device_at = |v: Pixels| (f(v) * s).round() as i64;
+    let rows = device_at(tab.top()).saturating_sub(1).max(clip.top)..=clip.bottom;
+    let columns = device_at(tab.left()).saturating_sub(1).max(clip.left)
+        ..=device_at(tab.right()).saturating_add(1).min(clip.right);
+    let to_hsla = |[r, g, b]: [u8; 3]| -> Hsla {
+        gpui::Rgba {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: 1.0,
+        }
+        .into()
+    };
+    let pixel = |x: i64, y: i64| -> Option<Option<[u8; 3]>> {
+        let passes = pen.at(x, y);
+        let filled = match brush.at(x, y) {
+            Some(cover) if cover > 0 => native_theme::qt_raster_composite(ground, fill, &[cover])?,
+            _ if passes.is_empty() => return Some(None),
+            _ => ground,
+        };
+        native_theme::qt_raster_composite(filled, ink, passes).map(Some)
+    };
+    let quad_of = |y: i64, from: i64, to: i64, colour: [u8; 3]| {
+        let at = |v: i64| px((v as f64 / s) as f32);
+        (
+            Bounds::from_corners(
+                point(at(from), at(y)),
+                point(at(to), at(y.saturating_add(1))),
+            ),
+            to_hsla(colour),
+        )
+    };
+    let mut quads = Vec::new();
+    for y in rows {
+        let mut run: Option<(i64, [u8; 3])> = None;
+        for x in columns.clone() {
+            let laid = pixel(x, y)?;
+            match (run, laid) {
+                (Some((_, colour)), Some(now)) if colour == now => {}
+                (Some((from, colour)), _) => {
+                    quads.push(quad_of(y, from, x, colour));
+                    run = laid.map(|now| (x, now));
+                }
+                (None, _) => run = laid.map(|now| (x, now)),
+            }
+        }
+        if let Some((from, colour)) = run {
+            quads.push(quad_of(y, from, columns.end().saturating_add(1), colour));
+        }
+    }
+    Some(quads)
+}
+
+/// Paints the selected tab whose outer bounds are `tab` as Breeze's Qt
+/// does below scale 1 ([`qt_selected_tab`]), cut to the bar's device
+/// pixels, the content mask it is painted under, and in a bar that wraps
+/// (`wrapped`), which lays no mask, to the tab's own row; where it cannot,
+/// as a quad of `look.active` with `look.border` on its sides and top.
+/// Where the tab's height `stated` is stated, the path's foot follows it, as
+/// Qt's tab rect does, not the height gpui lays it on, rhz(H × s) device
+/// pixels (round half toward zero, [`bottom_margin`]): where H × s is no
+/// whole number the bar ends inside a device row, and the path is laid
+/// H − rhz(H × s) / s taller (probe G1, K440: 13.5 pt at 0.4, 14 pt at 0.3).
+fn paint_qt_selected_tab(
+    tab: Bounds<Pixels>,
+    stated: Option<Pixels>,
+    look: &TabLook,
+    wrapped: bool,
+    window: &mut Window,
+) {
+    let scale = window.scale_factor();
+    let path_tab = match stated.filter(|_| scale > 0.0) {
+        Some(stated) => {
+            let (h, s) = (f64::from(f32::from(stated)), f64::from(scale));
+            let laid = round_half_toward_zero_wide(h * s) / s;
+            let height = f64::from(f32::from(tab.size.height)) + h - laid;
+            Bounds {
+                origin: tab.origin,
+                size: gpui::size(tab.size.width, px(height as f32)),
+            }
+        }
+        None => tab,
+    };
+    let device_at = |v: Pixels| (f64::from(f32::from(v)) * f64::from(scale)).round() as i64;
+    let mask = window.content_mask().bounds;
+    let (top, bottom) = if wrapped {
+        (mask.top().max(tab.top()), mask.bottom().min(tab.bottom()))
+    } else {
+        (mask.top(), mask.bottom())
+    };
+    let viewport = window.viewport_size();
+    let clip = native_theme::DevicePixels::new(
+        device_at(mask.left()),
+        device_at(top),
+        device_at(mask.right()).saturating_sub(1),
+        device_at(bottom).saturating_sub(1),
+    );
+    let device = native_theme::DevicePixels::new(
+        0,
+        0,
+        device_at(viewport.width).saturating_sub(1),
+        device_at(viewport.height).saturating_sub(1),
+    );
+    match qt_selected_tab(path_tab, look, scale, device, clip) {
+        Some(quads) => {
+            for (bounds, colour) in quads {
+                window.paint_quad(gpui::fill(bounds, colour));
+            }
+        }
+        None => {
+            let line = look.border_width;
+            window.paint_quad(quad(
+                tab,
+                gpui::Corners {
+                    top_left: look.radius,
+                    top_right: look.radius,
+                    bottom_right: px(0.),
+                    bottom_left: px(0.),
+                },
+                look.active,
+                gpui::Edges {
+                    top: line,
+                    right: line,
+                    bottom: px(0.),
+                    left: line,
+                },
+                look.border,
+                BorderStyle::Solid,
+            ));
+        }
+    }
+}
+
 /// Whether the theme's platform keeps the focus of a tab bar on the selected
 /// tab: it states a focus indicator for a selected tab and that an
 /// unselected one has none, as kde-breeze does (`QTabBar::initStyleOption`
@@ -466,10 +702,7 @@ fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
 /// the label's top margin and the bottom border; the bottom margin takes
 /// what the rounding of the others lost.
 fn bottom_margin(padding: [f32; 2], line: f32, laid: [f32; 3], scale: f32) -> Pixels {
-    let device = |logical: f32| {
-        let v = logical * scale;
-        (v.abs() - 0.5).ceil().copysign(v)
-    };
+    let device = |logical: f32| round_half_toward_zero(logical * scale);
     let stroke = |logical: f32| {
         if logical == 0.0 {
             0.0
@@ -509,6 +742,7 @@ struct TabReads {
     indicator_width: Option<f32>,
     indicator_side: Option<TabIndicatorSide>,
     outward_radius: Option<f32>,
+    stroke_inset: Option<f32>,
 }
 
 /// The selected tab's indicator: a strip `line.width` thick across the tab's
@@ -629,7 +863,13 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// a key press: a click draws none, and clears a keyboard ring on another
 /// tab, since it moves the focus; where it says `FocusTrigger::Always` (ios),
 /// a click focuses and rings the tab. The strip scrolls the tab the focus
-/// moves to into view.
+/// moves to into view. Where the indicator is an underline, it spans the
+/// label's text box and half a pixel more on each side, centred in the tab's
+/// box inset by the label's room, as KDE's in its text rect (kde-more.md
+/// K164, confirmed by K341). A
+/// tab here has no close button and its label is never elided, so neither
+/// of the cases K341 measured besides arises: the text rect a close button
+/// narrows, and the line KDE draws past an elided label into the next tab.
 ///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
@@ -654,6 +894,9 @@ pub struct TabBar {
     wrap: bool,
     scroll: Option<ScrollHandle>,
     disabled: bool,
+    /// Whether it reads its tabs' labels with mnemonics
+    /// ([`TabBar::mnemonics`]).
+    mnemonics: bool,
 }
 
 impl TabBar {
@@ -671,6 +914,57 @@ impl TabBar {
             wrap: false,
             scroll: None,
             disabled: false,
+            mnemonics: false,
+        }
+    }
+
+    /// Reads its tabs' labels as KDE's Qt reads them: `&x` marks x as the
+    /// tab's mnemonic and `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`), each label shown with its marks
+    /// stripped. Where the theme states a mnemonic mode
+    /// (`typography.mnemonic_underline`), Alt and a tab's letter makes it
+    /// the current one through [`on_click`](Self::on_click), wherever the
+    /// focus is in its window, the focus staying where it was; the current
+    /// tab's letter does nothing (kde-more.md K624). Tabs and other controls
+    /// sharing a letter, those of another tab bar and menu titles among
+    /// them, take their turns, the current tab's turn doing nothing (K649,
+    /// K660, K678; `native_theme::fonts::mnemonic_in_window`). A disabled
+    /// bar's tabs neither react nor count (K623). Without it the labels show
+    /// as written, `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.mnemonics = true;
+        self
+    }
+
+    /// Offers each tab whose label marks a letter (`marks`, by index) to
+    /// its window's mnemonics, its probe (`probes`) telling a dialog's tabs
+    /// from those under it.
+    fn offer_marks(
+        &self,
+        marks: &[Option<char>],
+        probes: &[gpui::FocusHandle],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
+
+        for (ix, (mark, probe)) in marks.iter().zip(probes).enumerate() {
+            if mark.is_none() {
+                continue;
+            }
+            let kind = MnemonicControlKind::Tab {
+                current: ix == self.selected,
+            };
+            let control = MnemonicControl::new(*mark, !self.disabled, true, kind);
+            let click = self.on_click.clone();
+            let act: super::mnemonic::Act = Rc::new(move |effect, window, cx| {
+                if let (MnemonicEffect::ShowTab, Some(click)) = (effect, &click) {
+                    click(&ix, window, cx);
+                }
+            });
+            let id = (self.id.clone(), format!("mnemonic-{ix}"));
+            super::mnemonic::offer(id, control, Some(probe), act, window, cx);
         }
     }
 
@@ -822,7 +1116,22 @@ struct Shown {
 }
 
 impl RenderOnce for TabBar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Each tab's mark, and its label as written where it marks one, for
+        // the line under the mark.
+        let (marks, written): (Vec<Option<char>>, Vec<Option<SharedString>>) = if self.mnemonics {
+            self.tabs
+                .iter_mut()
+                .map(|tab| {
+                    let mark = super::mnemonic::mark_of(&tab.label);
+                    let written = mark.map(|_| tab.label.clone());
+                    tab.label = super::mnemonic::shown(&tab.label, true);
+                    (mark, written)
+                })
+                .unzip()
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let disabled = self.disabled;
         let state = if disabled {
             native_theme::WidgetState::DISABLED
@@ -870,6 +1179,7 @@ impl RenderOnce for TabBar {
             (Some(ix), None) => Some(ix),
             _ => None,
         };
+        self.offer_marks(&marks, &probes, window, cx);
         // The row of a disabled bar holds a handle, not a Tab stop, by which
         // the focus is kept out of it from the frame after the first.
         let row_focus = window
@@ -997,9 +1307,9 @@ impl RenderOnce for TabBar {
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
         let (pad_left, pad_right) = if rtl {
-            (look.padding_right, look.padding_left)
+            (look.padding_right_stated, look.padding_left_stated)
         } else {
-            (look.padding_left, look.padding_right)
+            (look.padding_left_stated, look.padding_right_stated)
         };
         let side_padding = TAB_PADDING.to_pixels(window.rem_size());
         let scale = window.scale_factor();
@@ -1032,10 +1342,13 @@ impl RenderOnce for TabBar {
         let selected = self.selected;
         let observer = self.observer.clone();
         let outward = look.outward_radius;
+        let wrapped = self.wrap;
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
         let selected_bounds = Rc::new(Cell::new(None));
+        let line_mode = super::mnemonic::line_mode(cx);
         let tabs = self.tabs.into_iter().enumerate().map(|(ix, tab)| {
+            let written = written.get(ix).cloned().flatten();
             let on_click = self.on_click.clone();
             let scroll = scroll.clone();
             let is_selected = ix == selected;
@@ -1093,6 +1406,20 @@ impl RenderOnce for TabBar {
                     scale,
                 ),
                 _ => margin_bottom,
+            };
+            // The tab's height as stated, its paddings counted from its
+            // edges and its label's line, at least its least height, before
+            // gpui lays it on a device pixel: below 1 Qt's path takes its
+            // foot from it (K440, K252; probe G1's 13.5 pt bar at 0.4 ends
+            // inside a device row).
+            let stated_height = match (look.padding_top, look.padding_bottom, font.line()) {
+                (Some(above), Some(below), Some(line)) => Some(px((f32::from(above)
+                    + f32::from(top)
+                    + line
+                    + f32::from(below)
+                    + f32::from(edge))
+                .max(f32::from(look.min_height)))),
+                _ => None,
             };
             let room = [
                 (top, margin_top),
@@ -1159,6 +1486,29 @@ impl RenderOnce for TabBar {
                                     .right(edge(right))
                                     .bottom(edge(bottom)),
                             ),
+                            // Below 1, as Breeze's Qt paints it (probe G1,
+                            // K440), its foot's line on the bar's last row.
+                            None if !curves_out && laid_as_qt(&look, scale) => {
+                                tab.border_color(transparent_black()).child(
+                                    canvas(
+                                        |_, _, _| {},
+                                        move |bounds, (), window, _| {
+                                            paint_qt_selected_tab(
+                                                bounds,
+                                                stated_height,
+                                                &look,
+                                                wrapped,
+                                                window,
+                                            )
+                                        },
+                                    )
+                                    .absolute()
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
+                                    .bottom(edge(bottom)),
+                                )
+                            }
                             None => tab
                                 .bg(look.active)
                                 .border_color(look.border)
@@ -1202,11 +1552,29 @@ impl RenderOnce for TabBar {
                         .when_some(tab.selector.clone(), |label, selector| {
                             label.debug_selector(move || format!("{selector}-label"))
                         })
-                        .map(|label| match below_top {
-                            Some(below_top) => {
+                        .map(|label| match (below_top, written) {
+                            (Some(below_top), Some(written)) => {
+                                let text = OnQtRow::new(tab.label, edge_of, below_top);
+                                let shaped = text.shaped.clone();
+                                label.child(super::mnemonic::lined(
+                                    &written,
+                                    (text.into_any_element(), shaped, false),
+                                    line_mode,
+                                ))
+                            }
+                            (Some(below_top), None) => {
                                 label.child(OnQtRow::new(tab.label, edge_of, below_top))
                             }
-                            None => label.child(tab.label),
+                            (None, Some(written)) => {
+                                let text = gpui::StyledText::new(tab.label);
+                                let shaped = text.layout().clone();
+                                label.child(super::mnemonic::lined(
+                                    &written,
+                                    (text.into_any_element(), shaped, false),
+                                    line_mode,
+                                ))
+                            }
+                            (None, None) => label.child(tab.label),
                         })
                         .when(line.is_some(), |label| {
                             label.relative().child(super::underline::text_box(

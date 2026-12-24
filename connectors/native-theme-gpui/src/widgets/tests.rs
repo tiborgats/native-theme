@@ -38,6 +38,7 @@ mod link;
 mod lists;
 mod menu;
 mod menu_layers;
+mod mnemonics;
 mod number_field;
 mod overlay;
 mod pagination;
@@ -101,7 +102,8 @@ fn ground_of(r: &native_theme::ResolvedTheme) -> Option<gpui::Hsla> {
 
 /// The check mark fills the indicator inside `checkbox.indicator(NONE)
 /// .padding` where the theme states it (adwaita's 3), and inside its border
-/// where it does not (kde-breeze).
+/// where it does not (kde-breeze, the 16 box inside Breeze's 1.001 pen,
+/// probe FP, K215).
 #[test]
 fn the_check_mark_fills_the_indicator_inside_its_padding() {
     use native_theme::{Preset, ThemeContext};
@@ -114,7 +116,10 @@ fn the_check_mark_fills_the_indicator_inside_its_padding() {
         .map(|l| (l.mark_size, l.mark_padded))
     };
     assert_eq!(look(Preset::Adwaita), Ok((px(20. - 3. - 3.), true)));
-    assert_eq!(look(Preset::KdeBreeze), Ok((px(16. - 1. - 1.), false)));
+    assert_eq!(
+        look(Preset::KdeBreeze),
+        Ok((px(16. - 1.001 - 1.001), false))
+    );
 }
 
 /// Whether a rule states `bit` of the part `part` gives for `flag`, by spec
@@ -931,7 +936,8 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
     }
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
     assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left, Some(px(6.999)));
+    assert_eq!(look.padding_left_stated, Some(px(6.999)));
+    assert_eq!(look.padding_left, px(6.999), "0.8.2's field, as stated");
     Ok(())
 }
 
@@ -1498,9 +1504,14 @@ fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
         return;
     };
     assert_eq!(
-        (look.padding_left, look.padding_right),
+        (look.padding_left_stated, look.padding_right_stated),
         (None, None),
         "macos-tahoe states no tab side padding"
+    );
+    assert_eq!(
+        (look.padding_left, look.padding_right),
+        (px(12.), px(12.)),
+        "0.8.2's fields keep its 12 px where the theme states none"
     );
     let applied = cx.update(|cx| {
         gpui_component::init(cx);
@@ -2386,6 +2397,169 @@ fn a_separator_thinner_than_a_device_pixel_is_one_device_pixel(cx: &mut TestAppC
         (px(200.), px(1.)),
         "the 0.5 px separator at scale 1 is not one device pixel thick"
     );
+}
+
+/// The trial of the limits row 'gpui lays each length on a device pixel'
+/// (the ruling on scales below 1, part 2, section 4.1): below 1 gpui rounds
+/// every stated length to whole device pixels before layout, halves toward
+/// zero, where KDE's part spans r(s (x + w)) − r(s x), which changes with x:
+/// a box 6 wide at 0.75 has 4 device pixels where r(4.5) is 5, one 23 high at
+/// 0.5 has 11 where r(11.5) is 12, and three 6 wide in a row at 0.75 end on
+/// 12 where r(13.5) is 14. No stated length mends it, since gpui asks for
+/// the lengths before it gives the places.
+#[gpui::test]
+fn below_one_gpui_lays_each_length_on_a_device_pixel(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let cx = window_with_next(
+        cx,
+        Preset::KdeBreeze,
+        &ThemeContext::light(),
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .items_start()
+                .child(
+                    div()
+                        .w(px(6.))
+                        .h(px(23.))
+                        .debug_selector(|| "trial-0".into()),
+                )
+                .child(
+                    div()
+                        .w(px(6.))
+                        .h(px(1.))
+                        .debug_selector(|| "trial-1".into()),
+                )
+                .child(
+                    div()
+                        .w(px(6.))
+                        .h(px(1.))
+                        .debug_selector(|| "trial-2".into()),
+                )
+                .into_any_element()
+        }),
+    );
+    let device = |cx: &mut VisualTestContext, scale: f32, name: &'static str| {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let b = bounds(cx, name);
+        [b.left(), b.right(), b.top(), b.bottom()].map(|v| (f32::from(v) * scale).round())
+    };
+    let [left, right, ..] = device(cx, 0.75, "trial-0");
+    assert_eq!((left, right - left), (0., 4.), "6 wide at 0.75");
+    let [.., right, _, _] = device(cx, 0.75, "trial-2");
+    assert_eq!(right, 12., "three 6 wide at 0.75");
+    let [_, _, top, bottom] = device(cx, 0.5, "trial-0");
+    assert_eq!((top, bottom - top), (0., 11.), "23 high at 0.5");
+}
+
+/// `device_scale` gives the shortest decimal of gpui's `f32` scale, as its
+/// own shortest form read back as a double does (review 15, minor 5: with
+/// no string): every scale of thousandths from 0.001 to 4 and some of
+/// gpui's ratios.
+#[test]
+fn device_scale_is_the_scales_shortest_decimal() {
+    let ratios = [2.0_f32 / 3.0, 1.0 / 3.0, 4.0 / 3.0, 0.1 + 0.2, 1.0 / 7.0];
+    for scale in (1..=4000).map(|k| k as f32 / 1000.0).chain(ratios) {
+        let read = scale.to_string().parse::<f64>().ok();
+        assert_eq!(Some(super::frame::device_scale(scale)), read, "{scale}");
+    }
+}
+
+/// The trial of the limits row 'gpui places a glyph on a whole device row'
+/// (probe G3, K443): KDE places K269's title ink continuously, at s × its
+/// logical place, where gpui lays the text's box on a device pixel and
+/// rounds each glyph's device origin to a whole row (`Window::paint_glyph`,
+/// `SUBPIXEL_VARIANTS_Y` 1): each glyph's top lies on a whole device row
+/// (the `fract` check, the glyph rule itself). That the text laid at 10,
+/// 10.25 and 10.5 at 0.8, 8, 8.2 and 8.4 device rows, lands on one row each
+/// time shows gpui's rounding of the stated top before layout (the limits
+/// row 'gpui lays each length on a device pixel'), not the glyph rule.
+/// GPUI Fast only, whose test text system paints glyphs
+/// ([`scene_read::PaintedGlyphs`]).
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn below_one_gpui_places_a_glyph_on_a_whole_device_row(base: &mut TestAppContext) {
+    let mut tops = Vec::new();
+    for top in [10.0_f32, 10.25, 10.5] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let cx = window_with_next(
+            &mut app,
+            Preset::KdeBreeze,
+            &ThemeContext::light(),
+            Box::new(move |_, _| {
+                div()
+                    .relative()
+                    .size(px(200.))
+                    .child(div().absolute().top(px(top)).left_0().child("Title"))
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(0.8);
+        redraw(cx);
+        let rows: Vec<f32> = cx.update(|window, _| {
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .map(|(g, _)| g.top().0)
+                .collect()
+        });
+        assert!(!rows.is_empty(), "the text at {top} painted glyphs");
+        assert!(
+            rows.iter().all(|row| row.fract() == 0.0 && *row == rows[0]),
+            "at {top}: {rows:?}"
+        );
+        tops.push(rows[0]);
+    }
+    assert_eq!(
+        (tops[0], tops[1], tops[2]),
+        (tops[0], tops[0], tops[0]),
+        "one row for 8, 8.2 and 8.4 device rows, the tops rounded before layout"
+    );
+}
+
+/// Below scale 1 kde-breeze's separator, 1 wide, is one device pixel at the
+/// scale's share of its colour, as KDE's Qt draws a pen narrower than a
+/// device pixel (kde-more.md K239; the ruling on scales below 1, rule A), at
+/// 0.9, 0.75 and 0.5; at 1 its whole colour.
+#[gpui::test]
+fn below_scale_one_the_separator_is_one_device_pixel_at_the_scale(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.separator.thickness, 1.0, "kde-breeze's separator");
+    let colour = crate::hsla(r.separator.color);
+    for scale in [1.0_f32, 0.9, 0.75, 0.5] {
+        let cx = window_with_next(
+            cx,
+            Preset::KdeBreeze,
+            &ThemeContext::light(),
+            Box::new(|_, _| {
+                div()
+                    .w(px(200.))
+                    .child(Separator::horizontal())
+                    .into_any_element()
+            }),
+        );
+        let handle = cx.update(|window, _| window.window_handle());
+        cx.simulate_window_scale_factor_change(handle, scale);
+        redraw(cx);
+        let line = bounds(cx, "native-separator").scale(scale);
+        let want = Hsla {
+            a: colour.a * scale,
+            ..colour
+        };
+        let drawn = cx.update(|window, _| {
+            scene_quads(window)
+                .iter()
+                .filter(|q| q.bounds.intersects(&line))
+                .map(|q| (q.bounds.size.height.0.round(), q.background.as_solid()))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(drawn, [(1.0, Some(want))], "at {scale}");
+    }
 }
 
 /// M9x CI item 11 (M9-165 reopened): at scale 1 the separator is painted as
@@ -5776,14 +5950,36 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
         );
         let indicator = bounds(cx, "native-checkbox-indicator");
         let mark = bounds(cx, "native-checkbox-mark");
+        // A fill that ends within a device pixel is painted as a path, under
+        // the line, at most two device pixels in from the box
+        // (`frame::take_fill_paths`).
+        crate::widgets::frame::take_fill_paths();
+        redraw(cx);
+        let paths = crate::widgets::frame::take_fill_paths();
         let (fill, edge, ends) = cx.update(|window, _| {
             let scale = window.scale_factor();
             let indicator = indicator.scale(scale);
             let quads = part_quads(window);
+            let under_the_line = |at: &gpui::Bounds<gpui::ScaledPixels>| {
+                [
+                    at.left().0 - indicator.left().0,
+                    at.top().0 - indicator.top().0,
+                    indicator.right().0 - at.right().0,
+                    indicator.bottom().0 - at.bottom().0,
+                ]
+                .iter()
+                .all(|gap| (0.0..=2.0).contains(gap))
+            };
             let fill = quads
                 .iter()
                 .find(|q| q.bounds == indicator && !q.background.is_transparent())
-                .and_then(|q| q.background.as_solid());
+                .and_then(|q| q.background.as_solid())
+                .or_else(|| {
+                    paths
+                        .iter()
+                        .find(|(at, _)| under_the_line(at))
+                        .map(|(_, colour)| *colour)
+                });
             // A line of the fill's own colour is the fill, drawn to the edge.
             let edge = quads
                 .iter()
@@ -6505,6 +6701,16 @@ fn rgba8(colour: gpui::Hsla) -> [u8; 4] {
         channel(rgba.b),
         channel(rgba.a),
     ]
+}
+
+/// `line` laid over the opaque `fill` in 8 bits a channel, each channel
+/// (line × a + fill × (255 − a) + 127) / 255, a the line's alpha in 8 bits:
+/// the colour as `0xRRGGBB`.
+fn laid_over(line: gpui::Hsla, fill: gpui::Hsla) -> u32 {
+    let [lr, lg, lb, a] = rgba8(line).map(u32::from);
+    let [fr, fg, fb] = rgb8(fill).map(u32::from);
+    let channel = |l: u32, f: u32| (l * a + f * (255 - a) + 127) / 255;
+    (channel(lr, fr) << 16) | (channel(lg, fg) << 8) | channel(lb, fb)
 }
 
 fn hex(c: [u8; 4]) -> String {
@@ -7452,9 +7658,9 @@ fn a_checked_toolbar_buttons_icon_takes_the_checked_text(cx: &mut TestAppContext
 /// E9: a checked toolbar Button takes the checked pen, a
 /// [`checked_toolbar_button`] holding an `Icon`, under kde-breeze light and
 /// dark: the box over the Button's bounds is edged in
-/// `toolbar.button(CHECKED).stroke.color`, #d1d1d2 and #535659, 1 px wide
-/// (`button.body(NONE).stroke.width`, which `toolbar_button_rest` gives the
-/// border).
+/// `toolbar.button(CHECKED).stroke.color`, #d1d1d2 and #535659, Breeze's
+/// 1.001 pen wide (probe FP, K215; `button.body(NONE).stroke.width`, which
+/// `toolbar_button_rest` gives the border).
 #[gpui::test]
 fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
     use crate::{state_stroke_color_of, stroke_width_of};
@@ -7475,27 +7681,30 @@ fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
         );
         assert_eq!(
             stroke_width_of(&r.button.body(WidgetState::NONE)),
-            Some(1.),
+            Some(1.001),
             "kde-breeze {mode:?}: the width"
         );
         let build = checked_toolbar_button(|| vec![Icon::new(IconName::Copy).into_any_element()]);
         let cx = window_with(cx, Some((Preset::KdeBreeze, ctx)), build);
         let button = bounds(cx, "checked-edit");
-        let edges: Vec<(gpui::Hsla, f32)> = cx.update(|window, _| {
+        let edges: Vec<(gpui::Hsla, f32, f32)> = cx.update(|window, _| {
             let scale = window.scale_factor();
             let at = button.scale(scale);
             scene_quads(window)
                 .into_iter()
                 .filter(|q| q.bounds == at && q.border_widths.top.0 > 0.)
-                .map(|q| (q.border_color, q.border_widths.top.0 / scale))
+                .map(|q| {
+                    let laid = crate::widgets::frame::snapped_stroke(1.001, scale);
+                    (q.border_color, q.border_widths.top.0 / scale, laid)
+                })
                 .collect()
         });
         assert!(
             !edges.is_empty()
                 && edges
                     .iter()
-                    .all(|&(colour, width)| Some(colour) == checked_pen && width == 1.),
-            "kde-breeze {mode:?}: the checked button's edges {edges:?} are not the checked pen, 1 px wide"
+                    .all(|&(colour, width, laid)| Some(colour) == checked_pen && width == laid),
+            "kde-breeze {mode:?}: the checked button's edges {edges:?} are not the checked pen, 1.001 wide as gpui lays it"
         );
     }
 }

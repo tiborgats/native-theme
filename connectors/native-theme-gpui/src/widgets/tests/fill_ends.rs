@@ -28,9 +28,10 @@ fn breeze<'a>(
 
 /// That `part`, a fill and a line of one colour and width, on every side or
 /// on some (a selected tab open to its page, K249), the top one of them, is
-/// painted on the box `selector`: a line in its colour and width on the box,
-/// which has no fill of its own, and the fill on the box less the line's
-/// share at the top, whole device pixels.
+/// painted on the box `selector`: a line in its colour on the box, as wide
+/// as gpui lays it on device pixels, which has no fill of its own, and the
+/// fill on the box less the line's share at the top: whole device pixels
+/// past it, and the device row it ends in by the share it covers.
 fn ends_as_stated(
     cx: &mut VisualTestContext,
     selector: &'static str,
@@ -49,31 +50,76 @@ fn ends_as_stated(
     };
     let fill = fill_of(part, "part").ok().flatten();
     assert!(fill.is_some(), "{what}: no fill");
-    let (line_fill, ends) = cx.update(|window, _| {
+    // The line's outer edge lies in from the box by its stated inset less
+    // half its width (`PartStyle::stroke_inset`), at the box without one.
+    let outer = match part.stroke_inset {
+        Some(inset) => inset - width / 2.,
+        None => 0.,
+    };
+    let share = match align {
+        StrokeAlign::Center => outer + width / 2.,
+        StrokeAlign::Outside => outer + width,
+        _ => outer,
+    };
+    let (line_fill, ends, bands, scale) = cx.update(|window, _| {
         let scale = window.scale_factor();
         let b = b.scale(scale);
         let quads = scene_quads(window);
-        let line = quads.iter().find(|q| {
-            q.bounds == b && q.border_widths.top.0 == width * scale && q.border_color == colour
-        });
+        // gpui lays a line on whole device pixels, at least one, halves
+        // toward zero (gpui 0.3.0 `Window::paint_quad`,
+        // `round_stroke_to_device_pixel`).
+        let device = ((width * scale).abs() - 0.5).ceil().max(1.0);
+        let line = quads
+            .iter()
+            .find(|q| q.bounds == b && q.border_widths.top.0 == device && q.border_color == colour);
+        let top = |q: &gpui::Quad| (q.bounds.origin.y.0 - b.origin.y.0) / scale;
         let ends: Vec<f32> = quads
             .iter()
             .filter(|q| q.background.as_solid() == fill && q.border_widths.top.0 == 0.)
             .filter(|q| b.contains(&q.bounds.origin))
-            .map(|q| (q.bounds.origin.y.0 - b.origin.y.0) / scale)
+            .map(top)
             .collect();
-        (line.map(|q| q.background.is_transparent()), ends)
+        // The device row the fill ends in, by the share it covers: a ring
+        // one device pixel wide in the fill's colour (`Look::paint_fill`).
+        let bands: Vec<(f32, f32)> = quads
+            .iter()
+            .filter(|q| q.background.is_transparent() && q.border_widths.top.0 == 1.)
+            .filter(|q| {
+                fill.is_some_and(|fill| {
+                    let c = q.border_color;
+                    (c.h, c.s, c.l) == (fill.h, fill.s, fill.l)
+                })
+            })
+            .filter(|q| b.contains(&q.bounds.origin))
+            .map(|q| (top(q), q.border_color.a))
+            .collect();
+        (
+            line.map(|q| q.background.is_transparent()),
+            ends,
+            bands,
+            scale,
+        )
     });
     assert_eq!(line_fill, Some(true), "{what}: a line of its own");
-    let share = match align {
-        StrokeAlign::Center => width / 2.,
-        StrokeAlign::Outside => width,
-        _ => 0.,
-    };
+    // Where the line's centre or inner edge falls inside a device pixel, the
+    // fill covers the pixels past it whole and that one by its share, as an
+    // antialiased rect (kde-more.md K215, K216).
+    let at = share * scale;
+    let whole = at.ceil() / scale;
     assert!(
-        ends.contains(&share),
-        "{what}: the fill ends {share} under the line, not {ends:?}"
+        ends.contains(&whole),
+        "{what}: the fill whole {whole} under the line ({share} at the line), not {ends:?}"
     );
+    if at.fract() > 0.0 {
+        let alpha = fill.map_or(0.0, |fill| fill.a) * (at.ceil() - at);
+        let row = at.floor() / scale;
+        assert!(
+            bands
+                .iter()
+                .any(|&(top, a)| top == row && (a - alpha).abs() < 1e-4),
+            "{what}: the fill's row at {row} by {alpha}, not {bands:?}"
+        );
+    }
 }
 
 fn contexts() -> [ThemeContext; 2] {
@@ -217,6 +263,108 @@ fn a_sliders_groove_and_its_filled_part_have_their_lines(cx: &mut TestAppContext
                 ends_as_stated(cx, "native-slider-fill", &filled, &what);
             }
         }
+    }
+}
+
+/// The thumb's fill ends at its line's centre line, as Breeze's handle's
+/// (kde-more.md K215: drawn under the whole line, the disabled handle's
+/// #e2e2e2 line over its #f0f0f0 fill is 11 steps off on 34 corner pixels
+/// at 1 in light, 0 at the centre line), disabled and enabled; kde-breeze
+/// states the thumb's line at rest and no fades for a disabled one.
+#[gpui::test]
+fn a_sliders_thumb_ends_its_fill_under_its_line(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for disabled in [true, false] {
+            let state = cx
+                .update(|cx| cx.new(|_| gpui_base::slider::SliderState::new().default_value(50.)));
+            let cx = breeze(cx, &ctx, move || {
+                div()
+                    .w(px(200.))
+                    .child(Slider::new(&state).disabled(disabled))
+                    .into_any_element()
+            });
+            let at = crate::widgets::checked_disabled(false, disabled);
+            let part = r.slider.thumb(at);
+            if disabled && ctx.scheme == native_theme::Scheme::Light {
+                assert_eq!(
+                    (
+                        fill_of(&part, "part").ok().flatten().map(|c| c.to_rgb()),
+                        stroke_sides_of(&part, "part")
+                            .ok()
+                            .and_then(|sides| sides[0])
+                            .map(|(colour, _)| colour.to_rgb()),
+                    ),
+                    (Some(gpui::rgb(0xf0f0f0)), Some(gpui::rgb(0xe2e2e2))),
+                    "K215's disabled handle"
+                );
+            }
+            let what = format!("{:?} {at:?}", ctx.scheme);
+            ends_as_stated(cx, "native-slider-thumb", &part, &what);
+        }
+    }
+}
+
+/// A theme that states the thumb's line, as kde-breeze does, and fades a
+/// disabled slider by `slider.disabled_opacity` below 1, fades the thumb
+/// drawn as its part with the rest: its fill and its line over the filled
+/// rail, faded over the window, as the rail and its fill are.
+#[gpui::test]
+fn a_disabled_framed_thumb_fades_with_the_slider(cx: &mut TestAppContext) {
+    let opacity = 0.5;
+    let edit = move |r: &mut native_theme::ResolvedTheme| r.slider.disabled_opacity = Some(opacity);
+    for ctx in contexts() {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
+        edit(&mut r);
+        let state =
+            cx.update(|cx| cx.new(|_| gpui_base::slider::SliderState::new().default_value(50.)));
+        let s = state.clone();
+        let cx = window_with_resolved(
+            cx,
+            Preset::KdeBreeze,
+            ctx.clone(),
+            edit,
+            Box::new(move |_, _| {
+                div()
+                    .w(px(200.))
+                    .child(Slider::new(&s).disabled(true))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let look = SliderLook::of(&r, true).expect("kde-breeze's slider");
+        let ground = ground_of(&r).expect("kde-breeze states the window's background");
+        assert_eq!(look.opacity, opacity);
+        let under = over(over(ground, look.track), look.fill);
+        let part = r.slider.thumb(WidgetState::DISABLED);
+        let fill = fill_of(&part, "part").ok().flatten();
+        let line = stroke_sides_of(&part, "part")
+            .ok()
+            .and_then(|sides| sides[0]);
+        let (Some(fill), Some((line, _))) = (fill, line) else {
+            panic!("kde-breeze states the disabled thumb's fill and line");
+        };
+        let (fill, line) = (
+            faded(ground, under, fill, opacity),
+            faded(ground, under, line, opacity),
+        );
+        let thumb = bounds(cx, "native-slider-thumb");
+        let quads = super::button::quads_within(cx, thumb);
+        let what = format!("{:?}", ctx.scheme);
+        assert!(
+            quads.iter().any(|q| q
+                .background
+                .as_solid()
+                .is_some_and(|c| super::button::same(c, fill))),
+            "{what}: the fill faded: {quads:?}"
+        );
+        assert!(
+            quads
+                .iter()
+                .any(|q| q.border_widths.top.0 > 0. && super::button::same(q.border_color, line)),
+            "{what}: the line faded: {quads:?}"
+        );
+        drop(state);
     }
 }
 

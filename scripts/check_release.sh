@@ -1468,6 +1468,27 @@ gpui_font_check_ran() {
         return 1
     fi
 }
+# Two more of the gpui connector's figures in Noto Sans, a label ending in a
+# tab, a return or a format character refused (K257) and a text-only tool
+# button's width (K258), pass where the system's face is not static Noto Sans
+# Regular with a line "Noto Sans figures skipped: <why>": this step runs both
+# with their output shown and fails on that line, and where not both ran.
+gpui_noto_figures_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact \
+        widgets::bounding::tests::a_label_ending_in_a_tab_a_return_or_a_format_character_is_refused \
+        widgets::tests::button::a_text_tool_button_is_k258s_width_from_7_to_14_pt 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "Noto Sans figures skipped:"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 2 passed"; then
+        printf "%s\n" "$output"
+        return 1
+    fi
+}
 if [ "$(uname -s)" = "Linux" ]; then
     run_check "K251 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
         "widgets::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them" \
@@ -1481,8 +1502,9 @@ if [ "$(uname -s)" = "Linux" ]; then
     run_check "K260 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
         "widgets::bounding::tests::the_shaping_language_chooses_k260s_form" \
         "K260 gpui check skipped:"
+    run_check "Noto Sans figures ran (native-theme-gpui)" gpui_noto_figures_ran
 else
-    print_info "skipped the K251, K257 and K260 gpui checks (native-theme-gpui): their modules are Linux and FreeBSD only"
+    print_info "skipped the K251, K257 and K260 gpui checks and its Noto Sans figures (native-theme-gpui): their modules are Linux and FreeBSD only"
 fi
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time

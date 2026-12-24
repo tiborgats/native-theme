@@ -57,8 +57,8 @@ impl TableSource for Three {
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
-        let column =
-            Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(WIDTHS[col_ix]));
+        let width = self.room.widths.get(col_ix).copied().unwrap_or_default();
+        let column = Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width));
         let column = if self.room.sortable {
             column.sortable()
         } else {
@@ -112,6 +112,10 @@ impl TableSource for Three {
         _: &mut TableCx<'_, Self>,
     ) {
         self.asked.borrow_mut().visible.push(visible_range);
+    }
+
+    fn row_headers(&self, _: &App) -> bool {
+        self.room.strip
     }
 
     fn group_headers(&self, _: &App) -> Option<Vec<Vec<gpui_component::table::ColumnGroup>>> {
@@ -226,6 +230,12 @@ struct Room {
     rtl: bool,
     /// The theme's preset, in its light scheme.
     preset: Preset,
+    /// Whether no 0.8.0 theme is installed, the preset unused.
+    unthemed: bool,
+    /// [`TableSource::row_headers`].
+    strip: bool,
+    /// The columns' widths, [`WIDTHS`] unless a test says otherwise.
+    widths: [f32; 3],
 }
 
 impl Room {
@@ -247,6 +257,9 @@ impl Room {
             scrolled_to: None,
             by_mirror: false,
             rtl: true,
+            unthemed: false,
+            strip: true,
+            widths: WIDTHS,
         }
     }
 }
@@ -268,7 +281,7 @@ fn mirror_window_asked(
     cx.update(|cx| direction.set_global(cx));
     window_with(
         cx,
-        Some((room.preset, ThemeContext::light())),
+        (!room.unthemed).then_some((room.preset, ThemeContext::light())),
         Box::new(move |window, cx| {
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
@@ -316,6 +329,354 @@ fn mirror_window_asked(
 /// [`mirror_window_asked`], what the table is asked not told.
 fn mirror_window(cx: &mut TestAppContext, room: Room, held: Held) -> &mut VisualTestContext {
     mirror_window_asked(cx, room, held, Rc::default())
+}
+
+/// The column index each column's header tells assistive technology, by
+/// the application's column, from the window's accessibility tree.
+fn told_column_indices(cx: &mut VisualTestContext) -> Vec<Option<u64>> {
+    cx.simulate_accessibility_activation();
+    redraw(cx);
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("the tree is built");
+    let tree: serde_json::Value = serde_json::from_str(&json).expect("the tree is json");
+    let heads: Vec<_> = tree["nodes"]
+        .as_object()
+        .expect("the tree has nodes")
+        .values()
+        .map(|node| &node["aria"])
+        .filter(|aria| aria["role"] == "ColumnHeader")
+        .collect();
+    (0..WIDTHS.len())
+        .map(|col| {
+            let name = format!("Column {col}");
+            heads
+                .iter()
+                .find(|aria| aria["label"].as_str() == Some(name.as_str()))
+                .and_then(|aria| aria["column_index"].as_u64())
+        })
+        .collect()
+}
+
+/// The trial of the limits row "gpui's tables right to left, a screen
+/// reader": gpui-component tells each column the index it lays it at,
+/// counted from the left (`TableState::render_th` and `a11y_cell`,
+/// `aria_column_index(col_ix)`, on its own element round the delegate's
+/// content), so right to left the application's first column, laid at the
+/// right, is told as the last. The mirror maps the label it is asked for
+/// ([`TableMirror`]'s `cell_label`) but is never asked the index.
+#[gpui::test]
+fn right_to_left_a_columns_told_index_is_its_laid_one(cx: &mut TestAppContext) {
+    let rtl = mirror_window(cx, Room::placed(400.), Held::default());
+    assert_eq!(
+        told_column_indices(rtl),
+        [Some(2), Some(1), Some(0)],
+        "right to left"
+    );
+}
+
+/// Left to right the told index is the application's column.
+#[gpui::test]
+fn left_to_right_a_columns_told_index_is_its_own(cx: &mut TestAppContext) {
+    let ltr = mirror_window(
+        cx,
+        Room {
+            rtl: false,
+            ..Room::placed(400.)
+        },
+        Held::default(),
+    );
+    assert_eq!(told_column_indices(ltr), [Some(0), Some(1), Some(2)]);
+}
+
+/// The header's separators in a [`TablePlace`] as `QHeaderView` draws them
+/// under Breeze (probe H, K458; probe G10, K454; K163): every section
+/// but the last draws one, the empty area beside the columns one at its
+/// edge against them, unclipped. Left to right a section's on its last
+/// column, the empty area's on its first (x 101 and 199 in the probe's
+/// header: no double line after the last section). Right to left the
+/// empty area's on the column past its edge against the sections, as
+/// `QHeaderView` lays its rect one pixel wider, and a section's on its rect
+/// one pixel
+/// right of its place, below 1 on the section's first device column at
+/// every scale, where KDE's clip leaves it out at some (limits, 'gpui's
+/// tables right to left below 1, a section's separator'). Below 1 each at
+/// the scale's share of its colour, the empty area's too (review 15, M3:
+/// it was drawn whole).
+#[gpui::test]
+fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(native_theme::WidgetState::NONE).variant(
+        native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        },
+    );
+    let Ok(Some(separator)) =
+        crate::fill_of(&r.list.header_separator(query), "list.header_separator")
+    else {
+        panic!("kde-breeze states the header's separator");
+    };
+    for rtl in [true, false] {
+        for scale in [1.0_f32, 0.75, 0.5, 0.4, 0.3] {
+            let mut app = base.clone();
+            let (cx, _) = parted_three_window(&mut app, rtl, false, Rc::default());
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let heads = [column_box(cx, 0), column_box(cx, 1), column_box(cx, 2)];
+            let area = bounds(cx, "native-table-place-rest");
+            let device = |x: Pixels| (f32::from(x) * scale).round();
+            let share = if scale < 1.0 { scale } else { 1.0 };
+            // The box is as wide as gpui lays the columns, halves toward
+            // zero; right to left the empty area's line stays where the
+            // columns' unrounded sum, rounded up, puts the box's edge.
+            let rounded = WIDTHS.map(|w| ((w * scale).abs() - 0.5).ceil());
+            let laid: f32 = rounded.iter().sum();
+            let shift = (WIDTHS.iter().sum::<f32>() * scale).ceil() - laid;
+            let mut want = vec![if rtl {
+                device(area.right()) - shift
+            } else {
+                device(area.left())
+            }];
+            for (col, head) in heads[..2].iter().enumerate() {
+                if !rtl {
+                    want.push(device(head.right()) - 1.0);
+                } else if scale >= 1.0 {
+                    want.push(device(head.left()) + scale);
+                } else {
+                    // The section's first device column: the box's edge
+                    // and the sections after it in the application's
+                    // order, which stand left of it, as gpui lays them.
+                    let after: f32 = rounded.iter().skip(col + 1).sum();
+                    want.push(device(area.right()) + after);
+                }
+            }
+            want.sort_by(f32::total_cmp);
+            let middle = bounds(cx, TITLES[0]).center().y.scale(scale);
+            let mut lines: Vec<_> = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+                    .filter(|q| q.bounds.size.height > q.bounds.size.width)
+                    .filter_map(|q| {
+                        let c = q.background.as_solid()?;
+                        ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l)).then_some((
+                            q.bounds.left().0.round(),
+                            q.bounds.size.width.0.round(),
+                            c.a,
+                        ))
+                    })
+                    .collect()
+            });
+            lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let got: Vec<_> = lines.iter().map(|(left, ..)| *left).collect();
+            assert_eq!(
+                got, want,
+                "right to left {rtl} at {scale}: the lines' columns, {lines:?}"
+            );
+            for (left, wide, alpha) in lines {
+                assert_eq!(
+                    (wide, alpha),
+                    (scale.max(1.0).round(), separator.a * share),
+                    "right to left {rtl} at {scale}: the line at {left}"
+                );
+            }
+        }
+    }
+}
+
+/// Probe G10's header (K454): two sections, 102 and 97 wide, in a header
+/// 260 wide at window x 10.
+struct GTen {
+    parts: TableParts,
+}
+
+impl TableSource for GTen {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        let width = if col_ix == 0 { 102. } else { 97. };
+        Column::new(format!("g{col_ix}"), format!("Section {col_ix}")).width(px(width))
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.header(div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        self.parts
+            .head_cell(col_ix, div().child(format!("Section {col_ix}")))
+            .last(col_ix == 1)
+    }
+
+    fn render_td(
+        &mut self,
+        _: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        self.parts
+            .cell(div().size_full().child(format!("{col_ix}")), false)
+    }
+}
+
+/// Probe G10, K454, by the probe's own figures: right to left, sections
+/// 102 and 97 wide in a header 260 wide at window x 10, at scale 1 the
+/// empty area's line on column 71 and the line between the sections on
+/// column 169, and none other (at 13, 74 and 172); at 2 the empty area's
+/// line on device columns 141 and 142 and the sections' cut to 338 alone.
+/// Below 1, the probe's twelve readings (0.5 to 0.9, at 10 and 13): both
+/// lines at every scale, where KDE leaves the sections' out at 0.5 and
+/// 0.75 at 10 and at 0.8 and 0.9 at 13 (limits, 'gpui's tables right to
+/// left below 1, a section's separator'), recorded here as gpui draws
+/// them, the box as wide as gpui lays the sections: the empty area's on
+/// KDE's column in 9 of 12, one left of it at 0.5 and 0.8 at 13 and 0.75
+/// at 10; the sections' on KDE's column in 5 of the 8 readings where KDE
+/// draws it, one device column left of it at 0.5 at 13, 0.8 at 10 and 0.9
+/// at 10.
+#[gpui::test]
+fn right_to_left_the_header_lines_are_k454s(base: &mut TestAppContext) {
+    // (scale, header at x, KDE's columns as read, gpui's columns).
+    let readings: [(f32, f32, &[f32], [f32; 2]); 14] = [
+        (1.0, 10.0, &[71., 169.], [71., 169.]),
+        (1.0, 13.0, &[74., 172.], [74., 172.]),
+        (0.5, 10.0, &[35.], [35., 84.]),
+        (0.5, 13.0, &[37., 86.], [36., 85.]),
+        (0.6, 10.0, &[42., 101.], [42., 101.]),
+        (0.6, 13.0, &[44., 103.], [44., 103.]),
+        (0.75, 10.0, &[53.], [52., 126.]),
+        (0.75, 13.0, &[55., 129.], [55., 129.]),
+        (0.7, 10.0, &[49., 118.], [49., 118.]),
+        (0.7, 13.0, &[51., 120.], [51., 120.]),
+        (0.8, 10.0, &[56., 135.], [56., 134.]),
+        (0.8, 13.0, &[59.], [58., 136.]),
+        (0.9, 10.0, &[63., 152.], [63., 151.]),
+        (0.9, 13.0, &[66.], [66., 154.]),
+    ];
+    let mut off = Vec::new();
+    for (scale, at, kde, gpui) in readings {
+        let mut app = base.clone();
+        let got = g_ten_columns(&mut app, at, scale);
+        if got != gpui {
+            off.push(format!(
+                "{scale} at {at}: {got:?}, recorded {gpui:?}, KDE {kde:?}"
+            ));
+        }
+        if scale >= 1.0 {
+            assert_eq!(got, kde, "{scale} at {at}: as KDE");
+        }
+    }
+    assert_eq!(off, Vec::<String>::new(), "gpui's columns");
+    let mut app = base.clone();
+    assert_eq!(
+        g_ten_columns(&mut app, 10.0, 2.0),
+        [141., 142., 338.],
+        "at 2: the empty area's line 2 device columns, the sections' cut to 1"
+    );
+}
+
+/// The device columns of the header's lines in probe G10's header, right
+/// to left, at window x `at` and `scale`, each column of a line wider than
+/// one device pixel listed.
+fn g_ten_columns(cx: &mut TestAppContext, at: f32, scale: f32) -> Vec<f32> {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let source_parts = parts.clone();
+            let state = window.use_keyed_state("g-ten", cx, |window, cx| {
+                TableMirror::state(
+                    GTen {
+                        parts: source_parts,
+                    },
+                    window,
+                    cx,
+                )
+            });
+            let table = TableMirror::data_table(&state, cx);
+            let place = TablePlace::new(&state, &parts, table, cx).bordered(false);
+            div()
+                .pl(px(at))
+                .child(
+                    div()
+                        .debug_selector(|| ROOM.into())
+                        .w(px(260.))
+                        .h(px(200.))
+                        .child(TableLayer::new(place)),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    redraw(cx);
+    let room = bounds(cx, ROOM);
+    if scale >= 1.0 {
+        assert_eq!(
+            (room.left(), room.size.width),
+            (px(at), px(260.)),
+            "the header's place"
+        );
+    }
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Ok(Some(separator)) = crate::fill_of(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    ) else {
+        panic!("kde-breeze states the header's separator");
+    };
+    let middle = (room.top() + px(5.)).scale(scale);
+    let mut got: Vec<f32> = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+            .filter(|q| q.bounds.size.height > q.bounds.size.width)
+            .filter_map(|q| {
+                let c = q.background.as_solid()?;
+                ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l)).then(|| {
+                    let left = q.bounds.left().0.round();
+                    let wide = q.bounds.size.width.0.round().max(1.0);
+                    (0..wide as usize).map(move |i| left + i as f32)
+                })
+            })
+            .flatten()
+            .collect()
+    });
+    got.sort_by(f32::total_cmp);
+    // Nothing is painted over the empty area's line, which lies on the
+    // first column of the box beside it.
+    if let Some(first) = got.first().copied() {
+        let last = cx.update(|window, _| {
+            let at = gpui::point(gpui::ScaledPixels(first + 0.5), middle);
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds.contains(&at))
+                .filter_map(|q| q.background.as_solid())
+                .rfind(|c| c.a > 0.0)
+        });
+        let on_top =
+            last.is_some_and(|c| (c.h, c.s, c.l) == (separator.h, separator.s, separator.l));
+        assert!(on_top, "the line on top at {scale}: {last:?}");
+    }
+    got
 }
 
 /// The ruling's test 1 (K246): right to left in a room wider than the
@@ -424,11 +785,17 @@ fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
         let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
         assert_eq!(most.x, px(0.), "room {ix}: the columns scroll");
         let place = bounds(cx, "native-table-place-box");
-        // The column at the box's right edge: the first right to left.
+        // The column at the box's right edge: the first right to left,
+        // then against the strip of row headers where it is shown.
         let right = if room.rtl { 0 } else { 2 };
+        let edge = if room.rtl && room.cells {
+            bounds(cx, "native-row-header-0").left()
+        } else {
+            place.right()
+        };
         assert_eq!(
             head(cx, right).right(),
-            place.right(),
+            edge,
             "room {ix}: column {right} not at the box's right edge"
         );
     }
@@ -476,6 +843,37 @@ fn a_bordered_place_keeps_the_tables_rounded_line(base: &mut TestAppContext) {
                 head(cx, last),
             );
         }
+    }
+}
+
+/// Review 19 of the gpui lane, M1: the box is as wide as gpui lays the
+/// columns, each on whole device pixels: three columns 104 wide at 0.9 lay
+/// 94 device pixels each, so the box is 282, where the sum rounded up,
+/// ceil(280.8), left the table one device pixel to scroll; in both
+/// directions.
+#[gpui::test]
+fn the_box_holds_the_columns_as_gpui_lays_them(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let room = Room {
+            rtl,
+            widths: [104.; 3],
+            ..Room::placed(400.)
+        };
+        let held = Held::default();
+        let mut app = base.clone();
+        let cx = mirror_window(&mut app, room, held.clone());
+        cx.simulate_scale_factor_change(0.9);
+        redraw(cx);
+        redraw(cx);
+        let state = held.borrow().clone().expect("the table was drawn");
+        let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
+        assert_eq!(most.x, px(0.), "rtl {rtl}: the columns scroll");
+        let place = bounds(cx, "native-table-place-box");
+        assert_eq!(
+            (f32::from(place.size.width) * 0.9).round(),
+            282.0,
+            "rtl {rtl}: the box {place:?}"
+        );
     }
 }
 
@@ -1114,7 +1512,7 @@ fn selection_of(cx: &mut VisualTestContext, held: &Held) -> gpui_component::tabl
 /// current and unselected; the keys move the current cell and select it,
 /// or do nothing where it would not move; Tab and Shift+Tab move along the
 /// row and wrap, with Control selecting too, as the table selects one cell
-/// (KA1-16; K271 (5)'s Control and Tab, which leaves the selection, was
+/// (K294; K271 (5)'s Control and Tab, which leaves the selection, was
 /// measured in a table that selects several); Control and Space toggle
 /// the current cell's selection, which stays current; Space selects it.
 /// Right to left Left goes to the next column and Right to the one before.
@@ -1239,16 +1637,17 @@ fn a_press_on_no_cell_and_replaced_rows(base: &mut TestAppContext) {
     cx.simulate_keystrokes("down");
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), Some((1, 0)));
-    cx.update(|_, cx| state.read(cx).delegate().rows_replaced());
+    state.update(cx, TableMirror::rows_replaced);
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), None, "replaced rows");
+    assert_eq!(selection_of(cx, &held), Nothing, "replaced rows");
     cx.simulate_keystrokes("down");
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), Some((0, 0)), "Down after");
     assert_eq!(selection_of(cx, &held), Row(0), "Down after");
 }
 
-/// KA1-15: with no current cell, after a press below the rows, Tab,
+/// K293: with no current cell, after a press below the rows, Tab,
 /// Shift+Tab, Control with Tab and with Shift and Tab, and Control with
 /// Left, Right, Up, Down, Home and End make (0, 0) current and select it,
 /// or its row, in a table that selects cells and in one that selects rows.
@@ -1298,12 +1697,13 @@ fn with_no_current_cell_tab_and_control_keys_select_the_first(base: &mut TestApp
     }
 }
 
-/// KA1-15, KA1-22: a right or a middle press on an enabled row acts as a
+/// K293, K300: a right or a middle press on an enabled row acts as a
 /// left one: in a table that selects rows it makes the cell pressed
 /// current and selects its row, a right press still telling component's
 /// table its row for the context menu; on a disabled row it changes
 /// nothing; in a table that selects cells it makes the cell current and
-/// selects it.
+/// selects it. Below the rows it gives the focus and makes nothing current,
+/// and Down then selects the first cell or row (K293).
 #[gpui::test]
 fn a_right_or_middle_press_chooses_as_a_left_one(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{Cell, Row};
@@ -1349,6 +1749,40 @@ fn a_right_or_middle_press_chooses_as_a_left_one(base: &mut TestAppContext) {
             (Some((2, 1)), Cell(2, 1), false),
             "{button:?} in a table that selects cells"
         );
+
+        // K293: a right or a middle press below the rows gives the
+        // focus and makes nothing current; Down then selects the first.
+        for cells in [true, false] {
+            let mut app = base.clone();
+            let held = Held::default();
+            let room = Room {
+                cells,
+                rtl: false,
+                ..Room::placed(400.)
+            };
+            let cx = mirror_window(&mut app, room, held.clone());
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            let room = bounds(cx, ROOM);
+            let below = gpui::point(room.left() + px(40.), room.bottom() - px(10.));
+            cx.simulate_mouse_down(below, button, Modifiers::none());
+            cx.simulate_mouse_up(below, button, Modifiers::none());
+            redraw(cx);
+            let what = format!("{button:?} below the rows, cells {cells}");
+            assert_eq!(mirrors_current(cx, &held), None, "{what}");
+            let state = state_of(&held);
+            assert!(
+                cx.update(|window, cx| {
+                    gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+                }),
+                "{what}: the focus"
+            );
+            cx.simulate_keystrokes("down");
+            redraw(cx);
+            assert_eq!(mirrors_current(cx, &held), Some((0, 0)), "{what}: Down");
+            let selection = if cells { Cell(0, 0) } else { Row(0) };
+            assert_eq!(selection_of(cx, &held), selection, "{what}: Down");
+        }
     }
 }
 
@@ -2198,10 +2632,13 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
         Vec::<Pixels>::new(),
         "a separator on the last column"
     );
+    // Centred on the area's edge against the sections (K454), so half
+    // past it at the window's scale 2.
     let area = bounds(cx, "native-table-place-rest");
+    let reach = Bounds::from_corners(area.origin, point(area.right() + width, area.bottom()));
     assert_eq!(
-        lines_in(cx, area, title.center().y, separator),
-        vec![area.right() - width],
+        lines_in(cx, reach, title.center().y, separator),
+        vec![area.right() - width / 2.],
         "the empty area's separator"
     );
     assert_eq!(
@@ -2401,6 +2838,16 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
 /// [`PartedThree`] in a [`TablePlace`] 400 wide and 200 high, a table that
 /// selects cells, after its first frames, its window active.
 fn cells_window(cx: &mut TestAppContext, rtl: bool) -> (&mut VisualTestContext, PartedState) {
+    cells_window_under(cx, rtl, |_| {})
+}
+
+/// [`cells_window`] with `edit` applied to kde-breeze dark's resolved theme
+/// before it is installed.
+fn cells_window_under(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, PartedState) {
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -2409,9 +2856,11 @@ fn cells_window(cx: &mut TestAppContext, rtl: bool) -> (&mut VisualTestContext, 
     cx.update(|cx| direction.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::dark())),
+        Preset::KdeBreeze,
+        ThemeContext::dark(),
+        edit,
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let source_parts = parts.clone();
@@ -2468,48 +2917,85 @@ fn rows_window_in(
 ) -> (&mut VisualTestContext, PartedState) {
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
-    let kept = held.clone();
     let cx = window_with(
         cx,
         Some((Preset::KdeBreeze, context)),
-        Box::new(move |window, cx| {
-            let parts = TableParts::of(cx, gpui_component::Size::default());
-            let source_parts = parts.clone();
-            let state = window.use_keyed_state("rows", cx, |window, cx| {
-                let source = PartedThree {
-                    parts: source_parts,
-                    sorted: false,
-                    selected: None,
-                    weights: Rc::default(),
-                    disabled,
-                    rows,
-                };
-                TableMirror::state(source, window, cx)
-            });
-            *kept.borrow_mut() = Some(state.clone());
-            let table = TableMirror::data_table(&state, cx);
-            let after = window
-                .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
-                .read(cx)
-                .clone();
-            div()
-                .w(px(400.))
-                .h(height)
-                .child(TablePlace::new(&state, &parts, table, cx))
-                .child(
-                    div()
-                        .absolute()
-                        .size(px(1.))
-                        .track_focus(&after.tab_stop(true)),
-                )
-                .into_any_element()
-        }),
+        rows_build(disabled, (rows, height), px(400.), held.clone()),
     );
     let state = held.borrow().clone().expect("the table was drawn");
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     redraw(cx);
     (cx, state)
+}
+
+/// [`rows_window_in`] under `r`, its row `disabled` none.
+fn rows_window_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    (rows, height): (Option<usize>, Pixels),
+) -> (&'a mut VisualTestContext, PartedState) {
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let build = rows_build(None, (rows, height), px(400.), held.clone());
+    let cx = window_with_preset_resolved(cx, r, build);
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state)
+}
+
+/// What [`rows_window_in`] draws, its table's state told in `kept`, in a
+/// room `width` wide.
+fn rows_build(
+    disabled: Option<usize>,
+    (rows, height): (Option<usize>, Pixels),
+    width: Pixels,
+    kept: Rc<RefCell<Option<PartedState>>>,
+) -> Build {
+    Box::new(move |window, cx| rows_element(disabled, (rows, height), width, &kept, window, cx))
+}
+
+/// What [`rows_build`] draws, in any element's window.
+fn rows_element(
+    disabled: Option<usize>,
+    (rows, height): (Option<usize>, Pixels),
+    width: Pixels,
+    kept: &Rc<RefCell<Option<PartedState>>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let parts = TableParts::of(cx, gpui_component::Size::default());
+    let source_parts = parts.clone();
+    let state = window.use_keyed_state("rows", cx, |window, cx| {
+        let source = PartedThree {
+            parts: source_parts,
+            sorted: false,
+            selected: None,
+            weights: Rc::default(),
+            disabled,
+            rows,
+        };
+        TableMirror::state(source, window, cx)
+    });
+    *kept.borrow_mut() = Some(state.clone());
+    let table = TableMirror::data_table(&state, cx);
+    let after = window
+        .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    div()
+        .w(width)
+        .h(height)
+        .child(TablePlace::new(&state, &parts, table, cx))
+        .child(
+            div()
+                .absolute()
+                .size(px(1.))
+                .track_focus(&after.tab_stop(true)),
+        )
+        .into_any_element()
 }
 
 /// What a row table shows: its current cell, its selection and whether
@@ -2617,7 +3103,7 @@ fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
     );
 }
 
-/// KA1-4: in a table that selects rows a press with Shift acts as one
+/// K282: in a table that selects rows a press with Shift acts as one
 /// without: it makes the cell pressed current and selects its row, with no
 /// current cell too, and with Control it turns the row over.
 #[gpui::test]
@@ -2651,6 +3137,61 @@ fn a_row_tables_press_with_shift_is_a_plain_press(base: &mut TestAppContext) {
         shown_rows(cx, &state),
         (Some((1, 1)), Nothing, true),
         "with Control on the selected row"
+    );
+}
+
+/// Probe Q11 (K554): a table that selects one row, as KDE's views in
+/// SingleSelection, unselects the chosen row at the release of a Control
+/// press on it, not at the press, the pressed cell current at the press;
+/// a release over another row unselects nothing (the release elsewhere not
+/// measured); a Control double click on the chosen row leaves it
+/// unselected, the double click's release turning nothing over.
+#[gpui::test]
+fn a_control_press_unselects_the_chosen_row_at_its_release(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, None);
+    let control = Modifiers::control();
+    let first = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(first, Modifiers::none());
+    wait_ms(cx, 1000);
+    assert_eq!(shown_rows(cx, &state).1, Row(1), "row 1 chosen");
+    let at = centre(bounds(cx, parted_cell(1, 2)));
+    cx.simulate_mouse_down(at, MouseButton::Left, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Row(1), false),
+        "at the press: current, still chosen"
+    );
+    cx.simulate_mouse_up(at, MouseButton::Left, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Nothing, true),
+        "at the release: unselected"
+    );
+    wait_ms(cx, 1000);
+    cx.simulate_click(at, Modifiers::none());
+    wait_ms(cx, 1000);
+    let other = centre(bounds(cx, parted_cell(2, 2)));
+    cx.simulate_mouse_down(at, MouseButton::Left, control);
+    cx.simulate_mouse_up(other, MouseButton::Left, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state).1,
+        Row(1),
+        "released over row 2: still chosen"
+    );
+    wait_ms(cx, 1000);
+    cx.simulate_click(at, control);
+    wait_ms(cx, 200);
+    cx.simulate_click(at, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state).1,
+        Nothing,
+        "a Control double click: unselected once"
     );
 }
 
@@ -2859,6 +3400,1105 @@ fn body_of(cx: &mut VisualTestContext, state: &PartedState) -> (f32, f32, f32) {
     })
 }
 
+/// A window of [`rows_window_under`] `r`: 12 rows in a viewport of 5.72
+/// rows' height, row 5 partly shown at its bottom, and the rows' height.
+fn waiting_window<'a>(
+    base: &TestAppContext,
+    app: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+) -> (&'a mut VisualTestContext, PartedState, f32) {
+    let mut first = base.clone();
+    let (cx, state) = rows_window_under(&mut first, r, (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.72 * high);
+    let (cx, state) = rows_window_under(app, r, (Some(12), height));
+    (cx, state, high)
+}
+
+/// A press of `button` on row 5's middle cell, with `modifiers`, released,
+/// the rows `high` high and the view at its top.
+fn press_row_five(
+    cx: &mut VisualTestContext,
+    high: f32,
+    button: MouseButton,
+    modifiers: Modifiers,
+) {
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    let at = gpui::point(first.x, first.y + px(5.0 * high));
+    cx.simulate_mouse_down(at, button, modifiers);
+    cx.simulate_mouse_up(at, button, modifiers);
+    redraw(cx);
+}
+
+/// `ms` milliseconds on the test clock, and the frame after them.
+fn wait_ms(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(ms));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// K348, K303, K362, K363: a press on the partly shown row 5 makes it
+/// current and selected and scrolls nothing; kde-breeze's double-click
+/// interval (400 ms, K83) and 100 ms after the press, 500 ms (probe Q6,
+/// K503: 475 to 527 ms at 400), the least whole rows show it, one row;
+/// nothing just before. A right press and one with Shift or Control start
+/// the wait too, and a second press starts it anew.
+#[gpui::test]
+fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    for (button, modifiers) in [
+        (MouseButton::Left, Modifiers::none()),
+        (MouseButton::Right, Modifiers::none()),
+        (MouseButton::Middle, Modifiers::none()),
+        (MouseButton::Left, Modifiers::shift()),
+    ] {
+        let what = format!("{button:?}, {modifiers:?}");
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        press_row_five(cx, high, button, modifiers);
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), (Some((5, 1)), Row(5)), "{what}");
+        assert_eq!(
+            body_of(cx, &state).2,
+            0.0,
+            "{what}: the press scrolls nothing"
+        );
+        wait_ms(cx, 499);
+        assert_eq!(
+            body_of(cx, &state).2,
+            0.0,
+            "{what}: just before the wait's end"
+        );
+        wait_ms(cx, 1);
+        let down = body_of(cx, &state).2;
+        assert!(
+            (down - high).abs() < 0.5,
+            "{what}: at 500 ms {down}, rows {high} high"
+        );
+    }
+    // A second press the interval after the first makes no double click
+    // (probe Q6, K500) and starts the wait anew.
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    wait_ms(cx, 400);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    wait_ms(cx, 300);
+    assert_eq!(
+        body_of(cx, &state).2,
+        0.0,
+        "a second press starts the wait anew"
+    );
+    wait_ms(cx, 199);
+    assert_eq!(body_of(cx, &state).2, 0.0, "499 ms after the second press");
+    wait_ms(cx, 1);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "500 ms after the second press: {down}"
+    );
+}
+
+/// Probe Q6 (K500 to K502, K504, K505) and probe Q1 (K465), at
+/// kde-breeze's 400 ms: a second press on the part-shown row 5, 399 ms
+/// after the first at the same point or 5 px to its right, is a double
+/// click: the row stays part-shown 2 s later, current and selected, and
+/// `TableEvent::DoubleClickedRow(5)` is told; 6 px to its right it is a
+/// press, whose wait shows the row whole 500 ms after it and not 499. A
+/// second press 3 px from the first across the boundary of rows 4 and 5,
+/// 200 ms later, is a press on row 5, the wait from it.
+#[gpui::test]
+fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+    };
+    for (dx, double) in [(0.0, true), (5.0, true), (6.0, false)] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let told = doubles.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                if let TableEvent::DoubleClickedRow(row) = event {
+                    told.borrow_mut().push(*row);
+                }
+            })
+            .detach();
+        });
+        let first = centre(bounds(cx, parted_cell(0, 1)));
+        let at = gpui::point(first.x, first.y + px(5.0 * high));
+        press(cx, at);
+        wait_ms(cx, 399);
+        press(cx, gpui::point(at.x + px(dx), at.y));
+        let (current, selection, _) = shown_rows(cx, &state);
+        assert_eq!((current, selection), (Some((5, 1)), Row(5)), "{dx} px");
+        if double {
+            wait_ms(cx, 2000);
+            assert_eq!(body_of(cx, &state).2, 0.0, "{dx} px: a double click");
+            assert_eq!(*doubles.borrow(), [5], "{dx} px: told");
+        } else {
+            wait_ms(cx, 499);
+            assert_eq!(body_of(cx, &state).2, 0.0, "{dx} px: 499 ms after");
+            wait_ms(cx, 1);
+            let down = body_of(cx, &state).2;
+            assert!((down - high).abs() < 0.5, "{dx} px: 500 ms after: {down}");
+            assert!(doubles.borrow().is_empty(), "{dx} px: none told");
+        }
+    }
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    let edge = first.y - px(high / 2.0) + px(5.0 * high);
+    press(cx, gpui::point(first.x, edge - px(2.0)));
+    assert_eq!(shown_rows(cx, &state).0, Some((4, 1)), "row 4 pressed");
+    wait_ms(cx, 200);
+    press(cx, gpui::point(first.x, edge + px(1.0)));
+    let (current, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (current, selection),
+        (Some((5, 1)), Row(5)),
+        "row 5 pressed"
+    );
+    wait_ms(cx, 499);
+    assert_eq!(body_of(cx, &state).2, 0.0, "499 ms after the second press");
+    wait_ms(cx, 1);
+    let down = body_of(cx, &state).2;
+    assert!((down - high).abs() < 0.5, "500 ms after it: {down}");
+}
+
+/// Probe Q13 (K560) and probe Q14 (K564), at kde-breeze's 400 ms, of
+/// the left, the middle and the right button: after Down moved the current
+/// row from 2 to 3, a second press on row 2 within the
+/// interval is a double click that names row 2
+/// (`TableEvent::DoubleClickedRow(2)`) while row 3 stays current and
+/// selected; with Down before both presses, the first press makes row 5
+/// current and selected and the second, a double click naming row 5,
+/// changes nothing.
+#[gpui::test]
+fn a_key_between_two_presses_keeps_the_current_row(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+        for key_first in [false, true] {
+            let what = format!("{button:?}, Down first {key_first}");
+            let mut app = base.clone();
+            let (cx, state, high) = waiting_window(base, &mut app, &r);
+            let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+            let told = doubles.clone();
+            cx.update(|_, cx| {
+                cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                    if let TableEvent::DoubleClickedRow(row) = event {
+                        told.borrow_mut().push(*row);
+                    }
+                })
+                .detach();
+            });
+            let first = centre(bounds(cx, parted_cell(0, 1)));
+            let on_row = |row: f32| gpui::point(first.x, first.y + px(row * high));
+            let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+                cx.simulate_mouse_down(at, button, Modifiers::none());
+                cx.simulate_mouse_up(at, button, Modifiers::none());
+                redraw(cx);
+            };
+            press(cx, on_row(2.0));
+            if key_first {
+                wait_ms(cx, 1100);
+            }
+            cx.simulate_keystrokes("down");
+            assert_eq!(shown_rows(cx, &state).0, Some((3, 1)), "{what}: Down");
+            if key_first {
+                wait_ms(cx, 100);
+                press(cx, on_row(5.0));
+                let (current, selection, _) = shown_rows(cx, &state);
+                assert_eq!(
+                    (current, selection),
+                    (Some((5, 1)), Row(5)),
+                    "{what}: the first press"
+                );
+                wait_ms(cx, 100);
+                press(cx, on_row(5.0));
+                let (current, selection, _) = shown_rows(cx, &state);
+                assert_eq!(
+                    (current, selection),
+                    (Some((5, 1)), Row(5)),
+                    "{what}: the double click"
+                );
+                assert_eq!(*doubles.borrow(), [5], "{what}: the pressed row told");
+            } else {
+                wait_ms(cx, 200);
+                press(cx, on_row(2.0));
+                let (current, selection, _) = shown_rows(cx, &state);
+                assert_eq!(
+                    (current, selection),
+                    (Some((3, 1)), Row(3)),
+                    "{what}: a double click after a key"
+                );
+                assert_eq!(*doubles.borrow(), [2], "{what}: the pressed row told");
+            }
+        }
+    }
+}
+
+/// Probe Q10 (K537, K541), at kde-breeze's 400 ms: left, right, left
+/// and left, middle, left on the part-shown row 5, 100 ms apart, are three
+/// presses and no double click, each starting the wait anew, the row shown
+/// whole 500 ms after the third and not 499; a press on the header between
+/// two left presses makes them none either. A second press 4 px right and
+/// 4 px down of the first, or 5 px down, is a double click (the distance is
+/// a limit on each axis, not along a straight line); 6 px down none.
+#[gpui::test]
+fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Middle, Right};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>, button| {
+        cx.simulate_mouse_down(at, button, Modifiers::none());
+        cx.simulate_mouse_up(at, button, Modifiers::none());
+        redraw(cx);
+    };
+    let told = |cx: &mut VisualTestContext, state: &PartedState| {
+        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let heard = doubles.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(state, move |_, event: &TableEvent, _| {
+                if let TableEvent::DoubleClickedRow(row) = event {
+                    heard.borrow_mut().push(*row);
+                }
+            })
+            .detach();
+        });
+        doubles
+    };
+    for between in [Right, Middle] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        let doubles = told(cx, &state);
+        let first = centre(bounds(cx, parted_cell(0, 1)));
+        let at = gpui::point(first.x, first.y + px(5.0 * high));
+        for button in [Left, between, Left] {
+            press(cx, at, button);
+            wait_ms(cx, 100);
+        }
+        assert!(doubles.borrow().is_empty(), "{between:?}: none told");
+        wait_ms(cx, 499 - 100);
+        assert_eq!(
+            body_of(cx, &state).2,
+            0.0,
+            "{between:?}: 499 ms after the third"
+        );
+        wait_ms(cx, 1);
+        let down = body_of(cx, &state).2;
+        assert!(
+            (down - high).abs() < 0.5,
+            "{between:?}: 500 ms after the third: {down}"
+        );
+    }
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    let doubles = told(cx, &state);
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    let at = gpui::point(first.x, first.y + px(5.0 * high));
+    press(cx, at, Left);
+    wait_ms(cx, 100);
+    let title = centre(bounds(cx, TITLES[1]));
+    press(cx, title, Left);
+    wait_ms(cx, 100);
+    press(cx, at, Left);
+    assert!(doubles.borrow().is_empty(), "a press on the header between");
+    for ((dx, dy), double) in [((4.0, 4.0), true), ((0.0, 5.0), true), ((0.0, 6.0), false)] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        let doubles = told(cx, &state);
+        let first = centre(bounds(cx, parted_cell(0, 1)));
+        let at = gpui::point(first.x, first.y + px(4.0 * high));
+        press(cx, at, Left);
+        wait_ms(cx, 200);
+        press(cx, gpui::point(at.x + px(dx), at.y + px(dy)), Left);
+        let want: &[usize] = if double { &[4] } else { &[] };
+        assert_eq!(*doubles.borrow(), want, "({dx}, {dy})");
+    }
+}
+
+/// Probe Q11 at kde-breeze's 400 ms, in [`waiting_window`]'s table, presses
+/// 100 ms apart: a left press on row 4 2 px above row 5, one on row 5 1 px
+/// below its top and one more there are no double click, the third a first
+/// press whose wait shows row 5 whole 500 ms after it (K549); with row
+/// 5 disabled, a press on row 4, one on row 5 and one on row 4 again are
+/// none either (K550); two right presses and two middle presses on row
+/// 5 are a double click, told, that leaves the wait the first press
+/// started, row 5 shown whole 500 ms after the first (K552); a right
+/// press on row 3, then two left presses on row 5, the second a double
+/// click, told, which ends the wait (K553).
+#[gpui::test]
+fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Middle, Right};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let mut first = base.clone();
+    let (cx, state) = rows_window_under(&mut first, &r, (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    let height = px(200.0 - view + 5.72 * high);
+    fn open(
+        app: &mut TestAppContext,
+        disabled: Option<usize>,
+        height: Pixels,
+    ) -> (
+        &mut VisualTestContext,
+        PartedState,
+        Rc<RefCell<Vec<usize>>>,
+        gpui::Point<Pixels>,
+    ) {
+        let (cx, state) = rows_window_in(app, disabled, ThemeContext::light(), (Some(12), height));
+        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let heard = doubles.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                if let TableEvent::DoubleClickedRow(row) = event {
+                    heard.borrow_mut().push(*row);
+                }
+            })
+            .detach();
+        });
+        let centre_row = centre(bounds(cx, parted_cell(0, 1)));
+        (cx, state, doubles, centre_row)
+    }
+    let presses = |cx: &mut VisualTestContext, list: &[(gpui::Point<Pixels>, MouseButton)]| {
+        for (ix, &(at, button)) in list.iter().enumerate() {
+            if ix > 0 {
+                wait_ms(cx, 100);
+            }
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+            redraw(cx);
+        }
+    };
+    let shown_at = |cx: &mut VisualTestContext, state: &PartedState, ms: u64, case: &str| {
+        wait_ms(cx, ms - 1);
+        assert_eq!(body_of(cx, state).2, 0.0, "{case}: {} ms after", ms - 1);
+        wait_ms(cx, 1);
+        let down = body_of(cx, state).2;
+        assert!((down - high).abs() < 0.5, "{case}: {ms} ms after: {down}");
+    };
+    let mut app = base.clone();
+    let (cx, state, doubles, c) = open(&mut app, None, height);
+    let top = c.y + px(4.5 * high);
+    let (four, five) = (
+        gpui::point(c.x, top - px(2.)),
+        gpui::point(c.x, top + px(1.)),
+    );
+    presses(cx, &[(four, Left), (five, Left), (five, Left)]);
+    assert!(doubles.borrow().is_empty(), "K549: none told");
+    let (at, _, _) = shown_rows(cx, &state);
+    assert_eq!(at, Some((5, 1)), "K549: row 5 current");
+    shown_at(cx, &state, 500, "K549");
+    let mut app = base.clone();
+    let (cx, state, doubles, _) = open(&mut app, Some(5), height);
+    presses(cx, &[(four, Left), (five, Left), (four, Left)]);
+    assert!(doubles.borrow().is_empty(), "K550: none told");
+    let (at, _, _) = shown_rows(cx, &state);
+    assert_eq!(at, Some((4, 1)), "K550: row 4 current");
+    let mid = gpui::point(c.x, c.y + px(5.0 * high));
+    for button in [Right, Middle] {
+        let mut app = base.clone();
+        let (cx, state, doubles, _) = open(&mut app, None, height);
+        presses(cx, &[(mid, button), (mid, button)]);
+        assert_eq!(*doubles.borrow(), [5], "K552, {button:?}: told");
+        shown_at(cx, &state, 400, &format!("K552, {button:?}"));
+    }
+    let mut app = base.clone();
+    let (cx, state, doubles, _) = open(&mut app, None, height);
+    let three = gpui::point(c.x, c.y + px(3.0 * high));
+    presses(cx, &[(three, Right), (mid, Left), (mid, Left)]);
+    assert_eq!(*doubles.borrow(), [5], "K553: the third told");
+    wait_ms(cx, 2000);
+    assert_eq!(body_of(cx, &state).2, 0.0, "K553: the wait ended");
+}
+
+/// K362, K363: during the wait any key the table receives with the focus
+/// ends it, Control and Space, which scrolls nothing, and F5, which the
+/// table does nothing with, alike; a wheel's scroll ends it too; the focus
+/// leaving the table does not; neither do rows inserted above the current
+/// row, which take it out of view: at the end it is shown whole, by four
+/// rows, and rows inserted after the end scroll nothing. A theme that
+/// states no interval: no wait, nothing scrolled.
+#[gpui::test]
+fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for key in ["ctrl-space", "f5"] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+        cx.simulate_keystrokes(key);
+        wait_ms(cx, 500);
+        assert_eq!(body_of(cx, &state).2, 0.0, "{key} ended the wait");
+    }
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    let over = centre(bounds(cx, parted_cell(2, 1)));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: over,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-10.))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    redraw(cx);
+    let wheeled = body_of(cx, &state).2;
+    assert!(
+        wheeled > 0.0 && (wheeled - high).abs() > 0.5,
+        "the wheel scrolled {wheeled}"
+    );
+    wait_ms(cx, 500);
+    assert_eq!(body_of(cx, &state).2, wheeled, "the wheel ended the wait");
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    focus_next(cx);
+    wait_ms(cx, 500);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "the focus gone, the wait ran: {down}"
+    );
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(15);
+        TableMirror::rows_inserted(table, 0, 3, cx);
+    });
+    redraw(cx);
+    assert_eq!(body_of(cx, &state).2, 0.0, "the insert scrolls nothing");
+    wait_ms(cx, 500);
+    let (at, _, _) = shown_rows(cx, &state);
+    assert_eq!(at, Some((8, 1)), "the current row moved with its item");
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - 4.0 * high).abs() < 0.5,
+        "row 8 shown whole at the end: {down}"
+    );
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(18);
+        TableMirror::rows_inserted(table, 0, 3, cx);
+    });
+    wait_ms(cx, 500);
+    let after = body_of(cx, &state).2;
+    assert!(
+        (after - 4.0 * high).abs() < 0.5,
+        "after the end nothing follows: {after}"
+    );
+
+    let mut none = r.clone();
+    none.timings.double_click_ms = None;
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &none);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    wait_ms(cx, 1000);
+    assert_eq!(body_of(cx, &state).2, 0.0, "no interval, no wait");
+}
+
+/// K362, K363: a Control press starts the wait as a plain one, and
+/// Control let go of after it ends nothing (a key's release is not
+/// measured, and ends nothing until it is); Shift pressed alone during the
+/// wait ends it as a key does. Row 0 removed during the wait, with the view
+/// at the rows' end, pulls the offset back a row to the rows' new end, and
+/// that ends nothing: at the end the current row, cut at the view's top, is
+/// shown whole.
+#[gpui::test]
+fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
+    base: &mut TestAppContext,
+) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    cx.simulate_modifiers_change(Modifiers::control());
+    press_row_five(cx, high, MouseButton::Left, Modifiers::control());
+    assert_eq!(shown_rows(cx, &state).0, Some((5, 1)), "Control's press");
+    cx.simulate_modifiers_change(Modifiers::none());
+    redraw(cx);
+    wait_ms(cx, 500);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "Control let go of ended nothing: {down}"
+    );
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    cx.simulate_modifiers_change(Modifiers::shift());
+    cx.simulate_modifiers_change(Modifiers::none());
+    redraw(cx);
+    wait_ms(cx, 500);
+    assert_eq!(body_of(cx, &state).2, 0.0, "Shift alone ended the wait");
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    wheel_down(cx, 20.0 * high);
+    let end = body_of(cx, &state).2;
+    assert!(
+        (end - (12.0 - 5.72) * high).abs() < 0.5,
+        "the view at the rows' end: {end}"
+    );
+    let at = gpui::point(first.x, first.y + px(6.0 * high - end));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    assert_eq!(shown_rows(cx, &state).0, Some((6, 1)), "the cut row 6");
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(11);
+        TableMirror::rows_removed(table, 0, 1, cx);
+    });
+    redraw(cx);
+    redraw(cx);
+    let pulled = body_of(cx, &state).2;
+    assert!(
+        (pulled - 5.28 * high).abs() < 0.5,
+        "the removal pulled the view to the new end: {pulled}"
+    );
+    assert_eq!(shown_rows(cx, &state).0, Some((5, 1)), "row 6 moved up");
+    wait_ms(cx, 500);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - 5.0 * high).abs() < 0.5,
+        "row 5 shown whole at the end: {down}"
+    );
+}
+
+/// K381: Escape on a focused table, once and twice, changes neither
+/// the current cell nor the selection, and the table keeps the focus, in a
+/// table that selects rows and in one that selects cells, where component's
+/// table clears its selection (`TableState::action_cancel`).
+#[gpui::test]
+fn escape_changes_nothing_in_a_focused_table(base: &mut TestAppContext) {
+    use gpui::Focusable as _;
+    use gpui_component::table::TableSelection::{Cell, Row};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (cells, selected) in [(false, Row(2)), (true, Cell(2, 1))] {
+        let mut app = base.clone();
+        let (cx, state, _) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let at = centre(bounds(cx, parted_cell(2, 1)));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let before = shown_rows(cx, &state);
+        assert_eq!(
+            (before.0, before.1),
+            (Some((2, 1)), selected),
+            "cells {cells}"
+        );
+        for time in [1, 2] {
+            cx.simulate_keystrokes("escape");
+            redraw(cx);
+            let after = shown_rows(cx, &state);
+            assert_eq!(after, before, "cells {cells}: Escape {time}");
+            let focused =
+                cx.update(|window, cx| state.read(cx).focus_handle(cx).is_focused(window));
+            assert!(focused, "cells {cells}: Escape {time} kept the focus");
+        }
+    }
+}
+
+/// Probe G5 (K445, 27 of 27): Escape on a focused table inside a dialog,
+/// a row or a cell selected, closes the dialog, its current cell and its
+/// selection as they were (K381), where the mirror kept Escape from
+/// component's table, which clears the selection, and so from the dialog.
+#[gpui::test]
+fn escape_on_a_table_in_a_dialog_closes_the_dialog(base: &mut TestAppContext) {
+    use crate::widgets::{Shown, open_dialog};
+    use gpui_component::table::TableSelection::{Cell as Chosen, Row};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (cells, selected) in [(false, Row(2)), (true, Chosen(2, 1))] {
+        let mut app = base.clone();
+        let applied = app.update(|cx| {
+            gpui_component::init(cx);
+            gpui_base::LayoutDirection::Ltr.set_global(cx);
+            crate::apply(&r, cx)
+        });
+        assert_eq!(applied, Ok(()), "the theme maps");
+        let handle = app.add_window(|window, cx| {
+            let page = cx.new(|_| Harness {
+                build: Box::new(|_, _| div().into_any_element()),
+            });
+            gpui_component::Root::new(page, window, cx)
+        });
+        let cx = &mut VisualTestContext::from_window(handle.into(), &app);
+        cx.simulate_resize(gpui::size(px(1000.), px(800.)));
+        redraw(cx);
+        let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+        let closed = Rc::new(Cell::new(false));
+        let shown = cx.update(|window, cx| {
+            let (held, closed) = (held.clone(), closed.clone());
+            open_dialog(window, cx, move |dialog, window, cx| {
+                let closed = closed.clone();
+                let rows = (Some(12), px(200.));
+                dialog
+                    .title("Title")
+                    .child(rows_element(None, rows, px(400.), &held, window, cx))
+                    .on_close(move |_, _| closed.set(true))
+            })
+        });
+        assert!(matches!(shown, Shown::Ours), "the crate's dialog");
+        cx.run_until_parked();
+        redraw(cx);
+        let state = held.borrow().clone().expect("the table was drawn");
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let at = centre(bounds(cx, parted_cell(2, 1)));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let before = shown_rows(cx, &state);
+        assert_eq!(
+            (before.0, before.1),
+            (Some((2, 1)), selected),
+            "cells {cells}"
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        redraw(cx);
+        assert!(closed.get(), "cells {cells}: Escape closed the dialog");
+        let after = cx.update(|_, cx| {
+            let table = state.read(cx);
+            (table.delegate().current().get(), table.selection())
+        });
+        assert_eq!(
+            after,
+            (Some((2, 1)), selected),
+            "cells {cells}: the current cell and the selection kept"
+        );
+    }
+}
+
+/// A wheel's scroll of `down` pixels over row 2's middle cell.
+fn wheel_down(cx: &mut VisualTestContext, down: f32) {
+    let over = centre(bounds(cx, parted_cell(2, 1)));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: over,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-down))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    redraw(cx);
+}
+
+/// K363 (3) with the view scrolled first, by a wheel's 3 or 3.3 px: a
+/// left press on the scroll bar's handle, released where it was pressed,
+/// sets the body's offset again from the handle's place (gpui-base
+/// `scrollbar.rs`, the bar's mouse-down and mouse-up handlers) and moves
+/// it less than half a device pixel, and the wait goes on: at its end row 5
+/// is shown whole, one row down. At scales 1, 1.25 and 2.
+#[gpui::test]
+fn a_press_on_the_scroll_bars_handle_ends_no_wait(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (scale, wheel) in [1.0_f32, 1.25, 2.0]
+        .into_iter()
+        .flat_map(|scale| [(scale, 3.0_f32), (scale, 3.3)])
+    {
+        let at = format!("{wheel} px at {scale}");
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        wheel_down(cx, wheel);
+        let wheeled = body_of(cx, &state).2;
+        assert!(wheeled > 0.0, "{at}: the wheel scrolled {wheeled}");
+        press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+        assert_eq!(body_of(cx, &state).2, wheeled, "{at}: the press");
+        let handle = scroll_handle_at(cx, &state, high);
+        cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        cx.simulate_mouse_up(handle, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let pressed = body_of(cx, &state).2;
+        if pressed != wheeled {
+            println!("{at}: the press on the handle set {wheeled} to {pressed}");
+        }
+        assert!(
+            (pressed - wheeled).abs() * scale < 0.5,
+            "{at}: the press on the handle at {handle:?} moved it, {wheeled} to {pressed}"
+        );
+        assert_eq!(
+            shown_rows(cx, &state).0,
+            Some((5, 1)),
+            "{at}: the press was the bar's"
+        );
+        wait_ms(cx, 500);
+        let down = body_of(cx, &state).2;
+        assert!(
+            (down - high).abs() < 0.5,
+            "{at}: the wait went on: {down}, rows {high} high"
+        );
+    }
+}
+
+/// K363 (3): a drag of the scroll bar's handle, the view scrolled first
+/// by a wheel's 3 px, ends the wait: nothing scrolls at its end.
+#[gpui::test]
+fn a_drag_of_the_scroll_bars_handle_ends_the_wait(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    wheel_down(cx, 3.0);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    let before = body_of(cx, &state).2;
+    let handle = scroll_handle_at(cx, &state, high);
+    let dragged = gpui::point(handle.x, handle.y + px(10.));
+    cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    cx.simulate_mouse_move(dragged, Some(MouseButton::Left), Modifiers::none());
+    redraw(cx);
+    cx.simulate_mouse_up(dragged, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    let after = body_of(cx, &state).2;
+    assert!(
+        after - before >= 0.5,
+        "the handle dragged down: {before} to {after}"
+    );
+    wait_ms(cx, 500);
+    assert_eq!(body_of(cx, &state).2, after, "the drag ended the wait");
+}
+
+/// component lays a table's vertical scroll bar over the rows' far end
+/// (`TableState::render_vertical_scrollbar`); Qt's stands beside the
+/// viewport. A press on the bar's groove over row 4, in a table that
+/// selects rows and in one that selects cells, is the bar's: the body
+/// scrolls as the bar's click asks, and the row is neither made current
+/// nor selected; a press on the last cell 30 px inside the body's right,
+/// off the bar, is the row's.
+#[gpui::test]
+fn a_press_on_the_scroll_bar_over_a_row_is_the_bars(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for cells in [false, true] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let right = cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.bounds().right()
+        });
+        let first = bounds(cx, parted_cell(0, 1));
+        let y = first.bottom() + px(3.5 * high);
+        let bar = gpui::point(right - gpui_base::Scrollbar::width() / 2., y);
+        cx.simulate_mouse_down(bar, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(bar, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!(
+            (at, selection),
+            (None, gpui_component::table::TableSelection::None),
+            "cells {cells}: the bar's press chose no row"
+        );
+        assert!(
+            body_of(cx, &state).2 > 0.0,
+            "cells {cells}: the bar's press scrolled"
+        );
+        let mut app = base.clone();
+        let (cx, state, _) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let before = gpui::point(right - px(30.), y);
+        cx.simulate_mouse_down(before, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(before, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        assert_eq!(
+            shown_rows(cx, &state).0,
+            Some((4, 2)),
+            "cells {cells}: before the bar"
+        );
+        assert_eq!(body_of(cx, &state).2, 0.0, "cells {cells}: before the bar");
+    }
+}
+
+/// K274 (6), K276 (3): a left press on a disabled row's header strip, in a
+/// table that selects cells, and on its bottom line, which is its row's and
+/// no cell's, in one that selects rows and one that selects cells, changes
+/// neither the current cell, the selection nor the scroll, then or the
+/// wait's length later; a press on the scroll bar over the disabled
+/// row is the bar's and scrolls.
+#[gpui::test]
+fn a_press_on_a_disabled_rows_header_or_line_changes_nothing(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for cells in [false, true] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, cx| {
+            table.cell_selectable = cells;
+            table.delegate_mut().source_mut().disabled = Some(4);
+            cx.notify();
+        });
+        redraw(cx);
+        let first = centre(bounds(cx, parted_cell(0, 1)));
+        cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(first, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let before = (shown_rows(cx, &state), body_of(cx, &state).2);
+        let cell = bounds(cx, parted_cell(0, 0));
+        let cell = Bounds::new(
+            gpui::point(cell.left(), cell.top() + px(4.0 * high)),
+            cell.size,
+        );
+        // The selectors are the cells' contents, centred down in the cell's
+        // padding; the row's line lies under its cells.
+        let pad = (high - 1.0 - f32::from(cell.size.height)) / 2.0;
+        let next = bounds(cx, parted_cell(1, 0)).top() - bounds(cx, parted_cell(0, 0)).top();
+        assert_eq!(f32::from(next), high, "the rows' pitch");
+        let line = gpui::point(centre(cell).x, cell.bottom() + px(pad + 0.5));
+        let body = cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.bounds()
+        });
+        let header = gpui::point(body.left() + px(2.), centre(cell).y);
+        let presses = if cells {
+            vec![("its bottom line", line), ("its header", header)]
+        } else {
+            vec![("its bottom line", line)]
+        };
+        for (what, at) in presses {
+            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+            redraw(cx);
+            assert_eq!(
+                (shown_rows(cx, &state), body_of(cx, &state).2),
+                before,
+                "cells {cells}: a press on {what} at {at:?}"
+            );
+            wait_ms(cx, 500);
+            assert_eq!(
+                (shown_rows(cx, &state), body_of(cx, &state).2),
+                before,
+                "cells {cells}: {what}, an interval later"
+            );
+        }
+        let right = cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.bounds().right()
+        });
+        let bar = gpui::point(right - gpui_base::Scrollbar::width() / 2., centre(cell).y);
+        cx.simulate_mouse_down(bar, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(bar, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        assert!(
+            body_of(cx, &state).2 > before.1,
+            "cells {cells}: the bar's press over the disabled row scrolled"
+        );
+    }
+}
+
+/// Review 15, S2: in a table whose columns are wider than it, a press on
+/// the sideways scroll bar, which component lays over the table's bottom
+/// (`TableState::render_horizontal_scrollbar`), over a disabled row is the
+/// bar's: the columns scroll, as one over an enabled row.
+#[gpui::test]
+fn a_press_on_the_sideways_bar_over_a_disabled_row_is_the_bars(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for disabled in [false, true] {
+        let mut app = base.clone();
+        app.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+        let build = rows_build(None, (Some(12), px(200.)), px(150.), held.clone());
+        let cx = window_with_preset_resolved(&mut app, &r, build);
+        let state = held.borrow().clone().expect("the table was drawn");
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        redraw(cx);
+        let (high, _, _) = body_of(cx, &state);
+        let (wide, body, scrolls) = cx.update(|_, cx| {
+            let table = state.read(cx);
+            let side = &table.horizontal_scroll_handle;
+            let body = table.vertical_scroll_handle.0.borrow().base_handle.bounds();
+            (side.bounds(), body, side.max_offset().x > px(0.))
+        });
+        assert!(scrolls, "the columns are wider than the table");
+        let y = body.bottom() - gpui_base::Scrollbar::width() / 2.;
+        let row = (f32::from(y - body.top()) / high).floor() as usize;
+        if disabled {
+            state.update(cx, |table, cx| {
+                table.delegate_mut().source_mut().disabled = Some(row);
+                cx.notify();
+            });
+            redraw(cx);
+        }
+        let before = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+        // Past the handle, a little over half the track long, and off the
+        // vertical bar at the right.
+        let along = gpui::point(wide.left() + wide.size.width * 0.66, y);
+        cx.simulate_mouse_down(along, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(along, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let after = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+        assert_ne!(
+            after, before,
+            "disabled {disabled}: the press on the bar over row {row} scrolled sideways"
+        );
+    }
+}
+
+/// A point on the vertical scroll bar's handle of a [`waiting_window`]
+/// scrolled a few pixels: in the middle of the bar, laid
+/// `Scrollbar::width()` across at the body's right, one row below row 0's
+/// bottom, where the handle, half the track long, lies.
+fn scroll_handle_at(
+    cx: &mut VisualTestContext,
+    state: &PartedState,
+    high: f32,
+) -> gpui::Point<Pixels> {
+    let right = cx.update(|_, cx| {
+        let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+        scroll.base_handle.bounds().right()
+    });
+    let first = bounds(cx, parted_cell(0, 1));
+    gpui::point(
+        right - gpui_base::Scrollbar::width() / 2.,
+        first.bottom() + px(high),
+    )
+}
+
+/// K363 (1): with the focus on another widget, a key there ends no wait,
+/// F5 alike; a Tab or Shift+Tab that takes the focus out of the table, onto
+/// the next widget from before a disabled row (K275 (2)), is the window's
+/// and ends none; a Tab the table keeps, Ctrl+Tab too, ends it.
+#[gpui::test]
+fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    focus_next(cx);
+    cx.simulate_keystrokes("f5");
+    wait_ms(cx, 500);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "F5 with the focus elsewhere: {down}"
+    );
+
+    let mut app = base.clone();
+    let (cx, state, _) = waiting_window(base, &mut app, &r);
+    wheel_down(cx, 3.0);
+    let at = centre(bounds(cx, parted_cell(0, 0)));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    assert_eq!(shown_rows(cx, &state).0, Some((0, 0)), "precondition");
+    state.update(cx, |table, _| {
+        table.delegate_mut().source_mut().disabled = Some(11)
+    });
+    cx.simulate_keystrokes("shift-tab");
+    redraw(cx);
+    assert!(
+        !cx.update(|window, cx| {
+            use gpui::Focusable as _;
+            state.read(cx).focus_handle(cx).is_focused(window)
+        }),
+        "the Shift+Tab took the focus out"
+    );
+    assert_eq!(
+        shown_rows(cx, &state).0,
+        Some((0, 0)),
+        "the Shift+Tab moved no cell"
+    );
+    assert!(
+        (body_of(cx, &state).2 - 3.0).abs() < 0.01,
+        "nothing scrolled yet"
+    );
+    wait_ms(cx, 500);
+    let down = body_of(cx, &state).2;
+    assert_eq!(down, 0.0, "a Shift+Tab out: row 0 shown whole");
+
+    for key in ["tab", "ctrl-tab"] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        assert_eq!(
+            shown_rows(cx, &state).0,
+            Some((5, 2)),
+            "{key} kept in the table"
+        );
+        let moved = body_of(cx, &state).2;
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = Some(15);
+            TableMirror::rows_inserted(table, 0, 3, cx);
+        });
+        wait_ms(cx, 500);
+        assert_eq!(shown_rows(cx, &state).0, Some((8, 2)), "{key}: moved down");
+        assert_eq!(body_of(cx, &state).2, moved, "{key} ended the wait");
+    }
+}
+
+/// Probe Q1 (K472: a per-pixel `QTableView` of 12 rows, its viewport
+/// 166 for rows 30 high, 5.53 rows, scrolled 7 px): a page from a view
+/// scrolled part of a row is floor(5.53) = 5 rows as from a whole-row
+/// scroll: from the cut top row 0 Page Down reaches 5, then 10; from row 1,
+/// 6; from row 3, 8; Page Up from rows 1 and 3, 0; Page Up on the cut top
+/// row 0 moves nothing and leaves it cut, 7 px scrolled.
+#[gpui::test]
+fn a_page_from_a_view_scrolled_part_of_a_row_is_k472s(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.53 * high);
+    for (downs, keys) in [
+        (0, &[("pagedown", 5), ("pagedown", 10)][..]),
+        (0, &[("pageup", 0)][..]),
+        (1, &[("pagedown", 6)][..]),
+        (1, &[("pageup", 0)][..]),
+        (3, &[("pagedown", 8)][..]),
+        (3, &[("pageup", 0)][..]),
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), height));
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+        for _ in 0..downs {
+            cx.simulate_keystrokes("down");
+        }
+        cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.set_offset(gpui::point(px(0.), px(-7.)));
+        });
+        assert_eq!(
+            body_of(cx, &state).2,
+            7.0,
+            "from row {downs}: scrolled 7 px"
+        );
+        for &(key, row) in keys {
+            cx.simulate_keystrokes(key);
+            let (at, selection, _) = shown_rows(cx, &state);
+            let want = if row == downs && downs == 0 {
+                (Some((0, 0)), gpui_component::table::TableSelection::None)
+            } else {
+                (Some((row, 0)), Row(row))
+            };
+            assert_eq!((at, selection), want, "{key} from row {downs}");
+            if row == downs {
+                assert_eq!(body_of(cx, &state).2, 7.0, "{key}: the cut row left cut");
+            }
+        }
+    }
+}
+
 /// K274 (1): 12 rows in a viewport of 5.72 rows' height, row 5 partly in
 /// view: Page Down from (0, 0) goes to (5, 0), the rows wholly in view,
 /// and scrolls by one row, the least that shows it whole; Down onto the
@@ -3028,6 +4668,93 @@ fn rows_inserted_or_removed_move_a_selected_cell(base: &mut TestAppContext) {
     );
 }
 
+/// K286 (M11), K355: replaced rows leave no current cell and no selection,
+/// and keep the body's scroll: 12 rows in a viewport of 5.72 rows' height,
+/// Page Down to (5, 0) scrolled one row, the rows replaced: nothing
+/// current or selected, the body still one row down; the focus gone and
+/// back makes (0, 0) current, unselected, and scrolls nothing; Down then
+/// selects row 1, which is in view, with no scroll.
+#[gpui::test]
+fn replaced_rows_clear_the_selection_and_keep_the_scroll(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    let height = px(200.0 - view + 5.72 * high);
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), height));
+    let focus = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    };
+    focus(cx);
+    cx.simulate_keystrokes("pagedown");
+    assert_eq!(shown_rows(cx, &state).1, Row(5), "Page Down");
+    let scrolled = |cx: &mut VisualTestContext| {
+        let (_, _, down) = body_of(cx, &state);
+        (down / high).round()
+    };
+    assert_eq!(scrolled(cx), 1.0, "Page Down");
+    state.update(cx, TableMirror::rows_replaced);
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (None, Nothing), "replaced");
+    assert_eq!(scrolled(cx), 1.0, "replaced");
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    focus(cx);
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((0, 0)), Nothing), "the focus back");
+    assert_eq!(scrolled(cx), 1.0, "the focus back");
+    cx.simulate_keystrokes("down");
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((1, 0)), Row(1)), "Down");
+    assert_eq!(scrolled(cx), 1.0, "Down");
+}
+
+/// K289: a sort or a move the application tells the mirror of
+/// moves the current cell and its selection state with their item, and
+/// scrolls nothing: 12 rows reversed with (1, 1) current and selected, the
+/// current cell at (10, 1), row 10 selected, the body where it was; Control
+/// and Space then unselect it, and the rows reversed back leave (1, 1)
+/// current and unselected. In a table that selects cells the selected cell
+/// moves with its row.
+#[gpui::test]
+fn a_reorder_moves_the_current_cell_and_its_selection(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    let (_, _, before) = body_of(cx, &state);
+    let reversed: Vec<usize> = (0..12).rev().collect();
+    let reorder = |cx: &mut VisualTestContext, to: &[usize]| {
+        state.update(cx, |table, cx| TableMirror::rows_reordered(table, to, cx));
+        let (at, selection, _) = shown_rows(cx, &state);
+        (at, selection)
+    };
+    assert_eq!(reorder(cx, &reversed), (Some((10, 1)), Row(10)), "reversed");
+    let (_, _, after) = body_of(cx, &state);
+    assert!(
+        (after - before).abs() < 0.5,
+        "scrolled from {before} to {after}"
+    );
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(
+        reorder(cx, &reversed),
+        (Some((1, 1)), Nothing),
+        "unselected, reversed back"
+    );
+
+    let mut app = base.clone();
+    let (cx, state) = cells_window(&mut app, false);
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    state.update(cx, |table, cx| {
+        TableMirror::rows_reordered(table, &[2, 0, 1], cx)
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((0, 1)), Cell(0, 1)), "a cell table");
+}
+
 /// K277 (M5), K275 (7), the ruling's E4 with its second addendum: 12 rows
 /// in a viewport of 5.72 rows' height; the current row removed, the row
 /// made current is shown whole at the place it held before, by the least
@@ -3101,17 +4828,21 @@ fn a_removed_current_rows_successor_is_shown_where_it_was(base: &mut TestAppCont
     );
 }
 
-/// KA1-20, KA1-19: where the removed current row lay outside the view, the
+/// K298, K297: where the removed current row lay outside the view, the
 /// scroll goes to the place its successor held before the removal, clamped
 /// to the rows left: 12 rows in a viewport of 5.72 rows' height, row 2
 /// current and selected with row 6 on top, row 2 removed: the old row 3 at
 /// the top, a scroll to 3, the new current row 2 one row above the view;
-/// row 9 current on top of the view with row 10 disabled, row 9 removed:
-/// the old row 11 shown whole at the bottom would be a scroll to 7, clamped
-/// to the 11 rows left, the new current row 10 in view. Not measured, the
-/// same formula: a view scrolled part of a row (KA1-18), 1.5 rows with row
-/// 1 current and removed, its successor's old place in view whole, so no
-/// scroll, the new current row 1 half above the view.
+/// row 9 current with the view at its top (scrolled to 0) and row 10
+/// disabled, row 9 removed: the old row 11 shown whole at the bottom would
+/// be a scroll to 7, clamped to the 11 rows left, the new current row 10 in
+/// view. That clamp stands the last row at the view's bottom, 11 − 5.72
+/// rows down, where KDE's view stops at 6, the rows left less the whole
+/// rows it shows (K298; limits.md, gpui's tables, the end of the rows).
+/// A view scrolled part of a row, 1.5 rows with row 1 current and removed:
+/// its successor's old place in view whole, so no scroll, the new current
+/// row 1 half above the view, as K354's per-pixel view keeps 202 with row
+/// 8 cut 10 px at the top.
 #[gpui::test]
 fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     base: &mut TestAppContext,
@@ -3171,6 +4902,145 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     }
 }
 
+/// Probe Q10 (K540): rows taller than the view, 0.6 of a row in view: a
+/// key that reaches a row below shows it with its top at the view's top,
+/// its bottom cut; so does one that reaches a row whose top lies above the
+/// view and whose bottom is in it, and one whose row covers the view with
+/// both edges cut, as Qt reveals a row taller than its view.
+#[gpui::test]
+fn a_row_taller_than_the_view_is_shown_from_its_top(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut first = base.clone();
+    let (cx, state) = rows_window_under(&mut first, &r, (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 0.6 * high);
+    let mut app = base.clone();
+    let (cx, state) = rows_window_under(&mut app, &r, (Some(12), height));
+    let (_, view, _) = body_of(cx, &state);
+    assert!(
+        view < high,
+        "precondition: {view} in view, rows {high} high"
+    );
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    let scroll_to = |cx: &mut VisualTestContext, rows: f32| {
+        cx.update(|_, cx| {
+            state
+                .read(cx)
+                .vertical_scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .set_offset(point(px(0.), px(-rows * high)))
+        });
+        redraw(cx);
+    };
+    // (where the view stands, in rows, the key, the row it reaches).
+    for (at, key, row) in [
+        (0.0, "down", 1),
+        (1.0, "down", 2),
+        (3.5, "down", 3),
+        (2.2, "up", 2),
+    ] {
+        scroll_to(cx, at);
+        cx.simulate_keystrokes(key);
+        let (current, selection, _) = shown_rows(cx, &state);
+        assert_eq!(
+            (current, selection),
+            (Some((row, 0)), Row(row)),
+            "{key} from {at}"
+        );
+        let (_, _, scrolled) = body_of(cx, &state);
+        assert!(
+            (scrolled - row as f32 * high).abs() < 0.5,
+            "{key} from {at}: scrolled {scrolled}, row {row}'s top {}",
+            row as f32 * high
+        );
+    }
+}
+
+/// K354's blocks: 40 rows in a viewport of 5.53 rows' height (K354's table),
+/// a block of rows removed with the current row in it: the body scrolls the
+/// least whole rows that show the new current row's own old row (the first
+/// after the block) whole, kept where it is, then as far as the rows left
+/// allow. Row 5 current with row 20 on top: rows 5 to 14 removed, a scroll
+/// to 15, the new current row 5 ten rows above the view; rows 3 to 12, 13;
+/// rows 5 to 22, the old row 23 in view, kept, then the end of the 22 rows
+/// left. Row 5 current with row 34 on top, rows 5 to 14: 15. Row 25 current
+/// with row 0 on top: rows 25 to 34, a scroll to 31, then the end of the
+/// 30 rows left, the new current row 25 in view; rows 20 to 29, a scroll to
+/// 26, then the end, the new current row 20 above the view. At the end
+/// gpui's list stands the last row at the view's bottom, 16.47 and 24.47
+/// rows down, where KDE's view stops at the rows left less the whole rows
+/// it shows, 17 and 25 (K354; limits.md, gpui's tables, the end of the
+/// rows).
+#[gpui::test]
+fn a_removed_block_scrolls_to_the_new_current_rows_old_place(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.53 * high);
+    // The rows left; at the end gpui's list stands the last row at the
+    // view's bottom.
+    let end = |rows: f32| rows - 5.53;
+    for (current, top, (start, count), now, scrolled) in [
+        (5, 20.0, (5, 10), 5, 15.0),
+        (5, 20.0, (3, 10), 3, 13.0),
+        (5, 20.0, (5, 18), 5, end(22.0)),
+        (5, 34.0, (5, 10), 5, 15.0),
+        (25, 0.0, (25, 10), 25, end(30.0)),
+        (25, 0.0, (20, 10), 20, end(30.0)),
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(40), height));
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+        state.update(cx, |table, cx| table.set_selected_row(current, cx));
+        redraw(cx);
+        cx.update(|_, cx| {
+            state
+                .read(cx)
+                .vertical_scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .set_offset(point(px(0.), px(-top * high)))
+        });
+        let (at, _, _) = shown_rows(cx, &state);
+        assert_eq!(at, Some((current, 0)), "row {current} current");
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = Some(40 - count);
+            TableMirror::rows_removed(table, start, count, cx);
+        });
+        let what = format!(
+            "rows {start} to {} removed, row {current} current",
+            start + count - 1
+        );
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), (Some((now, 0)), Row(now)), "{what}");
+        redraw(cx);
+        let down = cx.update(|_, cx| {
+            -f32::from(
+                state
+                    .read(cx)
+                    .vertical_scroll_handle
+                    .0
+                    .borrow()
+                    .base_handle
+                    .offset()
+                    .y,
+            )
+        });
+        assert!(
+            (down - scrolled * high).abs() < 0.5,
+            "{what}: scrolled {down}, not {}, rows {high} high",
+            scrolled * high
+        );
+    }
+}
+
 /// The whole box of the cell whose content is tagged `cell`, component's
 /// padding round it.
 fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> {
@@ -3180,6 +5050,46 @@ fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> 
         gpui::point(content.left() - pad.left, content.top() - pad.top),
         gpui::point(content.right() + pad.right, content.bottom() + pad.bottom),
     )
+}
+
+/// Probe Q2 (K478): in a table that selects rows, focused, the pointer on
+/// a cell of the selected row lights that cell alone, opaque #44bfff in
+/// light and dark, the row's other cells keeping its fill, where the mirror,
+/// which draws the row selected itself, drew no hover there.
+#[gpui::test]
+fn the_hovered_cell_of_a_selected_row_is_lit_alone(cx: &mut TestAppContext) {
+    let lit = crate::hsla(native_theme::Color::from_srgb8(0x44, 0xbf, 0xff, 0xff));
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let mut app = cx.clone();
+        let (cx, state) = rows_window_under(&mut app, &r, (None, px(200.)));
+        let at = centre(bounds(cx, parted_cell(1, 1)));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        redraw(cx);
+        let selection = cx.update(|_, cx| state.read(cx).selection());
+        assert_eq!(
+            selection,
+            gpui_component::table::TableSelection::Row(1),
+            "{context:?}: the row selected"
+        );
+        let fills = |cx: &mut VisualTestContext, cell| {
+            let whole = whole_cell(cx, cell);
+            super::button::quads_within(cx, whole).iter().any(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| super::button::same(c, lit))
+            })
+        };
+        assert!(
+            fills(cx, parted_cell(1, 1)),
+            "{context:?}: the hovered cell"
+        );
+        for beside in [parted_cell(1, 0), parted_cell(1, 2)] {
+            assert!(!fills(cx, beside), "{context:?}: {beside}");
+        }
+    }
 }
 
 /// K275 (1), the ruling's F1 and F2: a disabled row of an enabled view
@@ -3257,4 +5167,575 @@ fn a_disabled_rows_ground_and_cell_hover(cx: &mut TestAppContext) {
     };
     assert!(fills(cx, parted_cell(1, 1)), "the hovered cell");
     assert!(!fills(cx, parted_cell(1, 0)), "the cell beside it");
+}
+
+/// The ruling on the strip of row headers (design D, Question 2; K246): a
+/// [`TablePlace`]'s table that selects cells has the strip at the side its
+/// first column stands, right to left at the box's inner right edge, its
+/// first frame too, the application's first column against it and its last
+/// at the box's left edge; the header's corner as high as the header; the
+/// box as wide in both directions, the columns and the strip.
+#[gpui::test]
+fn the_strip_of_row_headers_stands_beside_the_first_column(base: &mut TestAppContext) {
+    let mut widths = Vec::new();
+    for rtl in [true, false] {
+        let mut app = base.clone();
+        let room = Room {
+            rtl,
+            cells: true,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, Held::default());
+        // The first frame, the window's own.
+        let what = if rtl {
+            "right to left"
+        } else {
+            "left to right"
+        };
+        let place = bounds(cx, "native-table-place-box");
+        let strip = bounds(cx, "native-row-header-0");
+        let corner = bounds(cx, "native-row-header-corner");
+        let heads = [head(cx, 0), head(cx, 1), head(cx, 2)];
+        if rtl {
+            assert_eq!(strip.right(), place.right(), "{what}: the strip");
+            assert_eq!(heads[0].right(), strip.left(), "{what}: column 0");
+            assert_eq!(heads[2].left(), place.left(), "{what}: column 2");
+        } else {
+            assert_eq!(strip.left(), place.left(), "{what}: the strip");
+            assert_eq!(heads[0].left(), strip.right(), "{what}: column 0");
+            assert_eq!(heads[2].right(), place.right(), "{what}: column 2");
+        }
+        assert_eq!(
+            (corner.left(), corner.right()),
+            (strip.left(), strip.right()),
+            "{what}: the corner over the strip"
+        );
+        assert_eq!(corner.top(), place.top(), "{what}: the corner's top");
+        assert_eq!(
+            corner.bottom(),
+            bounds(cx, ROW).top(),
+            "{what}: the corner as high as the header"
+        );
+        assert_eq!(
+            place.size.width,
+            px(WIDTHS.iter().sum::<f32>()) + strip.size.width,
+            "{what}: the box"
+        );
+        widths.push(place.size.width);
+    }
+    assert_eq!(widths[0], widths[1], "the box in both directions");
+}
+
+/// The ruling's test with a column pinned at the start, right to left: the
+/// strip stands right of the pinned column, Left from it reaches the
+/// application's next column, and a scroll sideways leaves the strip where
+/// it is.
+#[gpui::test]
+fn right_to_left_the_strip_stands_beside_a_pinned_column_and_does_not_scroll(
+    cx: &mut TestAppContext,
+) {
+    let held = Held::default();
+    let room = Room {
+        cells: true,
+        fixed: true,
+        ..Room::placed(250.)
+    };
+    let cx = mirror_window(cx, room, held.clone());
+    redraw(cx);
+    let place = bounds(cx, "native-table-place-box");
+    let strip = bounds(cx, "native-row-header-0");
+    assert_eq!(strip.right(), place.right(), "the strip");
+    assert_eq!(head(cx, 0).right(), strip.left(), "the pinned column");
+    let state = state_of(&held);
+    focus_table(cx, &held);
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            let laid = table.delegate().column_at(0, cx);
+            table.set_selected_cell(0, laid, cx);
+        });
+    });
+    redraw(cx);
+    assert_eq!(current_cell(cx, &held), Some((0, 0)), "precondition");
+    cx.simulate_keystrokes("left");
+    redraw(cx);
+    assert_eq!(current_cell(cx, &held), Some((0, 1)), "Left");
+    let opened = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+    assert!(opened < px(0.), "the table opened unscrolled");
+    cx.update(|_, cx| {
+        state
+            .read(cx)
+            .horizontal_scroll_handle
+            .set_offset(point(px(0.), px(0.)))
+    });
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(head(cx, 2).left(), place.left(), "scrolled to column 2");
+    assert_eq!(
+        bounds(cx, "native-row-header-0"),
+        strip,
+        "the strip after the scroll"
+    );
+}
+
+/// The strip's fill and its line at its inner edge and on each section's
+/// last row, over the row's lower line, each section as high as its row:
+/// under kde-breeze `list.header`'s fill and `list.header_separator`'s
+/// colour (K152), not the grid's; without a 0.8.0 theme component's
+/// `table_row_border`.
+#[gpui::test]
+fn the_strip_is_filled_and_lined_as_the_header(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::NONE)),
+        "list.header",
+    );
+    let line = fill_stated(
+        &r.list
+            .header_separator(table_at(native_theme::WidgetState::NONE)),
+        "list.header_separator",
+    );
+    // The clones share one app, whose theme stays installed: the window
+    // with none first.
+    for unthemed in [true, false] {
+        let mut app = base.clone();
+        let room = Room {
+            rtl: false,
+            cells: true,
+            unthemed,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, Held::default());
+        redraw(cx);
+        let strip = bounds(cx, "native-row-header-0");
+        let (quad, border) = cx.update(|window, cx| {
+            let strip = strip.scale(window.scale_factor());
+            // gpui paints a box's fill and its border as two quads.
+            let quads: Vec<_> = scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds == strip)
+                .collect();
+            (
+                quads,
+                gpui_component::ActiveTheme::theme(cx).table_row_border,
+            )
+        });
+        let Some(edged) = quad.iter().find(|q| q.border_widths.right.0 > 0.0) else {
+            panic!("unthemed {unthemed}: the strip's line was not painted");
+        };
+        assert!(
+            edged.border_widths.bottom.0 > 0.0,
+            "unthemed {unthemed}: the line on the section's last row"
+        );
+        assert_eq!(
+            strip.bottom(),
+            bounds(cx, "native-row-header-1").top(),
+            "unthemed {unthemed}: the section over its row's lower line"
+        );
+        if unthemed {
+            assert_eq!(edged.border_color, border, "without a theme: the line");
+        } else {
+            assert_eq!(edged.border_color, line, "kde-breeze: the line");
+            assert!(
+                quad.iter().any(|q| q.background.as_solid() == Some(fill)),
+                "kde-breeze: the fill"
+            );
+        }
+    }
+}
+
+/// A press on an enabled row's strip gives the table the focus and selects
+/// the row, as a press on component's strip; on a disabled row's, the
+/// focus alone; a second press on the selected cell, the double-click
+/// interval later, keeps the cell selected while the strip is shown.
+#[gpui::test]
+fn a_press_on_the_strip_selects_its_row(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let (cx, state) = cells_window(cx, false);
+    redraw(cx);
+    let focused = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window))
+    };
+    assert!(!focused(cx), "precondition: the table has no focus");
+    let strip = bounds(cx, "native-row-header-0");
+    cx.simulate_click(strip.center(), Modifiers::none());
+    redraw(cx);
+    assert!(focused(cx), "the focus");
+    let selection = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).selection());
+    assert_eq!(selection(cx), TableSelection::Row(0), "row 0's strip");
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().disabled = Some(1);
+            cx.notify();
+        });
+    });
+    wait_ms(cx, 1000);
+    let strip = bounds(cx, "native-row-header-1");
+    cx.simulate_click(strip.center(), Modifiers::none());
+    redraw(cx);
+    assert_eq!(
+        selection(cx),
+        TableSelection::Row(0),
+        "a disabled row's strip"
+    );
+    wait_ms(cx, 1000);
+    let cell = bounds(cx, CELLS[0]).center();
+    cx.simulate_click(cell, Modifiers::none());
+    redraw(cx);
+    let chosen = selection(cx);
+    assert!(
+        matches!(chosen, TableSelection::Cell(0, _)),
+        "the cell: {chosen:?}"
+    );
+    wait_ms(cx, 1000);
+    cx.simulate_click(cell, Modifiers::none());
+    redraw(cx);
+    assert_eq!(selection(cx), chosen, "the cell pressed again");
+}
+
+/// Under kde-breeze a section of the strip whose row holds a selected cell
+/// is filled at `list.header(SELECTED)`, the others at rest, as KDE's
+/// vertical header (K152): a selected cell's row, a selected row, every
+/// row where a column is selected. A press on row 1's section makes its
+/// first cell current, the row selected, and Down then the cell below
+/// current and selected alone (K273 (1)).
+#[gpui::test]
+fn a_selected_rows_section_and_a_press_then_down(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let rest = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::NONE)),
+        "list.header",
+    );
+    let chosen = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::SELECTED)),
+        "list.header",
+    );
+    assert_ne!(rest, chosen, "precondition: two fills");
+    let (cx, state) = cells_window(cx, false);
+    let fill_of = |cx: &mut VisualTestContext, row: usize| {
+        let section = bounds(
+            cx,
+            [
+                "native-row-header-0",
+                "native-row-header-1",
+                "native-row-header-2",
+            ][row],
+        );
+        cx.update(|window, _| {
+            let section = section.scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds == section)
+                .find_map(|q| q.background.as_solid())
+        })
+    };
+    let select = |cx: &mut VisualTestContext, selection: TableSelection| {
+        cx.update(|_, cx| {
+            state.update(cx, |table, cx| match selection {
+                TableSelection::Cell(r, c) => table.set_selected_cell(r, c, cx),
+                TableSelection::Row(r) => table.set_selected_row(r, cx),
+                TableSelection::Column(c) => table.set_selected_col(c, cx),
+                TableSelection::None => table.clear_selection(cx),
+            });
+        });
+        redraw(cx);
+    };
+    for (selection, selected) in [
+        (TableSelection::None, [false, false, false]),
+        (TableSelection::Cell(1, 2), [false, true, false]),
+        (TableSelection::Row(2), [false, false, true]),
+        (TableSelection::Column(0), [true, true, true]),
+    ] {
+        select(cx, selection);
+        for (row, selected) in selected.into_iter().enumerate() {
+            assert_eq!(
+                fill_of(cx, row),
+                Some(if selected { chosen } else { rest }),
+                "{selection:?}: row {row}'s section"
+            );
+        }
+    }
+    select(cx, TableSelection::None);
+    wait_ms(cx, 1000);
+    let section = bounds(cx, "native-row-header-1");
+    cx.simulate_click(section.center(), Modifiers::none());
+    redraw(cx);
+    let selection = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).selection());
+    assert_eq!(selection(cx), TableSelection::Row(1), "the press");
+    assert_eq!(fill_of(cx, 1), Some(chosen), "the pressed row's section");
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    let first = cx.update(|_, cx| {
+        let table = state.read(cx);
+        (0..3).find(|&laid| table.delegate().column_at(laid, cx) == 0)
+    });
+    assert_eq!(
+        Some(selection(cx)),
+        first.map(|laid| TableSelection::Cell(2, laid)),
+        "Down after the press: row 2's first cell"
+    );
+    assert_eq!(fill_of(cx, 1), Some(rest), "row 1's section after Down");
+    assert_eq!(fill_of(cx, 2), Some(chosen), "row 2's section after Down");
+}
+
+/// Review 20 of the gpui lane, M3: under kde-breeze dark with row 1
+/// selected, its section of the strip shows its lines over the section's
+/// own selected fill as KDE's #566a76 (kde-more.md K152). A pin of K152's
+/// composite: kde-breeze's `list.header_separator` is one see-through
+/// colour at every state but DISABLED, which the strip already laid over
+/// its own fill before the section took its line by its state; that it
+/// takes it so is `a_selected_rows_section_takes_its_states_separator`'s.
+/// The column headers' line over a selected section is
+/// `tables::a_sections_line_lies_over_its_own_fill`'s.
+#[gpui::test]
+fn a_selected_rows_section_lays_its_line_over_its_own_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let chosen = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::SELECTED)),
+        "list.header",
+    );
+    let (cx, state) = cells_window(cx, false);
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(1, cx)));
+    redraw(cx);
+    let section = bounds(cx, "native-row-header-1");
+    let drawn = cx.update(|window, _| {
+        let section = section.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds == section)
+            .map(|q| (q.border_color, q.background.as_solid(), q.order))
+            .collect::<Vec<_>>()
+    });
+    // gpui draws the cell's fill, then its border as a quad of its own.
+    let lined = drawn.iter().position(|(line, ..)| line.a > 0.0);
+    let filled = lined.and_then(|at| {
+        drawn[..at]
+            .iter()
+            .rev()
+            .find_map(|(_, fill, _)| fill.filter(|fill| fill.a > 0.0))
+    });
+    let (Some(at), Some(under)) = (lined, filled) else {
+        panic!("row 1's section: no line over a fill: {drawn:?}");
+    };
+    let line = drawn[at].0;
+    assert_eq!(under, chosen, "the section's fill");
+    assert_eq!(
+        format!("#{:06x}", super::laid_over(line, under)),
+        "#566a76",
+        "the line over the fill"
+    );
+}
+
+/// The colour and the widths of the line row `row`'s section of the strip
+/// draws, the quad laid at the section's bounds with a border seen, in the
+/// window's device pixels; `None` where none is laid.
+fn strip_line(
+    cx: &mut VisualTestContext,
+    row: usize,
+) -> Option<(gpui::Hsla, gpui::Edges<gpui::ScaledPixels>)> {
+    let selector = match row {
+        0 => "native-row-header-0",
+        1 => "native-row-header-1",
+        _ => "native-row-header-2",
+    };
+    let section = bounds(cx, selector);
+    cx.update(|window, _| {
+        let section = section.scale(window.scale_factor());
+        let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() < 0.01;
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.border_color.a > 0.0
+                    && near(q.bounds.left(), section.left())
+                    && near(q.bounds.top(), section.top())
+                    && near(q.bounds.right(), section.right())
+                    && near(q.bounds.bottom(), section.bottom())
+            })
+            .map(|q| (q.border_color, q.border_widths))
+            .next_back()
+    })
+}
+
+/// Review 21 of the gpui lane, M1 (review 20's S3): below scale 1 a
+/// section of the strip draws its inner and its bottom line one device
+/// pixel wide in `list.header_separator`'s colour at `separator.thickness` ×
+/// s of its alpha, as KDE's header draws its lines there (kde-more.md K152,
+/// one device pixel at about alpha s; the ruling on scales below 1, rule A),
+/// at 0.5 and 0.3 under kde-breeze dark, not at the colour's whole alpha.
+#[gpui::test]
+fn below_scale_one_the_strips_lines_are_one_device_pixel_at_the_scales_share(
+    cx: &mut TestAppContext,
+) {
+    use native_theme::WidgetState;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let line = fill_stated(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    );
+    let thickness = r.separator.thickness;
+    let (cx, _) = cells_window(cx, false);
+    for scale in [0.5_f32, 0.3] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        redraw(cx);
+        let drawn = strip_line(cx, 1);
+        let Some((colour, widths)) = drawn else {
+            panic!("{scale}: row 1's section lays no line");
+        };
+        assert_eq!(
+            colour,
+            gpui::Hsla {
+                a: line.a * (thickness * scale),
+                ..line
+            },
+            "{scale}: the line's colour at the scale's share"
+        );
+        assert_eq!(
+            [widths.right, widths.bottom],
+            [gpui::ScaledPixels(1.0); 2],
+            "{scale}: the inner and the bottom line one device pixel"
+        );
+        assert_eq!(
+            [widths.left, widths.top],
+            [gpui::ScaledPixels(0.0); 2],
+            "{scale}: no line at the outer side or the top"
+        );
+    }
+}
+
+/// Review 21 of the gpui lane, M1: a section of the strip takes
+/// `list.header_separator` at its own state, `SELECTED` in a selected row's
+/// section, at rest elsewhere. kde-breeze states one colour at both, so the
+/// theme is patched to state an opaque blue at `SELECTED`.
+#[gpui::test]
+fn a_selected_rows_section_takes_its_states_separator(cx: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch, WidgetState};
+    let blue = Color::rgb(0.0, 0.0, 1.0);
+    let (cx, state) = cells_window_under(cx, false, |r| {
+        r.apply_patch(
+            &ThemePatch::new().list(
+                ListRule::new()
+                    .states(WidgetState::SELECTED)
+                    .header_separator(PartPatch::new().fill(Paint::Solid(blue))),
+            ),
+        );
+    });
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let rest = fill_stated(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    );
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(1, cx)));
+    redraw(cx);
+    assert_eq!(
+        strip_line(cx, 1).map(|(colour, _)| colour),
+        Some(crate::hsla(blue)),
+        "the selected row's section"
+    );
+    assert_eq!(
+        strip_line(cx, 0).map(|(colour, _)| colour),
+        Some(rest),
+        "a section at rest"
+    );
+}
+
+/// A source that shows no strip ([`TableSource::row_headers`] `false`) has
+/// none, the box narrower by it; component's strip, which the application
+/// turns on (`TableState::row_header`), is off again at the next frame,
+/// and no frame lays two strips.
+#[gpui::test]
+fn the_place_keeps_components_strip_off(base: &mut TestAppContext) {
+    for strip in [true, false] {
+        let mut app = base.clone();
+        let held = Held::default();
+        let room = Room {
+            cells: true,
+            strip,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, held.clone());
+        redraw(cx);
+        let place = bounds(cx, "native-table-place-box");
+        let shown = cx.debug_bounds("native-row-header-0");
+        assert_eq!(shown.is_some(), strip, "strip {strip}: the mirror's strip");
+        let own = shown.map_or(px(0.), |shown| shown.size.width);
+        assert_eq!(
+            place.size.width,
+            px(WIDTHS.iter().sum::<f32>()) + own,
+            "strip {strip}: the box"
+        );
+        let first = head(cx, 0);
+        let state = state_of(&held);
+        cx.update(|_, cx| {
+            state.update(cx, |table, cx| {
+                table.row_header = true;
+                cx.notify();
+            });
+        });
+        redraw(cx);
+        assert!(
+            !cx.update(|_, cx| state.read(cx).row_header),
+            "strip {strip}: component's strip turned off"
+        );
+        assert_eq!(
+            head(cx, 0),
+            first,
+            "strip {strip}: column 0 after the frame"
+        );
+    }
+}
+
+/// K508 (probe Q6), grid on: below 1 a row's line along its lower edge is
+/// a pen narrower than a device pixel, its colour at the scale's share, as
+/// Qt draws it: over the view's ground #d3d6d9 at 0.75 for kde-breeze
+/// light's #c4c8cc, and within a step of the #dcdee1 K508 reads at 0.6; at
+/// 1 the whole colour.
+#[gpui::test]
+fn below_scale_one_a_rows_line_is_the_scales_share_of_the_grid(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.list.grid_shown, Some(true), "precondition: the grid");
+    let grid = crate::hsla(r.list.grid_color);
+    let Ok(Some(ground)) = crate::fill_of(
+        &r.list.container(native_theme::WidgetState::NONE),
+        "list.container",
+    ) else {
+        panic!("kde-breeze states the view's ground");
+    };
+    for (scale, read) in [
+        (1.0_f32, None),
+        (0.75, Some(0xd3d6d9)),
+        (0.6, Some(0xdcdee1)),
+    ] {
+        let mut app = base.clone();
+        let (cx, _) = rows_window(&mut app, None);
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let middle = whole_cell(cx, parted_cell(0, 0)).center().scale(scale);
+        let lines: Vec<Hsla> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.border_widths.bottom.0 > 0.0 && q.bounds.contains(&middle))
+                .map(|q| q.border_color)
+                .collect()
+        });
+        let share = if scale < 1.0 { scale } else { 1.0 };
+        assert_eq!(
+            lines,
+            [Hsla {
+                a: grid.a * share,
+                ..grid
+            }],
+            "at {scale}: the row's line"
+        );
+        if let Some(read) = read {
+            let (line, under) = (grid.to_rgb(), ground.to_rgb());
+            let mix = |l: f32, g: f32| ((l * share + g * (1.0 - share)) * 255.0).round() as u8;
+            let drawn = [
+                mix(line.r, under.r),
+                mix(line.g, under.g),
+                mix(line.b, under.b),
+            ];
+            super::disabled::assert_close(drawn, read, &format!("at {scale}: K508"));
+        }
+    }
 }

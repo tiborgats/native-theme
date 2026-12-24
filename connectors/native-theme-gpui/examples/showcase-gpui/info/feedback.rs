@@ -246,7 +246,7 @@ pub fn native_progress(
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:560",
+            "native-theme-gpui/widgets/progress.rs:580",
         )),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }
@@ -397,14 +397,14 @@ fn spinner_look(
                 "icon",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:536",
+                "native-theme-gpui/widgets/spinner.rs:552",
             ))
         } else {
             info.colors(stated_claim(
                 "icon",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:539",
+                "native-theme-gpui/widgets/spinner.rs:555",
             ))
         };
         let turn = match look.period {
@@ -433,7 +433,7 @@ fn spinner_look(
                 "indicator",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:536",
+                "native-theme-gpui/widgets/spinner.rs:552",
             ))
         } else if icons.spins {
             // An SVG element draws the icon's alpha mask in its text colour
@@ -443,7 +443,7 @@ fn spinner_look(
                 "indicator",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:539",
+                "native-theme-gpui/widgets/spinner.rs:555",
             ))
             .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
@@ -458,7 +458,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:720"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:764"))
         .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {
