@@ -293,8 +293,8 @@ use crate::style::{
 };
 use crate::typography::{FontHinting, MnemonicUnderline, TextMetrics, Typography};
 use crate::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    RichTextWidget, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
+    MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -12504,6 +12504,11 @@ fn calendar(
         mid_width,
     ));
     calendar.year_field_chars = Some(CALENDAR_YEAR_FIELD_CHARS);
+    // `calendar.names_end`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and above
+    // the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S + c −
+    // 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 (measured: below 1 floor(fma(s, c − 1, s × (x0
+    // + S))), at 0.9 to 0.5)
+    calendar.names_end = Some(CalendarNamesEnd::CentreInside);
     calendar
 }
 

@@ -373,9 +373,9 @@ pub use typography::{
     Typography,
 };
 pub use widgets::{
-    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget, TagParts,
-    TagWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarNamesEnd,
+    CalendarWidget, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
+    TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,

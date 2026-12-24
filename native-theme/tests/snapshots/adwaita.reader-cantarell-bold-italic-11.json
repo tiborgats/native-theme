@@ -2793,7 +2793,8 @@
     "refused_day_hover_fill": null,
     "year_popup": {},
     "year_bevel": null,
-    "year_field_chars": null
+    "year_field_chars": null,
+    "names_end": null
   },
   "rich_text": {
     "origin": "native",

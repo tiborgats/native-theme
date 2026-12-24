@@ -2164,13 +2164,30 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       (`look.text_end_room`), `widgets/tab_bar.rs` K257's natural width wherever `typography.font_whole_pixels` is
       `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui entry above. Crate: iced; size
       S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K334) A date table's names' ground and the line under it end, at scale 1 and above, on
-      `QCalendarWidget`'s last device column (column j painted where `j + 0.5 <= s × E`, K334 (1), K356, K357),
-      under every preset whose calendar states the names' ground: gpui `widgets/date_field.rs`
-      `names_end_column`, egui-widgets `date_picker/grid.rs` `names_last_from_one`. Add a datum for the date
-      table's device-pixel end (kde-breeze Qt's, every other preset `None`) and gate them on it; iced's calendar
-      was not found to apply the rule. Crate: native-theme, gpui, egui-widgets; size S; checked: the code read;
-      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K334) The other desktops' end of a date table's weekday names' ground and line on
+      device pixels (`calendar.names_end`, `CalendarNamesEnd`). KDE's is built: `KDateTable`'s, at 1 and above
+      device column j painted where `j + 0.5 <= s × E` (K269 (1), K334 (1), K356, K357), below 1 the last column
+      `floor(fma(s, c − 1, s × (x0 + S)))` (K383), `CentreInside` in `presets/kde.rs` (core round 56). Left: where
+      GTK's `GtkCalendar`, WinUI's `CalendarView` and AppKit's `NSDatePicker` end a row's ground at a fractional
+      scale, where their calendars have such a row, by a capture per platform; their presets'
+      `calendar.names_end` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K269,
+      K334, the test `a_patch_states_the_calendar_names_end`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K334) iOS's and Material's end of a date table's names' row on device pixels, as the
+      0.8.4 entry above for the desktops, where their date pickers have such a row; `ios-13`'s and `material`'s
+      `calendar.names_end` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K334;
+      release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K334) The gpui connector ends a date table's names' ground and the line under it, at
+      scale 1 and above, on `KDateTable`'s last device column (column j painted where `j + 0.5 <= s × E`, K334
+      (1), K356, K357) under every preset whose calendar states the names' ground (`widgets/date_field.rs`
+      `names_end_column`). Gate it on `calendar.names_end` being `CalendarNamesEnd::CentreInside`, which
+      kde-breeze alone states (core round 56), the toolkit's own end where it is `None`. Crate: gpui; size S;
+      checked: core round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (KDE K334) The egui date picker ends the names' ground and line by the same rule under every
+      preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs` `names_last_from_one`),
+      as the gpui entry above; gate it on `calendar.names_end`. iced's calendar was not found to apply the rule.
+      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round
+      55); release in the sorting: 0.8.3.
 
 ### Model: a dialog's title beside its close button (2026-12-24)
 

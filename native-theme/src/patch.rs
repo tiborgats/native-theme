@@ -44,8 +44,8 @@ use super::style::{
 };
 use super::typography::{MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    RichTextWidget, SelectedEdgeFill, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
+    MessageWidget, RichTextWidget, SelectedEdgeFill, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1524,6 +1524,7 @@ widget_patch! {
             refused_day_hover_fill: Color => color,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
+            names_end: CalendarNamesEnd => none,
         }
     }
 }
@@ -1844,6 +1845,7 @@ finite_without_numbers!(
     DialogPlacement,
     DialogTitlePlacement,
     HeaderLinePlacement,
+    CalendarNamesEnd,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,

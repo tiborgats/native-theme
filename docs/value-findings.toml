@@ -20313,7 +20313,7 @@ reason = "partly: the 256-value function itself is not a value of the preset: th
 
 [[not_taken]]
 row = "KDE K269"
-reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
+reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it; since core round 56 stated by calendar.names_end, the entries KDE K334), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
 
 [[not_taken]]
 row = "KDE K270"
@@ -22049,3 +22049,23 @@ scheme = "dark"
 at = "typography.text_metrics"
 value = "qt_font_metrics"
 source = "kde-more.md K251, K257, K258 (as the light entry: Qt's QFontMetrics widths at scales 1, 1.25 and 2); the rows name no scheme"
+
+# kde-more.md K269 (1), K334 (1), K356, K357, K383: the date table's names' end on device pixels (0.8.3 core round 56)
+
+[[entry]]
+row = "KDE K334"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.names_end"
+value = "centre_inside"
+source = "kde-more.md K269 (1) (thirteen tables 284 to 300 wide at x0 0 to 240, scale 1, light: the last painted device column by j + 0.5 <= s × E, E = x0 + S + c − 0.5, 13 of 13), K334 (1) (77 of 78 readings at scales 1 to 3, the miss at 3 left to right, a floating tie), K356 (the rule at 1, 1.25 and 1.5, both directions), K357 (1.25 and 1.5, both directions: the ends on device columns 353 and 424), K383 (below 1: floor(fma(s, c − 1, s × (x0 + S))), 885 of 885 at 0.9 to 0.5)"
+
+[[entry]]
+row = "KDE K334"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.names_end"
+value = "centre_inside"
+source = "kde-more.md K334 (1) (dark at scale 1 reproduces K269's light ends in all 13 + 6 cases), K356 (dark right to left at 1.25 and 1.5), K357 (1.25 and 1.5, light and dark, both directions), K383 (P18's 572 readings below 1, light and dark)"

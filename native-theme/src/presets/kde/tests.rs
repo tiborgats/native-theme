@@ -15141,6 +15141,49 @@ fn k215_paths_are_the_recorded_ones() {
     assert!(misses.is_empty(), "{misses:#?}");
 }
 
+/// `CalendarNamesEnd::CentreInside`'s rule as its doc states it gives the last device column
+/// kde-more.md K269 (1) read at scale 1 for thirteen tables, and K269 (2)'s at scale 3 right to
+/// left; left to right at 3 it gives the one miss K334 (1) names, 849 where KDE paints 850.
+#[test]
+fn the_date_table_s_names_end_on_kde_s_last_column() {
+    let last = |w: f64, x0: f64, s: f64, rtl: bool| {
+        let c = w / 7.0;
+        let cells = if rtl {
+            6.0 * c
+        } else {
+            (0..6).fold(0.0, |sum, _| sum + c)
+        };
+        (s * (x0 + cells + c - 0.5) - 0.5).floor()
+    };
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(
+        theme.calendar.names_end,
+        Some(crate::CalendarNamesEnd::CentreInside)
+    );
+    // K269 (1): (width, left edge, right to left, the last painted device column).
+    for (w, x0, rtl, column) in [
+        (285.0, 0.0, false, 284.0),
+        (286.0, 0.0, false, 285.0),
+        (291.0, 0.0, false, 289.0),
+        (298.0, 0.0, false, 296.0),
+        (300.0, 0.0, false, 298.0),
+        (286.0, 0.0, true, 284.0),
+        (293.0, 0.0, true, 291.0),
+        (285.0, 0.0, true, 284.0),
+        (284.0, 240.0, false, 523.0),
+        (286.0, 10.0, false, 295.0),
+        (286.0, 11.0, false, 295.0),
+        (289.0, 8.0, false, 296.0),
+        (289.0, 9.0, false, 296.0),
+    ] {
+        assert_eq!(last(w, x0, 1.0, rtl), column, "{w} at {x0}, rtl {rtl}");
+    }
+    // K269 (2): W 284 at x0 0 and scale 3 ends on 850 both ways; the rule gives it right to left
+    // and 849 left to right, where c added six times lies below 6 × c (K334 (1)'s miss).
+    assert_eq!(last(284.0, 0.0, 3.0, true), 850.0);
+    assert_eq!(last(284.0, 0.0, 3.0, false), 849.0);
+}
+
 /// `OverlayDialogPlacement::RoundedHalfUp`'s rule as its doc states it gives the readings of
 /// kde-more.md K269 (3) and K412: K255's dialog 192 wide, 119 high with its close button and
 /// 110 without, in windows asked 800 x 600, 801 x 601 and 799 x 599.

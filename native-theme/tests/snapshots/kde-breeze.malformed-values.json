@@ -7714,7 +7714,8 @@
       "line_width": 1.0,
       "mid_width": 2.0
     },
-    "year_field_chars": 17.0
+    "year_field_chars": 17.0,
+    "names_end": "centre_inside"
   },
   "rich_text": {
     "origin": "native",

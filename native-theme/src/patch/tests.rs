@@ -1304,6 +1304,48 @@ fn a_patch_states_the_raster_rule() {
     );
 }
 
+/// `calendar.names_end`: kde-breeze states it (K269 (1), K334 (1), K356, K357), every other
+/// preset states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing, or the calendar's colours alone, leaves it.
+#[test]
+fn a_patch_states_the_calendar_names_end() {
+    use crate::widgets::CalendarNamesEnd;
+    assert_eq!(
+        patched([]).calendar.names_end,
+        Some(CalendarNamesEnd::CentreInside)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.calendar.names_end, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .calendar
+            .names_end
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new()
+                .widget_rules(WidgetPatchMap::new().calendar(CalendarPatch::new().holiday(RED)))
+        ),
+        None
+    );
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .calendar(CalendarPatch::new().names_end(CalendarNamesEnd::CentreInside))
+            )
+        ),
+        Some(CalendarNamesEnd::CentreInside)
+    );
+}
+
 /// `typography.text_metrics`: kde-breeze states it (K251, K257, K258), every other preset
 /// states none, a preset that states none takes it from a patch, and a patch that states
 /// nothing, a combo box's text end room or a tool button's label spaces alone leaves it.
