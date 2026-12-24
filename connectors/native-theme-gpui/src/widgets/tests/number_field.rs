@@ -113,13 +113,25 @@ impl Drawn {
 }
 
 fn draw(cx: &mut TestAppContext, make: Make, disabled: bool) -> (&mut VisualTestContext, Drawn) {
+    draw_edited(cx, make, disabled, |_| {})
+}
+
+/// [`draw`] under kde-breeze light with `edit` applied to the theme.
+fn draw_edited(
+    cx: &mut TestAppContext,
+    make: Make,
+    disabled: bool,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, Drawn) {
     let slot: Rc<RefCell<Option<Entity<NumberFieldState>>>> = Rc::new(RefCell::new(None));
     let told = Rc::new(RefCell::new(Vec::new()));
     let escapes = Rc::new(Cell::new(0));
     let (put, heard, escaped) = (slot.clone(), told.clone(), escapes.clone());
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
         Box::new(move |window, cx| {
             let heard = heard.clone();
             let state = window.use_keyed_state("number-field-state", cx, move |window, cx| {
@@ -490,6 +502,25 @@ fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
         pressed(cx, "pagedown");
     }
     assert_eq!(f.value(cx), 10.0, "no further than the range's end");
+}
+
+/// K264's gate: where the theme leaves `input.interaction` unstated, Page
+/// Up and Page Down and Up and Down with the step modifier step by none;
+/// gpui-base's Up and Down still step by one.
+#[gpui::test]
+fn without_qt_the_page_keys_step_by_none(cx: &mut TestAppContext) {
+    let (cx, f) = draw_edited(cx, fifty_from_ten, false, |r| r.input.interaction = None);
+    f.caret(cx, 0);
+    for key in ["pageup", "pagedown", "secondary-up", "secondary-down"] {
+        activate_key(cx, key);
+        cx.run_until_parked();
+        redraw(cx);
+        assert_eq!(f.value(cx), 50.0, "{key}");
+    }
+    activate_key(cx, "up");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.value(cx), 51.0, "Up");
 }
 
 /// The arrows are judged by the number the field holds, not by its text:

@@ -531,6 +531,42 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     );
 }
 
+/// K185's gate: under a theme that states no `combo_box.interaction`
+/// (adwaita), the closed drop-down chooses by no key, and gpui's click on
+/// Space opens it.
+#[gpui::test]
+fn without_qcombobox_the_closed_keys_choose_nothing(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.combo_box.interaction, None,
+        "precondition: adwaita states no interaction"
+    );
+    let setup = Setup {
+        preset: Preset::Adwaita,
+        ..Setup::kde()
+    };
+    let (cx, opened) = drop_window(cx, setup);
+    settle(cx);
+    focus_next(cx);
+    settle(cx);
+    let state = opened.state();
+    for key in ["down", "pagedown", "end", "n", "alt-up"] {
+        press(cx, key);
+        assert_eq!(
+            cx.update(|_, cx| state.read(cx).selected_value().cloned())
+                .as_deref(),
+            Some("Adwaita"),
+            "{key} chooses nothing"
+        );
+        assert!(
+            !cx.update(|_, cx| state.read(cx).is_open()),
+            "{key} opens nothing"
+        );
+    }
+    press(cx, "space");
+    assert!(cx.update(|_, cx| state.read(cx).is_open()), "Space opens");
+}
+
 /// K185, open: Down, Up, End and Home move the current row; Enter chooses
 /// it and closes; Escape closes with the choice unchanged.
 #[gpui::test]
@@ -2805,8 +2841,13 @@ fn without_a_swatch_the_custom_row_is_the_drop_downs(cx: &mut TestAppContext) {
     let (cx, opened) = colour_list(cx, Preset::Windows11, ThemeContext::light());
     open_colours(cx);
     let text = bounds(cx, "native-colour-text");
-    assert!(bounds(cx, "native-drop-down-panel").contains(&text.center()));
-    press(cx, "escape");
+    let panel = bounds(cx, "native-drop-down-panel");
+    assert!(panel.contains(&text.center()));
+    // A press outside closes it: windows-11 states no `combo_box.interaction`,
+    // so Escape is gpui-component's list's.
+    let outside = point(panel.right() + px(10.), panel.bottom() + px(10.));
+    cx.simulate_click(outside, Modifiers::default());
+    settle(cx);
     assert!(opened.set(cx, grey(200)));
     open_colours(cx);
     let room = bounds(cx, "native-colour-text");

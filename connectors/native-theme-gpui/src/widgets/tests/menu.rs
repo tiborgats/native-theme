@@ -1916,9 +1916,10 @@ fn over_a_control(
 /// K187: a menu opened with a row over its control has that row highlighted
 /// and exactly there, from its first frame on, its start edge at the
 /// control's, and vanishes there; where the window has no room for that it
-/// stands at the window's edge. A height given holds, the row in view, and a
-/// key moves the highlight from it, scrolling no more than it needs, the menu
-/// staying.
+/// stands at the window's edge. A height given holds, the row in view, and
+/// under kde-breeze's `menu.interaction` a key moves the highlight from it,
+/// scrolling no more than it needs, the menu staying; elsewhere (K555's
+/// gate) no key moves or chooses, the menu staying too.
 #[gpui::test]
 fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
     let light = ThemeContext::light;
@@ -1963,8 +1964,14 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.simulate_next_frame(cx));
         redraw(cx);
         activate_key(cx, "enter");
-        assert_eq!(chosen.get(), Some(4), "{name}: the row after it");
-        if name.starts_with("kde") {
+        let qmenu = name.starts_with("kde");
+        let after = qmenu.then_some(4);
+        assert_eq!(
+            chosen.get(),
+            after,
+            "{name}: the row after it, by QMenu's keys alone"
+        );
+        if qmenu {
             renew(cx);
             let leaving = bounds(cx, "native-menu-vanishing-0");
             assert_eq!(leaving, menu, "{name}: the vanishing menu moved");
@@ -2004,6 +2011,11 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
             activate_key(cx, "down");
             redraw(cx);
             assert_eq!(panel(cx, 0), Some(menu), "{name}: a key moved the menu");
+            if !qmenu {
+                activate_key(cx, "enter");
+                assert_eq!(chosen.get(), None, "{name}: no key chooses");
+                continue;
+            }
             let next = row(cx, 0, at + 1);
             assert!(
                 next.bottom() <= menu.bottom(),

@@ -498,6 +498,17 @@ fn placed_as_kdes(cx: &App) -> bool {
         == Some(PopupPlacement::GlobalRounded)
 }
 
+/// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`): the
+/// menu's and the bar's keys, and a button's menu opening at the press.
+/// Where it does not, a menu answers no key and a button's menu opens at
+/// its click (gpui-base's `Button`'s, Enter and Space too).
+fn qmenu(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.menu.interaction)))
+        .flatten()
+        .is_some()
+}
+
 /// Whether the theme has a press outside an open context menu close it and
 /// go no further (`layout.context_menu_dismissal`
 /// `ContextMenuDismissal::OutsidePressConsumed`, K705, K706).
@@ -796,6 +807,9 @@ pub struct MenuLook {
     /// where it is unstated or its curve is one nothing can draw.
     exit: Option<Motion>,
     native: bool,
+    /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`),
+    /// whose keys the menu then takes.
+    qmenu: bool,
 }
 
 /// The four states a row is drawn at.
@@ -985,6 +999,7 @@ impl MenuLook {
                 .map(|ms| Duration::from_millis(u64::from(ms))),
             exit: Motion::drawn(m.exit_transition),
             native: m.is_native(),
+            qmenu: m.interaction.is_some(),
             rows,
         })
     }
@@ -1140,6 +1155,10 @@ pub enum MenuEvent {
 /// row, K40), or the bare `marks.check` where it is `Mark`. Without an
 /// installed theme, or where it states what gpui cannot draw, the menu is
 /// drawn in gpui-component's tokens.
+///
+/// Where the theme leaves `menu.interaction` unstated, a menu and a menu
+/// bar answer no key, a click choosing a row; the keys below are where it
+/// states `QMenu` (kde-breeze).
 ///
 /// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
 /// Shift+Tab alike, not measured) move the highlight over the enabled rows,
@@ -2207,6 +2226,7 @@ impl Render for Menu {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
         }
         let skin = Skin::of(cx);
+        let qmenu = skin.look().is_some_and(|look| look.qmenu);
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
         // taking room in the layout.
@@ -2432,13 +2452,15 @@ impl Render for Menu {
         });
         menu.role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
-            .key_context(match (self.inline, self.submenu.is_some()) {
-                (false, _) => keys::LIST,
-                (true, false) => keys::INLINE_MENU,
-                (true, true) => keys::INLINE_MENU_OPEN,
+            .when(qmenu, |menu| {
+                menu.key_context(match (self.inline, self.submenu.is_some()) {
+                    (false, _) => keys::LIST,
+                    (true, false) => keys::INLINE_MENU,
+                    (true, true) => keys::INLINE_MENU_OPEN,
+                })
+                .on_key_down(cx.listener(Self::key_pressed))
             })
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key_pressed))
             .on_mouse_move(cx.listener(Self::pointer_moved))
             // A key press must not count as the pointer leaving the panel.
             .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
@@ -3611,11 +3633,15 @@ impl Render for MenuBar {
         let gap = theme.as_ref().and_then(|r| r.menu_bar.item_gap);
         // The bar's focus, in an element of no size that a press cannot
         // reach.
+        let qmenu = theme.as_ref().is_some_and(|r| r.menu.interaction.is_some());
         let own_focus = div()
             .absolute()
-            .key_context(keys::MENU_BAR)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            .when(qmenu, |bar| bar.key_context(keys::MENU_BAR));
+        let own_focus = if !qmenu {
+            own_focus
+        } else {
+            own_focus.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
                 let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
                     return;
@@ -3652,7 +3678,8 @@ impl Render for MenuBar {
                 }
                 window.prevent_default();
                 cx.stop_propagation();
-            }));
+            }))
+        };
         let bar_at = self.bar_at.clone();
         div()
             .id("native-menu-bar")
@@ -3951,6 +3978,10 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
 pub(super) struct ButtonState {
     menu: Option<(Entity<Menu>, Subscription)>,
     leaving: Leaving<()>,
+    /// Where the menu opens at the click ([`qmenu`] false): whether the
+    /// press of this click found it open, which the press then closed, so
+    /// the click opens nothing.
+    open_at_press: bool,
 }
 
 impl ButtonState {
@@ -4044,7 +4075,9 @@ impl ButtonMenu {
     }
 
     /// `button` opening the menu at a press of the left button or of Space
-    /// (`QPushButton` opens its menu at the press, not measured).
+    /// where the theme states `menu.interaction` ([`qmenu`]; `QPushButton`
+    /// opens its menu at the press, not measured); elsewhere it does nothing
+    /// and the click opens it ([`Self::clicked`]).
     pub(super) fn pressed<E: gpui::InteractiveElement>(
         &self,
         button: E,
@@ -4053,12 +4086,19 @@ impl ButtonMenu {
         let (by_pointer, by_key) = (self.clone(), self.clone());
         button
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                if !qmenu(cx) {
+                    let open = by_pointer.open.is_some();
+                    by_pointer
+                        .state
+                        .update(cx, |state, _| state.open_at_press = open);
+                    return;
+                }
                 window.prevent_default();
                 by_pointer.toggle(focus.as_ref(), window, cx);
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
-                if key.key == "space" && !key.modifiers.modified() {
+                if qmenu(cx) && key.key == "space" && !key.modifiers.modified() {
                     window.prevent_default();
                     cx.stop_propagation();
                     if !event.is_held {
@@ -4069,14 +4109,23 @@ impl ButtonMenu {
     }
 
     /// What a click on the button does: one by Enter or by touch opens the
-    /// menu; the mouse's has opened it at its press ([`Self::pressed`]).
+    /// menu; the mouse's has opened it at its press ([`Self::pressed`])
+    /// where the theme states `menu.interaction`, and opens it elsewhere.
     pub(super) fn clicked(
         &self,
         focus: Option<FocusHandle>,
     ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let menu = self.clone();
         move |event, window, cx| {
-            if !matches!(event, ClickEvent::Mouse(_)) {
+            let mouse = matches!(event, ClickEvent::Mouse(_));
+            if mouse && qmenu(cx) {
+                return;
+            }
+            let closed = mouse
+                && menu
+                    .state
+                    .update(cx, |state, _| std::mem::take(&mut state.open_at_press));
+            if !closed {
                 menu.toggle(focus.as_ref(), window, cx);
             }
         }

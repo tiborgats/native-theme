@@ -1742,13 +1742,16 @@ fn navigation(
         // As wide as the widest month, so the arrows stay where they are
         // (not measured).
         .lettered(look.title.clone(), names.clone());
-    // The shown month's row opens over the button (kde-more.md K187).
+    // The shown month's row opens over the button (kde-more.md K187) where
+    // `KDateTable` lays the calendar; elsewhere the menu opens under it.
     let goes = state.clone();
+    let kdate = look.kdate;
     let menu = ButtonMenu::with(
         months,
         Rc::new(move |menu| {
             let rows = names.iter().cloned().enumerate();
-            rows.fold(menu.opened_at(at), |menu, (month, name)| {
+            let menu = if kdate { menu.opened_at(at) } else { menu };
+            rows.fold(menu, |menu, (month, name)| {
                 let state = goes.clone();
                 menu.item(MenuItem::new(name).on_click(move |window, cx| {
                     state.update(cx, |s, cx| s.go_month(month, window, cx));

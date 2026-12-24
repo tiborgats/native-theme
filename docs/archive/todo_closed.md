@@ -7154,6 +7154,55 @@ platform (`native-theme/src/watch/`).
       built only where `checkbox.check_reveal` is stated as well as the indicator's transition; elsewhere the mark
       fades in whole on gpui-component's spring. Test `without_a_stated_reveal_the_mark_is_whole_at_once`
       (`widgets/tests/toggles.rs`, GPUI Fast); README Limits line as above.
+- [x] [error 0.8.3] (KDE K278) The gpui connector's sidebar answers the keys by KPageView's rules under every preset
+      (`sidebar.rs`). Gate it on `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's
+      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* `Look::page_view` (`widgets/sidebar.rs`,
+      `sidebar.interaction` stated) gates the sidebar's key context and keys, the press pairing (`Wait::pressed`), the
+      right and middle presses, the wait after a press, the double click's pairing and Control's turn-over; where it
+      is `None` a click chooses its item, telling its handler, and the sidebar answers no key. Test
+      `without_kpageview_a_click_alone_chooses_a_sidebar_item` (`widgets/tests/status.rs`, kde-breeze's look with the
+      interaction cleared: adwaita leaves the sidebar to gpui-component's); README Limits line "Keys and presses only
+      where the theme states them".
+- [x] [error 0.8.3] (KDE K555) The gpui connector's menu answers the keys and the pointer by QMenu's rules under every
+      preset (`menu.rs`). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's
+      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* the menu's key contexts and `key_pressed`,
+      and the menu bar's keys, are laid only where `menu.interaction` is stated (`MenuLook::qmenu`, `qmenu`); a
+      button's menu opens at the press only there and at the click elsewhere (`ButtonMenu::pressed`, `clicked`,
+      `ButtonState::open_at_press`; D10 entry's item (10)). The hover timings stay the stated `timings`' (none where
+      unstated, gpui-component's). Tests `a_menu_opens_with_its_row_over_the_control` (adwaita and no theme: no key
+      moves or chooses), `without_qmenu_a_buttons_menu_opens_at_the_click`,
+      `gpui_components_button_opens_the_menu_without_a_theme`; README Limits line as above.
+- [x] [error 0.8.3] (KDE K185) The gpui connector's drop-down answers the keys and keeps the current row by
+      QComboBox's rules under every preset (`drop_down.rs`, the keys; `item_stated`). Gate it on
+      `combo_box.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* `qcombo` (`widgets/drop_down.rs`,
+      `combo_box.interaction` stated) gates the closed trigger's key contexts and `DropDownState::key`, the editable
+      trigger's steps, the open list's captured keys (`answering`; elsewhere `dismissing`, the list's keys
+      gpui-component's `List`'s), the pointer moving the current row and the single choice's missing check (K132);
+      where it is `None`, gpui's click on Enter and Space opens the list. `item_stated` keeps the rows' drawing alone.
+      Tests `without_qcombobox_the_closed_keys_choose_nothing` (adwaita) and
+      `without_a_swatch_the_custom_row_is_the_drop_downs` (windows-11, closed by a press outside); README Limits line
+      as above.
+- [x] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
+      (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
+      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
+      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3. The text field's side is gated (gpui round 27, `line_edit`; test
+      `without_qts_line_edit_the_text_keeps_gpui_bases_side`); the number field's keys and Escape are left, as
+      `NumberFieldState` is the connector's own widget, not gpui-component's `NumberInput`, so what "the
+      toolkit's own" is there waits for a decision (`reviews/report-gpui-27.md`).
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* the number field's key context
+      (`NativeSpin`), its Page Up, Page Down and step-modifier steps are laid only where `input.interaction` is stated
+      (`widgets/text_field.rs` `number_field`, `line_edit`); gpui-base's Up and Down and the edits' guard stay; Escape
+      was never the field's (K270). The text field's side was gated in round 27. Test
+      `without_qt_the_page_keys_step_by_none` (`widgets/tests/number_field.rs`); README Limits line as above. Left as
+      K243's: the held arrow's pointer rules, which the D10 entry's item (6) holds.
 ### Model: a hover's timing (2026-12-03)
 
 - [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover

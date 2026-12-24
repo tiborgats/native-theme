@@ -908,6 +908,7 @@ fn number_field(
     if spin.is_some() {
         super::keys::claim(cx);
     }
+    let spin_keys = line_edit(cx);
     layered(state, Kind::Line, own, apart, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
@@ -996,9 +997,10 @@ fn number_field(
                 .id(("native-spin", spin.entity_id()))
                 .relative()
                 .size_full()
-                .when(!off, |field| {
+                .when(!off, |field| keeps_before_deletions(field, &spin))
+                .when(!off && spin_keys, |field| {
                     let (keys, ups, downs) = (spin.clone(), spin.clone(), spin.clone());
-                    keeps_before_deletions(field, &spin)
+                    field
                         .key_context(super::keys::SPIN)
                         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {

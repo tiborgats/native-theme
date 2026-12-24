@@ -1808,6 +1808,38 @@ fn a_buttons_menu_opens_under_it_at_the_press(cx: &mut TestAppContext) {
     assert_eq!(ran.clicks.get(), 0, "on_click ran");
 }
 
+/// D10's item (10), gated: where the theme leaves `menu.interaction`
+/// unstated (kde-breeze's look kept), a button's menu opens at the click,
+/// not at the press.
+#[gpui::test]
+fn without_qmenu_a_buttons_menu_opens_at_the_click(cx: &mut TestAppContext) {
+    use crate::widgets::MenuItem;
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.menu.interaction = None,
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .pt(px(20.))
+                .pl(px(150.))
+                .child(
+                    Button::new("b")
+                        .label("Pages")
+                        .menu(|rows| rows.item(MenuItem::new("First"))),
+                )
+                .into_any_element()
+        }),
+    );
+    let b = bounds(cx, "b");
+    let left = MouseButton::Left;
+    cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+    assert!(opened(cx).is_none(), "the press opened the menu");
+    cx.simulate_mouse_up(b.center(), left, Modifiers::default());
+    assert!(opened(cx).is_some(), "the click did not open the menu");
+}
+
 /// Space opens a button's menu at its press, held down too, and no row is
 /// highlighted, so Enter takes the first; Enter opens it at its release. A
 /// row's action goes to the button, which has the focus, and Escape closes
@@ -1884,18 +1916,19 @@ fn an_inert_button_opens_no_menu(cx: &mut TestAppContext) {
 }
 
 /// Without a native theme gpui-component's button opens the same menu: at a
-/// press, closed by a second one, its `on_click` never run.
+/// click, as no `menu.interaction` is stated, closed by a second one, its
+/// `on_click` never run.
 #[gpui::test]
 fn gpui_components_button_opens_the_menu_without_a_theme(cx: &mut TestAppContext) {
     let (cx, ran) = menu_button(cx, None, |b| b);
     let b = bounds(cx, "menu-button");
     cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+    assert!(opened(cx).is_none(), "the press opened the menu");
+    cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
     let Some(panel) = opened(cx) else {
-        panic!("the press did not open the menu");
+        panic!("the click did not open the menu");
     };
     assert_eq!((panel.left(), panel.top()), (b.left(), b.bottom()));
-    cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
-    assert!(opened(cx).is_some(), "the release closed the menu");
     cx.simulate_click(b.center(), Modifiers::default());
     assert!(opened(cx).is_none(), "a second press left the menu open");
     assert_eq!(ran.clicks.get(), 0, "on_click ran");

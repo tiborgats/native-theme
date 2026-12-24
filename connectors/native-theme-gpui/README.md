@@ -874,6 +874,22 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component's `Progress`; a `widgets::Checkbox`'s mark is drawn along
   its line only where the theme states `checkbox.check_reveal` (K178), and
   fades in whole on gpui-component's spring elsewhere.
+- **Keys and presses only where the theme states them:** the connector's own
+  widgets take KDE's keys and press rules where the theme states their
+  interaction (kde-breeze), and elsewhere a press or a click chooses, the
+  application's handlers are told, and gpui's own focus traversal, text
+  editing and click kinds stand, with no key of a platform's: a
+  `widgets::Sidebar` answers no key and no right or middle press without
+  `sidebar.interaction` (K278); a `widgets::Menu` and `widgets::MenuBar`
+  answer no key without `menu.interaction` (K555), and a button's menu then
+  opens at the click, not the press; a `widgets::DropDown` chooses by no key
+  when closed without `combo_box.interaction` (K185), gpui's click on Enter
+  and Space opening it, its open list taking gpui-component's `List`'s keys,
+  the pointer not moving the current row and a single choice checked; a
+  number field takes no Page Up, Page Down or step-modifier step without
+  `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
+  date field's month menu opens under its button, not over it with the shown
+  month's row, without `calendar.table_placement` `KDateTable` (K187).
 - **Tooltips:** `widgets::hosted_tooltip`, and so `widgets::Button`'s, needs a
   window whose `Root` was opened after the first `apply`
   (`widgets::has_overlay_host`); in another, and on a phone, it is gpui's own

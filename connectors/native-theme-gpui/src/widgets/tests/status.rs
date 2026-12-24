@@ -1036,6 +1036,40 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
+/// K278's gate: where the theme leaves `sidebar.interaction` unstated
+/// (kde-breeze's look kept), the focused sidebar answers no key, a right
+/// or a middle press chooses nothing, and a click chooses its item, each
+/// click of a double click too.
+#[gpui::test]
+fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let mut r = kde(&ThemeContext::light());
+    r.sidebar.interaction = None;
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    for key in ["down", "home", "end", "enter", "space", "ctrl-space"] {
+        activate_key(cx, key);
+        settle(cx);
+    }
+    assert!(chosen.borrow().is_empty(), "no key: {:?}", chosen.borrow());
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
+        let at = bounds(cx, ITEMS[2]).center();
+        cx.simulate_mouse_down(at, button, Modifiers::default());
+        cx.simulate_mouse_up(at, button, Modifiers::default());
+        settle(cx);
+    }
+    assert!(
+        chosen.borrow().is_empty(),
+        "no other button: {:?}",
+        chosen.borrow()
+    );
+    click_on(cx, ITEMS[0]);
+    click_on(cx, ITEMS[0]);
+    assert_eq!(*chosen.borrow(), [0, 0], "each click");
+}
+
 /// A sidebar of twelve items in a window 200 high, the last part-shown
 /// item `ix`'s bounds and the sidebar's.
 fn long_sidebar(cx: &mut VisualTestContext) -> (&'static str, Bounds<Pixels>, Bounds<Pixels>) {

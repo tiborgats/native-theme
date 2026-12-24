@@ -172,8 +172,9 @@ fn chevron_colours(r: &ResolvedTheme, state: WidgetState) -> (Option<Hsla>, Opti
 }
 
 /// Whether `r` states anything on `combo_box.item` in a row's states:
-/// where it does, the rows are drawn from it and K132's two behaviours hold
-/// (the pointer moves the current row; a single choice has no check).
+/// where it does, the rows are drawn from it; K132's two behaviours (the
+/// pointer moves the current row; a single choice has no check) hold where
+/// the theme states `combo_box.interaction` too ([`qcombo`]).
 fn item_stated(r: &ResolvedTheme) -> bool {
     [
         WidgetState::NONE,
@@ -183,6 +184,15 @@ fn item_stated(r: &ResolvedTheme) -> bool {
     ]
     .into_iter()
     .any(|s| !r.combo_box.item(s).stated.is_empty())
+}
+
+/// Whether the installed theme states `combo_box.interaction` (kde-breeze's
+/// `QComboBox`, K185, K132): its keys closed and open, and the open list's
+/// one current row. Where it does not, a press opens and chooses, gpui's
+/// click on Enter and Space opens, and the open list's keys are
+/// gpui-component's `List`'s.
+fn qcombo(cx: &App) -> bool {
+    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| r.combo_box.interaction.is_some())
 }
 
 /// The swatch a list of `colours` is drawn from, where `r` states one.
@@ -1110,7 +1120,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         let colours = self.swatch;
         let follows = enabled
             && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-                item_stated(r) || swatch_of(r, colours).is_some()
+                r.combo_box.interaction.is_some() || swatch_of(r, colours).is_some()
             });
         let hover = follows.then(|| {
             Rc::new(cx.listener(move |list, _: &MouseMoveEvent, window, cx| {
@@ -1374,7 +1384,8 @@ impl DropRow {
         let (text, home) = row_text(r, state, self.swatch);
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, home).ok();
         let colour = crate::text_color_of(&text);
-        let check = self.multiple.then(|| check_mark(Some(r), self.checked));
+        let check = (self.multiple || r.combo_box.interaction.is_none())
+            .then(|| check_mark(Some(r), self.checked));
         let label = match font {
             Some(font) => font.text(),
             None => div(),
@@ -1833,6 +1844,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         };
         let focused = !disabled && focus.is_focused(window);
         let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+        let qcombo = qcombo(cx);
         let label = div()
             .id((id.clone(), "label"))
             .debug_selector({
@@ -1865,10 +1877,12 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             .aria_expanded(open)
             .when_some(title.clone(), |t, title| t.aria_value(title))
             .when_some(accessibility_label, |t, label| t.aria_label(label))
-            .key_context(if multiple {
-                keys::MULTIPLE
-            } else {
-                keys::DROP_DOWN
+            .when(qcombo, |t| {
+                t.key_context(if multiple {
+                    keys::MULTIPLE
+                } else {
+                    keys::DROP_DOWN
+                })
             })
             .when(!disabled, |t| t.track_focus(&focus.clone().tab_stop(true)))
             .on_prepaint({
@@ -1877,20 +1891,24 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             })
             .when(!disabled, |t| {
                 let keys = state.clone();
-                t.on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if keys.read(cx).open {
-                        return;
-                    }
-                    if keys.update(cx, |s, cx| s.key(event, window, cx)) {
-                        cx.stop_propagation();
-                    }
+                t.when(qcombo, |t| {
+                    t.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if keys.read(cx).open {
+                            return;
+                        }
+                        if keys.update(cx, |s, cx| s.key(event, window, cx)) {
+                            cx.stop_propagation();
+                        }
+                    })
                 })
                 .when(!open, |t| {
                     let state = state.clone();
                     // gpui clicks a focused element on Enter and Space too;
-                    // the keys are taken by `DropDownState::key` alone.
+                    // under `QComboBox` the keys are taken by
+                    // `DropDownState::key` alone, elsewhere gpui's click
+                    // opens the list.
                     t.on_click(move |event, window, cx| {
-                        if !matches!(event, gpui::ClickEvent::Keyboard(_)) {
+                        if !(qcombo && matches!(event, gpui::ClickEvent::Keyboard(_))) {
                             state.update(cx, |s, cx| s.toggle(window, cx));
                         }
                     })
@@ -2157,13 +2175,14 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         }
         .disabled(disabled);
         let (up, down, keys) = (state.clone(), state.clone(), state.clone());
+        let qcombo = qcombo(cx);
         let trigger = div()
             .id(id.clone())
             .debug_selector({
                 let id = id.clone();
                 move || format!("{id}")
             })
-            .key_context(keys::EDITABLE)
+            .when(qcombo, |t| t.key_context(keys::EDITABLE))
             .role(Role::ComboBox)
             .aria_expanded(open)
             .when_some(title, |t, title| t.aria_value(title))
@@ -2171,7 +2190,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 let state = state.clone();
                 move |bounds, _, cx| state.update(cx, |s, _| s.trigger = bounds)
             })
-            .when(!disabled && !open, |t| {
+            .when(qcombo && !disabled && !open, |t| {
                 t.capture_action(move |_: &MoveUp, window, cx| {
                     cx.stop_propagation();
                     up.update(cx, |s, cx| s.step(false, window, cx));
@@ -3044,7 +3063,12 @@ fn panel<D: SearchableListDelegate>(
             .debug_selector(|| "native-drop-down-vanishing".into())
             .child(Inert(surface))
     } else {
-        answering(popup, state).child(surface)
+        let qcombo = theme.is_some_and(|r| r.combo_box.interaction.is_some());
+        if qcombo {
+            answering(popup, state).child(surface)
+        } else {
+            dismissing(popup, state).child(surface)
+        }
     };
     let placement = side.get().unwrap_or(Placement::Bottom);
     let offset = if placement == Placement::Top { mb } else { mt };
@@ -3068,21 +3092,30 @@ fn panel<D: SearchableListDelegate>(
     layer.into_any_element()
 }
 
-/// `popup` as the surface of `state`'s open list, with its keys and what a
-/// press outside it does.
-fn answering<D: SearchableListDelegate>(
+/// `popup` as the surface of `state`'s open list, with what a press outside
+/// it does: it closes the list. Its keys are gpui-component's `List`'s.
+fn dismissing<D: SearchableListDelegate>(
     popup: gpui::Stateful<Div>,
     state: &Entity<DropDownState<D>>,
 ) -> gpui::Stateful<Div> {
     let dismiss = state.clone();
     popup
         .debug_selector(|| "native-drop-down-panel".into())
-        .key_context(keys::DROP_LIST)
         .occlude()
         .capture_any_mouse_down(|_, window, _| window.prevent_default())
         .on_mouse_down_out(move |_, window, cx| {
             dismiss.update(cx, |s, cx| s.dismiss(window, cx));
         })
+}
+
+/// `popup` as the surface of `state`'s open list ([`dismissing`]), with
+/// `QComboBox`'s keys (`combo_box.interaction`, K185).
+fn answering<D: SearchableListDelegate>(
+    popup: gpui::Stateful<Div>,
+    state: &Entity<DropDownState<D>>,
+) -> gpui::Stateful<Div> {
+    dismissing(popup, state)
+        .key_context(keys::DROP_LIST)
         // Before component's `List`, which takes its current row away on
         // Escape (`on_action_cancel`), wraps round at its ends
         // (`RowsCache::prev`, `next`) and keeps Enter to itself

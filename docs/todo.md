@@ -2233,10 +2233,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K278) iOS's and Material's sidebar's keys, as the 0.8.4 entry above for the desktops:
       UIKit's and Compose's navigation lists; `ios-13`'s and `material`'s `sidebar.interaction` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K278; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K278) The gpui connector's sidebar answers the keys by KPageView's rules under every preset
-      (`sidebar.rs`). Gate it on `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's
-      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
-      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K278) egui-widgets' sidebar does so under every preset (`sidebar.rs`). Gate it on
       `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -2254,10 +2250,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K555) iOS's and Material's menu's keys and pointer, as the 0.8.4 entry above for the
       desktops: UIKit's `UIMenu` and Compose's `DropdownMenu`; `ios-13`'s and `material`'s `menu.interaction` follows,
       `None` until then. Crate: native-theme; size S; checked: kde-more.md K555; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K555) The gpui connector's menu answers the keys and the pointer by QMenu's rules under every
-      preset (`menu.rs`). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's
-      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
-      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
       on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -2278,11 +2270,6 @@ data's shape, or under every preset, on the datum.
       desktops: UIKit's pop-up button menus and Compose's `ExposedDropdownMenu`; `ios-13`'s and `material`'s
       `combo_box.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K185;
       release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K185) The gpui connector's drop-down answers the keys and keeps the current row by
-      QComboBox's rules under every preset (`drop_down.rs`, the keys; `item_stated`). Gate it on
-      `combo_box.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K185) egui-widgets' combo box does so under every preset (`combo_box.rs`,
       `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
@@ -2314,14 +2301,6 @@ data's shape, or under every preset, on the datum.
       `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the site read on `v0.8.3-egui` (split from
       the egui entry in core round 58); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
-      (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
-      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
-      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
-      sorting: 0.8.3. The text field's side is gated (gpui round 27, `line_edit`; test
-      `without_qts_line_edit_the_text_keeps_gpui_bases_side`); the number field's keys and Escape are left, as
-      `NumberFieldState` is the connector's own widget, not gpui-component's `NumberInput`, so what "the
-      toolkit's own" is there waits for a decision (`reviews/report-gpui-27.md`).
 - [ ] [error 0.8.3] (KDE K264) The iced connector's text area and number field do so under every preset
       (`widgets/text_area.rs`, `widgets/mark/number.rs`, which cites K270, `number_field/numbers.rs` and the mirrored
       widgets). The number-field code of the three crates cites no validator or locale row (K243, K270, and K161, K46,
@@ -3006,6 +2985,11 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       `\bK[A-Z]\w+::\w+` find in the crate only citations a K row or the class's documentation states
       (`QLocale::toDouble`, `QDoubleSpinBox::decimals`, `QMenu::popup`) and item (10)'s `QPushButton::setMenu`,
       marked not measured; release in the sorting: 0.8.3.
+      *gpui round 28 (2026-12-24):* items (9) and (10) hold only where the theme states their datums, the datums
+      decision §3.3.2: the month menu opens over its button only under `calendar.table_placement` `KDateTable`
+      (`widgets/date_field.rs`), under it elsewhere; a button's menu opens at the press only under `menu.interaction`
+      (`widgets/menu.rs` `ButtonMenu::pressed`), at the click elsewhere (test
+      `without_qmenu_a_buttons_menu_opens_at_the_click`). The probes stay for kde-breeze.
 - [ ] [error 0.8.3] (gpui sweep F3, `reviews/sweep-unsourced-gpui.md`) Where a theme states `calendar.year_bevel`
       without `calendar.year_field_chars`, the date field's year entry is as wide as the month's button
       (`widgets/date_field.rs` `YearBox::field`), a width no source states. Left: the model requiring the one with
