@@ -1131,6 +1131,42 @@ fn a_disabled_view_hands_on_the_focus(cx: &mut TestAppContext) {
     assert_eq!(set(cx, [false; 4]), Some(2));
 }
 
+/// Without `list.interaction` (adwaita) a disabled view is the kit's, which
+/// has no disabled state: it keeps the focus it has and stays a Tab stop.
+#[gpui::test]
+fn without_qtitemview_a_disabled_view_keeps_its_tab_stop(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.list.interaction.is_none(), "precondition");
+    let handles: Vec<gpui::FocusHandle> =
+        cx.update(|cx| (0..2).map(|_| cx.focus_handle().tab_stop(true)).collect());
+    let held = handles.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let views = held.iter().enumerate().map(|(ix, handle)| {
+                ViewFrame::new(("v", ix))
+                    .of_view(handle)
+                    .disabled(ix == 1)
+                    .size(px(40.))
+                    .child(div().size_full().track_focus(handle))
+            });
+            div().flex().flex_col().children(views).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let at = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        redraw(cx);
+        cx.update(|window, _| handles.iter().position(|handle| handle.is_focused(window)))
+    };
+    cx.update(|window, cx| window.focus(&handles[1], cx));
+    assert_eq!(at(cx), Some(1), "the disabled view keeps the focus");
+    cx.update(|window, cx| window.focus(&handles[0], cx));
+    cx.update(|window, cx| window.focus_next(cx));
+    assert_eq!(at(cx), Some(1), "Tab reaches it");
+}
+
 /// An icon alone takes no least width, a label does: the frame's, and the
 /// margin round it (kde-more.md K262: a box 84, its frame 82).
 #[gpui::test]

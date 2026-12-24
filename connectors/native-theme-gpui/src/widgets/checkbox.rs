@@ -1116,18 +1116,20 @@ struct Drawn {
     /// where the reveal or the indicator's transition is unstated, and
     /// gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
-    /// How a radio's dot grows and shrinks: over `radio.dot`'s
-    /// `transition` at the state it goes to (K53); `None` where none is
-    /// stated, and gpui-component's opacity spring stays.
+    /// How a radio's dot grows and shrinks, where the theme states
+    /// `radio.dot_reveal` `BreezeGrow` (K53, K179): over `radio.dot`'s
+    /// `transition` at the state it goes to; `None` where either is
+    /// unstated, and gpui-component's opacity spring stays.
     dot_motion: Option<Option<Motion>>,
     /// How an enabled check box's or radio's check comes and goes: the
     /// indicator's `transition` checked, then unchecked; at once disabled.
     check_motion: [Option<Motion>; 2],
     /// The box unchecked, whose line is drawn while the check changes
     /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
-    /// `passes` draw it; `None` where the frame is not mapped, and for a
-    /// check box where the theme states no `checkbox.check_reveal`, whose
-    /// line then changes with its fill.
+    /// `passes` draw it; `None` where the frame is not mapped, and where the
+    /// theme states no `checkbox.check_reveal` for a check box or no
+    /// `radio.dot_reveal` for a radio, whose line then changes with its
+    /// fill.
     off: Option<PartFrame>,
     /// The passes an enabled box is painted in, settled, where the theme
     /// states the indicator's fades; else the frame's looks are drawn.
@@ -1212,7 +1214,11 @@ impl Drawn {
             at
         };
         let dot = r.radio.dot(dot_state);
-        let dot_motion = dot.transition.map(|_| Motion::of_part(&dot).flatten());
+        let grows = r.radio.dot_reveal == Some(native_theme::DotReveal::BreezeGrow);
+        let dot_motion = dot
+            .transition
+            .filter(|_| grows)
+            .map(|_| Motion::of_part(&dot).flatten());
         let check_motion = [at | on_state, at]
             .map(|s| Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled));
         let pressed = if held {
@@ -1222,8 +1228,13 @@ impl Drawn {
         };
         let passes = Passes::of(r, round, state | pressed);
         // Breeze's box keeps its unchecked line while the check comes or
-        // goes; a check box's only where the theme states its reveal.
-        let breeze_line = round || r.checkbox.check_reveal.is_some();
+        // goes, where the theme states the check's reveal (a check box's)
+        // or the dot's (a radio's, K179).
+        let breeze_line = if round {
+            grows
+        } else {
+            r.checkbox.check_reveal.is_some()
+        };
         let off = (!parts.disabled && passes.is_none() && breeze_line)
             .then(|| {
                 let id = (parts.id.clone(), "indicator-off");

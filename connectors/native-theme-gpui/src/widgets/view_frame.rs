@@ -88,8 +88,10 @@ impl ViewFrame {
     }
 
     /// Whether the view is disabled: its frame is then asked `DISABLED`, and
-    /// nothing in it takes a press or the focus, which goes on to the next
-    /// Tab stop where the view gets it ([`ViewFrame::of_view`]).
+    /// nothing in it takes a press. Where the theme states Qt's item view
+    /// (`list.interaction` `QtItemView`) nothing in it takes the focus
+    /// either, which goes on to the next Tab stop where the view gets it
+    /// ([`ViewFrame::of_view`]); elsewhere the kit's view keeps its Tab stop.
     ///
     /// gpui-component's `List`, `Tree` and `DataTable` have no disabled
     /// state: the caller gives their rows, headers and scroll bars theirs
@@ -313,17 +315,18 @@ impl RenderOnce for ViewFrame {
                 .flatten()
         });
         let name = self.id.clone();
-        if let Some(view) = &self.view {
-            keep_focus_out(view, disabled, window, cx);
-        }
         // Qt's item view (`list.interaction` `QtItemView`): a disabled view
-        // keeps its place under the wheel (K470), and a press on the frame
-        // gives the view the focus; elsewhere the kit's view scrolls and the
-        // frame takes no press of its own.
+        // keeps its place under the wheel (K470) and hands the focus on to
+        // the next Tab stop (the datums decision §11), and a press on the
+        // frame gives the view the focus; elsewhere the kit's view scrolls,
+        // keeps its Tab stop, and the frame takes no press of its own.
         let qt_view = ThemeSource::of(cx)
             .and_then(|t| t.look(|r| Ok(r.list.interaction)))
             .flatten()
             == Some(native_theme::ListInteraction::QtItemView);
+        if let Some(view) = &self.view {
+            keep_focus_out(view, disabled && qt_view, window, cx);
+        }
         let stopped = disabled && qt_view;
         let view = self.view.filter(|_| !disabled && qt_view);
         let Some((frame, room)) = framed else {
