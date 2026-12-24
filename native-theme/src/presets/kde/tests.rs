@@ -429,6 +429,49 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
+/// kde-more.md K269 (4), K334 (4) (measured): kde-breeze states Kirigami's title placement in
+/// both schemes, and with it the title kde-breeze lays at each body K334 read stands where
+/// Kirigami's stood beside the close button's box, 34 high at y 8: at 7, 8, 9, 10, 11, 12, 13.5
+/// and 14 pt at y 16, 15, 14, 13, 11, 11, 9 and 8, the odd spare pixel above the title.
+#[test]
+fn the_dialog_s_title_has_the_odd_pixel_above_as_kirigami_s() {
+    use crate::layout::DialogTitlePlacement;
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.dialog.title_placement,
+            Some(DialogTitlePlacement::RoundedHalfUp),
+            "{:?}",
+            theme.context.scheme
+        );
+    }
+    let (box_top, box_high) = (8.0, 34.0);
+    for (pt, y) in [
+        (7.0, 16.0),
+        (8.0, 15.0),
+        (9.0, 14.0),
+        (10.0, 13.0),
+        (11.0, 11.0),
+        (12.0, 11.0),
+        (13.5, 9.0),
+        (14.0, 8.0),
+    ] {
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(OsFont::new(
+                Some(Arc::from(FONT_FAMILY)),
+                Some(FontSize::Pt(pt)),
+                None,
+                None,
+                None,
+            )),
+            ..SystemOverrides::default()
+        });
+        let high = theme.dialog.title.line_height;
+        // RoundedHalfUp: r((b − h) / 2), r(v) = floor(v + 0.5)
+        let placed = box_top + ((box_high - high) / 2.0 + 0.5).floor();
+        assert_eq!(placed, y, "{pt} pt, {high} high");
+    }
+}
+
 /// kde-more.md K334 (4), K255, K475, K476 (measured): a dialog's title, Kirigami's level-1
 /// heading, and the headline, its level-2 heading, are laid at Kirigami's pixel sizes and as
 /// high as Kirigami's at bodies of 7, 8, 9, 10, 11, 12, 13.5 and 14 pt, each heading at the

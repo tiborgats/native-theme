@@ -2480,6 +2480,7 @@
     "header_footer_from_outer_edge": null,
     "area_line": null,
     "close_button": null,
+    "title_placement": null,
     "panel": {
       "fill": "#1e1e1e",
       "stroke": {

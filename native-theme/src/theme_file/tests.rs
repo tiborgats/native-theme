@@ -1299,6 +1299,7 @@ footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 header_footer_from_outer_edge = false
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
+title_placement = "rounded_half_up"
 exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 window_margin = 12.0
 width_from_content = false
@@ -1476,6 +1477,21 @@ fn a_theme_file_states_the_popup_placement() -> TestResult {
     Ok(())
 }
 
+/// `dialog.title_placement` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_dialog_title_placement() -> TestResult {
+    let file = "name = \"titles\"\nbase = \"adwaita\"\n\n[widgets.dialog]\n\
+                title_placement = \"rounded_half_up\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.dialog.title_placement,
+        Some(crate::DialogTitlePlacement::RoundedHalfUp)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.dialog.title_placement, None);
+    Ok(())
+}
+
 /// `layout.context_menu_dismissal` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
@@ -1614,6 +1630,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.close_button, Some(false));
+    assert_eq!(
+        dialog.title_placement,
+        Some(crate::DialogTitlePlacement::RoundedHalfUp)
+    );
     assert_eq!(dialog.header_footer_from_outer_edge, Some(false));
     let quart = Some(Transition {
         duration_ms: 300,

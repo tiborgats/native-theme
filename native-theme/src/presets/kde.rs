@@ -238,8 +238,8 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, LayoutMetrics,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -8960,6 +8960,8 @@ fn item_focus<M: Default>(
 /// ([`SELECTED_EDGE_FILLS`]), where the view's Base, AlternateBase and selection fills are the ones
 /// it read them under; none under other colours, which no probe read.
 fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[SelectedEdgeFill]>> {
+    // `list.selected_edge_fills`: kde-more.md K747 (measured, probe Q32): the view's colours the
+    // tints were read under, compared with the scheme's, the selection's fill among them
     let laid = [
         c.view_background,
         c.list_alternate_row,
@@ -11741,6 +11743,10 @@ fn dialog(
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
+    // kde-more.md K269 (4), K334 (4), K405 (measured): the title beside the close button's box 34
+    // high stands `r((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
+    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes at 1)
+    dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
     dialog
 }
 

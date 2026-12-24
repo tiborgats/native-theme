@@ -1269,6 +1269,42 @@ fn a_patch_states_the_overlay_dialog_placement() {
     );
 }
 
+/// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states nothing
+/// leaves it.
+#[test]
+fn a_patch_states_the_dialog_title_placement() {
+    use crate::layout::DialogTitlePlacement;
+    assert_eq!(
+        patched([]).dialog.title_placement,
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.dialog.title_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .dialog
+            .title_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().dialog(
+                    DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp)
+                ),
+            )
+        ),
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+}
+
 #[test]
 fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     let theme = patched([ThemePatch::new()

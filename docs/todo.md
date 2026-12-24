@@ -2050,6 +2050,35 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       fractional scale; `ios-13`'s and `material`'s `layout.overlay_dialog_placement` follows, `None` until then.
       Crate: native-theme; size S; checked: kde-more.md K412, K269; release in the sorting: 0.8.5.
 
+### Model: a dialog's title beside its close button (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K269) The other desktops' centring of a dialog's title beside its close button on whole
+      pixels (`dialog.title_placement`, `DialogTitlePlacement`). KDE's is built: Kirigami's title `h` high beside
+      the close button's box `b` high stands `r((b − h) / 2)` below the box's top, a whole logical pixel, the odd
+      spare pixel above (K269 (4), K334 (4) at seven title sizes, K405 below 1), `RoundedHalfUp` in
+      `presets/kde.rs` (core round 54). Left: how libadwaita's `AdwDialog` header, WinUI's `ContentDialog` and
+      AppKit's sheet or panel centre a title beside a close button at an odd spare height and a fractional scale,
+      or whether they have one, by a capture per platform; their presets' `dialog.title_placement` follows, `None`
+      until then. Crate: native-theme; size S; checked: kde-more.md K269, K334, the test
+      `a_patch_states_the_dialog_title_placement`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K269) iOS's and Material's centring of a dialog's title beside a close button on whole
+      pixels, as the 0.8.4 entry above for the desktops: UIKit's and Compose's dialogs, where they have such a
+      button; `ios-13`'s and `material`'s `dialog.title_placement` follows, `None` until then. Crate:
+      native-theme; size S; checked: kde-more.md K269, K334; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K269) The gpui connector's dialog header centres the title beside the close button by
+      Kirigami's rule (`Centred`, the odd pixel above) under every preset, not where `dialog.title_placement` is
+      `RoundedHalfUp`, which kde-breeze alone states (core round 54); gate the rule on the field, the toolkit's
+      own centring where it is `None`. Crate: gpui; size S; checked: core round 54's field, the code read
+      (`widgets/overlay.rs`, the header's `Centred::new(title, column, false, true)`); release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (KDE K269) The egui connector's dialog (egui-widgets `dialog::Dialog`, `half_up`) centres
+      the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
+      hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's
+      field, the code read; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K269) The iced connector's dialog (`widgets::Dialog`, `dialog_header`) centres the
+      title beside the close button by Kirigami's rule under every preset, as the gpui entry above. Crate: iced;
+      size S; checked: core round 54's field, the code read; release in the sorting: 0.8.3.
+
 ### Model: a press outside an open context menu (2026-12-24)
 
 - [ ] [measure 0.8.4] (KDE K705) The other desktops' dismissal of a context menu by a press outside it
