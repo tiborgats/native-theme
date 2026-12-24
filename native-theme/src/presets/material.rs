@@ -2374,6 +2374,7 @@ fn window(roles: &ColorRoles, typography: &Typography, layout: &LayoutMetrics) -
         frame,
         title_bar.clone(),
         title_bar,
+        PartStyle::default(),
         label(&typography.body, None),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),

@@ -373,7 +373,9 @@
   "window": {
     "origin": "native",
     "caption_layout": {
-      "leading": [],
+      "leading": [
+        "window_icon"
+      ],
       "trailing": [
         "minimize",
         "maximize",
@@ -385,6 +387,8 @@
       "squares_every_corner": true
     },
     "fullscreen_title_bar": false,
+    "tools_area_placement": "qt_main_window",
+    "window_icon_rule": "k_win_decoration",
     "frame": {
       "fill": "#31363b",
       "stroke": {
@@ -427,6 +431,27 @@
       "stroke": "none",
       "corners": "none"
     },
+    "tools_area": {
+      "fill": "#31363b",
+      "stroke": {
+        "top": {
+          "width": 0.0,
+          "paint": "none"
+        },
+        "right": {
+          "width": 0.0,
+          "paint": "none"
+        },
+        "bottom": {
+          "width": 1.0,
+          "paint": "#575b5f"
+        },
+        "left": {
+          "width": 0.0,
+          "paint": "none"
+        }
+      }
+    },
     "title": {
       "family": "Noto Sans",
       "color": "#eff0f1",
@@ -441,10 +466,37 @@
       "line_gap": 0.0
     },
     "caption_button": {
-      "base": {}
+      "base": {},
+      "rules": [
+        {
+          "variant": "window_icon",
+          "caption_button": {
+            "margin": {
+              "top": 6.0,
+              "left": 6.0
+            },
+            "min_size": [
+              24.0,
+              24.0
+            ],
+            "max_size": [
+              24.0,
+              24.0
+            ]
+          }
+        }
+      ]
     },
     "caption_icon": {
-      "base": {}
+      "base": {},
+      "rules": [
+        {
+          "variant": "window_icon",
+          "caption_icon": {
+            "size": 24.0
+          }
+        }
+      ]
     }
   },
   "button": {
@@ -3784,6 +3836,7 @@
     "bar": {
       "base": {
         "fill": "#31363b",
+        "stroke": "none",
         "padding": {
           "top": 0.0,
           "right": 0.0,
@@ -5427,29 +5480,12 @@
     "bar": {
       "base": {
         "fill": "#31363b",
-        "stroke": {
-          "top": {
-            "width": 0.0,
-            "paint": "none"
-          },
-          "right": {
-            "width": 0.0,
-            "paint": "none"
-          },
-          "bottom": {
-            "width": 1.0,
-            "paint": "#575b5f"
-          },
-          "left": {
-            "width": 0.0,
-            "paint": "none"
-          }
-        },
+        "stroke": "none",
         "shadows": "none",
         "padding": {
           "top": 6.0,
           "right": 6.0,
-          "bottom": 5.0,
+          "bottom": 6.0,
           "left": 6.0
         }
       }

@@ -323,7 +323,10 @@ use crate::widgets::{
     InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
     SeparatorWidget, SliderWidget, SpinnerKind, SpinnerWidget, SplitterWidget,
 };
-use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome};
+use crate::window::{
+    CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,
+    WindowIconRule,
+};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -2696,6 +2699,19 @@ const WINDOW_INACTIVE_SHADOW: [ShadowLayer; 2] = [
     black_layer(0.0, 12.0, 48.0, -3.0, 0.4),
 ];
 
+/// The side of the title bar's square box for the window's icon, and the
+/// icon's size in it.
+// `window.caption_button(WindowIcon)` least and most size, `window.caption_icon(WindowIcon)` size:
+// kde-more.md K952 (measured, probe Q42, the private KWin 6.8.4's Breeze decoration, default
+// kwinrc, light and dark, active and inactive, scale 1): a 64 px pixmap drawn scaled to 24 x 24 at
+// dev (6, 6) to (29, 29) of the 36-high title bar
+const WINDOW_ICON_BOX: f32 = 24.0;
+
+/// The room above and before the window's icon in the title bar.
+// `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured): the box
+// from dev (6, 6), left to right; right to left not measured
+const WINDOW_ICON_MARGIN: f32 = 6.0;
+
 /// The line under a segment.
 // `segmented_control.segment` shadows: kde-more.md K31: a filled rectangle of the segment's size
 // and corners, 1 px lower, black at 0.1, no blur; also under a selected segment, none while pressed
@@ -4131,11 +4147,14 @@ const TOOLBAR_SEPARATOR_MARGIN: Edges = Edges::new(0.0, 3.0, 0.0, 4.0);
 // (breezehelper.cpp `Helper::renderSeparator` at breeze v6.8.4)
 const TOOLBAR_SEPARATOR_LINE_WIDTH: f32 = 1.0;
 
-/// The width of the toolbar's line, on its bottom edge alone.
-// `toolbar.border.line_width`: kde.md U69: 1, the bottom edge (breezestyle.cpp:1349-1350 at
-// breeze v6.8.2; measured); kde.md B21: the bottom edge alone, the tools area's last row
-// (breezestyle.cpp `Style::drawWidgetPrimitive`, breezetoolsareamanager.cpp `toolsAreaRect` at
-// breeze v6.8.4; measured 2026-12-15, `widgets_{light,dark}.png`: line row 75)
+/// The width of the tools area's line, the window's, at the foot of its
+/// top bars.
+// `window.tools_area` bottom line width (0.7.2's `toolbar.border.line_width`): kde.md U69: 1, the
+// bottom edge (breezestyle.cpp:1349-1350 at breeze v6.8.2; measured); kde.md B21: the bottom edge
+// alone, the tools area's last row (breezestyle.cpp `Style::drawWidgetPrimitive`,
+// breezetoolsareamanager.cpp `toolsAreaRect` at breeze v6.8.4; measured 2026-12-15,
+// `widgets_{light,dark}.png`: line row 75); kde-more.md K950 (measured): width 1, drawn by the
+// window, not by the bar
 const TOOLBAR_BORDER_WIDTH: f32 = 1.0;
 
 /// The toolbar's padding left and right.
@@ -4145,17 +4164,12 @@ const TOOLBAR_PADDING_HORIZONTAL: f32 = 6.0;
 
 /// The toolbar's padding above and below.
 // `toolbar.border.padding.top`: kde.md U70: `ToolBar_ItemMargin` 6 (breezemetrics.h:110,
-// breezestyle.cpp:808 at breeze v6.8.2)
+// breezestyle.cpp:808 at breeze v6.8.2); `toolbar.bar` padding bottom: kde.md B21:
+// `ToolBar_ItemMargin` 6 on all sides, from the bar's outline, a bar of 6 + 34 + 6 = 46
+// (qtoolbarlayout.cpp `QToolBarLayout::updateMarginAndSpacing` at qtbase v6.10.1; breezemetrics.h
+// at breeze v6.8.4; measured 2026-12-15, `widgets_{light,dark}.png`: rows 30-75); the line in its
+// last row is the window's (kde-more.md K950), so the bar states none
 const TOOLBAR_PADDING_VERTICAL: f32 = 6.0;
-
-/// The toolbar's padding below, from its line's inner edge: the line lies
-/// in the 6 px margin.
-// `toolbar.bar` padding bottom: kde.md B21: `ToolBar_ItemMargin` 6 on all sides, the tools area
-// ending on the lowest tool bar's last row, where the line is drawn: 6 - 1, a bar of 6 + 34 + 5 +
-// 1 = 46 (qtoolbarlayout.cpp `QToolBarLayout::updateMarginAndSpacing` at qtbase v6.10.1;
-// breezemetrics.h, breezetoolsareamanager.cpp `toolsAreaRect` at breeze v6.8.4; measured
-// 2026-12-15, `widgets_{light,dark}.png`: fill rows 30-74, line row 75)
-const TOOLBAR_PADDING_BOTTOM: f32 = 5.0;
 
 /// The radius of a toolbar button's corners.
 // `toolbar.button` corners: Breeze draws a tool button's frame through the push button's
@@ -10314,8 +10328,11 @@ fn tooltip(
 /// (0.7.2: `window.title_bar_font` is `defaults.font` where unstated), in
 /// the Header set's text in an active window where the system states it
 /// and in the inactive title colour in an inactive one; the title bar draws
-/// no line at its foot (kde-more.md K914). The caption layout is a default
-/// kwinrc's (K915); no caption button's look is stated.
+/// no line at its foot (kde-more.md K914). The main window's tools area, a
+/// block in the bars' fill ([`bar_background`]) with the tools area's line
+/// at its foot, is the window's own paint (K950, K951). The caption layout
+/// is a default kwinrc's, the window's icon leading (K915, K952): its box
+/// and size are stated, no caption button's look.
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -10365,13 +10382,52 @@ fn window(
     title_bar.apply(&fill(title_bar_fill));
     // `window.title_bar` stroke: kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default
     // kwinrc, scale 1, light and dark, active and inactive): every row of the title bar is its
-    // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row (the entry
-    // `[error 0.8.3] (KDE K914)`)
+    // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row, the tools
+    // area's line below
     title_bar.apply(&PartProp::Stroke(Stroke::None));
     let mut title_bar_maximized = title_bar.clone();
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4)
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
+    // `window.tools_area`: kde-more.md K950 (measured, probe Q42, light and dark, 1 and 2): the
+    // `QMainWindow`'s own paint, a Header-coloured block under its top bars and a 1 px line at its
+    // foot, #b9bbbd / #535659, aliased, the bars' own grabs drawing no line; K951 (measured): the
+    // same line in an inactive window; K914 (measured): the line under the title bar; kde.md B21:
+    // the tools area's last row (breezestyle.cpp `Style::drawWidgetPrimitive`,
+    // breezetoolsareamanager.cpp `toolsAreaRect` at breeze v6.8.4), B17: the block's inactive
+    // colour (measured M2, the inactive tool bar, which paints nothing of its own, K950), R9: the
+    // window's fill where Breeze draws no tools area, the line drawn either way ([`bar_background`])
+    let mut tools_area = PartStyle::default();
+    for prop in [
+        fill(bar_background(c, active)),
+        bottom_line(TOOLBAR_BORDER_WIDTH, c.toolbar_border),
+    ] {
+        tools_area.apply(&prop);
+    }
+    // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured): the icon's 24 x 24 box at
+    // (6, 6) of the title bar, left to right
+    let caption_button = RuleBuilder::new(PartStyle::default())
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
+            [
+                PartProp::MinSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
+                PartProp::MaxSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
+                PartProp::MarginSides(
+                    Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
+                    EdgeFlags::TOP | EdgeFlags::LEFT,
+                ),
+            ],
+        )
+        .build();
+    // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured): an icon at least as
+    // large drawn at 24; the colour of a monochrome icon in a dark scheme is not settled (K953), so
+    // none is stated
+    let caption_icon = RuleBuilder::new(IconStyle::default())
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
+            [IconProp::Size(WINDOW_ICON_BOX)],
+        )
+        .build();
     let mut chrome = WindowChrome::new(
         WidgetOrigin::Native,
         None,
@@ -10379,10 +10435,18 @@ fn window(
         frame_maximized,
         title_bar,
         title_bar_maximized,
+        tools_area,
         label(font, title_color),
-        RuleBuilder::new(PartStyle::default()).build(),
-        RuleBuilder::new(IconStyle::default()).build(),
+        caption_button,
+        caption_icon,
     );
+    // `window.tools_area_placement`: kde-more.md K950, K951 (measured, probe Q42): the line at the
+    // foot of the menu bar and the top tool bars, on row 0 with neither
+    chrome.tools_area_placement = Some(ToolsAreaPlacement::QtMainWindow);
+    // `window.window_icon_rule`: kde-more.md K952 (measured: a larger icon scaled to the box, a
+    // smaller one centred at its own size, active and inactive alike), K953 (measured: with no icon
+    // set, the freedesktop icon `wayland`)
+    chrome.window_icon_rule = Some(WindowIconRule::KWinDecoration);
     // kde-more.md K106: a window tiled to any edge keeps its shadow and squares all four corners:
     // `isTiled` is true for any touched edge, the radii stay 0 and the frame is a plain rectangle
     // (breezedecoration.cpp `recalculateBorders`, `paint` at breeze v6.8.4; kwin
@@ -10393,10 +10457,10 @@ fn window(
     chrome.fullscreen_title_bar = Some(false);
     // `window.caption_layout`: kde-more.md K915 (measured, kwin_wayland 6.8.4 --virtual, default
     // kwinrc, scale 1, light and dark, active and inactive): the window's icon at the leading end,
-    // the caption centred, minimise, maximise and close at the trailing end; the icon is no
-    // `CaptionButtonKind` (the entry `[error 0.8.3] (KDE K915)`), so no leading button is stated
+    // the caption centred, minimise, maximise and close at the trailing end; K952 (measured): the
+    // icon the leading end's only item
     chrome.caption_layout = Some(CaptionLayout::new(
-        Arc::from([]),
+        Arc::from([CaptionButtonKind::WindowIcon]),
         Arc::from([
             CaptionButtonKind::Minimize,
             CaptionButtonKind::Maximize,
@@ -11393,7 +11457,8 @@ fn menu(
     menu
 }
 
-/// The fill of the tool bar and the menu bar: the Header set's background,
+/// The fill of the tool bar, the menu bar and the window's tools area
+/// (`window.tools_area`): the Header set's background,
 /// its Inactive one in an inactive window (`window_active` false) (kde.md
 /// B17: breezestyle.cpp:1341 at breeze v6.8.2; BreezeLight.colors:73,
 /// BreezeDark.colors:74; measured), the inactive title bar's colour; the
@@ -11416,13 +11481,19 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Color {
 /// [`MENU_BAR_ITEM_RADIUS`] and changed at once (kde-more.md K51). The
 /// bar's fill is the toolbar's (spec §5, `toolbar.background_color`), in an
 /// inactive window (`window_active` false) the Header set's inactive one
-/// ([`bar_background`]); a title's font has no 0.7.2 field, so none is
-/// stated. A disabled title is lettered in the Header set's Disabled
+/// ([`bar_background`]), with no line of its own (the line at its foot is
+/// the window's tools area's, K950); a title's font has no 0.7.2 field, so
+/// none is stated. A disabled title is lettered in the Header set's Disabled
 /// WindowText over nothing (K222).
 fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
             fill(bar_background(c, window_active)),
+            // `menu_bar.bar` stroke: kde-more.md K950 (measured, probe Q42): the bars' own grabs
+            // are the Header colour all through and draw no line; the line under the menu bar is
+            // the window's (`window.tools_area`), stated so that no toolkit's own bar line doubles
+            // it
+            PartProp::Stroke(Stroke::None),
             // `menu_bar.bar` padding: kde-more.md K809 (measured, probe Q37): the first title at the
             // bar's x 0 and y 0, the bar as high as its titles, right to left the first title's
             // right end at the bar's
@@ -11749,10 +11820,10 @@ fn tab(
     tabs
 }
 
-/// The toolbar: Breeze's tools area in the Header set's colour
-/// ([`bar_background`], the inactive one in an inactive window) with its line
-/// at its own width along its bottom edge, inside the bottom margin (kde.md
-/// B21), no corners stated (Breeze draws no frame round the tool
+/// The toolbar: in the Header set's colour ([`bar_background`], the inactive
+/// one in an inactive window), with no line of its own (the line in a top
+/// tool bar's last row is the window's tools area's, kde-more.md K950;
+/// kde.md B21), no corners stated (Breeze draws no frame round the tool
 /// bar, platform-facts.md (§2.13), where 0.7.2 took
 /// `defaults.border.corner_radius`), no shadow and
 /// ToolBar_ItemMargin's padding; its items edge to edge. Its buttons are
@@ -11782,17 +11853,19 @@ fn toolbar(
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
             fill(bar_background(c, window_active)),
-            bottom_line(TOOLBAR_BORDER_WIDTH, c.toolbar_border),
+            // `toolbar.bar` stroke: kde-more.md K950 (measured, probe Q42): the bars' own grabs
+            // draw no line, the tool bar leaving the window's line visible through its last row
+            // (`window.tools_area`); kde.md B21: `CE_ToolBar` is `emptyControl`; K951 (measured):
+            // a tool bar at the bottom or at the left shows no line
+            PartProp::Stroke(Stroke::None),
             // `toolbar.border.corner_radius`: platform-facts.md (§2.13): none, Breeze draws no
             // frame round the tool bar (CE_ToolBar is emptyControl, breezestyle.cpp:1466-1467 at
             // breeze f0b1d75): unstated
             // `toolbar.border.shadow_enabled`: platform-facts.md §2.13 border.shadow_enabled:
             // CE_ToolBar paints nothing, no shadow
             PartProp::Shadows(None),
-            PartProp::Padding(Edges::new(
+            PartProp::Padding(Edges::symmetric(
                 TOOLBAR_PADDING_VERTICAL,
-                TOOLBAR_PADDING_HORIZONTAL,
-                TOOLBAR_PADDING_BOTTOM,
                 TOOLBAR_PADDING_HORIZONTAL,
             )),
         ])

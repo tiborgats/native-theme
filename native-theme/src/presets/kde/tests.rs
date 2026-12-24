@@ -10058,23 +10058,83 @@ fn a_busy_bar_s_first_stripes_are_highlight_without_a_line() {
     }
 }
 
-/// The tool bar's line is on its bottom edge alone, inside the 6 px margin: padding 6, 6, 5, 6,
-/// a bar of 46 round a 34 px button (kde.md B21).
+/// The main window's tools area is the window's own paint (kde-more.md K950, K951): a block in
+/// the Header colour, #dee0e2 / #292c30 active and #eff0f1 / #202326 inactive (K950; kde.md B17),
+/// with a 1 px line on its bottom edge alone, #b9bbbd / #535659 in both (K914, K951; B21), placed
+/// as a `QMainWindow` places it. The tool bar and the menu bar state no line of their own (K950),
+/// and the tool bar keeps `ToolBar_ItemMargin` 6 on every side, a bar of 6 + 34 + 6 = 46 round
+/// a 34 px button (B21).
 #[test]
-fn the_toolbar_s_line_lies_inside_its_bottom_margin() {
-    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
-        let bar = theme.toolbar.bar(WidgetState::NONE);
-        assert_eq!(bar.stroke, bottom_line_of(c.toolbar_border));
-        assert_eq!(bar.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
+fn kde_breeze_states_the_tools_area_and_no_bar_line() {
+    use crate::window::{ToolsAreaPlacement, WindowState};
+    for (ctx, active_fill, inactive_fill, line) in [
+        (ThemeContext::light(), 0xdee0e2, 0xeff0f1, 0xb9bbbd),
+        (ThemeContext::dark(), 0x292c30, 0x202326, 0x535659),
+    ] {
+        for (active, block) in [(true, active_fill), (false, inactive_fill)] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(active));
+            let at = format!("{:?} {active}", ctx.scheme);
+            assert_eq!(
+                theme.window.tools_area_placement,
+                Some(ToolsAreaPlacement::QtMainWindow),
+                "{at}"
+            );
+            let area = theme.window.tools_area(WindowState::default());
+            assert_eq!(solid(&area.fill), Some(hex(block)), "{at}");
+            assert_eq!(area.stroke, bottom_line_of(hex(line)), "{at}");
+            assert!(
+                area.stated.contains(PartStated::FILL | PartStated::STROKE),
+                "{at}"
+            );
+            let tool = theme.toolbar.bar(WidgetState::NONE);
+            let menu = theme.menu_bar.bar(WidgetState::NONE);
+            for (name, bar) in [("tool bar", &tool), ("menu bar", &menu)] {
+                assert_eq!(bar.stroke, Stroke::None, "{name} {at}");
+                assert!(bar.stated.contains(PartStated::STROKE), "{name} {at}");
+                assert_eq!(solid(&bar.fill), Some(hex(block)), "{name} {at}");
+            }
+            assert_eq!(tool.padding, Edges::all(6.0), "{at}");
+            let button = 34.0;
+            assert_eq!(
+                tool.padding.top + button + tool.padding.bottom,
+                46.0,
+                "{at}"
+            );
+        }
     }
 }
 
-/// The status bar and the tool bar each state one side of a line, the status bar its top (kde.md
-/// B19), the tool bar its bottom (B21), so a connector draws what is stated and cuts nothing
-/// itself. No row states their corners, so they are left unstated (not `Corners::NONE`): one
-/// straight side has none to round.
+/// Every preset but kde-breeze states no tools area: no row states such a window paint.
 #[test]
-fn the_status_bar_and_the_tool_bar_state_one_side_and_no_corners() -> TestResult {
+fn only_kde_breeze_states_a_tools_area() {
+    use crate::window::WindowState;
+    for preset in Preset::ALL {
+        if *preset == Preset::KdeBreeze {
+            continue;
+        }
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            assert_eq!(theme.window.tools_area_placement, None, "{preset:?}");
+            assert!(
+                theme
+                    .window
+                    .tools_area(WindowState::default())
+                    .stated
+                    .is_empty(),
+                "{preset:?}"
+            );
+            assert_eq!(theme.window.window_icon_rule, None, "{preset:?}");
+        }
+    }
+}
+
+/// The status bar states one side of a line, its top (kde.md B19), so a connector draws what is
+/// stated and cuts nothing itself; the tool bar states none (its line is the window's tools
+/// area's, kde-more.md K950). No row states their corners, so they are left unstated (not
+/// `Corners::NONE`): one straight side has none to round.
+#[test]
+fn the_status_bar_states_one_side_and_the_bars_no_corners() -> TestResult {
     for theme in both_schemes() {
         let Stroke::Complex(status) = &theme.status_bar.bar.stroke else {
             return Err("the status bar's line is not one side".into());
@@ -10086,15 +10146,7 @@ fn the_status_bar_and_the_tool_bar_state_one_side_and_no_corners() -> TestResult
             "the status bar's other sides"
         );
         let tool = theme.toolbar.bar(WidgetState::NONE);
-        let Stroke::Complex(tools) = &tool.stroke else {
-            return Err("the tool bar's line is not one side".into());
-        };
-        assert_eq!(tools.bottom.width, 1.0, "the tool bar's bottom");
-        assert_eq!(
-            [tools.top.width, tools.right.width, tools.left.width],
-            [0.0; 3],
-            "the tool bar's other sides"
-        );
+        assert_eq!(tool.stroke, Stroke::None, "the tool bar's line");
         let unstated = PartStyle::default().corners;
         assert_eq!(
             theme.status_bar.bar.corners, unstated,
@@ -11853,10 +11905,12 @@ fn the_menu_icon_is_the_icon_theme_s_small_size() {
 }
 
 /// kde.md R9: where `kwinrc` turns the automatic border size off and names a size with sides,
-/// the tool bar and the menu bar take the window's fill, active or not, and keep their line;
-/// `None` and `NoSides`, the automatic size, and no key at all keep the tools area.
+/// the tool bar, the menu bar and the window's tools area take the window's fill, active or not,
+/// and the tools area keeps its line; `None` and `NoSides`, the automatic size, and no key at all
+/// keep the tools area.
 #[test]
 fn a_window_border_size_hides_the_tools_area() {
+    use crate::window::WindowState;
     let with = |auto: Option<bool>, size: Option<&str>, window_active: bool| {
         Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(SystemOverrides {
@@ -11870,17 +11924,23 @@ fn a_window_border_size_hides_the_tools_area() {
         (
             solid(&theme.toolbar.bar(WidgetState::NONE).fill),
             solid(&theme.menu_bar.bar(WidgetState::NONE).fill),
+            solid(&theme.window.tools_area(WindowState::default()).fill),
         )
     };
     let window = Some(LIGHT.window_background);
     for active in [true, false] {
         for size in [None, Some("Normal"), Some("Large"), Some("Tiny")] {
             let theme = with(Some(false), size, active);
-            assert_eq!(fill(&theme), (window, window), "{size:?} {active}");
+            assert_eq!(fill(&theme), (window, window, window), "{size:?} {active}");
             let plain = with(None, None, active);
             assert_eq!(
-                theme.toolbar.bar(WidgetState::NONE).stroke,
-                plain.toolbar.bar(WidgetState::NONE).stroke,
+                theme.window.tools_area(WindowState::default()).stroke,
+                plain.window.tools_area(WindowState::default()).stroke,
+                "{size:?} {active}"
+            );
+            assert_eq!(
+                theme.window.tools_area(WindowState::default()).stroke,
+                bottom_line_of(LIGHT.toolbar_border),
                 "{size:?} {active}"
             );
         }
@@ -11898,7 +11958,7 @@ fn a_window_border_size_hides_the_tools_area() {
         ] {
             assert_eq!(
                 fill(&with(auto, size, active)),
-                (Some(header), Some(header)),
+                (Some(header), Some(header), Some(header)),
                 "{auto:?} {size:?} {active}"
             );
         }
@@ -14018,7 +14078,10 @@ fn every_fill_ends_where_its_painter_ends_it() {
             ("scrollbar.track", all(&t.scrollbar.track)),
             ("list.header", all(&t.list.header)),
             ("sidebar.container", all(&t.sidebar.container)),
-            ("toolbar.bar", all(&t.toolbar.bar)),
+            (
+                "window.tools_area",
+                one(&t.window.tools_area(crate::WindowState::default())),
+            ),
             ("status_bar.bar", one(&t.status_bar.bar)),
         ];
         let wrong: Vec<_> = center
@@ -15799,8 +15862,84 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
                 assert!(bar.stated.contains(PartStated::STROKE), "{on} {state:?}");
             }
             let layout = theme.window.caption_layout.as_ref();
-            assert_eq!(layout.map(|l| l.leading.len()), Some(0), "{on}");
+            assert_eq!(
+                layout.map(|l| &l.leading[..]),
+                Some(&[CaptionButtonKind::WindowIcon][..]),
+                "{on}"
+            );
             assert_eq!(layout.map(|l| &l.trailing[..]), Some(&trailing[..]), "{on}");
+        }
+    }
+}
+
+/// The title bar's icon (kde-more.md K952, K953): a 24 x 24 box at (6, 6) of the title bar, the
+/// icon drawn at 24, fitted by KWin's decoration, active and inactive alike; no rule for any other
+/// caption button, none being measured, and no colour for the icon (K953's dark ink is not
+/// settled).
+#[test]
+fn the_title_bar_s_icon_stands_as_k952_read() {
+    use crate::window::{CaptionButtonKind, WindowIconRule};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for on in [true, false] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
+            let window = &theme.window;
+            assert_eq!(
+                window.window_icon_rule,
+                Some(WindowIconRule::KWinDecoration),
+                "{on}"
+            );
+            for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+                let icon_box = window.caption_button(CaptionButtonKind::WindowIcon, state);
+                assert_eq!(
+                    icon_box.min_size,
+                    [Some(24.0), Some(24.0)],
+                    "{on} {state:?}"
+                );
+                assert_eq!(
+                    icon_box.max_size,
+                    [Some(24.0), Some(24.0)],
+                    "{on} {state:?}"
+                );
+                assert_eq!(
+                    (icon_box.margin.top, icon_box.margin.left),
+                    (6.0, 6.0),
+                    "{on} {state:?}"
+                );
+                let margin = PartStated::MARGIN_TOP
+                    | PartStated::MARGIN_RIGHT
+                    | PartStated::MARGIN_BOTTOM
+                    | PartStated::MARGIN_LEFT;
+                assert_eq!(
+                    icon_box.stated & margin,
+                    PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
+                    "{on} {state:?}"
+                );
+                let icon = window.caption_icon(CaptionButtonKind::WindowIcon, state);
+                assert_eq!(icon.size, 24.0, "{on} {state:?}");
+                assert!(!icon.stated.contains(IconStated::COLOR), "{on} {state:?}");
+            }
+            for kind in [
+                CaptionButtonKind::Close,
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                assert!(
+                    window
+                        .caption_button(kind, WidgetState::NONE)
+                        .stated
+                        .is_empty(),
+                    "{kind:?}"
+                );
+                assert!(
+                    window
+                        .caption_icon(kind, WidgetState::NONE)
+                        .stated
+                        .is_empty(),
+                    "{kind:?}"
+                );
+            }
         }
     }
 }

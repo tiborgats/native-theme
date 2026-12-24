@@ -46,10 +46,15 @@ pub enum CaptionButtonKind {
     Maximize,
     /// Restores a maximised window.
     Restore,
+    /// The window's icon (the application's), at the size and place of its
+    /// caption rules; how it fits and which icon stands for none is
+    /// [`WindowChrome::window_icon_rule`]'s. What a press on it does is not
+    /// measured (probe Q42).
+    WindowIcon,
 }
 
-/// The title bar's buttons at its leading and trailing ends (GNOME's
-/// `button-layout`, KDE's `kwinrc`).
+/// The title bar's buttons and the window's icon at its leading and
+/// trailing ends (GNOME's `button-layout`, KDE's `kwinrc`).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -106,6 +111,114 @@ impl TiledFrame {
             squares_every_corner,
         }
     }
+}
+
+/// Where and when a window draws its tools area
+/// ([`WindowChrome::tools_area_placement`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ToolsAreaPlacement {
+    /// Qt's `QMainWindow` under Breeze, as probe Q42 measured it:
+    ///
+    /// * **Who draws it.** The application's main window draws it as its
+    ///   own paint, after its fill ([`WindowChrome::frame`]'s) and under its
+    ///   children; the bars draw no line of their own (kde-more.md K950). A
+    ///   plain window draws none (K950).
+    /// * **The foot.** [`foot_row`](Self::foot_row)'s row F: the lowest top
+    ///   tool bar's last row, or, with the menu bar alone, the row under it
+    ///   (K950: 30 → 30, 42 → 41, 30 + 42 → 71; kde.md B21: the lowest tool
+    ///   bar).
+    /// * **The block.** The logical rows 0 to F across the whole width, in
+    ///   [`WindowChrome::tools_area`]'s `fill`. The line on row F across the
+    ///   whole width, in the bottom side's paint and width of its `stroke`,
+    ///   aliased. With no menu bar and no top tool bar (a tool bar at the
+    ///   bottom or a side, a status bar alone, none), there is no block and
+    ///   the line is on row 0 (K951).
+    /// * **The order.** The line is drawn over the top bars' own fills and
+    ///   under whatever lies below them. Content that paints over row F
+    ///   hides it: with the menu bar alone, an opaque central view covers it;
+    ///   under a tool bar the line stays, in the bar's last row (K951).
+    /// * **Device rows.** Above scale 1 the line covers the device rows of
+    ///   K721's rule R ([`HeaderLinePlacement`](crate::HeaderLinePlacement)):
+    ///   at 2, rows 2F − 1 and 2F (K950: 59 and 60, 81 and 82), and the block
+    ///   covers device rows 0 to 2F + 1 (K950: 61, 83).
+    /// * **Colours.** The same line in an active and an inactive window
+    ///   (K951, kde.md B17).
+    /// * **A `QDialog`** draws the same line at row 0 (K950); kde-breeze's
+    ///   dialog is Kirigami's, so this variant does not apply to the dialog.
+    ///
+    /// Not measured: fractional scales and scales below 1; the device rows
+    /// at 2 with neither bar; two stacked top tool bars (B21's source reading
+    /// only); a bottom or left tool bar's own fill; a Kirigami
+    /// `ApplicationWindow`.
+    QtMainWindow,
+}
+
+impl ToolsAreaPlacement {
+    /// The tools area's foot, row F, in logical pixels from the window's
+    /// client top, from the menu bar's height and the summed height of the
+    /// top tool bars, each `None` where the window has none (a hidden menu
+    /// bar is none): with top tool bars, `menu + tools − 1`, the lowest tool
+    /// bar's last row; with the menu bar alone, `menu`, the row under it;
+    /// with neither, `None`: no block, and the line on row 0 (kde-more.md
+    /// K950, K951).
+    #[must_use]
+    pub fn foot_row(
+        self,
+        menu_bar_height: Option<f32>,
+        top_tool_bars_height: Option<f32>,
+    ) -> Option<f32> {
+        match self {
+            Self::QtMainWindow => match (menu_bar_height, top_tool_bars_height) {
+                (Some(menu), Some(tools)) => Some(menu + tools - 1.0),
+                (None, Some(tools)) => Some(tools - 1.0),
+                (Some(menu), None) => Some(menu),
+                (None, None) => None,
+            },
+        }
+    }
+}
+
+/// How a title bar fits the window's icon and which icon stands for none
+/// ([`WindowChrome::window_icon_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum WindowIconRule {
+    /// KWin's decoration (Breeze), at the box of
+    /// [`caption_button`](WindowChrome::caption_button)`(WindowIcon, _)` (its
+    /// `min_size` = `max_size`) placed by its margin from the title bar's
+    /// leading top corner.
+    ///
+    /// * An icon at least as large as the box is drawn scaled to it, at
+    ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).size`.
+    ///   A smaller one is drawn at its own size, centred in the box, not
+    ///   scaled up (kde-more.md K952: 64 px at 24 on (6, 6) to (29, 29);
+    ///   16 px on (10, 10) to (25, 25); K953: a theme icon's 22 px pixmap at
+    ///   (7, 7)).
+    /// * A window with no icon gets the freedesktop icon `wayland` at the
+    ///   box's size (K953: kwin_wayland 6.8.4, no icon set; whether a
+    ///   desktop file's icon comes first is not measured). It is loaded only
+    ///   under the freedesktop icon set; under another set, no icon (never
+    ///   another set's).
+    /// * Active and inactive alike (K952).
+    ///
+    /// Not measured: right to left, a taller title bar (whether 6 is the
+    /// margin or centring: at 36 the two agree), the press, and the colour
+    /// of a monochrome icon in a dark scheme (K953: KWin draws it dark; its
+    /// colour source is not settled, so no colour is stated).
+    KWinDecoration,
 }
 
 /// A window frame's style, and that style's inset shadows alone, which a
@@ -166,10 +279,21 @@ pub struct WindowChrome {
     /// title bar at full screen, whatever [`title_bar`](Self::title_bar)
     /// gives for that state.
     pub fullscreen_title_bar: Option<bool>,
+    /// Where and when the window draws its
+    /// [`tools_area`](Self::tools_area); `None`: the toolkit's own window
+    /// background, and a connector draws nothing of it.
+    pub tools_area_placement: Option<ToolsAreaPlacement>,
+    /// How the title bar fits the window's icon, the
+    /// [`CaptionButtonKind::WindowIcon`] of
+    /// [`caption_layout`](Self::caption_layout), and which icon stands for
+    /// none; `None`: the toolkit's own title bar, and the theme places no
+    /// icon.
+    pub window_icon_rule: Option<WindowIconRule>,
     frame: FrameStyle,
     frame_maximized: FrameStyle,
     title_bar: PartStyle,
     title_bar_maximized: PartStyle,
+    tools_area: PartStyle,
     title: TextStyle,
     pub(crate) caption_button: CaptionPartRules,
     pub(crate) caption_icon: CaptionIconRules,
@@ -178,7 +302,7 @@ pub struct WindowChrome {
 impl WindowChrome {
     /// Window chrome of these styles and rule sets: `frame` and `title_bar`
     /// for a normal window, the `_maximized` ones for a maximized or
-    /// full-screen window.
+    /// full-screen window, `tools_area` in every state.
     #[allow(
         clippy::too_many_arguments,
         reason = "one style per part and window state of spec §4, and the caption rule sets"
@@ -190,6 +314,7 @@ impl WindowChrome {
         frame_maximized: PartStyle,
         title_bar: PartStyle,
         title_bar_maximized: PartStyle,
+        tools_area: PartStyle,
         title: TextStyle,
         caption_button: CaptionPartRules,
         caption_icon: CaptionIconRules,
@@ -199,10 +324,13 @@ impl WindowChrome {
             caption_layout,
             tiled: None,
             fullscreen_title_bar: None,
+            tools_area_placement: None,
+            window_icon_rule: None,
             frame: FrameStyle::new(frame),
             frame_maximized: FrameStyle::new(frame_maximized),
             title_bar,
             title_bar_maximized,
+            tools_area,
             title,
             caption_button,
             caption_icon,
@@ -215,6 +343,7 @@ impl WindowChrome {
         Self::new(
             origin,
             None,
+            PartStyle::default(),
             PartStyle::default(),
             PartStyle::default(),
             PartStyle::default(),
@@ -289,6 +418,18 @@ impl WindowChrome {
         self.title.clone()
     }
 
+    /// The window's own paint under its menu bar and top tool bars, the
+    /// same in every state: `fill` is the block's and the bottom side of
+    /// `stroke` is the line's (its paint and width). Where and when the
+    /// block and the line are drawn is
+    /// [`tools_area_placement`](Self::tools_area_placement)'s. A connector
+    /// draws nothing of it where that is `None` (the toolkit's own window
+    /// background); every preset but kde-breeze states nothing here.
+    #[must_use]
+    pub fn tools_area(&self, _state: WindowState) -> PartStyle {
+        self.tools_area.clone()
+    }
+
     /// The style of the caption button `kind` in `state`.
     #[must_use]
     pub fn caption_button(&self, kind: CaptionButtonKind, state: WidgetState) -> PartStyle {
@@ -317,6 +458,7 @@ impl WindowChrome {
         }
         part(&mut self.title_bar);
         part(&mut self.title_bar_maximized);
+        part(&mut self.tools_area);
         text(&mut self.title);
     }
 
@@ -391,10 +533,13 @@ impl serde::Serialize for WindowChrome {
         map.serialize_entry("caption_layout", &self.caption_layout)?;
         map.serialize_entry("tiled", &self.tiled)?;
         map.serialize_entry("fullscreen_title_bar", &self.fullscreen_title_bar)?;
+        map.serialize_entry("tools_area_placement", &self.tools_area_placement)?;
+        map.serialize_entry("window_icon_rule", &self.window_icon_rule)?;
         map.serialize_entry("frame", &self.frame.style)?;
         map.serialize_entry("frame_maximized", &self.frame_maximized.style)?;
         map.serialize_entry("title_bar", &self.title_bar)?;
         map.serialize_entry("title_bar_maximized", &self.title_bar_maximized)?;
+        map.serialize_entry("tools_area", &self.tools_area)?;
         map.serialize_entry("title", &self.title)?;
         map.serialize_entry(
             "caption_button",
@@ -456,6 +601,7 @@ mod tests {
             maximized,
             bar(30.0),
             bar(24.0),
+            PartStyle::default(),
             TextStyle::default(),
             close,
             RuleBuilder::new(IconStyle::default()).build(),
@@ -635,6 +781,17 @@ mod tests {
         assert_eq!(m, EdgeFlags::LEFT);
         assert!(EdgeFlags::default().is_empty());
         assert_eq!(EdgeFlags::ALL.difference(tb), !tb);
+    }
+
+    /// kde-more.md K950 and K951: the line under a 30-high menu bar alone on row 30, at a 42-high
+    /// tool bar's last row 41, under both on 71, and with neither no block (the line on row 0).
+    #[test]
+    fn the_qt_main_window_s_foot_row_stands_as_k950_read() {
+        let placement = ToolsAreaPlacement::QtMainWindow;
+        assert_eq!(placement.foot_row(Some(30.0), None), Some(30.0));
+        assert_eq!(placement.foot_row(None, Some(42.0)), Some(41.0));
+        assert_eq!(placement.foot_row(Some(30.0), Some(42.0)), Some(71.0));
+        assert_eq!(placement.foot_row(None, None), None);
     }
 
     #[test]
