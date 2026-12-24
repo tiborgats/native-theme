@@ -2718,13 +2718,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       under load (42 to 81), so the times are not stated; the toolkit's own under the datum. Crate: native-theme;
       size S; checked: K918 to K921. Run: the next probe on an idle machine, the repeat's delay and interval;
       release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K898) widgets/menu.rs, `MenuWidget::width_columns`' width rule: the label's laid width
-      `L` (`boundingRect(QRect(), TextSingleLine | TextShowMnemonic, label)`) is the ceiling of its advance or that
-      plus 1, which the advance does not predict (K898); neither `fonts::qt_bounding_width` (`boundingRect(text)`,
-      exact in 540 of 1278 Q40 menus) nor the advance's ceiling (930 of 1278) gives it, so a connector has no rule
-      for it (the review of round 64, S1). Then a function beside `qt_bounding_width` where the rule gives `L`
-      exactly. Crate: native-theme; size S; checked: K897 to K899, the review's recount of the 1278 menus. Run:
-      probe Q41 (its item 9); release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K909) widgets/combo_box.rs, `combo_box.edit_list_as_plain`: K909 reads a plain and an
       editable box's popup opened below the box, at the same place; an editable box's list opened above it is not
       read (K132's measurement of 2026-12-15 opened a plain box's above), so the flag's place above rests on the
