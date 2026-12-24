@@ -10319,6 +10319,51 @@ fn under_adwaita_the_basic_lists_own_keys_move_it(cx: &mut TestAppContext) {
         draw(&mut cx);
         assert_eq!(state(&mut cx), (None, Some(selected)), "{key}");
     }
+    // The List's own presses, none of Qt's view's: Control with a press on
+    // the selected row keeps it selected; a right press marks its row for
+    // the context menu and a middle one does nothing, neither selecting; a
+    // press the platform pairs with the one before, outside the List too,
+    // selects as any other.
+    let press = |cx: &mut VisualTestContext, at, button, modifiers, count| {
+        cx.simulate_event(gpui::MouseDownEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+        });
+        draw(cx);
+    };
+    let on = |cx: &mut VisualTestContext, selector| {
+        let bounds = bounds_of(cx, selector);
+        point(bounds.left() + px(8.), bounds.center().y)
+    };
+    let one = on(&mut cx, "basic-list-row-1");
+    let zero = on(&mut cx, "basic-list-row-0");
+    let left = gpui::MouseButton::Left;
+    press(&mut cx, one, left, gpui::Modifiers::control(), 1);
+    assert_eq!(state(&mut cx), (None, Some(1)), "Control and a press");
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
+        press(&mut cx, zero, button, gpui::Modifiers::none(), 1);
+        assert_eq!(state(&mut cx), (None, Some(1)), "{button:?}");
+    }
+    let marked = read(&mut cx, &showcase, |this, cx| {
+        this.basic_list
+            .read(cx)
+            .right_clicked_index()
+            .map(|ix| ix.row)
+    });
+    assert_eq!(marked, Some(0), "the row the context menu is for");
+    let outside = point(zero.x, zero.y - px(200.));
+    press(&mut cx, outside, left, gpui::Modifiers::none(), 1);
+    press(&mut cx, zero, left, gpui::Modifiers::none(), 2);
+    assert_eq!(state(&mut cx), (None, Some(0)), "a paired press");
 }
 
 /// The Basic List's current row and its selection under the keys and the

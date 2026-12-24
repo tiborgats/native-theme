@@ -2426,6 +2426,19 @@ mod by_name {
             ]
             .map(|button| bounds(cx, button).left());
             assert!(lefts.is_sorted(), "{lefts:?}");
+            // K327: and their icons swapped, each pointing the way it goes.
+            for (button, icon) in [
+                ("native-year-back", "native-icon-arrow-right-double"),
+                ("native-month-back", "native-icon-arrow-right"),
+                ("native-month-on", "native-icon-arrow-left"),
+                ("native-year-on", "native-icon-arrow-left-double"),
+            ] {
+                let (b, i) = (bounds(cx, button), bounds(cx, icon));
+                assert!(
+                    b.contains(&i.center()),
+                    "right to left {icon} is in {button}"
+                );
+            }
             cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
         }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());

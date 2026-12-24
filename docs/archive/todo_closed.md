@@ -3007,6 +3007,40 @@ and many have since drifted, as the archive's [README](README.md) warns.
       and glyphs (not text). So the connectors must not
       override these pairs. The other presets' part stands as `[measure 0.8.4] (backlog 3649)` and
       `[measure 0.8.5] (backlog 3649)`.
+- [x] [error 0.8.3] (KDE K302) gpui, marks: scale 2, light and right to left (M1, M2, M3, K302) are
+      measured, MATCH, where the crate says not measured; not measured stays scale 1.25, and light and right
+      to left for M4 to M26 but M8 and X1. Decided: reviews/design-batch-triage.md §3.2 item 14. Lane: gpui;
+      no file of the crate cites K302 at 5c65addd4.
+      *gpui round 26 (2026-12-24):* `widgets/current_item.rs` cites K302 for scale 2, light and right to left.
+      Left: the crate does not say that scale 1.25, and light and right to left for M4 to M26 but M8 and X1,
+      stay not measured.
+  *Closed 2026-12-24, fixed (gpui round 27):* `CurrentItem`'s doc (`widgets/current_item.rs`) now says the rules
+      are not measured at scale 1.25, nor in light and right to left beyond the cases K302 names. A doc entry: no
+      test.
+- [x] [error 0.8.3] (KDE K310) gpui, verify: one check at scale 2 (M33, K310: the model's 1 logical px line
+      and the table's 0.5 logical inside stroke), where the harness can draw at 2; the core's citation is
+      built (7d3a45cdb). Decided: reviews/design-batch-triage.md §2.8, §3.2 item 13. Lane: gpui; no file of
+      the crate cites K310 at 5c65addd4.
+      *gpui round 26 (2026-12-24):* the list's hover line at scale 2 is tested against K310, light and dark,
+      focused and not (test `a_hovered_rows_line_is_breezes_at_scale_two`, `widgets/tests/lists.rs`, official
+      GPUI only, db50bdc7f). Left: the table's 0.5 logical inside stroke at scale 2 has no test.
+  *Closed 2026-12-24, fixed (gpui round 27):* the table's part is tested: test
+      `an_unfocused_tables_hovered_cell_is_breezes_at_scale_two` (`widgets/tests/tables.rs`, official GPUI only:
+      at scale 2 in a table without the focus the hovered cell's edge pixel is #cae4f6 light and #1a3b4d dark, its
+      fill #ecf5fb and #16232b, K310's); `a_hovered_rows_line_is_breezes_at_scale_two` rerun, passing.
+- [x] [error 0.8.3] (KDE K327) gpui's date field: the line under the names ends by K334's device-pixel rule,
+      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
+      The limits part is built (3be0e7923). Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12. Lane:
+      gpui; no file of the crate cites K327 at 5c65addd4.
+      *gpui round 26 (2026-12-24):* the names' line by K334's rule is built (test
+      `the_names_end_follows_k334_at_every_scale`, `widgets/tests/date_field.rs`, e67009e1c). Left: right to
+      left, `right_to_left_the_calendar_is_mirrored` asserts the arrows' places and actions swapped, not their
+      icons.
+  *Closed 2026-12-24, fixed (gpui round 27):* right to left the icons are asserted swapped: test
+      `arrows_by_name_and_the_fallback_without_them` (`widgets/tests/date_field.rs`, `by_name`: right to left the
+      year's and month's back buttons hold `arrow-right-double` and `arrow-right`, the on buttons `arrow-left` and
+      `arrow-left-double`); `the_names_end_follows_k334_at_every_scale` and
+      `right_to_left_the_calendar_is_mirrored` rerun, passing.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 

@@ -9,7 +9,8 @@
 /// current index in a view that selects one item (kde-more.md K271, K273 to
 /// K276, measured on `QListWidget` and `QTableWidget` under Breeze, the same
 /// on `QListView` and `QTableView` over a model (K279), and at scale 2, in
-/// light and right to left (K302)):
+/// light and right to left (K302); not measured at scale 1.25, nor in light
+/// and right to left beyond the cases K302 names):
 ///
 /// - the view taking the focus with no current item, by Tab, Shift+Tab, a
 ///   program or the window's activation, makes the first enabled row's

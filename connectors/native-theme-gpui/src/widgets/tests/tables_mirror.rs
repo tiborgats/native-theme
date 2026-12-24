@@ -510,6 +510,85 @@ fn without_qts_item_view_the_tables_own_keys_move_its_selection(base: &mut TestA
     assert_eq!(current, None, "no current cell of Qt's");
 }
 
+/// With `list.interaction` unstated the presses are `DataTable`'s own, none
+/// of Qt's item view's: Control with a press on the selected row keeps it
+/// selected (component selects on a modified click), not turned over; a
+/// right press marks its row for the context menu and a middle press does
+/// nothing, neither selecting; and two presses pair only as the platform
+/// counts them (`click_count`), a press outside the table included, the
+/// connector pairing none itself.
+#[gpui::test]
+fn without_qts_item_view_the_presses_are_the_tables_own(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.interaction = None;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_under(&mut app, &r, (Some(12), px(200.)));
+    let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let told = doubles.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&state, move |_, event: &TableEvent, _| {
+            if let TableEvent::DoubleClickedRow(row) = event {
+                told.borrow_mut().push(*row);
+            }
+        })
+        .detach();
+    });
+    let selection = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.update(|_, cx| state.read(cx).selection())
+    };
+    let press = |cx: &mut VisualTestContext, at, button, modifiers, count| {
+        cx.simulate_event(gpui::MouseDownEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            button,
+            position: at,
+            modifiers,
+            click_count: count,
+        });
+    };
+    let two = centre(bounds(cx, parted_cell(2, 1)));
+    press(cx, two, MouseButton::Left, Modifiers::none(), 1);
+    assert_eq!(selection(cx), Row(2), "a press");
+    press(cx, two, MouseButton::Left, Modifiers::control(), 1);
+    assert_eq!(
+        selection(cx),
+        Row(2),
+        "Control with a press on the selected row"
+    );
+
+    let one = centre(bounds(cx, parted_cell(1, 1)));
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        press(cx, one, button, Modifiers::none(), 1);
+        assert_eq!(selection(cx), Row(2), "{button:?}");
+    }
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).right_clicked_row()),
+        Some(1),
+        "the row the context menu is for"
+    );
+
+    press(cx, two, MouseButton::Left, Modifiers::none(), 1);
+    wait_ms(cx, 100);
+    press(cx, two, MouseButton::Left, Modifiers::none(), 1);
+    redraw(cx);
+    assert!(doubles.borrow().is_empty(), "two single presses");
+    let outside = gpui::point(two.x, px(260.));
+    press(cx, outside, MouseButton::Left, Modifiers::none(), 1);
+    press(cx, two, MouseButton::Left, Modifiers::none(), 2);
+    redraw(cx);
+    assert_eq!(*doubles.borrow(), [2], "the platform's second press");
+    assert_eq!(selection(cx), Row(2));
+    let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
+    assert_eq!(current, None, "no current cell of Qt's");
+}
+
 /// `QHeaderView`'s line rules are kde-breeze's alone
 /// (`list.header_line_placement` `AliasedClipped`, K721): with the
 /// placement and `layout.raster_rule` unstated every section, the last one

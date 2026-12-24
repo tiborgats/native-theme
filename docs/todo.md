@@ -2643,6 +2643,13 @@ data's shape, or under every preset, on the datum.
       plus the row's index times the stated height, less the scroll), its tint on gpui's first or last device row
       of the selected row, a correspondence no source states; or the difference filed under the limits row
       'gpui lays each length on a device pixel' (class U), as KDE's tinted row is one gpui has no place for.
+      *gpui round 27 (2026-12-24), way (a) tried, not built:* its correspondence check failed. gpui 0.3.0 snaps a
+      box's edge by `round_half_toward_zero` (`util.rs`, `taffy.rs` `layout_bounds`, `window.rs`
+      `pixel_snap_point`), so at a tie its device row goes to the lower row, where Qt gives it to the upper (K715);
+      it also lays a row's height on whole device pixels, so at 0.75 and 1.25 a 30 px row is 22 and 37 device
+      rows and its box drifts from the unrounded edge (0.75: rows at 44 to 66 where the edges lie at 44.5 and 67);
+      and gpui exposes no unrounded place of the table's top, only its snapped one, with which s × y is whole at
+      rest at 0.9, 0.8, 0.7, 0.6 and 1.5 and no edge is cut. Waits for a decision (`reviews/report-gpui-27.md`).
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
@@ -3230,13 +3237,6 @@ connectors/native-theme-gpui/README.md*.
       *gpui round 26 (2026-12-24):* the right and middle press as a left one is built and cites K300
       (`TableMirror::cell_pressed`, the showcase's `support.rs`, the README). Left: K300's other presses
       (Control and Shift on a header section, a section's drag, sorting) are cited nowhere in the crate.
-- [ ] [error 0.8.3] (KDE K302) gpui, marks: scale 2, light and right to left (M1, M2, M3, K302) are
-      measured, MATCH, where the crate says not measured; not measured stays scale 1.25, and light and right
-      to left for M4 to M26 but M8 and X1. Decided: reviews/design-batch-triage.md §3.2 item 14. Lane: gpui;
-      no file of the crate cites K302 at 5c65addd4.
-      *gpui round 26 (2026-12-24):* `widgets/current_item.rs` cites K302 for scale 2, light and right to left.
-      Left: the crate does not say that scale 1.25, and light and right to left for M4 to M26 but M8 and X1,
-      stay not measured.
 - [ ] [error 0.8.3] (KDE K303) gpui, the scroll after a press on a row (K348, rule R1): a press on a row
       scrolls nothing; one double-click interval (`timings.double_click_ms`) after it the view scrolls the
       least that shows the then current item whole. `TableMirror` (`cell_pressed` chooses the row without
@@ -3255,13 +3255,6 @@ connectors/native-theme-gpui/README.md*.
 - [ ] [error 0.8.3] (KDE K304) gpui, verify: a disabled row's icon against the row's colours (M27, K304; the
       model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.2 item 13. Lane:
       gpui; no file of the crate cites K304 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K310) gpui, verify: one check at scale 2 (M33, K310: the model's 1 logical px line
-      and the table's 0.5 logical inside stroke), where the harness can draw at 2; the core's citation is
-      built (7d3a45cdb). Decided: reviews/design-batch-triage.md §2.8, §3.2 item 13. Lane: gpui; no file of
-      the crate cites K310 at 5c65addd4.
-      *gpui round 26 (2026-12-24):* the list's hover line at scale 2 is tested against K310, light and dark,
-      focused and not (test `a_hovered_rows_line_is_breezes_at_scale_two`, `widgets/tests/lists.rs`, official
-      GPUI only, db50bdc7f). Left: the table's 0.5 logical inside stroke at scale 2 has no test.
 - [ ] [error 0.8.3] (KDE K319) gpui, verify: a disabled box fades as an enabled one (M41, K319), where the
       crate draws the check fade; the core's doc of `indicator_passes` is built (7d3a45cdb, 8486e1d47), L-2
       withdrawn (5e91b7965). Decided: reviews/design-batch-triage.md §3.2 item 13. Lane: gpui; no file of the
@@ -3306,14 +3299,6 @@ connectors/native-theme-gpui/README.md*.
       (class U) in the probe ruling's wording, naming the widgets and the code read. Decided:
       reviews/design-batch-triage.md §3.2 item 9, refined by reviews/design-probes-p1p8.md §3.2 item 5 and §5
       (L-5). Lane: gpui.
-- [ ] [error 0.8.3] (KDE K327) gpui's date field: the line under the names ends by K334's device-pixel rule,
-      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
-      The limits part is built (3be0e7923). Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12. Lane:
-      gpui; no file of the crate cites K327 at 5c65addd4.
-      *gpui round 26 (2026-12-24):* the names' line by K334's rule is built (test
-      `the_names_end_follows_k334_at_every_scale`, `widgets/tests/date_field.rs`, e67009e1c). Left: right to
-      left, `right_to_left_the_calendar_is_mirrored` asserts the arrows' places and actions swapped, not their
-      icons.
 - [ ] [error 0.8.3] (KDE K328) gpui's date field compared with the row and built where it differs: the arrows'
       hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup is
       open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12

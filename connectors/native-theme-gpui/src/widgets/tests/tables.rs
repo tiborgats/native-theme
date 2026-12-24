@@ -1632,6 +1632,47 @@ fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-more.md K310 (measured): at scale 2 in a table without the focus the
+/// hovered cell alone is filled, #ecf5fb light and #16232b dark, its line
+/// one device pixel on the cell's edge, #cae4f6 and #1a3b4d.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn an_unfocused_tables_hovered_cell_is_breezes_at_scale_two(base: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    for (ctx, line, fill) in [
+        (ThemeContext::light(), 0xcae4f6, 0xecf5fb),
+        (ThemeContext::dark(), 0x1a3b4d, 0x16232b),
+    ] {
+        let what = format!("{:?}", ctx.scheme);
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let Ok(Some(ground)) = crate::fill_of(
+            &r.list.container(native_theme::WidgetState::NONE),
+            "list.container",
+        ) else {
+            panic!("kde-breeze states the view's fill");
+        };
+        let options = PartedOptions {
+            focused: false,
+            borderless: true,
+            ..PartedOptions::default()
+        };
+        let mut app = base.clone();
+        let (_, cx) = parted_window(&mut app, |theme| *theme = r, options);
+        cx.simulate_scale_factor_change(2.0);
+        redraw(cx);
+        let cell = bounds(cx, PARTED_CELLS[0][0]);
+        cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+        redraw(cx);
+        let y = (f32::from(cell.center().y) * 2.0).floor() + 0.5;
+        let x = (f32::from(bounds(cx, TABLE).left()) * 2.0).round() + 0.5;
+        let got = composited(cx, x, y, ground);
+        assert!(near(got, line), "{what}: the line {got:02x?}");
+        let inside = (f32::from(whole_cell(cell).left()) + 3.0) * 2.0;
+        let hovered = composited(cx, inside.floor() + 0.5, y, ground);
+        assert!(near(hovered, fill), "{what}: the fill {hovered:02x?}");
+    }
+}
+
 /// Below scale 1 the hovered cell is KDE's one antialiased rectangle (probe
 /// G8, K449; K217): Highlight #3daee9 filled at 0.3 and its pen at 0.8 by
 /// model T, cut by the cell's device clip. gpui lays the cell's edge on a
