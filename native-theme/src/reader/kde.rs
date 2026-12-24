@@ -233,6 +233,9 @@ pub(crate) fn overrides_from_kdeglobals(
         title_bar_font: font(ini, "WM", "activeFont"),
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
         text_rendering: text_rendering(ini),
+        kde_icon_theme_empty: ini
+            .get("Icons", "Theme")
+            .is_some_and(|theme| theme.is_empty()),
         icon_theme,
         icon_sizes,
         // A non-finite factor refused.
@@ -664,16 +667,17 @@ const QT_DBL_CLICK_DIST: &str = "QT_DBL_CLICK_DIST";
 /// its base from its prefix: `0x` or `0X` hexadecimal (`"0x10"` as 16,
 /// `"0X1f"` as 31), a leading 0 octal (`"010"` and `"0010"` as 8, `"07"` as
 /// 7, `"-010"` as -8), else decimal (`" 7"`, `"7 "`, `"+7"` as 7, `"-3"` as
-/// -3, 1000 as 1000, `"-0"` as 0); negative ones stated as read, and the ends
-/// -2147483648 and 2147483647 as written. Not set states nothing (the
-/// preset's 5 applies). A value Qt does not take states nothing, as Qt keeps
-/// its 5, and is reported: one that is not a number in its base (`"7.5"`,
-/// `"7abc"`, `"08"`, empty) or lies outside -2147483648 to 2147483647
-/// (`"2147483648"`, `"-2147483649"`). A value that is not Unicode, whose
-/// effect was not measured, is reported too. A negative distance and one
-/// above 12 were read back, not tried with input (limits.md,
-/// "`QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its effect on
-/// input unmeasured").
+/// -3, 1000 as 1000, `"-0"` as 0), and 2147483647 as written. A negative one
+/// is stated 0, as Qt acts on it (K725, measured at -3: only a press at the
+/// same point is a double click); 1000 acts as written (a move of 999 is a
+/// double click). Not set states nothing (the preset's 5 applies). A value Qt
+/// does not take states nothing, as Qt keeps its 5, and is reported: one that
+/// is not a number in its base (`"7.5"`, `"7abc"`, `"08"`, empty) or lies
+/// outside -2147483648 to 2147483647 (`"2147483648"`, `"-2147483649"`). A
+/// value that is not Unicode, whose effect was not measured, is reported too.
+/// Qt reads the variable itself, under any platform theme (K725: as written
+/// with none). A value above 1000, and the ends of an `i32`, were read back,
+/// not tried with input.
 fn qt_double_click_distance(
     value: Option<&std::ffi::OsStr>,
 ) -> Result<Option<f32>, DiagnosticEntry> {
@@ -682,7 +686,7 @@ fn qt_double_click_distance(
     };
     let why = match value.to_str().map(|text| c_integer(text.trim_matches(' '))) {
         None => "is not Unicode, a value whose effect was not measured",
-        Some(Some(Ok(px))) => return Ok(Some(f64::from(px) as f32)),
+        Some(Some(Ok(px))) => return Ok(Some(f64::from(px.max(0)) as f32)),
         Some(None) => {
             "is not a whole number in its base, which Qt does not take: the double-click \
              distance stays Qt's 5 (K545, K561)"
@@ -1753,23 +1757,17 @@ fn name_faces(
 #[cfg(any(test, feature = "system-fonts"))]
 const FONT_FACE_SOURCE: &str = "font face";
 
-/// The weights of the faces Qt's artificial bold was read over: Light,
-/// Regular, Medium and SemiBold (K480, K518, K519, K535; no face
-/// of 601 to 699 was installed, none below 300 run).
+/// The weights of the faces Qt's artificial bold was read over: Thin,
+/// ExtraLight, Light, Regular, Medium and SemiBold (K480, K518, K519, K535,
+/// K723; no face of 601 to 699 was installed).
 #[cfg(any(test, feature = "system-fonts"))]
-const EMBOLDENED_FACES_READ: std::ops::RangeInclusive<u16> = 300..=600;
+const EMBOLDENED_FACES_READ: std::ops::RangeInclusive<u16> = 100..=600;
 
 /// The mark of an artificial bold over a face of a weight outside
 /// [`EMBOLDENED_FACES_READ`] ([`with_named_face`]).
 #[cfg(any(test, feature = "system-fonts"))]
-const UNMEASURED_FACE: &str = " (not measured: faces of weight 300 to 600 were read)";
-
-/// The mark of a heavier weight asked of a face heavier than Bold
-/// ([`with_named_face`]): K535 read the Bold face, 700, drawn plain at 800 and
-/// 900; over a face of 701 to 899 nothing was read.
-#[cfg(any(test, feature = "system-fonts"))]
-const UNMEASURED_HEAVY_FACE: &str =
-    " (not measured: the Bold face, 700, was read plain at 800 and 900; no heavier face was read)";
+const UNMEASURED_FACE: &str =
+    " (not measured: faces of weight 100 to 600 were read, none of 601 to 699)";
 
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
@@ -1781,13 +1779,14 @@ const UNMEASURED_HEAVY_FACE: &str =
 /// below 700, Qt emboldens the face artificially, one fixed step whatever
 /// the weight asked, and where it asks italic or oblique of an upright face,
 /// Qt slants it, oblique as italic (K480, K518 to K520, K533 to
-/// K535, measured: 700, 800 and 900 the same pixels over Regular, 700 over
-/// Light, Medium and SemiBold, nothing at 500 to 699, the Bold face plain at
-/// 800 and 900; the italic and the oblique field the same slant over an
-/// upright face, and no second slant over an Italic one). An artificial bold
-/// over a face outside [`EMBOLDENED_FACES_READ`], which no probe read, is
-/// reported marked not measured, and so is a weight asked above a face of 701
-/// to 899, of which no probe read one.
+/// K535, K723, measured: 700, 800 and 900 the same pixels over Regular, 700
+/// and 900 over Thin, 700 over ExtraLight, Light, Medium and SemiBold,
+/// nothing at 500 to 699, the Bold face plain at 800 and 900, the ExtraBold
+/// face, 800, plain at 700, 800 and 900; the italic and the oblique field
+/// the same slant over an upright face, and no second slant over an Italic
+/// one). An artificial bold over a face outside [`EMBOLDENED_FACES_READ`],
+/// one of 601 to 699, which no probe read (none was installed), is reported
+/// marked not measured.
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
@@ -1815,14 +1814,6 @@ fn with_named_face(
             } else {
                 UNMEASURED_FACE
             }
-        ));
-    }
-    if let Some(asked) = font
-        .weight
-        .filter(|asked| *asked > weight && weight > QFONT_BOLD_WEIGHT)
-    {
-        added.push(format!(
-            "perhaps emboldened artificially, as the string asks weight {asked}{UNMEASURED_HEAVY_FACE}"
         ));
     }
     if let Some(asked) = font

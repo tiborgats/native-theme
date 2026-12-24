@@ -1123,6 +1123,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             theme: None,
             theme_explicit: bool::default(),
             sizes: IconSizes::new(None, None, None, None, None),
+            follows_scheme: None,
         },
         layout: LayoutMetrics {
             widget_gap: None,

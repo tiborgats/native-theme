@@ -1610,6 +1610,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 Some(ICON_DIALOG),
                 Some(ICON_PANEL),
             ),
+            follows_scheme: None,
         },
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),

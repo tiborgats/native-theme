@@ -2978,6 +2978,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
                 Some(g.icon_dialog),
                 Some(g.icon_panel),
             ),
+            follows_scheme: None,
         },
         timings: UiTimings::default(),
         motion_tokens: motion_tokens(MotionTokens::default(), motion),

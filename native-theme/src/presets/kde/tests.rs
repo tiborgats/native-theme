@@ -5441,6 +5441,8 @@ fn timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 4] {
 /// handle's and a push button's fades): Breeze's digitized animations take `breezerc`'s
 /// `AnimationSteps` (1, 5, 10, 20), their duration unchanged, at the factor 0.5 too, and are
 /// linear where it is 0, as the reader reads 0 and below; a tab bar's two stay linear (K49).
+/// Probe Q29 (K722, measured at 5 and 10 and absent): a scroll bar's handle, a header section,
+/// a spin box's arrow and a tool button's leaving fade take them too.
 #[test]
 fn breeze_s_digitized_animations_take_breezerc_s_steps() {
     for (steps, scale, shown, ms) in [
@@ -5458,11 +5460,49 @@ fn breeze_s_digitized_animations_take_breezerc_s_steps() {
         };
         let stepped = (Some(shown), ms);
         assert_eq!(
-            timings(overrides),
+            timings(overrides.clone()),
             [stepped, stepped, (Some(Timing::Linear), ms), stepped],
             "{steps:?} {scale:?}"
         );
+        assert_eq!(
+            probe_q29_timings(overrides),
+            [stepped; 5],
+            "{steps:?} {scale:?}"
+        );
     }
+}
+
+/// The timings of the digitized animations probe Q29 read (K722): a scroll bar handle's and a
+/// header section's transition, a tool button's two leaving fades and a spin box arrow's fade.
+fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(overrides)
+        .resolve(&ThemeContext::light());
+    let of = |t: Option<Transition>| (t.map(|t| t.timing), t.map_or(u32::MAX, |t| t.duration_ms));
+    let button = theme.toolbar.button(WidgetState::NONE);
+    let fade = |n: usize| {
+        button
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.get(n))
+            .map(|fade| fade.transition)
+    };
+    [
+        of(theme.scrollbar.thumb(WidgetState::NONE).transition),
+        of(theme
+            .list
+            .header(ListQuery::new(WidgetState::NONE))
+            .transition),
+        of(fade(0)),
+        of(fade(1)),
+        of(theme
+            .input
+            .step_arrow(WidgetState::NONE)
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.first())
+            .map(|fade| fade.transition)),
+    ]
 }
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
@@ -10778,6 +10818,35 @@ fn the_other_scheme_takes_the_other_global_theme_s_icon_theme() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         assert_eq!(icons(None, ctx).theme.as_deref(), Some("breeze"));
     }
+}
+
+/// Probe Q29 (kde-more.md K548, K726, measured dark): where kdeglobals' `[Icons] Theme` is
+/// written empty Qt draws its fallback breeze's icons in their files' own colours, in the dark
+/// scheme too, where the preset lays breeze-dark; a named theme, or none written, is as before.
+#[test]
+fn an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours() {
+    let icons = |empty: bool, theme: Option<&str>, ctx: ThemeContext| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                icon_theme: theme.map(Arc::from),
+                kde_icon_theme_empty: empty,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx)
+            .icons
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let empty = icons(true, None, ctx.clone());
+        assert_eq!(empty.theme.as_deref(), Some("breeze"));
+        assert_eq!(empty.follows_scheme, Some(false));
+        let named = icons(false, Some("breeze-dark"), ctx.clone());
+        assert_eq!(named.theme.as_deref(), Some("breeze-dark"));
+        assert_eq!(named.follows_scheme, None);
+    }
+    let unwritten = icons(false, None, ThemeContext::dark());
+    assert_eq!(unwritten.theme.as_deref(), Some("breeze-dark"));
+    assert_eq!(unwritten.follows_scheme, None);
 }
 
 /// [`unlike_breeze`] with the Window set's background `window` and text `text`.

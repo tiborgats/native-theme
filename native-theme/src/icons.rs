@@ -314,8 +314,15 @@ impl IconColors {
     /// set. Breeze's own schemes (Breeze v6.8.2 `colors/BreezeLight.colors`,
     /// `BreezeDark.colors`, `BreezeClassic.colors`) state the same three
     /// colours in both sets.
+    ///
+    /// Where the theme states that the platform draws the classes in the
+    /// icon's own colours ([`IconThemeSpec::follows_scheme`](crate::IconThemeSpec::follows_scheme)
+    /// `Some(false)`), every class keeps the colour its file gives it.
     #[must_use]
     pub fn from_theme(theme: &ResolvedTheme) -> Self {
+        if theme.icons.follows_scheme == Some(false) {
+            return Self::default();
+        }
         let colors = &theme.colors;
         Self {
             text: colors.window.foreground,
@@ -2243,6 +2250,19 @@ mod icon_colors_tests {
         assert_eq!(colors.positive_text, theme.colors.success.standalone);
         assert_eq!(colors.neutral_text, theme.colors.warning.standalone);
         assert_eq!(colors.negative_text, theme.colors.error.standalone);
+    }
+
+    /// kde-more.md K726 (measured, dark): under an empty `[Icons] Theme` Qt draws breeze's
+    /// icons in their files' own colours, so no class takes the theme's.
+    #[test]
+    fn an_empty_kde_icon_theme_keeps_the_files_colours() {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(crate::SystemOverrides {
+                kde_icon_theme_empty: true,
+                ..crate::SystemOverrides::default()
+            })
+            .resolve(&crate::ThemeContext::dark());
+        assert_eq!(IconColors::from_theme(&theme), IconColors::default());
     }
 
     #[test]

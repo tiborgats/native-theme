@@ -115,6 +115,14 @@ pub struct SystemOverrides {
     /// (kde-more.md K156 to K158); `kdeglobals` holds them with the system's accent laid in
     /// already.
     pub kde_scheme_files: Vec<(Scheme, KdeSchemeFile)>,
+    /// KDE: whether kdeglobals' `[Icons] Theme` is written empty, which
+    /// names no theme and hides a name in the files below it ([`icon_theme`]
+    /// is then `None`): Qt reports the theme `hicolor` and draws the icons of
+    /// its fallback, `breeze`, in their files' own colours (kde-more.md K548,
+    /// K726, measured).
+    ///
+    /// [`icon_theme`]: Self::icon_theme
+    pub kde_icon_theme_empty: bool,
     /// The pointer cursor theme.
     pub cursor_theme: Option<Arc<str>>,
     /// The pointer cursor's size, in logical pixels.
@@ -165,7 +173,7 @@ pub struct SystemOverrides {
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
-    /// under KDE, negative where it is).
+    /// under KDE, 0 where it is negative, as Qt acts on it).
     pub double_click_distance_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc

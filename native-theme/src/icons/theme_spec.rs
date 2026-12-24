@@ -21,6 +21,14 @@ pub struct IconThemeSpec {
     pub theme_explicit: bool,
     /// The icon sizes.
     pub sizes: IconSizes,
+    /// Whether the platform draws the classes of an icon's
+    /// `current-color-scheme` style sheet in the theme's colours
+    /// ([`IconColors::from_theme`](crate::icons::IconColors::from_theme)):
+    /// `Some(false)` where it draws them in the colours the icon's file
+    /// gives (`kde-breeze` under an empty `[Icons] Theme`, kde-more.md K726);
+    /// `None` where no source states it.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub follows_scheme: Option<bool>,
 }
 
 /// The icon sizes, in logical pixels; each is `None` where unstated.

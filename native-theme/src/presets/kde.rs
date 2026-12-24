@@ -2277,6 +2277,16 @@ const SLIDER_THUMB_FOCUS_OFFSET: f32 = -SLIDER_THUMB_BORDER_WIDTH / 2.0;
 // `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0)
 const ICON_SET: IconSet = IconSet::Freedesktop;
 
+/// The icon theme whose icons Qt draws where kdeglobals' `[Icons] Theme` is
+/// written empty (`SystemOverrides::kde_icon_theme_empty`), in their files'
+/// own colours.
+// `icons.theme`, `icons.follows_scheme` under an empty `Theme=`: kde-more.md K548 (measured): Qt
+// reports `hicolor` and its fallback `breeze` in every run; K726 (measured, probe Q29, dark): the
+// monochrome icons drawn #232629 on the window's #202326, breeze's own glyphs, whose pixmaps
+// differ from breeze-dark's, where `Theme=breeze`, `Theme=breeze-dark` and no line all draw the
+// same #fcfcfc glyphs; the light scheme under an empty `Theme=` not measured
+const EMPTY_ICON_THEME_FALLBACK: &str = "breeze";
+
 /// A toolbar icon's size.
 // `defaults.icon_sizes.toolbar`: platform-facts.md (§2.1.8): KIconLoader's MainToolbar 22, Small
 // 16, Desktop 48, Dialog 32 and Panel 48, Breeze's sizes
@@ -2422,7 +2432,9 @@ const DOUBLE_CLICK_DISTANCE_PX: f32 = 5.0;
 // steps) / steps`) (breezeanimationdata.h at breeze v6.8.4; measured, design run 8 and 9: 0.1,
 // 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same); K516 (measured): the key
 // sets them, 5, 10 and 20 on a check box's and a field's fades; K524, K525 (measured): on a
-// push button's leaving fades too, the falling value rounded down, fitted to the recorded frames
+// push button's leaving fades too, the falling value rounded down, fitted to the recorded frames;
+// K722 (measured, probe Q29): a scroll bar's handle, a header section and a spin box's arrow fade
+// in multiples of 1 / steps, a tool button's hover comes at once and its leaving fade is stepped
 const ANIMATION_STEPS: u16 = 10;
 
 /// Breeze's animation of its Qt Widgets controls: 100 ms, linear, shown in
@@ -6554,9 +6566,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 s.other_scheme_icon_sizes,
             ))
         });
+    // Where `[Icons] Theme` is written empty: the fallback's icons in their files' colours.
+    let empty_theme = other_scheme.is_none()
+        && system.is_some_and(|s| s.icon_theme.is_none() && s.kde_icon_theme_empty);
     let (icon_theme, icon_sizes) = other_scheme
         .or_else(|| system.and_then(|s| Some((s.icon_theme.clone()?, s.icon_sizes))))
-        .unwrap_or_else(|| (Arc::from(c.icon_theme), None));
+        .unwrap_or_else(|| {
+            let preset = if empty_theme {
+                EMPTY_ICON_THEME_FALLBACK
+            } else {
+                c.icon_theme
+            };
+            (Arc::from(preset), None)
+        });
     let icon_size = |pick: fn(&IconSizes) -> Option<f32>, preset: f32| {
         icon_sizes.as_ref().and_then(pick).unwrap_or(preset)
     };
@@ -6590,6 +6612,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 Some(icon_size(|s| s.dialog, ICON_DIALOG)),
                 Some(icon_size(|s| s.panel, ICON_PANEL)),
             ),
+            follows_scheme: empty_theme.then_some(false),
         },
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
@@ -7659,9 +7682,10 @@ fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
 /// (K516, K524, K527: a check box's, a field's and a slider handle's
 /// fades and a push button's leaving hover and focus line in multiples of 1 /
 /// steps at 5, 10 and 20 steps, at the factor 1 and 0.5, their duration
-/// unchanged; K526: 1 one jump), linear where it is 0 (K526: 0, -3 and -5
-/// not digitized); else [`ANIMATION_STEPS`]. A tab bar's two animations are
-/// not digitized (K49).
+/// unchanged; K526: 1 one jump; K722: a scroll bar's handle, a header
+/// section, a spin box's arrow and a tool button's leaving fade at 5 and 10),
+/// linear where it is 0 (K526: 0, -3 and -5 not digitized); else
+/// [`ANIMATION_STEPS`]. A tab bar's two animations are not digitized (K49).
 fn breeze_steps(system: Option<&SystemOverrides>) -> Timing {
     match system.and_then(|s| s.kde_style_animation_steps) {
         Some(0) => Timing::Linear,
