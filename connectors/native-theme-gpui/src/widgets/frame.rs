@@ -26,7 +26,9 @@ use gpui::{
     StyleRefinement, Styled, Window, canvas, div, point, px,
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
-use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
+use native_theme::{
+    PartClip, PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState,
+};
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
 use mesh::{DeviceBox, MeshLayer};
@@ -926,6 +928,19 @@ impl Look {
             return Err(Unmapped(home));
         }
         let (sides, stroke) = Self::sides_of(part, radii, home)?;
+        let inset = match part.stroke_inset {
+            Some(inset) if !inset.is_finite() => return Err(Unmapped(home)),
+            inset => inset,
+        };
+        // A clip that cuts a line is not drawn here: the line would keep
+        // what lies outside the box (`PartStyle::clip`).
+        for (_, width) in sides.into_iter().flatten() {
+            if clipped_band(width, inset, part.clip, home)?
+                != clipped_band(width, inset, None, home)?
+            {
+                return Err(Unmapped(home));
+            }
+        }
         if !part.opacity.is_finite() {
             return Err(Unmapped(home));
         }
@@ -952,10 +967,7 @@ impl Look {
             motion: Motion::drawn(part.transition),
             by_fades: part.stated_fades().is_some(),
             fine: false,
-            inset: match part.stroke_inset {
-                Some(inset) if !inset.is_finite() => return Err(Unmapped(home)),
-                inset => inset,
-            },
+            inset,
             home,
         })
     }
@@ -1419,6 +1431,41 @@ pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
         a: colour.a * (width.max(0.0) * scale).min(1.0),
         ..colour
     }
+}
+
+/// What `clip` (`PartStyle::clip`) leaves of a line `width` wide whose
+/// centre line lies `inset` in from its part's edge, half its width in
+/// where the theme states no inset (the band then starts at the edge): how
+/// far in from the edge the band starts, and how wide it is; `None` where
+/// nothing of it is left. `PartClip::DevicePixelBox` is a mask of whole
+/// device pixels, from the box's edges rounded, halves away from zero: a
+/// pixel outside it gets nothing, one inside keeps the band's own coverage,
+/// what lies past a fractional edge too. gpui lays a box's edges on whole
+/// device pixels (rounded before it is painted, [`snapped`]), where the
+/// mask's edge is the box's, so the mask leaves the band from the edge in.
+/// Where KDE's edge falls inside a device pixel, its pixel there holds what
+/// the band covers of it on both sides of the edge (KQ-30.2: 0.875 at
+/// 1.25), a place gpui's layout does not give. Without a clip the
+/// band is whole, starting outside the edge where the inset is less than
+/// half the width. A clip this crate does not know is not mapped.
+pub(super) fn clipped_band(
+    width: f32,
+    inset: Option<f32>,
+    clip: Option<PartClip>,
+    home: &'static str,
+) -> Mapped<Option<(f32, f32)>> {
+    let width = width.max(0.0);
+    let start = match inset {
+        Some(inset) => inset - width / 2.0,
+        None => 0.0,
+    };
+    let end = start + width;
+    let start = match clip {
+        None => start,
+        Some(PartClip::DevicePixelBox) => start.max(0.0),
+        Some(_) => return Err(Unmapped(home)),
+    };
+    Ok((end > start).then_some((start, end - start)))
 }
 
 /// Where a straight line a pen draws lies across its length, and how strong,

@@ -336,10 +336,29 @@ impl TableLook {
             section_lines(view)?,
             section_lines(view | WidgetState::SELECTED)?,
         ];
+        // The line the cell's overlay draws from its edge in, what the
+        // part's clip leaves of it (kde-more.md K217, K449: Breeze's pen of
+        // 1 on the cell's edge, its inner half left where the edge lies on
+        // a whole device pixel, as gpui lays it); not mapped where that
+        // starts inside the edge or reaches outside, which a border cannot
+        // draw.
         let edge = |state: WidgetState| {
+            let home = "list.highlight";
             let part = l.highlight(table(state));
-            let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0)?;
-            Some((crate::state_stroke_color_of(&part)?, px(width)))
+            let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0);
+            let colour = crate::state_stroke_color_of(&part);
+            let (Some(width), Some(colour)) = (width, colour) else {
+                return Ok(None);
+            };
+            let inset = match part.stroke_inset {
+                Some(inset) if !inset.is_finite() => return Err(crate::Unmapped(home)),
+                inset => inset,
+            };
+            match super::frame::clipped_band(width, inset, part.clip, home)? {
+                None => Ok(None),
+                Some((0.0, wide)) => Ok(Some((colour, px(wide)))),
+                Some(_) => Err(crate::Unmapped(home)),
+            }
         };
         let hover_fill = |state: WidgetState| {
             let part = l.highlight(table(state | WidgetState::HOVER));
@@ -350,7 +369,7 @@ impl TableLook {
             Ok::<_, crate::Unmapped>(RowLook {
                 fill: crate::fill_of(&l.highlight(table(state)), "list.highlight")?,
                 hover_fill: hover_fill(state)?,
-                hover_edge: edge(state | WidgetState::HOVER),
+                hover_edge: edge(state | WidgetState::HOVER)?,
                 text: crate::text_color_of(&l.item_label(table(state))),
             })
         };
@@ -363,7 +382,7 @@ impl TableLook {
         let cell_hover = |state: WidgetState| {
             Ok::<_, crate::Unmapped>(CellHover {
                 fill: hover_fill(state)?,
-                edge: edge(state | WidgetState::HOVER),
+                edge: edge(state | WidgetState::HOVER)?,
             })
         };
         let ground = |state: WidgetState| {

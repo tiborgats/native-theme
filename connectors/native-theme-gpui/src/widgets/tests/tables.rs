@@ -1542,12 +1542,16 @@ fn a_table_row_draws_each_state(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-more.md K217 (measured): the line under the pointer is half of
-/// Breeze's 1 px pen, the half its clip leaves, over the fill: #8fd0f2 at
-/// scale 1, where half the line's alpha falls on the whole pixel, and
-/// #58b9ec at scale 2, its one device pixel (light). The fill, #c4e6f8,
-/// covers the hovered cell alone; the cell beside it keeps the view's
-/// white ground (K275 (1): the table's hover is the cell's).
+/// kde-more.md K217, K449 (measured): kde-breeze states the hovered cell's
+/// line as Breeze's pen of 1 on the cell's edge (inset 0) cut by the
+/// cell's device-pixel box (`PartStyle::clip`), which leaves its inner
+/// half, over the fill: #8fd0f2 at scale 1, where half the line's alpha
+/// falls on the whole pixel, #58b9ec at scale 2, its one device pixel, and
+/// K217's scale row's #9bd5f3 at 0.75 and #a9dbf5 at 0.5 (light), the
+/// pixels core's `a_table_cell_laid_under_its_clip_shows_the_measured_edge_pixels`
+/// lays. The fill, #c4e6f8, covers the hovered cell alone; the cell beside
+/// it keeps the view's white ground (K275 (1): the table's hover is the
+/// cell's).
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
@@ -1557,8 +1561,25 @@ fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
         borderless: true,
         ..PartedOptions::default()
     };
-    let (_, cx) = parted_window(cx, |_| {}, options);
-    for (scale, want) in [(1.0_f32, 0x8fd0f2), (2.0, 0x58b9ec)] {
+    let (r, cx) = parted_window(cx, |_| {}, options);
+    let cell = r
+        .list
+        .highlight(table_query(native_theme::WidgetState::HOVER));
+    assert_eq!(
+        (crate::stroke_width_of(&cell), cell.stroke_inset, cell.clip),
+        (
+            Some(1.0),
+            Some(0.0),
+            Some(native_theme::PartClip::DevicePixelBox)
+        ),
+        "precondition: kde-breeze states the whole pen on the edge, cut by the cell's box"
+    );
+    for (scale, want) in [
+        (1.0_f32, 0x8fd0f2),
+        (2.0, 0x58b9ec),
+        (0.75, 0x9bd5f3),
+        (0.5, 0xa9dbf5),
+    ] {
         cx.simulate_scale_factor_change(scale);
         redraw(cx);
         let cell = bounds(cx, PARTED_CELLS[0][0]);
