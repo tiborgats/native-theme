@@ -2572,6 +2572,14 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       checked: K904, K905, K162. Run: the next probe, an editable `QComboBox` focused by Tab and by a click,
       light and dark, 1, 1.25, 1.5 and 2, the band's radius fitted in steps of 0.1 over the whole corner; then
       kde-breeze's radius and trigger from it; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K806) widgets/input.rs, `CaretTyping::SolidUntilRelease` past the blink's half period: K806
+      read the caret of a `QLineEdit` held solid for keys held up to 450 ms, so whether a key held longer than the
+      blink's shown time (`caret.blink_on_ms`) and released before its first repeat still shows the caret is not known
+      (the review names 500 ms and a 600 ms repeat delay; not verified here); the gpui connector restarts the blink at
+      the press and at the release (`typing_keeps_the_caret`), which hides the caret then (the gpui lane's review of
+      round 28, a question; kept as it is by the coordinator). Crate: native-theme; size S; checked: K806. Run: probe
+      Q42, a `QLineEdit` with a key held past the blink's shown time and released before its repeat, the caret read
+      every 16 ms, light, at 1; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
@@ -3012,53 +3020,15 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (`widgets/date_field.rs`), under it elsewhere; a button's menu opens at the press only under `menu.interaction`
       (`widgets/menu.rs` `ButtonMenu::pressed`), at the click elsewhere (test
       `without_qmenu_a_buttons_menu_opens_at_the_click`). The probes stay for kde-breeze.
-- [ ] [error 0.8.3] (gpui audit, row 1, `reviews/audit-none-gpui.md`) The gpui connector's check box, radio button,
-      switch and segmented control take no Enter, which goes on to the dialog (K177, K234), under every preset
-      (`widgets/checkbox.rs` `space_only`, `widgets/switch.rs`, `widgets/segmented.rs`). Left: a datum for these
-      controls' interaction (core), then the rule only where it is stated; under `None` gpui-base's own, Enter and
-      Space each acting (gpui-base 1.0.0 tests `enter_and_space_each_emit_once`,
-      `enter_and_space_report_one_native_keyboard_activation_each`). Crates: native-theme, gpui; size S; checked:
-      the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 2) The gpui connector draws a push button, a tag's button, a segment and a check
-      box pressed while Space is held, Escape lifting it and the key's repeat ignored (K177, K166), under every
-      preset (`widgets/button.rs` `SpaceHold`, `space_held`, `space_held_row`). Left: a datum (core), then the rule
-      only where it is stated; under `None` gpui's own, the click at Enter's or Space's release and no pressed look
-      from a key (gpui 0.3.0 `elements/div.rs`). Built with M3's push-button keys once the datum exists. Crates:
-      native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 3) Inside the gpui connector's dialog Enter presses the focused push button or
-      link instead of accepting the dialog (K234), under every preset (`widgets/keys.rs` `BUTTON`, `LINK`). Left: a
-      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base's dialog, Enter
-      `Confirm` and Escape `Cancel` (gpui-base 1.0.0 `dialog.rs` `init`). Crates: native-theme, gpui; size S;
-      checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 4) In the gpui connector's dialog Control+Enter accepts from anywhere, a text area
-      included (K585, K586), under every preset (`widgets/keys.rs` `DIALOG`, `widgets/overlay.rs`). Left: the
-      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base binds Enter and
-      Escape alone. Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 5) The gpui connector's dialog puts the focus on its first control, or on the
-      accepting button where that control is a push button, keeps it on the dialog where only the close button is
-      there, and orders Tab as the body, the buttons, the close button (K234), under every preset
-      (`widgets/overlay.rs` `enter`, the body's `tab_group`). Left: the dialog interaction datum (core), then the
-      rule only where it is stated; under `None` gpui-component's dialog, the focus on the first focusable control
-      (its test `opening_keeps_focus_the_application_chose`). Crates: native-theme, gpui; size S; checked: the
-      audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 6) The gpui connector's dialog closes at the release outside of a press that came
-      down outside too (K189), under every preset (`widgets/overlay.rs`, the scrim's handlers). Left: the dialog
-      interaction datum (core), then the rule only where it is stated; under `None` gpui-base's backdrop, closing at
-      the press (`dialog.rs`, `on_any_mouse_down`). Crates: native-theme, gpui; size S; checked: the audit; release
-      in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 7) The gpui connector's dialog's close button shows `window-close-symbolic` at
-      rest and `window-close` hovered or pressed (K136, K191), under every icon set (`widgets/overlay.rs`
-      `close_button`, `swapped`). Left: a datum or an icon role (core), then the swap only where it is stated; under
-      `None` gpui-component's `IconName::Close`. Crates: native-theme, gpui; size S; checked: the audit; release in
-      the sorting: 0.8.3.
 - [ ] [error 0.8.3] (gpui audit, row 9) The gpui connector's date field lays the whole `KDateComboBox` and `KDatePicker`
       and takes their keys (K235, K187, K268, K272) where the theme states `calendar.table_placement` for the grid's
       look alone (`widgets/date_field.rs` `DateField`, `grid_key`, `field_key`; `widgets/keys.rs` `DATE_FIELD`).
       Left: a datum for the picker's layout and keys (core: a wider `calendar.table_placement` or a
       `calendar.interaction`), then the rule only where it is stated; under `None` gpui-component's `DatePicker`
       (Enter, Escape, Delete, Backspace) and gpui-base's `Calendar::handle_key` (the arrows, Home and End, Page Up and
-      Page Down a month, with Shift a year). Crates: native-theme, gpui; size M; checked: the audit; release in the
-      sorting: 0.8.3.
+      Page Down a month, with Shift a year). The today button's `go-jump-today` is a freedesktop name with no icon
+      role, so under every other set the today button is not shown (the review of round 28, S4). Crates:
+      native-theme, gpui; size M; checked: the audit; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (gpui audit, row 10) The gpui connector's tab bar selects with Left and Right, stopping at the
       ends, and with Home and End (K231, K164) wherever the focus stays on the selected tab
       (`widgets/tab_bar.rs` `keys_select`, gated by the data's shape). Left: a `QTabBar` datum (core), then the rule
@@ -6427,6 +6397,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as
       the combo box's keys (L237). Crate: connectors; size M; checked: K243; design run 15, Q8. Run: the same
       steps on each platform; release in the sorting: 0.8.4.
+      *gpui round 28 (2026-12-24):* gpui no longer keeps them under every theme: its number field takes Page Up,
+      Page Down and the step modifier only where `input.interaction` is stated (kde-breeze), gpui-base's
+      `NumberInput` stepping by one with Up and Down elsewhere (K264's gate, 1f0636174). Left: egui's and iced's.
 - [ ] [toolkit] (limits, design run 15: A number is shown and read with `.` unless the application gives its
       separator) the connectors' number field, its decimal separator: A number is shown and read with `.`
       unless the application gives its separator. The model has no number locale: KDE's Qt writes and reads a

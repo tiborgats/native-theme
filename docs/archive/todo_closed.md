@@ -3199,6 +3199,85 @@ and many have since drifted, as the archive's [README](README.md) warns.
       year's and month's back buttons hold `arrow-right-double` and `arrow-right`, the on buttons `arrow-left` and
       `arrow-left-double`); `the_names_end_follows_k334_at_every_scale` and
       `right_to_left_the_calendar_is_mirrored` rerun, passing.
+- [x] [error 0.8.3] (gpui audit, row 1, `reviews/audit-none-gpui.md`) The gpui connector's check box, radio button,
+      switch and segmented control take no Enter, which goes on to the dialog (K177, K234), under every preset
+      (`widgets/checkbox.rs` `space_only`, `widgets/switch.rs`, `widgets/segmented.rs`). Left: a datum for these
+      controls' interaction (core), then the rule only where it is stated; under `None` gpui-base's own, Enter and
+      Space each acting (gpui-base 1.0.0 tests `enter_and_space_each_emit_once`,
+      `enter_and_space_report_one_native_keyboard_activation_each`). Crates: native-theme, gpui; size S; checked:
+      the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* `space_only` keeps Enter from a check box, radio, switch
+      and segment only where `button.interaction` states `QAbstractButton` (`button::qbutton`, core round 65);
+      elsewhere gpui-base's controls toggle on Enter and Space. Test `under_adwaita_enter_toggles`, seen failing
+      with the gate forced on.
+- [x] [error 0.8.3] (gpui audit, row 2) The gpui connector draws a push button, a tag's button, a segment and a check
+      box pressed while Space is held, Escape lifting it and the key's repeat ignored (K177, K166), under every
+      preset (`widgets/button.rs` `SpaceHold`, `space_held`, `space_held_row`). Left: a datum (core), then the rule
+      only where it is stated; under `None` gpui's own, the click at Enter's or Space's release and no pressed look
+      from a key (gpui 0.3.0 `elements/div.rs`). Built with M3's push-button keys once the datum exists. Crates:
+      native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* the Space hold (`SpaceHold`, `space_held`,
+      `space_held_row`) of a push button, a tag, a segment and a check box, and a button's Space click waiting for
+      its armed press, only under `button.interaction` `QAbstractButton`; elsewhere gpui's keyboard click and no
+      pressed look from a key. Test `under_adwaita_space_held_draws_no_press`, seen failing with the gate forced
+      on.
+- [x] [error 0.8.3] (gpui audit, row 3) Inside the gpui connector's dialog Enter presses the focused push button or
+      link instead of accepting the dialog (K234), under every preset (`widgets/keys.rs` `BUTTON`, `LINK`). Left: a
+      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base's dialog, Enter
+      `Confirm` and Escape `Cancel` (gpui-base 1.0.0 `dialog.rs` `init`). Crates: native-theme, gpui; size S;
+      checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* `keys::button(qt)` and the link's `NativePresses` claim
+      Enter only under `button.interaction`; elsewhere Enter on a focused button of a dialog is the dialog's
+      `Confirm`, and gpui-component's button in gpui-component's dialog leaves it to the dialog. Tests
+      `under_adwaita_the_dialog_is_gpui_components` (the Enter on the rejecting button accepts) and
+      `enter_presses_a_button_of_ours_in_components_dialog` (without a theme, Enter twice the dialog's).
+- [x] [error 0.8.3] (gpui audit, row 4) In the gpui connector's dialog Control+Enter accepts from anywhere, a text area
+      included (K585, K586), under every preset (`widgets/keys.rs` `DIALOG`, `widgets/overlay.rs`). Left: the
+      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base binds Enter and
+      Escape alone. Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* the dialog takes `keys::DIALOG`, Control with Enter, only
+      under `dialog.interaction` `QDialog` (`overlay::qdialog`). Test
+      `under_adwaita_the_dialog_is_gpui_components` (Control with Enter in a text field accepts nothing). Under
+      kde-breeze core round 66's `KirigamiDialog` will take its place, and its rules then follow.
+- [x] [error 0.8.3] (gpui audit, row 5) The gpui connector's dialog puts the focus on its first control, or on the
+      accepting button where that control is a push button, keeps it on the dialog where only the close button is
+      there, and orders Tab as the body, the buttons, the close button (K234), under every preset
+      (`widgets/overlay.rs` `enter`, the body's `tab_group`). Left: the dialog interaction datum (core), then the
+      rule only where it is stated; under `None` gpui-component's dialog, the focus on the first focusable control
+      (its test `opening_keeps_focus_the_application_chose`). Crates: native-theme, gpui; size S; checked: the
+      audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* `overlay::enter` skips the close button and goes on to
+      the accepting button only under `QDialog`; elsewhere the focus goes to the first Tab stop, as gpui-
+      component's `Root::schedule_initial_focus`. An Enter held since the dialog opened is dropped only under
+      `QDialog` too. The Tab order (body, buttons, close button) is gpui-component's own as well, the close button
+      painted last (its test `opening_focuses_the_first_button`). Test
+      `under_adwaita_the_dialog_is_gpui_components`, seen failing with the gate forced on.
+- [x] [error 0.8.3] (gpui audit, row 6) The gpui connector's dialog closes at the release outside of a press that came
+      down outside too (K189), under every preset (`widgets/overlay.rs`, the scrim's handlers). Left: the dialog
+      interaction datum (core), then the rule only where it is stated; under `None` gpui-base's backdrop, closing at
+      the press (`dialog.rs`, `on_any_mouse_down`). Crates: native-theme, gpui; size S; checked: the audit; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* the scrim closes at the release of a press outside only
+      under `QDialog` (K189); elsewhere at the left press, as gpui-base's backdrop does (`dialog.rs`,
+      `on_any_mouse_down`). Test `under_adwaita_the_dialog_is_gpui_components`.
+- [x] [error 0.8.3] (gpui audit, row 7) The gpui connector's dialog's close button shows `window-close-symbolic` at
+      rest and `window-close` hovered or pressed (K136, K191), under every icon set (`widgets/overlay.rs`
+      `close_button`, `swapped`). Left: a datum or an icon role (core), then the swap only where it is stated; under
+      `None` gpui-component's `IconName::Close`. Crates: native-theme, gpui; size S; checked: the audit; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (the datums decision §12; gpui round 29):* `window-close-symbolic` and `window-close`
+      are freedesktop names, which `ByName` resolves only where `icons.set` is the freedesktop set, so the swap
+      stands only there; under every other set the close button is `IconRole::WindowClose`'s icon, else gpui-
+      component's. Test `under_another_set_the_close_icons_are_the_roles` (Material's set, the icon theme holding
+      both files).
+- [x] [error 0.8.3] (gpui audit, row 8) The gpui connector's message close button (`dialog-close`, K191), tag
+      remove button (`edit-delete-remove`) and date field today button (`go-jump-today`) take Breeze's icon file
+      names before the role. Filed by the round 28 review's S4, not in docs/todo.md before.
+  *Closed 2026-12-24, already built (the datums decision §12; gpui round 29):* these are freedesktop names, which
+      `ByName::icon_name` returns only for `IconSet::Freedesktop`, and `flat_tool` falls back to
+      `IconRole::WindowClose`; under every other set the role's icon is drawn. Test
+      `under_another_set_the_close_icons_are_the_roles` (Material's set: no `dialog-close` on the message's close
+      button). `go-jump-today` has no role: the row 9 entry says so.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
