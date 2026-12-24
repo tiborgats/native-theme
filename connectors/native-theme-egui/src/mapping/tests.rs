@@ -3401,6 +3401,40 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
     Ok(())
 }
 
+/// Review AG, minor 1 (K252): a side line narrower than a device pixel is one pixel at Qt's thin
+/// pen's share of its alpha only where the theme states `layout.raster_rule` `QtRaster`, else at
+/// its width times the scale: a 1-point top line at 0.7, the two shares apart.
+#[test]
+fn a_thin_side_line_takes_qts_share_where_the_theme_states_the_raster_rule()
+-> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{InputRule, RasterRule, WidgetPatchMap};
+    let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
+    let colour = super::to_color32(LINE);
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+        native_theme::InputPatch::new().rule(
+            InputRule::new().field(PartPatch::new().stroke(one_side(0, 1.0, StrokeAlign::Inside))),
+        ),
+    ));
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let part = r.input.field(WidgetState::NONE);
+    let s = 0.7_f32;
+    let pen = crate::pixels::ThinPen::at(0.0, 1.0, s).ok_or("a thin pen at 0.7")?;
+    let fill = |raster| {
+        let shapes = super::edge_shapes(field, &part, (s, raster));
+        match shapes.as_slice() {
+            [egui::Shape::Rect(rect)] => Ok(rect.fill),
+            other => Err(format!("{raster:?}: {other:?}")),
+        }
+    };
+    let (qt, own) = (colour.gamma_multiply(pen.share), colour.gamma_multiply(s));
+    assert_ne!(qt, own, "else this proves nothing");
+    assert_eq!(fill(Some(RasterRule::QtRaster))?, qt, "QtRaster");
+    assert_eq!(fill(None)?, own, "unstated");
+    Ok(())
+}
+
 /// `input_frame` on a field whose line is on one side, which no one `egui::Stroke` holds: a
 /// frame with no stroke, as egui's frame would draw the line on every side, whose margin is the
 /// field's padding on each side plus that side's line, so the caller paints the line with
@@ -3632,6 +3666,8 @@ fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::er
         .resolve(&ThemeContext::light());
     let part = r.input.field(WidgetState::NONE);
     let ctx = egui::Context::default();
+    // Qt's pass where the installed theme states `layout.raster_rule` `QtRaster`, as kde-breeze
+    crate::install_tests::preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     let mut input = egui::RawInput::default();
     if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
         viewport.native_pixels_per_point = Some(1.0);

@@ -384,7 +384,7 @@ pub(crate) fn bare_context() -> egui::Context {
 /// Review AA, S3: the first install raises `Options::max_passes` to three from any fewer (1 to
 /// 3) and keeps more (5); a value the application sets after the first install is never touched
 /// again: not by installing the same atlas again, another atlas, or one after
-/// `ThemeAtlas::clear`.
+/// `ThemeAtlas::clear`. N1: only an atlas whose theme states Qt's item view raises them.
 #[test]
 fn the_first_install_alone_raises_the_passes() -> TestResult {
     let passes = |n: usize| std::num::NonZeroUsize::new(n).ok_or("a count of passes");
@@ -409,6 +409,18 @@ fn the_first_install_alone_raises_the_passes() -> TestResult {
     ThemeAtlas::clear(&ctx);
     breeze.install(&ctx);
     assert_eq!(ctx.options(|o| o.max_passes), one, "after clear");
+    // adwaita states no Qt item view (`list.interaction` `None`): its install leaves the
+    // passes, and the first install of one that states it raises them
+    let ctx = bare_context();
+    ctx.options_mut(|o| o.max_passes = one);
+    adwaita.install(&ctx);
+    assert_eq!(ctx.options(|o| o.max_passes), one, "adwaita");
+    breeze.install(&ctx);
+    assert_eq!(
+        ctx.options(|o| o.max_passes),
+        passes(3)?,
+        "kde-breeze after adwaita"
+    );
     Ok(())
 }
 

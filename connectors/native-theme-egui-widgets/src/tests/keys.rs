@@ -119,7 +119,7 @@ fn space_presses_a_button_and_its_release_clicks_it() -> TestResult {
 }
 
 /// Escape while Space holds a button lets it go, unclicked, and the button keeps the focus and
-/// uses the Escape (`QAbstractButton::keyPressEvent`), where egui takes the focus away on it
+/// uses the Escape (not measured: `keys`' module doc), where egui takes the focus away on it
 /// (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`); the focus leaving does the same, but
 /// the focus is gone.
 #[test]
@@ -159,7 +159,7 @@ fn escape_or_the_focus_leaving_cancels_a_held_button() -> TestResult {
 }
 
 /// The window losing the focus while Space holds a button cancels the press
-/// (`QAbstractButton::focusOutEvent`): a later release clicks nothing; so does a release that
+/// (not measured: `keys`' module doc): a later release clicks nothing; so does a release that
 /// went to another window, Space no longer down when the window has the focus again.
 #[test]
 fn the_window_losing_the_focus_cancels_a_held_button() -> TestResult {

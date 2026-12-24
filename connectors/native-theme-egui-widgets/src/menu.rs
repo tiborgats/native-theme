@@ -16,8 +16,8 @@ use native_theme_egui::egui::containers::menu::{
 };
 use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
-    ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
+    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
+    PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
@@ -130,9 +130,11 @@ impl<'a> Row<'a> {
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
 /// no click and no focus. egui fades it by `Visuals::disabled_alpha`, once, a part apart for
 /// which the theme states another colour or opacity than at rest, which is drawn as stated.
-/// Return on it clicks it and closes every menu of its chain, and Space does nothing, as a
-/// `QMenu`'s (K577; egui clicks on both and keeps the menu open). With no atlas installed it is
-/// egui's own: a `Button`, a `Checkbox` or a `RadioButton`.
+/// Where the theme states `menu.interaction` `QMenu`, Return on it clicks it and closes every
+/// menu of its chain, and Space does nothing, as a `QMenu`'s (K577; egui clicks on both and keeps
+/// the menu open), and the menu has one highlighted row the pointer and the keys share (K225);
+/// where it states none, its keys and focus are egui's. With no atlas installed it is egui's own:
+/// a `Button`, a `Checkbox` or a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
     row: Row<'a>,
@@ -216,7 +218,7 @@ impl egui::Widget for Item<'_> {
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
-        if by_key && ThemeAtlas::from_ctx(ui.ctx()).is_some() {
+        if by_key && q_menu_in(ui.ctx()) {
             ui.close();
         }
         if mnemonic::moved(ui.ctx(), response.id) {
@@ -242,7 +244,9 @@ impl egui::Widget for Item<'_> {
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key that opens a submenu
 /// (Right, Left from right to left, and Enter), or where it is open; Space and an arrow that
 /// focuses its row open nothing, and Escape in it closes it alone, as a `QMenu`'s (K573, K576,
-/// K578: egui opens it on both and closes every menu on Escape).
+/// K578: egui opens it on both and closes every menu on Escape), where the theme states
+/// `menu.interaction` `QMenu`; where it states none, the focus opens it and Escape closes every
+/// menu, as egui's.
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -321,10 +325,13 @@ impl<'a> SubMenu<'a> {
                 )
             })
         });
-        let (clicked, focused) = (response.clicked(), response.has_focus() && keyed);
+        // under egui's own model ([`q_menu`]) the focus opens it, as egui's submenu opens
+        let qt = q_menu(r);
+        let focused = response.has_focus() && (keyed || !qt);
+        let clicked = response.clicked();
         // egui opens a closed submenu whose row the arrows have focused; with the pointer off
         // the row nothing else can open it in this pass
-        let arrowed = response.has_focus() && !on_row(ui, &response);
+        let arrowed = qt && response.has_focus() && !on_row(ui, &response);
         let mut call = open || clicked || focused || (rested && !arrowed);
         let mut next = false;
         if !open {
@@ -541,6 +548,23 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
     }
 }
 
+/// Whether `r` runs a menu and its bar as `QMenu` and `QMenuBar` (`menu.interaction` `QMenu`):
+/// one highlighted row the pointer and the keys share, Home, End, the page keys, Return and
+/// Escape as a `QMenu`'s, the letters in an open menu, Space and an arrow opening no submenu,
+/// Return closing every menu, Left and Right round the bar's titles, a title with no entries and
+/// a right press on the bar ([`Item`], [`SubMenu`], [`BarTitle`]). Where it is `None` a menu is
+/// egui's own in its keys and focus, a pointer's highlight and a focus's apart, and binds no key
+/// of a platform; the theme's waits (`timings.menu_hover_open_ms`, `menu_hover_close_ms`) and
+/// the place and dismissal of a context menu stay their own data's.
+fn q_menu(r: &ResolvedTheme) -> bool {
+    r.menu.interaction == Some(MenuInteraction::QMenu)
+}
+
+/// [`q_menu`] of the theme installed in `ctx`; `false` without an atlas.
+fn q_menu_in(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| atlas.resolved(ctx).is_some_and(q_menu))
+}
+
 /// A title of a menu bar: egui's `MenuButton`, in the theme's `menu_bar.item(OPEN)` and
 /// `menu_bar.item_label(OPEN)` while its menu shows.
 ///
@@ -557,7 +581,8 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// the next title alike (K575). In its menu Home and End go to the first and the last row that
 /// can be chosen, Page Up and Page Down from a row too, and Return with no row in focus to the
 /// first (K574, K577). On the bar's empty part a right press leaves its open menu open (K572),
-/// where egui closes a menu at a click of any button.
+/// where egui closes a menu at a click of any button. All that where the theme states
+/// `menu.interaction` `QMenu`; where it states none, the bar's and its menus' keys are egui's.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -653,11 +678,14 @@ impl<'a> BarTitle<'a> {
             let state = title_look(ui, r, last.as_ref(), open);
             let words = r.menu_bar.item_label(state);
             let rtl = r.context.direction == Direction::Rtl;
+            // Left and Right round the bar's titles and the right press on its empty part are
+            // `QMenuBar`'s ([`q_menu`])
+            let qt = q_menu(r);
             let way = last
                 .map(|last| egui::Popup::default_response_id(&last))
-                .filter(|_| open)
+                .filter(|_| open && qt)
                 .and_then(|popup| Bar::way(ui, popup, rtl));
-            let right = open && current::right_clicked_on_bar(ui, bar_rect);
+            let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
@@ -709,13 +737,18 @@ impl<'a> BarTitle<'a> {
     /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu
     /// stop on it as the pointer does: they close that menu and light it, opening nothing, the
     /// bar taking the keys by the same rule, so that the next Left or Right goes on to the title
-    /// beyond, and with a text field focused before the round stops on it (K575). With no atlas
-    /// installed it is egui's own `MenuButton`, its menu empty.
+    /// beyond, and with a text field focused before the round stops on it (K575). All that where
+    /// the theme states `menu.interaction` `QMenu`; where it states none it is [`BarTitle::show`]
+    /// with an empty menu, as egui's own `MenuButton`. With no atlas installed it is egui's own
+    /// `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
             return MenuButton::new(self.laid(ui, None).0).ui(ui, |_| ()).0;
         };
+        if !q_menu(r) {
+            return self.show(ui, |_| ()).0;
+        }
         let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
         let bar_off = mnemonic::bar_off(ui);
@@ -1413,8 +1446,10 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let disabled_here = !enabled && ui.is_enabled();
     let enabled = enabled && ui.is_enabled();
     let rtl = r.context.direction == Direction::Rtl;
-    let pass = if enabled {
+    let pass = if enabled && q_menu(r) {
         current::state(ui, id, arrow, rtl, look::pass_state(ui, id))
+    } else if enabled {
+        look::pass_state(ui, id)
     } else {
         WidgetState::DISABLED
     };

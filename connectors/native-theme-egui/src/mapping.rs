@@ -287,12 +287,20 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// overlap. Each rectangle's edges are rounded to the painter's physical pixels
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
 /// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
-/// one physical pixel wide at that share of its alpha. The sides are straight: a box's
-/// corner radius is not followed. For a box whose stroke egui cannot draw as one, so that
-/// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
-/// application paints itself.
+/// one physical pixel wide at that share of its alpha, by Qt's thin pen where the installed
+/// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). The sides
+/// are straight: a box's corner radius is not followed. For a box whose stroke egui cannot draw
+/// as one, so that egui's frame or widget is given none: a line on one side of a field, a panel
+/// or a frame the application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
-    painter.extend(edge_shapes(rect, part, painter.pixels_per_point()));
+    let at = (painter.pixels_per_point(), installed_raster(painter.ctx()));
+    painter.extend(edge_shapes(rect, part, at));
+}
+
+/// The installed theme's `layout.raster_rule`; none where no atlas is installed.
+pub(crate) fn installed_raster(ctx: &egui::Context) -> Option<RasterRule> {
+    let atlas = crate::ThemeAtlas::from_ctx(ctx)?;
+    atlas.resolved(ctx)?.layout.raster_rule
 }
 
 /// How far in from the edge of `part`'s box its fill ends under its stroke, top, right, bottom,
@@ -317,18 +325,25 @@ pub fn fill_insets_of(part: &PartStyle) -> [f32; 4] {
 }
 
 /// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
-/// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10).
+/// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10). A
+/// line narrower than a pixel is one pixel at Qt's thin pen's share of its alpha where `raster`
+/// is `QtRaster`, else at its width times the scale.
 pub(crate) fn edge_shapes(
     rect: egui::Rect,
     part: &PartStyle,
-    pixels_per_point: f32,
+    (pixels_per_point, raster): (f32, Option<RasterRule>),
 ) -> Vec<egui::Shape> {
     use egui::emath::GuiRounding as _;
     let pixel = 1.0 / pixels_per_point;
+    let qt = raster == Some(RasterRule::QtRaster);
     let strokes = edge_strokes_of(part).map(|stroke| {
         stroke.map(
             |line| match crate::pixels::ThinPen::at(0.0, line.width, pixels_per_point) {
-                Some(pen) => egui::Stroke::new(pixel, line.color.gamma_multiply(pen.share)),
+                Some(pen) if qt => egui::Stroke::new(pixel, line.color.gamma_multiply(pen.share)),
+                Some(_) => egui::Stroke::new(
+                    pixel,
+                    line.color.gamma_multiply(line.width * pixels_per_point),
+                ),
                 None => line,
             },
         )

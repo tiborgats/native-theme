@@ -268,11 +268,13 @@ the limit for the mouse too, build the atlas with `keep_click_limit()`.
 A view's key shows the row it reaches in the key's own frame, as KDE's views
 do, which takes egui up to three passes: the key's, one laid at the new scroll,
 and for a row taller than the view one at the offset that shows its top. The
-first `install` into a `Context` raises `Options::max_passes` (egui's own 2) to
-three where it is lower and keeps a higher one. The cost: a frame in which a
+first `install` into a `Context` of an atlas whose theme states Qt's item view
+(`list.interaction` `qt_item_view`, kde-breeze) raises `Options::max_passes`
+(egui's own 2) to three where it is lower and keeps a higher one; an atlas
+whose theme states none leaves it. The cost: a frame in which a
 pass asks to run again (`Context::request_discard`) runs up to three passes in
 place of two; a frame that asks for none still runs one. To keep a value of
-your own, set it after the first `install`
+your own, set it after that first `install`
 (`ctx.options_mut(|o| o.max_passes = …)`): no later `install`, of the same
 atlas or another, and no `ThemeAtlas::clear` touches it again; a row the key
 reaches is then shown a frame later where the passes run out.
@@ -788,6 +790,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   scale 1 as Breeze's Qt lays them, only where the theme states
   `layout.raster_rule` `qt_raster` (kde-breeze; K252, K249). Every other preset
   states none, and egui's own strokes stand there.
+- **Qt's fields and views where the theme states them:** a focused text field
+  in `Role::Input` keeps the focus at Escape only where the theme states
+  `input.interaction` `q_line_edit` (kde-breeze; K264, K270); elsewhere egui's
+  field lets it go. The third pass a frame a view's key takes (K569) is asked
+  only by an atlas whose theme states `list.interaction` `qt_item_view`
+  (kde-breeze); under any other egui's own two stay.
 - **Shared `Style` slots:** egui shares `visuals.extreme_bg_color` (scrollbar
   track, progress bar track, canvas) and `widgets.inactive.bg_fill` (unfocused
   scrollbar thumb, unscoped slider rail and handle, checkbox, radio button);

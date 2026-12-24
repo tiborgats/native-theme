@@ -19,8 +19,8 @@ pub trait NativeThemeResponseExt: sealed::Sealed {
     /// `Response::on_hover_text` shows one, and, as it does, the widget's accessible
     /// description, and its name where it has none (an icon-only button). Where the theme states how long a tooltip stays
     /// (`timings.tooltip_hide_ms`), a long text stays longer, by `timings.tooltip_hide_per_char`
-    /// for each character beyond its first ones (Qt's `QTipLabel::restartExpireTimer`,
-    /// `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K82), a character being a UTF-16 code unit of the text.
+    /// for each character beyond its first ones
+    /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K82), a character being a UTF-16 code unit of the text.
     #[must_use]
     fn on_native_hover_text(self, text: impl Into<egui::WidgetText>) -> Self;
 }

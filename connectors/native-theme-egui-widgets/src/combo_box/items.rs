@@ -6,7 +6,7 @@ use std::cell::Cell;
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui;
 
-use super::{ComboBox, Current, Shown, color, current_key, list_row, popup_id};
+use super::{ComboBox, Current, Shown, color, current_key, list_row, popup_id, q_combo_box_in};
 
 /// A row of a drop-down that knows its rows ([`ComboBox::show_index`],
 /// [`ComboBox::show_editable`]).
@@ -91,7 +91,9 @@ impl ComboBox {
     /// Show the drop-down of the `len` rows of `get`, `selected` the chosen one's number, as
     /// `egui::ComboBox::show_index`; `changed()` where the choice changed in this pass.
     ///
-    /// It knows its rows, so it has the keys of a `QComboBox` where an atlas is installed.
+    /// It knows its rows, so it has the keys of a `QComboBox` where the installed theme states
+    /// `combo_box.interaction` `QComboBox`; where it states none, or no atlas is installed, its
+    /// keys are egui's `ComboBox`'s.
     /// Closed, with the focus: Down and Page Down choose the next row, Up and Page Up the one
     /// before, Home and End the first and the last, a letter the next that starts with it; Space,
     /// Alt+Down and F4 open the list. Open, Up, Down, Home, End and a letter move the highlight,
@@ -121,10 +123,13 @@ impl ComboBox {
         };
         let chosen = Cell::new(*selected);
         let was_open = Cell::new(false);
+        let keyed = q_combo_box_in(ui.ctx());
         let keys = |ctx: &egui::Context, id: egui::Id| {
             let popup = popup_id(id);
             was_open.set(egui::Popup::is_id_open(ctx, popup));
-            let picked = if was_open.get() {
+            let picked = if !keyed {
+                None
+            } else if was_open.get() {
                 hold_focus(ctx, id);
                 let done = open_keys(ctx, popup, &items, Some(chosen.get()));
                 if done.closed {
@@ -145,7 +150,6 @@ impl ComboBox {
                 }
             })
         };
-        let keyed = ThemeAtlas::from_ctx(ui.ctx()).is_some();
         let mut combo = self.selected_text(text(*selected));
         combo.rows = items.iter().map(|item| item.text.clone()).collect();
         if of_colors(&items) {
@@ -163,7 +167,7 @@ impl ComboBox {
         if items.is_empty() {
             close_unseen(ui.ctx(), popup_id(response.id));
         }
-        if was_open.get() && !egui::ComboBox::is_open(ui.ctx(), response.id) {
+        if keyed && was_open.get() && !egui::ComboBox::is_open(ui.ctx(), response.id) {
             close(ui.ctx(), response.id);
         }
         if chosen.get() != *selected {

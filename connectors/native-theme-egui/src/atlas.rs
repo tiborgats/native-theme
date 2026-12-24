@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use native_theme::{LayoutMetrics, ResolvedTheme, Scheme};
+use native_theme::{LayoutMetrics, ListInteraction, ResolvedTheme, Scheme};
 
 use crate::fonts::FontPlan;
 use crate::style::base::sanitised_size;
@@ -790,15 +790,17 @@ impl ThemeAtlas {
     /// first, as a straight line, as its double click. Where the theme states no distance, or one that is negative or not finite
     /// (reported, `Note::ValueSanitised`), the application's stays.
     ///
-    /// **Three passes a frame.** The first `install` into a `Context` raises
+    /// **Three passes a frame.** The first `install` into a `Context` of an atlas whose theme
+    /// states Qt's item view (`list.interaction` `QtItemView`, in either scheme) raises
     /// `Options::max_passes` (egui's own 2) to three where the application has fewer; more are
     /// kept: a view's key shows the row it reaches in the key's own frame, as KDE's view
     /// (kde-more.md K569), which takes egui a pass for the key, one laid at its scroll and, for
     /// a row taller than the view, one at the offset that shows its top. The cost: a frame in
     /// which a pass asks to run again (`Context::request_discard`) runs up to three passes in
-    /// place of two; one that asks for none runs one. To keep a value of its own, the
-    /// application sets it after the first `install`: no later `install` (of this atlas or
-    /// another, after [`ThemeAtlas::clear`] too) touches it again.
+    /// place of two; one that asks for none runs one. An atlas whose theme states no item view
+    /// leaves the passes alone. To keep a value of its own, the application sets it after that
+    /// first `install`: no later `install` (of this atlas or another, after
+    /// [`ThemeAtlas::clear`] too) touches it again.
     ///
     /// **The colour-scheme choice stays egui's.** `install` never touches
     /// `Options::theme_preference`, which is serde-persisted (`egui/src/memory/mod.rs:206`
@@ -851,7 +853,15 @@ impl ThemeAtlas {
         });
         // 4. The install plugin (`egui/src/context.rs:2047`).
         ctx.add_plugin(crate::plugin::NativeThemePlugin::default());
-        crate::plugin::raise_passes(ctx);
+        let item_view = [egui::Theme::Light, egui::Theme::Dark]
+            .into_iter()
+            .any(|theme| {
+                self.resolved_for(theme)
+                    .is_some_and(|r| r.list.interaction == Some(ListInteraction::QtItemView))
+            });
+        if item_view {
+            crate::plugin::raise_passes(ctx);
+        }
         // 5. The icons this crate cached: a recoloured icon has new bytes and a URI of its own,
         //    and egui drops a URI's texture and bytes only when told to (§10.3 step 5).
         crate::icons::forget_icons(ctx);

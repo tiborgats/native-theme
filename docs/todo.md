@@ -2216,6 +2216,18 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       the phone presets' toolkits were not found to draw a mnemonic line (core round 56's report); one is filed if
       one is found. Crate: native-theme; size S; checked: kde-more.md K667 to K673, the test
       `a_patch_states_the_mnemonic_line`; release in the sorting: 0.8.4.
+- [ ] [error 0.8.3] (KDE K637) No datum states that a label whose mnemonic line shows is shaped in pieces split at
+      its mark, the kerning across the mark lost and the pieces kept at Qt's laid-out width (K637, K638): the
+      connectors split it by `typography.mnemonic_underline`'s mode alone (egui-widgets `menu::mnemonic`
+      `Marked::galley`, its `split` being `fonts::mnemonic_line_shown`), so a theme that states a mode and no
+      Qt drawing would take Qt's split. `MnemonicLinePlacement::QtBand` already places the line under "the
+      marked piece" `fonts::qt_mnemonic_pieces` splits off, but states no shaping. Widen `QtBand`'s doc to state
+      that the label is drawn in those pieces (K637) at the unsplit width, kept as K638 reads (from its start, its
+      end or centred), so that the connectors gate the split on `typography.mnemonic_line` `QtBand`; or add a
+      datum of its own. Crate: native-theme, then egui-widgets (gpui's and iced's labels not checked); size S;
+      checked: kde-more.md K637,
+      K638, `typography.rs` (`mnemonic_underline`, `mnemonic_line`), egui-widgets' `menu::mnemonic`, read on
+      `v0.8.3-egui` (egui round AH); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K667) iced: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
       round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
       kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/marked.rs`
@@ -2298,10 +2310,12 @@ data's shape, or under every preset, on the datum.
       `keys.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own
       where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
-      `Pairing`, `Presses`); egui's `plugin::raise_passes` raises the tall row by Ctrl+End (K569) as one of them. Gate
-      it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+- [ ] [error 0.8.3] (KDE K267) The egui showcase's Basic list (`examples/showcase-egui/pages/basic.rs`, the list and
+      `list_keys`) runs Qt's item view under every preset: its keys, `views::Presses`' pairing, the reveal wait, a
+      right or a middle press choosing, a Ctrl+click deselecting and a press giving the focus. Gate it on
+      `list.interaction`, which kde-breeze alone states (core round 57); under `None` the list is press-only, as
+      egui-widgets' table is (a left press chooses, egui's own double click, no key, no focus at a press). Found in
+      egui round AH gating the table. Crate: egui (showcase); size S; checked: `pages/basic.rs`, read on
       `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K267) The iced connector's rows do so under every preset (`widgets/rows.rs` `LastPress`,
       `Candidate`, `list.rs`, `table.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round
@@ -2321,10 +2335,6 @@ data's shape, or under every preset, on the datum.
       (`sidebar.rs`). Gate it on `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's
       own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
       names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K278) egui-widgets' sidebar does so under every preset (`sidebar.rs`). Gate it on
-      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K278) The iced connector's side bar does so under every preset (`side_bar.rs`). Gate it on
       `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
@@ -2343,10 +2353,6 @@ data's shape, or under every preset, on the datum.
       (§6, E4). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where
       it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
       read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
-      on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K555) The iced connector's menu does so under every preset (`widgets/menu.rs`). Gate it on
       `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
       iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`;
@@ -2368,10 +2374,6 @@ data's shape, or under every preset, on the datum.
       `combo_box.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
       Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
       `v0.8.3-gpui`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K185) egui-widgets' combo box does so under every preset (`combo_box.rs`,
-      `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
-      toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
-      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K185) The iced connector's drop-down does so under every preset (`widgets/drop_down.rs`: its
       keys, Down, Up, Page Down, Page Up, Home and End, and its `current` row, the row the pointer was last on;
       checked in core round 57, the sweep had not listed it). Gate it on `combo_box.interaction`, which kde-breeze
@@ -2388,11 +2390,14 @@ data's shape, or under every preset, on the datum.
       for the desktops: UIKit's `UITextField` and Compose's `TextField`; `ios-13`'s and `material`'s
       `input.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K264; release
       in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K264) The egui connector answers Escape and lays a field's text side by Qt's rules under
-      every preset (`ext.rs` `native_scope`, `Role::Input`; `plugin::mark_focused_field`; `field.rs`). Gate it on
-      `input.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
-      egui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`;
-      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K243) egui-widgets' spin box answers the keys and checks typing by Qt's rules under every
+      preset (`spin_box.rs`: Page Up and Page Down ten steps, Ctrl a step of ten, Enter keeping the focus and
+      selecting the number, K243; `spin_box::numbers`, `QSpinBox`'s and `QDoubleSpinBox`'s check by the clean-room
+      description); the sweep did not list it, egui round AH found it gating the field module (its Escape, K270, is
+      gated there). Gate it on `input.interaction`, which kde-breeze alone states (core round 57); where it is `None`
+      the number field holds the range and step the application gives and reads text by Rust's documented
+      `f64::from_str`, binding no platform key (`prep/datums-decision.md` §3.3 2). Crate: egui-widgets; size S;
+      checked: `spin_box.rs` and its module doc, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
       (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
       which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
@@ -2668,10 +2673,25 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       Return take the day (`date_picker::grid::keys`); probe: each key on a focused `KDateTable`, the date and the
       `tableClicked` signal read; (5) a menu's pointer row and key row are one (egui-widgets `menu::current`): the
       pointer resting on a row, Down goes to the row after it; probe: a click-opened `QMenu`, the pointer moved
-      onto its second entry, then Down and Up, the active entry read. Crates: egui-widgets (the citations softened),
-      native-theme (the probe); size S; checked: the grep
+      onto its second entry, then Down and Up, the active entry read; (6) Escape while Space holds a button
+      (egui-widgets `keys::add`): the press cancelled, the key used, the focus kept; probe: a focused `QPushButton`,
+      Space pressed and held, Escape, then Space released, `clicked` and the focus read; (7) the focus lost while
+      Space holds a button: the press cancelled; probe: the same button, Space held, the window deactivated, then
+      Space released and the window active again, `clicked` read; (8) where the date picker's month menu opens
+      (egui-widgets `date_picker`, the month button): the current month over the button; probe: a `KDatePicker`'s
+      month button clicked in June and in January, the menu's place against the button and its active entry read;
+      (9) the dialog's Enter (egui-widgets `keys::take_enter`): taken with no modifier and no repeat; probe: a
+      `QDialog` with a default button, Shift+Enter, Alt+Enter and an auto-repeated Enter with the focus on a check
+      box, `accepted` read; (10) the tooltip's wait after the window is active again (egui `tooltip`, the test
+      `a_window_no_longer_active_has_no_tooltip`): none before the pointer moves, then the whole show delay from
+      the move; probe: a tooltip's widget under a resting pointer, the window deactivated and activated, then the
+      pointer moved by one pixel, the tooltip's time read. Crates: egui-widgets and egui (the citations softened),
+      native-theme (the probe); size S; checked (review AG, M2): the grep
       `\.qml\b|plasma-integration|hitButton|\bSE_[A-Z][A-Za-z]+|[a-z]+\.cpp\b|qtbase/` finds no site in either
-      crate; release in the sorting: 0.8.3. Item (5) of the first form, a long press on a button, is K759's (core
+      crate, and every hit of `\bQ[A-Z]\w*::\w+` and `\bK[A-Z]\w+::\w+` names a K row's API (`QFontMetrics`'
+      `boundingRect`, `size` and `horizontalAdvance`, K251, K257, K258; `QToolButton::sizeHint`, K258;
+      `QTextLine::height`, K173, K252), Qt's documented API (`QPen::miterLimit`, item (1); `QSlider`'s tick
+      positions), or the spin box's clean-room description (`spin_box::numbers`); release in the sorting: 0.8.3. Item (5) of the first form, a long press on a button, is K759's (core
       round 57) and left this entry.
 - [ ] [error 0.8.3] (core round 50, 2026-12-24: egui's inline code does not read `rich_text`) native-theme-egui
       `style::base`, `base_style_from`: egui boxes inline code (`Ui::code`, `RichText::code`) with

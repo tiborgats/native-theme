@@ -1275,7 +1275,8 @@ fn an_enter_that_asks_for_a_colour_does_not_accept_the_dialog() -> TestResult {
 }
 
 /// The Enter that chooses a row of a drop-down that knows its rows, a field's or not, presses
-/// the dialog's default button where `combo_box.list_enter_reaches_parent` says so.
+/// the dialog's default button where `combo_box.list_enter_reaches_parent` says so: kde-breeze,
+/// and adwaita with `QComboBox`'s keys stated by a patch (F4 opens the list) and that datum not.
 #[test]
 fn the_enter_of_a_list_presses_the_default_button_where_stated() {
     for (preset, editable) in [
@@ -1284,7 +1285,11 @@ fn the_enter_of_a_list_presses_the_default_button_where_stated() {
         (Preset::Adwaita, false),
         (Preset::Adwaita, true),
     ] {
-        let ctx = installed(&NtTheme::preset(preset));
+        let theme = patched_theme(
+            preset,
+            "[widgets.combo_box]\ninteraction = \"q_combo_box\"\n",
+        );
+        let ctx = installed(&theme);
         let choices = RefCell::new(Vec::new());
         let fruit = RefCell::new((0, "Apple".to_owned()));
         let field = Cell::new(egui::Id::NULL);

@@ -1893,6 +1893,50 @@ fn the_headers_lines_are_qts_where_the_theme_states_their_placement() -> TestRes
     Ok(())
 }
 
+/// Review AG, M1 (K252): the grid's thin pen below scale 1 is the theme's `layout.raster_rule`:
+/// adwaita at 0.75, its table's column line a point wide in the list scope, draws it as egui's
+/// own line, and as one device column at the scale's share of its colour only where a patch
+/// states `QtRaster`.
+#[test]
+fn the_grids_thin_pen_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
+    use native_theme_egui::native_theme::RasterRule;
+    let own = NtTheme::preset(Preset::Adwaita);
+    let qt = NtTheme::preset(Preset::Adwaita)
+        .with_transform(|r| r.layout.raster_rule = Some(RasterRule::QtRaster));
+    let s = 0.75_f32;
+    let drawn = |theme: &NtTheme| {
+        let ctx = installed_still(theme);
+        ctx.set_pixels_per_point(s);
+        let mut column = None;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                column = Some(ui.visuals().table.column_stroke);
+            });
+        });
+        let column = column.ok_or("the list scope")?;
+        assert_eq!(column.width, 1.0, "adwaita's column line a point wide");
+        let colour = column.color;
+        let mut out = None;
+        for _ in 0..3 {
+            let mut d = Drawn::default();
+            out = Some(pass(&ctx, idle(), |ui| {
+                table(Table::new(ui).focused(false), None, None, &mut d);
+            }));
+        }
+        let out = out.ok_or("a pass")?;
+        let thin = rects(&out)
+            .iter()
+            .any(|d| d.fill == colour.gamma_multiply(whole_pass(1.0, s)));
+        let line = flat(&out.shapes).iter().any(|shape| {
+            matches!(shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == colour)
+        });
+        Ok::<_, &str>((thin, line))
+    };
+    assert_eq!(drawn(&own)?, (false, true), "unstated: egui's line");
+    assert_eq!(drawn(&qt)?, (true, false), "QtRaster: Qt's thin pen");
+    Ok(())
+}
+
 /// The rest ends where the view does, at a vertical bar that takes room; a table no wider than
 /// its columns has none.
 #[test]
@@ -6673,10 +6717,20 @@ fn a_selected_alternate_rows_edge_rows_are_q32s() -> TestResult {
                             }
                             None => plain,
                         };
+                        let centre = egui::pos2(lit.left() + 40.0, ((row + 0.5) / scale) as f32);
+                        // K751's literal reading at 1.5: a tie's device row is the upper row's
+                        // plain colour, the neighbour's Base #ffffff above the selected row, the
+                        // selection's own fill below it, no tint
                         if s == 1.5 && hundredths == 50.0 {
                             seen_tie[usize::from(!top)] = true;
+                            let literal = if top { hex("#ffffff")? } else { plain };
+                            assert_eq!(
+                                picture.at(egui::Color32::BLACK, centre),
+                                literal,
+                                "K751 at 1.5, the {} edge's tie",
+                                if top { "top" } else { "bottom" }
+                            );
                         }
-                        let centre = egui::pos2(lit.left() + 40.0, ((row + 0.5) / scale) as f32);
                         let case = format!(
                             "{s}, focused {focused}, scrolled {offset}, the {} edge at {at:.3}, \
                              cover {hundredths}",

@@ -21,8 +21,9 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, HeaderLinePlacement, IconStated, ListKind, ListQuery, ListVariant, PartStated,
-    PartStyle, ResolvedTheme, RowEdge, TextStated, TextStyle, TitleAlign, WidgetState,
+    Direction, HeaderLinePlacement, IconStated, ListInteraction, ListKind, ListQuery, ListVariant,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, RowEdge, TextStated, TextStyle, TitleAlign,
+    WidgetState,
 };
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
@@ -923,12 +924,15 @@ fn show_themed<R>(
         let look = Look::egui(ui, striped);
         return add(given.builder(ui, None), &look);
     };
+    // Qt's model of the view where the theme states it ([`qt_item_view`]); else press-only
+    let qt = qt_item_view(r);
     // the current item (kde-more.md K271), kept from pass to pass: the keys move it while a
     // cell of the body or the view's own stop holds egui's focus, a widget inside a cell keeping
-    // its own keys
+    // its own keys; none under egui's own model
     let cursor_id = keep.with("cursor");
     let kept = ctx
         .data(|d| d.get_temp::<Cursor>(cursor_id))
+        .filter(|_| qt)
         .unwrap_or_default();
     let mut cursor = kept;
     // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
@@ -952,7 +956,8 @@ fn show_themed<R>(
         |held: egui::Id| ctx.viewport(|v| v.prev_pass.widgets.get(held).map(|w| w.parent_id));
     // the view's own stop or a cell of its body, where one holds egui's focus
     let holder = held
-        .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
+        .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
+        .filter(|_| qt);
     let keyed = ui.is_enabled() && holder.is_some();
     // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
     // window (K381), where egui would take the focus away (`Focus::begin_pass`); the key is not
@@ -973,7 +978,7 @@ fn show_themed<R>(
         kept.header
             .is_some_and(|header| parent(held) == Some(header))
     });
-    if own_focus && rows == 0 && title_held && holder.is_none() {
+    if qt && own_focus && rows == 0 && title_held && holder.is_none() {
         ctx.memory_mut(|memory| memory.request_focus(stop));
     }
     let rtl = r.context.direction == Direction::Rtl;
@@ -1012,7 +1017,7 @@ fn show_themed<R>(
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
     // (2): KDE's list; KDE's table makes none current where its first row is disabled, a defect
     // not copied); a press on a row chooses it, one elsewhere leaves none
-    let gained = focused && !kept.focused && !kept.pressed;
+    let gained = qt && focused && !kept.focused && !kept.pressed;
     if gained && cursor.current.is_none() {
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
@@ -1247,9 +1252,12 @@ fn show_themed<R>(
             ctx.request_discard("a table laid ahead of its area's scroll");
         }
         // every press of the pass, paired with the one before by the theme's double-click
-        // interval and distance (`views::Presses::take`)
+        // interval and distance (`views::Presses::take`); none paired under egui's own model,
+        // whose double click is egui's
         let mut presses = cursor.presses;
-        presses.take(&ctx, &r.timings);
+        if qt {
+            presses.take(&ctx, &r.timings);
+        }
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -1301,7 +1309,8 @@ fn show_themed<R>(
                 ..Cursor::default()
             }),
             double_clicked: Cell::new(None),
-            reveal_wait: views::reveal_wait(&r.timings),
+            qt,
+            reveal_wait: views::reveal_wait(&r.timings).filter(|_| qt),
             body_top: Cell::new(None),
             ring,
             row_pressed: Cell::new(false),
@@ -1414,7 +1423,8 @@ fn show_themed<R>(
                 let ppp = ui.pixels_per_point();
                 if far_line {
                     let rows = egui::Rangef::new(laid.top, bottom);
-                    let line = grid_line((far, 0.0), rows, look.column, true, ppp);
+                    let at = (ppp, qt_raster(r));
+                    let line = grid_line((far, 0.0), rows, look.column, true, at);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
@@ -1674,7 +1684,7 @@ fn show_themed<R>(
         {
             ctx.memory_mut(|memory| memory.request_focus(stop));
         }
-        if own_focus {
+        if own_focus && qt {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
             focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
         }
@@ -1747,6 +1757,21 @@ fn show_themed<R>(
 /// clipped to its title ([`in_title`]), the empty rest's line unclipped.
 fn aliased_clipped(r: &ResolvedTheme) -> bool {
     r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
+}
+
+/// Whether `r` lays a line thinner than a device pixel as Qt's raster engine does
+/// (`layout.raster_rule` `QtRaster`, K252): the grid's lines below scale 1 ([`grid_line`]).
+fn qt_raster(r: &ResolvedTheme) -> bool {
+    r.layout.raster_rule == Some(RasterRule::QtRaster)
+}
+
+/// Whether `r` runs a view as Qt's item view runs it (`list.interaction` `QtItemView`): its
+/// current item, its keys, the pairing of presses at Qt's two levels and the wait a press starts
+/// ([`Rows::row`]). Where it is `None` the view is press-only: a press on a row chooses it
+/// ([`Look::chosen_by_press`]), egui's focus moves through its cells, its double click is egui's
+/// ([`Look::double_clicked`]), and it binds no key, timer or pairing rule of a platform.
+pub(crate) fn qt_item_view(r: &ResolvedTheme) -> bool {
+    r.list.interaction == Some(ListInteraction::QtItemView)
 }
 
 /// Whether the device columns `columns` of a line between titles, the first and the one past
@@ -1825,15 +1850,16 @@ struct Rise {
 /// thinner than a device pixel one device column or row at the floor of the scale times `c`, the middle of the
 /// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
 /// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
-/// the colour; else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the
-/// frame. `up` whole device pixels above that: a line between two rows of a scrolled body
-/// ([`Rise`]), `c` its place at rest.
+/// the colour, where `qt` (the theme states `layout.raster_rule` `QtRaster`, [`qt_raster`]);
+/// else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the frame. `up`
+/// whole device pixels above that: a line between two rows of a scrolled body ([`Rise`]), `c`
+/// its place at rest.
 fn grid_line(
     (c, up): (f32, f64),
     along: egui::Rangef,
     stroke: egui::Stroke,
     upright: bool,
-    pixels_per_point: f32,
+    (pixels_per_point, qt): (f32, bool),
 ) -> egui::Shape {
     let plain = || {
         let c = (f64::from(c) - up / f64::from(pixels_per_point)) as f32;
@@ -1844,7 +1870,7 @@ fn grid_line(
         }
     };
     let pen = ThinPen::at(c, stroke.width, pixels_per_point);
-    let Some(mut pen) = pen.filter(|_| pixels_per_point < 1.0) else {
+    let Some(mut pen) = pen.filter(|_| qt && pixels_per_point < 1.0) else {
         return plain();
     };
     pen.device -= up;
@@ -2419,8 +2445,11 @@ pub struct Look {
     /// The row a double click's second press went down on this pass, and its button
     /// ([`Look::double_clicked`]).
     double_clicked: Cell<Option<(usize, egui::PointerButton)>>,
+    /// Whether the view runs Qt's model of its current item, keys and presses
+    /// ([`qt_item_view`]); else a press chooses, with egui's own focus and double click.
+    qt: bool,
     /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
-    /// [`views::reveal_wait`]); none where the theme states no interval.
+    /// [`views::reveal_wait`]); none where the theme states no interval, or no Qt model.
     reveal_wait: Option<f64>,
     /// How far the body's rows begin below the table's room this pass ([`Cursor::scrolled`]).
     body_top: Cell<Option<f32>>,
@@ -2617,6 +2646,7 @@ impl Look {
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             double_clicked: Cell::new(None),
+            qt: false,
             reveal_wait: None,
             body_top: Cell::new(None),
             by_removal: None,
@@ -2785,8 +2815,10 @@ impl Look {
     /// Ctrl+click, and passes over the row's click only where it is the pointer's
     /// (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose twice: a
     /// key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an AccessKit
-    /// `Click`, which egui reports as a click by no button) still choose. `None` in every other
-    /// pass, on a disabled row and without an atlas.
+    /// `Click`, which egui reports as a click by no button) still choose. All that where the theme
+    /// states `list.interaction` `QtItemView`; where it states none, the row a left press went
+    /// down on, whatever its selection and the press before. `None` in every other pass, on a
+    /// disabled row and without an atlas.
     #[must_use]
     pub fn chosen_by_press(&self) -> Option<usize> {
         self.by_press
@@ -2799,7 +2831,8 @@ impl Look {
     /// release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
     /// the body is laid: an application that selects at the press selects it alone here, as a
     /// row-selecting `QTableWidget` in `ExtendedSelection` does (K446, K447). `None` in every other
-    /// pass, for a release elsewhere and without an atlas.
+    /// pass, for a release elsewhere, where the theme states no `list.interaction` and without an
+    /// atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
@@ -2818,8 +2851,10 @@ impl Look {
     /// disabled row is paired as any other, spending the pair, but makes nothing current or
     /// selected and tells nothing; the click a `QTableWidget` tells at its release the table
     /// does not tell either, as egui reports no click of a widget in a disabled `Ui` (probe
-    /// Q11). egui's own `Response::double_clicked` keeps egui's rule. `None` in
-    /// every other pass and without an atlas.
+    /// Q11). egui's own `Response::double_clicked` keeps egui's rule. All that where the theme
+    /// states `list.interaction` `QtItemView`; where it states none, the enabled row egui tells a
+    /// double click of (`Response::double_clicked_by`, at the release), of the left, the right or
+    /// the middle button. `None` in every other pass and without an atlas.
     #[must_use]
     pub fn double_clicked(&self) -> Option<(usize, egui::PointerButton)> {
         self.double_clicked.get()
@@ -3357,7 +3392,7 @@ impl Look {
         let layer = painter.layer_id();
         let shift = self.shift.get();
         let rise = self.rise.get();
-        let ppp = painter.pixels_per_point();
+        let ppp = (painter.pixels_per_point(), qt_raster(r));
         let mut done = Vec::new();
         for row in self.pending.take() {
             let mut rect = row.rect;
@@ -3593,7 +3628,10 @@ struct EdgeCut {
 /// of that device row is fract(s × y) at its bottom edge and 1 − fract(s × y) at its top. A
 /// share of 1/2 to the hundredth is a tie, which goes to the upper row (K748, K751): at the top
 /// edge to the neighbour, at the bottom to the selected row. A share of 0 or 1 to the hundredth
-/// leaves no row cut.
+/// leaves no row cut. At 0.7, where core's `ListWidget::selected_edge_fills` says a tie may go to
+/// either row and no row states which, the tie goes to the upper row too, the rule every
+/// measured scale shows (K748 below 1, K751 above it): the row is plain either way, as no theme
+/// states a tint for a share of 1/2 there.
 fn edge_cut(y: f32, scale: f64, edge: RowEdge) -> EdgeCut {
     let at = scale * f64::from(y);
     let row = at.floor();
@@ -3708,10 +3746,12 @@ impl Rows<'_> {
     /// cell's sides and 1 inside its top and bottom, on an unselected row alone); no row or cell
     /// of the table carries a leading icon of its own (a cell's contents are the application's),
     /// so the box is the whole cell; the fills cut to the table's rectangle, as egui_extras cuts
-    /// its own. A press on the row focuses it.
+    /// its own. Where the theme states Qt's item view, a press on the row focuses it.
     ///
-    /// The current item (kde-more.md K271, K273), a cell, is the table's, kept from pass to pass
-    /// whatever the selection, under every preset (the other platforms' rules are 0.8.4's): a
+    /// Where the theme states `list.interaction` `QtItemView` (kde-breeze), the current item
+    /// (kde-more.md K271, K273), a cell, is the table's, kept from pass to pass whatever the
+    /// selection; where it states none, the table has no current item, binds no key, and a
+    /// left press chooses its row, egui's own double click reported as one. Under Qt's view: a
     /// press on a cell makes it current, the one the press began on, or the nearest across where
     /// it began between two, with any button, and a right or a middle click on an enabled row
     /// the application does not show selected reports a click as a left one, the application
@@ -3918,16 +3958,28 @@ impl Rows<'_> {
                     .into_iter()
                     .find(|&button| i.pointer.button_pressed(button))
             });
+            // under egui's own model a left press chooses its row, the others nothing
             if let Some(button) = button {
-                self.look.by_press.set(Some((
-                    index,
-                    button,
-                    self.pressed(index, button, selected),
-                )));
+                let chose = if self.look.qt {
+                    self.pressed(index, button, selected)
+                } else {
+                    button == egui::PointerButton::Primary
+                };
+                self.look.by_press.set(Some((index, button, chose)));
+            }
+        }
+        // egui's own double click, of any of the three buttons, where the view runs no Qt model
+        if !self.look.qt && !disabled {
+            use egui::PointerButton::{Middle, Primary, Secondary};
+            let doubled = [Primary, Secondary, Middle]
+                .into_iter()
+                .find(|&button| response.double_clicked_by(button));
+            if let Some(button) = doubled {
+                self.look.double_clicked.set(Some((index, button)));
             }
         }
         let double = self.look.cursor.get().kept;
-        if !disabled && !selected && other && !response.clicked() && !double {
+        if self.look.qt && !disabled && !selected && other && !response.clicked() && !double {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         if response.clicked_by(egui::PointerButton::Primary)
@@ -3939,7 +3991,10 @@ impl Rows<'_> {
         // event filter, which would drop the one that keeps the focus at Escape (K381); a double
         // click's second press and its release leave it on the current item's cell, where a key
         // moved it since the first too (K560), once the body is laid ([`Look::refocus`])
-        if (pressed || !disabled && (response.clicked() || other)) && !response.has_focus() {
+        if self.look.qt
+            && (pressed || !disabled && (response.clicked() || other))
+            && !response.has_focus()
+        {
             let cursor = self.look.cursor.get();
             if cursor.kept || cursor.second {
                 self.look.refocus.set(true);
@@ -4065,10 +4120,11 @@ impl Rows<'_> {
     /// Whether `response`'s click this pass was made with Ctrl held, which the application turns
     /// the row's selection over by: a key's choice as the key was pressed, which a body that lays
     /// the rows in view alone reports in a later pass, where it lays the row; a press's as the
-    /// pass holds it (`Modifiers::ctrl`).
+    /// pass holds it (`Modifiers::ctrl`). Where the theme states no Qt item view
+    /// (`list.interaction`), `false`: egui's own widgets turn nothing over at Ctrl.
     pub fn clicked_with_ctrl(&self, response: &egui::Response) -> bool {
         self.key_click(response)
-            .unwrap_or_else(|| response.ctx.input(|i| i.modifiers.ctrl))
+            .unwrap_or_else(|| self.look.qt && response.ctx.input(|i| i.modifiers.ctrl))
     }
 
     /// Whether `response`'s click this pass is a key's choice ([`Rows::row`]), not a press: an
@@ -4192,7 +4248,10 @@ impl Rows<'_> {
                 })
             })
         });
-        if pressed && let Some(at) = origin {
+        if self.look.qt
+            && pressed
+            && let Some(at) = origin
+        {
             let off = |rect: &egui::Rect| (rect.x_range().clamp(at.x) - at.x).abs();
             let place = cells
                 .iter()

@@ -2167,6 +2167,12 @@ and many have since drifted, as the archive's [README](README.md) warns.
       is. The tests: adwaita, and adwaita with the rule stated by a patch (the thin line); adwaita's `None` and
       `QtRaster` (the focus line). The showcase's tests under windows-11 and macos-monterey now expect egui's
       own strokes. Not run with the gate taken away; the K252 and K164 tests under kde-breeze stand unchanged.
+      *Widened 2026-12-24 (egui round AH, review AG M1; test
+      `the_grids_thin_pen_is_qts_where_the_theme_states_the_raster_rule`):* egui-widgets `table::grid_line`, the
+      body's lines between columns and rows and the line at the last column's far edge, laid them below scale 1
+      by Qt's thin pen under every theme; it takes the rule too (`table::qt_raster`), egui's own line where it is
+      `None`. The test: adwaita at 0.75, its list scope's column line a point wide, with and without the rule
+      stated.
 - [x] [error 0.8.3] (KDE K252) egui-widgets strokes Breeze's marks with Qt's pen join (`marks.rs` `MITRE_LIMIT`, the
       mitre cut at twice the width, and `clipped`; K36, K42) under every preset; gate them on `layout.raster_rule`
       being `RasterRule::QtRaster`, egui's own join where it is `None` (core round 57, W1). Crate: egui-widgets; size
@@ -2217,6 +2223,75 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `progress_bar::Label::of` lays the text in K237's box only where `progress_bar.label_layout` is
       `QProgressBar` (and `label_gap` is stated); elsewhere egui's own text over a groove of the whole length.
       The test: adwaita with `label_gap` 4, with and without the layout; not run with the gate taken away.
+- [x] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
+      `Pairing`, `Presses`); egui's `plugin::raise_passes` raises the tall row by Ctrl+End (K569) as one of them. Gate
+      it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AH; tests
+  `a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction`,
+  `the_first_install_alone_raises_the_passes`):* `table::qt_item_view` gates the kept current item, the Escape
+      lock and the keys (`take_keys`, `leave`), the title's stop, the focus a press or a Tab gives, `Presses` and the
+      reveal wait; under `None` a left press chooses its row, egui's own `double_clicked_by` is reported as the double
+      click, no row takes the focus, a right or a middle press chooses nothing, `Rows::clicked_with_ctrl` answers
+      `false` for a press (no Ctrl+click turns the chosen row over), and a press outside the view pairs with none
+      (egui pairs clicks on one place alone, `max_click_dist`). `ThemeAtlas::install` calls `plugin::raise_passes` only for an atlas whose
+      theme states `QtItemView` in either scheme. The tests: adwaita with and without the datum stated by a patch
+      (Down moves the current row under Qt alone; Qt's pair at the second press, egui's at its release), and an
+      adwaita install that leaves the passes, then kde-breeze's that raises them; both failed with their gate taken
+      away (`Some(2)` against `Some(1)` at Down; passes 3 against 1). The test also holds, under adwaita, a Ctrl+click
+      on the chosen row, a right and a middle press, and a press outside the view; under Qt the first three.
+- [x] [error 0.8.3] (KDE K278) egui-widgets' sidebar does so under every preset (`sidebar.rs`). Gate it on
+      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AH; test
+  `without_the_page_lists_model_stated_the_sidebar_is_press_only`):* `sidebar::page_view` gates the walk's keys,
+      the arrows' focus lock, Ctrl, the press's focus, Qt's pairing and the reveal; under `None`, and without an
+      atlas, a left press chooses its item and egui's own double click is reported. The test: adwaita and no atlas
+      (Down, a right and a middle press, a left press, egui's double click at its release, a Ctrl+press on the
+      selected item that chooses it and deselects nothing, a click outside and one on an item that are no double
+      click); the K360 and K301 tests run under
+      kde-breeze and adwaita with the datum stated. It failed with the gate taken away (`Some(1)` at Down).
+- [x] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
+      on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AH; test `without_qmenus_model_stated_the_menus_keys_are_eguis`):*
+      `menu::q_menu` gates `current::state` (one highlight, Home, End, the page keys, Return, Space, Escape in a
+      submenu and the letters in an open menu), Return's close of the chain, a submenu's opening keys, the bar's
+      Left and Right, the right press on the bar and the title with no entries (egui's `MenuButton` with an empty
+      menu under `None`). The menu's waits and the context menu's place and dismissal stay their own data's; Alt
+      and a title's letter stay `typography.mnemonic_underline`'s. The test: kde-breeze, adwaita with the datum
+      stated, adwaita (End and Right bind nothing, Escape closes); it failed with the gate taken away (`["Quit"]`
+      lit at End).
+- [x] [error 0.8.3] (KDE K185) egui-widgets' combo box does so under every preset (`combo_box.rs`,
+      `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
+      toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AH; test
+  `without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis`):* `combo_box::q_combo_box` gates `items::opening`,
+      the closed drop-down's `passing_enter`, `closed_keys`, `open_keys`, `hold_focus`, `hold_arrows`, `close`'s
+      focus, `current_row` (the chosen row under `None`, never scrolled to) and its forced transparent frames, and
+      in the editable form the same keys, the focus kept after Enter and after a press on the arrow; under `None`
+      a row's look takes egui's own state (`look::pass_state`). `enter_passes` stays
+      `combo_box.list_enter_reaches_parent`'s, its own datum. The test: kde-breeze, adwaita with the datum
+      stated, adwaita and no atlas, both forms (Down, F4, a press that opens, a press on a row); it failed with
+      the gate taken away (`"Blueberry"` at Down). Tests that opened a non-KDE list by F4 now open it by Space,
+      egui's click, or state the datum.
+- [x] [error 0.8.3] (KDE K264) The egui connector answers Escape and lays a field's text side by Qt's rules under
+      every preset (`ext.rs` `native_scope`, `Role::Input`; `plugin::mark_focused_field`; `field.rs`). Gate it on
+      `input.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
+      egui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AH; test `escape_is_eguis_where_the_theme_states_no_line_edit`):*
+      `native_scope` marks the focused field for Escape only where `input.interaction` is `QLineEdit`, and
+      egui-widgets' `Field` sets its Escape filter (the spin box's, K270) only then. The text side (K246) needs no
+      gate: egui's field knows no direction and puts the text at the left, where K246 puts it too; the doc says
+      so. A multi-line field is gated on `input.interaction` too: `text_area.interaction` (core round 58) is not
+      on `v0.8.3-egui`, and its own gate waits for that merge. The test: a single-line and a multi-line field
+      under adwaita (the focus goes at the first Escape) and kde-breeze (kept); it failed with the gate taken away
+      (`[true, true, true]`). The spin box's keys and typing (K243) are a new entry in `docs/todo.md`.
 
 ### Closed items from Model: a table header's lines on device pixels (2026-12-24)
 - [x] [error 0.8.3] (KDE K721) The egui connector's table header (egui-widgets `table.rs`: `in_title`, the

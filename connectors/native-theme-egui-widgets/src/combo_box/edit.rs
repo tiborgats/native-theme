@@ -7,7 +7,7 @@ use native_theme_egui::{
 };
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
-use super::{ComboBox, EndRoom, Sides, popup_id, rows_width, shown_height};
+use super::{ComboBox, EndRoom, Sides, popup_id, q_combo_box, rows_width, shown_height};
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
 use crate::marks::{self, Arrow};
@@ -35,9 +35,11 @@ impl ComboBox {
     /// `QComboBox`, not the text field's height, kde-more.md K254), else as high as the text field.
     ///
     /// Closed, Up and Page Up take the row before, Down and Page Down the next, and Alt+Down and
-    /// F4 open the list, whose keys are [`Self::show_index`]'s. [`Self::selected_text`] and
-    /// [`Self::truncate`] do nothing here. Without an atlas the field and the list are in
-    /// egui's own look.
+    /// F4 open the list, whose keys are [`Self::show_index`]'s, where the installed theme states
+    /// `combo_box.interaction` `QComboBox`; where it states none, a press on the arrow opens the
+    /// list and one on a row chooses it, and the keys are the text field's.
+    /// [`Self::selected_text`] and [`Self::truncate`] do nothing here. Without an atlas the field
+    /// and the list are in egui's own look.
     pub fn show_editable<T: Into<Item>>(
         self,
         ui: &mut egui::Ui,
@@ -63,9 +65,10 @@ impl ComboBox {
         let was_open = egui::Popup::is_id_open(&ctx, popup);
         let mut picked = None;
         let mut passed = false;
+        let qt = r.is_some_and(q_combo_box);
         if was_open && !enabled {
             egui::Popup::close_id(&ctx, popup);
-        } else if was_open {
+        } else if was_open && qt {
             hold_focus(&ctx, id);
             let done = open_keys(&ctx, popup, &items, chosen);
             grab(&ctx, done.passed);
@@ -74,7 +77,7 @@ impl ComboBox {
             if done.closed {
                 egui::Popup::close_id(&ctx, popup);
             }
-        } else if enabled && ctx.memory(|m| m.has_focus(id)) {
+        } else if enabled && qt && ctx.memory(|m| m.has_focus(id)) {
             picked = closed_keys(&ctx, &items, chosen, true);
             if opening(&ctx) && !items.is_empty() {
                 egui::Popup::open_id(&ctx, popup);
@@ -136,16 +139,16 @@ impl ComboBox {
         } else {
             show()
         };
-        if egui::Popup::is_id_open(&ctx, popup) {
+        if qt && egui::Popup::is_id_open(&ctx, popup) {
             hold_focus(&ctx, id);
         }
         let activated = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if activated {
+        if activated && qt {
             ctx.memory_mut(|m| m.request_focus(id));
         }
 
         if let Some(arrow) = arrow.filter(|_| enabled) {
-            if arrow.clicked() {
+            if arrow.clicked() && qt {
                 ctx.memory_mut(|m| m.request_focus(id));
             }
             let modifier = self.popup_style.or_else(|| {
@@ -175,7 +178,7 @@ impl ComboBox {
                 let area = egui::ScrollArea::vertical().max_height(height);
                 ui.native_scroll(area, true, |ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    rows(ui, &items, chosen, true)
+                    rows(ui, &items, chosen, qt)
                 })
                 .inner
             });
@@ -187,7 +190,7 @@ impl ComboBox {
             take(clicked.and_then(|out| out.inner), &mut chosen, text);
         }
         let open = egui::Popup::is_id_open(&ctx, popup);
-        if was_open && !open {
+        if qt && was_open && !open {
             close(&ctx, id);
         }
         ctx.data_mut(|d| match chosen {

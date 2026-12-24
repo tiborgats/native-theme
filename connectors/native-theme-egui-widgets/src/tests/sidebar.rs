@@ -93,6 +93,11 @@ fn adjusted(adjust: impl Fn(&mut Resolved)) -> Result<egui::Context, native_them
     Ok(installed_atlas(&atlas))
 }
 
+/// `preset` with KDE's page list's model stated by a patch (`sidebar.interaction` `KPageView`).
+fn page_view(preset: Preset) -> NtTheme {
+    patched_theme(preset, "[widgets.sidebar]\ninteraction = \"k_page_view\"\n")
+}
+
 /// The icons' rectangles a pass painted, in order.
 fn icons(out: &egui::FullOutput) -> Vec<egui::Rect> {
     rects(out)
@@ -286,14 +291,15 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
 /// and End move from the selected item and answer the one they reach; Enter and Space on the
 /// selected one answer none (kde-more.md K360); with none selected, Down reaches the first;
 /// Down on the last item and Up on the first cannot move and answer none (kde-more.md K301).
+/// kde-breeze's page list (`sidebar.interaction` `KPageView`), and adwaita's side bar with it
+/// stated by a patch.
 #[test]
 fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
-    for theme in [Some(Preset::KdeBreeze), None] {
-        let ctx = match theme {
-            Some(preset) => installed(&NtTheme::preset(preset)),
-            None => bare(),
-        };
-        let name = format!("{theme:?}");
+    for (name, theme) in [
+        ("kde-breeze", NtTheme::preset(Preset::KdeBreeze)),
+        ("adwaita, stated", page_view(Preset::Adwaita)),
+    ] {
+        let ctx = installed(&theme);
         let _ = bar(&ctx, idle(), None, false);
         let _ = bar(&ctx, tab(), None, false);
         // the pass after the focus moved, in which the side bar keeps the arrows from egui's
@@ -332,6 +338,95 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     Ok(())
 }
 
+/// N2 (`sidebar.interaction`): adwaita states none, and without an atlas none is stated, so the
+/// side bar is press-only: Down on the focused side bar chooses nothing; a right press chooses
+/// nothing and a left press chooses its item, neither taking the focus; a double click is
+/// egui's, told at the second click's release and not at its press; a Ctrl+press on the
+/// selected item chooses it, deselecting nothing; a middle press chooses nothing; a click
+/// outside the side bar and one on an item at once are no double click.
+#[test]
+fn without_the_page_lists_model_stated_the_sidebar_is_press_only() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        light(&adwaita).sidebar.interaction,
+        None,
+        "adwaita states none"
+    );
+    for (name, ctx) in [("adwaita", installed(&adwaita)), ("no atlas", bare())] {
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let _ = bar(&ctx, tab(), Some(0), true);
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(0), true);
+        assert_eq!(shown.chosen, None, "{name}: Down");
+        let ctx = match name {
+            "adwaita" => installed(&adwaita),
+            _ => bare(),
+        };
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
+        let text = painted_text(&out, "Display")?;
+        let at = text.pos + 0.5 * text.galley.size();
+        let secondary = egui::PointerButton::Secondary;
+        let (_, shown, _, _) = bar(&ctx, press_of(secondary, at, true), Some(0), true);
+        assert_eq!(shown.chosen, None, "{name}: a right press");
+        let _ = bar(&ctx, press_of(secondary, at, false), Some(0), true);
+        // a second past the right click, which egui would pair the left ones with
+        for _ in 0..60 {
+            let _ = bar(&ctx, idle(), Some(0), true);
+        }
+        let primary = egui::PointerButton::Primary;
+        let (_, shown, _, _) = bar(&ctx, press_of(primary, at, true), Some(0), true);
+        assert_eq!(shown.chosen, Some(2), "{name}: a left press");
+        let (_, shown, _, _) = bar(&ctx, press_of(primary, at, false), Some(2), true);
+        assert!(!shown.response.has_focus(), "{name}: no focus taken");
+        let (_, shown, _, _) = bar(&ctx, press_of(primary, at, true), Some(2), true);
+        assert_eq!(shown.double_clicked, None, "{name}: nothing at the press");
+        let (_, shown, _, _) = bar(&ctx, press_of(primary, at, false), Some(2), true);
+        assert_eq!(
+            shown.double_clicked,
+            Some((2, primary)),
+            "{name}: egui's double click at its release"
+        );
+        let rest = |ctx: &egui::Context| {
+            for _ in 0..60 {
+                let _ = bar(ctx, idle(), Some(2), true);
+            }
+        };
+        // a Ctrl+press on the selected item chooses it, deselecting nothing (KPageView's
+        // deselects it at the release, K447)
+        rest(&ctx);
+        let mut ctrl = press_of(primary, at, true);
+        for event in &mut ctrl.events {
+            if let egui::Event::PointerButton { modifiers, .. } = event {
+                *modifiers = egui::Modifiers::CTRL;
+            }
+        }
+        ctrl.events
+            .insert(0, egui::Event::ModifiersChanged(egui::Modifiers::CTRL));
+        let (_, shown, _, _) = bar(&ctx, ctrl, Some(2), true);
+        assert_eq!(shown.chosen, Some(2), "{name}: a Ctrl+press");
+        let mut up = press_of(primary, at, false);
+        up.events
+            .push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        let _ = bar(&ctx, up, Some(2), true);
+        // a middle press chooses nothing (KPageView's chooses, K466)
+        rest(&ctx);
+        let middle = egui::PointerButton::Middle;
+        let (_, shown, _, _) = bar(&ctx, press_of(middle, at, true), Some(0), true);
+        assert_eq!(shown.chosen, None, "{name}: a middle press");
+        let _ = bar(&ctx, press_of(middle, at, false), Some(0), true);
+        // a click outside the side bar and one on an item at once are no double click
+        rest(&ctx);
+        let outside = egui::pos2(600.0, 600.0);
+        let _ = bar(&ctx, press_of(primary, outside, true), Some(2), true);
+        let _ = bar(&ctx, press_of(primary, outside, false), Some(2), true);
+        let _ = bar(&ctx, press_of(primary, at, true), Some(2), true);
+        let (_, shown, _, _) = bar(&ctx, press_of(primary, at, false), Some(2), true);
+        assert_eq!(shown.double_clicked, None, "{name}: a click outside");
+    }
+    Ok(())
+}
+
 /// A press of `button` at `pos`, `pressed` or let go.
 fn press_of(button: egui::PointerButton, pos: egui::Pos2, pressed: bool) -> egui::RawInput {
     egui::RawInput {
@@ -355,7 +450,10 @@ fn press_of(button: egui::PointerButton, pos: egui::Pos2, pressed: bool) -> egui
 fn a_press_of_any_button_chooses_a_row_at_once() -> TestResult {
     use egui::PointerButton::{Middle, Primary, Secondary};
     for button in [Primary, Secondary, Middle] {
-        for ctx in [installed(&NtTheme::preset(Preset::KdeBreeze)), bare()] {
+        for ctx in [
+            installed(&NtTheme::preset(Preset::KdeBreeze)),
+            installed(&page_view(Preset::Adwaita)),
+        ] {
             let _ = bar(&ctx, idle(), Some(0), true);
             let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
             // egui's own rows have ids of their own: the text says where the row is
@@ -388,7 +486,10 @@ fn a_press_of_any_button_chooses_a_row_at_once() -> TestResult {
 /// the theme's rows and on egui's own.
 #[test]
 fn a_tap_chooses_a_row() -> TestResult {
-    for ctx in [installed(&NtTheme::preset(Preset::KdeBreeze)), bare()] {
+    for ctx in [
+        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        installed(&page_view(Preset::Adwaita)),
+    ] {
         let _ = bar(&ctx, idle(), Some(0), true);
         let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
         let text = painted_text(&out, "Display")?;

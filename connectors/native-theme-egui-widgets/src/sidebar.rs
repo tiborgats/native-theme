@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, UiTimings, WidgetState,
+    Direction, IconStated, PartStated, ResolvedTheme, SidebarInteraction, TextStated, TextStyle,
+    UiTimings, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape};
 
@@ -90,7 +91,9 @@ pub struct SidebarResponse {
     /// one at Space or Ctrl+Space where it is not shown selected; none at the Ctrl+Space or
     /// Ctrl+click that deselects the selected item, its press or its release, nor at a Space on
     /// the selected one, nor at a
-    /// double click's second press, which chooses nothing (K504, K447; [`Sidebar`]).
+    /// double click's second press, which chooses nothing (K504, K447; [`Sidebar`]). Where the
+    /// theme states no `sidebar.interaction`, an item a left press went down on or an assistive
+    /// technology clicked, and no key's.
     pub chosen: Option<usize>,
     /// The current item, where Enter or Return was pressed on it in this pass, by its place as
     /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (kde-more.md
@@ -105,6 +108,8 @@ pub struct SidebarResponse {
     /// it on each axis (kde-breeze's 5 points, K505, K541, K542), with no press of another button between (K537), the first no double
     /// click's second itself; a right or a middle one too, which chooses nothing either and
     /// leaves the wait the first press started running. egui's own `Response::double_clicked` keeps egui's rule.
+    /// Where the theme states no `sidebar.interaction`, the item egui tells a double click of,
+    /// at the second click's release.
     pub double_clicked: Option<(usize, egui::PointerButton)>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
@@ -153,6 +158,13 @@ pub struct SidebarResponse {
 ///   (`ThemeContext::direction`) the row is mirrored.
 /// - *A section* ([`Sidebar::section`]) is a heading in `sidebar.section_header`, else in the
 ///   resting item's text style; it takes no pointer and is never chosen.
+/// - *Two models.* The keys, presses and deselection below are KDE's page list's, run where the
+///   theme states `sidebar.interaction` `KPageView` (kde-breeze). Where it states none, and
+///   without an atlas, the side bar is press-only: a left press on an item answers it as chosen,
+///   an assistive technology's click too; egui's Tab reaches the side bar as one stop, which no
+///   press takes the focus for; no key acts on its items; its double click is egui's, of any of
+///   the three buttons, told at the second click's release
+///   ([`SidebarResponse::double_clicked`]); nothing is deselected and no press starts a wait.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen; Space chooses the current item where it is not shown
 ///   selected and changes nothing where it is; Enter and Return answer the current item as
@@ -193,7 +205,7 @@ pub struct SidebarResponse {
 ///
 /// AccessKit sees a list of list items, each selected or not. Where the theme states neither
 /// `sidebar.item` nor `sidebar.container`, or no atlas is installed, each row is egui's own
-/// selectable `Button` (in the `Role::Sidebar` scope), the keys as above; so too where the theme
+/// selectable `Button` (in the `Role::Sidebar` scope), its model as above; so too where the theme
 /// states one of the lengths above as no finite length, which [`crate::fills_unmapped`] notes.
 #[derive(Clone, Debug)]
 #[must_use = "You should show this side bar with `Sidebar::show`"]
@@ -227,6 +239,8 @@ impl<'a> Sidebar<'a> {
     pub fn show(self, ui: &mut egui::Ui) -> SidebarResponse {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
+        // KDE's page list's model where the theme states it ([`page_view`]); else press-only
+        let qt = r.is_some_and(page_view);
         let id = ui.make_persistent_id(self.id_salt);
         let selected: Vec<bool> = self
             .entries
@@ -262,7 +276,7 @@ impl<'a> Sidebar<'a> {
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let timings = r.map(|r| r.timings).unwrap_or_default();
-        let reveal = views::reveal_wait(&timings);
+        let reveal = views::reveal_wait(&timings).filter(|_| qt);
         let now = ui.input(|i| i.time);
         let keyed = ui.memory(|m| m.has_focus(id))
             && ui.input(|i| {
@@ -281,7 +295,11 @@ impl<'a> Sidebar<'a> {
         let page = ui
             .data(|d| d.get_temp::<usize>(page_id))
             .unwrap_or_default();
-        let keys = walk(ui, id, &selected, (current, page));
+        let keys = if qt {
+            walk(ui, id, &selected, (current, page))
+        } else {
+            Keys::default()
+        };
         let mut moved = keys.chosen;
         // shown selected: the application's selected item, unless the user deselected it
         let shown_selected = current.is_some() && current == chosen && deselected.is_none();
@@ -344,7 +362,11 @@ impl<'a> Sidebar<'a> {
         };
         let rect = laid.rect();
         ui.data_mut(|d| d.insert_temp(page_id, laid.page(ui.clip_rect().height())));
-        wait.after(ui, &laid, &timings, reveal);
+        if qt {
+            wait.after(ui, &laid, &timings, reveal);
+        } else {
+            wait.doubled = laid.doubled;
+        }
         ui.data_mut(|d| d.insert_temp(wait_id, wait));
         // a press of any button on an item chooses it and takes the focus at once, as KDE's page
         // list changes its page at the press, the release adding nothing (K466, K467); egui
@@ -361,16 +383,19 @@ impl<'a> Sidebar<'a> {
         let empty = laid.pressed.is_none()
             && ui.input(|i| i.pointer.any_pressed())
             && ui.rect_contains_pointer(rect);
-        if laid.pressed.or(laid.accessed).is_some() || kept || empty {
+        if qt && (laid.pressed.or(laid.accessed).is_some() || kept || empty) {
             response.request_focus();
         }
         // an assistive technology's click, with no press behind it, chooses as a press does
         // a double click's second press of any button chooses nothing, as KDE's view tells no
-        // press at a right or a middle double-click press either (K552)
-        let pressed = laid
-            .pressed
-            .filter(|_| wait.doubled.is_none())
-            .or(laid.accessed);
+        // press at a right or a middle double-click press either (K552); under egui's own model
+        // every left press chooses
+        let pressed = if qt {
+            laid.pressed.filter(|_| wait.doubled.is_none())
+        } else {
+            laid.primary
+        };
+        let pressed = pressed.or(laid.accessed);
         // a Ctrl+press on the selected current item changes nothing, and its release on the
         // same item deselects it, the page kept, as a view that selects one item does (K447;
         // K554); a double click's second press and its release
@@ -382,7 +407,7 @@ impl<'a> Sidebar<'a> {
             .filter(|_| laid.pressed.is_none() && moved.is_none());
         let mut pressed = pressed;
         let ctrl = ui.input(|i| i.modifiers.ctrl);
-        if ctrl && pressed.is_some() && pressed == current && current == chosen {
+        if qt && ctrl && pressed.is_some() && pressed == current && current == chosen {
             if deselected.is_none() {
                 ctrl_press = pressed;
                 pressed = None;
@@ -403,7 +428,7 @@ impl<'a> Sidebar<'a> {
         ui.data_mut(|d| d.insert_temp(deselected_id, deselected));
         let current = pressed.or(moved).or(current);
         ui.data_mut(|d| d.insert_temp(current_id, current));
-        if response.has_focus() {
+        if qt && response.has_focus() {
             let arrows = egui::EventFilter {
                 vertical_arrows: true,
                 ..Default::default()
@@ -598,6 +623,11 @@ struct Laid {
     released: Option<usize>,
     /// The item a press of any button went down on in this pass.
     pressed: Option<usize>,
+    /// The item a press of the left button went down on in this pass.
+    primary: Option<usize>,
+    /// The item egui tells a double click of in this pass (`Response::double_clicked_by`), and
+    /// its button: the side bar's double click where the theme states no Qt model.
+    doubled: Option<(usize, egui::PointerButton)>,
     /// The item clicked in this pass with no pointer press behind it: an assistive technology's
     /// click (AccessKit's `Click`).
     accessed: Option<usize>,
@@ -649,6 +679,17 @@ impl Laid {
         let went_down = response.ctx.input(|i| i.pointer.any_pressed());
         if went_down && (response.is_pointer_button_down_on() || clicked) {
             self.pressed = Some(index);
+            let primary = response.ctx.input(|i| i.pointer.primary_pressed());
+            if primary {
+                self.primary = Some(index);
+            }
+        }
+        use egui::PointerButton::{Middle, Primary, Secondary};
+        let doubled = [Primary, Secondary, Middle]
+            .into_iter()
+            .find(|&button| response.double_clicked_by(button));
+        if let Some(button) = doubled {
+            self.doubled = Some((index, button));
         }
         if response.clicked() && !response.clicked_by(egui::PointerButton::Primary) {
             self.accessed = Some(index);
@@ -719,6 +760,16 @@ impl Laid {
             _ => self.items.len().max(1),
         }
     }
+}
+
+/// Whether `r` runs a side bar as KDE's page list (`sidebar.interaction` `KPageView`): its keys,
+/// its current item, the pairing of presses at Qt's two levels, a press of any button choosing
+/// and taking the focus, Ctrl's deselection and the wait a press starts ([`Sidebar`]). Where it
+/// is `None` the side bar is press-only: a left press on an item chooses it, egui's focus
+/// reaches the side bar as one stop, its double click is egui's, and it binds no key, timer or
+/// pairing rule of a platform.
+fn page_view(r: &ResolvedTheme) -> bool {
+    r.sidebar.interaction == Some(SidebarInteraction::KPageView)
 }
 
 /// Whether the theme `r` states anything of a side bar's rows or their container.

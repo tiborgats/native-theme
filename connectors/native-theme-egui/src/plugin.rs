@@ -1012,14 +1012,16 @@ fn moves_past(ctx: &Context, input: &egui::RawInput, distance: f32) -> bool {
     past
 }
 
-/// The passes egui may run in a frame while an atlas is installed: a view's key shows the row it
+/// The passes egui may run in a frame once an atlas whose theme states Qt's item view
+/// (`list.interaction` `QtItemView`) is installed: a view's key shows the row it
 /// reaches in the key's own frame, as KDE's (K569), where the key's pass asks the scroll, the
 /// next lays the row at the place egui's scroll gives, and a row taller than the view needs a
 /// third at the offset that shows its top (native-theme-egui-widgets' table, `Cursor::offset`).
 pub(crate) const PASSES: std::num::NonZeroUsize = std::num::NonZeroUsize::MIN.saturating_add(2);
 
 /// Raises `Options::max_passes` to [`PASSES`] where the application has fewer, at the first
-/// install of an atlas into `ctx` alone (a mark in its data, which `ThemeAtlas::clear` leaves):
+/// install into `ctx` of an atlas whose theme states Qt's item view alone (`ThemeAtlas::install`
+/// calls it for such an atlas only; a mark in its data, which `ThemeAtlas::clear` leaves):
 /// egui reads it once as a frame begins (egui 0.38.0 `src/context.rs`, `Context::run_dyn`).
 /// More are kept, and a value the application sets after the first install is never touched
 /// again, by another install, another atlas or the watcher's.

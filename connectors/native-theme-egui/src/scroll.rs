@@ -518,7 +518,11 @@ fn groove_shape(
         to_corner_radius(own.corner_radius, radius)
     });
     let mut shapes = vec![Shape::rect_filled(groove, corners, fill)];
-    for mut line in edge_shapes(groove, part, painter.pixels_per_point()) {
+    let at = (
+        painter.pixels_per_point(),
+        crate::mapping::installed_raster(painter.ctx()),
+    );
+    for mut line in edge_shapes(groove, part, at) {
         egui::epaint::shape_transform::adjust_colors(&mut line, move |color| {
             *color = color.gamma_multiply(opacity);
         });

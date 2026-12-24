@@ -109,9 +109,18 @@ impl Window {
         rows: usize,
         lazy: bool,
     ) -> Self {
+        Self::made_of(&NtTheme::preset(preset), adjust, rows, lazy)
+    }
+
+    /// [`Window::made`] under `theme`.
+    fn made_of(
+        theme: &NtTheme,
+        adjust: impl Fn(ThemeContext) -> ThemeContext,
+        rows: usize,
+        lazy: bool,
+    ) -> Self {
         use native_theme_egui::native_theme::MotionPreference;
-        let theme = NtTheme::preset(preset);
-        let ctx = installed_atlas(&atlas_of(&theme, |ctx| {
+        let ctx = installed_atlas(&atlas_of(theme, |ctx| {
             adjust(ctx.with_motion(MotionPreference::Reduced))
         }));
         ctx.set_theme(egui::Theme::Dark);
@@ -3962,6 +3971,95 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
     assert_eq!(window.selected(), Some(row), "the click chooses");
     assert!(window.in_view(0)?, "no scroll");
     assert!(!window.in_view(row)?, "row {row} still in part");
+    Ok(())
+}
+
+/// N1 (`list.interaction`): adwaita states none, so its table is press-only: a click chooses
+/// its row, Down chooses nothing, and a double click is egui's, told at the second click's
+/// release; with `QtItemView` stated by a patch, Down chooses the next row and the double click
+/// is told at the second press, as Qt pairs presses (K549, K552). Under Qt alone a Ctrl+click
+/// on the chosen row turns it over and a right or a middle press chooses a row; under egui's
+/// rule a press outside the view and one on a row at once are no double click.
+#[test]
+fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() -> TestResult {
+    let own = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&own).list.interaction, None, "adwaita states none");
+    let qt = patched_theme(
+        Preset::Adwaita,
+        "[widgets.list]\ninteraction = \"qt_item_view\"\n",
+    );
+    for (theme, stated) in [(&own, false), (&qt, true)] {
+        let mut window = Window::made_of(theme, |ctx| ctx, ROWS, false);
+        window.click_cell(1, 0, false)?;
+        assert_eq!(window.selected(), Some(1), "{stated}: the click chooses");
+        window.key(egui::Key::ArrowDown);
+        let down = if stated { Some(2) } else { Some(1) };
+        assert_eq!(window.selected(), down, "{stated}: Down");
+        // a second past the first click, which egui would count a third with
+        window.rest();
+        window.doubled.borrow_mut().clear();
+        let at = window.cell(0, 0)?.center();
+        window.pass(pointer(at, true));
+        window.pass(pointer(at, false));
+        window.pass(pointer(at, true));
+        let at_press = window.doubled.borrow().clone();
+        window.pass(pointer(at, false));
+        let at_release = window.doubled.borrow().clone();
+        let one = vec![(0, egui::PointerButton::Primary)];
+        if stated {
+            assert_eq!(at_press, one, "Qt's pairing, at the second press");
+        } else {
+            assert_eq!(at_press, Vec::new(), "nothing at the second press");
+            assert_eq!(at_release, one, "egui's double click, at its release");
+        }
+        // a Ctrl+click on the chosen row turns its selection over under Qt alone (K447)
+        window.rest();
+        window.click_cell(1, 0, false)?;
+        window.rest();
+        window.click_cell(1, 0, true)?;
+        let ctrl = if stated { None } else { Some(1) };
+        assert_eq!(
+            window.selected(),
+            ctrl,
+            "{stated}: a Ctrl+click on the chosen row"
+        );
+        // a right and a middle press choose a row under Qt alone (K300, K564)
+        let none = egui::Modifiers::NONE;
+        for (button, row) in [
+            (egui::PointerButton::Secondary, 3),
+            (egui::PointerButton::Middle, 4),
+        ] {
+            window.rest();
+            let before = window.selected();
+            let at = window.cell(row, 0)?.center();
+            tap(&mut window, button, at, none);
+            window.settle(idle());
+            let after = if stated { Some(row) } else { before };
+            assert_eq!(window.selected(), after, "{stated}: {button:?}");
+        }
+        // a press outside the view and one on a row at once make no double click under egui's
+        // own rule, which pairs presses on the same place alone
+        if !stated {
+            window.rest();
+            window.doubled.borrow_mut().clear();
+            let outside = window
+                .buttons
+                .borrow()
+                .get(1)
+                .ok_or("no button")?
+                .rect
+                .center();
+            tap(&mut window, egui::PointerButton::Primary, outside, none);
+            let on = window.cell(2, 0)?.center();
+            tap(&mut window, egui::PointerButton::Primary, on, none);
+            window.settle(idle());
+            assert_eq!(
+                window.doubled.borrow().clone(),
+                Vec::new(),
+                "a press outside"
+            );
+        }
+    }
     Ok(())
 }
 

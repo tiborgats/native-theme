@@ -2,7 +2,7 @@
 //! field.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{Direction, InputInteraction, ResolvedTheme, WidgetState};
 use native_theme_egui::{
     Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
 };
@@ -25,7 +25,8 @@ pub(crate) struct Field {
     /// Its least height with the frame where it is not the text field's
     /// (`input.field(NONE).min_size[1]`): an editable combo box's `combo_box.edit_height`.
     pub(crate) least: Option<f32>,
-    /// Escape passes on and leaves the focus in the field, where egui lets go of it.
+    /// Escape passes on and leaves the focus in the field, where egui lets go of it, where the
+    /// theme states `input.interaction` `QLineEdit` (K264, K270).
     pub(crate) escape: bool,
 }
 
@@ -41,7 +42,8 @@ impl Field {
     /// The field of `text`, as high as `input.field(NONE).min_size[1]`, the text centred in the
     /// height at the left, from right to left too: a field's text goes by its own direction, not
     /// the window's (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K246), which egui does
-    /// not tell; a line the theme states on some sides only is painted over
+    /// not tell: KDE's rule where the theme states `input.interaction` `QLineEdit`, and egui's
+    /// own field, which knows no direction, puts it there too where it states none; a line the theme states on some sides only is painted over
     /// the frame (`connector::paint_edges`), and `over` then draws on the field in its scope,
     /// given its response and its text's place. With the response, the width at which the longest
     /// of `also` fits, or the text it shows where there is none.
@@ -122,7 +124,9 @@ impl Field {
                 .min_size(egui::vec2(width, least))
                 .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
-            if self.escape {
+            if self.escape
+                && r.is_some_and(|r| r.input.interaction == Some(InputInteraction::QLineEdit))
+            {
                 let filter = edit.get_event_filter();
                 edit = edit.event_filter(egui::EventFilter {
                     escape: true,

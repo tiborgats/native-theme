@@ -154,6 +154,47 @@ impl Bar {
 const FILE: [&str; 4] = ["Open", "Recent", "line", "Quit"];
 const EDIT: [&str; 3] = ["Undo", "Cut", "Paste"];
 
+/// `preset` with `QMenu`'s model stated by a patch (`menu.interaction` `QMenu`), which
+/// kde-breeze states itself.
+fn q_menu(preset: Preset) -> NtTheme {
+    patched_theme(preset, "[widgets.menu]\ninteraction = \"q_menu\"\n")
+}
+
+/// N3 (`menu.interaction`): adwaita states none, so its menus are egui's in their keys: in a
+/// menu a click opened, End and Right bind nothing (`QMenu`'s End goes to the last row and Right
+/// on a plain row to the next title's menu, as under kde-breeze and adwaita with the model
+/// stated), and Escape closes it.
+#[test]
+fn without_qmenus_model_stated_the_menus_keys_are_eguis() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        light(&adwaita).menu.interaction,
+        None,
+        "adwaita states none"
+    );
+    for (name, theme, qt) in [
+        ("kde-breeze", NtTheme::preset(Preset::KdeBreeze), true),
+        ("adwaita, stated", q_menu(Preset::Adwaita), true),
+        ("adwaita", adwaita, false),
+    ] {
+        let bar = Bar::new(&theme);
+        bar.open(0);
+        let out = bar.key(Key::End);
+        let last: &[&str] = if qt { &["Quit"] } else { &[] };
+        assert_eq!(
+            (bar.shown(), bar.lit(&out)),
+            (FILE.to_vec(), last.to_vec()),
+            "{name}: End"
+        );
+        let _ = bar.key(Key::ArrowRight);
+        let after: &[&str] = if qt { &EDIT } else { &FILE };
+        assert_eq!(bar.shown(), after, "{name}: Right");
+        let _ = bar.key(Key::Escape);
+        assert_eq!(bar.shown(), Vec::<&str>::new(), "{name}: Escape");
+    }
+    Ok(())
+}
+
 /// Right on a plain row, at any depth, opens the next menu of the bar with its first row that
 /// can be chosen highlighted, Left on a row of the menu itself the one before, round the ends;
 /// on the row of a submenu Right goes into it, and Left in it back to its row. The pointer rests
@@ -161,7 +202,7 @@ const EDIT: [&str; 3] = ["Undo", "Cut", "Paste"];
 #[test]
 fn right_and_left_go_from_menu_to_menu() -> TestResult {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let bar = Bar::new(&NtTheme::preset(preset));
+        let bar = Bar::new(&q_menu(preset));
         bar.open(0);
         assert_eq!(bar.shown(), FILE, "{preset:?}");
         let out = bar.key(Key::ArrowDown);
@@ -206,7 +247,7 @@ fn right_and_left_go_from_menu_to_menu() -> TestResult {
 #[test]
 fn the_pointer_and_the_keys_share_one_highlight() -> TestResult {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let bar = Bar::new(&NtTheme::preset(preset));
+        let bar = Bar::new(&q_menu(preset));
         bar.open(1);
         let out = bar.key(Key::ArrowDown);
         assert_eq!(bar.lit(&out), ["Cut"]);
@@ -219,7 +260,7 @@ fn the_pointer_and_the_keys_share_one_highlight() -> TestResult {
         assert_eq!(bar.ran.take(), ["Paste"], "{preset:?}");
 
         for leaves in ["line", "out"] {
-            let bar = Bar::new(&NtTheme::preset(preset));
+            let bar = Bar::new(&q_menu(preset));
             bar.open(0);
             let _ = bar.key(Key::ArrowDown);
             let _ = bar.to(bar.centre("Quit")?);
@@ -260,7 +301,7 @@ fn the_pointer_in_a_menu_takes_no_focus() -> TestResult {
 #[test]
 fn the_pointers_row_has_the_keys() -> TestResult {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let theme = NtTheme::preset(preset);
+        let theme = q_menu(preset);
         let bar = Bar::new(&theme);
         bar.open(0);
         let _ = bar.key(Key::ArrowDown);
@@ -312,7 +353,7 @@ fn the_pointers_row_has_the_keys() -> TestResult {
 #[test]
 fn a_resting_pointer_lights_nothing_beside_a_submenu_a_key_opened() -> TestResult {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let bar = Bar::new(&NtTheme::preset(preset));
+        let bar = Bar::new(&q_menu(preset));
         bar.open(0);
         let _ = bar.to(bar.centre("Quit")?);
         let out = bar.key(Key::ArrowUp);
@@ -333,7 +374,7 @@ fn a_resting_pointer_lights_nothing_beside_a_submenu_a_key_opened() -> TestResul
 #[test]
 fn down_moves_the_one_highlight_at_once() -> TestResult {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let bar = Bar::new(&NtTheme::preset(preset));
+        let bar = Bar::new(&q_menu(preset));
         bar.open(0);
         let out = bar.to(bar.centre("Open")?);
         assert_eq!(bar.lit(&out), ["Open"], "{preset:?}");
@@ -617,7 +658,7 @@ fn the_keys_of_a_menu_a_click_opened_are_qmenu_s() -> TestResult {
     ];
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         for (run, steps) in runs {
-            let bar = Bar::new(&NtTheme::preset(preset));
+            let bar = Bar::new(&q_menu(preset));
             bar.open(0);
             for (n, &(key, shown, lit, ran)) in steps.iter().enumerate() {
                 let alt = |pressed, modifiers| egui::Event::Key {

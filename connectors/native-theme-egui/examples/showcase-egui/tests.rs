@@ -9501,7 +9501,15 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 );
             }
         }
-        let table_lit = l.highlight(query(ListVariant::Table, WidgetState::SELECTED));
+        // the click focuses the table under Qt's item view alone (`list.interaction`); elsewhere
+        // the view is without the focus, and its selected row asks `UNFOCUSED_VIEW` too
+        let focused = l.interaction == Some(native_theme::ListInteraction::QtItemView);
+        let lit_state = if focused {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW
+        };
+        let table_lit = l.highlight(query(ListVariant::Table, lit_state));
         let selected = places[format!("basic.table.row_{}", TABLE_SELECTED + 1).as_str()];
         // cut to the table's own rectangle, inside the frame's line and padding, as
         // `table::Rows::row` cuts a row's fills
@@ -11349,6 +11357,22 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .demo_state
                 .table_selected
                 .ok_or("the Data page selects no row")?;
+            // a click focuses the table under Qt's item view alone (`list.interaction`); elsewhere
+            // the view stays without the focus, and a selected row takes
+            // `list.highlight(SELECTED | UNFOCUSED_VIEW)`'s fill where the theme states one
+            let qt_view = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
+            let selected_fill = |row: usize| {
+                let unfocused = native_theme::ListQuery::new(
+                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+                )
+                .variant(native_theme::ListKind {
+                    variant: ListVariant::Table,
+                    alternate: row % 2 == 1,
+                });
+                let own = crate::demo::drawn_fill(&r.list.highlight(unfocused));
+                own.filter(|_| !qt_view)
+                    .unwrap_or(visuals.table_selected_row_fill())
+            };
             // the table focused: its selected row clicked again
             let selected_row = cells
                 .get(selected * columns + columns - 1)
@@ -11359,7 +11383,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 &harness,
                 "the selected row",
                 row(selected),
-                visuals.table_selected_row_fill(),
+                selected_fill(selected),
                 ([square, square], false),
             ));
             // The last row, neither striped nor selected at rest: under the pointer, then
@@ -11402,7 +11426,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 &harness,
                 "the selected last row",
                 row(last),
-                visuals.table_selected_row_fill(),
+                selected_fill(last),
                 ([square, square], false),
             ));
         }

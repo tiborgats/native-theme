@@ -2,7 +2,8 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
+    ComboBoxInteraction, Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
 use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
@@ -58,8 +59,11 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 ///
 /// Layout, interaction, popup management, keyboard handling, and accessibility
 /// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`], a list of texts
-/// with [`ComboBox::show_index`], which has the platform's keys, and one whose text can be typed
-/// with [`ComboBox::show_editable`].
+/// with [`ComboBox::show_index`], which has `QComboBox`'s keys where the theme states
+/// `combo_box.interaction` `QComboBox`, and one whose text can be typed with
+/// [`ComboBox::show_editable`]. Where the theme states that, the open list has one current row
+/// the pointer and the keys share (K132), and Space, Alt+Down and F4 open the focused, closed
+/// drop-down (K185); where it states none, the keys and the rows' highlight are egui's.
 ///
 /// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
 /// scope and fades the control by `combo_box.disabled_opacity`.
@@ -423,10 +427,13 @@ impl ComboBox {
                 }
                 let slot = layers::Slot::take(ui);
                 // the keys of a focused, closed drop-down (kde-more.md K185, QComboBox): Space opens
-                // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on
+                // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on;
+                // where the theme states no `QComboBox` ([`q_combo_box`]), egui's keys
                 let ctx = ui.ctx().clone();
-                let closed_focus =
-                    !open && ui.is_enabled() && ctx.memory(|m| m.has_focus(button_id));
+                let closed_focus = !open
+                    && ui.is_enabled()
+                    && resolved.is_some_and(q_combo_box)
+                    && ctx.memory(|m| m.has_focus(button_id));
                 if closed_focus && items::opening(&ctx) {
                     egui::Popup::open_id(&ctx, popup_id(button_id));
                 }
@@ -645,7 +652,10 @@ fn list_row<'a>(
         let Some(r) = r else {
             return reveal(ui.add(egui::Button::selectable(is_current, atoms)));
         };
-        let state = if !ui.is_enabled() {
+        let qt = q_combo_box(r);
+        let state = if !qt {
+            pass::pass_state(ui, id)
+        } else if !ui.is_enabled() {
             WidgetState::DISABLED
         } else if is_current
             && ui
@@ -660,7 +670,7 @@ fn list_row<'a>(
             WidgetState::NONE
         };
         let mut look = RowLook::of(r, state, &mut Vec::new());
-        if !is_current {
+        if qt && !is_current {
             // egui hides a resting row's frame (`Button::selectable`); a row that is not the
             // current one keeps it hidden in every state, a focused one too, as KDE highlights
             // one row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132)
@@ -674,7 +684,8 @@ fn list_row<'a>(
         if rtl {
             button::from_right(&mut atoms);
         }
-        let button = egui::Button::selectable(selected, atoms).frame_when_inactive(is_current);
+        let button =
+            egui::Button::selectable(selected, atoms).frame_when_inactive(qt && is_current);
         let words = r.list.item_label(state);
         reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))
     })
@@ -683,8 +694,13 @@ fn list_row<'a>(
 
 /// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the
 /// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
-/// scrolled into view now. Asked once for each row, in their order.
+/// scrolled into view now. Asked once for each row, in their order. Where the installed theme
+/// states no `QComboBox` ([`q_combo_box`]) the list has no current row of its own: the chosen
+/// one is it, never scrolled to.
 fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
+    if !q_combo_box_in(ui.ctx()) {
+        return (selected, false);
+    }
     let key = current_key(ui.layer_id().id);
     let pass = ui.ctx().cumulative_pass_nr();
     let mut current: Current = ui
@@ -740,6 +756,19 @@ fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
     }
     ui.ctx().data_mut(|d| d.insert_temp(key, current));
     (is_current, reveal)
+}
+
+/// Whether `r` runs the drop-down as a `QComboBox` (`combo_box.interaction` `QComboBox`): the
+/// keys of the closed and of the open drop-down, plain and editable, the focus kept on it while
+/// its list is open, and the list's one current row, the pointer's and the keys' (K185, K132).
+/// Where it is `None` its keys, its focus and its rows' highlight are egui's `ComboBox`'s.
+fn q_combo_box(r: &NtResolvedTheme) -> bool {
+    r.combo_box.interaction == Some(ComboBoxInteraction::QComboBox)
+}
+
+/// [`q_combo_box`] of the theme installed in `ctx`; `false` without an atlas.
+fn q_combo_box_in(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| atlas.resolved(ctx).is_some_and(q_combo_box))
 }
 
 /// Whether the theme states the drop-down's list or its row (`combo_box.list(NONE)`,

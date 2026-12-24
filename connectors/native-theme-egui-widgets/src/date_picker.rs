@@ -700,7 +700,9 @@ impl Parts<'_, '_> {
         if !state.month_open {
             return (None, height);
         }
-        // the current month over the button (`QMenu::exec` at the active action)
+        // the current month over the button, as KDE's month menu is taken to open (not
+        // measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source
+        // citations)
         let (x, align) = if self.look.rtl() {
             (button.rect.right(), egui::RectAlign::BOTTOM_END)
         } else {

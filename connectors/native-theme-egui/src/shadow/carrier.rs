@@ -334,6 +334,7 @@ pub(crate) fn draw_carried(
         (feather, o.round_rects_to_pixels)
     });
     let pixels_per_point = output.pixels_per_point;
+    let raster = atlas.resolved(ctx).and_then(|r| r.layout.raster_rule);
     // A shape's clip may be unbounded; nothing beyond the viewport is seen.
     let screen = ctx.viewport_rect();
     for clipped in &mut output.shapes {
@@ -366,7 +367,8 @@ pub(crate) fn draw_carried(
             ),
             clip: clipped.clip_rect.intersect(screen),
         };
-        clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, (fade, rounded), under));
+        let how = (fade, rounded, raster);
+        clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, how, under));
     }
 }
 
@@ -444,12 +446,13 @@ pub(super) fn within_sides(
 
 /// The shapes of a carried frame: the part's outer layers in the carrier's place (the carrier
 /// itself where the part states none), the box, its inner layers and its sides, ours faded by
-/// `fade`; the layers on the box's rectangle as the tessellator rounds it where `rounded`.
+/// `fade`; the layers on the box's rectangle as the tessellator rounds it where `rounded`; the
+/// sides by the theme's `raster` rule ([`crate::mapping::edge_shapes`]).
 fn drawn(
     entry: &Entry,
     carried: &egui::epaint::RectShape,
     frame: &egui::epaint::RectShape,
-    (fade, rounded): (f32, bool),
+    (fade, rounded, raster): (f32, bool, Option<native_theme::RasterRule>),
     under: Under,
 ) -> Vec<egui::Shape> {
     use egui::emath::GuiRounding as _;
@@ -485,7 +488,7 @@ fn drawn(
     }
     if let Some(part) = &entry.sides {
         shapes.extend(
-            crate::mapping::edge_shapes(frame.rect, part, under.pixels_per_point)
+            crate::mapping::edge_shapes(frame.rect, part, (under.pixels_per_point, raster))
                 .into_iter()
                 .map(faded),
         );

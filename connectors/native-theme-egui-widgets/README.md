@@ -405,6 +405,20 @@ egui_extras' own `TableBuilder::striped`.
   else mitred as epaint mitres it; a table header's lines are Qt's aliased,
   clipped lines only where `list.header_line_placement` is `aliased_clipped`
   (K721), else laid as egui lays a rectangle. kde-breeze alone states both.
+- Qt's interaction models apply only where the theme states them, and
+  kde-breeze alone does: the table's current item, its keys and Qt's pairing
+  of presses (`list.interaction` `qt_item_view`, K267, K537), the side bar's
+  page-list keys (`sidebar.interaction` `k_page_view`, K278, K360), `QMenu`'s
+  keys, one highlighted row, letters in an open menu and the bar's Left and
+  Right (`menu.interaction` `q_menu`, K555 to K578, K629 to K636, K642), and
+  `QComboBox`'s keys and one current row (`combo_box.interaction`
+  `q_combo_box`, K185, K132). Where a theme states none, the table and the
+  side bar are press-only: a left press chooses a row, egui's own double click
+  is reported, no key is bound and a press takes no focus; the menus and the
+  drop-downs keep egui's own keys and focus, and the editable drop-down opens
+  by a press on its arrow. An application opts in under any preset by stating
+  the datum in a theme file or a patch (`[widgets.list] interaction =
+  "qt_item_view"`).
 - Third-party egui widget crates are unaffected.
 - Every widget lays itself out in its role's scope, which egui does not wrap: in a
   wrapping row (`Ui::horizontal_wrapped`, or a right-to-left layout with
@@ -420,8 +434,9 @@ egui_extras' own `TableBuilder::striped`.
   KDE's application framework chooses them (`KAcceleratorManager`); a label
   given to `new` shows its `&` as written. Where the theme states a mode
   (`typography.mnemonic_underline`, kde-breeze), Alt and a title's letter opens
-  its menu with its first entry active and a letter in an open menu triggers,
-  steps through or opens a submenu as `QMenuBar` and `QMenu` do (core's
+  its menu with its first entry active and, where the theme states `QMenu`'s
+  model too (`menu.interaction` `q_menu`, kde-breeze), a letter in an open
+  menu triggers, steps through or opens a submenu as `QMenuBar` and `QMenu` do (core's
   `native_theme::fonts` rules, K580, K590 to K646); the marked character is
   underlined as Breeze's Qt draws it while the mode shows the line, the label
   then shaped in pieces split at its mark (K637, K639). Where the theme

@@ -89,7 +89,8 @@ impl Colors {
     fn open(&mut self) {
         self.ctx.memory_mut(|m| m.request_focus(self.combo.id));
         self.frame(idle());
-        self.press(egui::Key::F4);
+        // Space, egui's click on the focused drop-down, opens it whatever the theme's keys
+        self.press(egui::Key::Space);
         self.frame(idle());
     }
 
