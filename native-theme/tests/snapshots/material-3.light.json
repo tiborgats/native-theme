@@ -2030,11 +2030,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#fef7ff",
-      "stroke": {
-        "width": 1.0,
-        "color": "#79747e"
-      }
+      "fill": "#fef7ff"
     },
     "label": {
       "family": "Roboto",

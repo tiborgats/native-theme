@@ -1922,11 +1922,6 @@
     "bar": {
       "base": {
         "fill": "#1e1e1e",
-        "stroke": {
-          "width": 0.5,
-          "color": "#38383a"
-        },
-        "corners": 5.0,
         "padding": {
           "top": 0.0,
           "right": 8.0,

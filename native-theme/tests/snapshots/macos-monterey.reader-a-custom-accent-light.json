@@ -1940,11 +1940,6 @@
     "bar": {
       "base": {
         "fill": "#ececec",
-        "stroke": {
-          "width": 0.5,
-          "color": "#00000019"
-        },
-        "corners": 5.0,
         "padding": {
           "top": 0.0,
           "right": 8.0,

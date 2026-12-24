@@ -1350,7 +1350,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         menu_bar: menu_bar(&colors),
         sidebar: sidebar(c, &colors, &typography, &layout),
         toolbar: toolbar(&colors, &typography, units),
-        status_bar: status_bar(&colors, &typography, &layout),
+        status_bar: status_bar(&colors, &typography),
         tooltip: tooltip(&colors, &typography, units),
         window: window(&colors, &typography, &layout),
         input: input(
@@ -2822,20 +2822,13 @@ fn toolbar(roles: &ColorRoles, typography: &Typography, units: FontUnits) -> Too
 
 /// The status bar: the window's background (0.7.2:
 /// `status_bar.background_color` is `defaults.background_color` where
-/// unstated) in the default border colour and width (0.7.2's partial border
-/// inheritance: colour and width only). 0.7.2 states no padding.
-fn status_bar(
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> StatusBarWidget {
+/// unstated), no line stated. 0.7.2 states no padding.
+fn status_bar(roles: &ColorRoles, typography: &Typography) -> StatusBarWidget {
     let mut bar = PartStyle::default();
-    for prop in roles
-        .window
-        .background
-        .map(fill)
-        .into_iter()
-        .chain(border(roles, layout.border_width))
+    for prop in roles.window.background.map(fill).into_iter()
+    // `status_bar.bar` stroke unstated: platform-facts.md (§2.14) `border.color`, `border.line_width`
+    // (none), material.md C7: Material has no status bar, so no source gives its line; 0.7.2's
+    // partial border inheritance drew 1 px all round
     {
         bar.apply(&prop);
     }

@@ -2036,7 +2036,6 @@
           "width": 0.0,
           "color": "#dcdcde"
         },
-        "corners": 9.0,
         "shadows": "none",
         "padding": {
           "top": 6.0,
@@ -2118,10 +2117,6 @@
     "origin": "native",
     "bar": {
       "fill": "#fafafb",
-      "stroke": {
-        "width": 1.0,
-        "color": "#dcdcde"
-      },
       "padding": {
         "top": 6.0,
         "right": 10.0,

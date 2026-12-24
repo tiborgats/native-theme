@@ -1924,12 +1924,7 @@
     "item_centring": null,
     "bar": {
       "base": {
-        "fill": "#03cb06",
-        "stroke": {
-          "width": 0.5,
-          "color": "#05cd0a"
-        },
-        "corners": 6.0
+        "fill": "#03cb06"
       }
     },
     "button": {
