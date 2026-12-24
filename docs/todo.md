@@ -5082,6 +5082,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       egui round AC (slice 1: `BarTitle::mnemonic`, `Item::mnemonic`, `SubMenu::mnemonic`); a control's label
       shows `&` as written. Run: the design ruling on mnemonics (2026-12-23), slice 2. Crate: egui-widgets;
       size M; checked: K171, K580, review AA S5, probe Q17; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, items 4 and 5):* since filed, probe Q26 measured a push button's split label and
+      line (K707, K708: the label centred on the pieces' summed advances, `trunc((W × 64 − A) / 2) / 64`, while the
+      line shows; the line cut at the button's rect less 2 px, core's `QtMnemonicLine::cut_to_push_button`) and
+      probe Q28 a window's shortcuts in a tie (K696 to K700, `MnemonicControlKind::Shortcut`); slice 2 builds the
+      push button's split and line by them, and its window tie with `mnemonic_in_window`. egui-widgets' `Button`
+      marks no letter yet, so neither has a label or a tie to apply to; the application's own shortcuts stay
+      limits.md's K691 row (egui hands no list of them, test
+      `an_applications_alt_shortcut_is_no_member_of_the_bars_tie`).
 - [ ] [toolkit] (limits, 2026-12-23: A press that moves a table's focus to another cell leaves Escape's filter
       off for one pass) egui-widgets `table::Rows::row`: KDE's view keeps the focus at Escape (K381); egui sets
       an event filter only on a widget that had the focus in the last pass too (egui 0.38.0
@@ -5099,10 +5107,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: A window's own Alt and letter shortcut does not join a tie with the bar's
       titles) egui-widgets `menu::mnemonic`, `bar_keys`: in KDE's Qt a window's Alt-letter `QShortcut` is a tie
-      member before the titles (K691; core's `MnemonicControlKind::Shortcut`); egui keeps no list of an
-      application's shortcuts (an application tests its keys itself, `consume_key`, `consume_shortcut`), so
-      the bar takes the letter as if none were there. Crate: egui-widgets; size -; checked: kde-more.md K691,
-      core round 42; egui 0.38.0 `src/input_state/mod.rs`, read; release in the sorting: -. `[toolkit]`: class
+      member after the controls and before the titles, told the key is ambiguous on its turn; two shortcuts on one
+      letter take turns; a disabled one leaves the tie (K691, K696 to K700; core's `MnemonicControlKind::Shortcut`);
+      egui keeps no list of an application's shortcuts (an application tests its keys itself, `consume_key`,
+      `consume_shortcut`), so the crate cannot hand the core a shortcut: one tested before the bar fires on
+      every press and the title takes its turn on the same press, one tested after never sees a press the bar
+      took. Crate: egui-widgets; size -; checked: kde-more.md K691, K696 to K700, core rounds 42 and 45; egui
+      0.38.0 `src/input_state/mod.rs`, read; test `an_applications_alt_shortcut_is_no_member_of_the_bars_tie`;
+      release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-23: AltGr and a key reaches the menus' mnemonics as the character it types,
       on X11 and Wayland) egui-widgets `menu::mnemonic`, `typed`: core's `MnemonicKey` keeps keys with AltGr

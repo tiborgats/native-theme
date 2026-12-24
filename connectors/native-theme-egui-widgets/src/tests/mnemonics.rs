@@ -1606,3 +1606,67 @@ fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field() -> TestResult 
     }
     Ok(())
 }
+
+/// limits.md's K691 row: an application's own Alt+F shortcut, which egui hands no list of, does
+/// not join the bar's tie (K691, K697): tested before the bar in the pass it takes the key press
+/// and the bar still opens `&File` on the typed text, both on one press; tested after the bar, the
+/// bar has taken the press and the shortcut never fires.
+#[test]
+fn an_applications_alt_shortcut_is_no_member_of_the_bars_tie() -> TestResult {
+    let alt_f = egui::KeyboardShortcut::new(egui::Modifiers::ALT, egui::Key::F);
+    for (first, want_fired) in [(true, 1), (false, 0)] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let fired = Cell::new(0_u32);
+        let shown = Cell::new(false);
+        let clock = Cell::new(0.0);
+        let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+            clock.set(clock.get() + 0.25);
+            let mut events = events;
+            events.insert(0, egui::Event::ModifiersChanged(modifiers));
+            let input = egui::RawInput {
+                time: Some(clock.get()),
+                events,
+                focused: true,
+                ..Default::default()
+            };
+            let _ = pass(&ctx, input, |ui| {
+                shown.set(false);
+                let shortcut = |ui: &egui::Ui| {
+                    if ui.input_mut(|i| i.consume_shortcut(&alt_f)) {
+                        fired.set(fired.get() + 1);
+                    }
+                };
+                if first {
+                    shortcut(ui);
+                }
+                let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                    .unwrap_or_default();
+                egui::MenuBar::new()
+                    .config(MenuConfig::new().style(style))
+                    .ui(ui, |ui| {
+                        let _ = BarTitle::mnemonic("&File").show(ui, |ui| {
+                            let _ = ui.add(Item::mnemonic("&New"));
+                            shown.set(true);
+                        });
+                        let _ = BarTitle::mnemonic("&Help").show(ui, |ui| {
+                            let _ = ui.add(Item::mnemonic("&About"));
+                        });
+                    });
+                if !first {
+                    shortcut(ui);
+                }
+            });
+        };
+        for _ in 0..3 {
+            step(egui::Modifiers::NONE, Vec::new());
+        }
+        let (modifiers, events) = typed('f', true, false);
+        step(modifiers, events);
+        for _ in 0..2 {
+            step(egui::Modifiers::NONE, Vec::new());
+        }
+        assert_eq!(fired.get(), want_fired, "first {first}: the shortcut fired");
+        assert!(shown.get(), "first {first}: File's menu opened");
+    }
+    Ok(())
+}
