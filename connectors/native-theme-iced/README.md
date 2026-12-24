@@ -1450,9 +1450,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   line and marks, each row's and header section's) is cut by its physical
   span, taken from the window's origin, and a side bar's frame line by its
   own column's; a row's or a cell's fill fills each physical row of its
-  span whole, never a blend with the next row's (K508), where KDE's
-  selected row's edge rows read a lighter tint (#c5e2f5 at 0.75, #c7e2f5
-  at 0.6, against #c2e0f5) that the connector does not draw. A list
+  span whole, never a blend with the next row's (K508); a table's
+  selected row's edge rows take the tint the theme states for the scale,
+  the edge and the share of the device row the row covers
+  (`list.selected_edge_fills`; kde-breeze K747 to K751), above 1 too,
+  its rows then on whole device rows. A list
   row's hover box and a list's focus rect are cut to the row inset by
   the row highlight's own margins, under kde-breeze (its margin 1) the
   row's rect less 1 on each side, as KDE's (probe G9, K450, K451),

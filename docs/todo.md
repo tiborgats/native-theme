@@ -2170,10 +2170,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
       Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it
-      draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
-      Crate: iced; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
 
@@ -5781,25 +5777,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10, Q11 and Q29. Run: two taps of a finger; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
-      fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
-      edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
-      a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
-      against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
-      Crate: iced; size S; checked: probe Q6 (K508), probe Q29 (K715 to K717), the test
-      `two_rows_parts_below_a_pixel_share_no_pixel`. Build: the tint, from a datum core states (none yet);
-      release in the sorting: 0.8.3.
-      *iced, 2026-12-24 (probe Q29):* Measured: K715 to
-      K717, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, light and dark, focused and not: the edge's device row goes to
-      the row holding its centre, a centre on the edge to the upper row; with alternating colours a selected odd
-      (AlternateBase) row's edge row reads a lighter tint, by the scale alone and not by how much of the row lies
-      in it (unfocused light #c5e2f5, #c6e2f5, #c5e2f5, #c7e2f5, #c7e2f5 at 0.9 to 0.6 against #c2e0f5; the dark
-      and focused tints in K715), and at 0.5 no edge lies inside a device row; without alternating colours
-      always the plain fill (K716); with the grid on the edge row holds the grid's line, and a list insets its
-      selection, so its edge rows never hold the fill (K717). Left: no formula gives the tint from the scale,
-      so the connector can draw it only from a datum core states; the centre rule and the plain fill without
-      alternation are what the connector draws (K508); whether it gives a centre on the edge to the upper
-      row is not checked. Not built in iced round 43.
 
 ### Showcase exceptions: the parity groups
 

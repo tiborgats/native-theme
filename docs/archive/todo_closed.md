@@ -6570,3 +6570,39 @@ platform (`native-theme/src/watch/`).
       the close button by Kirigami's rule (whole pixels, the odd one above, the header's height rounded up) only
       where the theme states `dialog.title_placement` `RoundedHalfUp`, else at the exact half, as iced centres
       (test `dialog_headers_title_is_kirigamis_only_where_stated`).
+
+- [x] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it
+      draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
+      Crate: iced; size S; checked: core round 54's query; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 45, becc6e13b):* a table's selected cell, with no grid drawn, paints the
+      device row holding each of its edges in `selected_edge_fill(query, scale, edge, cover)`'s colour, the cover
+      counted from the window's top with the scroll taken off, a tie at 1/2 the upper row's (a top edge's device row
+      the neighbour's, a bottom edge's looked up), the highlight's fill where the list gives none; above scale 1,
+      where the theme states the fills, the cells lie on whole device rows (K751). Tests
+      `a_selected_alternate_row_s_edge_rows_are_q32_s` (K748's and K751's quoted tints at 0.9, 0.75, 0.6, 1.25 and
+      1.5) and `a_scrolled_selected_row_s_edge_rows_are_counted_from_the_window`. Left as core's `[measure 0.8.3]`
+      entry states: 0.7's tie (K752), the one-step rows beside an exact device edge (K752), the hovered
+      neighbour's cell (K750), the grid on.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
+      fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
+      edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
+      a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
+      against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
+      Crate: iced; size S; checked: probe Q6 (K508), probe Q29 (K715 to K717), the test
+      `two_rows_parts_below_a_pixel_share_no_pixel`. Build: the tint, from a datum core states (none yet);
+      release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (probe Q29):* Measured: K715 to
+      K717, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, light and dark, focused and not: the edge's device row goes to
+      the row holding its centre, a centre on the edge to the upper row; with alternating colours a selected odd
+      (AlternateBase) row's edge row reads a lighter tint, by the scale alone and not by how much of the row lies
+      in it (unfocused light #c5e2f5, #c6e2f5, #c5e2f5, #c7e2f5, #c7e2f5 at 0.9 to 0.6 against #c2e0f5; the dark
+      and focused tints in K715), and at 0.5 no edge lies inside a device row; without alternating colours
+      always the plain fill (K716); with the grid on the edge row holds the grid's line, and a list insets its
+      selection, so its edge rows never hold the fill (K717). Left: no formula gives the tint from the scale,
+      so the connector can draw it only from a datum core states; the centre rule and the plain fill without
+      alternation are what the connector draws (K508); whether it gives a centre on the edge to the upper
+      row is not checked. Not built in iced round 43.
+  *Closed 2026-12-24, merged into the `[error 0.8.3] (KDE K715)` iced entry above and fixed with it (iced round 45,
+      becc6e13b):* the tint is core round 54's datum `list.selected_edge_fills`, which the connector reads.
