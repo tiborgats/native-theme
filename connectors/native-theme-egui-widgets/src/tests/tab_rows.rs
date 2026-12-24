@@ -347,3 +347,70 @@ fn a_kept_width_follows_a_face_replaced_under_its_name() -> TestResult {
     assert_eq!(after, fresh, "the old face's width kept");
     Ok(())
 }
+
+/// Qt's measure of a text is the theme's `typography.text_metrics`, not an installed theme's
+/// alone: under adwaita, which states none, the connector's Qt widths (`text::qt_width`, which
+/// a tab's natural width, a drop-down's rows and a text tool button's spaces read) give `None`,
+/// and a text-only tab is egui's laid width of its label in its padding; with
+/// `qt_font_metrics` stated by a patch, each is the core's (`native_theme_egui::fonts`), and the
+/// tab is its label's natural width in its padding (K251, K257, K258); at scales 1 and 1.25.
+#[test]
+fn a_text_is_measured_as_qt_measures_it_where_the_theme_states_it() -> TestResult {
+    use crate::text::{QtWidth, qt_width};
+    let words = "tOsmK oqL19l; 7FEiK";
+    let mut unlike = 0;
+    for stated in [false, true] {
+        let metrics = if stated {
+            "[typography]\ntext_metrics = \"qt_font_metrics\"\n"
+        } else {
+            "[typography]\n"
+        };
+        let theme = patched_theme(Preset::Adwaita, metrics);
+        let least = light(&theme).tab.tab(WidgetState::NONE).min_size[0];
+        for ppp in [1.0, 1.25] {
+            let case = format!("{stated} at {ppp}");
+            let mut seen = None;
+            let (out, tab) = rows::settled(&theme, ppp, |ui| {
+                ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+                    let font = crate::text::button_font(ui.style());
+                    let ctx = ui.ctx().clone();
+                    let ours = [QtWidth::Bounding, QtWidth::Natural, QtWidth::Space]
+                        .map(|rule| qt_width(&ctx, &font, words, rule));
+                    let core = ctx.fonts(|f| {
+                        let defs = f.definitions();
+                        [
+                            native_theme_egui::fonts::bounding_width(defs, &font, words, ppp),
+                            native_theme_egui::fonts::natural_width(defs, &font, words, ppp),
+                            native_theme_egui::fonts::space_advance(defs, &font),
+                        ]
+                    });
+                    let margin =
+                        crate::scope::button_margin(ui.style(), &ui.visuals().widgets.inactive);
+                    seen = Some((ours, core, margin.sum().x));
+                    let wide = least_width(ui, words).unwrap_or_default();
+                    ui.add(egui::Button::new(label(ui, words)).min_size(egui::vec2(wide, 0.0)))
+                })
+                .inner
+            });
+            let (ours, core, sides) = seen.ok_or("no pass")?;
+            let text = painted_text(&out, words)?;
+            let natural = core[1].ok_or_else(|| format!("{case}: the core reaches the face"))?;
+            let measured = if stated {
+                assert_eq!(ours, core, "{case}: the core's widths");
+                natural
+            } else {
+                assert_eq!(ours, [None; 3], "{case}: no Qt width");
+                text.galley.size().x
+            };
+            unlike += usize::from((natural - text.galley.size().x).abs() > 0.01);
+            let want = least.map_or(measured + sides, |least| least.max(measured + sides));
+            assert!(
+                (tab.rect.width() - want).abs() < 0.001,
+                "{case}: {} wide, want {want}",
+                tab.rect.width()
+            );
+        }
+    }
+    assert!(unlike > 0, "Qt's natural width and egui's differ somewhere");
+    Ok(())
+}

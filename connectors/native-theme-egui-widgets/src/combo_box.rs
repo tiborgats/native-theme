@@ -786,8 +786,9 @@ const EMPTY_TEXT: f32 = 7.0;
 /// theme states `combo_box.text_end_room` (`end`), the leading line and padding (`end`'s
 /// `leading`, else the theme's left padding and line as egui pads the button), the widest text
 /// and that room, as Qt measures a row's text (`QFontMetrics::boundingRect`,
-/// `native_theme_egui::fonts::bounding_width`, K251; by its advance where that rule does not
-/// reach the text's face, as a character the face lacks) and takes [`EMPTY_TEXT`] advances of an
+/// `native_theme_egui::fonts::bounding_width`, K251, where the theme states
+/// `typography.text_metrics`; by its advance where it states none or that rule does not reach the
+/// text's face, as a character the face lacks) and takes [`EMPTY_TEXT`] advances of an
 /// "x" in whole pixels without a row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250);
 /// else as egui lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in
 /// the theme's left padding on both sides and the arrow's box after it. No wider than `ui`;

@@ -241,11 +241,12 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
 /// The width a button of `atoms` takes with `spaces` advances of its font's space beside its
 /// text, each rounded to a whole point, halves up (kde-more.md K258: `QToolButton::sizeHint`
 /// adds two to a text-only label): egui's frame margin, each text at its natural width as Qt
-/// sizes a label (`native_theme_egui::fonts::natural_width`, K257; as egui lays it where that
-/// rule does not reach its face or text) and the gaps between them, and that room. `None` where
+/// sizes a label (`native_theme_egui::fonts::natural_width`, K257, where the theme states
+/// `typography.text_metrics`; as egui lays it where it states none or that rule does not reach
+/// its face or text) and the gaps between them, and that room. `None` where
 /// `atoms` is no text alone, an icon among them or no text at all. The space's advance is Qt's in
 /// the text's face (`native_theme_egui::fonts::space_advance`, K258), and egui's own, rounded,
-/// where that rule does not reach the face, as the model allows a connector without that face's
+/// where the theme states no `typography.text_metrics` or that rule does not reach the face, as the model allows a connector without that face's
 /// reading (`ToolbarWidget::button_label_spaces`).
 fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f32> {
     let pictured = atoms

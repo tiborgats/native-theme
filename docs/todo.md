@@ -2184,15 +2184,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 - [ ] [measure 0.8.5] (KDE K251) iOS's and Material's measure of a text's width for a control's size, as the 0.8.4
       entry above for the desktops; `ios-13`'s and `material`'s `typography.text_metrics` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K251; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K251) The egui connectors size text by Qt's `QFontMetrics` rules without a datum that names
-      them (core round 55's review, M1): egui-widgets `tab.rs` `label` and `least_width` take K257's natural width
-      (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
-      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of`
-      and `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated; `button.rs`
-      `spaced_width` takes K257 and K258 wherever `toolbar.button_label_spaces` is stated. Gate them on
-      `typography.text_metrics` being `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round
-      56), the toolkit's own measure where it is `None`. Crate: egui, egui-widgets; size S; checked: core round
-      56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K251) The gpui connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
       `widgets/drop_down.rs` `RowsRoom::of` and `RowsRoom::width` take K251's bounding width wherever
       `combo_box.text_end_room` is stated, `widgets/button.rs` `spaced_label` and `widgets/tab_bar.rs` take K257's

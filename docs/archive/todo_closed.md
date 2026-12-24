@@ -2088,6 +2088,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       283 to 300 wide, both ways, at 1, 1.25 and 2) ends at the table's edge, with the end stated by a patch on a
       whole device column within one of it, some short; seen failing first with the rule under every theme
       (adwaita's ends short at 283 and 284). The README's DatePickerButton row.
+- [x] [error 0.8.3] (KDE K251) The egui connectors size text by Qt's `QFontMetrics` rules without a datum that names
+      them (core round 55's review, M1): egui-widgets `tab.rs` `label` and `least_width` take K257's natural width
+      (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
+      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of`
+      and `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated; `button.rs`
+      `spaced_width` takes K257 and K258 wherever `toolbar.button_label_spaces` is stated. Gate them on
+      `typography.text_metrics` being `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round
+      56), the toolkit's own measure where it is `None`. Crate: egui, egui-widgets; size S; checked: core round
+      56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `a_text_is_measured_as_qt_measures_it_where_the_theme_states_it`):*
+      egui-widgets `text::qt_width`, which the tab's `label` and `least_width`, the drop-down's `bounding_width`
+      and `button::spaced_width` read, measures a text by Qt's rules only where the installed theme states
+      `typography.text_metrics` `QtFontMetrics`, and gives `None` elsewhere, so each site falls back to egui's own
+      measure. The test: adwaita, its Qt widths `None` and a text-only tab egui's laid width in its padding, and
+      adwaita with the metrics stated by a patch, the core's widths and the label's natural width, at 1 and 1.25;
+      seen failing first: Qt's widths under adwaita. The docs of the three sites and the README.
 
 
 
