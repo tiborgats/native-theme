@@ -1154,6 +1154,30 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
     );
 }
 
+/// The spacing scale scales kde-breeze's gaps of probe Q37 (the status bar's items K811, the
+/// menu's shortcut K816, the dialog's title K833) and a stated switch thumb's inset, and leaves
+/// the menu's place under its title and the grid's width, which are no spacing.
+#[test]
+fn the_spacing_scale_scales_q37_s_gaps_but_not_the_menu_s_place_or_the_grid() {
+    let unscaled = breeze();
+    assert_eq!(unscaled.status_bar.item_gap, Some(6.0));
+    assert_eq!(unscaled.menu.shortcut_gap, Some(4.0));
+    assert_eq!(unscaled.dialog.title_close_gap, Some(4.0));
+    let stated = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .switch(SwitchPatch::new().thumb_inset(2.0))
+            .menu_bar(MenuBarPatch::new().menu_offset([3.0, -1.0])),
+    );
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(theme.status_bar.item_gap, Some(6.0 * SCALE));
+    assert_eq!(theme.menu.shortcut_gap, Some(4.0 * SCALE));
+    assert_eq!(theme.dialog.title_close_gap, Some(4.0 * SCALE));
+    assert_eq!(theme.switch.thumb_inset, Some(2.0 * SCALE));
+    assert_eq!(theme.menu_bar.menu_offset, Some([3.0, -1.0]));
+    assert_eq!(unscaled.list.grid_width, Some(1.0));
+    assert_eq!(theme.list.grid_width, Some(1.0));
+}
+
 /// A patch states the mnemonics' line mode over the preset's, and a
 /// patch that states none keeps it.
 #[test]
@@ -1204,6 +1228,41 @@ fn a_patch_states_the_popup_placement() {
     );
 }
 
+/// `layout.context_menu_dismissal`: kde-breeze states it (K705, K706), every other preset states
+/// none and takes it from a patch, and a patch that states nothing leaves it.
+#[test]
+fn a_patch_states_the_context_menu_dismissal() {
+    assert_eq!(
+        patched([]).layout.context_menu_dismissal,
+        Some(ContextMenuDismissal::OutsidePressConsumed)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.layout.context_menu_dismissal, None, "{preset:?}");
+            let patched = Theme::preset(preset)
+                .with_patch(
+                    ThemePatch::new().layout(
+                        LayoutPatch::new()
+                            .context_menu_dismissal(ContextMenuDismissal::OutsidePressConsumed),
+                    ),
+                )
+                .resolve_current();
+            assert_eq!(
+                patched.layout.context_menu_dismissal,
+                Some(ContextMenuDismissal::OutsidePressConsumed),
+                "{preset:?}"
+            );
+        }
+    }
+    assert_eq!(
+        patched([ThemePatch::new().layout(LayoutPatch::new())])
+            .layout
+            .context_menu_dismissal,
+        Some(ContextMenuDismissal::OutsidePressConsumed)
+    );
+}
+
 /// `layout.overlay_dialog_placement`: kde-breeze states it (K412, K269 (3)), a preset that
 /// states none takes it from a patch, and a patch that states nothing leaves it.
 #[test]
@@ -1231,6 +1290,505 @@ fn a_patch_states_the_overlay_dialog_placement() {
             LayoutPatch::new().overlay_dialog_placement(OverlayDialogPlacement::RoundedHalfUp)
         )),
         Some(OverlayDialogPlacement::RoundedHalfUp)
+    );
+}
+
+/// `layout.raster_rule`: kde-breeze states it (K215, K448, K389, K393 to K398, K252), every
+/// other preset states none, a preset that states none takes it from a patch, and a patch that
+/// states nothing, or a stroke's width alone, leaves it.
+#[test]
+fn a_patch_states_the_raster_rule() {
+    assert_eq!(patched([]).layout.raster_rule, Some(RasterRule::QtRaster));
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.layout.raster_rule, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .layout
+            .raster_rule
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(adwaita(ThemePatch::new().layout(LayoutPatch::new())), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().separator(SeparatorPatch::new().thickness(0.5))
+            )
+        ),
+        None
+    );
+    assert_eq!(
+        adwaita(ThemePatch::new().layout(LayoutPatch::new().raster_rule(RasterRule::QtRaster))),
+        Some(RasterRule::QtRaster)
+    );
+}
+
+/// `calendar.table_placement`: kde-breeze states it (K269 (1), K334 (1), K356, K357, K383 to
+/// K387, K484 to K487), every other preset states none, a preset that states none takes it from a
+/// patch, and a patch that states nothing, or the calendar's colours alone, leaves it.
+#[test]
+fn a_patch_states_the_calendar_table_placement() {
+    use crate::widgets::DateTablePlacement;
+    assert_eq!(
+        patched([]).calendar.table_placement,
+        Some(DateTablePlacement::KDateTable)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.calendar.table_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .calendar
+            .table_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new()
+                .widget_rules(WidgetPatchMap::new().calendar(CalendarPatch::new().holiday(RED)))
+        ),
+        None
+    );
+    assert_eq!(
+        adwaita(
+            ThemePatch::new()
+                .widget_rules(WidgetPatchMap::new().calendar(
+                    CalendarPatch::new().table_placement(DateTablePlacement::KDateTable)
+                ))
+        ),
+        Some(DateTablePlacement::KDateTable)
+    );
+}
+
+/// `typography.mnemonic_line`: kde-breeze states it (K667 to K673), every other preset states
+/// none, a preset that states none takes it from a patch, and a patch that states nothing, or
+/// the mnemonics' mode alone, leaves it.
+#[test]
+fn a_patch_states_the_mnemonic_line() {
+    use crate::typography::{MnemonicLinePlacement, MnemonicUnderline};
+    assert_eq!(
+        patched([]).typography.mnemonic_line,
+        Some(MnemonicLinePlacement::QtBand)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.typography.mnemonic_line, None, "{preset:?}");
+        }
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .typography
+            .mnemonic_line
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(ThemePatch::new().mnemonic_underline(MnemonicUnderline::WhileAltHeld)),
+        None
+    );
+    assert_eq!(
+        windows(ThemePatch::new().mnemonic_line(MnemonicLinePlacement::QtBand)),
+        Some(MnemonicLinePlacement::QtBand)
+    );
+}
+
+/// `typography.text_metrics`: kde-breeze states it (K251, K257, K258), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing, a combo box's text end room or a tool button's label spaces alone leaves it.
+#[test]
+fn a_patch_states_the_text_metrics() {
+    assert_eq!(
+        patched([]).typography.text_metrics,
+        Some(TextMetrics::QtFontMetrics)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.typography.text_metrics, None, "{preset:?}");
+        }
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .typography
+            .text_metrics
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .combo_box(ComboBoxPatch::new().text_end_room(38.0))
+                    .toolbar(ToolbarPatch::new().button_label_spaces(2.0))
+            )
+        ),
+        None
+    );
+    assert_eq!(
+        windows(ThemePatch::new().text_metrics(TextMetrics::QtFontMetrics)),
+        Some(TextMetrics::QtFontMetrics)
+    );
+}
+
+/// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states nothing
+/// leaves it.
+#[test]
+fn a_patch_states_the_dialog_title_placement() {
+    use crate::layout::DialogTitlePlacement;
+    assert_eq!(
+        patched([]).dialog.title_placement,
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.dialog.title_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .dialog
+            .title_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().dialog(
+                    DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp)
+                ),
+            )
+        ),
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+}
+
+/// A test that a datum kde-breeze alone states is stated by kde-breeze, by no other preset, by a
+/// patch over a preset that states none, and not by an empty patch or by `$other`, a neighbouring
+/// field alone.
+macro_rules! a_patch_states {
+    ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr) => {
+        $(#[$doc])*
+        #[test]
+        fn $name() {
+            assert_eq!(patched([]).$($field).+, Some($value));
+            for &preset in Preset::ALL {
+                if preset != Preset::KdeBreeze {
+                    let theme = Theme::preset(preset).resolve_current();
+                    assert_eq!(theme.$($field).+, None, "{preset:?}");
+                }
+            }
+            let adwaita = |patch: ThemePatch| {
+                Theme::preset(Preset::Adwaita)
+                    .with_patch(patch)
+                    .resolve_current()
+                    .$($field).+
+            };
+            assert_eq!(adwaita(ThemePatch::new()), None);
+            assert_eq!(adwaita($other), None);
+            assert_eq!(adwaita($stating), Some($value));
+        }
+    };
+}
+
+/// The widgets' patches of a test below: `ThemePatch::new().widget_rules(..)`.
+fn widgets(map: WidgetPatchMap) -> ThemePatch {
+    ThemePatch::new().widget_rules(map)
+}
+
+a_patch_states! {
+    /// `list.interaction` (K267 to K569): a view's stripes alone state no model.
+    a_patch_states_the_list_interaction:
+    list.interaction = crate::ListInteraction::QtItemView;
+    widgets(WidgetPatchMap::new().list(ListPatch::new().alternate_rows(true)));
+    widgets(WidgetPatchMap::new().list(
+        ListPatch::new().interaction(crate::ListInteraction::QtItemView),
+    ))
+}
+
+a_patch_states! {
+    /// `sidebar.interaction` (K278, K301, K360): a sidebar's width alone states no model.
+    a_patch_states_the_sidebar_interaction:
+    sidebar.interaction = crate::SidebarInteraction::KPageView;
+    widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(200.0)));
+    widgets(WidgetPatchMap::new().sidebar(
+        SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
+    ))
+}
+
+a_patch_states! {
+    /// `menu.interaction` (K555 to K578, K629 to K636, K642): a label inset alone states no
+    /// model.
+    a_patch_states_the_menu_interaction:
+    menu.interaction = crate::MenuInteraction::QMenu;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)))
+}
+
+a_patch_states! {
+    /// `combo_box.interaction` (K185, K132): a row limit alone states no model.
+    a_patch_states_the_combo_box_interaction:
+    combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
+    widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().max_rows(5)));
+    widgets(WidgetPatchMap::new().combo_box(
+        ComboBoxPatch::new().interaction(crate::ComboBoxInteraction::QComboBox),
+    ))
+}
+
+a_patch_states! {
+    /// `input.interaction` (K264, K270, K243, K246): a number field's wheel alone states no
+    /// model.
+    a_patch_states_the_input_interaction:
+    input.interaction = crate::InputInteraction::QLineEdit;
+    widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
+    widgets(WidgetPatchMap::new().input(
+        InputPatch::new().interaction(crate::InputInteraction::QLineEdit),
+    ))
+}
+
+a_patch_states! {
+    /// `timings.row_reveal_extra_ms` (K503): a number field's repeat alone states no extra.
+    a_patch_states_the_row_reveal_extra:
+    timings.row_reveal_extra_ms = 100;
+    ThemePatch::new().timings(TimingsPatch::new().spin_repeat_delay_ms(300));
+    ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100))
+}
+
+a_patch_states! {
+    /// `toolbar.item_centring` (K266): the items' gap alone states no centring.
+    a_patch_states_the_toolbar_item_centring:
+    toolbar.item_centring = crate::WholePixelCentring::OddPixelBelow;
+    widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().toolbar(
+        ToolbarPatch::new().item_centring(crate::WholePixelCentring::OddPixelBelow),
+    ))
+}
+
+a_patch_states! {
+    /// `menu.label_centring` (K181): a label inset alone states no centring.
+    a_patch_states_the_menu_label_centring:
+    menu.label_centring = crate::WholePixelCentring::OddPixelBelow;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
+    widgets(WidgetPatchMap::new().menu(
+        MenuPatch::new().label_centring(crate::WholePixelCentring::OddPixelBelow),
+    ))
+}
+
+a_patch_states! {
+    /// `menu.shortcut_gap` (K816): a label inset alone states no shortcut gap.
+    a_patch_states_the_menu_shortcut_gap:
+    menu.shortcut_gap = 4.0;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `status_bar.item_gap` (K811): a menu bar's gap alone states no status bar's.
+    a_patch_states_the_status_bar_item_gap:
+    status_bar.item_gap = 6.0;
+    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
+    widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)))
+}
+
+a_patch_states! {
+    /// `menu_bar.menu_offset` (K810): the titles' gap alone states no offset.
+    a_patch_states_the_menu_bar_menu_offset:
+    menu_bar.menu_offset = [0.0, 0.0];
+    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(0.0)));
+    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().menu_offset([0.0, 0.0])))
+}
+
+a_patch_states! {
+    /// `list.grid_width` (K818): the grid shown alone states no width.
+    a_patch_states_the_list_grid_width:
+    list.grid_width = 1.0;
+    widgets(WidgetPatchMap::new().list(ListPatch::new().grid_shown(true)));
+    widgets(WidgetPatchMap::new().list(ListPatch::new().grid_width(1.0)))
+}
+
+a_patch_states! {
+    /// `tab.document_line_one_device_pixel` (K813): the tabs' gap alone states no line.
+    a_patch_states_the_tab_document_line:
+    tab.document_line_one_device_pixel = true;
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().document_line_one_device_pixel(true)))
+}
+
+a_patch_states! {
+    /// `dialog.title_close_gap` (K255, K833): a title placement alone states no gap.
+    a_patch_states_the_dialog_title_close_gap:
+    dialog.title_close_gap = 4.0;
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp),
+    ));
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `dialog.button_row_stacks` (K833): a title's gap alone states no stacking.
+    a_patch_states_the_dialog_button_row_stacks:
+    dialog.button_row_stacks = false;
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)));
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)))
+}
+
+a_patch_states! {
+    /// `segmented_control.wraps` (K829): square segments alone state no wrapping.
+    a_patch_states_the_segmented_control_wraps:
+    segmented_control.wraps = false;
+    widgets(WidgetPatchMap::new().segmented_control(
+        SegmentedControlPatch::new().segment_at_least_square(true),
+    ));
+    widgets(WidgetPatchMap::new().segmented_control(SegmentedControlPatch::new().wraps(false)))
+}
+
+a_patch_states! {
+    /// `switch.thumb_inset` (K830): a label gap alone states no inset.
+    a_patch_states_the_switch_thumb_inset:
+    switch.thumb_inset = 0.0;
+    widgets(WidgetPatchMap::new().switch(SwitchPatch::new().label_gap(4.0)));
+    widgets(WidgetPatchMap::new().switch(SwitchPatch::new().thumb_inset(0.0)))
+}
+
+a_patch_states! {
+    /// `badge.icon_text_gap` (K123): a message's gap alone states no badge's.
+    a_patch_states_the_badge_icon_text_gap:
+    badge.icon_text_gap = 4.0;
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(6.0)));
+    widgets(WidgetPatchMap::new().badge(BadgePatch::new().icon_text_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `progress_bar.label_layout` (K237): the label's gap alone states no layout.
+    a_patch_states_the_progress_label_layout:
+    progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
+    widgets(WidgetPatchMap::new().progress_bar(ProgressBarPatch::new().label_gap(4.0)));
+    widgets(WidgetPatchMap::new().progress_bar(
+        ProgressBarPatch::new().label_layout(crate::ProgressLabelLayout::QProgressBar),
+    ))
+}
+
+a_patch_states! {
+    /// `checkbox.check_reveal` (K178, K52): the hover line alone states no reveal.
+    a_patch_states_the_check_reveal:
+    checkbox.check_reveal = crate::MarkReveal::DrawnAlong;
+    widgets(WidgetPatchMap::new().checkbox(CheckboxPatch::new().hover_line_over(true)));
+    widgets(WidgetPatchMap::new().checkbox(
+        CheckboxPatch::new().check_reveal(crate::MarkReveal::DrawnAlong),
+    ))
+}
+
+a_patch_states! {
+    /// `tag.remove_gap` (K756): the message's gap alone states no remove gap.
+    a_patch_states_the_tag_remove_gap:
+    tag.remove_gap = 4.0;
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(6.0)));
+    widgets(WidgetPatchMap::new().tag(TagPatch::new().remove_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `rich_text.layout` (K792 to K796): the bullet's gap alone states no layout.
+    a_patch_states_the_rich_text_layout:
+    rich_text.layout = crate::RichTextLayout::QTextDocument;
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().bullet_gap(3.0)));
+    widgets(WidgetPatchMap::new().rich_text(
+        RichTextPatch::new().layout(crate::RichTextLayout::QTextDocument),
+    ))
+}
+
+a_patch_states! {
+    /// `rich_text.block_spacing` (K797, K798): the bullet's gap alone states no spacing.
+    a_patch_states_the_rich_text_block_spacing:
+    rich_text.block_spacing = 6.0;
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().bullet_gap(3.0)));
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().block_spacing(6.0)))
+}
+
+a_patch_states! {
+    /// `input.caret_typing` (K806): the wheel's steps alone state no caret.
+    a_patch_states_the_input_caret_typing:
+    input.caret_typing = crate::CaretTyping::SolidUntilRelease;
+    widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
+    widgets(WidgetPatchMap::new().input(
+        InputPatch::new().caret_typing(crate::CaretTyping::SolidUntilRelease),
+    ))
+}
+
+a_patch_states! {
+    /// `message.icon_centred_up_to` (K757): the message's gap alone states no height.
+    a_patch_states_the_message_icon_centred_up_to:
+    message.icon_centred_up_to = 37.0;
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(6.0)));
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_centred_up_to(37.0)))
+}
+
+a_patch_states! {
+    /// `timings.long_press_clicks` (K759): the row reveal's extra alone states none.
+    a_patch_states_the_long_press_clicks:
+    timings.long_press_clicks = true;
+    ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
+    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true))
+}
+
+/// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
+/// preset states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing leaves it; a patch that states a header separator's fill alone does not state it.
+#[test]
+fn a_patch_states_the_header_line_placement() {
+    use crate::layout::HeaderLinePlacement;
+    assert_eq!(
+        patched([]).list.header_line_placement,
+        Some(HeaderLinePlacement::AliasedClipped)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.list.header_line_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .list
+            .header_line_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().list(
+                ListPatch::new().rule(
+                    ListRule::new().header_separator(PartPatch::new().fill(Paint::Solid(RED)))
+                )
+            )
+        )),
+        None
+    );
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().list(
+                    ListPatch::new().header_line_placement(HeaderLinePlacement::AliasedClipped)
+                )
+            )
+        ),
+        Some(HeaderLinePlacement::AliasedClipped)
     );
 }
 
@@ -1268,6 +1826,36 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     assert_eq!(theme.marks.arrow, preset.marks.arrow);
     assert_eq!(theme.tooltip.glides, Some(true));
     assert_eq!(theme.spinner.room, preset.spinner.room);
+}
+
+/// A selected edge fill whose cover is not a number: a patch stating it is refused by
+/// `validate` at its cover and, applied, leaves the preset's edge fills.
+#[test]
+fn a_patch_with_a_nan_cover_leaves_the_edge_fills() {
+    use crate::RowEdge;
+    let nan: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(
+        0.75,
+        RowEdge::Bottom,
+        f32::NAN,
+        GREEN,
+        BLUE,
+    )]);
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().list(ListPatch::new().selected_edge_fills(nan)));
+    let refused = patch.validate().err().map(|error| error.to_string());
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|error| error.contains("selected_edge_fills[0].cover")),
+        "{refused:?}"
+    );
+    let theme = patched([patch]);
+    let preset = patched([]);
+    assert!(preset.list.selected_edge_fills.is_some());
+    assert_eq!(
+        theme.list.selected_edge_fills,
+        preset.list.selected_edge_fills
+    );
 }
 
 /// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of
@@ -1505,6 +2093,62 @@ fn spacing_scale_scales_the_dialog_s_and_the_highlight_s_margin_and_not_the_cell
     );
     assert_eq!(theme.dialog.exit_transition, base.dialog.exit_transition);
     assert_eq!(theme.spinner.fade, base.spinner.fade);
+}
+
+/// Backlog 5481: a patch states rich text's parts and metrics over a preset that states none of
+/// them (`adwaita`); a negative indent or gap is refused; `spacing_scale` scales the list's indent
+/// and the bullet's gap.
+#[test]
+fn a_patch_states_rich_text() -> Result<(), String> {
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().rich_text(
+                    RichTextPatch::new()
+                        .code(PartPatch::new().fill(Paint::Solid(RED)))
+                        .code_label(TextPatch::new().color(BLUE))
+                        .bullet(PartPatch::new().fill(Paint::Solid(GREEN)))
+                        .number(TextPatch::new().color(RED))
+                        .quote(PartPatch::new().margin(Edges::new(0.0, 8.0, 0.0, 8.0)))
+                        .quote_label(TextPatch::new().color(GREEN))
+                        .number_align(TitleAlign::End)
+                        .list_indent(24.0)
+                        .bullet_gap(2.0),
+                ),
+            ),
+        )
+        .resolve_current();
+    let r = &theme.rich_text;
+    assert_eq!(r.code.fill, Paint::Solid(RED));
+    assert_eq!(r.code_label.color, BLUE);
+    assert_eq!(r.bullet.fill, Paint::Solid(GREEN));
+    assert_eq!(r.number.color, RED);
+    assert_eq!(r.quote.margin, Edges::new(0.0, 8.0, 0.0, 8.0));
+    assert_eq!(r.quote_label.color, GREEN);
+    assert_eq!(r.number_align, Some(TitleAlign::End));
+    assert_eq!((r.list_indent, r.bullet_gap), (Some(24.0), Some(2.0)));
+
+    let rich_text = |patch: RichTextPatch| {
+        ThemePatch::new().widget_rules(WidgetPatchMap::new().rich_text(patch))
+    };
+    assert_rejected(
+        &rich_text(RichTextPatch::new().list_indent(-1.0)),
+        "widgets.rich_text.list_indent",
+        "negative",
+    )?;
+    assert_rejected(
+        &rich_text(RichTextPatch::new().bullet_gap(-1.0)),
+        "widgets.rich_text.bullet_gap",
+        "negative",
+    )?;
+
+    let base = breeze();
+    let scaled = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.rich_text.list_indent, Some(40.0));
+    assert_eq!(base.rich_text.bullet_gap, Some(3.0));
+    assert_eq!(scaled.rich_text.list_indent, Some(40.0 * SCALE));
+    assert_eq!(scaled.rich_text.bullet_gap, Some(3.0 * SCALE));
+    Ok(())
 }
 
 /// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
@@ -2563,5 +3207,95 @@ fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_fami
     assert_eq!(label(&theme, WidgetState::HOVER).0, Arc::from("Patch Mono"));
     for states in [WidgetState::SELECTED, both] {
         assert_eq!(label(&theme, states), own, "{states:?}");
+    }
+}
+
+/// A list's `selected_edge_fills` hold under the fills probes Q29 and Q32 read them under
+/// (kde-more.md K715, K747; the reviews of core rounds 51, S2, and 52, M1): a patch whose list rule states a fill of
+/// the view, a row or the highlight takes kde-breeze's away, under any state set of the view
+/// (focused, hovered) and any axis (a surface), and the ones a patch stated itself where a later
+/// patch states those fills again; a patch that states its own keeps them; one whose rule states
+/// no such fill, requires a state of the row the edge fills are not read in, or names a variant
+/// other than a table keeps kde-breeze's.
+#[test]
+fn a_patch_that_changes_a_table_s_fills_takes_the_edge_fills_away() {
+    use crate::RowEdge;
+    use crate::query::{ListKind, Surface};
+    let base = breeze();
+    let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: true,
+    });
+    let edge = |theme: &ResolvedTheme| {
+        theme
+            .list
+            .selected_edge_fill(query, 0.75, RowEdge::Bottom, 0.75)
+    };
+    assert!(edge(&base).is_some());
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let changing = |color| {
+        [
+            ListRule::new()
+                .states(WidgetState::SELECTED)
+                .highlight(fill(color)),
+            ListRule::new()
+                .states(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW)
+                .highlight(fill(color)),
+            ListRule::new().alternate(true).row(fill(color)),
+            ListRule::new()
+                .variant(ListVariant::Table)
+                .alternate(false)
+                .row(fill(color)),
+            ListRule::new().container(fill(color)),
+            ListRule::new()
+                .states(WidgetState::FOCUSED)
+                .container(fill(color)),
+            ListRule::new()
+                .states(WidgetState::HOVER)
+                .container(fill(color)),
+            ListRule::new().surface(Surface::View).row(fill(color)),
+        ]
+    };
+    let own: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(
+        0.75,
+        RowEdge::Bottom,
+        0.75,
+        GREEN,
+        BLUE,
+    )]);
+    for (index, (rule, later)) in changing(RED).into_iter().zip(changing(GREEN)).enumerate() {
+        let theme = patched([ThemePatch::new().list(rule.clone())]);
+        assert_eq!(theme.list.selected_edge_fills, None, "{index}");
+        assert_eq!(edge(&theme), None, "{index}");
+        let stated = ThemePatch::new().widget_rules(
+            WidgetPatchMap::new()
+                .list(ListPatch::new().selected_edge_fills(own.clone()).rule(rule)),
+        );
+        let theme = patched([stated.clone()]);
+        assert_eq!(theme.list.selected_edge_fills, Some(own.clone()), "{index}");
+        let theme = patched([stated, ThemePatch::new().list(later)]);
+        assert_eq!(theme.list.selected_edge_fills, None, "{index}");
+    }
+    let leaving = [
+        ListRule::new().header(fill(RED)),
+        ListRule::new()
+            .states(WidgetState::SELECTED | WidgetState::HOVER)
+            .highlight(fill(RED)),
+        ListRule::new()
+            .variant(ListVariant::Plain)
+            .highlight(fill(RED)),
+        ListRule::new()
+            .variant(ListVariant::Sidebar)
+            .container(fill(RED)),
+        ListRule::new()
+            .states(WidgetState::SELECTED | WidgetState::DISABLED)
+            .row(fill(RED)),
+    ];
+    for (index, rule) in leaving.into_iter().enumerate() {
+        let theme = patched([ThemePatch::new().list(rule)]);
+        assert_eq!(
+            theme.list.selected_edge_fills, base.list.selected_edge_fills,
+            "{index}"
+        );
     }
 }

@@ -772,7 +772,7 @@ impl<'de> Deserialize<'de> for WidgetState {
 
 /// Each property bit of a part and its name, in bit order: a part patch's key
 /// (a side of a padding or a margin as `padding_top`, …).
-const PART_PROPERTY_NAMES: [(PartStated, &str); 22] = [
+const PART_PROPERTY_NAMES: [(PartStated, &str); 23] = [
     (PartStated::FILL, "fill"),
     (PartStated::STROKE, "stroke"),
     (PartStated::CORNERS, "corners"),
@@ -795,6 +795,7 @@ const PART_PROPERTY_NAMES: [(PartStated, &str); 22] = [
     (PartStated::MAX_SIZE, "max_size"),
     (PartStated::FADES, "fades"),
     (PartStated::STROKE_INSET, "stroke_inset"),
+    (PartStated::CLIP, "clip"),
 ];
 
 /// The names of the properties set, in bit order (`["fill", "stroke"]`).
@@ -1101,6 +1102,9 @@ impl Serialize for PartStyle {
         if has(PartStated::STROKE_INSET) {
             map.serialize_entry("stroke_inset", &self.stroke_inset)?;
         }
+        if has(PartStated::CLIP) {
+            map.serialize_entry("clip", &self.clip)?;
+        }
         if has(PartStated::CORNERS) {
             map.serialize_entry("corners", &self.corners)?;
         }
@@ -1359,11 +1363,12 @@ macro_rules! ruled_widget {
 ruled_widget! {
     ButtonWidget { origin, icon_text_gap, disabled_opacity, even_label_box; body, label, icon }
     InputWidget {
-        origin, disabled_opacity, step_column, text_box_height, wheel_steps;
+        origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction,
+        caret_typing;
         field, text, placeholder, helper_text, step_arrow
     }
     CheckboxWidget {
-        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over, check_reveal;
         indicator, checkmark, label, container
     }
     RadioWidget {
@@ -1371,7 +1376,8 @@ ruled_widget! {
         indicator, dot, label, container
     }
     SwitchWidget {
-        origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
+        origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity,
+        thumb_inset;
         track, thumb, label
     }
     SliderWidget {
@@ -1380,43 +1386,47 @@ ruled_widget! {
     }
     ProgressBarWidget {
         origin, indeterminate_period_ms, indeterminate_stripes, indeterminate_ignores_motion,
-        indeterminate_reversed, label_gap, label_end_inset;
+        indeterminate_reversed, label_gap, label_end_inset, label_layout;
         track, fill, label
     }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
-        origin, item_gap, indicator_side, active_outward_corner_radius;
+        origin, item_gap, indicator_side, active_outward_corner_radius,
+        document_line_one_device_pixel;
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
-        arrow_column, label_inset, exit_transition;
+        arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
+        trailing_padding_without_shortcuts;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
-    MenuBarWidget { origin, item_gap; bar, item, item_label }
+    MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
-        origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
+        origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
         icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
-        grid_line_after_last_column, rows_end_at_last_column;
+        grid_line_after_last_column, rows_end_at_last_column, selected_edge_fills,
+        header_line_placement, interaction;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
         item_icon, header_rest, item_focus
     }
     SidebarWidget {
-        origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction;
         container, item, item_label, item_icon, section_header, item_focus
     }
     ToolbarWidget {
-        origin, item_gap, button_takes_focus, button_label_spaces;
+        origin, item_gap, button_takes_focus, button_label_spaces, item_centring;
         bar, button, button_label, button_icon, separator
     }
     ComboBoxWidget {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
         disabled_opacity,
-        row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent;
-        field, label, list, item, item_label, chevron, edit_chevron
+        row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent,
+        interaction;
+        field, label, list, item, item_label, chevron, edit_chevron, placeholder
     }
     SegmentedControlWidget {
-        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square;
+        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;
         track, segment, label, separator
     }
     ExpanderWidget {
@@ -1427,9 +1437,9 @@ ruled_widget! {
     SplitterWidget { origin, divider_width; handle }
     LinkWidget { origin; container, label }
     GroupBoxWidget { origin, title_align, title_padding; container, title }
-    MessageWidget { origin, icon_text_gap, fill_corners; container, label, icon }
-    TagWidget { origin; container, label }
-    BadgeWidget { origin; container, label }
+    MessageWidget { origin, icon_text_gap, fill_corners, icon_centred_up_to; container, label, icon }
+    TagWidget { origin, remove_gap; container, label }
+    BadgeWidget { origin, icon_text_gap; container, label }
     BreadcrumbWidget { origin, arrow_room; container, item, item_label }
 }
 

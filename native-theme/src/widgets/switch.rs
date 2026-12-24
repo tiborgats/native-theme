@@ -29,6 +29,11 @@ pub struct SwitchWidget {
     /// The opacity of the whole disabled switch drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The thumb's distance from the track's end it stands at, off at the
+    /// leading end and on at the trailing one, in logical pixels, along the
+    /// track: 0 where the thumb is flush with the ends; `None` where no
+    /// source states it (the toolkit's own place).
+    pub thumb_inset: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
     pub(crate) label: TextRules,
@@ -70,6 +75,7 @@ impl SwitchWidget {
             label_gap_stretches,
             show_state_glyphs,
             disabled_opacity,
+            thumb_inset: None,
             track,
             thumb,
             label,

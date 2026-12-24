@@ -44,6 +44,15 @@ pub struct TabWidget {
     /// which spread its fill into the bar's edge; `None` where the
     /// platform's selected tab does not curve out.
     pub active_outward_corner_radius: Option<f32>,
+    /// Whether the line a document bar ([`TabVariant::Document`]) stands on,
+    /// the bottom side of its `bar`'s stroke, is one device pixel thick at
+    /// every display scale whatever its stated width (`true`), or is as
+    /// thick as stated, in logical pixels (`false`); `None` where no source
+    /// states it (the toolkit's own line). Where it is stated, the line, the
+    /// framed bar's too, lies under the tabs, in the bar's last row below
+    /// their height, not across the tabs' own last row: the bar is as high as
+    /// its tabs and the line, the tabs standing on it.
+    pub document_line_one_device_pixel: Option<bool>,
     pub(crate) bar: PartRules<TabMatcher>,
     pub(crate) tab: PartRules<TabMatcher>,
     pub(crate) label: TextRules<TabMatcher>,
@@ -104,6 +113,7 @@ impl TabWidget {
             item_gap,
             indicator_side,
             active_outward_corner_radius,
+            document_line_one_device_pixel: None,
             bar,
             tab,
             label,

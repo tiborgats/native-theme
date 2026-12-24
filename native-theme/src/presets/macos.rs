@@ -240,7 +240,8 @@ use crate::style::{
 };
 use crate::typography::{TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
+    TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -2958,7 +2959,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         cursor_size_px: None,
         cursor_theme: None,
         popup_placement: None,
+        context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     ResolvedTheme {
         name: Arc::from(g.preset.display_name()),
@@ -2977,6 +2980,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
                 Some(g.icon_dialog),
                 Some(g.icon_panel),
             ),
+            follows_scheme: None,
         },
         timings: UiTimings::default(),
         motion_tokens: motion_tokens(MotionTokens::default(), motion),
@@ -3054,6 +3058,8 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
         calendar: CalendarWidget::unstated(WidgetOrigin::Native),
+        // Backlog 5481: not read for this platform yet.
+        rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         colors,
         typography,
         layout,
@@ -3523,6 +3529,8 @@ fn typography(
         mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
+        text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

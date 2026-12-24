@@ -16,7 +16,8 @@ mod gsub;
 mod mnemonic_line;
 
 pub use mnemonic_line::{
-    MnemonicLineHost, QtMnemonicLine, qt_line_ascent, qt_mark_kerns, qt_mnemonic_line,
+    MnemonicLineHost, QtMnemonicLine, qt_font_height, qt_line_ascent, qt_mark_kerns,
+    qt_mnemonic_line,
 };
 
 use std::fmt;

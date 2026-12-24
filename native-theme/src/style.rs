@@ -127,6 +127,44 @@ pub enum FocusTrigger {
     Always,
 }
 
+/// Where a part's fill and stroke are cut ([`PartStyle::clip`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum PartClip {
+    /// To the part's box, the rectangle its corners round, as a mask of
+    /// whole device pixels: each of the box's edges multiplied by the scale
+    /// and rounded to the nearest whole device pixel, halves up at the
+    /// positive coordinates measured ([`crate::qt_clip_rect`] rounds them
+    /// away from zero, as Qt's rounding of a coordinate does); the pixels
+    /// from the smaller rounded edge up to, not including, the larger are in
+    /// the mask. A pixel in the mask keeps the drawing's own coverage, the
+    /// part of a stroke's band that lies beyond the box's exact edge
+    /// included (its [`stroke_inset`](PartStyle::stroke_inset) less than half
+    /// its width), where the edge rounds outward; a pixel outside the mask
+    /// gets nothing, though the box covers part of it, where the edge rounds
+    /// inward. Of a fill or a pen laid as Qt's raster lays it
+    /// ([`crate::qt_fill_path`], [`crate::qt_pen_path`]) the passes on the
+    /// pixels of [`crate::qt_clip_rect`] of the box are kept whole. It is the
+    /// clip of a rectangle Qt's painter takes.
+    ///
+    /// Measured on KDE (kde-more.md K217, K449, K734 to K738): a hovered
+    /// cell of a top-level `QTableWidget`, light and dark, grid on and off,
+    /// offscreen, at scales 2, 1.5, 1.25, 1, 0.75 and 0.5 (probe G8 at 2 to
+    /// 0.5, probe Q30 at 1.25 and 1.5), its edges at every fraction a scale
+    /// allows: at 1.25, a left edge at 151.25 keeps the pen's band from
+    /// 150.625 in pixel 151, and one at 152.5 leaves pixel 152 untouched.
+    /// Not measured: a part inside a child widget at an offset from the
+    /// window (the grabbed table was the window), and a box at negative
+    /// coordinates.
+    DevicePixelBox,
+}
+
 /// A touch ripple.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -204,6 +242,8 @@ impl RippleSpec {
 ///   handle's line from [`scrollbar_thumb_line_states`], in place of
 ///   [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
+///   Breeze's own (kde-more.md K199, measured: `KColorUtils::mix`
+///   premultiplied; `kde-breeze` is the one preset that states fades),
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
 ///   light or another colour space; a number linearly; a line per side, its width a number and its colour a colour; an end with
@@ -817,7 +857,10 @@ pub struct PartStyle {
     pub focus: Option<Arc<FocusIndicator>>, // 8 B
     /// The touch ripple.
     pub ripple: Option<Arc<RippleSpec>>, // 8 B
-    /// The transition between states.
+    /// The transition between states. How a colour is mixed on the way is
+    /// stated only for a part's fades ([`FlagFade`]'s premultiplied mix);
+    /// under a transition alone a connector mixes as its toolkit animates
+    /// (the toolkit's own).
     pub transition: Option<Transition>, // 28 B
     /// The fades that follow state flags, in order, drawn as [`FlagFade`]
     /// says; `transition` stays for a reader that draws no fades. Stated at
@@ -835,6 +878,10 @@ pub struct PartStyle {
     /// nothing. A fade does not name it (refused): each
     /// look's stroke lies at that look's inset.
     pub stroke_inset: Option<f32>, // 8 B
+    /// Where the fill and the stroke are cut; `None`: nowhere, a stroke's
+    /// band that reaches outside the outline drawn whole. Paint only, as
+    /// `stroke_inset`.
+    pub clip: Option<PartClip>, // 1 B
     /// The pointer cursor.
     pub cursor: Cursor, // 1 B
     /// Which properties the theme states.
@@ -843,7 +890,7 @@ pub struct PartStyle {
     /// flag of the query; for a query asking about flags, which the theme
     /// states for them.
     pub from_state: PartStated, // 4 B
-} // Total <= 264 B (264 B as laid out by rustc 1.100, `from_state`, `fades` and `stroke_inset` included; 256 B until `stroke_inset`); zero heap allocation on Clone.
+} // Total <= 264 B (264 B as laid out by rustc 1.100, `from_state`, `fades`, `stroke_inset` and `clip` included; 256 B until `stroke_inset`); zero heap allocation on Clone.
 
 impl Default for PartStyle {
     fn default() -> Self {
@@ -863,6 +910,7 @@ impl Default for PartStyle {
             transition: None,
             fades: None,
             stroke_inset: None,
+            clip: None,
             cursor: Cursor::Default,
             stated: PartStated::default(),
             from_state: PartStated::default(),
@@ -948,9 +996,11 @@ impl PartStated {
     pub const FADES: Self = Self(1 << 20);
     /// `stroke_inset` is stated.
     pub const STROKE_INSET: Self = Self(1 << 21);
+    /// `clip` is stated.
+    pub const CLIP: Self = Self(1 << 22);
     /// Every bit, [`MIN_SIZE`](Self::MIN_SIZE) and
     /// [`MAX_SIZE`](Self::MAX_SIZE) included.
-    pub const ALL: Self = Self((1 << 22) - 1);
+    pub const ALL: Self = Self((1 << 23) - 1);
 }
 
 bit_set!(PartStated, u32);
@@ -1403,7 +1453,7 @@ mod tests {
         assert_eq!(!s & s, PartStated::default());
         assert_eq!((!s).union(s), PartStated::ALL);
         assert_eq!((!PartStated::default()).bits(), PartStated::ALL.bits());
-        assert_eq!((!PartStated::default()).bits() >> 22, 0);
+        assert_eq!((!PartStated::default()).bits() >> 23, 0);
         assert_eq!(PartStated::from_bits_truncate(u32::MAX), PartStated::ALL);
         let mut t = PartStated::default();
         t |= PartStated::CURSOR;
@@ -1434,6 +1484,7 @@ mod tests {
             PartStated::MAX_SIZE,
             PartStated::FADES,
             PartStated::STROKE_INSET,
+            PartStated::CLIP,
         ]
         .into_iter()
         .fold(PartStated::default(), |acc, b| acc | b);

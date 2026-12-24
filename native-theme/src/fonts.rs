@@ -73,9 +73,9 @@ pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
     MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width,
-    qt_bounding_width_items, qt_centred_pen_x, qt_is_space, qt_line_ascent, qt_mark_kerns,
-    qt_mnemonic_line, qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_text_end,
-    qt_text_items, qt_tool_button_with_icon_x, units_per_em,
+    qt_bounding_width_items, qt_centred_pen_x, qt_font_height, qt_is_space, qt_line_ascent,
+    qt_mark_kerns, qt_mnemonic_line, qt_natural_width, qt_push_button_with_icon_x,
+    qt_space_advance, qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.

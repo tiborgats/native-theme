@@ -1,6 +1,6 @@
 //! The widgets of a resolved theme and the [`ResolvedTheme`] that holds them
 //! (spec §5): the first slice's six, `button`, `checkbox`, `radio`,
-//! `scrollbar`, `list` and `tooltip`, here, and the other 27 in the modules
+//! `scrollbar`, `list` and `tooltip`, here, and the other 28 in the modules
 //! below (`text_area` is an `InputWidget`).
 //!
 //! A ruled widget holds one rule set per part and answers a query with the
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
-use super::layout::{LayoutMetrics, TitleAlign};
+use super::layout::{HeaderLinePlacement, LayoutMetrics, TitleAlign};
 use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, Transition, UiTimings};
 use super::preset::Preset;
@@ -66,6 +66,7 @@ mod menu_bar;
 mod message;
 mod popover;
 mod progress_bar;
+mod rich_text;
 mod segmented_control;
 mod separator;
 mod sidebar;
@@ -80,22 +81,23 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarWidget};
+pub use calendar::{BevelFrame, CalendarWidget, DateTablePlacement};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
 pub use dialog::{DialogButtonPlaces, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
-pub use input::{InputParts, InputWidget};
+pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget};
 pub use link::{LinkParts, LinkWidget};
-pub use menu::{MenuParts, MenuSection, MenuWidget};
+pub use menu::{MenuInteraction, MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
-pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
+pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressStripes};
+pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
-pub use sidebar::{SidebarParts, SidebarWidget};
+pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget};
 pub use slider::{SliderParts, SliderWidget};
 pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
@@ -225,6 +227,32 @@ impl ButtonWidget {
 // checkbox
 // ---------------------------------------------------------------------------
 
+/// How a check box's check mark comes as the box is checked
+/// ([`CheckboxWidget::check_reveal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum MarkReveal {
+    /// Breeze's, under Qt (kde-more.md K178, light, scale 1, and its second
+    /// run, light and dark, scales 1 and 2; K318, light and dark, scales 1
+    /// and 2; K52): from
+    /// unchecked to checked the mark is drawn along its lines from its first
+    /// end at the fade's progress and fades in with the fill at the same
+    /// time, the drawn part ahead of the opacity (coverage over the settled
+    /// mark's 0.10 on the left arm at 32 ms, 0.50 on the whole mark at 67
+    /// ms, 1.00 from 117 ms by `setCheckState` and 132 ms by Space); from
+    /// partly checked to checked the mark is there at once, whole; from
+    /// unchecked to partly checked the partial mark shows only at the end.
+    /// How the fill's fade runs is the indicator's fade's
+    /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
+    DrawnAlong,
+}
+
 /// A check box.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -248,6 +276,11 @@ pub struct CheckboxWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
+    /// How the check mark comes as the box is checked; `None` where no source
+    /// states it (the toolkit's own). A connector draws the mark by the
+    /// stated rule whatever the mark's shape and the indicator's fade, and
+    /// not where it is `None`.
+    pub check_reveal: Option<MarkReveal>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -273,8 +306,9 @@ pub struct CheckboxParts {
 
 impl CheckboxWidget {
     /// A check box of these rule sets and metrics, its
-    /// [`checked_fill_alpha`](Self::checked_fill_alpha) and
-    /// [`hover_line_over`](Self::hover_line_over) unstated.
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha),
+    /// [`hover_line_over`](Self::hover_line_over) and
+    /// [`check_reveal`](Self::check_reveal) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
@@ -290,6 +324,7 @@ impl CheckboxWidget {
             disabled_opacity,
             checked_fill_alpha: None,
             hover_line_over: None,
+            check_reveal: None,
             indicator,
             checkmark,
             label,
@@ -548,6 +583,126 @@ impl ScrollbarWidget {
 // list
 // ---------------------------------------------------------------------------
 
+/// The edge of a row: the one toward the view's top or the one toward its
+/// bottom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum RowEdge {
+    /// The row's top edge, toward the row above it.
+    Top,
+    /// The row's bottom edge, toward the row below it.
+    Bottom,
+}
+
+/// The colour of the device row that holds a selected alternate row's edge in
+/// a table, at one display scale, one edge of the row and one share of that
+/// device row the selected row covers, for a view with the focus and for one
+/// without it (see [`ListWidget::selected_edge_fills`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct SelectedEdgeFill {
+    /// The display scale, device pixels per logical pixel, above 0.
+    pub scale: f32,
+    /// The selected row's edge the device row holds.
+    pub edge: RowEdge,
+    /// The share of the device row the selected row covers, at least 1/2
+    /// and below 1, on the window's device grid: with `y` the edge's logical
+    /// y from the window's top (where the row is drawn, after scrolling; not
+    /// from the view's or the content's top) and `s` the scale, the edge
+    /// lies at `s × y` device pixels, a bottom edge's cover is
+    /// `fract(s × y)` and a top edge's `1 − fract(s × y)`; where
+    /// `fract(s × y)` is 0 the edge cuts no device row (kde-more.md K747:
+    /// one colour per cover with the view moved and scrolled by 0 to 9
+    /// logical pixels).
+    pub cover: f32,
+    /// The device row's colour in a view that holds the focus.
+    pub focused: Color,
+    /// The device row's colour in a view without the focus
+    /// ([`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW)).
+    pub unfocused: Color,
+}
+
+impl SelectedEdgeFill {
+    /// The colours of that device row at `scale`, at the selected row's
+    /// `edge` where the row covers `cover` of the device row, in a view with
+    /// the focus and in one without it.
+    #[must_use]
+    pub fn new(scale: f32, edge: RowEdge, cover: f32, focused: Color, unfocused: Color) -> Self {
+        Self {
+            scale,
+            edge,
+            cover,
+            focused,
+            unfocused,
+        }
+    }
+}
+
+/// A share rounded to whole hundredths, as
+/// [`ListWidget::selected_edge_fill`] matches a cover; `NaN` for `NaN`,
+/// which matches none.
+pub(crate) fn hundredths(share: f32) -> f32 {
+    (share * 100.0).round()
+}
+
+/// How a list or table view answers the keyboard and the pointer
+/// ([`ListWidget::interaction`]): one toolkit's whole model of the view's
+/// current item, its keys and its pairing of presses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ListInteraction {
+    /// A Qt item view that selects one item (`QListWidget`, `QTableWidget`,
+    /// and a `QListView` or `QTableView` over a model, which act the same,
+    /// kde-more.md K279), as KDE runs it (Qt 6.12.1, Breeze 6.8.4):
+    ///
+    /// * **The current item and its keys**: the item the focus gives the
+    ///   view, a press on no item, the chosen item, the keys that move the
+    ///   current item and select it, disabled rows skipped, the page a
+    ///   Page key moves, Space, Control turning a row's selection over, Tab
+    ///   in a table, rows inserted or removed and a sort (K267, K271 to
+    ///   K277, K285 to K298, K300 to K303, K348, K349, K354, K361 to K364,
+    ///   K444, K466 to K469, K474).
+    /// * **Pairing presses** at Qt's two levels: the platform makes the
+    ///   second of two presses within the double-click interval and distance
+    ///   a double click, and the view takes one whose second press falls on
+    ///   another row as a press there, and one on a disabled row as nothing
+    ///   (K549, K550); a third press is never a double click (K537), and
+    ///   further pairs as K500 to K502, K504 to K508 and K538 to K554 read.
+    /// * **A row taller than the view** reached by Ctrl+End is shown at its
+    ///   top in the first frame after the key (K569).
+    /// * **Measured besides by probe Q35**: a removed current row with only
+    ///   disabled rows after it hands the current item and the selection to
+    ///   the nearest enabled row before it, selected or not before (K777);
+    ///   the wait before a part-shown row is scrolled whole runs one
+    ///   double-click interval from the press at 200, 400 and 1000 ms, a key
+    ///   pressed in it, held past its end or not, ending it at its press,
+    ///   and a Shift held from before the press not (K780, K781); in a list
+    ///   Left and Right, with Control or not, change nothing and go on to
+    ///   the window, in a table they move the current cell's column first
+    ///   (K790); a row whose items are made disabled loses its selection,
+    ///   and a disabled view keeps its selection (K773) and is not scrolled
+    ///   by the wheel, which goes on to what scrolls round it (K776).
+    ///
+    /// Not measured: a view that selects more than one item, and a tree.
+    QtItemView,
+}
+
 /// A list or table view. A row's and a header's least heights are
 /// `row.min_size[1]` and `header.min_size[1]`.
 ///
@@ -566,6 +721,9 @@ pub struct ListWidget {
     /// Whether a table shows its grid lines; `None` where no source states
     /// it.
     pub grid_shown: Option<bool>,
+    /// The width of a table's grid lines, in logical pixels; `None` where no
+    /// source states it (the toolkit's own width).
+    pub grid_width: Option<f32>,
     /// Whether rows alternate their background; `None` where no source
     /// states it.
     pub alternate_rows: Option<bool>,
@@ -619,6 +777,45 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// The colour of the device row that holds the edge between a selected
+    /// alternate row of a table and its neighbour, where an edge cuts a
+    /// device row, that device row goes to the selected row and no grid line
+    /// takes it. A device row goes to the row holding its centre, and to the
+    /// upper row where that centre lies exactly on the edge (a tie: a
+    /// [`cover`](SelectedEdgeFill::cover) of 1/2 to the hundredth). So at a
+    /// tie a top edge's device row is the neighbour's, and only a bottom
+    /// edge's is looked up; at scales 0.7 and 0.95 a tie goes to either row,
+    /// and no entry states it (kde-more.md K748, K751, K752, K766). One
+    /// entry for each
+    /// display scale, edge of the row ([`RowEdge`]) and share of the device
+    /// row the selected row covers that a source states, each entry the
+    /// colour read there, with no blend between two shares. The same entry
+    /// holds whether the neighbour is selected or not and whether it is
+    /// hovered. At a scale, edge or share no entry names, and for a selected
+    /// row that is not an alternate one, a connector draws that device row
+    /// in the highlight's fill. It holds under the table's view, row and
+    /// highlight fills it was stated with: a patch whose list rule states one of those
+    /// fills takes it away ([`ResolvedTheme::apply_patch`]), unless the
+    /// patch states edge fills of its own, the rule names a variant other
+    /// than a table, or the fill is a row's or the highlight's and the rule
+    /// requires a state [`selected_edge_fill`](Self::selected_edge_fill)
+    /// gives `None` for. `None` where no source states it (the highlight's
+    /// fill).
+    /// [`selected_edge_fill`](Self::selected_edge_fill) reads it for a query.
+    pub selected_edge_fills: Option<Arc<[SelectedEdgeFill]>>,
+    /// How a table's column header lays its section separators and its
+    /// bottom line on device pixels, and where its sections stand from
+    /// right to left; `None` where no source states it (the toolkit's own).
+    /// A connector draws the lines by its rule where it is stated, whatever
+    /// the header's line colours, and not where it is `None`.
+    pub header_line_placement: Option<HeaderLinePlacement>,
+    /// How the view answers the keyboard and the pointer: its current item,
+    /// its keys and its pairing of presses; `None` where no source states it
+    /// (the toolkit's own). A connector runs the stated model whatever the
+    /// view's look, and where it is `None` leaves the keys to its toolkit's
+    /// own view, or, where the toolkit has none, binds no platform key,
+    /// timer or pairing rule.
+    pub interaction: Option<ListInteraction>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -681,6 +878,7 @@ impl ListWidget {
             origin,
             grid_color,
             grid_shown: None,
+            grid_width: None,
             alternate_rows: None,
             ascending_arrow_up: None,
             icon_inset: None,
@@ -692,6 +890,9 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            selected_edge_fills: None,
+            header_line_placement: None,
+            interaction: None,
             container,
             row,
             highlight,
@@ -739,6 +940,75 @@ impl ListWidget {
         self.highlight.eval(&query.into())
     }
 
+    /// The states of a row for which
+    /// [`selected_edge_fill`](Self::selected_edge_fill) gives `None`.
+    pub(crate) const EDGE_FILL_UNREAD: crate::query::WidgetState = crate::query::WidgetState::HOVER
+        .union(crate::query::WidgetState::PRESSED)
+        .union(crate::query::WidgetState::DISABLED)
+        .union(crate::query::WidgetState::FOCUS_VISIBLE)
+        .union(crate::query::WidgetState::DRAGGED)
+        .union(crate::query::WidgetState::DROP_TARGET);
+
+    /// The colour of the device row that holds a selected row's `edge` at
+    /// `scale`, where the selected row covers `cover` of that device row, for
+    /// `query`, from [`selected_edge_fills`](Self::selected_edge_fills):
+    /// stated for an alternate row of a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)), `SELECTED`
+    /// and neither hovered, pressed, disabled, showing the keyboard focus
+    /// ([`FOCUS_VISIBLE`](crate::query::WidgetState::FOCUS_VISIBLE)),
+    /// dragged nor a drop target, the view's focus by
+    /// [`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW),
+    /// at an entry's scale, edge and cover. `scale` matches an entry's only
+    /// where the two `f32` are equal, so a scale the connector computes (a
+    /// product or a quotient, a value cast from `f64`) may miss by its last
+    /// bit the entry it means, which the entries'
+    /// [`scale`](SelectedEdgeFill::scale) let it look up itself. `cover`
+    /// ([`SelectedEdgeFill::cover`] says how it is computed) matches an
+    /// entry's where the two round to the same hundredth, so the share a
+    /// connector computes from a row's place matches the entry it means; a
+    /// share that lies between two hundredths takes the nearer one's entry.
+    /// The hundredth is wider than `f32`'s error needs (about 5e-4 for an
+    /// edge within 8192 logical pixels of the window's top at a scale up to
+    /// 1.5), and is kept as the key entries are told apart by: at each
+    /// scale an entry states, an edge at a whole logical y gives a cover on
+    /// a multiple of 1/20, which the hundredth and that error match alike;
+    /// an edge at a fractional logical y whose cover falls within half a
+    /// hundredth of a stated one takes that entry's colour, which no probe
+    /// read there (limits.md). A tie (a cover of 1/2) is looked up at a
+    /// bottom edge alone, a top edge's device row being the neighbour's
+    /// ([`selected_edge_fills`](Self::selected_edge_fills)). `None`
+    /// elsewhere: a connector then draws that device row in the highlight's
+    /// fill.
+    #[must_use]
+    pub fn selected_edge_fill(
+        &self,
+        query: impl Into<ListQuery>,
+        scale: f32,
+        edge: RowEdge,
+        cover: f32,
+    ) -> Option<Color> {
+        use crate::query::{ListVariant, WidgetState};
+        let query = query.into();
+        let at_rest = !query.state.intersects(Self::EDGE_FILL_UNREAD);
+        if query.variant.variant != ListVariant::Table
+            || !query.variant.alternate
+            || !query.state.contains(WidgetState::SELECTED)
+            || !at_rest
+        {
+            return None;
+        }
+        let entry = self.selected_edge_fills.as_deref()?.iter().find(|entry| {
+            entry.scale == scale
+                && entry.edge == edge
+                && hundredths(entry.cover) == hundredths(cover)
+        })?;
+        Some(if query.state.contains(WidgetState::UNFOCUSED_VIEW) {
+            entry.unfocused
+        } else {
+            entry.focused
+        })
+    }
+
     /// A row's text style for `query`.
     #[must_use]
     pub fn item_label(&self, query: impl Into<ListQuery>) -> TextStyle {
@@ -761,7 +1031,8 @@ impl ListWidget {
         self.header_label.eval(&query.into())
     }
 
-    /// The header separator's style for `query`: its colour is the `fill`.
+    /// The header separator's style for `query`: its colour is the `fill`,
+    /// its width across the line the first of its `min_size` where stated.
     #[must_use]
     pub fn header_separator(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header_separator.eval(&query.into())
@@ -889,7 +1160,7 @@ impl TooltipWidget {
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
 /// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
 /// `marks`),
-/// `window` chrome, all 33 widgets, and any application custom tokens.
+/// `window` chrome, all 34 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -992,6 +1263,8 @@ pub struct ResolvedTheme {
     pub breadcrumb: BreadcrumbWidget,
     /// The calendar, a date picker's month view.
     pub calendar: CalendarWidget,
+    /// Rich text: a document's inline code, list markers and block quotes.
+    pub rich_text: RichTextWidget,
     /// The application's own colour tokens (empty on the bundled presets).
     pub custom_colors: BTreeMap<String, Color>,
     /// The application's own metric tokens (empty on the bundled presets).

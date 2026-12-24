@@ -18,9 +18,10 @@ use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::layout::LayoutMetrics;
 use super::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement,
-    TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide,
+    TitleAlign, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -39,12 +40,14 @@ use super::rules::{
 };
 use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
-    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
-use super::typography::{MnemonicUnderline, Typography};
+use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
+    DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, MessageWidget, ProgressLabelLayout, RichTextLayout, RichTextWidget,
+    SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -488,6 +491,8 @@ sparse! {
         /// `stroke_inset`: the stroke's centre line this far inside the
         /// outline, finite and `>= 0.0`.
         stroke_inset: opt f32,
+        /// `clip`: where the fill and the stroke are cut.
+        clip: opt PartClip,
         /// `corners`.
         corners: opt Corners,
         /// `shadows`.
@@ -532,6 +537,7 @@ impl PartPatch {
             self.fill.clone().map(PartProp::Fill),
             self.stroke.clone().map(PartProp::Stroke),
             self.stroke_inset.map(PartProp::StrokeInset),
+            self.clip.map(PartProp::Clip),
             self.corners.map(PartProp::Corners),
             self.shadows.clone().map(PartProp::Shadows),
             self.opacity.map(PartProp::Opacity),
@@ -1042,8 +1048,9 @@ impl ColorPatch {
 // ---------------------------------------------------------------------------
 
 sparse! {
-    /// A sparse [`LayoutMetrics`]: the scrolling
-    /// behaviour and the popups' and overlay dialogs' placement it states.
+    /// A sparse [`LayoutMetrics`]: the scrolling behaviour, the popups' and
+    /// overlay dialogs' placement, the context menu's dismissal and the
+    /// raster rule it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1053,8 +1060,12 @@ sparse! {
         overscroll: opt bool,
         /// `popup_placement`.
         popup_placement: opt PopupPlacement,
+        /// `context_menu_dismissal`.
+        context_menu_dismissal: opt ContextMenuDismissal,
         /// `overlay_dialog_placement`.
         overlay_dialog_placement: opt OverlayDialogPlacement,
+        /// `raster_rule`.
+        raster_rule: opt RasterRule,
     }
 }
 
@@ -1066,15 +1077,21 @@ impl LayoutPatch {
         set_some(&mut layout.overscroll, self.overscroll);
         set_some(&mut layout.popup_placement, self.popup_placement);
         set_some(
+            &mut layout.context_menu_dismissal,
+            self.context_menu_dismissal,
+        );
+        set_some(
             &mut layout.overlay_dialog_placement,
             self.overlay_dialog_placement,
         );
+        set_some(&mut layout.raster_rule, self.raster_rule);
     }
 }
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu and of a number field's arrows.
+    /// submenu, of a number field's arrows, of a view's row reveal and of a
+    /// long press.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1088,6 +1105,10 @@ sparse! {
         spin_repeat_delay_ms: opt u32,
         /// `spin_repeat_interval_ms`.
         spin_repeat_interval_ms: opt u32,
+        /// `row_reveal_extra_ms`.
+        row_reveal_extra_ms: opt u32,
+        /// `long_press_clicks`.
+        long_press_clicks: opt bool,
     }
 }
 
@@ -1109,6 +1130,8 @@ impl TimingsPatch {
             &mut timings.spin_repeat_interval_ms,
             self.spin_repeat_interval_ms,
         );
+        set_some(&mut timings.row_reveal_extra_ms, self.row_reveal_extra_ms);
+        set_some(&mut timings.long_press_clicks, self.long_press_clicks);
     }
 }
 
@@ -1181,6 +1204,8 @@ widget_patch! {
             step_column: [f32; 3] => sizes,
             text_box_height: f32 => size,
             wheel_steps: bool => none,
+            interaction: InputInteraction => none,
+            caret_typing: CaretTyping => none,
         }
     }
 }
@@ -1193,6 +1218,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             checked_fill_alpha: f32 => unit,
             hover_line_over: bool => none,
+            check_reveal: MarkReveal => none,
         }
     }
 }
@@ -1219,6 +1245,7 @@ widget_patch! {
             label_gap_stretches: bool => none,
             show_state_glyphs: bool => none,
             disabled_opacity: f32 => unit,
+            thumb_inset: f32 => size,
         }
     }
 }
@@ -1242,6 +1269,7 @@ widget_patch! {
             indeterminate_reversed: bool => none,
             label_gap: f32 => size,
             label_end_inset: f32 => size,
+            label_layout: ProgressLabelLayout => none,
         }
     }
 }
@@ -1269,6 +1297,7 @@ widget_patch! {
             item_gap: f32 => size,
             indicator_side: TabIndicatorSide => none,
             active_outward_corner_radius: f32 => size,
+            document_line_one_device_pixel: bool => none,
         }
     }
 }
@@ -1294,6 +1323,10 @@ widget_patch! {
             arrow_column: [f32; 2] => sizes,
             label_inset: f32 => size,
             exit_transition: Transition => transition,
+            interaction: MenuInteraction => none,
+            label_centring: WholePixelCentring => none,
+            shortcut_gap: f32 => size,
+            trailing_padding_without_shortcuts: f32 => size,
         }
     }
 }
@@ -1302,7 +1335,7 @@ widget_patch! {
     ruled menu_bar: MenuBarWidget, MenuBarPatch, MenuBarRule<()> {
         parts { bar: PartPatch, item: PartPatch, item_label: TextPatch }
         set {}
-        opt { item_gap: f32 => size }
+        opt { item_gap: f32 => size, menu_offset: [f32; 2] => finites }
     }
 }
 
@@ -1324,6 +1357,7 @@ widget_patch! {
         set { grid_color: Color => color }
         opt {
             grid_shown: bool => none,
+            grid_width: f32 => size,
             alternate_rows: bool => none,
             ascending_arrow_up: bool => none,
             icon_inset: f32 => size,
@@ -1335,6 +1369,9 @@ widget_patch! {
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
+            selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
+            header_line_placement: HeaderLinePlacement => none,
+            interaction: ListInteraction => none,
         }
     }
 }
@@ -1356,6 +1393,7 @@ widget_patch! {
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
             icon_room: f32 => size,
+            interaction: SidebarInteraction => none,
         }
     }
 }
@@ -1374,6 +1412,7 @@ widget_patch! {
             item_gap: f32 => size,
             button_takes_focus: bool => none,
             button_label_spaces: f32 => size,
+            item_centring: WholePixelCentring => none,
         }
     }
 }
@@ -1388,6 +1427,7 @@ widget_patch! {
             item_label: TextPatch,
             chevron: IconPatch,
             edit_chevron: IconPatch,
+            placeholder: TextPatch,
         }
         set {}
         opt {
@@ -1402,6 +1442,7 @@ widget_patch! {
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
             list_enter_reaches_parent: bool => none,
+            interaction: ComboBoxInteraction => none,
         }
     }
 }
@@ -1414,6 +1455,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             segment_gap: f32 => finite,
             segment_at_least_square: bool => none,
+            wraps: bool => none,
         }
     }
 }
@@ -1467,7 +1509,11 @@ widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch, icon: IconPatch }
         set {}
-        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
+        opt {
+            icon_text_gap: f32 => size,
+            fill_corners: Corners => corners,
+            icon_centred_up_to: f32 => size,
+        }
     }
 }
 
@@ -1475,7 +1521,7 @@ widget_patch! {
     ruled tag: TagWidget, TagPatch, TagRule<()> {
         parts { container: PartPatch, label: TextPatch }
         set {}
-        opt {}
+        opt { remove_gap: f32 => size }
     }
 }
 
@@ -1483,7 +1529,7 @@ widget_patch! {
     ruled badge: BadgeWidget, BadgePatch, BadgeRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch }
         set {}
-        opt {}
+        opt { icon_text_gap: f32 => size }
     }
 }
 
@@ -1497,7 +1543,7 @@ widget_patch! {
 
 widget_patch! {
     static calendar: CalendarWidget, CalendarPatch {
-        parts { title: TextPatch, year_popup: PartPatch }
+        parts { title: TextPatch, year_popup: PartPatch, popup: PartPatch }
         set {}
         opt {
             holiday: Color => color,
@@ -1508,6 +1554,28 @@ widget_patch! {
             refused_day_hover_fill: Color => color,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
+            table_placement: DateTablePlacement => none,
+        }
+    }
+}
+
+widget_patch! {
+    static rich_text: RichTextWidget, RichTextPatch {
+        parts {
+            code: PartPatch,
+            code_label: TextPatch,
+            bullet: PartPatch,
+            number: TextPatch,
+            quote: PartPatch,
+            quote_label: TextPatch,
+        }
+        set {}
+        opt {
+            number_align: TitleAlign => none,
+            list_indent: f32 => size,
+            bullet_gap: f32 => size,
+            layout: RichTextLayout => none,
+            block_spacing: f32 => size,
         }
     }
 }
@@ -1516,7 +1584,7 @@ widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
-        opt {}
+        opt { item_gap: f32 => size }
     }
 }
 
@@ -1550,6 +1618,9 @@ widget_patch! {
             header_footer_from_outer_edge: bool => none,
             area_line: Stroke => stroke,
             close_button: bool => none,
+            title_placement: DialogTitlePlacement => none,
+            title_close_gap: f32 => size,
+            button_row_stacks: bool => none,
         }
     }
 }
@@ -1728,6 +1799,8 @@ sparse! {
         breadcrumb: all BreadcrumbPatch,
         /// `calendar`.
         calendar: all CalendarPatch,
+        /// `rich_text`.
+        rich_text: all RichTextPatch,
     }
 }
 
@@ -1739,7 +1812,7 @@ macro_rules! for_each_widget {
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
             popover dialog tooltip spinner splitter separator link group_box message tag badge
-            breadcrumb calendar
+            breadcrumb calendar rich_text
         )
     };
 }
@@ -1804,9 +1877,25 @@ finite_without_numbers!(
     DialogButtonAlign,
     DialogEntranceStyle,
     DialogPlacement,
+    DialogTitlePlacement,
+    HeaderLinePlacement,
+    DateTablePlacement,
+    RichTextLayout,
+    ListInteraction,
+    SidebarInteraction,
+    MenuInteraction,
+    ComboBoxInteraction,
+    InputInteraction,
+    CaretTyping,
+    WholePixelCentring,
+    ProgressLabelLayout,
+    MarkReveal,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
+    RasterRule,
+    ContextMenuDismissal,
+    PartClip,
     SpinnerKind,
     TitleAlign,
 );
@@ -1814,6 +1903,15 @@ finite_without_numbers!(
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite() && self.disabled_color.all_finite()
+    }
+}
+
+impl Finite for SelectedEdgeFill {
+    fn all_finite(&self) -> bool {
+        self.scale.is_finite()
+            && self.cover.is_finite()
+            && self.focused.all_finite()
+            && self.unfocused.all_finite()
     }
 }
 
@@ -2045,7 +2143,7 @@ impl Finite for PartProp {
                 .iter()
                 .flat_map(|fades| fades.iter())
                 .all(|fade| fade.transition.all_finite()),
-            Self::Cursor(_) => true,
+            Self::Cursor(_) | Self::Clip(_) => true,
             Self::StrokeInset(inset) => inset.is_finite(),
         }
     }
@@ -2398,15 +2496,22 @@ impl Rescale {
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
         self.optional_gap(&mut theme.switch.label_gap);
+        self.optional_gap(&mut theme.switch.thumb_inset);
         self.optional_gap(&mut theme.tab.item_gap);
         self.gap(&mut theme.menu.icon_text_gap);
         self.optional_gap(&mut theme.menu_bar.item_gap);
+        self.optional_gap(&mut theme.status_bar.item_gap);
+        self.optional_gap(&mut theme.menu.shortcut_gap);
+        self.optional_gap(&mut theme.menu.trailing_padding_without_shortcuts);
+        self.optional_gap(&mut theme.dialog.title_close_gap);
         self.optional_gap(&mut theme.sidebar.item_gap);
         self.optional_gap(&mut theme.toolbar.item_gap);
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        self.optional_gap(&mut theme.badge.icon_text_gap);
+        self.optional_gap(&mut theme.tag.remove_gap);
         if let Some(corners) = &mut theme.message.fill_corners {
             self.corners(corners);
         }
@@ -2423,6 +2528,9 @@ impl Rescale {
         self.optional_padding(&mut theme.combo_box.row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
+        self.optional_gap(&mut theme.rich_text.list_indent);
+        self.optional_gap(&mut theme.rich_text.bullet_gap);
+        self.optional_gap(&mut theme.rich_text.block_spacing);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
         }
@@ -2630,7 +2738,13 @@ impl ResolvedTheme {
     ///    lengths an earlier patch stated, a later one that changes the face
     ///    takes a text field's `text_box_height` away and keeps an editable
     ///    combo box's height, a calendar's `cell_min_height` and a tab's
-    ///    padding
+    ///    padding. A list's `selected_edge_fills`, read under a table's
+    ///    view, row and highlight fills, are taken away where a list rule of
+    ///    the patch states one of those fills and the patch states no edge
+    ///    fills of its own; a rule that names a variant other than a table
+    ///    keeps them, and so does a row's or the highlight's fill in a rule
+    ///    that requires a state
+    ///    [`ListWidget::selected_edge_fill`] gives `None` for
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -2651,11 +2765,18 @@ impl ResolvedTheme {
         if let Some(mode) = patch.mnemonic_underline {
             self.typography.mnemonic_underline = Some(mode);
         }
+        if let Some(metrics) = patch.text_metrics {
+            self.typography.text_metrics = Some(metrics);
+        }
+        if let Some(line) = patch.mnemonic_line {
+            self.typography.mnemonic_line = Some(line);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
+        follow_edge_fills(&mut self.list, &patch.widget_rules.list);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -2671,6 +2792,36 @@ impl ResolvedTheme {
                 .filter(|(_, value)| value.is_finite())
                 .map(|(key, value)| (key.clone(), *value)),
         );
+    }
+}
+
+/// `list`, which `patch` has been applied to, its
+/// [`selected_edge_fills`](ListWidget::selected_edge_fills) taken away where
+/// a rule of `patch` states a fill they may be drawn over and `patch` states
+/// none of its own: the view's fill, or a row's or the highlight's under no
+/// state of a row that [`ListWidget::selected_edge_fill`] gives `None` for,
+/// in a rule that names no variant other than a table.
+fn follow_edge_fills(list: &mut ListWidget, patch: &ListPatch) {
+    let states_fill = |part: &PartPatch| part.fill.as_ref().is_some_and(Finite::all_finite);
+    let stated = patch
+        .selected_edge_fills
+        .as_ref()
+        .is_some_and(|fills| fills.all_finite());
+    let reaches = patch.rules.iter().any(|rule| {
+        let selector = &rule.selector;
+        let in_table = selector
+            .matcher
+            .variant
+            .is_none_or(|variant| variant == ListVariant::Table);
+        let row_read = !selector
+            .required_states
+            .intersects(ListWidget::EDGE_FILL_UNREAD);
+        in_table
+            && (states_fill(&rule.container)
+                || (row_read && (states_fill(&rule.row) || states_fill(&rule.highlight))))
+    });
+    if reaches && !stated {
+        list.selected_edge_fills = None;
     }
 }
 
@@ -2771,6 +2922,12 @@ pub struct ThemePatch {
     /// When the line under a label's mnemonic shows, replacing the resolved
     /// mode.
     pub mnemonic_underline: Option<MnemonicUnderline>,
+    /// How a text's width is measured for a control's size, replacing the
+    /// resolved rule.
+    pub text_metrics: Option<TextMetrics>,
+    /// Where and how thick a mnemonic's line is drawn, replacing the
+    /// resolved rule.
+    pub mnemonic_line: Option<MnemonicLinePlacement>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
@@ -2842,6 +2999,10 @@ pub(crate) struct TypographySection {
     composition_underline: Option<TextDecoration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mnemonic_underline: Option<MnemonicUnderline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_metrics: Option<TextMetrics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mnemonic_line: Option<MnemonicLinePlacement>,
 }
 
 #[cfg(feature = "serde")]
@@ -2854,6 +3015,8 @@ impl From<PatchFile> for ThemePatch {
             monospace_family: file.typography.monospace_family,
             composition_underline: file.typography.composition_underline,
             mnemonic_underline: file.typography.mnemonic_underline,
+            text_metrics: file.typography.text_metrics,
+            mnemonic_line: file.typography.mnemonic_line,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
@@ -2878,6 +3041,8 @@ impl From<ThemePatch> for PatchFile {
                 monospace_family: patch.monospace_family,
                 composition_underline: patch.composition_underline,
                 mnemonic_underline: patch.mnemonic_underline,
+                text_metrics: patch.text_metrics,
+                mnemonic_line: patch.mnemonic_line,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
@@ -3004,6 +3169,21 @@ impl ThemePatch {
         self
     }
 
+    /// This patch with a text's width measured for a control's size by
+    /// `metrics`.
+    #[must_use]
+    pub fn text_metrics(mut self, metrics: TextMetrics) -> Self {
+        self.text_metrics = Some(metrics);
+        self
+    }
+
+    /// This patch with a mnemonic's line drawn by `line`.
+    #[must_use]
+    pub fn mnemonic_line(mut self, line: MnemonicLinePlacement) -> Self {
+        self.mnemonic_line = Some(line);
+        self
+    }
+
     /// This patch with its colour overrides replaced.
     #[must_use]
     pub fn color_overrides(mut self, colors: ColorPatch) -> Self {
@@ -3096,7 +3276,8 @@ pub(crate) mod check {
     use super::{
         BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole, Edges, Error,
         FlagFade, FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer,
-        ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
+        ProgressStripes, SelectedEdgeFill, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
+        Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3366,6 +3547,38 @@ pub(crate) mod check {
         }
     }
 
+    /// A selected row's edge fills: each scale above 0, each cover at least
+    /// 1/2 and below 1, each scale, edge and cover (to the hundredth
+    /// [`ListWidget::selected_edge_fill`](crate::ListWidget::selected_edge_fill)
+    /// matches) named once, each colour a colour.
+    pub(super) fn edge_fills(path: &str, value: &Arc<[SelectedEdgeFill]>) -> Result<(), Error> {
+        for (index, fill) in value.iter().enumerate() {
+            let at = format!("{path}[{index}]");
+            positive(&format!("{at}.scale"), &fill.scale)?;
+            let cover = format!("{at}.cover");
+            if !fill.cover.is_finite() {
+                return Err(invalid(&cover, "not a finite share"));
+            }
+            if fill.cover < 0.5 {
+                return Err(invalid(&cover, "below 1/2"));
+            }
+            if fill.cover >= 1.0 {
+                return Err(invalid(&cover, "not below 1"));
+            }
+            if value.iter().take(index).any(|before| {
+                before.scale == fill.scale
+                    && before.edge == fill.edge
+                    && crate::widgets::hundredths(before.cover)
+                        == crate::widgets::hundredths(fill.cover)
+            }) {
+                return Err(invalid(&cover, "a scale, edge and cover named before it"));
+            }
+            self::color(&format!("{at}.focused"), &fill.focused)?;
+            self::color(&format!("{at}.unfocused"), &fill.unfocused)?;
+        }
+        Ok(())
+    }
+
     /// A progress bar's stripes: a width above zero, a colour, and the
     /// disabled bar's where stated.
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
@@ -3508,8 +3721,9 @@ pub(crate) mod check {
             .union(PartStated::RIPPLE)
             .union(PartStated::MIN_SIZE)
             .union(PartStated::MAX_SIZE)
-            .union(PartStated::STROKE_INSET);
-        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size, max_size and stroke_inset are not mixed \
+            .union(PartStated::STROKE_INSET)
+            .union(PartStated::CLIP);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size, max_size, stroke_inset and clip are not mixed \
              between two looks";
         fn none(self) -> bool {
             self.is_empty()

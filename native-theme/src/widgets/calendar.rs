@@ -60,6 +60,91 @@ impl BevelFrame {
     }
 }
 
+/// How a date table lays its weekday names' row and its rows on device
+/// pixels ([`CalendarWidget::table_placement`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DateTablePlacement {
+    /// `KDatePicker`'s `KDateTable` under Qt:
+    ///
+    /// **The rows.** Seven rows of `H / 7` logical pixels, row `r` (0 the
+    /// names' row, 1 to 6 the weeks) at the table's `y + r × H / 7`,
+    /// fractional where `H` is no multiple of 7, `s` times those on device
+    /// pixels; `H` is the table's height hint plus what the window has over
+    /// or under its own hint (kde-more.md K484, K485, K487: 264 of 264 runs;
+    /// K486: the window's logical height after it is shown); a `KDatePicker`
+    /// alone in its window so at sixteen scales from 0.2 to 1 and Noto Sans
+    /// 8, 10, 14 and 20 pt, `H = 7 × (h + 6) + round(round(s × Wh) / s) −
+    /// Wh`, `Wh` the window's hint, both roundings halves away from zero
+    /// (K778: 48 of 48). In a
+    /// `KDateComboBox`'s popup `H` is the hint alone, `7 × (h + 6)`, `h` the
+    /// font's `QFontMetricsF::height` rounded, at every scale and font read
+    /// (K778: 48 of 48).
+    ///
+    /// **The names' ground and line at scale 1 and above.** At scale `s`
+    /// device column `j` is painted where `j + 0.5 <= s × E`, the columns
+    /// whose centre lies at or before `s × E`, with `E = x0 + S + c − 0.5`,
+    /// `x0` the table's logical left, `c = W / 7` a cell's width in a table
+    /// `W` wide, and `S` the last cell's logical x, `c` added six times in
+    /// double precision (`f64`, as Qt sums them, K365) from left
+    /// to right and `6 × c` from right to left; so the ground and the line
+    /// can end one device column short of the table's last. Both
+    /// directions, the ground and the line alike
+    /// (kde-more.md K269 (1): thirteen tables 284 to 300 wide at `x0` 0 to
+    /// 240, at scale 1, light; K334 (1): 77 of 78 readings at scales 1 to
+    /// 3, dark at 1 too, the miss K269 (2)'s at 3 left to right, W 284,
+    /// where the sum lies a rounding below the tie and KDE paints column
+    /// 850; K356: the rule again at 1, 1.25 and 1.5, light, both
+    /// directions, and dark right to left at 1.25 and 1.5; K357: at 1.25
+    /// and 1.5, light and dark, both directions, the ends on device columns
+    /// 353 and 424).
+    ///
+    /// **The names' cells below scale 1.** The rule above does not give the
+    /// end there (K356). Each names' cell is drawn as `drawRect(0, 0, c − 1,
+    /// h − 1)` with a pen of 1 and the ground's brush, aliased, under the
+    /// transform `(s, 0, 0, s, dx, dy)`, `dx = s × (x0 + X)`, `X` the cell's
+    /// logical x (`c` added cell by cell from left to right; from right to
+    /// left `6 × c` less `c` once per cell leftward) (K384: 4 060 of 4 060
+    /// cells; K385: the commands replayed under their clips, every pixel of
+    /// 580 cases), its device columns as
+    /// [`RasterRule::QtRaster`](crate::RasterRule::QtRaster)'s aliased
+    /// rectangle lays them, ties not exact (K386: 1 227 of 1 273 tie-decided
+    /// columns of P18; K387); so the last column is `floor(fma(s, c − 1, s ×
+    /// (x0 + S)))` (K383: 885 of 885 readings at 0.9, 0.8, 0.75, 0.7, 0.6
+    /// and 0.5, both directions; not verified that every Qt build computes
+    /// it with a fused multiply-add), and below 0.5 KDE ends one column
+    /// short of that in some cases (K400).
+    ///
+    /// **The line under the names at 0.4, 0.3 and 0.2.** It lies at `y = H /
+    /// 7 − 1` in the cell's frame, on the device row `floor(s × (top + H / 7
+    /// − 1))`, an aliased pen of 1 on `floor(s × c)` (K389) with `c` the
+    /// line's own place (K425: 9 of 9 recorded places; K424: the rule fits
+    /// 68 of 72 readings, and 72 of 72 on the lowest row listed, the 4 others
+    /// at 0.2 right to left where the reading column crosses a day name's
+    /// glyph). K424 and K425 read the rule at those three scales alone.
+    ///
+    /// **The table's colours.** The weekday names' row is filled with
+    /// `colors.window.background` and its names lettered bold in
+    /// `colors.window.foreground`, over a line of 1 logical pixel in
+    /// `colors.view.foreground` on the row's last logical row; the days stand
+    /// on `colors.view.background`, today lettered bold in
+    /// `link.label(VISITED)`'s colour, a day of another month in
+    /// `list.item_label(DISABLED)`'s, and the free days' names and days in
+    /// [`CalendarWidget::holiday`] (kde-more.md K133, K187: #eff0f1 /
+    /// #202326 under bold #232629 / #fcfcfc, the line #232629 / #fcfcfc,
+    /// days on #ffffff / #141618, today #9b59b6, other months #aaabac /
+    /// #606263, Breeze's Window, View, LinkVisited and disabled text
+    /// colours). A connector draws a date table so only where this
+    /// placement is stated.
+    KDateTable,
+}
+
 /// A date picker's month view: the month and the year above a grid of the
 /// weekdays' names and the days. A day is drawn as a list row's label, its
 /// highlight as `list.highlight`; this widget holds what differs from them.
@@ -120,6 +205,15 @@ pub struct CalendarWidget {
     /// The width of the year entry's text, in advances of the body font's
     /// "x"; `None` where no source states it.
     pub year_field_chars: Option<f32>,
+    /// How the date table lays its rows, and its weekday names' ground and
+    /// the line under it, on device pixels; `None` where no source states it
+    /// (the toolkit's own). A connector lays them by its rule where it is
+    /// stated, whatever the calendar's colours, and not where it is `None`.
+    pub table_placement: Option<DateTablePlacement>,
+    /// The panel a date field opens its calendar in: its fill, its line, its
+    /// corners and its padding; it states nothing where no source states it
+    /// (the toolkit's own popup).
+    pub popup: PartStyle,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
@@ -151,6 +245,8 @@ impl CalendarWidget {
             year_popup: PartStyle::default(),
             year_bevel: None,
             year_field_chars: None,
+            table_placement: None,
+            popup: PartStyle::default(),
             cell_height_from_font: false,
         }
     }

@@ -13,6 +13,13 @@ pub struct MenuBarWidget {
     /// The space between adjacent titles, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
+    /// Where a title's menu opens against its title, in logical pixels: the
+    /// menu's leading edge from the title's leading edge, and its top from
+    /// the title's bottom, each mirrored with the layout's direction (right
+    /// to left the menu's right edge from the title's right edge); negative
+    /// where it overlaps. `None` where no source states it (the toolkit's own
+    /// place).
+    pub menu_offset: Option<[f32; 2]>,
     pub(crate) bar: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -42,6 +49,7 @@ impl MenuBarWidget {
         Self {
             origin,
             item_gap,
+            menu_offset: None,
             bar,
             item,
             item_label,

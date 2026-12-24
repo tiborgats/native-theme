@@ -27,7 +27,8 @@ use super::rules::{RuleBuilder, RuleSet};
 use super::style::{FocusIndicator, FocusKind, IconStyle, PartStyle, TextStyle};
 use super::typography::{TextRendering, Typography};
 use super::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
+    TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -1117,12 +1118,15 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             mnemonic_underline: None,
             font_dpi: f32::default(),
             font_whole_pixels: None,
+            text_metrics: None,
+            mnemonic_line: None,
         },
         icons: IconThemeSpec {
             set: icon_set,
             theme: None,
             theme_explicit: bool::default(),
             sizes: IconSizes::new(None, None, None, None, None),
+            follows_scheme: None,
         },
         layout: LayoutMetrics {
             widget_gap: None,
@@ -1140,7 +1144,9 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             cursor_size_px: None,
             cursor_theme: None,
             popup_placement: None,
+            context_menu_dismissal: None,
             overlay_dialog_placement: None,
+            raster_rule: None,
         },
         timings: UiTimings {
             tooltip_show_ms: None,
@@ -1159,6 +1165,8 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: None,
             spin_repeat_interval_ms: None,
+            row_reveal_extra_ms: None,
+            long_press_clicks: None,
         },
         motion_tokens: MotionTokens {
             fast: None,
@@ -1224,6 +1232,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         badge: BadgeWidget::unstated(native),
         breadcrumb: BreadcrumbWidget::unstated(native),
         calendar: CalendarWidget::unstated(native),
+        rich_text: RichTextWidget::unstated(native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
     }
@@ -2537,8 +2546,8 @@ mod tests {
     }
 
     /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
-    /// interval is: of the bundled presets only kde-breeze states the interval, 400 ms (K83),
-    /// and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
+    /// interval and the extra are: of the bundled presets only kde-breeze states them, 400 ms
+    /// (K83) and 100 ms, and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
     /// carry, so KDE's rule reaches no other platform's theme.
     #[test]
     fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {

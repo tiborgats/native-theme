@@ -6,6 +6,7 @@ use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
 use crate::layout::{
     DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton, DialogPlacement,
+    DialogTitlePlacement,
 };
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -89,6 +90,19 @@ pub struct DialogWidget {
     /// title; `None` where no source states it (what the toolkit's own
     /// dialog does).
     pub close_button: Option<bool>,
+    /// How a title beside the close button is centred down the header on
+    /// whole pixels; `None` where no source states it (the toolkit's own
+    /// centring).
+    pub title_placement: Option<DialogTitlePlacement>,
+    /// The space between the title's end and the close button's box, in
+    /// logical pixels: a longer title is cut there; `None` where no source
+    /// states it (the toolkit's own room).
+    pub title_close_gap: Option<f32>,
+    /// Whether the button row stacks its buttons in a column where they do
+    /// not fit its width (`true`), or keeps them in one row, each narrower
+    /// (`false`); `None` where no source states it (the toolkit's own
+    /// layout).
+    pub button_row_stacks: Option<bool>,
     /// The panel.
     pub panel: PartStyle,
     /// The title.
@@ -135,6 +149,9 @@ impl DialogWidget {
             header_footer_from_outer_edge: None,
             area_line: None,
             close_button: None,
+            title_placement: None,
+            title_close_gap: None,
+            button_row_stacks: None,
             panel,
             title,
             body,

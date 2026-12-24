@@ -246,7 +246,8 @@ use crate::style::{
 };
 use crate::typography::{TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
+    TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -1740,7 +1741,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         cursor_size_px: None,
         cursor_theme: None,
         popup_placement: None,
+        context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     let fonts = SystemFonts::of(system);
     let direction = ctx.direction;
@@ -1770,6 +1773,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                     size(|s| s.panel, ICON_PANEL),
                 )
             },
+            follows_scheme: None,
         },
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
@@ -1788,6 +1792,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: None,
             spin_repeat_interval_ms: None,
+            row_reveal_extra_ms: None,
+            long_press_clicks: None,
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -1813,6 +1819,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .or(Some(CARET_BLINK_OFF_MS)),
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
             shape: None,
+            shown_in_read_only: None,
+            direction_mark: None,
         },
         elevations: Arc::from([]),
         marks: Marks::default(),
@@ -1910,6 +1918,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
         calendar: CalendarWidget::unstated(WidgetOrigin::Native),
+        // Backlog 5481: not read for this platform yet.
+        rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -2499,6 +2509,8 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
+        text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

@@ -45,9 +45,98 @@ pub struct LayoutMetrics {
     /// How a popup's position (a menu's, a combo box's list) is turned into
     /// device pixels; `None` where no source states it.
     pub popup_placement: Option<PopupPlacement>,
+    /// How a press outside an open context menu closes it; `None` where no
+    /// source states it.
+    pub context_menu_dismissal: Option<ContextMenuDismissal>,
     /// How a dialog drawn in its window's overlay (not a window of its own)
     /// is centred on whole pixels; `None` where no source states it.
     pub overlay_dialog_placement: Option<OverlayDialogPlacement>,
+    /// How the toolkit's painter lays a part's fill and its lines on device
+    /// pixels, its rasteriser and its pen at every scale; `None` where no
+    /// source states it (the toolkit's own). A connector paints by its rule
+    /// where it is stated, whatever the scale or a stroke's width, and not
+    /// where it is `None`.
+    pub raster_rule: Option<RasterRule>,
+}
+
+/// How the toolkit's painter lays a part's fill and its lines on device
+/// pixels ([`LayoutMetrics::raster_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum RasterRule {
+    /// Qt 6's raster paint engine, as Breeze paints with it (Qt 6.12.1,
+    /// offscreen; `s` the scale, `c` a pen's centre in logical pixels):
+    ///
+    /// * **A part's brush and pen**, one path drawn with both: the brush
+    ///   fills the path to the pen's centre line by its area's coverage
+    ///   ([`qt_fill_path`](crate::qt_fill_path)), the pen strokes the path
+    ///   ([`qt_pen_path`](crate::qt_pen_path)), the thin drawer where its
+    ///   width times `s` is at most 1 and the wide pen's outline above
+    ///   (kde-more.md K215: the fill to the centre line 0 steps of 255 from
+    ///   Breeze's own call in 73 cases measured, light and dark, at scales 1
+    ///   and 2, and three parts by source alone; K448: the scroll bar's
+    ///   thumb, a pen of 1.001, the fill to the centre line, 22 of 22 rows
+    ///   within 2 steps at 2 to 0.2, light and dark).
+    /// * **An aliased rectangle's fill** (`fillRect`, an aliased `drawRect`'s
+    ///   brush) covers the device columns `floor(l + 0.5)` to `floor(r −
+    ///   0.5)` of its device edges `l = s × x + dx` and `r = fma(s, w, l)`,
+    ///   and its pens the columns `floor(l)` and `floor(r)`; on each axis
+    ///   alike, so each device row goes to the rectangle holding its centre,
+    ///   and a centre on an edge to the upper one (K386: every untied column
+    ///   of P18 and P21a, and 1 227 of 1 273 and 711 of 714 columns decided
+    ///   by a tie, the misses within one ulp of a tie; K508: a table's rows,
+    ///   10 of 10 edges at 0.75 and 0.6).
+    /// * **Marks stroked by Qt's pen** ([`MarkShape`](crate::MarkShape)'s
+    ///   lines): square ends and a mitre join cut at twice the pen's width,
+    ///   the mitre limit 2, `QPen`'s default
+    ///   ([`QtPenJoin::Miter`](crate::QtPenJoin::Miter) of 2,
+    ///   [`qt_wide_pen_path`](crate::qt_wide_pen_path); K36: the check
+    ///   mark, square ends, mitred; K42: Breeze's arrows, square ends and a
+    ///   mitred corner; K160). Breeze's check mark and arrow meet at right
+    ///   angles, a mitre of `1 / sin 45°` ≈ 1.41 widths, which the limit does
+    ///   not cut.
+    /// * **Below scale 1, the thin pen.** An aliased pen of one logical pixel
+    ///   lays one device pixel on `floor(s × c)`, at `s` of its alpha (K389:
+    ///   within 0.3 to 1.5 steps at every offset, at 0.9 to 0.2; the tab's
+    ///   underline K252 and K164, its row 32 of 32 at 0.9 to 0.3 and 28 of 28
+    ///   at 0.2, its alpha within 3 steps 32 of 32 at 0.9 to 0.5 but 28 of 32
+    ///   at 0.4 and 0.3 and 24 of 28 at 0.2, the misses at 13.5 and 14 pt 4 to
+    ///   8 steps darker, K393, K396; its ends `floor(s × L)` to `floor(s ×
+    ///   R)`, `L` its first column and `R` its last column + 1 at scale 1,
+    ///   K394, but where its box reaches the tab's right edge right to left
+    ///   one column short, 4 of K341's 40; the slider's tick marks, 96 of 96
+    ///   at 0.9 to 0.4, K395; the tool bar's separator K239, both directions
+    ///   at 0.9 to 0.2, K397; the expander's focus line and the table's grid
+    ///   K152, K398; the tree header's lines at 0.5, K404). An antialiased pen
+    ///   of one logical pixel is a box one device pixel wide at `s` of its
+    ///   alpha centred on `s × c`, each device pixel taking the box's share of
+    ///   it (K388: within 1.0 to 1.8 steps at 0.9 to 0.2, 16 offsets each); a
+    ///   frame's pen lies half a pixel inside its edge (K390).
+    /// * **Below scale 1, inside the widget.** Every part's fill and pen are
+    ///   drawn only inside its widget's device span, `r(s × x)` to
+    ///   `r(s × (x + w)) − 1` for a widget at `x`, `w` wide, `r(v)` being
+    ///   `floor(v + 0.5)` (K409: 894 of 896, exact halves up in 252 of 254, the misses a
+    ///   tie at 0.7 not settled; K413: every drawn row of a combo box inside
+    ///   it), so a line on a device row outside it is not drawn (K416, K417).
+    /// * **At scale 1 and above**, an aliased pen of one logical pixel on the
+    ///   logical row `Y`, from column `x0` to column `x1`, covers the device
+    ///   pixels whose centre lies inside the half-open box `(s (x0 − 1/2),
+    ///   s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]`, square ends, no
+    ///   antialiasing: at scale 1 the row `Y` and the columns `x0` to `x1`
+    ///   alone (K252: the tab's underline, 128 of 128 at 1, 1.25, 1.5 and 2,
+    ///   light and dark, at 10 pt tab 0's row 26, columns 114 to 141 at 1;
+    ///   K164: device rows 51 and 52, columns 227 to 282 at 2).
+    /// * **An over-long radius** is cut to half the box's side on that axis
+    ///   alone, as `drawRoundedRect` cuts it ([`CornerRadius`](crate::CornerRadius)).
+    ///
+    /// Not measured: scales between those read, a pen of another width than
+    /// 1 and 1.001, and a stroke of Qt Quick's.
+    QtRaster,
 }
 
 /// How a dialog centred in its window's overlay is put on whole pixels,
@@ -80,6 +169,114 @@ pub enum OverlayDialogPlacement {
     ///   pixel (K269 (3) at 0.75 and 0.5; at scale 2 the line on two
     ///   device pixels and the fill from `2 × (x + 1)`).
     RoundedHalfUp,
+}
+
+/// How a dialog's title beside its close button is centred down the header
+/// on whole pixels, where the spare height is odd
+/// ([`DialogWidget::title_placement`](crate::DialogWidget::title_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogTitlePlacement {
+    /// Kirigami's `Dialog`: a title `h` high beside the close button's box
+    /// `b` high stands `r((b − h) / 2)` logical pixels below the box's top,
+    /// `r(v)` being `floor(v + 0.5)`, `h` the title's text height, a
+    /// fractional one too; the same as `ceil((b − H) / 2)`, `H = ceil(h)` the
+    /// whole height Qt lays the title out in (K334's `8 + ceil((34 − h) /
+    /// 2)` with the box at y 8 and 34 high): a whole logical pixel, the odd
+    /// spare pixel above the title. `ceil((b − h) / 2)` on a fractional `h`
+    /// is not the rule (K754: it misses 120 of 432 readings, `h` 25.01 to
+    /// 25.9 and 27.3, one pixel low). At scales 1, 1.25 and 1.5, light and
+    /// dark, K753 for whole heights 18 to 33 (216 of 216 readings) and K754
+    /// for fractional ones 24.2 to 30.7 (432 of 432, the laid-out height
+    /// `ceil(h)` in 864 of 864); and (kde-more.md K269 (4): a title
+    /// 25 high beside the box 34 high at y 8 stands at y 13, 5 above it and
+    /// 4 below, at scales 1 and 2, light; K334 (4): titles of 7, 8, 9, 11,
+    /// 12, 13.5 and 14 pt, 18 to 35 high, at scale 1, 9, 11 and 13.5 pt at
+    /// 2 too, the odd pixel above at 8, 12 and 13.5 pt, the title 35 high
+    /// of 14 pt at the box's top; K405: below 1 the close button moves the
+    /// title's ink 5 logical pixels down, to the device row
+    /// `r(s × (Y + 5))`, `r(v)` being `floor(v + 0.5)` and `Y` its first
+    /// logical row without the button, in 42 of 48 readings, one row lower
+    /// in the other 6, at 0.8; K755: at 1.25 and 1.5 the title's ink rows
+    /// follow from its logical place alone, with and without the button).
+    ///
+    /// Not measured: the title at 3 and above, a title wider than its room
+    /// or of two lines, right to left, and a fractional height below 1 or
+    /// one a font gives (K754's were set by a fixed line height).
+    RoundedHalfUp,
+}
+
+/// How a table's column header lays its section separators and its bottom
+/// line on device pixels, and where its sections stand from right to left
+/// ([`ListWidget::header_line_placement`](crate::ListWidget::header_line_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum HeaderLinePlacement {
+    /// Qt's `QHeaderView` under Breeze: each line an aliased line one
+    /// logical pixel wide on a logical column (the bottom line on a logical
+    /// row), a section's lines clipped to the section's rect.
+    ///
+    /// * **Places.** Left to right a section's separator stands on its last
+    ///   column, clipped to its rect; the last section draws none, and the
+    ///   header's empty rest beyond it draws its own line on its first
+    ///   column, unclipped (kde-more.md K458: section 0 from 0, 102 wide,
+    ///   its line on 101, the rest from 199 its line on 199; K429). Right
+    ///   to left each section's rect stands one column right of its
+    ///   mirrored place, at `W − position − size + 1` in a header `W` wide,
+    ///   its separator on the rect's first column, clipped to it; the last
+    ///   section draws none here too, and the empty rest's line stands on
+    ///   the rest's last column, unclipped (K454, at scales 2 to 0.5; K721,
+    ///   at 1.25 to 4). The bottom line lies on the header's last logical
+    ///   row, along each section and along the rest.
+    /// * **Above scale 1** (K721's rule R): a line on the logical column or
+    ///   row `x` covers the device pixels whose centre lies in
+    ///   `(s (x − 1/2), s (x + 1/2)]`, `s` the scale: at 2 the device
+    ///   pixels `[2x − 1, 2x + 1)`, at 4 `[4x − 2, 4x + 2)`. A section's
+    ///   clip from `a` to `b` is its device span, from `r(s × a)` to
+    ///   `r(s × b)`, `r(v)` being `floor(v + 0.5)`: it cuts each section's
+    ///   bottom line at the section's start and, right to left, the inner
+    ///   separator, which it cuts away whole at 1.5 with the header at
+    ///   window x 10. Along its length a section's bottom line covers the
+    ///   device columns whose centre lies in `(s a, s (b + 1/2)]`, `a` the
+    ///   section's first logical column and `b` its last (K721): by it, at
+    ///   2 a section from 0, 100 wide, ends on device column 198, not on
+    ///   199, and not at the end of its device span.
+    ///   Left to right the rest's bottom line, unclipped, starts at the last
+    ///   separator's first device pixel. Measured with sections 102 and 97
+    ///   wide, the header 30 high at window x 10 and 13, left to right and
+    ///   right to left, at 1.25, 1.5, 1.75, 2, 3 and 4: the separators 12 of
+    ///   12 left to right, the bottom line 24 of 24; at 2 also K163 left to
+    ///   right (section 0 from 0, 100 wide, its separator on device columns
+    ///   197 to 198) and K454 right to left (the outer line on 141 to 142,
+    ///   the inner cut to 338).
+    /// * **At scale 1 and below**: a line on the window's logical column
+    ///   `c` covers the device column `floor(s × c)` where the clip leaves
+    ///   it. Left to right every separator stands (K429, 28 of 28 at 1, 0.9,
+    ///   0.8, 0.75, 0.7, 0.6 and 0.5; K458, 12 of 12 at 1 to 0.6); right to
+    ///   left the outer line always and the inner one only where the
+    ///   fraction of `s × c` is below 1/2, the column left of the clip
+    ///   otherwise (K454, 14 of 14 at 1 to 0.5, with the header at window
+    ///   x 10 and 13). The bottom line covers the device row `floor(s × y)`,
+    ///   `y` the header's last logical row, at alpha about `s` (K152-cont:
+    ///   rows 21 and 14 of a header 30 high at 0.75 and 0.5).
+    ///
+    /// In the light scheme; in the dark one only left to right at scales 1
+    /// and 2 (K163: the separator on device columns 197 to 198 at 2, as in
+    /// the light one). Not measured: the dark scheme elsewhere, scales
+    /// between those read, other fonts and header heights, lines wider
+    /// than a logical pixel, a header whose sections fill it (no empty
+    /// rest), and a vertical header.
+    AliasedClipped,
 }
 
 /// How a popup's position is turned into device pixels at a fractional
@@ -132,14 +329,50 @@ pub enum PopupPlacement {
     /// left at the left edge it flips to the pointer's right, at `g`, not
     /// slid to the screen's first column; at the bottom, in both
     /// directions, it flips above the pointer, its logical y `g`'s less its
-    /// height, not slid. Measured on one screen with no window manager
-    /// (Xvfb), one menu 76 x 153 logical, opened by `QMenu::exec` at the
-    /// pointer on a right press. Not measured: the top edge, a menu larger
-    /// than the room on both sides of the pointer or wider than the screen,
-    /// a screen with panels, several screens, a real KWin session and
-    /// Wayland, a menu opened by `QMenu::popup` or from a context-menu event,
-    /// and how a logical position exactly half a pixel off rounds.
+    /// height, not slid. How a press outside the open menu closes it is
+    /// [`ContextMenuDismissal`]'s, a datum of its own.
+    ///
+    /// Measured on one screen with no window manager (Xvfb), in the light
+    /// scheme, one menu 76 x 153 logical, opened by `QMenu::exec` at the
+    /// pointer on a right press. Not measured: the dark scheme, the top
+    /// edge, a menu larger than the room on both sides of the pointer or
+    /// wider than the screen, a screen with panels, several screens, a real
+    /// KWin session and Wayland, a menu opened by `QMenu::popup` or from a
+    /// context-menu event, and how a logical position exactly half a pixel
+    /// off rounds.
     GlobalRounded,
+}
+
+/// How a press outside an open context menu closes it: a behaviour of its
+/// own, apart from where the menu is placed ([`PopupPlacement`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ContextMenuDismissal {
+    /// A press outside the open context menu, of the right or the left
+    /// button, closes it and is used up: it reaches no widget, neither the
+    /// press nor its release (kde-more.md K705, K706). A right press outside
+    /// opens no menu at its own point, and a left press on a push button
+    /// neither presses nor clicks it. The keyboard focus stays where it was
+    /// (K706: on the push button that held it, the window active). That a
+    /// further right press then opens a menu at its point follows from K701,
+    /// where a right press opens one; it was not measured after a dismissal.
+    ///
+    /// Measured on X11 with no window manager (Xvfb), in the light scheme,
+    /// at scales 1 and 1.25, left to right and right to left, one menu
+    /// opened by `QMenu::exec` at the pointer on a right press, the right
+    /// press outside on the window's background (K705), the left press on
+    /// the background and on a push button (K706). Not measured: a right
+    /// press outside on a push button, the dark scheme, the middle button, a real KWin session and Wayland, a
+    /// menu opened by `QMenu::popup` or from a context-menu event, other
+    /// popups (a combo box's list, a menu bar's menu), and what look the push
+    /// button under a left press shows after the menu closed (its pixels
+    /// change; the hover look is likely, not verified).
+    OutsidePressConsumed,
 }
 
 /// Whether a dialog's accepting button stands before or after its rejecting
@@ -254,6 +487,26 @@ pub enum TitleAlign {
     Center,
     /// At the trailing edge.
     End,
+}
+
+/// How a piece lower than the room it is centred in is put on whole logical
+/// pixels where the spare room is odd: a tool bar's item in its row
+/// ([`ToolbarWidget::item_centring`](crate::ToolbarWidget::item_centring)), a
+/// menu item's label in the item
+/// ([`MenuWidget::label_centring`](crate::MenuWidget::label_centring)). The
+/// field's doc names what it was measured on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum WholePixelCentring {
+    /// A piece `h` high in a room `H` high stands at the room's top plus
+    /// `floor((H − h) / 2)`, the odd spare pixel below it.
+    OddPixelBelow,
 }
 
 /// What a checkable menu item shows for its state.

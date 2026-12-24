@@ -84,6 +84,51 @@ pub struct CaretSpec {
     pub blink_timeout_ms: Option<u32>,
     /// The shape; `None` where unstated.
     pub shape: Option<CaretShape>,
+    /// Whether a focused read-only field draws the caret; `None` where
+    /// unstated (the toolkit's own).
+    pub shown_in_read_only: Option<bool>,
+    /// How the caret shows the direction of the text where a line holds both
+    /// directions; `None` where unstated (the toolkit's own).
+    pub direction_mark: Option<CaretDirectionMark>,
+}
+
+/// How the caret marks the text's direction in a line that holds both
+/// directions ([`CaretSpec::direction_mark`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum CaretDirectionMark {
+    /// Qt's: one caret at every position, never a second one at a
+    /// direction boundary, which in a line of both directions carries a
+    /// small flag at its top pointing toward the text's direction at its
+    /// position; a line of Latin alone draws none. At the boundary the
+    /// caret stands where the text before it ends and the flag points that
+    /// text's way. The flag's device pixels, in the caret's colour, `s` the
+    /// stem's left column and `t` its top row, columns inclusive:
+    ///
+    /// * **Scale 1**, toward the right a hollow `>` 2 px beyond the stem:
+    ///   (s + 1, t + 1), (s + 2, t + 2), (s + 1, t + 3); toward the left its
+    ///   mirror.
+    /// * **Scale 2** (a stem 2 px wide), toward the right a filled wedge
+    ///   3 px beyond the stem: row t − 1 columns s − 1 to s; t: s − 1 to
+    ///   s + 1; t + 1: s to s + 2; t + 2: s to s + 3; t + 3 and t + 4: s to
+    ///   s + 4; t + 5: s to s + 3; t + 6: s to s + 2; t + 7 and t + 8: s − 1
+    ///   to s + 1. Toward the left a hollow `<` 4 px beyond it: t − 1: s;
+    ///   t: s − 1 to s + 1; t + 1: s − 2 to s + 1; t + 2: s − 3, s − 2, s,
+    ///   s + 1; t + 3 and t + 4: s − 4, s − 3, s, s + 1; t + 5: s − 3, s − 2,
+    ///   s, s + 1; t + 6: s − 2 to s + 1; t + 7: s − 1 to s + 1.
+    ///
+    /// (kde-more.md K808, probe Q36: a `QLineEdit` and a `QTextEdit`
+    /// holding Latin and Hebrew, every position, light and dark; the plain
+    /// Latin line's caret with no flag, KQ-36.8.) Not measured: fractional
+    /// scales, a wholly right-to-left line, Arabic, Qt's visual cursor
+    /// movement.
+    QtFlag,
 }
 
 /// The shape of the text caret.
@@ -137,21 +182,24 @@ pub struct UiTimings {
     /// this distance; a move of exactly this length does not start one, and
     /// the path travelled does not count, only where the pointer is (measured
     /// on KDE, K544, K565, K566: a move of 1 px starts a drag at 0; at 10,
-    /// (5, 5) does not and (6, 6) and (5, 6) do). Given in logical pixels;
-    /// whether KDE compares it in logical or device pixels at a scale other
-    /// than 1 is not measured.
+    /// (5, 5) does not and (6, 6) and (5, 6) do). Given in logical pixels,
+    /// as KDE compares it (K724, measured at scale 2: at 10, device moves
+    /// (21, 0), (11, 11) and (0, 21) start a drag, (20, 0) and (10, 10) do
+    /// not).
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels: a second press at most this
     /// far from the first horizontally and at most this far vertically,
     /// within [`double_click_ms`](Self::double_click_ms), is a double click,
-    /// one farther on either axis a click of its own. `None` where no source
-    /// states it: the toolkit's own. Of the bundled presets only `kde-breeze`
-    /// states it: Qt's 5 px, measured on KDE, which none of the kdeglobals
-    /// and `kcminputrc` keys tried changes; the KDE reader reads Qt's
-    /// `QT_DBL_CLICK_DIST`, which does, as Qt reads it: at 0 only a second
-    /// press on the same pixel is a double click, and a negative value is
-    /// stated as Qt reads it, its effect on input not measured.
+    /// one farther on either axis a click of its own (measured on KDE at the
+    /// corner, K724: (5, 5) a double click, (5, 6) and (6, 1) not; at scale 2
+    /// in logical pixels on both axes). `None` where no source states it: the
+    /// toolkit's own. Of the bundled presets only `kde-breeze` states it: Qt's
+    /// 5 px, measured on KDE, which none of the kdeglobals and `kcminputrc`
+    /// keys tried changes; the KDE reader reads Qt's `QT_DBL_CLICK_DIST`,
+    /// which does, as Qt reads it: at 0 only a second press on the same pixel
+    /// is a double click, and a negative value acts as 0 (K725), so it is
+    /// stated 0.
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
@@ -181,33 +229,45 @@ pub struct UiTimings {
     /// pointer leaves the arrow and at the range's end; the pointer on the
     /// other arrow steps the other way.
     pub spin_repeat_interval_ms: Option<u32>,
+    /// What a list or a table view waits beyond
+    /// [`double_click_ms`](Self::double_click_ms) before it scrolls a
+    /// pressed, partly shown row whole, in milliseconds; `None` where no
+    /// source states it (the toolkit's own rule).
+    /// [`row_reveal_wait_ms`](Self::row_reveal_wait_ms) adds the two. Of the
+    /// bundled presets only `kde-breeze` states it: 100, KDE's measured wait
+    /// (probe Q6, kde-more.md K503: the scroll comes on a coarse Qt timer of
+    /// the interval + 100 ms started at the press, at the intervals 250, 400
+    /// and 900, 333 to 371, 475 to 527 and 950 to 1052 ms after the press;
+    /// K362).
+    pub row_reveal_extra_ms: Option<u32>,
+    /// Whether a mouse press on a control held however long still clicks at
+    /// its release inside the control: `Some(true)` where it does, with no
+    /// time limit; `None` where no source states it (the toolkit's own
+    /// limit). Of the bundled presets only `kde-breeze` states it: Qt's push
+    /// button, tool button and check box click once at every hold of 0.1, 1,
+    /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
+    /// input, light and dark, scales 1 and 2).
+    pub long_press_clicks: Option<bool>,
 }
-
-/// What KDE's list and table views wait beyond the double-click interval
-/// before they scroll a pressed, partly shown row whole, in milliseconds.
-// K503 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
-// 100 ms started at the press, at the intervals 250, 400 and 900 (333 to 371, 475 to 527 and 950 to
-// 1052 ms after the press)
-const KDE_ROW_REVEAL_EXTRA_MS: u32 = 100;
 
 impl UiTimings {
     /// The wait after a press on a partly shown row of a list or a table
     /// before the view scrolls that row whole, counted from the press, in
-    /// milliseconds: KDE's measured rule, the double-click interval plus 100
-    /// ms (probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250,
-    /// 400 and 900, on Qt's coarse timer, ± 5 %). A further press that is no
+    /// milliseconds: the double-click interval plus
+    /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) (under KDE 100 ms,
+    /// probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250, 400
+    /// and 900, on Qt's coarse timer, ± 5 %). A further press that is no
     /// double click starts the wait anew; a double click on the row ends it
     /// with nothing scrolled.
     ///
-    /// `None` where [`double_click_ms`](Self::double_click_ms) is not stated:
-    /// the toolkit's own rule. Of the bundled presets only `kde-breeze` states
-    /// the interval, and no theme file can state it; no other platform's wait
-    /// was measured, so an application that writes the interval into another
-    /// platform's timings itself takes KDE's rule.
+    /// `None` where [`double_click_ms`](Self::double_click_ms) or
+    /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) is not stated: the
+    /// toolkit's own rule.
     #[must_use]
     pub fn row_reveal_wait_ms(&self) -> Option<u32> {
         self.double_click_ms
-            .map(|ms| ms.saturating_add(KDE_ROW_REVEAL_EXTRA_MS))
+            .zip(self.row_reveal_extra_ms)
+            .map(|(ms, extra)| ms.saturating_add(extra))
     }
 }
 
@@ -314,22 +374,26 @@ mod tests {
         assert_eq!(c.shape, None);
     }
 
-    /// Probe Q6 (K503): the row reveal wait is the double-click interval plus 100 ms, about
-    /// 350, 500 and 1000 ms at 250, 400 and 900; unstated without an interval.
+    /// Probe Q6 (K503): the row reveal wait is the double-click interval plus
+    /// `row_reveal_extra_ms`, about 350, 500 and 1000 ms at 250, 400 and 900 with KDE's 100;
+    /// unstated where either is: an interval without the extra takes no platform's wait.
     #[test]
-    fn the_row_reveal_wait_is_the_interval_and_100_ms() {
-        let wait = |double_click_ms| {
+    fn the_row_reveal_wait_is_the_interval_and_the_extra() {
+        let wait = |double_click_ms, row_reveal_extra_ms| {
             UiTimings {
                 double_click_ms,
+                row_reveal_extra_ms,
                 ..UiTimings::default()
             }
             .row_reveal_wait_ms()
         };
-        assert_eq!(wait(Some(250)), Some(350));
-        assert_eq!(wait(Some(400)), Some(500));
-        assert_eq!(wait(Some(900)), Some(1000));
-        assert_eq!(wait(Some(u32::MAX)), Some(u32::MAX));
-        assert_eq!(wait(None), None);
+        assert_eq!(wait(Some(250), Some(100)), Some(350));
+        assert_eq!(wait(Some(400), Some(100)), Some(500));
+        assert_eq!(wait(Some(900), Some(100)), Some(1000));
+        assert_eq!(wait(Some(u32::MAX), Some(100)), Some(u32::MAX));
+        assert_eq!(wait(Some(400), None), None);
+        assert_eq!(wait(None, Some(100)), None);
+        assert_eq!(wait(None, None), None);
     }
 
     #[test]
@@ -351,7 +415,10 @@ mod tests {
             key_repeat_interval_ms,
             spin_repeat_delay_ms,
             spin_repeat_interval_ms,
+            row_reveal_extra_ms,
+            long_press_clicks,
         } = UiTimings::default();
+        assert_eq!(long_press_clicks, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,
@@ -367,6 +434,7 @@ mod tests {
             key_repeat_interval_ms,
             spin_repeat_delay_ms,
             spin_repeat_interval_ms,
+            row_reveal_extra_ms,
         ] {
             assert_eq!(ms, None);
         }

@@ -296,14 +296,15 @@ pub use geometry::{
 };
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
+    TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
-    CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Timing,
-    TooltipCharTime, Transition, UiTimings,
+    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens,
+    ThemeChangePolicy, Timing, TooltipCharTime, Transition, UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
@@ -315,7 +316,7 @@ pub use patch::{
 };
 pub use patch::{
     BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
-    GroupBoxRule, MessagePatch, MessageRule, TagPatch, TagRule,
+    GroupBoxRule, MessagePatch, MessageRule, RichTextPatch, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -364,24 +365,31 @@ pub use rules::{
 pub use style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
     FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
-    PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
-    indicator_passes, scrollbar_thumb_line_states,
+    PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
-    Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextRendering, Typography,
+    Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
+    TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
+    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextLayout,
+    RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
-    RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
+    RadioWidget, ResolvedTheme, RowEdge, ScrollbarParts, ScrollbarWidget, SelectedEdgeFill,
+    TooltipWidget, WidgetOrigin,
 };
 pub use widgets::{
     CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogButtonPlaces,
     DialogWidget, ExpanderParts, ExpanderWidget, PopoverWidget, SegmentedControlParts,
     SegmentedControlWidget, SwitchParts, SwitchWidget,
+};
+pub use widgets::{
+    CaretTyping, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, ProgressLabelLayout, SidebarInteraction,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,

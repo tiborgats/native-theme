@@ -6,8 +6,8 @@ use crate::geometry::{
     StrokeSide, Transform,
 };
 use crate::layout::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogPlacement, LabelSide,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TitleAlign,
+    ContextMenuDismissal, DialogButtonAlign, DialogButtonRole, DialogDefaultButton,
+    DialogPlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TitleAlign,
 };
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
@@ -19,7 +19,7 @@ use crate::query::{
 use crate::roles::StatusKind;
 use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
-    IconStated, PartStated, TextDecoration,
+    IconStated, PartClip, PartStated, TextDecoration,
 };
 use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
@@ -472,6 +472,30 @@ fn a_stroke_inset_reads_applies_and_round_trips() -> TestResult {
     Ok(())
 }
 
+/// `clip` reads, applies over a preset that states none at the part's base, and round-trips.
+#[test]
+fn a_part_s_clip_reads_applies_and_round_trips() -> TestResult {
+    let rest = crate::query::ButtonQuery::new(WidgetState::NONE);
+    assert_eq!(
+        body("body.clip = \"device_pixel_box\"")?.clip,
+        Some(PartClip::DevicePixelBox)
+    );
+    let file = "name = \"x\"\nbase = \"adwaita\"\n[[widgets.button.rules]]\n\
+                body.clip = \"device_pixel_box\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.button.body(rest).clip,
+        Some(PartClip::DevicePixelBox)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.button.body(rest).clip, None);
+    let patch =
+        ThemePatch::from_toml("[[widgets.button.rules]]\nbody.clip = \"device_pixel_box\"\n")?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    Ok(())
+}
+
 /// A fade that names a property no reader can mix between two looks is refused at its
 /// `properties`; one of fill, stroke, corners, shadows, opacity, transform, padding and margin is
 /// read.
@@ -492,6 +516,7 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "min_size",
         "max_size",
         "stroke_inset",
+        "clip",
     ] {
         assert_eq!(
             invalid(ThemePatch::from_toml(&fade(property)))?,
@@ -1290,6 +1315,7 @@ highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
 refused_day_fill = "#ff0000"
 refused_day_hover_fill = "#00ff00"
 year_popup = { fill = "#0000ff", padding = { top = 4.0, right = 5.0, bottom = 4.0, left = 5.0 } }
+popup = { fill = "#00ff00" }
 year_bevel = { light = "#ff0000", mid = "#00ff00", dark = "#0000ff", line_width = 2.0, mid_width = 1.0 }
 year_field_chars = 12.0
 
@@ -1325,6 +1351,7 @@ header_align = "start"
 grid_color_disabled = "#ff0000"
 grid_line_after_last_column = false
 rows_end_at_last_column = false
+selected_edge_fills = [{ scale = 1.25, edge = "top", cover = 0.75, focused = "#ff0000", unfocused = "#00ff00" }]
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1372,6 +1399,7 @@ list_enter_reaches_parent = false
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
+placeholder.color = "#ff0000"
 
 [[widgets.combo_box.rules]]
 states = ["hover"]
@@ -1450,6 +1478,74 @@ fn a_theme_file_states_the_popup_placement() -> TestResult {
     Ok(())
 }
 
+/// `dialog.title_placement` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_dialog_title_placement() -> TestResult {
+    let file = "name = \"titles\"\nbase = \"adwaita\"\n\n[widgets.dialog]\n\
+                title_placement = \"rounded_half_up\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.dialog.title_placement,
+        Some(crate::DialogTitlePlacement::RoundedHalfUp)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.dialog.title_placement, None);
+    Ok(())
+}
+
+/// `list.header_line_placement` read from a theme file over a base that states none; a file
+/// that states a header separator's fill alone does not state it.
+#[test]
+fn a_theme_file_states_the_header_line_placement() -> TestResult {
+    let file = "name = \"headers\"\nbase = \"adwaita\"\n\n[widgets.list]\n\
+                header_line_placement = \"aliased_clipped\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.list.header_line_placement,
+        Some(crate::HeaderLinePlacement::AliasedClipped)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.list.header_line_placement, None);
+    let separator = "name = \"separators\"\nbase = \"adwaita\"\n\n[[widgets.list.rules]]\n\
+                     header_separator.fill = \"#00ff00\"\n";
+    let resolved = Theme::from_toml(separator)?.resolve_current();
+    assert_eq!(resolved.list.header_line_placement, None);
+    Ok(())
+}
+
+/// `layout.context_menu_dismissal` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
+    let file = "name = \"menus\"\nbase = \"adwaita\"\n\n[layout]\n\
+                context_menu_dismissal = \"outside_press_consumed\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.context_menu_dismissal,
+        Some(ContextMenuDismissal::OutsidePressConsumed)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.context_menu_dismissal, None);
+    Ok(())
+}
+
+/// `widgets.rich_text` read from a theme file over a base that states none (backlog 5481).
+#[test]
+fn a_theme_file_states_rich_text() -> TestResult {
+    let file = "name = \"documents\"\nbase = \"adwaita\"\n\n[widgets.rich_text]\n\
+                number_align = \"end\"\nlist_indent = 30.0\nbullet_gap = 4.0\n\
+                code = { fill = \"#ff0000\" }\n\
+                quote = { margin = { top = 0.0, right = 20.0, bottom = 0.0, left = 20.0 } }\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    let r = &resolved.rich_text;
+    assert_eq!(r.number_align, Some(TitleAlign::End));
+    assert_eq!((r.list_indent, r.bullet_gap), (Some(30.0), Some(4.0)));
+    assert_eq!(r.code.fill, Paint::Solid(RED));
+    assert_eq!(r.quote.margin.left, 20.0);
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.rich_text.list_indent, None);
+    Ok(())
+}
+
 /// `layout.overlay_dialog_placement` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {
@@ -1461,6 +1557,208 @@ fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {
     );
     let base = Theme::preset(Preset::Adwaita).resolve_current();
     assert_eq!(base.layout.overlay_dialog_placement, None);
+    Ok(())
+}
+
+/// `layout.raster_rule` read from a theme file over a base that states none; a file that
+/// states a thin separator alone does not state it.
+#[test]
+fn a_theme_file_states_the_raster_rule() -> TestResult {
+    let file = "name = \"raster\"\nbase = \"adwaita\"\n\n[layout]\nraster_rule = \"qt_raster\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.raster_rule,
+        Some(crate::RasterRule::QtRaster)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.raster_rule, None);
+    let thin = "name = \"thin\"\nbase = \"adwaita\"\n\n[widgets.separator]\nthickness = 0.5\n";
+    let resolved = Theme::from_toml(thin)?.resolve_current();
+    assert_eq!(resolved.layout.raster_rule, None);
+    Ok(())
+}
+
+/// A test that a datum is read from a theme file's `$section` over a base that states none, and
+/// that a file stating `$other` alone in the same section does not state it.
+macro_rules! a_theme_file_states {
+    ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $section:literal, $key:literal; $other:literal) => {
+        $(#[$doc])*
+        #[test]
+        fn $name() -> TestResult {
+            let file = format!("name = \"stated\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $key);
+            let resolved = Theme::from_toml(&file)?.resolve_current();
+            assert_eq!(resolved.$($field).+, Some($value));
+            let base = Theme::preset(Preset::Adwaita).resolve_current();
+            assert_eq!(base.$($field).+, None);
+            let other = format!("name = \"other\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $other);
+            let resolved = Theme::from_toml(&other)?.resolve_current();
+            assert_eq!(resolved.$($field).+, None);
+            Ok(())
+        }
+    };
+}
+
+a_theme_file_states! {
+    /// `list.interaction`; the stripes alone state none.
+    a_theme_file_states_the_list_interaction:
+    list.interaction = crate::ListInteraction::QtItemView;
+    "widgets.list", "interaction = \"qt_item_view\""; "alternate_rows = true"
+}
+
+a_theme_file_states! {
+    /// `sidebar.interaction`; the width alone states none.
+    a_theme_file_states_the_sidebar_interaction:
+    sidebar.interaction = crate::SidebarInteraction::KPageView;
+    "widgets.sidebar", "interaction = \"k_page_view\""; "width = 200.0"
+}
+
+a_theme_file_states! {
+    /// `menu.interaction`; a label inset alone states none.
+    a_theme_file_states_the_menu_interaction:
+    menu.interaction = crate::MenuInteraction::QMenu;
+    "widgets.menu", "interaction = \"q_menu\""; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `combo_box.interaction`; a row limit alone states none.
+    a_theme_file_states_the_combo_box_interaction:
+    combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
+    "widgets.combo_box", "interaction = \"q_combo_box\""; "max_rows = 5"
+}
+
+a_theme_file_states! {
+    /// `input.interaction`; the wheel alone states none.
+    a_theme_file_states_the_input_interaction:
+    input.interaction = crate::InputInteraction::QLineEdit;
+    "widgets.input", "interaction = \"q_line_edit\""; "wheel_steps = true"
+}
+
+a_theme_file_states! {
+    /// `timings.row_reveal_extra_ms`; a spin repeat alone states none.
+    a_theme_file_states_the_row_reveal_extra:
+    timings.row_reveal_extra_ms = 100;
+    "timings", "row_reveal_extra_ms = 100"; "spin_repeat_delay_ms = 300"
+}
+
+a_theme_file_states! {
+    /// `toolbar.item_centring`; the items' gap alone states none.
+    a_theme_file_states_the_toolbar_item_centring:
+    toolbar.item_centring = crate::WholePixelCentring::OddPixelBelow;
+    "widgets.toolbar", "item_centring = \"odd_pixel_below\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `menu.label_centring`; a label inset alone states none.
+    a_theme_file_states_the_menu_label_centring:
+    menu.label_centring = crate::WholePixelCentring::OddPixelBelow;
+    "widgets.menu", "label_centring = \"odd_pixel_below\""; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `badge.icon_text_gap`; the message's gap alone states none.
+    a_theme_file_states_the_badge_icon_text_gap:
+    badge.icon_text_gap = 4.0;
+    "widgets.badge", "icon_text_gap = 4.0"; "[widgets.message]\nicon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `progress_bar.label_layout`; the label's gap alone states none.
+    a_theme_file_states_the_progress_label_layout:
+    progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
+    "widgets.progress_bar", "label_layout = \"q_progress_bar\""; "label_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `checkbox.check_reveal`; the hover line alone states none.
+    a_theme_file_states_the_check_reveal:
+    checkbox.check_reveal = crate::MarkReveal::DrawnAlong;
+    "widgets.checkbox", "check_reveal = \"drawn_along\""; "hover_line_over = true"
+}
+
+a_theme_file_states! {
+    /// `tag.remove_gap`; the message's gap alone states none.
+    a_theme_file_states_the_tag_remove_gap:
+    tag.remove_gap = 4.0;
+    "widgets.tag", "remove_gap = 4.0"; "[widgets.message]\nicon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `rich_text.layout`; the bullet's gap alone states none.
+    a_theme_file_states_the_rich_text_layout:
+    rich_text.layout = crate::RichTextLayout::QTextDocument;
+    "widgets.rich_text", "layout = \"q_text_document\""; "bullet_gap = 3.0"
+}
+
+a_theme_file_states! {
+    /// `rich_text.block_spacing`; the bullet's gap alone states none.
+    a_theme_file_states_the_rich_text_block_spacing:
+    rich_text.block_spacing = 6.0;
+    "widgets.rich_text", "block_spacing = 6.0"; "bullet_gap = 3.0"
+}
+
+a_theme_file_states! {
+    /// `input.caret_typing`; the wheel's steps alone state none.
+    a_theme_file_states_the_input_caret_typing:
+    input.caret_typing = crate::CaretTyping::SolidUntilRelease;
+    "widgets.input", "caret_typing = \"solid_until_release\""; "wheel_steps = true"
+}
+
+a_theme_file_states! {
+    /// `message.icon_centred_up_to`; the message's gap alone states none.
+    a_theme_file_states_the_message_icon_centred_up_to:
+    message.icon_centred_up_to = 37.0;
+    "widgets.message", "icon_centred_up_to = 37.0"; "icon_text_gap = 6.0"
+}
+
+a_theme_file_states! {
+    /// `timings.long_press_clicks`; the row reveal's extra alone states none.
+    a_theme_file_states_the_long_press_clicks:
+    timings.long_press_clicks = true;
+    "timings", "long_press_clicks = true"; "row_reveal_extra_ms = 100"
+}
+
+a_theme_file_states! {
+    /// `calendar.table_placement`; the holiday colour alone states none.
+    a_theme_file_states_the_calendar_table_placement:
+    calendar.table_placement = crate::DateTablePlacement::KDateTable;
+    "widgets.calendar", "table_placement = \"k_date_table\""; "holiday = \"#0000ff\""
+}
+
+/// `typography.mnemonic_line` read from a theme file over a base that states none; a file that
+/// states the mnemonics' mode alone does not state it.
+#[test]
+fn a_theme_file_states_the_mnemonic_line() -> TestResult {
+    let file =
+        "name = \"lines\"\nbase = \"windows-11\"\n\n[typography]\nmnemonic_line = \"qt_band\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.typography.mnemonic_line,
+        Some(crate::MnemonicLinePlacement::QtBand)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.typography.mnemonic_line, None);
+    let mode = "name = \"mode\"\nbase = \"windows-11\"\n\n[typography]\nmnemonic_underline = \"while_alt_held\"\n";
+    let resolved = Theme::from_toml(mode)?.resolve_current();
+    assert_eq!(resolved.typography.mnemonic_line, None);
+    Ok(())
+}
+
+/// `typography.text_metrics` read from a theme file over a base that states none; a file that
+/// states a combo box's text end room alone does not state it.
+#[test]
+fn a_theme_file_states_the_text_metrics() -> TestResult {
+    let file = "name = \"metrics\"\nbase = \"windows-11\"\n\n[typography]\ntext_metrics = \"qt_font_metrics\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.typography.text_metrics,
+        Some(crate::TextMetrics::QtFontMetrics)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.typography.text_metrics, None);
+    let room =
+        "name = \"room\"\nbase = \"windows-11\"\n\n[widgets.combo_box]\ntext_end_room = 38.0\n";
+    let resolved = Theme::from_toml(room)?.resolve_current();
+    assert_eq!(resolved.typography.text_metrics, None);
     Ok(())
 }
 
@@ -1573,6 +1871,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.combo_box.edit_arrow_inset, Some(1.0));
     assert_eq!(resolved.combo_box.arrow_inset, Some(0.5));
     assert_eq!(resolved.combo_box.edit_height, Some(30.0));
+    assert_eq!(resolved.combo_box.placeholder(WidgetState::NONE).color, RED);
     assert_eq!(resolved.spinner.fade, quart);
 
     let calendar = &resolved.calendar;
@@ -1588,6 +1887,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
     assert_eq!(calendar.year_popup.fill, Paint::Solid(BLUE));
     assert_eq!(calendar.year_popup.padding, Edges::new(4.0, 5.0, 4.0, 5.0));
+    assert_eq!(calendar.popup.fill, Paint::Solid(GREEN));
     assert_eq!(
         calendar.year_bevel,
         Some(BevelFrame::new(RED, GREEN, BLUE, 2.0, 1.0))
@@ -1650,6 +1950,19 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
+    assert_eq!(
+        resolved.list.selected_edge_fills.as_deref(),
+        Some(
+            [crate::SelectedEdgeFill::new(
+                1.25,
+                crate::RowEdge::Top,
+                0.75,
+                RED,
+                GREEN
+            )]
+            .as_slice()
+        )
+    );
     assert_eq!(
         resolved.combo_box.swatch,
         Some(ColorSwatch::new(
@@ -1834,6 +2147,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(calendar.refused_day_hover_fill);
     differs_from_base!(calendar.year_popup.fill);
     differs_from_base!(calendar.year_popup.padding);
+    differs_from_base!(calendar.popup.fill);
     differs_from_base!(calendar.year_bevel);
     differs_from_base!(calendar.year_field_chars);
     differs_from_base!(progress_bar.label_gap);
@@ -1868,6 +2182,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.header_align);
     differs_from_base!(list.grid_line_after_last_column);
     differs_from_base!(list.rows_end_at_last_column);
+    differs_from_base!(list.selected_edge_fills);
     differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);
@@ -2106,6 +2421,32 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.spinner.icon_sizes[1]",
         ),
         (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.0, edge = \"top\", cover = 0.75, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].scale",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = 0.4, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = nan, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = 1.0, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"bottom\", cover = \
+             0.75, focused = \"#ff0000\", unfocused = \"#00ff00\" }, { scale = 0.75, edge = \
+             \"bottom\", cover = 0.751, focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[1].cover",
+        ),
+        (
             "[widgets.dialog]\nbutton_roles = [\"help\", \"accept\", \"reject\", \"accept\"]",
             "widgets.dialog.button_roles[3]",
         ),
@@ -2189,4 +2530,67 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
         assert!(path.starts_with("line 2, column "), "{text}: {path}");
     }
     Ok(())
+}
+
+a_theme_file_states! {
+    /// `status_bar.item_gap`; the bar's fill alone states none.
+    a_theme_file_states_the_status_bar_item_gap:
+    status_bar.item_gap = 6.0;
+    "widgets.status_bar", "item_gap = 6.0"; "bar = { fill = \"#ff0000\" }"
+}
+
+a_theme_file_states! {
+    /// `menu_bar.menu_offset`; the titles' gap alone states none.
+    a_theme_file_states_the_menu_bar_menu_offset:
+    menu_bar.menu_offset = [1.0, -2.0];
+    "widgets.menu_bar", "menu_offset = [1.0, -2.0]"; "item_gap = 3.0"
+}
+
+a_theme_file_states! {
+    /// `menu.shortcut_gap`; the label inset alone states none.
+    a_theme_file_states_the_menu_shortcut_gap:
+    menu.shortcut_gap = 4.0;
+    "widgets.menu", "shortcut_gap = 4.0"; "label_inset = 4.0"
+}
+
+a_theme_file_states! {
+    /// `list.grid_width`; the grid shown alone states none.
+    a_theme_file_states_the_list_grid_width:
+    list.grid_width = 1.0;
+    "widgets.list", "grid_width = 1.0"; "grid_shown = true"
+}
+
+a_theme_file_states! {
+    /// `tab.document_line_one_device_pixel`; the tabs' gap alone states none.
+    a_theme_file_states_the_tab_document_line:
+    tab.document_line_one_device_pixel = true;
+    "widgets.tab", "document_line_one_device_pixel = true"; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `dialog.title_close_gap`; the title placement alone states none.
+    a_theme_file_states_the_dialog_title_close_gap:
+    dialog.title_close_gap = 4.0;
+    "widgets.dialog", "title_close_gap = 4.0"; "title_placement = \"rounded_half_up\""
+}
+
+a_theme_file_states! {
+    /// `dialog.button_row_stacks`; the title's gap alone states none.
+    a_theme_file_states_the_dialog_button_row_stacks:
+    dialog.button_row_stacks = true;
+    "widgets.dialog", "button_row_stacks = true"; "title_close_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `segmented_control.wraps`; square segments alone state none.
+    a_theme_file_states_the_segmented_control_wraps:
+    segmented_control.wraps = false;
+    "widgets.segmented_control", "wraps = false"; "segment_at_least_square = true"
+}
+
+a_theme_file_states! {
+    /// `switch.thumb_inset`; the label gap alone states none.
+    a_theme_file_states_the_switch_thumb_inset:
+    switch.thumb_inset = 2.0;
+    "widgets.switch", "thumb_inset = 2.0"; "label_gap = 4.0"
 }
