@@ -15524,6 +15524,22 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
 /// installed 0.8.0 theme: a patched radius lays out fewer columns.
 #[test]
 fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
+    // The body holds two showcase harnesses at once, which overflowed the 2 MiB stack a test
+    // thread gets by default (SIGABRT) from egui round AF on (2026-12-24); it passed with
+    // `RUST_MIN_STACK=16777216`, so it runs on a thread given that 16 MiB stack.
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(basic_page_makes_room_for_both_flares)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_basic_page_makes_room_for_both_flares`]'s body.
+fn basic_page_makes_room_for_both_flares() -> Result<(), String> {
     use crate::pages::basic::{ColumnRule, column_count};
     use native_theme::{Preset, Theme, ThemeContext, WidgetState};
     let own = egui::Style::default();

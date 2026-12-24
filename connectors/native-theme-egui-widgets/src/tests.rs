@@ -2890,8 +2890,8 @@ fn literals(code: &str) -> Vec<String> {
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
-/// whole, the spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a
-/// frame.
+/// whole, the spin box's ten steps and its group separators' reach, a table row's pieces, and
+/// egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2934,9 +2934,10 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
-/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 14] = [
+/// separators (`spin_box::numbers::GROUPED_FROM`), the pieces a table's body row lays in shapes
+/// of their own (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its
+/// cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
+const NAMED_LITERALS: [(&str, &str, &str); 15] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2950,6 +2951,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 14] = [
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("table.rs", "ROW_PIECES: usize", "4"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
 ];
 
@@ -4933,6 +4935,10 @@ fn spliced(
         "popover.panel.fill" => fill(&mut r.popover.panel),
         "popover.panel.stroke.color" => stroke(&mut r.popover.panel),
         "popover.text.color" => text(&mut r.popover.text),
+        "rich_text.bullet.fill" => fill(&mut r.rich_text.bullet),
+        "rich_text.code_label.color" => text(&mut r.rich_text.code_label),
+        "rich_text.number.color" => text(&mut r.rich_text.number),
+        "rich_text.quote_label.color" => text(&mut r.rich_text.quote_label),
         "status_bar.bar.fill" => fill(&mut r.status_bar.bar),
         "status_bar.bar.stroke.color" => stroke(&mut r.status_bar.bar),
         "status_bar.bar.stroke.top.paint" => {

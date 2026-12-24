@@ -678,7 +678,7 @@ impl<'a> Dialog<'a> {
         let laid = response.inner.1.min;
         // half a device pixel, and half the 1/32 point egui lays a `Ui`'s rectangle on
         // (`GuiRounding::round_ui`); a panel egui moved further (into the window) keeps its place
-        let near = 0.5 / ppp + 0.5 / 32.0;
+        let near = 0.5 / ppp + 0.5 * egui::emath::GUI_ROUNDING;
         let sub_pixel = |by: f32| if by.abs() <= near { by } else { 0.0 };
         let off_pixel = match kirigami {
             Some(at) => egui::vec2(sub_pixel(at.x - laid.x), sub_pixel(at.y - laid.y)),
