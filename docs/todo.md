@@ -5153,10 +5153,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-24: A popup egui lays for the application, not through the crate, lands where
       egui rounds it on X11, not where KDE's Qt puts it) native-theme-egui `popups::place`, `place_popup`: egui
-      keeps only the place it rounded an area to and the plugin does not see what a popup was laid against, so
-      K558's r(s × (r(W / s) + o)) − W is applied only where the crate lays the popup (the drop-down's lists, the
-      date picker's calendar and month menu, a `BarTitle`'s and a `SubMenu`'s menu); egui's own `ComboBox`,
-      `Popup`, menu bar menus and context menus an application opens itself stay one device pixel off where the
+      keeps only the place it rounded an area to, so K558's r(s × (r(W / s) + o)) − W is applied only where the
+      crate hands the plugin egui's place for the popup before it rounds it (the drop-down's lists, the date
+      picker's calendar and month menu, a `BarTitle`'s and a `SubMenu`'s menu); egui's own `ComboBox`, `Popup`,
+      menu bar menus and context menus an application opens itself stay one device pixel off where the
       roundings differ, unless it calls `place_popup`. Crate: egui; size -; checked: kde-more.md K558; egui
       0.38.0 `src/containers/area.rs`, read; tests `the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it`,
       `the_open_list_lands_where_kdes_qt_puts_a_popup`; release in the sorting: -. `[toolkit]`: class U with no
@@ -5176,7 +5176,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       item 4; review AD S2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A fill the crate lays through `filled_to` ends by its share of the
       line's width, not by the part's stated stroke inset) egui-widgets `layers::Drawn::filled_to`: the
-      table's row highlight, the switch's, the slider's and the segmented control's fills end where a
+      table frame's fill, the switch's, the slider's and the segmented control's fills end where a
       half-width line would, not at the pen's centre line on the stated inset (K215; probe FP);
       `indicator::fill_end` already does it for an `Outline`. Crate: egui-widgets; size S; checked: K215,
       probe FP, round AD's report item 4; review AD S2; release in the sorting: 0.8.3.

@@ -59,7 +59,9 @@ pub(crate) const GRID: f32 = 1024.0;
 /// Whether a line `width` wide whose centre lies `at` inside its edge lies on Qt's path at a
 /// stated inset rather than where egui lays a line inside its box, half its width in: `at` off
 /// the half by half a step of the [`GRID`] or more, so an inset a rounding away from the half
-/// keeps egui's box (Breeze's pen 1.001: 0.5005, 0.512 of a step).
+/// keeps egui's box: Breeze's pen 1.001 at its stated 0.5005 lies on its own half, egui's box; a
+/// 1.0 pen at 0.5005 lies 0.0005 off its half, 0.512 of a step, Qt's path, 0.012 of a step past
+/// the threshold.
 pub(crate) fn off_half(at: f32, width: f32) -> bool {
     (at - 0.5 * width).abs() * GRID >= 0.5
 }
@@ -211,7 +213,7 @@ impl Outline {
         }
     }
 
-    /// Paints `fill` and over it `line` ([`Self::shapes`]).
+    /// Paints `fill` and over it `line` ([`Self::shapes_at`]).
     pub(crate) fn paint(
         self,
         painter: &egui::Painter,

@@ -469,7 +469,7 @@ struct Cursor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reveal {
     /// A row the last pass laid, which this one lays too: the table asks for it as it lays it,
-    /// its rectangle moved by that spacing into the view ([`scroll_to_row`]).
+    /// its rectangle moved by that spacing into the view ([`views::scroll_to_row`]).
     Laid(usize),
     /// A row beyond those the last pass laid: egui_extras scrolls to it
     /// (`TableBuilder::scroll_to_row`), its edge to the view's top where it lies above them and
@@ -3232,7 +3232,7 @@ impl Look {
 
     /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line
     /// between two columns back, in a themed table set in the table's frame, the header's, across
-    /// each row of [`Rows::row`] as the rows' fills ([`Look::finish_rows`]), and the cells the
+    /// each row of [`Rows::row`] as the rows' fills (`Look::finish_rows`), and the cells the
     /// scope's hovered and active strokes, and in a
     /// disabled view or one without the focus letters a selected row in `list.item_label`'s colour
     /// of `SELECTED` with `DISABLED` and `UNFOCUSED_VIEW`.

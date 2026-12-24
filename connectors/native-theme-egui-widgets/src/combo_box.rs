@@ -758,12 +758,23 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
 
 /// Ask that the open list of the drop-down whose button is `button` lands on whole device
 /// pixels as KDE's Qt puts a popup on X11 (K558, `native_theme_egui::place_popup`): egui's
-/// `ComboBox` lays it in a menu's layer of [`popup_id`], against the button.
+/// `ComboBox` lays it in a menu's layer of [`popup_id`], against the button, as
+/// `egui::Popup::menu` with the button's width lays it (`egui-0.38.0/src/containers/combo_box.rs`,
+/// `combo_box_dyn`). Read after the list is shown, the place is laid from the list's size of
+/// this pass, egui's from the last pass's: where the two differ on an axis, the list stays
+/// where egui put it on that axis.
 fn place_list(ctx: &egui::Context, button: &egui::Response) {
     let popup = popup_id(button.id);
     if egui::Popup::is_id_open(ctx, popup) {
         let layer = egui::LayerId::new(egui::PopupKind::Menu.order(), popup);
-        native_theme_egui::place_popup(ctx, layer, button.rect);
+        let laid = egui::Popup::from_response(button)
+            .id(popup)
+            .gap(0.0)
+            .width(button.rect.width())
+            .get_popup_rect();
+        if let Some(laid) = laid {
+            native_theme_egui::place_popup(ctx, layer, button.layer_id, laid.min);
+        }
     }
 }
 

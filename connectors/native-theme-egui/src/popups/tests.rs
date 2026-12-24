@@ -50,7 +50,7 @@ impl Pass {
             match shape {
                 egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, of, out)),
                 egui::Shape::Rect(rect)
-                    if rect.rect.size() == Vec2::splat(20.0)
+                    if (rect.rect.size() - Vec2::splat(20.0)).length() < 1e-3
                         && (rect.fill.a() == 0 || hue(rect.fill) == hue(of)) =>
                 {
                     out.push((f32::from(rect.fill.a()) / 255.0, rect.rect));
@@ -425,6 +425,157 @@ fn a_closing_popup_takes_no_input() -> TestResult {
     Ok(())
 }
 
+/// One pass at `ms` at `scale`, the window's top left corner at device pixel `window` on the
+/// screen, `add` filling it.
+fn pass_at(
+    ctx: &Context,
+    ms: f64,
+    (scale, window): (f32, Pos2),
+    add: impl FnMut(&mut egui::Ui),
+) -> Pass {
+    let mut input = egui::RawInput {
+        time: Some(ms / 1000.0),
+        predicted_dt: (STEP_MS / 1000.0) as f32,
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+        ..Default::default()
+    };
+    if let Some(root) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+        root.native_pixels_per_point = Some(scale);
+        root.inner_rect = Some(Rect::from_min_size(
+            (window.to_vec2() / scale).to_pos2(),
+            vec2(400.0, 300.0),
+        ));
+    }
+    let mut out = ctx.run_ui(input, add);
+    out.textures_delta.clear();
+    Pass {
+        shapes: out.shapes,
+        repaint: false,
+    }
+}
+
+/// A drop-down's list at `at` in the window's own layer, asked to land on KDE's place (K558).
+fn placed_list(ui: &egui::Ui, at: Pos2) {
+    let popup = Popup::new(Id::unique("list"), ui.ctx().clone(), at, ui.layer_id())
+        .kind(PopupKind::Menu)
+        .align(egui::RectAlign::BOTTOM_START);
+    let laid = popup.get_popup_rect().map(|rect| rect.min);
+    let shown = popup.show(|ui| {
+        ui.native_set_style(Role::ComboBoxList, RoleVariant::Normal);
+        mark(ui, MARK);
+    });
+    if let Some((shown, laid)) = shown.zip(laid) {
+        crate::place_popup(ui.ctx(), shown.response.layer_id, ui.layer_id(), laid);
+    }
+}
+
+/// A placed list that closes fades out where it stood, on KDE's place: K558's case at 0.75, the
+/// window at device x 76 and the list 10 points in, at device column 83, not egui's 84, open and
+/// through its fade.
+#[test]
+fn a_placed_popup_fades_out_on_kdes_place() -> TestResult {
+    let ctx = kde(MotionPreference::Full)?;
+    let at = (0.75, pos2(76.0, 50.0));
+    let layer = egui::LayerId::new(PopupKind::Menu.order(), Id::unique("list"));
+    let mark_x = |pass: &Pass| pass.rects(MARK).first().map(|(_, rect)| rect.min.x);
+    let mut open = None;
+    for n in 0..8 {
+        let drawn = pass_at(&ctx, 1000.0 + f64::from(n) * STEP_MS, at, |ui| {
+            placed_list(ui, pos2(10.0, 42.0));
+        });
+        open = mark_x(&drawn);
+    }
+    // the list's left edge at device column 83, egui's 84
+    let kde = super::place::shift(at.0, at.1.x, 10.0);
+    assert!(kde < 0.0, "K558's case moves the list");
+    let moved = ctx
+        .layer_transform_to_global(layer)
+        .map(|t| t.translation.x);
+    assert_eq!(moved, Some(kde), "open");
+    for n in 0..3 {
+        let fading = pass_at(&ctx, 1100.0 + f64::from(n) * STEP_MS, at, |_| {});
+        assert_eq!(mark_x(&fading), open, "fading, {n} passes after it closed");
+    }
+    Ok(())
+}
+
+/// A popup opened from a placed one, as a submenu from its menu, lands where Qt lays it from
+/// the menu's own logical place: K558's rule on its offset in the window without the menu's
+/// move, `r(s × (r(W / s) + o))` (the review of round AE, M2: at 0.75 with the window at 76, a
+/// menu 10 in and a submenu 30 or so further, egui's place moved by the menu's move is one
+/// device pixel off Qt's).
+#[test]
+fn a_popup_opened_from_a_placed_one_lands_on_kdes_place() -> TestResult {
+    const SUB: Color32 = OTHER;
+    let ctx = kde(MotionPreference::Full)?;
+    let (scale, window) = (0.75_f32, pos2(76.0, 50.0));
+    let mut beside = None;
+    let mut drawn = Vec::new();
+    for n in 0..8 {
+        let pass = pass_at(
+            &ctx,
+            1000.0 + f64::from(n) * STEP_MS,
+            (scale, window),
+            |ui| {
+                let menu = Popup::new(
+                    Id::unique("menu"),
+                    ui.ctx().clone(),
+                    pos2(10.0, 42.0),
+                    ui.layer_id(),
+                )
+                .kind(PopupKind::Menu)
+                .align(egui::RectAlign::BOTTOM_START);
+                let laid = menu.get_popup_rect().map(|rect| rect.min);
+                let shown = menu.show(|ui| {
+                    ui.native_set_style(Role::Menu, RoleVariant::Normal);
+                    let (rect, row) =
+                        ui.allocate_exact_size(Vec2::splat(20.0), egui::Sense::hover());
+                    ui.painter().rect_filled(rect, 0.0, MARK);
+                    beside = Some(rect.right());
+                    let sub = Popup::new(Id::unique("sub"), ui.ctx().clone(), &row, ui.layer_id())
+                        .kind(PopupKind::Menu)
+                        .align(egui::RectAlign::RIGHT_START);
+                    let laid = sub.get_popup_rect().map(|rect| rect.min);
+                    let shown = sub.show(|ui| {
+                        ui.native_set_style(Role::Menu, RoleVariant::Normal);
+                        mark(ui, SUB);
+                    });
+                    if let Some((shown, laid)) = shown.zip(laid) {
+                        crate::place_popup(ui.ctx(), shown.response.layer_id, ui.layer_id(), laid);
+                    }
+                });
+                if let Some((shown, laid)) = shown.zip(laid) {
+                    crate::place_popup(ui.ctx(), shown.response.layer_id, ui.layer_id(), laid);
+                }
+            },
+        );
+        drawn = pass.rects(SUB);
+    }
+    let offset = beside.unwrap();
+    let qt = |o: f32| (scale * ((window.x / scale + 0.5).floor() + o) + 0.5).floor();
+    let menu_moved = super::place::shift(scale, window.x, 10.0);
+    assert_ne!(
+        qt(offset),
+        window.x + (scale * (offset + menu_moved)).round(),
+        "the case tells the two apart"
+    );
+    // the submenu's left edge as drawn: egui's place moved by its layer's move
+    let sub = egui::LayerId::new(PopupKind::Menu.order(), Id::unique("sub"));
+    let egui_x = ctx.memory(|m| m.area_rect(sub.id)).map(|rect| rect.min.x);
+    // egui holds no transform for a layer that is not moved
+    let moved = ctx.layer_transform_to_global(sub).map(|t| t.translation.x);
+    let column = egui_x.map(|x| match moved {
+        Some(moved) => (scale * (x + moved)).round() + window.x,
+        None => (scale * x).round() + window.x,
+    });
+    assert_eq!(
+        column,
+        Some(qt(offset)),
+        "the submenu {offset} in: {drawn:?}, egui's {egui_x:?}, moved {moved:?}"
+    );
+    Ok(())
+}
+
 /// Less motion asked for while a popup fades out, or while a part's fades run, ends them.
 #[test]
 fn less_motion_ends_what_runs() -> TestResult {
@@ -689,7 +840,7 @@ fn the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it() -> TestRes
                         .order(egui::Order::Foreground)
                         .fixed_pos(opener.left_bottom())
                         .show(ui.ctx(), |ui| mark(ui, MARK));
-                    crate::place_popup(ui.ctx(), layer, opener);
+                    crate::place_popup(ui.ctx(), layer, ui.layer_id(), opener.left_bottom());
                 });
                 out.textures_delta.clear();
                 last = Pass {

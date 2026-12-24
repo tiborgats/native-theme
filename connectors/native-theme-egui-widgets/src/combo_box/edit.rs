@@ -168,6 +168,7 @@ impl ComboBox {
             if let Some(modifier) = modifier {
                 list = list.style(modifier);
             }
+            let laid = list.get_popup_rect();
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
                 ui.set_min_width(ui.available_width());
@@ -178,9 +179,10 @@ impl ComboBox {
                 })
                 .inner
             });
-            if let Some(out) = &clicked {
+            if let Some((out, laid)) = clicked.as_ref().zip(laid) {
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
-                native_theme_egui::place_popup(&ctx, out.response.layer_id, response.rect);
+                let layer = out.response.layer_id;
+                native_theme_egui::place_popup(&ctx, layer, response.layer_id, laid.min);
             }
             take(clicked.and_then(|out| out.inner), &mut chosen, text);
         }

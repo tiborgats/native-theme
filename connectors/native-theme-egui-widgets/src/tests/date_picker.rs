@@ -504,6 +504,47 @@ fn a_click_on_an_arrow_leaves_the_focus_in_the_days() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the calendar lands
+/// where KDE's Qt puts a popup on X11 (K558): below its opener, from the opener's bottom left
+/// corner, `r(s × (r(W / s) + o)) − W` from the window's device place W.
+#[test]
+fn the_calendar_lands_where_kdes_qt_puts_a_popup_on_x11() -> TestResult {
+    let mut apart = 0_u32;
+    for (scale, window) in X11_WINDOWS {
+        let x11 = |input| on_x11(input, (scale, window));
+        let mut picker = Picker {
+            ctx: installed_still(&breeze()),
+            date: TODAY,
+            out: egui::FullOutput::default(),
+            opener: egui::Rect::NOTHING,
+            changed: false,
+        };
+        let keep: Change = |picker| picker;
+        picker.frame(x11(idle()), keep);
+        let at = picker.opener.center();
+        picker.frame(x11(moved(at)), keep);
+        picker.frame(x11(pointer(at, true)), keep);
+        picker.frame(x11(pointer(at, false)), keep);
+        for _ in 0..3 {
+            picker.frame(x11(idle()), keep);
+        }
+        assert!(picker.is_open(), "{scale} {window:?}: the calendar opened");
+        let calendar = picker
+            .ctx
+            .memory(|m| m.areas().visible_layer_ids())
+            .into_iter()
+            .find(|layer| layer.order == egui::Order::Foreground)
+            .ok_or("no calendar's layer")?;
+        let drawn = drawn_at(&picker.ctx, calendar.id, scale).ok_or("no calendar")?;
+        let o = picker.opener.left_bottom();
+        let want = kde_place(scale, window, o);
+        assert_eq!(drawn, want, "{scale} {window:?}: o {o:?}");
+        apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
+    }
+    assert!(apart > 0, "KDE's place and egui's agree in every case");
+    Ok(())
+}
+
 /// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
 /// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]

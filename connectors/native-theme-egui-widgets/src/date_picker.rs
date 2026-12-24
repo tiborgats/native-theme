@@ -434,6 +434,7 @@ impl DatePickerButton<'_> {
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+        let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);
             let parts = Parts {
@@ -446,8 +447,11 @@ impl DatePickerButton<'_> {
             parts.show(ui, shown, fresh, state)
         });
         let inner = inner?;
-        // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
-        native_theme_egui::place_popup(ctx, inner.response.layer_id, opener.rect);
+        if let Some(laid) = laid {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+            let layer = inner.response.layer_id;
+            native_theme_egui::place_popup(ctx, layer, opener.layer_id, laid.min);
+        }
         // the popup's height with its grid at the grid's own height is the window's that holds
         // KDE's table (K485)
         let around = inner.response.rect.height() - state.table;
@@ -702,40 +706,44 @@ impl Parts<'_, '_> {
             (button.rect.left(), egui::RectAlign::BOTTOM_START)
         };
         let at = egui::pos2(x, button.rect.top() - state.month_drop);
+        // on the screen, as egui takes a position to lay a popup at: the calendar's layer may be
+        // moved (K558)
+        let at = ui
+            .ctx()
+            .layer_transform_to_global(ui.layer_id())
+            .map_or(at, |moved| moved.mul_pos(at));
         let mut open = true;
         let mut chosen = None;
         let menu = self.id.with("months");
-        let inner = menu_popup(ui, &button, menu)
+        let popup = menu_popup(ui, &button, menu)
             .kind(egui::PopupKind::Menu)
             .layout(egui::Layout::top_down_justified(egui::Align::Min))
             .at_position(at)
             .align(align)
             .open_bool(&mut open)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-            .show(|ui| {
-                register_popup(ui, Role::Menu);
-                let mut drop = None;
-                for (at, name) in picker.months.iter().enumerate() {
-                    let row = ui.add(menu::Item::new(name.as_str()));
-                    if Some(at) == current {
-                        drop = Some(row.rect.top());
-                        if fresh {
-                            row.request_focus();
-                        }
-                    }
-                    if row.clicked() {
-                        chosen = Some(at);
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        let laid = popup.get_popup_rect();
+        let inner = popup.show(|ui| {
+            register_popup(ui, Role::Menu);
+            let mut drop = None;
+            for (at, name) in picker.months.iter().enumerate() {
+                let row = ui.add(menu::Item::new(name.as_str()));
+                if Some(at) == current {
+                    drop = Some(row.rect.top());
+                    if fresh {
+                        row.request_focus();
                     }
                 }
-                drop
-            });
-        if let Some(inner) = &inner {
+                if row.clicked() {
+                    chosen = Some(at);
+                }
+            }
+            drop
+        });
+        if let Some((inner, laid)) = inner.as_ref().zip(laid) {
             // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
-            native_theme_egui::place_popup(
-                ui.ctx(),
-                inner.response.layer_id,
-                egui::Rect::from_min_size(at, egui::Vec2::ZERO),
-            );
+            let layer = inner.response.layer_id;
+            native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
         }
         if let Some(inner) = inner
             && let Some(top) = inner.inner

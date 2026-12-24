@@ -312,7 +312,7 @@ const PILL: f32 = 255.0;
 /// scroll bar thumb's path 6.999 across, its corners 3.4995 across and 4.0 along), built as
 /// Qt's `drawRoundedRect` builds it (`native_theme::QtPath::rounded_box`, clockwise from the top
 /// side's left end) and each cubic flattened within `tolerance` points, as epaint flattens its
-/// own (`TessellationOptions::bezier_tolerance`). A radius of [`PILL`] (`u8::MAX`) or more is half the
+/// own (`TessellationOptions::bezier_tolerance`). A radius of `u8::MAX` or more is half the
 /// outline's shorter side, as epaint draws a pill. `None` where a value is not finite, the
 /// inset or a radius is below 0, or the path has no width or height.
 #[must_use]

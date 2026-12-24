@@ -20,20 +20,23 @@ use crate::{Note, Role, ThemeAtlas};
 
 pub(crate) mod place;
 
-/// Ask that the popup drawn in `layer` this pass, opened from `anchor` (the rect it is laid
-/// against: an opener's, in points in the window), lands where KDE's Qt puts a popup on X11
+/// Ask that the popup drawn in `layer` this pass lands where KDE's Qt puts a popup on X11
 /// (kde-more.md K558), where the installed theme states `layout.popup_placement`
 /// `GlobalRounded` and egui knows the window's place on the screen
 /// (`egui::ViewportInfo::inner_rect`). The install plugin moves the layer at the pass's end by
-/// egui's layer transform, so the popup's input moves with it; a layer no longer asked for is
-/// set back. Elsewhere nothing is moved.
+/// egui's layer transform, so the popup's input moves with it, and keeps it moved while the
+/// popup fades out; a layer no longer asked for, and no longer fading, is set back. Elsewhere
+/// nothing is moved.
 ///
-/// egui keeps only the place it rounded the popup to: the place it laid it at, before that, is
-/// taken from `anchor`, the side of it egui put the popup against (below or above it, from its
-/// left or its right edge) where that rounds to the drawn place; else the drawn place is
-/// taken, rounded, and the popup lands where egui put it.
-pub fn place_popup(ctx: &Context, layer: LayerId, anchor: egui::Rect) {
-    place::ask(ctx, layer, anchor);
+/// `laid` is the place egui laid the popup's top left corner at, before it rounds it, in points
+/// on the screen: an `egui::Popup`'s `get_popup_rect`, read before `show` (egui keeps only the
+/// rounded place). `from` is the layer it is opened from: the move of that layer, a placed
+/// popup's when a submenu opens from a menu, is taken out of the offset Qt's rule rounds, as Qt
+/// lays a submenu from its menu's own logical place. On an axis where egui drew the popup
+/// elsewhere than at the rounding of `laid`, keeping it on the screen, it stays where egui put
+/// it.
+pub fn place_popup(ctx: &Context, layer: LayerId, from: LayerId, laid: egui::Pos2) {
+    place::ask(ctx, layer, from, laid);
 }
 
 /// How one layer is drawn in a pass ([`draw_layer_at`]).
@@ -239,6 +242,14 @@ impl Ground {
 }
 
 impl Popups {
+    /// The layers whose pictures are fading out.
+    pub(crate) fn leaving(&self) -> Vec<LayerId> {
+        self.leaving
+            .iter()
+            .map(|(picture, _)| picture.layer)
+            .collect()
+    }
+
     /// The end of a pass: the popups it showed, `recorded` ([`register_popup`]) and the
     /// tooltips, appear over their part's transition; those the last pass showed and this one
     /// does not vanish over theirs, as a picture of what they last painted, which takes no

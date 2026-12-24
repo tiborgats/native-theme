@@ -5,7 +5,7 @@
 //! offset in it, egui's way.
 
 use egui::emath::TSTransform;
-use egui::{Context, Id, LayerId, Pos2, Rect, Vec2};
+use egui::{Context, LayerId, Pos2, Rect, Vec2};
 use native_theme::PopupPlacement;
 
 /// Qt's rounding of a logical length to a whole one, `floor(v + 0.5)`: halves up (K558).
@@ -20,68 +20,72 @@ fn qt_round(v: f32) -> f32 {
 /// area's place so, `egui-0.38.0/src/containers/area.rs`, `round_area_position`); `window` is the
 /// window's device position on that axis and `scale` the device pixels per point. 0 where the
 /// two agree; one device pixel over `scale`, either way, where they do not.
+#[cfg(test)]
 pub(crate) fn shift(scale: f32, window: f32, offset: f32) -> f32 {
+    moved_by(scale, window, offset, offset)
+}
+
+/// How far, in points, a popup egui laid at `laid` points on one axis is moved to land where
+/// KDE's Qt puts it on X11 (K558), its own offset `offset`, `laid` less the move of the layer it
+/// was opened from: from egui's place, the rounding of `laid`, to Qt's, of `offset`.
+fn moved_by(scale: f32, window: f32, offset: f32, laid: f32) -> f32 {
     let qt = qt_round(scale * (qt_round(window / scale) + offset)) - window;
-    let egui = (scale * offset).round();
+    let egui = (scale * laid).round();
     (qt - egui) / scale
 }
 
-/// The key of the popups [`place_popup`] recorded in a pass of `viewport`.
-fn key(viewport: egui::ViewportId) -> Id {
-    Id::unique(("native-theme-egui/place", viewport))
+/// What a popup was laid at, as [`crate::place_popup`] recorded it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Asked {
+    layer: LayerId,
+    /// egui's place for it before it rounds it, in points on the screen.
+    laid: Pos2,
+    /// How far the layer it was opened from is moved.
+    from: Vec2,
 }
 
-/// Record for this pass that the popup drawn in `layer` is laid against `anchor`
-/// ([`crate::place_popup`]).
-pub(crate) fn ask(ctx: &Context, layer: LayerId, anchor: Rect) {
-    let key = key(ctx.viewport_id());
-    ctx.data_mut(|d| {
-        let asked: &mut Vec<(LayerId, Rect)> = d.get_temp_mut_or_default(key);
-        asked.retain(|(at, _)| *at != layer);
-        asked.push((layer, anchor));
+/// Record for this pass that the popup drawn in `layer` is laid at `laid`, opened from the layer
+/// `from` ([`crate::place_popup`]), in the install plugin's entry of the pass, which an earlier
+/// pass's record leaves.
+pub(crate) fn ask(ctx: &Context, layer: LayerId, from: LayerId, laid: Pos2) {
+    // egui holds no transform for a layer that is not moved
+    let from = ctx
+        .layer_transform_to_global(from)
+        .map_or(Vec2::ZERO, |moved| moved.translation);
+    crate::plugin::with_entry(ctx, |entry| {
+        entry.placing.retain(|at| at.layer != layer);
+        entry.placing.push(Asked { layer, laid, from });
     });
 }
 
-/// The place egui laid a popup drawn at `drawn` at before rounding it: the side of `anchor`
-/// that rounds to it on each axis, else `drawn`'s own. egui keeps the rounded place on its
-/// 1/32 point grid too (`round_ui`), so the two are compared by the device pixel each lies on.
-fn laid(drawn: Rect, anchor: Rect, scale: f32) -> Pos2 {
-    let rounds_to = |v: f32, at: f32| (v * scale).round() == (at * scale).round();
-    let pick = |at: f32, sides: [f32; 4]| {
-        sides
-            .into_iter()
-            .find(|side| rounds_to(*side, at))
-            .unwrap_or(at)
+/// How far `asked` is moved, on each axis where egui drew it at the rounding of the place it was
+/// laid at: an axis on which egui moved it, to keep it on the screen, keeps egui's place.
+fn by(asked: Asked, drawn: Rect, scale: f32, window: Pos2) -> Vec2 {
+    let axis = |laid: f32, from: f32, drawn: f32, window: f32| {
+        if (scale * laid).round() == (scale * drawn).round() {
+            moved_by(scale, window, laid - from, laid)
+        } else {
+            0.0
+        }
     };
-    Pos2::new(
-        pick(
-            drawn.min.x,
-            [
-                anchor.left(),
-                anchor.right() - drawn.width(),
-                anchor.right(),
-                anchor.left() - drawn.width(),
-            ],
-        ),
-        pick(
-            drawn.min.y,
-            [
-                anchor.bottom(),
-                anchor.top() - drawn.height(),
-                anchor.top(),
-                anchor.bottom() - drawn.height(),
-            ],
-        ),
+    let Asked { laid, from, .. } = asked;
+    Vec2::new(
+        axis(laid.x, from.x, drawn.min.x, window.x),
+        axis(laid.y, from.y, drawn.min.y, window.y),
     )
 }
 
-/// Move the popups [`place_popup`] asked for this pass by [`shift`] on each axis, where
+/// Move the popups `asked` this pass ([`crate::place_popup`]) on each axis by [`by`], where
 /// `placement` is [`PopupPlacement::GlobalRounded`] and egui knows the window's place on the
-/// screen; the layers `placed` holds that are not moved now are set back. `placed` is left
-/// holding the layers moved.
-pub(crate) fn place(ctx: &Context, placement: Option<PopupPlacement>, placed: &mut Vec<LayerId>) {
-    let key = key(ctx.viewport_id());
-    let asked: Vec<(LayerId, Rect)> = ctx.data_mut(|d| d.remove_temp(key)).unwrap_or_default();
+/// screen; the layers `placed` holds that are not moved now are set back, but for those in
+/// `leaving`, whose picture fades out in the layer where it stood (`Popups::end_pass`). `placed`
+/// is left holding the layers moved and those kept so.
+pub(crate) fn place(
+    ctx: &Context,
+    (placement, asked): (Option<PopupPlacement>, Vec<Asked>),
+    placed: &mut Vec<LayerId>,
+    leaving: &[LayerId],
+) {
     let scale = ctx.pixels_per_point();
     let window = ctx
         .input(|i| i.viewport().inner_rect)
@@ -91,16 +95,20 @@ pub(crate) fn place(ctx: &Context, placement: Option<PopupPlacement>, placed: &m
     let moved: Vec<(LayerId, Vec2)> = window.map_or_else(Vec::new, |window| {
         asked
             .into_iter()
-            .filter_map(|(layer, anchor)| {
-                let drawn = ctx.memory(|m| m.area_rect(layer.id))?;
-                let at = laid(drawn, anchor, scale);
-                let by = Vec2::new(shift(scale, window.x, at.x), shift(scale, window.y, at.y));
-                Some((layer, by))
+            .filter_map(|asked| {
+                let drawn = ctx.memory(|m| m.area_rect(asked.layer.id))?;
+                Some((asked.layer, by(asked, drawn, scale, window)))
             })
             .collect()
     });
-    for layer in placed.drain(..) {
-        if !moved.iter().any(|(at, _)| *at == layer) {
+    let before = std::mem::take(placed);
+    for layer in before {
+        if moved.iter().any(|(at, _)| *at == layer) {
+            continue;
+        }
+        if leaving.contains(&layer) {
+            placed.push(layer);
+        } else {
             ctx.set_transform_layer(layer, TSTransform::IDENTITY);
         }
     }

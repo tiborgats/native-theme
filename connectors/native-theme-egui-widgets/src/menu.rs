@@ -334,6 +334,7 @@ impl<'a> SubMenu<'a> {
                 ui.ctx().request_repaint();
             }
         }
+        let laid = call.then(|| laid_beside(ui, &handed, sub, config.submenu_gap));
         let inner = if call {
             EguiSubMenu::new().config(config).show(ui, &handed, add)
         } else {
@@ -349,13 +350,38 @@ impl<'a> SubMenu<'a> {
             // the Return a mnemonic gave it (K642) goes no further
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         }
-        if let Some(shown) = &inner {
-            // on whole device pixels as KDE's Qt puts a popup on X11 (K558), against the row
-            // egui lays the submenu beside
-            native_theme_egui::place_popup(ui.ctx(), shown.response.layer_id, handed.rect);
+        if let Some((shown, laid)) = inner.as_ref().zip(laid.flatten()) {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place egui
+            // lays the submenu at
+            let layer = shown.response.layer_id;
+            native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid);
         }
         (response, inner)
     }
+}
+
+/// The place egui lays the submenu `sub` of the row `handed` at, before it rounds it, read before
+/// it is shown: as egui's `SubMenu::show` lays it (`egui-0.38.0/src/containers/menu.rs`), against
+/// the row's `interact_rect` grown by half the menu frame's margin up and down, to its right
+/// from the top, `gap` and half the margin's width away, on the screen.
+fn laid_beside(
+    ui: &egui::Ui,
+    handed: &egui::Response,
+    sub: egui::Id,
+    gap: f32,
+) -> Option<egui::Pos2> {
+    let margin = egui::Frame::menu(ui.style()).total_margin().sum();
+    let mut anchor = handed.clone();
+    anchor.interact_rect = anchor
+        .interact_rect
+        .expand2(egui::vec2(0.0, margin.y * 0.5));
+    egui::Popup::from_response(&anchor)
+        .id(sub)
+        .kind(egui::PopupKind::Menu)
+        .align(egui::RectAlign::RIGHT_START)
+        .gap(margin.x * 0.5 + gap)
+        .get_popup_rect()
+        .map(|rect| rect.min)
 }
 
 /// Where the pointer is for an open submenu, once it has been on its row or in it, or on another
@@ -428,11 +454,8 @@ fn keep_open(
         .ctx()
         .pointer_hover_pos()
         .is_some_and(|p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
-    let towards = over_menu
-        && ui.input(|i| {
-            let pointer = &i.pointer;
-            pointer.is_moving_towards_rect(&popup.rect)
-        });
+    let target = on_screen(ui.ctx(), popup.layer_id, popup.rect);
+    let towards = over_menu && ui.input(|i| i.pointer.is_moving_towards_rect(&target));
     if before.is_none() && open_item.is_some() && !towards {
         return;
     }
@@ -476,9 +499,17 @@ fn on_row(ui: &egui::Ui, response: &egui::Response) -> bool {
     let area = response
         .rect
         .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
+    let area = on_screen(ui.ctx(), response.layer_id, area);
     ui.ctx()
         .pointer_hover_pos()
         .is_some_and(|p| area.contains(p))
+}
+
+/// `rect` of the layer `layer` where it is drawn on the screen, where the pointer is: a placed
+/// menu's layer is moved (K558, `native_theme_egui::place_popup`).
+fn on_screen(ctx: &egui::Context, layer: egui::LayerId, rect: egui::Rect) -> egui::Rect {
+    ctx.layer_transform_to_global(layer)
+        .map_or(rect, |moved| moved.mul_rect(rect))
 }
 
 /// Whether the pointer has rested on the row of `response` ([`on_row`]) for `ms` milliseconds; `true`
@@ -645,8 +676,18 @@ impl<'a> BarTitle<'a> {
                 bar.go(ui, popup, way);
             }
             if let Some(shown) = &inner {
-                // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
-                native_theme_egui::place_popup(ui.ctx(), shown.response.layer_id, response.rect);
+                // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
+                // egui's `MenuButton` lays the menu at (`egui::Popup::menu` under the title), read
+                // after it is shown: from this pass's size, where egui's is the last pass's, so
+                // on an axis where the two differ the menu stays where egui put it
+                let laid = egui::Popup::from_response(&response)
+                    .kind(egui::PopupKind::Menu)
+                    .gap(0.0)
+                    .get_popup_rect();
+                if let Some(laid) = laid {
+                    let layer = shown.response.layer_id;
+                    native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
+                }
             }
             (response, inner)
         })

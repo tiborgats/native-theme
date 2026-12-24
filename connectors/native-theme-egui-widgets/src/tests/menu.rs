@@ -1306,6 +1306,80 @@ fn a_submenu_lies_where_each_session_places_kdes() {
     }
 }
 
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, on X11 (the
+/// submenu's place `[-5, -4]`, `MENU_SUBMENU_OFFSET_X11`), a bar title's menu and a submenu land
+/// where KDE's Qt puts them (K558): the menu below its title, the submenu from its row's place in
+/// the menu, the menu's own move not counted (Qt lays a submenu from its menu's logical place):
+/// egui lays it against the row's `interact_rect`, half the menu frame's margin and the gap to
+/// its right and the theme's `down` from its top (the crate's lift and egui's half margin
+/// cancel). The review of round AE, M2: before, the submenu stayed at egui's place.
+#[test]
+fn a_bar_titles_menu_and_its_submenu_land_where_kdes_qt_puts_them() {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.menu]\nsubmenu_offset = [-5.0, -4.0]",
+    );
+    let [gap, down] = light(&theme).menu.submenu_offset.unwrap();
+    let mut apart = 0_u32;
+    for (scale, window) in X11_WINDOWS {
+        let ctx = installed(&theme);
+        let sub = RefCell::new(None);
+        let margin = Cell::new(egui::Vec2::ZERO);
+        let mut content = |ui: &mut egui::Ui| {
+            margin.set(egui::Frame::menu(ui.style()).total_margin().sum());
+            ui.add(Item::new("Open"));
+            let (row, _) = SubMenu::new("Recent").show(ui, |ui| {
+                ui.add(Item::new("One"));
+            });
+            *sub.borrow_mut() = Some(row);
+        };
+        let x11 = |input| on_x11(input, (scale, window));
+        let mut t = 0.0;
+        let mut tick = || {
+            t += 0.25;
+            t
+        };
+        let (_, title) = bar(&ctx, x11(at(tick())), &mut content);
+        let centre = title.rect.center();
+        let _ = bar(
+            &ctx,
+            x11(at_with(tick(), button(centre, true))),
+            &mut content,
+        );
+        let _ = bar(
+            &ctx,
+            x11(at_with(tick(), button(centre, false))),
+            &mut content,
+        );
+        let _ = bar(&ctx, x11(at(tick())), &mut content);
+        let row = sub.borrow().clone().unwrap();
+        let _ = bar(
+            &ctx,
+            x11(at_with(tick(), moved(row.rect.center()))),
+            &mut content,
+        );
+        for _ in 0..6 {
+            let _ = bar(&ctx, x11(at(tick())), &mut content);
+        }
+        let (_, title) = bar(&ctx, x11(at(tick())), &mut content);
+        let row = sub.borrow().clone().unwrap();
+        let menu = egui::Popup::default_response_id(&title);
+        let menu_at = drawn_at(&ctx, menu, scale).unwrap();
+        let want = kde_place(scale, window, title.rect.left_bottom());
+        assert_eq!(menu_at, want, "{scale} {window:?}: the title's menu");
+        let o = egui::pos2(
+            row.interact_rect.right() + 0.5 * margin.get().x + gap,
+            row.interact_rect.top() + down,
+        );
+        let sub_at = drawn_at(&ctx, EguiSubMenu::id_from_widget_id(row.id), scale).unwrap();
+        let want = kde_place(scale, window, o);
+        assert_eq!(sub_at, want, "{scale} {window:?}: the submenu, o {o:?}");
+        let own = egui::pos2((scale * o.x).round(), (scale * o.y).round());
+        apart += u32::from(want != own);
+    }
+    assert!(apart > 0, "KDE's place and egui's agree in every case");
+}
+
 /// A menu of `theme` opened from a bar title, its submenu `"Recent"` opened by the pointer
 /// resting on its row: the last pass's output, the menu's and the submenu's rectangles, the
 /// submenu's row and the submenu's first row.

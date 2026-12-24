@@ -212,6 +212,8 @@ pub(crate) struct FocusEntry {
     pub(crate) looks: Vec<crate::popups::LayerLook>,
     /// The windows that enter as a dialog does ([`crate::NativeThemeUiExt::native_entrance`]).
     pub(crate) entering: Vec<egui::LayerId>,
+    /// The popups to land on KDE's place on X11 ([`crate::place_popup`]).
+    pub(crate) placing: Vec<crate::popups::place::Asked>,
 }
 
 impl FocusEntry {
@@ -231,6 +233,7 @@ impl FocusEntry {
             self.popups.clear();
             self.looks.clear();
             self.entering.clear();
+            self.placing.clear();
             self.pass_nr = pass_nr;
         }
     }
@@ -1374,7 +1377,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         // after the ring, which is in a popup's layer where the focus is
         let ctx = ui.ctx();
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
-        let (recorded, looks, entering) = ctx.data_mut(|data| {
+        let (recorded, looks, entering, placing) = ctx.data_mut(|data| {
             let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
                 return Default::default();
             };
@@ -1383,21 +1386,22 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 std::mem::take(&mut entry.popups),
                 std::mem::take(&mut entry.looks),
                 std::mem::take(&mut entry.entering),
+                std::mem::take(&mut entry.placing),
             );
             data.insert_temp(key, entry);
             lists
         });
         crate::popups::enter(ctx, entering);
-        self.popups
-            .entry(ctx.viewport_id())
-            .or_default()
-            .end_pass(ctx, recorded, looks);
+        let popups = self.popups.entry(ctx.viewport_id()).or_default();
+        popups.end_pass(ctx, recorded, looks);
+        let leaving = popups.leaving();
         let placement = ThemeAtlas::from_ctx(ctx)
             .and_then(|atlas| atlas.resolved(ctx).and_then(|r| r.layout.popup_placement));
         crate::popups::place::place(
             ctx,
-            placement,
+            (placement, placing),
             self.placed.entry(ctx.viewport_id()).or_default(),
+            &leaving,
         );
     }
 }

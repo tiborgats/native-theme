@@ -102,6 +102,53 @@ fn at(time: f64) -> egui::RawInput {
     }
 }
 
+/// `input` with the window at device pixel `window` on the screen at `scale`, as egui-winit
+/// gives it on X11.
+fn on_x11(mut input: egui::RawInput, (scale, window): (f32, egui::Pos2)) -> egui::RawInput {
+    if let Some(root) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+        root.native_pixels_per_point = Some(scale);
+        root.inner_rect = Some(egui::Rect::from_min_size(
+            (window.to_vec2() / scale).to_pos2(),
+            egui::vec2(400.0, 300.0),
+        ));
+    }
+    input
+}
+
+/// The device pixel, from the window's, at which the area `id` is drawn: egui's place moved by
+/// its layer's move.
+fn drawn_at(ctx: &egui::Context, id: egui::Id, scale: f32) -> Option<egui::Pos2> {
+    let place = ctx.memory(|m| m.area_rect(id))?.min;
+    let layer = egui::LayerId::new(egui::Order::Foreground, id);
+    // egui holds no transform for a layer that is not moved
+    let place = match ctx.layer_transform_to_global(layer) {
+        Some(moved) => place + moved.translation,
+        None => place,
+    };
+    Some(egui::pos2(
+        (scale * place.x).round(),
+        (scale * place.y).round(),
+    ))
+}
+
+/// Where KDE's Qt puts a popup on X11 (K558), from the window's device place `window` at
+/// `scale`: `r(s × (r(W / s) + o))` − W on each axis, `o` the popup's logical place in the window.
+fn kde_place(scale: f32, window: egui::Pos2, o: egui::Pos2) -> egui::Pos2 {
+    let r = |v: f32| (v + 0.5).floor();
+    egui::pos2(
+        r(scale * (r(window.x / scale) + o.x)) - window.x,
+        r(scale * (r(window.y / scale) + o.y)) - window.y,
+    )
+}
+
+/// The windows' places on X11 K558 measured at 0.75 and 1.25, and one device pixel on.
+const X11_WINDOWS: [(f32, egui::Pos2); 4] = [
+    (0.75, egui::pos2(76.0, 50.0)),
+    (0.75, egui::pos2(77.0, 51.0)),
+    (1.25, egui::pos2(128.0, 83.0)),
+    (1.25, egui::pos2(127.0, 84.0)),
+];
+
 /// A pass with the window focused and egui's own clock.
 fn idle() -> egui::RawInput {
     egui::RawInput {

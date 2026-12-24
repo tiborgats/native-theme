@@ -9559,14 +9559,14 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             let edge = egui::emath::GuiRounding::round_to_pixels(frame, ppp);
             // egui's rectangle, or Qt's path at the frame's stated inset (probe FP)
             assert!(
-                after
-                    .iter()
-                    .filter_map(as_rect_shape)
-                    .any(
-                        |(r, on_path)| drawn_line(&harness, (r.stroke, on_path), width)
+                after.iter().enumerate().any(|(at, shape)| {
+                    as_rect_shape(shape).is_some_and(|(r, on_path)| {
+                        let next = after.get(at + 1);
+                        drawn_line(&harness, (r.stroke, on_path), width, next)
                             && r.fill.a() == 0
                             && near_rect(r.rect, edge)
-                    ),
+                    })
+                }),
                 "{preset}: the frame's line once more over the corners"
             );
         }
@@ -10885,14 +10885,16 @@ fn the_data_tables_first_column_keeps_its_widest_text() -> Result<(), String> {
 /// Whether `stroke` is a line `width` points wide as the widgets crate hands it on: in its colour,
 /// or, thinner than a device pixel, made transparent at its width on a path (`on_path`), the
 /// install plugin laying it as a mesh of device pixels after its shape (`pixels::thin_strokes`,
-/// a rectangle's as `pixels::rect_fill`'s path).
+/// a rectangle's as `pixels::rect_fill`'s path): `next`, the shape after it, is that mesh.
 fn drawn_line(
     harness: &Harness<'_, App>,
     (stroke, on_path): (egui::Stroke, bool),
     width: f32,
+    next: Option<&egui::Shape>,
 ) -> bool {
     let thin = width * harness.ctx.pixels_per_point() < 1.0;
-    stroke.width == width && (stroke.color.a() > 0 || (thin && on_path))
+    let laid = matches!(next, Some(egui::Shape::Mesh(mesh)) if !mesh.vertices.is_empty());
+    stroke.width == width && (stroke.color.a() > 0 || (thin && on_path && laid))
 }
 
 /// The frame `table::Table` draws round the table the page records as `kind`, its first title
@@ -10927,15 +10929,17 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
     // at 0.5005, the outline 0.0005 inside the box)
     let container = r.list.container(table_query());
     let inset = container.stroke_inset;
-    flat_shapes(harness)
+    let shapes = flat_shapes(harness);
+    shapes
         .iter()
-        .filter_map(|shape| {
+        .enumerate()
+        .filter_map(|(at, shape)| {
             // a line centred on Qt's path, not a rectangle's fill whose line the plugin lays apart
             let centred =
                 matches!(shape, egui::Shape::Path(p) if p.stroke.kind == egui::StrokeKind::Middle);
-            as_rect_shape(shape).map(|(s, on_path)| (s, on_path, centred))
+            as_rect_shape(shape).map(|(s, on_path)| (s, (on_path, shapes.get(at + 1)), centred))
         })
-        .filter_map(|(s, on_path, centred)| {
+        .filter_map(|(s, (on_path, next), centred)| {
             let half = 0.5 * s.stroke.width;
             let rect = match inset {
                 Some(inset) if centred && s.stroke.width > 0.0 => s.rect.expand(inset - half),
@@ -10945,7 +10949,8 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
                 && if frame.stroke.is_empty() {
                     s.fill == frame.fill
                 } else {
-                    drawn_line(harness, (s.stroke, on_path), frame.stroke.width) && s.fill.a() == 0
+                    drawn_line(harness, (s.stroke, on_path), frame.stroke.width, next)
+                        && s.fill.a() == 0
                 })
             .then_some(rect)
         })
@@ -11179,15 +11184,24 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             if !frame.stroke.is_empty() {
                 // egui's rectangle at the frame's corners, or Qt's path at its stated inset
                 // (probe FP), its corners in its points
-                let lines = flat_shapes(&harness)
+                let shapes = flat_shapes(&harness);
+                let lines = shapes
                     .iter()
-                    .filter_map(as_rect_shape)
-                    .filter(|(r, on_path)| {
-                        // in the focused view's colour while the window has the focus
-                        near_rect(r.rect, framed)
-                            && drawn_line(&harness, (r.stroke, *on_path), frame.stroke.width)
-                            && r.fill.a() == 0
-                            && (*on_path || r.corner_radius == frame.corner_radius)
+                    .enumerate()
+                    .filter(|(at, shape)| {
+                        as_rect_shape(shape).is_some_and(|(r, on_path)| {
+                            let next = shapes.get(at + 1);
+                            // in the focused view's colour while the window has the focus
+                            near_rect(r.rect, framed)
+                                && drawn_line(
+                                    &harness,
+                                    (r.stroke, on_path),
+                                    frame.stroke.width,
+                                    next,
+                                )
+                                && r.fill.a() == 0
+                                && (on_path || r.corner_radius == frame.corner_radius)
+                        })
                     })
                     .count();
                 if lines != 1 {

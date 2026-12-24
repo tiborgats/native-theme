@@ -386,6 +386,46 @@ fn a_disabled_rows_picture_is_qts_disabled_icon() -> TestResult {
 }
 
 /// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the open list of the
+/// crate's editable drop-down lands where KDE's Qt puts a popup on X11 (K558): below the field,
+/// from its bottom left corner, `r(s × (r(W / s) + o)) − W` from the window's device place W.
+#[test]
+fn the_editable_drop_downs_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
+    let mut apart = 0_u32;
+    for (scale, window) in X11_WINDOWS {
+        let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+        let mut words = "Row 1".to_owned();
+        let mut frame = |input| {
+            response(&ctx, on_x11(input, (scale, window)), |ui| {
+                ComboBox::from_id_salt("edit")
+                    .width(150.0)
+                    .show_editable(ui, &mut words, 5, |n| format!("Row {n}"))
+                    .response
+            })
+        };
+        let (_, field) = frame(idle());
+        ctx.memory_mut(|m| m.request_focus(field.id));
+        let _ = frame(idle());
+        let _ = frame(pressed(egui::Key::F4));
+        for _ in 0..4 {
+            let _ = frame(idle());
+        }
+        let (_, field) = frame(idle());
+        let list = field.id.with("popup");
+        assert!(
+            egui::Popup::is_id_open(&ctx, list),
+            "{scale}: the list opened"
+        );
+        let drawn = drawn_at(&ctx, list, scale).ok_or("no list")?;
+        let o = field.interact_rect.left_bottom();
+        let want = kde_place(scale, window, o);
+        assert_eq!(drawn, want, "{scale} {window:?}: o {o:?}");
+        apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
+    }
+    assert!(apart > 0, "KDE's place and egui's agree in every case");
+    Ok(())
+}
+
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the open list of the
 /// crate's drop-down lands where KDE's Qt puts a popup on X11 (K558), the window at device
 /// (76, 50) at 0.75 and (128, 83) at 1.25 (K558's placements): its device column and row from
 /// the window's are `r(s × (r(W / s) + o)) − W`, `o` its place below the drop-down, egui's own
