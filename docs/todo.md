@@ -2093,16 +2093,21 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 `context_menu_dismissal`, `overlay_dialog_placement` through iced's `look.kirigami`) are not listed;
 `title_placement`'s datum exists and egui does not gate on it yet, which its own `(KDE K269)` entry holds.
 
-- [ ] [measure 0.8.4] (KDE K252) The other desktops' raster rule, how their painter lays a part's fill and its
-      lines on device pixels at every scale (`layout.raster_rule`, `RasterRule`). KDE's is built: Qt's raster
-      paint engine, the brush filled to the pen's centre line (K215, K448), below 1 the thin pen, an aliased pen
-      of 1 one device pixel on `floor(s × c)` at alpha `s` (K389, K393 to K398, K404) and an antialiased one a
-      box one device pixel wide at alpha `s` (K388), inside the widget's device span (K409), at 1 and above an
-      aliased pen on the device pixels whose centre lies in its logical box times `s` (K252), `QtRaster` in
-      `presets/kde.rs` (core round 56). Left: how GTK's renderer (GSK), Direct2D under WinUI and Core Graphics
-      lay a hairline and a framed part's fill at fractional scales and below 1, by a capture per platform; their
-      presets' `layout.raster_rule` follows, `None` until then. Crate: native-theme; size M; checked: kde-more.md
-      K215, K252, K388, K389, the test `a_patch_states_the_raster_rule`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.4] (KDE K252) The other desktops' raster rule, how their painter lays a part's fill and its lines
+      on device pixels at every scale (`layout.raster_rule`, `RasterRule`). KDE's is built: Qt's raster paint engine,
+      the brush filled to the pen's centre line (K215, K448), an aliased rectangle's fill on the device columns
+      `floor(l + 0.5)` to `floor(r − 0.5)`, its pens on `floor(l)` and `floor(r)` (K386, K508), marks stroked with
+      square ends and a mitre cut at twice the width (K36, K42), below 1 the thin pen, an aliased pen of 1 one device
+      pixel on `floor(s × c)` at alpha `s` (K389, K393 to K398, K404) and an antialiased one a box one device pixel
+      wide at alpha `s` (K388), every part inside the widget's device span (K409, K413), at 1 and above an aliased pen
+      of 1 on the logical row `Y` from column `x0` to `x1` on the device pixels whose centre lies in the half-open box
+      `(s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]`, at 1 the row `Y` and the columns `x0` to `x1` alone
+      (K252, K164), `QtRaster` in `presets/kde.rs` (core round 56; review 56's M1 and S1 and W1 in core round 57).
+      Left: how GTK's renderer (GSK), Direct2D under WinUI and Core Graphics lay a hairline and a framed part's fill
+      at fractional scales and below 1, by a capture per platform; their presets' `layout.raster_rule` follows, `None`
+      until then. Crate: native-theme; size M; checked: kde-more.md K215, K252, K164, K386, K388, K389, the tests
+      `a_patch_states_the_raster_rule` and `the_raster_rule_s_aliased_pen_paints_k252_s_and_k164_s_pixels`; release in
+      the sorting: 0.8.4.
 - [ ] [measure 0.8.5] (KDE K252) iOS's and Material's raster rule, as the 0.8.4 entry above for the desktops: Core
       Animation's and Compose's (Skia's) hairlines and fills at the phones' scales; `ios-13`'s and `material`'s
       `layout.raster_rule` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K252;
@@ -2114,17 +2119,25 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       gets Qt's pixels. Gate it on `layout.raster_rule` being `RasterRule::QtRaster`, which kde-breeze alone
       states (core round 56), the toolkit's own strokes where it is `None`. Crate: gpui; size S; checked: core
       round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a
-      theme's atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
-      `native_theme::qt_pen_path`; K252, K388, K389), under every preset, as the gpui entry above; gate it on
-      `layout.raster_rule`. Crate: egui; size S; checked: core round 56's field, the code read on `v0.8.3-egui`
-      (core round 55); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K252) The egui connector lays every stroke of a pass by Qt's thin line drawer while a theme's
+      atlas is installed (`pixels::thin_strokes`, run from the plugin's `output_hook`, its passes through
+      `native_theme::qt_pen_path`; K252, K388, K389), and `mapping.rs` `focus_underline_rect` and
+      `FocusUnderline::drawn_color` lay a tab's focus underline by `pixels::ThinPen` and `DeviceBox::of_widget` (core
+      round 57, W1), under every preset, as the gpui entry above; gate them on `layout.raster_rule`. Crate: egui; size
+      S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round 55); release in the sorting:
+      0.8.3.
 - [ ] [error 0.8.3] (KDE K252) The iced connector draws Qt's thin pen (`paint.rs` `thin_pen`) by a stroke's width
       times the scale, and paints a part's brush and pen by Qt's raster engine (`paint.rs` `qt_part`, through
       `native_theme::qt_fill_path` and `qt_pen_path`; K215, K448) wherever the window's scale is stated
-      (`scale::stated`), under every preset, as the gpui entry above; gate both on `layout.raster_rule`. Crate:
-      iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core round 55); release in
-      the sorting: 0.8.3.
+      (`scale::stated`), `paint.rs` `body` and its lined-cut branch by `scale::widget()`, `widgets/row.rs`
+      `paint_list_row` on whole device rows, and `widgets/mark.rs` its marks through `paint::qt_polylines` by
+      `scale::stated()` (core round 57, W1), under every preset, as the gpui entry above; gate them all on
+      `layout.raster_rule`. Crate: iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced` (core
+      rounds 55 and 57); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K252) egui-widgets strokes Breeze's marks with Qt's pen join (`marks.rs` `MITRE_LIMIT`, the
+      mitre cut at twice the width, and `clipped`; K36, K42) under every preset; gate them on `layout.raster_rule`
+      being `RasterRule::QtRaster`, egui's own join where it is `None` (core round 57, W1). Crate: egui-widgets; size
+      S; checked: core round 57's doc of `QtRaster`, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
       its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
       shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
@@ -2147,66 +2160,90 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 - [ ] [error 0.8.3] (KDE K251) The egui connectors size text by Qt's `QFontMetrics` rules without a datum that names
       them (core round 55's review, M1): egui-widgets `tab.rs` `label` and `least_width` take K257's natural width
       (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
-      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of`
-      and `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated; `button.rs`
-      `spaced_width` takes K257 and K258 wherever `toolbar.button_label_spaces` is stated. Gate them on
-      `typography.text_metrics` being `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round
-      56), the toolkit's own measure where it is `None`. Crate: egui, egui-widgets; size S; checked: core round
-      56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of` and
+      `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated, and `rows_width` and
+      `EMPTY_TEXT` an empty box's width by K762's rule (W3); `button.rs` `spaced_width` takes K257 and K258 wherever
+      `toolbar.button_label_spaces` is stated. Gate them on `typography.text_metrics` being
+      `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round 56), the toolkit's own measure where it
+      is `None`. Crate: egui, egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`;
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K251) The gpui connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
       `widgets/drop_down.rs` `RowsRoom::of` and `RowsRoom::width` take K251's bounding width wherever
-      `combo_box.text_end_room` is stated, `widgets/button.rs` `spaced_label` and `widgets/tab_bar.rs` take K257's
-      natural width and K258's space wherever `typography.font_whole_pixels` is `true`, a field that states the
-      size's rounding alone; gate them on `typography.text_metrics`, as the egui entry above. Crate: gpui; size S;
-      checked: core round 56's field, the code read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+      `combo_box.text_end_room` is stated, `DropDown::sized` the empty width by K762's rule (W3), `widgets/button.rs`
+      `spaced_label` and `widgets/tab_bar.rs` take K257's natural width and K258's space wherever
+      `typography.font_whole_pixels` is `true`, a field that states the size's rounding alone; gate them on
+      `typography.text_metrics`, as the egui entry above. Crate: gpui; size S; checked: core round 56's field, the
+      code read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K251) The iced connector sizes text by Qt's `QFontMetrics` rules by the data's shape:
       `widgets/drop_down.rs` takes K251's bounding width wherever `combo_box.text_end_room` is stated
-      (`look.text_end_room`), `widgets/tab_bar.rs` K257's natural width wherever `typography.font_whole_pixels` is
-      `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui entry above. Crate: iced; size
-      S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+      (`look.text_end_room`), and its empty width by K762's rule; `widgets/tab_bar.rs` K257's natural width wherever
+      `typography.font_whole_pixels` is `true` (`whole_pixels`); gate them on `typography.text_metrics`, as the egui
+      entry above. Crate: iced; size S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K251) The iced connector sizes a tool button's label and a segment by Qt's font metrics by
+      the data's shape (review 56, S3): `widgets/button.rs` builds `label_spaces` from `toolbar.button_label_spaces`
+      and `typography.font_whole_pixels`, and `widgets/button/spaced.rs` `Spaced` sizes the button by K257's natural
+      width and K258's space; `widgets/segmented.rs` `whole_pixels` lays a label as wide as its advance rounded up to
+      a whole pixel (K180) wherever `font_whole_pixels` is `true`; `widgets/drop_down.rs` `multiplied` and
+      `widgets/marked.rs` `TextLook::line` lay line boxes on whole pixels "as Qt's font metrics give them".
+      `font_whole_pixels` states neither a measure nor a whole-pixel layout (core round 56). Gate them on
+      `typography.text_metrics` being `TextMetrics::QtFontMetrics`, the toolkit's own where it is `None`. Crate: iced;
+      size S; checked: core round 56's field, the code read on `v0.8.3-iced` and `origin/v0.8.3-iced` (review 56);
+      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K667) The other desktops' mnemonic line on device pixels, where their toolkits draw
       one (`typography.mnemonic_line`, `MnemonicLinePlacement`). KDE's is built: Qt's band from the face's
       underline position and thickness under the unrounded baseline, antialiased on a menu bar's title and solid
       elsewhere, from the marked piece's pen to its advance, cut at the label's or a push button's rect (K667 to
       K673, K708 to K710), `QtBand` in `presets/kde.rs` (core round 56). Left: where GTK and WinUI (whose
       `windows-11` preset states `typography.mnemonic_underline` in 0.8.4) draw an access key's line, by a
-      capture per platform; their presets' `typography.mnemonic_line` follows, `None` until then. Crate:
-      native-theme; size S; checked: kde-more.md K667 to K673, the test `a_patch_states_the_mnemonic_line`;
-      release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (KDE K667) The connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
-      round 55's review, S4): egui-widgets `menu/mnemonic.rs` `underline` wherever `typography.mnemonic_underline`
-      shows the line (`line_shown`) and the core reads the face, a behaviour datum the `windows-11` preset will
-      state in 0.8.4; iced `widgets/marked.rs` `qt_line_of` wherever a label's `centre_baseline` and the
-      window's scale are stated; gpui `widgets/mnemonic.rs` `line_under` and `Underlined::paint_line` wherever
-      the theme's mode shows a line (`line_mode`) and the core reads the face. Gate them on
-      `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which kde-breeze alone states (core round
-      56), the toolkit's own underline where it is `None`. Crate: gpui, egui-widgets, iced; size S; checked: core
-      round 56's field, the code read on `v0.8.3-egui`, `v0.8.3-iced` and `origin/v0.8.3-gpui`; release in the
-      sorting: 0.8.3.
-- [ ] [measure 0.8.4] (KDE K334) The other desktops' end of a date table's weekday names' ground and line on
-      device pixels (`calendar.names_end`, `CalendarNamesEnd`). KDE's is built: `KDateTable`'s, at 1 and above
-      device column j painted where `j + 0.5 <= s × E` (K269 (1), K334 (1), K356, K357), below 1 the last column
-      `floor(fma(s, c − 1, s × (x0 + S)))` (K383), `CentreInside` in `presets/kde.rs` (core round 56). Left: where
-      GTK's `GtkCalendar`, WinUI's `CalendarView` and AppKit's `NSDatePicker` end a row's ground at a fractional
-      scale, where their calendars have such a row, by a capture per platform; their presets'
-      `calendar.names_end` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K269,
-      K334, the test `a_patch_states_the_calendar_names_end`; release in the sorting: 0.8.4.
-- [ ] [measure 0.8.5] (KDE K334) iOS's and Material's end of a date table's names' row on device pixels, as the
-      0.8.4 entry above for the desktops, where their date pickers have such a row; `ios-13`'s and `material`'s
-      `calendar.names_end` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K334;
-      release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K334) The gpui connector ends a date table's names' ground and the line under it, at
-      scale 1 and above, on `KDateTable`'s last device column (column j painted where `j + 0.5 <= s × E`, K334
-      (1), K356, K357) under every preset whose calendar states the names' ground (`widgets/date_field.rs`
-      `names_end_column`). Gate it on `calendar.names_end` being `CalendarNamesEnd::CentreInside`, which
-      kde-breeze alone states (core round 56), the toolkit's own end where it is `None`. Crate: gpui; size S;
-      checked: core round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (KDE K334) The egui date picker ends the names' ground and line by the same rule under every
-      preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs` `names_last_from_one`),
-      as the gpui entry above; gate it on `calendar.names_end`. iced's calendar was not found to apply the rule.
-      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round
-      55); release in the sorting: 0.8.3.
+      capture per platform; their presets' `typography.mnemonic_line` follows, `None` until then. No 0.8.5 entry:
+      the phone presets' toolkits were not found to draw a mnemonic line (core round 56's report); one is filed if
+      one is found. Crate: native-theme; size S; checked: kde-more.md K667 to K673, the test
+      `a_patch_states_the_mnemonic_line`; release in the sorting: 0.8.4.
+- [ ] [error 0.8.3] (KDE K667) egui-widgets: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape
+      (core round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
+      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `menu/mnemonic.rs`
+      `underline` draws it wherever `typography.mnemonic_underline` shows the line (`line_shown`) and the core reads
+      the face, a behaviour datum the `windows-11` preset will state in 0.8.4. Crate: egui-widgets; size S; checked:
+      core round 56's field, the code read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K667) iced: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
+      round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
+      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/marked.rs`
+      `qt_line_of` draws it wherever a label's `centre_baseline` and the window's scale are stated. Crate: iced; size
+      S; checked: core round 56's field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K667) gpui: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape (core
+      round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
+      kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `widgets/mnemonic.rs`
+      `line_under` and `Underlined::paint_line` draw it wherever the theme's mode shows a line (`line_mode`) and the
+      core reads the face. Crate: gpui; size S; checked: core round 56's field, the code read on `origin/v0.8.3-gpui`;
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K334) The other desktops' date table on device pixels (`calendar.table_placement`,
+      `DateTablePlacement`; core round 56's `calendar.names_end`, renamed and widened in core round 57, W2). KDE's is
+      built: `KDatePicker`'s `KDateTable`, seven rows of `H / 7` (K484 to K487), at 1 and above the names' device
+      column j painted where `j + 0.5 <= s × E` (K269 (1), K334 (1), K356, K357), below 1 each names' cell an aliased
+      `drawRect` under the scale's transform, the last column `floor(fma(s, c − 1, s × (x0 + S)))` (K383 to K387), the
+      line under the names on `floor(s × (top + H / 7 − 1))` (K424, K425), `KDateTable` in `presets/kde.rs`. Left: how
+      GTK's `GtkCalendar`, WinUI's `CalendarView` and AppKit's `NSDatePicker` lay their rows and end a row's ground at
+      a fractional scale, where their calendars have such a row, by a capture per platform; their presets'
+      `calendar.table_placement` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K269,
+      K334, K383, K484 to K487, the test `a_patch_states_the_calendar_table_placement`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K334) iOS's and Material's date table on device pixels, as the 0.8.4 entry above for the
+      desktops, where their date pickers have such rows; `ios-13`'s and `material`'s `calendar.table_placement`
+      follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K334; release in the sorting:
+      0.8.5.
+- [ ] [error 0.8.3] (KDE K334) The gpui connector lays a date table's names' ground and the line under it by
+      `KDateTable`'s rules under every preset whose calendar states the names' ground: at scale 1 and above on its
+      last device column (column j painted where `j + 0.5 <= s × E`, K334 (1), K356, K357; `widgets/date_field.rs`
+      `names_end_column`), below 1 by `names_below_one` (K383). Gate them on `calendar.table_placement` being
+      `DateTablePlacement::KDateTable`, which kde-breeze alone states (core rounds 56 and 57), the toolkit's own where
+      it is `None`. Crate: gpui; size S; checked: core round 57's field, the code read on `v0.8.3-gpui` (core rounds
+      55 and 57); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K334) The egui date picker lays the names' ground and line, and its rows, by the same rules
+      under every preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs`
+      `names_last_from_one`, `names_below_one`, and `row_height` through `Grid::row_height`, the rows of `H / 7`,
+      K487), as the gpui entry above; gate them on `calendar.table_placement`. iced's calendar was not found to apply
+      the rules. Crate: egui-widgets; size S; checked: core round 57's field, the code read on `v0.8.3-egui` (core
+      rounds 55 and 57); release in the sorting: 0.8.3.
 
 ### Model: a dialog's title beside its close button (2026-12-24)
 
@@ -2237,6 +2274,298 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 - [ ] [error 0.8.3] (KDE K269) The iced connector's dialog (`widgets::Dialog`, `dialog_header`) centres the
       title beside the close button by Kirigami's rule under every preset, as the gpui entry above. Crate: iced;
       size S; checked: core round 54's field, the code read; release in the sorting: 0.8.3.
+
+### Model: the interaction and placement datums of the sweep (2026-12-24)
+
+Built in core round 57 (`prep/datums-decision.md` §4, N1 to N14, §5, W1 to W5, §7, Q1); probe Q34 (kde-more.md K756 to K765)
+stated N4's, N7's, N11's, N12's and N13's open values. Each connector entry gates a rule it applies today by the
+data's shape, or under every preset, on the datum.
+
+- [ ] [measure 0.8.4] (KDE K267) The other desktops' current item, keys and pointer pairing of a list and a table
+      (`list.interaction`). KDE's is built: `ListInteraction::QtItemView`, Qt's item views' current item and keys, a
+      press paired with its release and the tall row by Ctrl+End (core round 57). Left: how GTK's `GtkListView` and
+      `GtkColumnView`, WinUI's `ListView` and AppKit's `NSTableView` move the current item by keys, pair a press with
+      its release and scroll a tall row, by a capture or a recording per platform; their presets' `list.interaction`
+      follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K267, K549, K569, the tests
+      `a_patch_states_the_list_interaction` and `a_theme_file_states_the_list_interaction`; release in the sorting:
+      0.8.4.
+- [ ] [measure 0.8.5] (KDE K267) iOS's and Material's current item, keys and pointer pairing of a list and a table, as
+      the 0.8.4 entry above for the desktops: UIKit's `UITableView` and Compose's lazy lists, where they have a
+      current item; `ios-13`'s and `material`'s `list.interaction` follows, `None` until then. Crate: native-theme;
+      size S; checked: kde-more.md K267; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K267) The gpui connector moves a list's and a table's current item and pairs a press with its
+      release by Qt's item views' rules under every preset (`current_item.rs`, `table_mirror.rs`, `table.rs`,
+      `keys.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own
+      where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
+      `Pairing`, `Presses`); egui's `plugin::raise_passes` raises the tall row by Ctrl+End (K569) as one of them. Gate
+      it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K267) The iced connector's rows do so under every preset (`widgets/rows.rs` `LastPress`,
+      `Candidate`, `list.rs`, `table.rs`). Gate it on `list.interaction`, which kde-breeze alone states (core round
+      57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
+      `SidebarInteraction::KPageView`, KPageView's list: Enter and Return activate and leave it unselected, Space
+      selects again (core round 57). Left: how GTK's sidebars (`AdwNavigationSplitView`), WinUI's `NavigationView` and
+      AppKit's source list answer the keys, by a capture or a recording per platform; their presets'
+      `sidebar.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K278, K360,
+      K537, the tests `a_patch_states_the_sidebar_interaction` and `a_theme_file_states_the_sidebar_interaction`;
+      release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K278) iOS's and Material's sidebar's keys, as the 0.8.4 entry above for the desktops:
+      UIKit's and Compose's navigation lists; `ios-13`'s and `material`'s `sidebar.interaction` follows, `None` until
+      then. Crate: native-theme; size S; checked: kde-more.md K278; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K278) The gpui connector's sidebar answers the keys by KPageView's rules under every preset
+      (`sidebar.rs`). Gate it on `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's
+      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K278) egui-widgets' sidebar does so under every preset (`sidebar.rs`). Gate it on
+      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K278) The iced connector's side bar does so under every preset (`side_bar.rs`). Gate it on
+      `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K555) The other desktops' menu's keys and pointer (`menu.interaction`). KDE's is built:
+      `MenuInteraction::QMenu`, QMenu's keys and pointer, right to left as K630 reads (core round 57). Left: how GTK's
+      `GtkPopoverMenu`, WinUI's `MenuFlyout` and AppKit's `NSMenu` answer the keys and the pointer, by a capture or a
+      recording per platform; their presets' `menu.interaction` follows, `None` until then. Crate: native-theme; size
+      S; checked: kde-more.md K555, K629, K630, the tests `a_patch_states_the_menu_interaction` and
+      `a_theme_file_states_the_menu_interaction`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K555) iOS's and Material's menu's keys and pointer, as the 0.8.4 entry above for the
+      desktops: UIKit's `UIMenu` and Compose's `DropdownMenu`; `ios-13`'s and `material`'s `menu.interaction` follows,
+      `None` until then. Crate: native-theme; size S; checked: kde-more.md K555; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K555) The gpui connector's menu answers the keys and the pointer by QMenu's rules under every
+      preset (`menu.rs`); its `SLOPPY_CLOSE` waits `menu_hover_close_ms`'s 300 ms where that field is unstated too
+      (§6, E4). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where
+      it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
+      read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K555) egui-widgets' menu does so under every preset (`menu.rs`, `menu/current.rs`). Gate it
+      on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K555) The iced connector's menu does so under every preset (`widgets/menu.rs`). Gate it on
+      `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
+      iced; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`;
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K185) The other desktops' combo box's keys and open list (`combo_box.interaction`). KDE's
+      is built: `ComboBoxInteraction::QComboBox`, its keys closed and open (K185), the open list's one current row
+      (K132), which stays current when the pointer leaves the list, Return choosing it (K760, probe Q34) (core round
+      57). Left: how GTK's `GtkDropDown`, WinUI's `ComboBox` and AppKit's `NSPopUpButton` answer the keys and keep the
+      current row, by a capture or a recording per platform; their presets' `combo_box.interaction` follows, `None`
+      until then. Crate: native-theme; size S; checked: kde-more.md K185, K132, K760, the tests
+      `a_patch_states_the_combo_box_interaction` and `a_theme_file_states_the_combo_box_interaction`; release in the
+      sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K185) iOS's and Material's combo box's keys and open list, as the 0.8.4 entry above for the
+      desktops: UIKit's pop-up button menus and Compose's `ExposedDropdownMenu`; `ios-13`'s and `material`'s
+      `combo_box.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K185;
+      release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K185) The gpui connector's drop-down answers the keys and keeps the current row by
+      QComboBox's rules under every preset (`drop_down.rs`, the keys; `item_stated`). Gate it on
+      `combo_box.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K185) egui-widgets' combo box does so under every preset (`combo_box.rs`,
+      `combo_box/items.rs`). Gate it on `combo_box.interaction`, which kde-breeze alone states (core round 57), the
+      toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K185) The iced connector's drop-down does so under every preset (`widgets/drop_down.rs`: its
+      keys, Down, Up, Page Down, Page Up, Home and End, and its `current` row, the row the pointer was last on;
+      checked in core round 57, the sweep had not listed it). Gate it on `combo_box.interaction`, which kde-breeze
+      alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round
+      57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K264) The other desktops' text field's and number field's keys (`input.interaction`). KDE's
+      is built: `InputInteraction::QLineEdit`, Escape (K264, K270), a spin box's keys, ends and selection (K243) and
+      the text side (K246) (core round 57). Left: how GTK's `GtkEntry` and `GtkSpinButton`, WinUI's `TextBox` and
+      `NumberBox` and AppKit's `NSTextField` and `NSStepper` answer Escape and the arrows, by a capture or a recording
+      per platform; their presets' `input.interaction` follows, `None` until then. Crate: native-theme; size S;
+      checked: kde-more.md K264, K270, K243, the tests `a_patch_states_the_input_interaction` and
+      `a_theme_file_states_the_input_interaction`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K264) iOS's and Material's text field's and number field's keys, as the 0.8.4 entry above
+      for the desktops: UIKit's `UITextField` and Compose's `TextField`; `ios-13`'s and `material`'s
+      `input.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K264; release
+      in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K264) The egui connector answers Escape and lays a field's text side by Qt's rules under
+      every preset (`ext.rs` `native_scope`, `Role::Input`; `plugin::mark_focused_field`; `field.rs`). Gate it on
+      `input.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate:
+      egui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`;
+      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
+      (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
+      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
+      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K264) The iced connector's text area and number field do so under every preset
+      (`widgets/text_area.rs`, `widgets/mark/number.rs`, which cites K270, `number_field/numbers.rs` and the mirrored
+      widgets). The number-field code of the three crates cites no validator or locale row (K243, K270, and K161, K46,
+      K203 for sizes and fades). Gate it on `input.interaction`, which kde-breeze alone states (core round 57), the
+      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K503) The other desktops' extra wait before a view scrolls a partly shown row whole
+      (`timings.row_reveal_extra_ms`). KDE's is built: 100 ms after the double-click interval (K503, K362; core round
+      57). Left: whether GTK's, WinUI's and AppKit's views wait at all before such a scroll, by a recording per
+      platform; their presets' `timings.row_reveal_extra_ms` follows, `None` until then. Crate: native-theme; size S;
+      checked: kde-more.md K503, the tests `a_patch_states_the_row_reveal_extra` and
+      `the_row_reveal_wait_is_the_interval_and_the_extra`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K503) iOS's and Material's, as the 0.8.4 entry above; `ios-13`'s and `material`'s
+      `timings.row_reveal_extra_ms` follows. Crate: native-theme; size S; checked: kde-more.md K503; release in the
+      sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K503) The readers of `row_reveal_wait_ms` (gpui `table_mirror.rs`, egui-widgets `views.rs`
+      `reveal_wait`, iced `rows.rs`, `table.rs`) get `None` now where `timings.row_reveal_extra_ms` is unstated, which
+      every preset but kde-breeze leaves; check each takes `None` as no wait of KDE's, with no +100 of its own (core
+      round 57, N6). Crate: gpui, egui-widgets, iced; size S; checked: core round 57's method; release in the sorting:
+      0.8.3.
+- [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
+      release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
+      GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
+      `timings.long_press_clicks` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K759,
+      the tests `a_patch_states_the_long_press_clicks` and `a_theme_file_states_the_long_press_clicks`; release in the
+      sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K759) iOS's and Material's long press, as the 0.8.4 entry above, where a long press does
+      something else on a phone; `ios-13`'s and `material`'s `timings.long_press_clicks` follows. Crate: native-theme;
+      size S; checked: kde-more.md K759; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K759) The egui connector lifts egui's click limit wherever an atlas is installed (`plugin.rs`
+      `set_click_limit`); gate it on `timings.long_press_clicks` being `Some(true)`, which kde-breeze alone states
+      (core round 57), egui's own limit where it is `None`. Crate: egui; size S; checked: core round 57's field, the
+      site `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K266) The other desktops' centring of a tool bar's lower item (`toolbar.item_centring`).
+      KDE's is built: `WholePixelCentring::OddPixelBelow`, a lower item in a higher row at the top plus `floor((H − h)
+      / 2)` (K266) (core round 57). Left: how GTK's header bar, WinUI's `CommandBar` and AppKit's `NSToolbar` place a
+      lower item at an odd spare height, by a capture or a recording per platform; their presets'
+      `toolbar.item_centring` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K266, the
+      tests `a_patch_states_the_toolbar_item_centring` and `a_theme_file_states_the_toolbar_item_centring`; release in
+      the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K266) iOS's and Material's centring of a tool bar's lower item, as the 0.8.4 entry above
+      for the desktops: UIKit's and Compose's tool bars; `ios-13`'s and `material`'s `toolbar.item_centring` follows,
+      `None` until then. Crate: native-theme; size S; checked: kde-more.md K266; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K266) The gpui connector centres a tool bar's lower item with the odd pixel below under every
+      preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
+      (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
+      sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K266) The iced connector does so under every preset (`boxes.rs` `tool_item`, `tool_bar`,
+      `boxes/tool.rs`). Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the
+      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
+      Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
+      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
+      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K181) The other desktops' centring of a menu item's label (`menu.label_centring`). KDE's is
+      built: `WholePixelCentring::OddPixelBelow`, a menu item's label at `4 + floor((max(L, 20) + 1 − L) / 2)` (K181,
+      twelve fonts) (core round 57). Left: how GTK's, WinUI's and AppKit's menus place a label at an odd spare height,
+      by a capture or a recording per platform; their presets' `menu.label_centring` follows, `None` until then.
+      Crate: native-theme; size S; checked: kde-more.md K181, the tests `a_patch_states_the_menu_label_centring` and
+      `a_theme_file_states_the_menu_label_centring`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K181) iOS's and Material's centring of a menu item's label, as the 0.8.4 entry above for
+      the desktops: UIKit's and Compose's menus; `ios-13`'s and `material`'s `menu.label_centring` follows, `None`
+      until then. Crate: native-theme; size S; checked: kde-more.md K181; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
+      the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
+      code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
+      `menu.label_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K181) The iced connector does so under every preset (`widgets/marked.rs` `entry_middle`), the
+      same check as the egui-widgets entry above. Gate it on `menu.label_centring`, which kde-breeze alone states
+      (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the
+      sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K123) The other desktops' badge's icon-to-text gap (`badge.icon_text_gap`). KDE's is built
+      (core round 57; kde-more.md K123). Left: libadwaita's, WinUI's and AppKit's, where they have the widget, by a
+      capture per platform; their presets' `badge.icon_text_gap` follows, `None` until then. Crate: native-theme; size
+      S; checked: kde-more.md K123, the tests `a_patch_states_the_badge_icon_text_gap` and
+      `a_theme_file_states_the_badge_icon_text_gap`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K123) iOS's and Material's badge's icon-to-text gap, as the 0.8.4 entry above, where they
+      have the widget; `ios-13`'s and `material`'s `badge.icon_text_gap` follows. Crate: native-theme; size S;
+      checked: kde-more.md K123; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K123) The gpui connector applies KDE's badge's icon-to-text gap under every preset
+      (`widgets/badge.rs` `ICON_GAP` (gpui-component's own under `None`)); take it from `badge.icon_text_gap`, the
+      toolkit's own where it is `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site
+      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K756) The other desktops' closable tag's gap before its remove button (`tag.remove_gap`).
+      KDE's is built (core round 57; kde-more.md K756). Left: libadwaita's, WinUI's and AppKit's, where they have the
+      widget, by a capture per platform; their presets' `tag.remove_gap` follows, `None` until then. Crate:
+      native-theme; size S; checked: kde-more.md K756, the tests `a_patch_states_the_tag_remove_gap` and
+      `a_theme_file_states_the_tag_remove_gap`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K756) iOS's and Material's closable tag's gap before its remove button, as the 0.8.4 entry
+      above, where they have the widget; `ios-13`'s and `material`'s `tag.remove_gap` follows. Crate: native-theme;
+      size S; checked: kde-more.md K756; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K756) The gpui connector applies KDE's closable tag's gap before its remove button under
+      every preset (`widgets/tag.rs` `REMOVE_GAP`); take it from `tag.remove_gap`, the toolkit's own where it is
+      `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K757) The other desktops' tallest text beside which a message's icon is centred
+      (`message.icon_centred_up_to`). KDE's is built (core round 57; kde-more.md K757). Left: libadwaita's, WinUI's
+      and AppKit's, where they have the widget, by a capture per platform; their presets' `message.icon_centred_up_to`
+      follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K757, the tests
+      `a_patch_states_the_message_icon_centred_up_to` and `a_theme_file_states_the_message_icon_centred_up_to`;
+      release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K757) iOS's and Material's tallest text beside which a message's icon is centred, as the
+      0.8.4 entry above, where they have the widget; `ios-13`'s and `material`'s `message.icon_centred_up_to` follows.
+      Crate: native-theme; size S; checked: kde-more.md K757; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K757) The gpui connector applies KDE's tallest text beside which a message's icon is centred
+      under every preset (`widgets/message.rs` `ICON_CENTRED_TO`, which stops applying its 1.7 now); take it from
+      `message.icon_centred_up_to`, the toolkit's own where it is `None` (core round 57). Crate: gpui; size S;
+      checked: core round 57's field, the site `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K237) The other desktops' progress bar's label (`progress_bar.label_layout`). KDE's is
+      built: `ProgressLabelLayout::QProgressBar`, the label's box beside the groove (K237), the percent cut to a whole
+      number (K761, probe Q34) (core round 57). Left: where GTK's, WinUI's and AppKit's bars put a value's text and
+      how they round it, where they show one, by a capture or a recording per platform; their presets'
+      `progress_bar.label_layout` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K237,
+      K761, the tests `a_patch_states_the_progress_label_layout` and `a_theme_file_states_the_progress_label_layout`;
+      release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K237) iOS's and Material's progress bar's label, as the 0.8.4 entry above for the desktops:
+      UIKit's `UIProgressView` and Compose's `LinearProgressIndicator`, where they show a value; `ios-13`'s and
+      `material`'s `progress_bar.label_layout` follows, `None` until then. Crate: native-theme; size S; checked:
+      kde-more.md K237; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K237) The gpui connector lays a bar's value text by QProgressBar's rules under every preset
+      (`widgets/progress.rs` `ValueText`, `ProgressBar::show_value`). Gate it on `progress_bar.label_layout`, which
+      kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
+      core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (KDE K237) The iced connector does so under every preset (`widgets/progress_bar.rs` `WHOLE` and
+      the layout). Gate it on `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the
+      toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
+      `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
+      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
+      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.4] (KDE K178) The other desktops' check mark's reveal (`checkbox.check_reveal`). KDE's is built:
+      `MarkReveal::DrawnAlong`, the check mark drawn along its lines as it fades in (K178, K52) (core round 57). Left:
+      how GTK's, WinUI's and AppKit's check boxes bring the mark in, by a capture or a recording per platform; their
+      presets' `checkbox.check_reveal` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md
+      K178, K52, the tests `a_patch_states_the_check_reveal` and `a_theme_file_states_the_check_reveal`; release in
+      the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K178) iOS's and Material's check mark's reveal, as the 0.8.4 entry above for the desktops:
+      UIKit's and Compose's check marks; `ios-13`'s and `material`'s `checkbox.check_reveal` follows, `None` until
+      then. Crate: native-theme; size S; checked: kde-more.md K178; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K178) egui-widgets draws the check mark along its lines under every preset whose mark it
+      draws (`check_box.rs`, `marks::along`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
+      round 57), the toolkit's own where it is `None`. Crate: egui-widgets; size S; checked: core round 57's field,
+      the sites `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K178) The iced connector does so wherever a mark shape and a check fade are stated
+      (`widgets/checkbox.rs` `draw_indicator`, `widgets/mark.rs` `drawn_along`). Gate it on `checkbox.check_reveal`,
+      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: iced; size S;
+      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
+      (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
+      round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K764) The iced connector cuts a list row's highlight to whole device rows below scale 1 under
+      every preset (`widgets/row.rs` `paint_list_row`); gate the cut on the highlight's stated `clip` being
+      `PartClip::DevicePixelBox`, which kde-breeze's plain list states since core round 57 (K451, K764, K765), as its
+      table did. Crate: iced; size S; checked: core round 57's preset value, the site `prep/datums-decision.md` names
+      (W5); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K558) The gpui connector's menu places a popup at a point (`menu.rs` `at_point`, `popup_at`)
+      by KDE's global rounding under every preset; gate it on `layout.popup_placement` being
+      `PopupPlacement::GlobalRounded`, which kde-breeze alone states, the toolkit's own placement where it is `None`
+      (`prep/datums-decision.md` §7, Q1). Crate: gpui; size S; checked: the site the decision names, read on
+      `v0.8.3-gpui`; release in the sorting: 0.8.3.
 
 ### Model: a press outside an open context menu (2026-12-24)
 

@@ -373,8 +373,8 @@ pub use typography::{
     TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
-    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarNamesEnd,
-    CalendarWidget, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
+    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
     TagParts, TagWidget,
 };
 pub use widgets::{

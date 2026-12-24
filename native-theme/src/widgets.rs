@@ -81,7 +81,7 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarNamesEnd, CalendarWidget};
+pub use calendar::{BevelFrame, CalendarWidget, DateTablePlacement};
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
 pub use dialog::{DialogButtonPlaces, DialogWidget};

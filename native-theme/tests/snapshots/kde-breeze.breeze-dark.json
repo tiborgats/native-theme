@@ -265,7 +265,8 @@
     "key_repeat_interval_ms": null,
     "spin_repeat_delay_ms": 500,
     "spin_repeat_interval_ms": 150,
-    "row_reveal_extra_ms": 100
+    "row_reveal_extra_ms": 100,
+    "long_press_clicks": true
   },
   "motion_tokens": {
     "fast": {
@@ -3930,6 +3931,7 @@
     "highlight": {
       "base": {
         "stroke_inset": 0.5005,
+        "clip": "device_pixel_box",
         "margin": {
           "top": 1.0,
           "right": 1.0,
@@ -7016,6 +7018,7 @@
     "origin": "native",
     "icon_text_gap": 8.0,
     "fill_corners": 3.0,
+    "icon_centred_up_to": 37.0,
     "container": {
       "base": {
         "corners": 5.0,
@@ -7174,6 +7177,7 @@
   },
   "tag": {
     "origin": "native",
+    "remove_gap": 4.0,
     "container": {
       "base": {
         "fill": "#31363b",
@@ -7737,7 +7741,7 @@
       "mid_width": 2.0
     },
     "year_field_chars": 17.0,
-    "names_end": "centre_inside"
+    "table_placement": "k_date_table"
   },
   "rich_text": {
     "origin": "native",

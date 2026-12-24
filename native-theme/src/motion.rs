@@ -195,6 +195,14 @@ pub struct UiTimings {
     /// and 900, 333 to 371, 475 to 527 and 950 to 1052 ms after the press;
     /// K362).
     pub row_reveal_extra_ms: Option<u32>,
+    /// Whether a mouse press on a control held however long still clicks at
+    /// its release inside the control: `Some(true)` where it does, with no
+    /// time limit; `None` where no source states it (the toolkit's own
+    /// limit). Of the bundled presets only `kde-breeze` states it: Qt's push
+    /// button, tool button and check box click once at every hold of 0.1, 1,
+    /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
+    /// input, light and dark, scales 1 and 2).
+    pub long_press_clicks: Option<bool>,
 }
 
 impl UiTimings {
@@ -363,7 +371,9 @@ mod tests {
             spin_repeat_delay_ms,
             spin_repeat_interval_ms,
             row_reveal_extra_ms,
+            long_press_clicks,
         } = UiTimings::default();
+        assert_eq!(long_press_clicks, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,

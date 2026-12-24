@@ -255,7 +255,8 @@
     "key_repeat_interval_ms": null,
     "spin_repeat_delay_ms": null,
     "spin_repeat_interval_ms": null,
-    "row_reveal_extra_ms": null
+    "row_reveal_extra_ms": null,
+    "long_press_clicks": null
   },
   "motion_tokens": {
     "fast": null,
@@ -2461,6 +2462,7 @@
     "origin": "native",
     "icon_text_gap": null,
     "fill_corners": null,
+    "icon_centred_up_to": null,
     "container": {
       "base": {}
     },
@@ -2473,6 +2475,7 @@
   },
   "tag": {
     "origin": "native",
+    "remove_gap": null,
     "container": {
       "base": {}
     },
@@ -2515,7 +2518,7 @@
     "year_popup": {},
     "year_bevel": null,
     "year_field_chars": null,
-    "names_end": null
+    "table_placement": null
   },
   "rich_text": {
     "origin": "native",

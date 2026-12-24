@@ -44,8 +44,8 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget,
-    ComboBoxInteraction, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction,
+    DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
     MenuInteraction, MessageWidget, ProgressLabelLayout, RichTextWidget, SelectedEdgeFill,
     SidebarInteraction, TagWidget,
 };
@@ -1090,7 +1090,8 @@ impl LayoutPatch {
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu, of a number field's arrows and of a view's row reveal.
+    /// submenu, of a number field's arrows, of a view's row reveal and of a
+    /// long press.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1106,6 +1107,8 @@ sparse! {
         spin_repeat_interval_ms: opt u32,
         /// `row_reveal_extra_ms`.
         row_reveal_extra_ms: opt u32,
+        /// `long_press_clicks`.
+        long_press_clicks: opt bool,
     }
 }
 
@@ -1128,6 +1131,7 @@ impl TimingsPatch {
             self.spin_repeat_interval_ms,
         );
         set_some(&mut timings.row_reveal_extra_ms, self.row_reveal_extra_ms);
+        set_some(&mut timings.long_press_clicks, self.long_press_clicks);
     }
 }
 
@@ -1497,7 +1501,11 @@ widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch, icon: IconPatch }
         set {}
-        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
+        opt {
+            icon_text_gap: f32 => size,
+            fill_corners: Corners => corners,
+            icon_centred_up_to: f32 => size,
+        }
     }
 }
 
@@ -1505,7 +1513,7 @@ widget_patch! {
     ruled tag: TagWidget, TagPatch, TagRule<()> {
         parts { container: PartPatch, label: TextPatch }
         set {}
-        opt {}
+        opt { remove_gap: f32 => size }
     }
 }
 
@@ -1538,7 +1546,7 @@ widget_patch! {
             refused_day_hover_fill: Color => color,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
-            names_end: CalendarNamesEnd => none,
+            table_placement: DateTablePlacement => none,
         }
     }
 }
@@ -1859,7 +1867,7 @@ finite_without_numbers!(
     DialogPlacement,
     DialogTitlePlacement,
     HeaderLinePlacement,
-    CalendarNamesEnd,
+    DateTablePlacement,
     ListInteraction,
     SidebarInteraction,
     MenuInteraction,
@@ -2484,6 +2492,7 @@ impl Rescale {
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_gap(&mut theme.badge.icon_text_gap);
+        self.optional_gap(&mut theme.tag.remove_gap);
         if let Some(corners) = &mut theme.message.fill_corners {
             self.corners(corners);
         }

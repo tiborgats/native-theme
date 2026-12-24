@@ -123,9 +123,14 @@ pub enum ComboBoxInteraction {
     ///   the current row are the same, the pointer moving the current row;
     ///   no mark on the chosen entry, which is the current row as the list
     ///   opens.
+    /// * **The pointer leaving the open list** moves nothing: the last row it
+    ///   was over stays current, selected and lit, the list stays open,
+    ///   Return chooses that row and Down moves on from it (K760: below the
+    ///   list, beside it and above it onto the box, plain and editable, 80
+    ///   of 80 cases, light and dark, scales 1 and 2).
     ///
-    /// Not stated: whether the row stays current when the pointer leaves the
-    /// list.
+    /// Not measured: a list long enough to scroll, Escape after the pointer
+    /// left, and a release outside the list.
     QComboBox,
 }
 

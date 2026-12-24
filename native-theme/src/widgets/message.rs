@@ -28,6 +28,21 @@ pub struct MessageWidget {
     /// [`StrokeAlign`](crate::geometry::StrokeAlign) says. `None`: the
     /// radii by that rule too.
     pub fill_corners: Option<Corners>,
+    /// The tallest text, in logical pixels, beside which the icon is centred
+    /// in the content box; beside a taller text the icon stands at the
+    /// content's top plus a fixed distance. `None` where no source states it
+    /// (the toolkit's own). Under KDE (Kirigami's `InlineMessage`): the icon
+    /// is centred while the text is at most 37 high and stands 4 below the
+    /// content's top from 38 up, whatever the number of lines; only whole
+    /// heights were read, so the threshold lies somewhere from 37 to below
+    /// 38, and a text between them is not stated (kde-more.md K757: no
+    /// reading crosses, six families, light and dark, scales 1 and 2 at the
+    /// general font 10 pt, and at 8 and 13.5 pt at scale 1). Centred, the
+    /// icon 22 high stands `(c − 22) / 2` below the content's top, `c` the
+    /// larger of 32 and the text's height, an odd spare's half pixel down
+    /// (K758). Not measured: another icon size, a message with actions or a
+    /// close button, and right to left.
+    pub icon_centred_up_to: Option<f32>,
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,
     pub(crate) icon: IconRules<Option<StatusKind>>,
@@ -59,6 +74,7 @@ impl MessageWidget {
             origin,
             icon_text_gap,
             fill_corners: None,
+            icon_centred_up_to: None,
             container,
             label,
             icon,

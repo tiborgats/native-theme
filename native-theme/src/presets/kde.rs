@@ -295,7 +295,7 @@ use crate::typography::{
     FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
 };
 use crate::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
     MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
@@ -4456,6 +4456,19 @@ const MESSAGE_ICON_TEXT_GAP: f32 = 8.0;
 // inside the container of radius 5; InlineMessage.qml at kirigami v6.33.0)
 const MESSAGE_FILL_RADIUS: f32 = 3.0;
 
+/// The tallest text beside which a message's icon is centred.
+// `message.icon_centred_up_to`: kde-more.md K757 (probe Q34, measured): Kirigami's
+// `InlineMessage` centres its icon beside every text up to 37 px high and places it at the
+// content's top + 4 beside every text from 38 up, whatever the line count, light and dark, scales
+// 1 and 2; read at whole heights only, so 37 is the tallest height read centred
+const MESSAGE_ICON_CENTRED_UP_TO: f32 = 37.0;
+
+/// The space between the box a closable tag's text is laid in and its remove button.
+// `tag.remove_gap`: kde-more.md K756 (probe Q34, measured): Kirigami's `Chip` starts the remove
+// button's box 4 after the text's box, the advance rounded up to a whole logical px, 40 of 40
+// closable readings, light and dark, scales 1 and 2 (its `spacing` 4)
+const TAG_REMOVE_GAP: f32 = 4.0;
+
 /// A tag's padding, from the line's inner edge.
 // kde-more.md K122, settled 2026-12-15: top 4, right 7, bottom 4, left 7 for a tag with no icon
 // and no remove button (controls/Chip.qml at kirigami v6.33.0); measured (`quick_light.png`)
@@ -6718,9 +6731,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overlay_dialog_placement: Some(OverlayDialogPlacement::RoundedHalfUp),
         // kde-more.md K215, K448 (measured: the brush filled to the pen's centre line, scales 1
         // and 2 and 2 to 0.2), K389, K388, K393 to K398 (measured: below 1 Qt's thin pen, one
-        // device pixel on floor(s × c) at alpha s aliased, at 0.9 to 0.2), K252 (measured: an
-        // aliased pen at 1, 1.25, 1.5 and 2), K409 (the widget's device span below 1): Qt's
-        // raster paint engine under Breeze
+        // device pixel on floor(s × c) at alpha s aliased, at 0.9 to 0.2), K252, K164 (measured:
+        // an aliased pen at 1, 1.25, 1.5 and 2 on the device pixels whose centre lies in the
+        // half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K386, K508
+        // (measured: an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5)), K409, K413
+        // (the widget's device span below 1, fills and pens), K36, K42 (marks: square ends, the
+        // mitre cut at 2): Qt's raster paint engine under Breeze
         raster_rule: Some(RasterRule::QtRaster),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
@@ -6806,6 +6822,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
             spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
             row_reveal_extra_ms: Some(ROW_REVEAL_EXTRA_MS),
+            // kde-more.md K759 (probe Q34, real X input, measured): a press held 0.1 to 10 s and
+            // released inside clicks once, 96 of 96 holds of a push button, a tool button and a
+            // check box
+            long_press_clicks: Some(true),
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -9185,11 +9205,18 @@ fn list(
     };
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
     // that draw one.
+    // The list's highlight clipped to its box as whole device pixels: kde-more.md K451 (probe G9:
+    // the painter's clip the row less its margin, logical (1, 73, 194, 22) of the viewport,
+    // K765), K764 (recomputed from K451's 16 recordings at 0.5 to 2, light and dark:
+    // `qt_clip_rect`'s one rounding, halves away from zero, gives all 64 box edges)
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
-        .base([PartProp::Margin(Edges::symmetric(
-            LIST_ROW_MARGIN_VERTICAL,
-            LIST_ROW_MARGIN_HORIZONTAL,
-        ))])
+        .base([
+            PartProp::Margin(Edges::symmetric(
+                LIST_ROW_MARGIN_VERTICAL,
+                LIST_ROW_MARGIN_HORIZONTAL,
+            )),
+            PartProp::Clip(PartClip::DevicePixelBox),
+        ])
         // A table's highlight covers the whole cell with square corners: Breeze insets a
         // `QListView`'s and a `QTreeView`'s by `itemViewItemMargins` and a `QTableView`'s by none
         // (spec §5, the list's `row` and `highlight`; breezestyle.cpp at breeze f0b1d75); measured,
@@ -11819,9 +11846,11 @@ fn dialog(
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
-    // kde-more.md K269 (4), K334 (4), K405 (measured): the title beside the close button's box 34
-    // high stands `ceil((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
-    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes, 18 to 35 high, at 1)
+    // kde-more.md K269 (4), K334 (4), K405, K753, K754 (measured): the title `h` high beside the
+    // close button's box 34 high stands `r((34 − h) / 2)` below its top, `ceil((34 − ceil(h)) /
+    // 2)` alike, a whole logical pixel, the odd one above (25 high: y 13, 5 above and 4 below, at
+    // scales 1 and 2; seven title sizes, 18 to 35 high, at 1; whole heights 18 to 33 at 1, 1.25
+    // and 1.5, 216 of 216, and fractional ones 24.2 to 30.7, 432 of 432, light and dark)
     dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
     dialog
 }
@@ -12565,11 +12594,13 @@ fn calendar(
         mid_width,
     ));
     calendar.year_field_chars = Some(CALENDAR_YEAR_FIELD_CHARS);
-    // `calendar.names_end`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and above
-    // the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S + c −
-    // 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 (measured: below 1 floor(fma(s, c − 1, s × (x0
-    // + S))), at 0.9 to 0.5)
-    calendar.names_end = Some(CalendarNamesEnd::CentreInside);
+    // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
+    // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +
+    // c − 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 to K387 (measured: below 1 each names' cell
+    // an aliased drawRect under the scale's transform, the last column floor(fma(s, c − 1, s × (x0
+    // + S))), at 0.9 to 0.5), K424, K425 (the line under the names below 0.5), K484 to K487
+    // (measured: 7 rows of H / 7)
+    calendar.table_placement = Some(DateTablePlacement::KDateTable);
     calendar
 }
 
@@ -12791,6 +12822,7 @@ fn message(
         Some(MESSAGE_ICON_TEXT_GAP),
     );
     message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
+    message.icon_centred_up_to = Some(MESSAGE_ICON_CENTRED_UP_TO);
     message
 }
 
@@ -12869,7 +12901,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
             WidgetState::PRESSED,
         ],
     );
-    TagWidget::new(
+    let mut tag = TagWidget::new(
         WidgetOrigin::Native,
         container,
         RuleBuilder::new(text)
@@ -12879,7 +12911,9 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
                 [TextProp::Color(c.disabled_text)],
             )
             .build(),
-    )
+    );
+    tag.remove_gap = Some(TAG_REMOVE_GAP);
+    tag
 }
 
 /// Kirigami's `Badge`: a pill (radius half the height, for one line) in the message's line and fill

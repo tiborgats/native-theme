@@ -16768,7 +16768,7 @@ reason = "partly: the line under the weekday names (a pen of 1 centred on y 23) 
 
 [[not_taken]]
 row = "KDE K243"
-reason = "partly: the keys held, the selection on a step, Ctrl's step of 10, the parts of a notch adding up and Qt Quick's own timing are behaviour for the connectors' number fields, no field; the delay, the interval and the wheel are the entries KDE K243"
+reason = "partly: the keys held, the selection on a step, Ctrl's step of 10, the parts of a notch adding up and Qt Quick's own timing are behaviour for the connectors' number fields (since core round 57 Qt Widgets' stated by input.interaction, the entries KDE K264 and K270; Qt Quick's not taken); the delay, the interval and the wheel are the entries KDE K243"
 
 [[not_taken]]
 row = "KDE K245"
@@ -16776,7 +16776,7 @@ reason = "partly: the theme states the hinted offsets only where the context tel
 
 [[not_taken]]
 row = "KDE K246"
-reason = "partly: the mirrored per-side values are the left-to-right entries swapped by ThemeContext.direction (one shown, the entry KDE K246); that a text field's text keeps to its own direction, how a slider's keys and a tree's arrows go, and the glyphs that do not turn have no field (the row's UNSTATED); Qt Quick's differences are not taken"
+reason = "partly: the mirrored per-side values are the left-to-right entries swapped by ThemeContext.direction (one shown, the entry KDE K246); that a text field's text keeps to its own direction (since core round 57 stated by input.interaction, the entries KDE K264), how a slider's keys and a tree's arrows go, and the glyphs that do not turn have no field (the row's UNSTATED); Qt Quick's differences are not taken"
 
 [[not_taken]]
 row = "KDE K247"
@@ -19347,9 +19347,6 @@ reason = "no value of its own: Qt's text lines are whole logical pixels at every
 row = "KDE K177"
 reason = "no field: which keys press a button, a check box or a segment (Space and Select; Enter and Return only on an autoDefault QPushButton) is keyboard behaviour for the connectors, not a value of the theme"
 
-[[not_taken]]
-row = "KDE K178"
-reason = "no field: the check mark drawn along its path and faded in with the check fill, and the partial mark's squares shown only at the end, are the connectors' drawing of the indicator's transition (entries KDE K52, K53), not a value of the theme"
 
 [[not_taken]]
 row = "KDE K179"
@@ -19371,9 +19368,6 @@ reason = "no field: the close buttons' icons are loaded by name (dialog-close, w
 row = "KDE K216"
 reason = "partly: window.frame's inner rectangle in KWin was not read, so its alignment is not entered from this row; the nine other parts are the entries KDE K216"
 
-[[not_taken]]
-row = "KDE K264"
-reason = "no field: the model holds no key behaviour; Escape in a text field going to its parent and closing a dialog at once is the connectors' behaviour"
 
 # kde-more.md K265's right-to-left hover, ruled 2026-12-22
 
@@ -19698,7 +19692,7 @@ source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 p
 
 [[not_taken]]
 row = "KDE K266"
-reason = "partly: no field: a lower button in a higher row stays its own height, centred, the odd pixel below (ToolbarWidget holds no placement); the heights at the other fonts are the label's line + 12, the line being the reader's (K174); the parts at the default font are the entries KDE K266"
+reason = "partly: no field: a lower button in a higher row stays its own height (since core round 57 its place, centred with the odd pixel below, is toolbar.item_centring, the entries KDE K266); the heights at the other fonts are the label's line + 12, the line being the reader's (K174); the parts at the default font are the entries KDE K266"
 
 [[entry]]
 row = "KDE K267"
@@ -20053,7 +20047,7 @@ source = "kde-more.md K267 (extended, dark): a focused view's hover box, the fil
 
 [[not_taken]]
 row = "KDE K267"
-reason = "partly: no field: with a 16 px leading icon the rectangle's leading line at the cell + 24, past the icon, follows from the box a connector gives the part (list.item_focus's margin is the entry); which item is current, a Tab into a list with no current index making row 0 current and unselected, a click making its row current and selected, is behaviour; a lone framed QListView reading frameWidth() 0 is Qt's layout, not a value; the rectangle's look is the entries KDE K267"
+reason = "partly: no field: with a 16 px leading icon the rectangle's leading line at the cell + 24, past the icon, follows from the box a connector gives the part (list.item_focus's margin is the entry); which item is current, a Tab into a list with no current index making row 0 current and unselected, a click making its row current and selected, is behaviour (since core round 57 stated by list.interaction, the entries KDE K267); a lone framed QListView reading frameWidth() 0 is Qt's layout, not a value; the rectangle's look is the entries KDE K267"
 
 [[entry]]
 row = "KDE K268"
@@ -20313,11 +20307,8 @@ reason = "partly: the 256-value function itself is not a value of the preset: th
 
 [[not_taken]]
 row = "KDE K269"
-reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it; since core round 56 stated by calendar.names_end, the entries KDE K334), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button (since core round 54 stated by dialog.title_placement, the entries KDE K754) are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
+reason = "no field: where the calendar's names' ground and line end at scale 1 and 3 (the design's predicate, the left edge x0 in it; since core round 56 stated by calendar.table_placement, the entries KDE K334), the dialog's place in its parent (Math.round((parent - size) / 2), the half up; since core round 44 stated by layout.overlay_dialog_placement, the entries KDE K412) and the header title's odd pixel above beside the close button (since core round 54 stated by dialog.title_placement, the entries KDE K754) are behaviour of the connectors' calendars and dialogs; the model holds no such placement (kde-more.md K269's crate column)"
 
-[[not_taken]]
-row = "KDE K270"
-reason = "no field: the model holds no key behaviour and no number field; a spin box ignoring Escape, its dialog closing on the first press and committing a typed, uncommitted value as it closes, are the connectors' behaviour"
 
 [[not_taken]]
 row = "KDE K271"
@@ -21168,7 +21159,7 @@ source = "kde-more.md K278 (2): in an inactive window the tool button's icon is 
 
 [[not_taken]]
 row = "KDE K278"
-reason = "partly: no field: the FlatList face's leading line at the cell + 24, past the 16 px icon, follows from the box a connector gives the part (sidebar.item_focus's margin is the entry; the_sidebar_s_focus_rectangle_lies_where_k278_measured_it); the page list always having a current, selected item is behaviour; the InsetGrouped list names no KDE widget and was not measured; in the inactive window the two 1 px columns left of the first button (#b9bbbd / #535659 to #c6c8c9 / #4c4e51) have no field; the rest is the entries KDE K278"
+reason = "partly: no field: the FlatList face's leading line at the cell + 24, past the 16 px icon, follows from the box a connector gives the part (sidebar.item_focus's margin is the entry; the_sidebar_s_focus_rectangle_lies_where_k278_measured_it); the page list always having a current, selected item is behaviour (since core round 57 stated by sidebar.interaction, the entries KDE K278); the InsetGrouped list names no KDE widget and was not measured; in the inactive window the two 1 px columns left of the first button (#b9bbbd / #535659 to #c6c8c9 / #4c4e51) have no field; the rest is the entries KDE K278"
 
 [[entry]]
 row = "KDE B21"
@@ -22019,7 +22010,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "layout.raster_rule"
 value = "qt_raster"
-source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K252 (scales 1, 1.25, 1.5 and 2, light and dark: an aliased pen of 1 on the device pixels whose centre lies in its logical box times s, 128 of 128)"
+source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d: the underlines, tick marks, separator, expander line and table grid by that rule at 0.9 to 0.2), K409 (probe P21f: a widget's device span r(s x) to r(s (x + w)) − 1, 894 of 896), K413 (probe P21f: every drawn row of a combo box inside its device span), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128: an aliased pen of 1 on the logical row Y from x0 to x1 on the device pixels whose centre lies in the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)], at 1 the row Y and the columns x0 to x1 alone: 10 pt tab 0's row 26, columns 114 to 141), K164 (scale 2: device rows 51 and 52, columns 227 to 282), K386 and K508 (an aliased rectangle's fill floor(l + 0.5) to floor(r − 0.5), its pens floor(l) and floor(r)), K36, K42 (marks: square ends, the mitre cut at twice the width) (core round 57: review 56, M1 and S1; W1)"
 
 [[entry]]
 row = "KDE K252"
@@ -22028,7 +22019,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "layout.raster_rule"
 value = "qt_raster"
-source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128); K388's, K389's and K393's to K398's rows name no scheme"
+source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K413, K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128, on the half-open box (s (x0 − 1/2), s (x1 + 1/2)] × (s (Y − 1/2), s (Y + 1/2)]), K164 (scale 2), K386, K508, K36, K42 (as the light entry); K388's, K389's and K393's to K398's rows name no scheme"
 
 # kde-more.md K251, K257, K258: Qt's QFontMetrics for a control's size (0.8.3 core round 56)
 
@@ -22059,7 +22050,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "typography.mnemonic_line"
 value = "qt_band"
-source = "kde-more.md K667 to K673 (probe QU: the band w thick at min(ceil(underlinePos), descent − w) below the unrounded baseline, 9856 sweep images and 160 widget lines; its rows antialiased on a title, solid elsewhere, K668; its columns int(x) to int(x + advance), K669; lineWidth from post.underlineThickness, 245 of 245 face sizes, K672; scales 1, 1.25, 1.5 and 2), K708 to K710 (probe Q26: the cuts at a push button's and a label's rect)"
+source = "kde-more.md K707 to K710 (probe Q26, the light scheme at scales 1 and 2: the rule of K667 to K673, the cuts at a push button's rect less 2 a side, K708, and at a label's rect, K709, K710; the push button's cut not read at 1.25 and 1.5), K667 to K673 (probe QU, the dark scheme alone, at scales 1, 1.25, 1.5 and 2: the band w thick at min(ceil(underlinePos), descent − w) below the unrounded baseline, its rows antialiased on a title and solid elsewhere, its columns int(x) to int(x + advance), lineWidth from post.underlineThickness); K674 (6) names the light scheme not measured by QU"
 
 [[entry]]
 row = "KDE K667"
@@ -22068,27 +22059,27 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "typography.mnemonic_line"
 value = "qt_band"
-source = "kde-more.md K667 to K673 and K708 to K710 (as the light entry); K671 reads the band's rows in K612's colours, #f2f2f2 / #33363a on #292c30; the rows name no other scheme"
+source = "kde-more.md K667 to K673 (probe QU, the dark scheme, scales 1, 1.25, 1.5 and 2: 9856 sweep images and 160 widget lines; K671 reads the band's rows in K612's colours, #f2f2f2 / #33363a on #292c30); the push button's and the label's cuts, K708 to K710, read in the light scheme alone"
 
-# kde-more.md K269 (1), K334 (1), K356, K357, K383: the date table's names' end on device pixels (0.8.3 core round 56)
+# kde-more.md K269 (1), K334 (1), K356, K357, K383 to K387, K424, K425, K484 to K487: the date table on device pixels (0.8.3 core rounds 56 and 57)
 
 [[entry]]
 row = "KDE K334"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "calendar.names_end"
-value = "centre_inside"
-source = "kde-more.md K269 (1) (thirteen tables 284 to 300 wide at x0 0 to 240, scale 1, light: the last painted device column by j + 0.5 <= s × E, E = x0 + S + c − 0.5, 13 of 13), K334 (1) (77 of 78 readings at scales 1 to 3, the miss at 3 left to right, a floating tie), K356 (the rule at 1, 1.25 and 1.5, both directions), K357 (1.25 and 1.5, both directions: the ends on device columns 353 and 424), K383 (below 1: floor(fma(s, c − 1, s × (x0 + S))), 885 of 885 at 0.9 to 0.5)"
+at = "calendar.table_placement"
+value = "k_date_table"
+source = "kde-more.md K269 (1) (thirteen tables 284 to 300 wide at x0 0 to 240, scale 1, light: the last painted device column by j + 0.5 <= s × E, E = x0 + S + c − 0.5, 13 of 13), K334 (1) (77 of 78 readings at scales 1 to 3, the miss at 3 left to right, a floating tie), K356 (the rule at 1, 1.25 and 1.5, both directions), K357 (1.25 and 1.5, both directions: the ends on device columns 353 and 424), K383 to K387 (below 1: each names' cell an aliased drawRect under the scale's transform, the last column floor(fma(s, c − 1, s × (x0 + S))), 885 of 885 at 0.9 to 0.5), K424, K425 (the line under the names on floor(s × (top + H / 7 − 1)), 0.4 to 0.2), K484 to K487 (seven rows of H / 7, 264 of 264 runs) (core round 57, W2)"
 
 [[entry]]
 row = "KDE K334"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "calendar.names_end"
-value = "centre_inside"
-source = "kde-more.md K334 (1) (dark at scale 1 reproduces K269's light ends in all 13 + 6 cases), K356 (dark right to left at 1.25 and 1.5), K357 (1.25 and 1.5, light and dark, both directions), K383 (P18's 572 readings below 1, light and dark)"
+at = "calendar.table_placement"
+value = "k_date_table"
+source = "kde-more.md K334 (1) (dark at scale 1 reproduces K269's light ends in all 13 + 6 cases), K356 (dark right to left at 1.25 and 1.5), K357 (1.25 and 1.5, light and dark, both directions), K383 (P18's 572 readings below 1, light and dark), K484 to K487 (as the light entry; the rows name no scheme)"
 
 # kde-more.md K753, K754: the dialog title beside the close button (0.8.3 core round 56)
 
@@ -22109,3 +22100,293 @@ scheme = "dark"
 at = "dialog.title_placement"
 value = "rounded_half_up"
 source = "kde-more.md K753 and K754 (probe Q33, scales 1, 1.25 and 1.5, light and dark: the title beside the close button, 34 high at y 8, at 8 + floor((34 - h) / 2 + 0.5), the same as 8 + ceil((34 - ceil(h)) / 2), 216 of 216 at whole heights and 432 of 432 at fractional ones; ceil on the fractional h 312 of 432), K269 (4) and K334 (4) (scales 1 and 2, whole heights)"
+
+# kde-more.md K267 to K764: the interaction, placement and Q34 datums (0.8.3 core round 57)
+
+[[entry]]
+row = "KDE K267"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.interaction"
+value = "qt_item_view"
+source = "kde-more.md K267, K271 to K277, K285 to K298, K300 to K303, K348, K349, K354, K361 to K364, K444, K466 to K469, K474 (Qt's item views' current item and keys), K549, K550, K537, K500 to K502, K504 to K508, K538 to K554 (a press paired with its release), K569 (the tall row by Ctrl+End); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N1)"
+
+[[entry]]
+row = "KDE K267"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.interaction"
+value = "qt_item_view"
+source = "kde-more.md K267, K271 to K277, K285 to K298, K300 to K303, K348, K349, K354, K361 to K364, K444, K466 to K469, K474 (Qt's item views' current item and keys), K549, K550, K537, K500 to K502, K504 to K508, K538 to K554 (a press paired with its release), K569 (the tall row by Ctrl+End); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N1)"
+
+[[entry]]
+row = "KDE K278"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.interaction"
+value = "k_page_view"
+source = "kde-more.md K278, K537, K549, K360 (Enter and Return activate and leave it unselected, Space selects again), K301 (KPageView's list); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N2)"
+
+[[entry]]
+row = "KDE K278"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "k_page_view"
+source = "kde-more.md K278, K537, K549, K360 (Enter and Return activate and leave it unselected, Space selects again), K301 (KPageView's list); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N2)"
+
+[[entry]]
+row = "KDE K555"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.interaction"
+value = "q_menu"
+source = "kde-more.md K555 to K578, K629 to K636, K642 (QMenu's keys and pointer), K630 (right to left); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N3)"
+
+[[entry]]
+row = "KDE K555"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.interaction"
+value = "q_menu"
+source = "kde-more.md K555 to K578, K629 to K636, K642 (QMenu's keys and pointer), K630 (right to left); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N3)"
+
+[[entry]]
+row = "KDE K185"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.interaction"
+value = "q_combo_box"
+source = "kde-more.md K185 (QComboBox's keys, closed and open, plain and editable), K132 (the open list's one current row), K760 (probe Q34, real X input, light and dark, scales 1 and 2: the row stays current when the pointer leaves the list, 80 of 80 cases); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N4)"
+
+[[entry]]
+row = "KDE K185"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "q_combo_box"
+source = "kde-more.md K185 (QComboBox's keys, closed and open, plain and editable), K132 (the open list's one current row), K760 (probe Q34, real X input, light and dark, scales 1 and 2: the row stays current when the pointer leaves the list, 80 of 80 cases); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N4)"
+
+[[entry]]
+row = "KDE K264"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K264 (Escape in a text field goes to its parent), K270 (a spin box ignores Escape), K243 (a spin box's keys, ends and selection), K246 (the text side); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N5)"
+
+[[entry]]
+row = "KDE K264"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K264 (Escape in a text field goes to its parent), K270 (a spin box ignores Escape), K243 (a spin box's keys, ends and selection), K246 (the text side); a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N5)"
+
+[[entry]]
+row = "KDE K270"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K270 (a spin box ignoring Escape, its dialog closing on the first press and committing a typed value), K264; a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N5)"
+
+[[entry]]
+row = "KDE K270"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K270 (a spin box ignoring Escape, its dialog closing on the first press and committing a typed value), K264; a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N5)"
+
+[[entry]]
+row = "KDE K503"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "timings.row_reveal_extra_ms"
+value = 100
+source = "kde-more.md K503 (probe Q6: about 350, 500 and 1000 ms at double-click intervals of 250, 400 and 900, the interval plus 100 on Qt's coarse timer), K362; a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N6)"
+
+[[entry]]
+row = "KDE K503"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "timings.row_reveal_extra_ms"
+value = 100
+source = "kde-more.md K503 (probe Q6: about 350, 500 and 1000 ms at double-click intervals of 250, 400 and 900, the interval plus 100 on Qt's coarse timer), K362; a behaviour of the toolkit, the same datum in both schemes, each row's scheme as it names it (core round 57, N6)"
+
+[[entry]]
+row = "KDE K759"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "timings.long_press_clicks"
+value = true
+source = "kde-more.md K759 (probe Q34, real X input, light and dark, scales 1 and 2: a push button, a tool button and a check box held 0.1, 1, 3 and 10 s and released inside clicked once, 96 of 96) (core round 57, N7)"
+
+[[entry]]
+row = "KDE K759"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "timings.long_press_clicks"
+value = true
+source = "kde-more.md K759 (probe Q34, real X input, light and dark, scales 1 and 2: a push button, a tool button and a check box held 0.1, 1, 3 and 10 s and released inside clicked once, 96 of 96) (core round 57, N7)"
+
+[[entry]]
+row = "KDE K266"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.item_centring"
+value = "odd_pixel_below"
+source = "kde-more.md K266 (an item 29 high at y 8 in the row of 34 from y 6, one 33 high at y 6, the icon button at y 7 in 37; scales 1 and 2: the top plus floor((H − h) / 2)); a placement, the same datum in both schemes, each row's scheme as it names it (core round 57, N8)"
+
+[[entry]]
+row = "KDE K266"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.item_centring"
+value = "odd_pixel_below"
+source = "kde-more.md K266 (an item 29 high at y 8 in the row of 34 from y 6, one 33 high at y 6, the icon button at y 7 in 37; scales 1 and 2: the top plus floor((H − h) / 2)); a placement, the same datum in both schemes, each row's scheme as it names it (core round 57, N8)"
+
+[[entry]]
+row = "KDE K181"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.label_centring"
+value = "odd_pixel_below"
+source = "kde-more.md K181 (a menu item's label at 4 + floor((max(L, 20) + 1 − L) / 2), twelve fonts at scale 1); a placement, the same datum in both schemes, each row's scheme as it names it (core round 57, N9)"
+
+[[entry]]
+row = "KDE K181"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.label_centring"
+value = "odd_pixel_below"
+source = "kde-more.md K181 (a menu item's label at 4 + floor((max(L, 20) + 1 − L) / 2), twelve fonts at scale 1); a placement, the same datum in both schemes, each row's scheme as it names it (core round 57, N9)"
+
+[[entry]]
+row = "KDE K123"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "badge.icon_text_gap"
+value = 4.0
+source = "kde-more.md K123: the icon at the label's size, 4 to the text (controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0) (core round 57, N10)"
+
+[[entry]]
+row = "KDE K123"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "badge.icon_text_gap"
+value = 4.0
+source = "kde-more.md K123: the icon at the label's size, 4 to the text (controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0) (core round 57, N10)"
+
+[[entry]]
+row = "KDE K756"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tag.remove_gap"
+value = 4.0
+source = "kde-more.md K756 (probe Q34, Kirigami's Chip, Noto Sans 10, light and dark, scales 1 and 2: the remove button's box 4 after the text's box, the advance rounded up to a whole logical px, 40 of 40 closable readings; spacing 4) (core round 57, N11)"
+
+[[entry]]
+row = "KDE K756"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tag.remove_gap"
+value = 4.0
+source = "kde-more.md K756 (probe Q34, Kirigami's Chip, Noto Sans 10, light and dark, scales 1 and 2: the remove button's box 4 after the text's box, the advance rounded up to a whole logical px, 40 of 40 closable readings; spacing 4) (core round 57, N11)"
+
+[[entry]]
+row = "KDE K757"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "message.icon_centred_up_to"
+value = 37.0
+source = "kde-more.md K757, K758 (probe Q34, Kirigami's InlineMessage, light and dark, scales 1 and 2: the icon centred beside every text at most 37 high and at the content's top + 4 beside every text from 38 up, whatever the line count; read at whole heights only, so 37 is the tallest height read centred) (core round 57, N12)"
+
+[[entry]]
+row = "KDE K757"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "message.icon_centred_up_to"
+value = 37.0
+source = "kde-more.md K757, K758 (probe Q34, Kirigami's InlineMessage, light and dark, scales 1 and 2: the icon centred beside every text at most 37 high and at the content's top + 4 beside every text from 38 up, whatever the line count; read at whole heights only, so 37 is the tallest height read centred) (core round 57, N12)"
+
+[[entry]]
+row = "KDE K237"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.label_layout"
+value = "q_progress_bar"
+source = "kde-more.md K237 (QProgressBar's label in a box beside the groove, as wide as the wider of the text and 100%, the groove shorter), K761 (probe Q34, light and dark, scales 1 and 2: the percent cut to a whole number, 192 of 192 bars); a layout, the same datum in both schemes, each row's scheme as it names it (core round 57, N13)"
+
+[[entry]]
+row = "KDE K237"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.label_layout"
+value = "q_progress_bar"
+source = "kde-more.md K237 (QProgressBar's label in a box beside the groove, as wide as the wider of the text and 100%, the groove shorter), K761 (probe Q34, light and dark, scales 1 and 2: the percent cut to a whole number, 192 of 192 bars); a layout, the same datum in both schemes, each row's scheme as it names it (core round 57, N13)"
+
+[[entry]]
+row = "KDE K178"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.check_reveal"
+value = "drawn_along"
+source = "kde-more.md K178 (light, scale 1: the check mark drawn along its lines as it fades in with the fill; the partial mark only at the end), K52 (the indicator's fade) (core round 57, N14)"
+
+[[entry]]
+row = "KDE K178"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.check_reveal"
+value = "drawn_along"
+source = "kde-more.md K178 (read in the light scheme at scale 1; the dark scheme not measured for the drawing along, K318 reads the unchecking), K52 (the indicator's fade) (core round 57, N14)"
+
+[[entry]]
+row = "KDE K764"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.highlight(HOVER).clip"
+value = "device_pixel_box"
+source = "kde-more.md K451 (probe G9, QListView 200 x 160, the hovered row 3, light and dark at 0.5 to 2: the painter's clip the row less its margin), K765 (that clip (1, 73, 194, 22) of the viewport in all 16 recordings), K764 (recomputed: qt_clip_rect's one rounding, halves away from zero, gives all 64 box edges) (core round 57, W5)"
+
+[[entry]]
+row = "KDE K764"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.highlight(HOVER).clip"
+value = "device_pixel_box"
+source = "kde-more.md K451 (probe G9, QListView 200 x 160, the hovered row 3, light and dark at 0.5 to 2: the painter's clip the row less its margin), K765 (that clip (1, 73, 194, 22) of the viewport in all 16 recordings), K764 (recomputed: qt_clip_rect's one rounding, halves away from zero, gives all 64 box edges) (core round 57, W5)"

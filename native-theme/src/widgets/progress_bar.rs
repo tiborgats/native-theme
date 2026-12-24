@@ -60,7 +60,11 @@ pub enum ProgressLabelLayout {
     /// without a value keeps the box's room empty; a busy bar and a vertical
     /// one have no box, the groove the whole length.
     ///
-    /// Not stated: how the percent is rounded to a whole number.
+    /// The percent is cut to a whole number, never rounded: 335 of 1000
+    /// shows 33 %, 999 of 1000 99 %, 5 of 1000 0 % (K761: the text and the
+    /// drawing alike, 192 of 192 bars pixel-equal to the floored text's,
+    /// light and dark, scales 1 and 2). Not measured: a value below the
+    /// minimum, other formats than the percent, and an inverted bar.
     QProgressBar,
 }
 

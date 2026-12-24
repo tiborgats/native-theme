@@ -1304,20 +1304,20 @@ fn a_patch_states_the_raster_rule() {
     );
 }
 
-/// `calendar.names_end`: kde-breeze states it (K269 (1), K334 (1), K356, K357), every other
-/// preset states none, a preset that states none takes it from a patch, and a patch that states
-/// nothing, or the calendar's colours alone, leaves it.
+/// `calendar.table_placement`: kde-breeze states it (K269 (1), K334 (1), K356, K357, K383 to
+/// K387, K484 to K487), every other preset states none, a preset that states none takes it from a
+/// patch, and a patch that states nothing, or the calendar's colours alone, leaves it.
 #[test]
-fn a_patch_states_the_calendar_names_end() {
-    use crate::widgets::CalendarNamesEnd;
+fn a_patch_states_the_calendar_table_placement() {
+    use crate::widgets::DateTablePlacement;
     assert_eq!(
-        patched([]).calendar.names_end,
-        Some(CalendarNamesEnd::CentreInside)
+        patched([]).calendar.table_placement,
+        Some(DateTablePlacement::KDateTable)
     );
     for &preset in Preset::ALL {
         if preset != Preset::KdeBreeze {
             let theme = Theme::preset(preset).resolve_current();
-            assert_eq!(theme.calendar.names_end, None, "{preset:?}");
+            assert_eq!(theme.calendar.table_placement, None, "{preset:?}");
         }
     }
     let adwaita = |patch: ThemePatch| {
@@ -1325,7 +1325,7 @@ fn a_patch_states_the_calendar_names_end() {
             .with_patch(patch)
             .resolve_current()
             .calendar
-            .names_end
+            .table_placement
     };
     assert_eq!(adwaita(ThemePatch::new()), None);
     assert_eq!(
@@ -1337,12 +1337,12 @@ fn a_patch_states_the_calendar_names_end() {
     );
     assert_eq!(
         adwaita(
-            ThemePatch::new().widget_rules(
-                WidgetPatchMap::new()
-                    .calendar(CalendarPatch::new().names_end(CalendarNamesEnd::CentreInside))
-            )
+            ThemePatch::new()
+                .widget_rules(WidgetPatchMap::new().calendar(
+                    CalendarPatch::new().table_placement(DateTablePlacement::KDateTable)
+                ))
         ),
-        Some(CalendarNamesEnd::CentreInside)
+        Some(DateTablePlacement::KDateTable)
     );
 }
 
@@ -1592,6 +1592,30 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().checkbox(
         CheckboxPatch::new().check_reveal(crate::MarkReveal::DrawnAlong),
     ))
+}
+
+a_patch_states! {
+    /// `tag.remove_gap` (K756): the message's gap alone states no remove gap.
+    a_patch_states_the_tag_remove_gap:
+    tag.remove_gap = 4.0;
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(6.0)));
+    widgets(WidgetPatchMap::new().tag(TagPatch::new().remove_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `message.icon_centred_up_to` (K757): the message's gap alone states no height.
+    a_patch_states_the_message_icon_centred_up_to:
+    message.icon_centred_up_to = 37.0;
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(6.0)));
+    widgets(WidgetPatchMap::new().message(MessagePatch::new().icon_centred_up_to(37.0)))
+}
+
+a_patch_states! {
+    /// `timings.long_press_clicks` (K759): the row reveal's extra alone states none.
+    a_patch_states_the_long_press_clicks:
+    timings.long_press_clicks = true;
+    ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
+    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true))
 }
 
 /// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
