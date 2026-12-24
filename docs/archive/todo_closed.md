@@ -7884,3 +7884,26 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       iced's own (the blink restarting at each change of text, cursor or focus). Tests
       `a_held_key_blinks_until_it_repeats`, `a_held_key_blinks_the_fields_caret_until_it_repeats`,
       `no_typing_stated_leaves_the_clock_alone`.
+- [x] [error 0.8.3] (limits, 2026-12-23: On `tiny-skia` the pixels a box's edge crosses are covered in
+      quarters) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: On `tiny-skia` the
+      pixels a box's edge crosses are covered in quarters. tiny-skia 0.11.4 anti-aliases a path by 4 samples
+      a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so an edge's pixel is mixed by its
+      cover taken to a quarter, not by its area: a fill's edge covering 7/8 of a pixel over white is drawn
+      110 where 85.25 is right, and the hovered Primary button, its edges at eighths of a pixel, misses the
+      8x truth by a mean of 19.8 steps of 255 on its edge. A straight side on a whole logical pixel lies on a
+      quarter of a physical one at 1.25, 1.5, 1.75 and 2, where the rule is exact (computed, not drawn); a
+      round corner's arc is not. The way in the connector's reach, not tried: the edge's pixels drawn as
+      cells of their computed cover, as the shadow's cells are (`shadow.rs` `Grid::of`). Crate: iced; size L;
+      checked: reviews/iced-44-looks-truth.md; tiny-skia 0.11.4 `src/scan/path_aa.rs`; iced_tiny_skia 0.14.1
+      `engine.rs`; not drawn on `wgpu` nor against Breeze; release in the sorting: 0.8.3. Entered for 0.8.3,
+      the KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written
+      down (the rationale's C13); the cells are that trial's first candidate.
+  *Closed 2026-12-25, built (iced round 50, item 2; the datums decision's section 12):* where the window's scale is
+      stated with Qt's raster rule, the quads Qt's raster path still left are cells of their exact cover
+      (`paint.rs` `round_cells`: a per-side line round its corners and a line laid as one with its fill, at rest and
+      fading alike, the line never through a fading fill; `own_part` with the fill's rounded corners: a per-side line
+      that runs round none of them). Left to iced's quads: the parts Qt Quick's scene graph draws (not Qt's raster
+      engine; K269 measured its own anti-aliasing), a per-side line that runs round no rounded corner over an inner
+      shadow, and, under no raster rule, iced's own drawing (the README's Limits keep the row). Test
+      `a_line_round_its_corners_is_laid_as_cells_of_its_exact_cover` (tiny-skia, scale 1.1, an edge pixel 0.9 covered
+      within a step, at rest and at half opacity).

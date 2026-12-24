@@ -1551,7 +1551,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   at a scale of 1.25, 1.5, 1.75 or 2 lies on a quarter, where that is exact
   (computed, not drawn), but a round corner's rim, and a side at an eighth
   of a pixel, miss the area's mix, the hovered Primary button by a mean of
-  19.8 steps of 255 on its edge with its sides at eighths.
+  19.8 steps of 255 on its edge with its sides at eighths. Where the
+  window's scale is stated with Qt's raster rule (`window_scale_ruled`,
+  kde-breeze), the parts this crate paints itself lay their fills and lines
+  as Qt's raster engine paints them or as cells of their exact cover, on
+  both renderers: what is left to iced's quads there is the parts Qt
+  Quick's scene graph draws (its own anti-aliasing, measured, K269), a
+  per-side line that runs round no rounded corner over an inner shadow,
+  and iced's own widgets.
   `part_box` draws every shadow layer within one colour step of the CSS
   box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
   `web-colors` (without it `wgpu` blends in linear light and misses by

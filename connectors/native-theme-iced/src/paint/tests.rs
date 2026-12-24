@@ -3385,11 +3385,12 @@ fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     Ok(())
 }
 
-/// Below scale 1 a fading part drawn in layers lies on the device span of
-/// the widget its painter states, as its fill at rest does (rule CHILD,
-/// [`crate::scale::span`]): at 0.9, 0.75, 0.6 and 0.5, a part on a box whose
-/// sides lie across device pixels leaves every pixel round the span as the
-/// ground was, and paints the span's first and last column and row.
+/// Below scale 1 a fading part a caller would draw in layers lies on the
+/// device span of the widget its painter states, as its fill at rest does
+/// (rule CHILD, [`crate::scale::span`]): at 0.9, 0.75, 0.6 and 0.5, a part
+/// on a box whose sides lie across device pixels leaves every pixel round
+/// the span as the ground was, and paints the span's first and last column
+/// and row. Under Qt's raster rule it is laid as cells, in no layer.
 #[test]
 fn below_one_a_fading_part_in_layers_lies_on_its_span() -> Mapped<()> {
     let (line, fill) = (
@@ -3421,7 +3422,7 @@ fn below_one_a_fading_part_in_layers_lies_on_its_span() -> Mapped<()> {
                 })
             })
         });
-        assert!(layered, "{scale}: not drawn in layers");
+        assert!(!layered, "{scale}: drawn in layers, not as cells");
         let (wide, high) = (
             (canvas.width * scale).round() as usize,
             (canvas.height * scale).round() as usize,
@@ -3885,6 +3886,100 @@ fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) ->
         wrong.push((open, rest, faded));
     }
     assert!(wrong.is_empty(), "(pixel, at rest, faded): {wrong:?}");
+    Ok(())
+}
+
+/// Under a stated scale with Qt's raster rule a per-side line round its
+/// corners is laid as cells of its exact cover: [`a_selected_tabs_look`]
+/// open at the bottom, its line darkened to #404040, at logical 10, 10, 60
+/// wide and 30 high at scale 1.1, its sides on whole physical pixels (11
+/// to 77 across, 11 to 44 down) and the line's inner edge 1.1 in, across a
+/// pixel: the pixel inside the left and the top edge is the fill over 0.9
+/// of it on the line, within a step, where tiny-skia's quad covers in
+/// quarters; the bottom row, along the open side, is the fill alone; at
+/// half the opacity each is that colour laid at half over the ground, the
+/// line never through the fill. Under no raster rule no cell is laid:
+/// iced's own quads. A line on the bottom alone under the round top
+/// corners, which runs round none, is laid as cells as well.
+#[test]
+fn a_line_round_its_corners_is_laid_as_cells_of_its_exact_cover() -> Mapped<()> {
+    let scale = 1.1;
+    let dark = Color::from_rgb8(0x40, 0x40, 0x40);
+    let fill = Color::from_rgb8(0xef, 0xf0, 0xf1);
+    let mut look = a_selected_tabs_look(2)?;
+    if let Some(Lines::Sides { colors, .. }) = &mut look.line {
+        for color in colors.iter_mut().flatten() {
+            *color = dark;
+        }
+    }
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let mut renderer = renderer();
+    let (wide, high) = ((80.0 * scale) as usize, (48.0 * scale) as usize);
+    let mix = |over: Color, share: f32, under: [f32; 3]| {
+        [over.r, over.g, over.b]
+            .map(|c| 255.0 * c * share)
+            .into_iter()
+            .zip(under)
+            .map(|(over, under)| over + under * (1.0 - share))
+            .collect::<Vec<f32>>()
+    };
+    let inner = mix(fill, 0.9, [dark.r, dark.g, dark.b].map(|c| 255.0 * c));
+    let mut wrong = Vec::new();
+    for opacity in [1.0, 0.5] {
+        renderer.reset(canvas);
+        crate::opacity::with_opacity(opacity, || {
+            crate::scale::with_qt_scale(Some(scale), || paint_part(&mut renderer, bounds, &look));
+        });
+        let rgba = renderer.screenshot(Size::new(wide as u32, high as u32), scale, Color::WHITE);
+        let faded = |color: &[f32]| -> Vec<f32> {
+            color
+                .iter()
+                .map(|c| c * opacity + 255.0 * (1.0 - opacity))
+                .collect()
+        };
+        let want_inner = faded(&inner);
+        let want_open = faded(&[fill.r, fill.g, fill.b].map(|c| 255.0 * c));
+        let pixels = (20..30)
+            .map(|y| ((12, y), &want_inner))
+            .chain((25..60).map(|x| ((x, 12), &want_inner)))
+            .chain((25..60).map(|x| ((x, 43), &want_open)));
+        for ((x, y), want) in pixels {
+            let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
+            let off = pixel.is_none_or(|pixel| {
+                pixel
+                    .iter()
+                    .zip(want)
+                    .any(|(got, want)| (f32::from(*got) - want).abs() > 1.0)
+            });
+            if off {
+                wrong.push((opacity, (x, y), pixel.map(<[u8]>::to_vec), want.clone()));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "(opacity, pixel, drawn, wanted): {wrong:?}"
+    );
+    let ruled = passes_laid(|| {
+        crate::scale::with_qt_scale(Some(scale), || paint_part(&mut renderer, bounds, &look));
+    });
+    assert!(!ruled.is_empty(), "laid as cells under the rule");
+    let own = passes_laid(|| {
+        crate::scale::with_scale(Some(scale), || paint_part(&mut renderer, bounds, &look));
+    });
+    assert!(own.is_empty(), "iced's own quads under no rule");
+    // A line on the bottom alone under round top corners runs round none
+    // of them: its fill and line are cells too.
+    look.line = Some(Lines::Sides {
+        widths: [0.0, 0.0, 1.0, 0.0],
+        colors: [None, None, Some(dark), None],
+        align: LineAlign::Inside,
+    });
+    let cut = passes_laid(|| {
+        crate::scale::with_qt_scale(Some(scale), || paint_part(&mut renderer, bounds, &look));
+    });
+    assert_eq!(cut.len(), 2, "the fill and the bottom line as cells");
     Ok(())
 }
 

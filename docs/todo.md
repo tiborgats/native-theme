@@ -6048,20 +6048,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       fill and border (right on `wgpu`, wrong on `tiny-skia`, and a widget's `Renderer` does not say which it
       draws on); release in the sorting: closed when iced lays a quad's fill and border by one cover on every
       renderer. Entered as the row's own `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-23: On `tiny-skia` the pixels a box's edge crosses are covered in
-      quarters) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: On `tiny-skia` the
-      pixels a box's edge crosses are covered in quarters. tiny-skia 0.11.4 anti-aliases a path by 4 samples
-      a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so an edge's pixel is mixed by its
-      cover taken to a quarter, not by its area: a fill's edge covering 7/8 of a pixel over white is drawn
-      110 where 85.25 is right, and the hovered Primary button, its edges at eighths of a pixel, misses the
-      8x truth by a mean of 19.8 steps of 255 on its edge. A straight side on a whole logical pixel lies on a
-      quarter of a physical one at 1.25, 1.5, 1.75 and 2, where the rule is exact (computed, not drawn); a
-      round corner's arc is not. The way in the connector's reach, not tried: the edge's pixels drawn as
-      cells of their computed cover, as the shadow's cells are (`shadow.rs` `Grid::of`). Crate: iced; size L;
-      checked: reviews/iced-44-looks-truth.md; tiny-skia 0.11.4 `src/scan/path_aa.rs`; iced_tiny_skia 0.14.1
-      `engine.rs`; not drawn on `wgpu` nor against Breeze; release in the sorting: 0.8.3. Entered for 0.8.3,
-      the KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written
-      down (the rationale's C13); the cells are that trial's first candidate.
 - [ ] [toolkit] (limits, 2026-12-23: Composed text is drawn by iced) iced_winit 0.14.1, under iced's `TextInput` and
       `widgets::TextField`: Composed text is drawn by iced_winit in a layer of its own with a 2 px line at its foot.
       iced_winit draws the text being composed over the field, with its own fill, and a line `UNDERLINE` = 2.0 high

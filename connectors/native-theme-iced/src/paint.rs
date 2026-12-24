@@ -835,7 +835,9 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 /// ([`crate::scale::qt_raster`]), a part lays its fill and its line as
 /// Qt's raster engine paints them ([`qt_part`]), or, with square corners
 /// and no inner shadow, as cells on whole physical pixels, at rest and
-/// fading alike ([`own_part`]). Under no raster rule iced draws the part's
+/// fading alike ([`own_part`]); a line on some sides that runs round its
+/// corners, and one laid as one with its fill, are cells of their exact
+/// cover too ([`round_cells`]). Under no raster rule iced draws the part's
 /// fill and its line as quads.
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
@@ -856,7 +858,8 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
 }
 
 /// [`paint_part`] for a caller that draws what lies over the part in a
-/// layer of its own where this says so. Below an opacity of 1, a line on
+/// layer of its own where this says so. Below an opacity of 1, under no
+/// raster rule (else it is cells, [`round_cells`]), a line on
 /// some sides that runs round its corners and shares one width is one quad
 /// of fill and line in layers cut to the part less its band along each side
 /// with no line, and that band in the fill alone in a layer cut to it, so
@@ -1109,11 +1112,22 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         }
         return false;
     }
-    if radii == [0.0; 4] && stated {
+    // A per-side line that does not run round the part's rounded corners
+    // over its fill is laid as cells too, its fill's corners round.
+    let cut_sides = !crate::scale::scene_graph()
+        && match &look.line {
+            Some(Lines::Sides { widths, colors, .. }) => {
+                fill.is_none()
+                    || !matches!(round_sides(*widths, *colors, radii), RoundSides::Round(_))
+            }
+            _ => false,
+        };
+    if (radii == [0.0; 4] || cut_sides) && stated {
         let line = look.line.as_ref().filter(|_| !one_shape);
         if own_part(
             renderer,
             bounds,
+            radii,
             fill.map(|fill| (fill, insets)),
             (line, look.inset),
             scale,
@@ -1135,6 +1149,26 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         let mut drawn = [false; 4];
         for ((drawn, width), color) in drawn.iter_mut().zip(widths).zip(colors) {
             *drawn = width > 0.0 && color.is_some();
+        }
+        // Where the scale is stated with Qt's raster rule, the same shapes
+        // as cells of their exact cover, each pixel one colour, at rest and
+        // fading alike: no quad's cover in quarters on tiny-skia, and no
+        // line through a fading fill.
+        if crate::scale::stated().is_some()
+            && crate::scale::qt_raster()
+            && !crate::scale::scene_graph()
+            && round_cells(
+                renderer,
+                bounds,
+                radii,
+                bands.map(|(width, _)| width),
+                drawn,
+                (line, fill),
+                scale,
+            )
+        {
+            shadows(renderer, bounds, radii, &inner, Over::default());
+            return false;
         }
         let fading = crate::opacity::current() < 1.0;
         if let Some(width) = one_quad(bands, drawn, radii).filter(|_| fading) {
@@ -1314,6 +1348,62 @@ fn body<Renderer: iced_core::Renderer>(
         ..Border::default()
     };
     renderer.fill_quad(quad(shape, border), ink(fill));
+}
+
+/// A line of `widths` on the sides `drawn` (top, right, bottom, left) of
+/// `bounds` that runs round its corners of `radii`, in `line`, over `fill`,
+/// as cells of their exact cover ([`lay`]): the shapes the quads of
+/// [`body`] and [`line_ends`] take, the line's short of the pixel each side
+/// without a line crosses, the lines it meets running on through it, the
+/// fill in by the line's width on the sides that have one; below scale 1
+/// cut to the device span of the widget the painter states, and under a
+/// part's clip to its box on whole device pixels, as [`body`] cuts them.
+/// `false`, drawing nothing, where [`lay`] draws nothing.
+fn round_cells<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    widths: [f32; 4],
+    drawn: [bool; 4],
+    (line, fill): (Color, Color),
+    scale: f32,
+) -> bool {
+    let shape = |insets: [f32; 4]| {
+        let filled = grown(bounds, insets.map(|inset| -inset));
+        let [top, right, bottom, left] = insets;
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+        let radii = [
+            less(top_left, left, top),
+            less(top_right, top, right),
+            less(bottom_right, right, bottom),
+            less(bottom_left, bottom, left),
+        ];
+        (filled.width > 0.0 && filled.height > 0.0)
+            .then(|| on_item(filled, physical(filled, radii, scale), scale))
+    };
+    let pass = |shape: Shape, color: Color| shadow::Pass {
+        shape,
+        hole: None,
+        rgba: rgba(color),
+        qt: None,
+    };
+    let open = open_edges(bounds, drawn, scale);
+    let mut insets = widths;
+    for (inset, drawn) in insets.iter_mut().zip(drawn) {
+        if !drawn {
+            *inset = 0.0;
+        }
+    }
+    let ends = line_ends(bounds, open, widths, drawn);
+    let mut passes = Vec::with_capacity(ends.len().saturating_add(2));
+    passes.extend(shape(open).map(|shape| pass(shape, line)));
+    passes.extend(
+        ends.into_iter()
+            .map(|end| pass(physical(end, [0.0; 4], scale), line)),
+    );
+    passes.extend(shape(insets).map(|shape| pass(shape, fill)));
+    lay(renderer, &passes, scale)
 }
 
 /// The one width of the sides `drawn` of `bands` (top, right, bottom,
@@ -1694,10 +1784,12 @@ fn stroke<Renderer: iced_core::Renderer>(
 }
 
 /// Draws `fill`, the fill and how far in it ends on each side (top, right,
-/// bottom, left), and over it `line`, of a part on `bounds` with square
-/// corners, where the window's scale is stated, as cells on whole physical
-/// pixels ([`shadow::draw_own`]; the ruling on B2 below scale 1, section
-/// 3.3): each pixel once, in one colour, the fill and the line laid as
+/// bottom, left), and over it `line`, of a part on `bounds` with corners of
+/// `radii`, square where `line` runs all round, where the window's scale
+/// is stated, as cells on whole physical pixels ([`shadow::draw_own`]; the
+/// ruling on B2 below scale 1, section 3.3): each pixel once, in one
+/// colour, the fill, its corners each less by the wider of the two sides it
+/// joins as [`body`]'s, and the line laid as
 /// [`body`] and [`stroke`] lay them at rest (a line Qt Quick's scene graph
 /// draws as its [`band`]; any other as [`qt_line`] lays it, a per-side
 /// line's as
@@ -1714,6 +1806,7 @@ fn stroke<Renderer: iced_core::Renderer>(
 fn own_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
+    radii: [f32; 4],
     fill: Option<(Color, [f32; 4])>,
     (line, inset): (Option<&Lines>, Option<f32>),
     scale: f32,
@@ -1721,8 +1814,17 @@ fn own_part<Renderer: iced_core::Renderer>(
     let mut passes = Vec::with_capacity(5);
     if let Some((color, insets)) = fill {
         let filled = grown(bounds, insets.map(|inset| -inset));
+        let [top, right, bottom, left] = insets;
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+        let corners = [
+            less(top_left, left, top),
+            less(top_right, top, right),
+            less(bottom_right, right, bottom),
+            less(bottom_left, bottom, left),
+        ];
         passes.push(shadow::Pass {
-            shape: on_item(filled, physical(filled, [0.0; 4], scale), scale),
+            shape: on_item(filled, physical(filled, corners, scale), scale),
             hole: None,
             rgba: rgba(color),
             qt: None,
@@ -1751,7 +1853,7 @@ fn own_part<Renderer: iced_core::Renderer>(
             }
         }
         Some(Lines::Sides { widths, colors, .. }) => {
-            let lines = side_lines(bounds, [0.0; 4], *widths, *colors, scale);
+            let lines = side_lines(bounds, radii, *widths, *colors, scale);
             passes.extend(lines.into_iter().map(|(side, color)| shadow::Pass {
                 shape: physical(side, [0.0; 4], scale),
                 hole: None,
