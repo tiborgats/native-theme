@@ -298,7 +298,15 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         "the cell outlines a hovered item, or the stroke check proves nothing"
     );
     assert_eq!(bar.spacing.button_padding, egui::vec2(10.0, 6.0));
-    assert_eq!(w.inactive, cell.visuals.widgets.inactive);
+    // a title at rest is the cell's resting widget, its text `menu_bar.item_label(NONE)`'s
+    // where stated
+    let mut rest = cell.visuals.widgets.inactive;
+    if let Some(text) =
+        crate::mapping::build::text_color(&stock.menu_bar.item_label(WidgetState::NONE))
+    {
+        rest.fg_stroke.color = crate::convert::to_color32(text);
+    }
+    assert_eq!(w.inactive, rest);
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
 
@@ -317,6 +325,22 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
     assert_eq!(w.hovered.bg_stroke, egui::Stroke::new(2.0, red));
     assert_eq!(w.active.bg_stroke, egui::Stroke::new(2.0, red));
     assert_eq!(w.open.bg_stroke, egui::Stroke::NONE, "no open line stated");
+
+    // a title's text at rest is `menu_bar.item_label(NONE).color` where a rule states it, not
+    // the menu item's label the cell holds
+    let rest = patched(
+        Preset::Adwaita,
+        "[[widgets.menu_bar.rules]]\nitem_label.color = \"#ff0000\"\n",
+    )?;
+    let atlas = theme_atlas(&rest)?;
+    let mut bar = egui::Style::default();
+    atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
+    let mut cell = egui::Style::default();
+    atlas
+        .role_modifier(egui::Theme::Light, Role::Menu, RoleVariant::Normal)
+        .apply(&mut cell);
+    assert_eq!(bar.visuals.widgets.inactive.fg_stroke.color, red);
+    assert_ne!(cell.visuals.widgets.inactive.fg_stroke.color, red);
 
     let atlas = preset_atlas(Preset::Adwaita)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {

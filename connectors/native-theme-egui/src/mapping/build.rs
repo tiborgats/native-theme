@@ -1267,6 +1267,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 state_text_color(&r.menu_bar.item_label(S::HOVER)),
                 state_text_color(&r.menu_bar.item_label(S::OPEN)),
             ],
+            bar_rest_text: text_color(&r.menu_bar.item_label(S::NONE)),
             bar_line: [
                 state_line(
                     &r.menu_bar.item(S::HOVER),
@@ -1604,6 +1605,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 notes,
             ),
         },
+        status_bar_gap: r.status_bar.item_gap.map(|v| (v, "status_bar.item_gap")),
         list: ListCell {
             selection: state_fill(
                 &l.highlight(S::SELECTED),

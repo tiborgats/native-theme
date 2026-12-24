@@ -17583,13 +17583,17 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 }
 
 /// The chrome parts egui leaves no point of their own where the page tabs fill their strip
-/// ([`page_tabs_fill_their_strip`]), by preset: macos-tahoe's page tab row (no margin,
-/// `layout.container_margin` unstated; its tabs as tall as the strip and `item_spacing.x` 8
-/// apart), where every gap, narrower than twice egui's interact radius of 5, is within the
+/// ([`page_tabs_fill_their_strip`]), by preset: kde-breeze's page tab row (`tab.bar(NONE)`'s
+/// padding, the first tab 1 in from the leading edge and none after the last, kde-more.md K814)
+/// and macos-tahoe's (no margin, `layout.container_margin` unstated), their tabs as tall as the
+/// strip, where every gap, narrower than twice egui's interact radius of 5, is within the
 /// radius of a tab or the Pages button, which egui so counts under the pointer. Whether the
 /// tabs reach as far as that button depends on the widths of the host's font: in a narrower
 /// one the strip keeps points between the last tab and the button, and has to show itself.
-const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[("macos-tahoe", "TabBar · Pages")];
+const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[
+    ("kde-breeze", "TabBar · Pages"),
+    ("macos-tahoe", "TabBar · Pages"),
+];
 
 /// Each point's centre from `from` to `to`.
 fn point_centres(from: f32, to: f32) -> impl Iterator<Item = f32> {
@@ -20469,6 +20473,98 @@ fn the_basic_edit_button_is_lettered_in_the_toolbars_checked_label() -> Result<(
              toolbar.button_label(CHECKED).color"
         );
     }
+    Ok(())
+}
+
+/// The chrome's strips take the paddings and the lines kde-breeze states for them: the menu
+/// bar none, its first title at the bar's left edge (`menu_bar.bar(NONE).padding`, kde-more.md
+/// K809); the page tab row its first tab 1 in from its left edge (`tab.bar(NONE).padding`,
+/// K814); and the rule under the tabs the bottom side of `tab.bar(NONE).stroke`, 1 px in its
+/// colour (K813), open under the selected tab (K249), where adwaita, which states no bar
+/// stroke, keeps the separator's line from edge to edge.
+#[test]
+fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    assert_eq!(
+        native_theme_egui::padding_of(&r.menu_bar.bar(WidgetState::NONE)),
+        [Some(0.0); 4]
+    );
+    let menu = place_of(&harness, "chrome.menu_bar");
+    let file = place_of(&harness, "chrome.menu_bar.file");
+    assert!(
+        (file.left() - menu.left()).abs() < 0.5,
+        "{file:?} in {menu:?}"
+    );
+
+    let [_, _, _, left] = native_theme_egui::padding_of(&r.tab.bar(WidgetState::NONE));
+    let left = left.ok_or("kde-breeze states no tab bar padding on the left")?;
+    let row = place_of(&harness, "chrome.page_tabs");
+    let basic = place_of(&harness, "chrome.page_tabs.basic");
+    assert!(
+        (basic.left() - row.left() - left).abs() < 0.5,
+        "the first tab is {} in, not {left}",
+        basic.left() - row.left()
+    );
+
+    let [_, _, line, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(WidgetState::NONE));
+    let line = line.ok_or("kde-breeze states no line under its tabs")?;
+    let rule = place_of(&harness, "chrome.page_tabs.rule");
+    assert!((rule.height() - line.width).abs() < 0.01, "{rule:?}");
+    let spans: Vec<egui::Rect> = flat_shapes(&harness)
+        .iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(drawn)
+                if drawn.fill == line.color && rule.expand(1e-4).contains_rect(drawn.rect) =>
+            {
+                Some(drawn.rect)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(!spans.is_empty(), "no rule drawn in {:?}", line.color);
+    for span in &spans {
+        let under = span.x_range().intersection(basic.x_range());
+        assert!(
+            under.span() <= 0.0,
+            "the rule runs under the selected tab: {span:?}"
+        );
+    }
+    let drawn: f32 = spans.iter().map(egui::Rect::width).sum();
+    assert!(
+        (drawn + basic.x_range().intersection(rule.x_range()).span() - rule.width()).abs() < 0.5,
+        "the rule is open under the selected tab alone: {spans:?} beside {basic:?}"
+    );
+
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    assert!(
+        !r.tab
+            .bar(WidgetState::NONE)
+            .stated
+            .contains(native_theme::PartStated::STROKE)
+    );
+    let colour = native_theme_egui::to_color32(r.separator.color);
+    assert!(
+        filled_in(&harness, "chrome.page_tabs.rule", colour),
+        "adwaita: the separator's line"
+    );
+    let rule = place_of(&harness, "chrome.page_tabs.rule");
+    assert!(
+        (rule.height() - r.separator.thickness).abs() < 0.01,
+        "{rule:?}"
+    );
     Ok(())
 }
 

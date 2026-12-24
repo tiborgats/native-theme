@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 400, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 402, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1052,
+        1054,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -532,11 +532,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 51, 19],
-        [8, 73, 51, 61],
+        [8, 73, 52, 61],
         [15, 140, 46, 84],
         [3, 81, 47, 60],
         [5, 21, 27, 64],
-        [0, 84, 39, 41],
+        [0, 85, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -1990,6 +1990,10 @@ const MODEL_ONLY: &[&str] = &[
     "list.header_separator(NONE).min_size[0]",
     "list.header(NONE).stroke.width",
     "list.header(NONE).stroke.color",
+    // the space between a status bar's adjacent items (kde-more.md K811)
+    "status_bar.item_gap",
+    // a menu-bar title's text at rest
+    "menu_bar.item_label(NONE).color",
     // a check box's and a radio button's row: the container's least height and its padding
     // round the label's line (kde-more.md K824)
     "checkbox.container(NONE).min_size[1]",

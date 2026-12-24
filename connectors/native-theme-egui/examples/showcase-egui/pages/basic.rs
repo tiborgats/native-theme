@@ -1282,7 +1282,7 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             tab_kind: "Tab · Basic",
             tabs: &tabs,
             current: state.basic_tab,
-            margin: None,
+            padding: [None; 4],
             scroll: false,
             full_width: false,
             element: "basic.tabs.bar",

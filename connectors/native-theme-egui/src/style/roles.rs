@@ -543,7 +543,9 @@ fn popup_frame(
 /// A title's line under the pointer and open is `menu_bar.item(HOVER)`'s and
 /// `menu_bar.item(OPEN)`'s stroke where a rule states it (`hovered` and `active` the hovered
 /// one's), else egui's own menu bar's, none (egui-0.38.0 `src/containers/menu.rs`, `menu_style`),
-/// never the menu item's outline (E1) the cell holds. `hovered` and `active`
+/// never the menu item's outline (E1) the cell holds. A title at rest, `inactive`, takes
+/// `menu_bar.item_label(NONE).color`, else the menu item's label the cell holds. `hovered` and
+/// `active`
 /// (also egui's keyboard-focused state, which stays on a closed title, S6) take
 /// `menu_bar.item(HOVER).fill` and `menu_bar.item_label(HOVER).color`, `open`
 /// `menu_bar.item(OPEN).fill`, else the hover fill, and `menu_bar.item_label(OPEN).color`; the
@@ -561,6 +563,9 @@ pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
         (&mut w.open, open_line),
     ] {
         e.bg_stroke = line.unwrap_or(egui::Stroke::NONE);
+    }
+    if let Some(text) = m.rest_text {
+        w.inactive.fg_stroke.color = to_color32(text);
     }
     let [hover_fill, open_fill] = m.fill.map(|c| c.map(to_color32));
     let [hover_text, open_text] = m.text.map(|c| c.map(to_color32));
@@ -587,11 +592,13 @@ pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
 }
 
 /// What [`menu_bar_titles`] writes, kept with a scheme's compiled styles: the titles' fill and
-/// text under the pointer and open, and their horizontal and vertical padding.
+/// text under the pointer and open, their text at rest, and their horizontal and vertical
+/// padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MenuBarTitles {
     pub fill: [Option<Rgba>; 2],
     pub text: [Option<Rgba>; 2],
+    pub rest_text: Option<Rgba>,
     pub line: [Option<egui::Stroke>; 2],
     pub padding: [Option<f32>; 2],
 }
@@ -615,6 +622,7 @@ impl MenuBarTitles {
         Self {
             fill: m.bar_fill,
             text: m.bar_text,
+            rest_text: m.bar_rest_text,
             line: m.bar_line.map(line),
             padding: m.bar_padding.map(|side| side.map(|(v, _)| v)),
         }
@@ -1175,6 +1183,13 @@ fn status_bar(
     cx: &Cx<'_>,
     notes: &mut Vec<Note>,
 ) {
+    // the space between the bar's items where stated (kde-more.md K811), egui's own where not
+    set_length(
+        &mut s.spacing.item_spacing.x,
+        src.status_bar_gap,
+        own.spacing.item_spacing.x,
+        notes,
+    );
     panel(s, own, &src.status_bar, None, [None; 2], cx, notes);
 }
 
@@ -3562,6 +3577,35 @@ mod tests {
                 slot(&c, TextStyle::Body),
                 size_of(&l.item_label(S::NONE)).or(slot(&base, TextStyle::Body)),
                 "{at}"
+            );
+        }
+        Ok(())
+    }
+
+    /// A status bar's items are `status_bar.item_gap` apart where stated, the scope's
+    /// `item_spacing.x` (kde-breeze's 6, kde-more.md K811, is the base's gap too, so a patch
+    /// states another), egui's own under adwaita, which states none. Test data, no platform's
+    /// value.
+    #[test]
+    fn a_status_bars_items_are_its_stated_gap_apart() -> Result<(), String> {
+        let patch = ThemePatch::from_toml("[widgets.status_bar]\nitem_gap = 11.0\n")
+            .map_err(|e| e.to_string())?;
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut r = resolved(Preset::KdeBreeze, scheme);
+            assert_eq!(r.status_bar.item_gap, Some(6.0), "kde-more.md K811");
+            r.apply_patch(&patch);
+            let (c, base, _) = cell(&r, scheme, Role::StatusBar);
+            assert_eq!(c.spacing.item_spacing.x, 11.0, "{scheme:?}");
+            assert_ne!(
+                base.spacing.item_spacing.x, 11.0,
+                "{scheme:?}: the test proves nothing"
+            );
+            let r = resolved(Preset::Adwaita, scheme);
+            assert_eq!(r.status_bar.item_gap, None);
+            let (c, base, _) = cell(&r, scheme, Role::StatusBar);
+            assert_eq!(
+                c.spacing.item_spacing.x, base.spacing.item_spacing.x,
+                "egui's own"
             );
         }
         Ok(())

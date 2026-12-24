@@ -902,12 +902,16 @@ pub(crate) fn menu_bar(
         // the connector narrows where a stated `menu.item(NONE).max_size[1]` is shorter than a
         // label and that
         // padding at a text scale of 1 or less (`roles::fit_row_padding`; none under
-        // macos-monterey). The theme states no gap between two titles and no bar height, and a
-        // title is no button `interact_size.y` would make taller.
+        // macos-monterey). Two titles are `menu_bar.item_gap` apart where the theme states it
+        // (kde-breeze: 0, kde-more.md K809), else edge to edge; the theme states no bar height,
+        // and a title is no button `interact_size.y` would make taller.
         let titles = modifier.clone();
+        let gap = value(ui, |r| r.menu_bar.item_gap)
+            .flatten()
+            .filter(|gap| gap.is_finite());
         let bar_style = egui::style::StyleModifier::new(move |style: &mut egui::Style| {
             titles.apply(style);
-            style.spacing.item_spacing.x = 0.0;
+            style.spacing.item_spacing.x = gap.unwrap_or_default();
             style.spacing.interact_size.y = 0.0;
         });
         bar = bar.style(bar_style);
@@ -2508,6 +2512,12 @@ pub(crate) fn role_text(
         .line_height(Some(line_height))
 }
 
+/// Where [`tab_bar`] keeps the shown part of the selected tab of the row `element` for what is
+/// drawn after the row in the same pass (the page tabs' rule, open under it).
+pub(crate) fn selected_tab_id(element: &str) -> egui::Id {
+    egui::Id::unique(("selected tab", element))
+}
+
 /// A row of tabs, as `tab_bar` draws it.
 pub(crate) struct TabBar<'a, T> {
     /// The row's kind, recorded as a container.
@@ -2516,9 +2526,10 @@ pub(crate) struct TabBar<'a, T> {
     pub tab_kind: &'static str,
     pub tabs: &'a [(T, &'static str)],
     pub current: T,
-    /// `layout.container_margin`: the row's padding on its left and right, where the theme
-    /// states one.
-    pub margin: Option<f32>,
+    /// The row's padding on its top, right, bottom and left side, where the caller has one
+    /// (the page tabs' `tab.bar(NONE).padding`, `layout.container_margin` across); none on a
+    /// side left `None`.
+    pub padding: [Option<f32>; 4],
     /// Whether the tabs scroll sideways where the row is too narrow for them, as the page
     /// tabs do; the trailing widgets stay at the row's right end.
     pub scroll: bool,
@@ -3293,10 +3304,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
         RoleVariant::Normal,
         bar.kind,
         |ui, tab, reg| {
-            let padding = egui::Vec2 {
-                x: bar.margin.unwrap_or_default(),
-                ..egui::Vec2::ZERO
-            };
+            let padding = native_theme_egui::convert::to_margin(egui::Margin::ZERO, bar.padding);
             let off = !ui.is_enabled();
             let mut line = look.line;
             // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
@@ -3454,6 +3462,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if selected {
                             tab_indicator(ui, r.rect, top, line);
                             selected_tab = Some(r.rect);
+                            let shown = r.rect.intersect(ui.clip_rect());
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(selected_tab_id(bar.element), shown);
+                            });
                             stop = Some((index, r.clone()));
                             if bar.scroll {
                                 reveal_selected_tab(ui, bar.kind, index, r.rect, flare);

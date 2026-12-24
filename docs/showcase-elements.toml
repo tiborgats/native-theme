@@ -326,6 +326,19 @@ model_only_homes = [
   { home = "list.highlight(HOVER|DISABLED).stroke.color", reason = "a disabled row's highlight line under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `highlight` part; kde-more.md K275 (1)); 0.7.2's `[list]` has one hover line, hover_border_color, and no disabled row" },
   { home = "list.item_label(HOVER|DISABLED).color", reason = "a disabled row's label colour under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `item_label` part; kde-more.md K275 (1)); 0.7.2's `[list]` has disabled_text_color and hover_text_color, neither for a hovered disabled row" },
   { home = "list.rows_end_at_last_column", reason = "whether a table's rows end at the last column or run across the view where the columns are narrower than it (ListWidget::rows_end_at_last_column, 0.8.3, kde-more.md K256); 0.7.2's `[list]` has no field of it" },
+  { home = "menu_bar.bar(NONE).padding.top", reason = "the menu bar strip's own padding above its titles (kde-more.md K809); 0.7.2 has no menu bar padding, only its titles' (menu.bar_padding_vertical)" },
+  { home = "menu_bar.bar(NONE).padding.right", reason = "the menu bar strip's own padding after its last title (kde-more.md K809); 0.7.2 has no menu bar padding, only its titles' (menu.bar_padding_horizontal)" },
+  { home = "menu_bar.bar(NONE).padding.bottom", reason = "the menu bar strip's own padding below its titles (kde-more.md K809); 0.7.2 has no menu bar padding, only its titles' (menu.bar_padding_vertical)" },
+  { home = "menu_bar.bar(NONE).padding.left", reason = "the menu bar strip's own padding before its first title (kde-more.md K809); 0.7.2 has no menu bar padding, only its titles' (menu.bar_padding_horizontal)" },
+  { home = "menu_bar.item_gap", reason = "the space between two menu-bar titles (kde-more.md K809); 0.7.2 has no menu bar item gap" },
+  { home = "menu_bar.item_label(NONE).color", reason = "a menu-bar title's text at rest; 0.7.2 has none, the title at rest taking the menu item's text colour (menu.font.color), its own only under the pointer and open (menu.bar_hover_text_color)" },
+  { home = "status_bar.item_gap", reason = "the space between a status bar's adjacent items (kde-more.md K811); 0.7.2 has no status bar item gap" },
+  { home = "tab.bar(NONE).padding.top", reason = "the tab bar strip's own padding above its tabs (kde-more.md K814); 0.7.2 has no tab bar padding, only a tab's (tab.border.padding)" },
+  { home = "tab.bar(NONE).padding.right", reason = "the tab bar strip's own padding after its last tab (kde-more.md K814); 0.7.2 has no tab bar padding, only a tab's (tab.border.padding)" },
+  { home = "tab.bar(NONE).padding.bottom", reason = "the tab bar strip's own padding below its tabs (kde-more.md K814); 0.7.2 has no tab bar padding, only a tab's (tab.border.padding)" },
+  { home = "tab.bar(NONE).padding.left", reason = "the tab bar strip's own padding before its first tab (kde-more.md K814); 0.7.2 has no tab bar padding, only a tab's (tab.border.padding)" },
+  { home = "tab.bar(NONE).stroke.color", reason = "the colour of the line the tabs stand on (kde-more.md K249, K813); 0.7.2 has no tab bar line, only a tab's outline (tab.border.color)" },
+  { home = "tab.bar(NONE).stroke.width", reason = "the width of the line the tabs stand on (kde-more.md K813); 0.7.2 has no tab bar line, only a tab's outline (tab.border.line_width)" },
 ]
 
 # =============================================================================================
@@ -346,7 +359,7 @@ id = "chrome.menu_bar"
 name = "Menu bar"
 parent = "chrome.window"
 # homes: menu_bar.* not toolbar.*: the menu bar.
-homes = ["menu_bar.bar(NONE).fill", "layout.container_margin"]
+homes = ["menu_bar.bar(NONE).fill", "menu_bar.bar(NONE).padding.top", "menu_bar.bar(NONE).padding.right", "menu_bar.bar(NONE).padding.bottom", "menu_bar.bar(NONE).padding.left", "menu_bar.item_gap", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [1.0, 0.5, -2.5, 0.0] }
 
@@ -357,7 +370,7 @@ parent = "chrome.menu_bar"
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
-homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item_label(NONE).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
 
@@ -368,7 +381,7 @@ parent = "chrome.menu_bar.file"
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
-homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item_label(NONE).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
 
@@ -379,7 +392,7 @@ parent = "chrome.menu_bar.view"
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
-homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item_label(NONE).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
 
@@ -390,7 +403,7 @@ parent = "chrome.menu_bar.theme"
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
-homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color", "menu_bar.item_label(NONE).color", "menu_bar.item(NONE).padding.left", "menu_bar.item(NONE).padding.right", "menu_bar.item(NONE).padding.top", "menu_bar.item(NONE).padding.bottom", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
 
@@ -789,7 +802,7 @@ clip = true
 id = "chrome.page_tabs"
 name = "Tab bar"
 parent = "chrome.content"
-homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius", "layout.container_margin"]
+homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius", "tab.bar(NONE).padding.top", "tab.bar(NONE).padding.right", "tab.bar(NONE).padding.bottom", "tab.bar(NONE).padding.left", "layout.container_margin"]
 states = ["Normal"]
 
 [[element]]
@@ -831,7 +844,9 @@ part = true
 id = "chrome.page_tabs.rule"
 name = "Separator"
 parent = "chrome.page_tabs"
-homes = ["separator.color", "separator.thickness"]
+# homes: tab.bar(NONE).stroke: the line the tabs stand on, its bottom side, open under the
+#          selected tab (kde-more.md K249, K813); separator.*: the line where no bar stroke is stated.
+homes = ["tab.bar(NONE).stroke.color", "tab.bar(NONE).stroke.width", "separator.color", "separator.thickness"]
 states = ["Normal"]
 sample = { line = [0.5, 0.5] }
 
@@ -841,7 +856,7 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.status_bar"
 name = "Status bar"
 parent = "chrome.window"
-homes = ["status_bar.bar.fill", "status_bar.bar.stroke.color", "status_bar.bar.stroke.width", "status_bar.bar.padding.top", "status_bar.bar.padding.right", "status_bar.bar.padding.bottom", "status_bar.bar.padding.left", "layout.widget_gap", "layout.container_margin"]
+homes = ["status_bar.bar.fill", "status_bar.bar.stroke.color", "status_bar.bar.stroke.width", "status_bar.bar.padding.top", "status_bar.bar.padding.right", "status_bar.bar.padding.bottom", "status_bar.bar.padding.left", "layout.widget_gap", "status_bar.item_gap", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [0.6, 0.5], border = [0.6, 0.0, 0.0, 0.5] }
 

@@ -1819,6 +1819,61 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "menu_bar.bar(NONE).fill",
         "egui: per call, the menu bar panel's fill (chrome::menu_panel)",
     ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.bar(NONE).padding.top",
+        "egui: per call, the menu bar panel frame's inner margin above (chrome::menu_panel)",
+    ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.bar(NONE).padding.right",
+        "egui: per call, the menu bar panel frame's inner margin on the right (chrome::menu_panel)",
+    ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.bar(NONE).padding.bottom",
+        "egui: per call, the menu bar panel frame's inner margin below (chrome::menu_panel)",
+    ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.bar(NONE).padding.left",
+        "egui: per call, the menu bar panel frame's inner margin on the left (chrome::menu_panel)",
+    ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.item_gap",
+        "egui: per call, the menu bar's item_spacing.x between two titles (demo::menu_bar)",
+    ),
+    (
+        "chrome.page_tabs",
+        "tab.bar(NONE).padding.top",
+        "egui: per call, the tab strip frame's inner margin above (demo::tab_bar)",
+    ),
+    (
+        "chrome.page_tabs",
+        "tab.bar(NONE).padding.right",
+        "egui: per call, the tab strip frame's inner margin on the right (demo::tab_bar)",
+    ),
+    (
+        "chrome.page_tabs",
+        "tab.bar(NONE).padding.bottom",
+        "egui: per call, the tab strip frame's inner margin below (demo::tab_bar)",
+    ),
+    (
+        "chrome.page_tabs",
+        "tab.bar(NONE).padding.left",
+        "egui: per call, the tab strip frame's inner margin on the left (demo::tab_bar)",
+    ),
+    (
+        "chrome.page_tabs.rule",
+        "tab.bar(NONE).stroke.color",
+        "egui: per call, the rule's fill, open under the selected tab (chrome::page_rule)",
+    ),
+    (
+        "chrome.page_tabs.rule",
+        "tab.bar(NONE).stroke.width",
+        "egui: per call, the rule's height (chrome::page_rule)",
+    ),
     // The push button's states on the flat buttons, which flat_button replaces.
     (
         "chrome.page_tabs.menu",

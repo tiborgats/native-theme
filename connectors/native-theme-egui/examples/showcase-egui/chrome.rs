@@ -332,13 +332,21 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
     let fill = demo::value(ui, |r| demo::drawn_fill(&r.menu_bar.bar(WidgetState::NONE)))
         .flatten()
         .unwrap_or(ui.visuals().panel_fill);
+    // The bar's padding where the theme states it, `menu_bar.bar(NONE).padding` (kde-breeze:
+    // none, kde-more.md K809); a side it leaves unstated across `layout.container_margin`, else
+    // `MENU_BAR_PADDING`, and none above and below.
     let margin = demo::metric(ui, |l| l.container_margin);
     let side = Some(margin.unwrap_or(MENU_BAR_PADDING));
+    let stated = demo::value(ui, |r| {
+        native_theme_egui::padding_of(&r.menu_bar.bar(WidgetState::NONE))
+    })
+    .unwrap_or([None; 4]);
+    let [top, right, bottom, left] = stated;
     let frame = egui::Frame::NONE
         .fill(fill)
         .inner_margin(native_theme_egui::convert::to_margin(
             egui::Margin::ZERO,
-            [None, side, None, side],
+            [top, right.or(side), bottom, left.or(side)],
         ));
     let out = egui::Panel::top("menu-bar")
         .frame(frame)
@@ -351,14 +359,19 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
         });
     app.registry.name("chrome.menu_bar", &out.inner);
     app.registry.place(ui, "chrome.menu_bar", out.response.rect);
-    if margin.is_none() {
+    if margin.is_none() && (right.is_none() || left.is_none()) {
+        let sides = match (right, left) {
+            (None, None) => "left, right",
+            (None, Some(_)) => "right",
+            _ => "left",
+        };
         app.registry.note_element(
             "chrome.menu_bar",
             "padding",
             &format!(
-                "not stated by the theme on left, right (layout.container_margin): \
-                 MENU_BAR_PADDING, {MENU_BAR_PADDING}px, the gpui showcase's own constant \
-                 (unstated-sizes spec §3.1)"
+                "not stated by the theme on {sides} (menu_bar.bar(NONE).padding, \
+                 layout.container_margin): MENU_BAR_PADDING, {MENU_BAR_PADDING}px, the gpui \
+                 showcase's own constant (unstated-sizes spec §3.1)"
             ),
         );
     }
@@ -1663,7 +1676,7 @@ fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
                 (InspectorTab::Theme, "Theme"),
             ],
             current: app.inspector_tab,
-            margin,
+            padding: [None, margin, None, margin],
             scroll: false,
             full_width: true,
             element: "chrome.side_panel.inspector_tabs",
@@ -1723,7 +1736,15 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 /// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::tool_button`).
 pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let (set, icon_theme) = app.chosen_icons();
+    // The row's padding where the theme states it, `tab.bar(NONE).padding` (kde-breeze: the
+    // first tab 1 in from the leading edge, kde-more.md K814); a side it leaves unstated across
+    // `layout.container_margin`, as the gpui showcase's tab row takes it, and none above and below.
     let margin = demo::metric(ui, |l| l.container_margin);
+    let [top, right, bottom, left] = demo::value(ui, |r| {
+        native_theme_egui::padding_of(&r.tab.bar(WidgetState::NONE))
+    })
+    .unwrap_or([None; 4]);
+    let padding = [top, right.or(margin), bottom, left.or(margin)];
     let App {
         registry,
         settings,
@@ -1748,7 +1769,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
             tab_kind: "Tab · Page",
             tabs: &tabs,
             current,
-            margin,
+            padding,
             scroll: true,
             full_width: true,
             element: "chrome.page_tabs",
@@ -1805,27 +1826,68 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The rule under the page tabs, across the content: a separator line, `separator.thickness`
-/// tall in `separator.color` of the installed 0.8.0 theme, between the tab row and the page;
-/// without one, egui's own separator's line, the `noninteractive.bg_stroke` (egui-0.37.0
+/// The rule under the page tabs, across the content, between the tab row and the page: the
+/// bottom side of `tab.bar(NONE).stroke` where the theme states the bar's stroke, open under the
+/// selected tab, none where the bar's stroke has no bottom side; else a separator line,
+/// `separator.thickness` tall in `separator.color` of the installed 0.8.0 theme; without one,
+/// egui's own separator's line, the `noninteractive.bg_stroke` (egui-0.37.0
 /// `src/theme/default_style.rs:207-215`).
 fn page_rule(app: &mut App, ui: &mut egui::Ui) {
-    let (width, colour) = demo::value(ui, |r| {
-        (
-            r.separator.thickness,
-            native_theme_egui::to_color32(r.separator.color),
-        )
+    let bar_line = demo::value(ui, |r| {
+        let bar = r.tab.bar(WidgetState::NONE);
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&bar);
+        bar.stated
+            .contains(native_theme::PartStated::STROKE)
+            .then_some(bottom)
     })
-    .unwrap_or_else(|| {
-        let own = ui.visuals().widgets.noninteractive.bg_stroke;
-        (own.width, own.color)
-    });
+    .flatten();
+    // The line the tabs stand on, the bottom side of `tab.bar(NONE).stroke` where the theme
+    // states the bar's stroke (kde-breeze: 1 px in the frame's colour, kde-more.md K813), open
+    // under the selected tab (K249); where it states none, the separator's line,
+    // `separator.thickness` in `separator.color`, from edge to edge, as the gpui showcase's.
+    let (width, colour, open) = match bar_line {
+        Some(line) => {
+            let line = line.unwrap_or(egui::Stroke::NONE);
+            let open = ui
+                .ctx()
+                .data(|d| d.get_temp::<egui::Rect>(demo::selected_tab_id("chrome.page_tabs")));
+            (line.width, line.color, open)
+        }
+        None => {
+            let (width, colour) = demo::value(ui, |r| {
+                (
+                    r.separator.thickness,
+                    native_theme_egui::to_color32(r.separator.color),
+                )
+            })
+            .unwrap_or_else(|| {
+                let own = ui.visuals().widgets.noninteractive.bg_stroke;
+                (own.width, own.color)
+            });
+            (width, colour, None)
+        }
+    };
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), width),
         egui::Sense::hover(),
     );
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::ZERO, colour);
+    let painter = ui.painter();
+    match open.map(|tab| tab.x_range().intersection(rect.x_range())) {
+        Some(gap) if gap.span() > 0.0 => {
+            for span in [
+                egui::Rangef::new(rect.left(), gap.min),
+                egui::Rangef::new(gap.max, rect.right()),
+            ] {
+                if span.span() > 0.0 {
+                    let part = egui::Rect::from_x_y_ranges(span, rect.y_range());
+                    painter.rect_filled(part, egui::CornerRadius::ZERO, colour);
+                }
+            }
+        }
+        _ => {
+            painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
+        }
+    }
     app.registry
         .place_on(ui.ctx(), response.layer_id, "chrome.page_tabs.rule", rect);
 }

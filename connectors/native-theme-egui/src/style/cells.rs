@@ -67,6 +67,8 @@ pub(crate) struct MenuCell {
     pub bar_fill: [Option<Rgba>; 2],
     /// The menu bar title's text under the pointer and open.
     pub bar_text: [Option<Rgba>; 2],
+    /// The menu bar title's text at rest.
+    pub bar_rest_text: Option<Rgba>,
     /// The menu bar title's line under the pointer and open, where a rule states it.
     pub bar_line: [Option<StateLine>; 2],
     pub separator: Option<Rgba>,
@@ -405,6 +407,8 @@ pub(crate) struct CellSource {
     pub sidebar: SidebarCell,
     pub toolbar: ToolbarCell,
     pub status_bar: PanelCell,
+    /// The space between a status bar's adjacent items, `status_bar.item_gap`.
+    pub status_bar_gap: Read<f32>,
     pub list: ListCell,
     pub separator: SeparatorCell,
     pub switch: SwitchCell,

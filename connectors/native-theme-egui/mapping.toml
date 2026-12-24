@@ -1635,6 +1635,11 @@ verdict   = "derived"
 tested_by = "T18(a)"
 note      = "per call: menu_bar_modifier, a menu-bar title's hovered, active and open fg_stroke.color"
 
+["menu_bar.item_label(NONE).color"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2 had no menu-bar title colour at rest, which took the menu item's; per call, menu_bar_modifier, a menu-bar title's inactive fg_stroke.color where a rule states it, else the Role::Menu cell's, the menu item's label (menu.item_label(NONE).color)"
+
 ["menu_bar.item_label(OPEN).color"]
 leaf    = "menu.bar_hover_text_color"
 verdict   = "derived"
@@ -6442,6 +6447,11 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar", when = "the line lies on the top side alone, or on no side; 0 where the bar's frame draws the stroke" },
   { path = "stroke.width", surface = "panel_bottom", when = "the bar's frame draws the stroke on every side" },
 ]
+
+["status_bar.item_gap"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.item_spacing.x", scope = "status_bar" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no status bar item gap (kde-more.md K811: 6); the space between the bar's adjacent items, egui's own item_spacing.x where unstated"
 
 ["status_bar.label.color"]
 leaf    = "status_bar.font.color"
