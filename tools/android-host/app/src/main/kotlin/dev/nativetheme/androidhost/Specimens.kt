@@ -64,6 +64,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
@@ -352,7 +353,7 @@ private fun SheetContent(specimen: SheetSpecimen, enabled: Boolean, selected: Bo
                     enabled = enabled,
                 )
                 HorizontalDivider(Modifier.part("popup.divider"))
-                DropdownMenuItem(
+                SelectableDropdownMenuItem(
                     selected = true,
                     onClick = {},
                     text = { Text("Selected", Modifier.part("popup.item2.text")) },
