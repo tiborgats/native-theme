@@ -477,7 +477,8 @@ fn a_drop_down_opens_on_space_alt_down_and_f4_not_on_enter() -> TestResult {
 }
 
 /// The expander's header is a Tab stop, and Space and Enter (Return too, one key to egui) open
-/// and close it, as KCollapsibleGroupBox's does (kwidgetsaddons v6.31.0).
+/// and close it, as KCollapsibleGroupBox's does (kde-more.md K201: the focus by Tab only, Space
+/// and Return toggle).
 #[test]
 fn the_expander_takes_tab_and_toggles_on_space_and_enter() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));

@@ -171,8 +171,8 @@ pub(crate) fn noted_fades(
 /// the theme states none.
 ///
 /// A line (`MarkShape::Lines`) is stroked through its points with every corner mitred, as the
-/// model states, a sharp one cut short past Qt's mitre limit of twice the pen, as Breeze's pens
-/// are drawn (`strokes`): each point's offset is the mitre of its two segments, handed to epaint's own
+/// model states, a sharp one cut short past a mitre limit of twice the pen (`MITRE_LIMIT`, not
+/// measured) (`strokes`): each point's offset is the mitre of its two segments, handed to epaint's own
 /// stroker (`epaint::tessellator::Path`), since `Shape::line` cuts a right angle at some turns
 /// (the 0.8.3 spec's O7). A square end reaches half the pen beyond its last point, a round one
 /// is a disc of the pen's width. A line of fewer than two points, or with a point that is not
@@ -371,7 +371,7 @@ pub(crate) fn placed(
 /// of one, to each side (`epaint::tessellator::Path::add_point`'s `normal`). An end takes its
 /// segment's unit normal; a corner the mitre of its two, the mean of their normals over its
 /// squared length, as epaint's own "miter join" (`Path::add_open_points`); one whose mitre
-/// reaches past Qt's limit is cut short as Qt cuts it ([`clipped`]). A square end
+/// reaches past the limit is cut short ([`clipped`], [`MITRE_LIMIT`]). A square end
 /// (`round_ends` false) is moved half the pen beyond its point along its segment. Where the line
 /// turns back on itself the mitre has no finite length: the stroke ends at that point and the
 /// next starts there.
@@ -424,21 +424,21 @@ pub(crate) fn strokes(
     strips
 }
 
-/// How far a mitre may reach, in pens: Qt's default (`QPen::miterLimit`, 2, "twice the pen width
-/// in pixels", qpen.cpp `QPenPrivate::QPenPrivate` at qtbase v6.12.1), which Breeze's pens keep:
-/// they set `Qt::MiterJoin` and no limit (breezehelper.cpp `renderArrow`, `renderCheckBox` at
-/// breeze v6.8.4), and `QPaintEngineEx::stroke` hands the pen's limit to `QStroker`
-/// (qpaintengineex.cpp at qtbase v6.12.1).
+/// How far a mitre may reach, in pens: Breeze's marks are mitred (kde-more.md K36, K42), and a
+/// limit of twice the pen is Qt's documented default (`QPen::miterLimit`); that Breeze's pens keep
+/// it, and how a corner past it is cut, no probe has read yet: a known gap, filed as a
+/// `[measure 0.8.3]` entry in `docs/todo.md` (the connectors' source citations). The marks KDE
+/// measured turn no sharper than a right angle, which keeps its whole mitre.
 const MITRE_LIMIT: f32 = 2.0;
 
 /// The corner `point` between a segment of unit normal `n0` and the next of `n1`, its mitre
-/// `mitre`, at pen `width`, where the mitre reaches past [`MITRE_LIMIT`]: as `QStroker::joinPoints`
-/// draws a `MiterJoin` there (qstroker.cpp at qtbase v6.12.1), the outer side is cut short, each
+/// `mitre`, at pen `width`, where the mitre reaches past [`MITRE_LIMIT`]: taken to be cut as a
+/// mitre past its limit is (not measured, [`MITRE_LIMIT`]): the outer side is cut short, each
 /// outer edge carried on past the corner by the limit times the pen, and the two ends joined;
 /// the inner side runs through the corner. Four points of the stroke: the corner ended square
 /// on the first segment, the two cut ends each with the corner on the inner side, and the
 /// corner started square on the next segment. `None` where the mitre stays within the limit
-/// (Qt measures it from the outer edge's end at the corner to the mitre's tip), or for a pen
+/// (measured from the outer edge's end at the corner to the mitre's tip), or for a pen
 /// that is not positive.
 fn clipped(
     point: egui::Pos2,

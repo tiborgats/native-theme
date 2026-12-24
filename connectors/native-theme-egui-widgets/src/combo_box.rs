@@ -779,8 +779,7 @@ fn place_list(ctx: &egui::Context, button: &egui::Response) {
 }
 
 /// How many advances of an "x" Qt's drop-down without a row takes for its text
-/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, measured; qcombobox.cpp
-/// `QComboBoxPrivate::recomputeSizeHint`, qtbase v6.12.1, read for behaviour alone).
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, measured).
 const EMPTY_TEXT: f32 = 7.0;
 
 /// The width a drop-down of `rows` in the role's `style` takes for the widest of them: where the

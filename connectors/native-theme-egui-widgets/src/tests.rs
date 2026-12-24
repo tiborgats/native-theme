@@ -754,7 +754,7 @@ fn the_off_thumb_is_the_stated_off_thumb() {
 
 /// docs/platform-facts.md §2.21: qqc2-desktop-style's handle is the 18 of the indicator on a
 /// 12-tall track, so it overhangs the track by 3 above and below and sits flush with the
-/// track's ends (`SwitchIndicator.qml`).
+/// track's ends.
 #[test]
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() {
     use crate::switch::Geometry;

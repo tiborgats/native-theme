@@ -28,7 +28,7 @@ use year_box::YearBox;
 /// The months of a year.
 const MONTHS: usize = 12;
 /// The room between the buttons that go back, the month and the year, and the buttons that go on,
-/// in logical pixels (kwidgetsaddons `kdatepicker.cpp`, `KDatePicker::initWidget`).
+/// in logical pixels (kde-more.md K187: 6 between the groups).
 const GROUP_GAP: f32 = 6.0;
 
 /// The names a [`DatePickerButton`]'s calendar gives its controls, which a screen reader hears
@@ -531,7 +531,8 @@ impl Parts<'_, '_> {
         state.shown = Some(date);
 
         // the days have the keyboard as long as nothing on the calendar has taken it, and again
-        // after each step (`kdatepicker.cpp`, `KDatePicker::setDate`'s callers)
+        // after each step (kde-more.md K330: the release of an arrow or the month button gives
+        // the day table the focus)
         let covered = state.covered(ui.ctx());
         let alone = ui.memory(|m| m.focused()).is_none();
         if fresh || !covered && (moved || jumped || alone) {
@@ -925,7 +926,8 @@ fn same_week(a: Date, b: Date) -> bool {
 }
 
 /// A day of each week of `date`'s year: every seventh from 1 January, and the year's last where
-/// its week is not yet among them (`kdatepicker.cpp`, `KDatePickerPrivate::fillWeeksCombo`).
+/// its week is not yet among them, as KDE's week box is taken to list them (not measured: a
+/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations).
 fn weeks_of(date: Date) -> Vec<Date> {
     let last = date.last_of_year();
     let first = date.first_of_year();

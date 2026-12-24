@@ -2220,6 +2220,28 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
 
 ### native-theme-egui connector
 
+- [ ] [measure 0.8.3] (egui round AG, 2026-12-24: the connectors' source citations, D10) The egui crates cited
+      Qt, KDE and Kirigami sources for what they do; each citation a K row states is now that row, and these
+      claims no row states are kept, softened, until a probe reads them (one batch, offscreen Breeze 6.8.4,
+      Qt 6.12.1, light, scale 1 unless said): (1) a mitre past its limit: Breeze's marks are mitred (K36, K42)
+      and egui-widgets `marks::MITRE_LIMIT` takes twice the pen, Qt's documented default, and cuts a corner past
+      it by carrying each outer edge on by the limit times the pen; probe: a `QPainter` path of a V turning about
+      174° stroked at pen 2 with `Qt::MiterJoin` (and with Breeze's own check-mark pen), the ink rows past the
+      corner read; (2) the date picker's week box (`date_picker::weeks_of`): one entry for every seventh day from
+      1 January and the year's last day where its week is not yet listed; probe: the week combo box's items for
+      2026 (53 ISO weeks), 2027 and 2023 (which starts on a Sunday), with the week's first day Monday and Sunday; (3) the day table's first row (`date_picker::grid::dates`): the month starts in the first row, in
+      the second where its first day is the first column's; probe: the cells of months whose first day is the
+      week's first day and of others; (4) the day table's keys besides K235's arrows: Minus and Plus a day, N
+      today, Enter and Return take the day (`date_picker::grid::keys`); probe: each key on a focused `KDateTable`,
+      the date and the `tableClicked` signal read; (5) a press held long on a push button, a tool button and a tab:
+      a click at the release however long it was held (native-theme-egui `ThemeAtlas::install`'s doc, *A long mouse press
+      clicks*, and the install plugin's click limit; K474 measured it on a view's row, K193 the held fill); probe: each held 2 s with
+      real input, released on it, `clicked` and the tab's index read; (6) a menu's pointer row and key row are one
+      (egui-widgets `menu::current`): the pointer resting on a row, Down goes to the row after it; probe: a
+      click-opened `QMenu`, the pointer moved onto its second entry, then Down and Up, the active entry read.
+      Crates: egui-widgets and egui (the citations softened), native-theme (the probe); size S; checked: the grep
+      `\.qml\b|plasma-integration|hitButton|\bSE_[A-Z][A-Za-z]+|[a-z]+\.cpp\b|qtbase/` finds no site in either
+      crate; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (core round 50, 2026-12-24: egui's inline code does not read `rich_text`) native-theme-egui
       `style::base`, `base_style_from`: egui boxes inline code (`Ui::code`, `RichText::code`) with
       `visuals.code`, which the connector writes as no fill, line, corner or margin under every theme (kde-more.md

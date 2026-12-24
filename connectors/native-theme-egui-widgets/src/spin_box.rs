@@ -16,8 +16,8 @@ mod numbers;
 
 use numbers::{Numbers, Reading};
 
-/// The steps Page Up and Page Down go, and one step with Ctrl (qtbase `qabstractspinbox.cpp`,
-/// `QAbstractSpinBox::keyPressEvent`).
+/// The steps Page Up and Page Down go, and one step with Ctrl (kde-more.md K243: Page Up and
+/// Page Down 10 steps, Ctrl with Up or Down 10).
 const PAGE: f64 = 10.0;
 
 type Words<'a> = Box<dyn Fn(f64) -> String + 'a>;

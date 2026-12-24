@@ -19,8 +19,8 @@ use crate::{reads, scope, text};
 pub(super) const COLUMNS: usize = 7;
 /// A week in days.
 pub(super) const WEEK: i64 = COLUMNS as i64;
-/// The grid's rows of days, the weeks that hold any month and a day before it (kwidgetsaddons
-/// `kdatetable.cpp`, `m_numWeekRows` less the row of names).
+/// The grid's rows of days, the weeks that hold any month and a day before it (kde-more.md
+/// K487: seven rows, the names' and six weeks).
 pub(super) const WEEKS: usize = 6;
 /// The weight of a bold face (CSS Fonts 4, `font-weight: bold`).
 const BOLD: u16 = 700;
@@ -281,7 +281,8 @@ pub(super) fn in_year(date: Date, year: i16) -> Option<Date> {
 
 /// The dates of the grid that shows `date`'s month, row by row, the first column `first`:
 /// the month starts in the first row, in the second where its first day is the first column's
-/// (`kdatetable.cpp`, `KDateTable::setDate`); `None` where jiff holds no such date.
+/// (as KDE's day table is taken to lay them, not measured: a `[measure 0.8.3]` entry in
+/// `docs/todo.md`, the connectors' source citations); `None` where jiff holds no such date.
 pub(super) fn dates(date: Date, first: Weekday) -> Vec<Option<Date>> {
     let start = date.first_of_month();
     let before = match i64::from(start.weekday().since(first)) {
@@ -835,10 +836,11 @@ pub(super) fn show(
     act
 }
 
-/// What the keys of this pass do to the grid `id` while it has the focus (`kdatetable.cpp`,
-/// `KDateTable::keyPressEvent`): Up and Down a week, Left, Right, Minus and Plus a day, the same
-/// ways from right to left, N today, Enter and Return take the day. The keys are used; a step to
-/// a date jiff does not hold is none.
+/// What the keys of this pass do to the grid `id` while it has the focus: Up and Down a week,
+/// Left and Right a day, the same ways from right to left (kde-more.md K235); Minus and Plus a
+/// day, N today, Enter and Return take the day, as KDE's day table is taken to answer them (not
+/// measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations). The
+/// keys are used; a step to a date jiff does not hold is none.
 fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
         return None;

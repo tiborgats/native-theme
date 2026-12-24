@@ -6820,10 +6820,10 @@ fn hold(
 /// held 1.2 s did not switch), longer than egui's own `InputOptions::max_click_duration`.
 const LONG_HOLD: f64 = 1.2;
 
-/// A press held still clicks at its release however long it was held, as Qt's
-/// `QAbstractButton::mouseReleaseEvent` (qtbase v6.12.1 `qabstractbutton.cpp`) asks no time,
-/// and the button stays pressed while it is held (K193); the limit is set aside inside each
-/// pass only, so the application reads egui's own between passes.
+/// A press held still clicks at its release however long it was held, as a Qt button is taken
+/// to (measured on a view's row, K474; on a button not yet: a `[measure 0.8.3]` entry in
+/// `docs/todo.md`), and the button stays pressed while it is held (K193); the limit is set aside
+/// inside each pass only, so the application reads egui's own between passes.
 #[test]
 fn a_long_mouse_press_clicks_and_stays_pressed() -> TestResult {
     let ctx = egui::Context::default();

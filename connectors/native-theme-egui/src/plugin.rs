@@ -879,8 +879,8 @@ impl NativeThemePlugin {
     }
 
     /// The click limit of the pass `input` begins (K193). A mouse press clicks at its release
-    /// however long it was held, as Qt's `QAbstractButton::mouseReleaseEvent` asks no time
-    /// (qtbase v6.12.1 `qabstractbutton.cpp`); egui ends a click after
+    /// however long it was held, as a Qt button is taken to (measured on a view's row, K474; on a
+    /// button not yet: a `[measure 0.8.3]` entry in `docs/todo.md`); egui ends a click after
     /// `InputOptions::max_click_duration`, which `Context::begin_pass` copies into the pass's
     /// input state after this hook (egui 0.38.0 `src/context.rs`), so a limit written here
     /// governs the pass. While an atlas without [`Builder::keep_click_limit`] is installed and

@@ -1,8 +1,11 @@
 //! The one highlighted row of a menu, which the pointer and the keys share ([`state`]), and the
-//! way of the keys from a menu of a bar to the next ([`Bar`]), as `QMenu` and `QMenuBar` have
-//! them (qtbase v6.12.1, qmenu.cpp and qmenubar.cpp). egui highlights a row for the pointer and
-//! one for the focus, and its Left and Right leave no menu of a bar
-//! (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
+//! way of the keys from a menu of a bar to the next ([`Bar`]), as KDE's menus have them: the row
+//! under the pointer highlighted at once (kde-more.md K225), Up and Down moving the active entry
+//! (K573), Right and Left round the bar's titles, each new menu's first entry active (K171,
+//! K575); that the keys go on from the row the pointer lit is taken so, not measured (a
+//! `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations). egui
+//! highlights a row for the pointer and one for the focus, and its Left and Right leave no menu
+//! of a bar (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
 
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::containers::menu::{

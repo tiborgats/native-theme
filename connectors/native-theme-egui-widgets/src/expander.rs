@@ -20,8 +20,8 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 /// closed, 1 open): before the title a quarter turn from the title to down, egui's own turn
 /// (`egui/src/containers/collapsing_header.rs`, `paint_default_icon`), the closed arrow pointing
 /// at the title, right, and in a header mirrored from right to left (`rtl`), where the title
-/// lies left of the arrow, left, as KCollapsibleGroupBox's closed arrow (`PE_IndicatorArrowLeft`
-/// where `isLeftToRight()` is false, kcollapsiblegroupbox.cpp `paintEvent`); after the title
+/// lies left of the arrow, left, as KCollapsibleGroupBox's closed arrow points from right to
+/// left (kde-more.md K742); after the title
 /// (`trailing`) half a turn from down to up, as libadwaita's and WinUI's trailing chevrons
 /// turn.
 pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
@@ -789,9 +789,9 @@ fn header(
         };
         response = response.on_hover_text(job);
     }
-    // From right to left the header is mirrored, as KCollapsibleGroupBox's is
-    // (kcollapsiblegroupbox.cpp `paintEvent`; the arrow in `SE_CheckBoxIndicator`'s mirrored
-    // rectangle): a leading arrow at the right end, the title ending `gap` left of it; a
+    // From right to left the header is mirrored, as KCollapsibleGroupBox's is (kde-more.md
+    // K742: the arrow and the title's origin at the same distances from the right edge): a
+    // leading arrow at the right end, the title ending `gap` left of it; a
     // trailing arrow at the left end, the title ending at the right padding.
     let title_width = galley.size().x;
     let (arrow_x, text_x) = match (trailing, layout.rtl) {

@@ -760,8 +760,9 @@ impl ThemeAtlas {
     /// nothing.
     ///
     /// **A long mouse press clicks.** A mouse press clicks at its release however long it was
-    /// held, and the widget stays pressed while it is held, as a Qt button does (qtbase
-    /// `qabstractbutton.cpp`, `QAbstractButton::mouseReleaseEvent`, asks no time; K193). egui
+    /// held, and the widget stays pressed while it is held, as a Qt button is taken to (K193 reads
+    /// a held press's fill; a press held past egui's limit is measured on a view's row alone,
+    /// K474, and on a button not yet: a `[measure 0.8.3]` entry in `docs/todo.md`). egui
     /// ends a click after `InputOptions::max_click_duration` (0.8 s); while an atlas is
     /// installed, the install plugin sets that limit aside for every pass in which no finger
     /// touches the window and puts it back at the pass's end, so the application reads its own

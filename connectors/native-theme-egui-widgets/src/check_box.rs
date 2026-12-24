@@ -331,9 +331,9 @@ fn add_box(
             box_rect.center(),
             egui::Vec2::splat(size.unwrap_or(style.checkbox_size)),
         );
-        // a line mark is drawn along by `c` pens of its length (Breeze's dash pattern, which Qt
-        // counts in pen widths: qpen.cpp, `QPen::setDashPattern`, at qtbase v6.12.1) as it fades
-        // in; one of boxes stands at the end only (kde-more.md K178)
+        // a line mark is drawn along by `c` pens of its length as it fades in, so the pen of 2
+        // draws it whole by half-way (kde-more.md K178: at 67 ms the whole mark at 0.50, at
+        // 50 ms 0.30 up to x 8); one of boxes stands at the end only (K178)
         let mark = match on_its_way {
             None => Some(mark.clone()),
             Some(c) => marks::along(mark, (c * pen.width).min(1.0)),

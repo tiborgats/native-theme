@@ -1,5 +1,5 @@
 //! The keys of the menus of a bar and the one highlighted row they share with the pointer
-//! (qtbase v6.12.1 `QMenu`, `QMenuBar`; kde-more.md K225).
+//! (kde-more.md K225, K573, K171, K575; the sharing itself not measured: `menu::current`).
 
 use super::*;
 

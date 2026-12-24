@@ -13,12 +13,12 @@ use native_theme_egui::native_theme::MarkShape;
 use crate::check_box::CheckBox;
 use crate::marks;
 
-/// K42's arrow, pointing down, in its square of 10 (breezehelper.cpp `renderArrow`).
+/// K42's arrow, pointing down, in its square of 10 (kde-more.md K42).
 const K42: [[f32; 2]; 3] = [[0.5, 3.5], [5.0, 8.0], [9.5, 3.5]];
-/// K36's check mark in its box of 16 (breezehelper.cpp `renderCheckBox`).
+/// K36's check mark in its box of 16 (kde-more.md K36).
 const K36: [[f32; 2]; 3] = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]];
 /// K37's half-checked mark in its box of 16, `[left, top, width, height]`: three squares of 2
-/// (breezehelper.cpp `renderCheckBox`, `CheckPartial`).
+/// (kde-more.md K37).
 const K37: [[f32; 4]; 3] = [
     [3.0, 7.0, 2.0, 2.0],
     [7.0, 7.0, 2.0, 2.0],
@@ -194,8 +194,8 @@ fn the_mixed_mark_is_k37s_three_squares() {
     }
 }
 
-/// A sharp turn is cut short as Qt cuts a `MiterJoin` past its limit of twice the pen
-/// (qstroker.cpp `QStroker::joinPoints`, qpen.cpp at qtbase v6.12.1): a V of 100 whose tip turns
+/// A sharp turn is cut short past a mitre limit of twice the pen (`marks::MITRE_LIMIT`, Qt's
+/// documented default, how Breeze's pens cut it not yet measured): a V of 100 whose tip turns
 /// about 174° at pen 2 reaches 4 past its corner, each outer edge carried on by twice the pen,
 /// where the whole mitre would reach about 20; a right angle keeps its whole mitre, √2 times
 /// half the pen.

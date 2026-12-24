@@ -25,7 +25,7 @@ impl ListBars {
     }
 
     /// Draws the bar of the list of the drop-down `id`, the focused view's: an open list has the
-    /// keyboard (`qcombobox.cpp`, `QComboBox::showPopup`, which focuses the view).
+    /// keyboard (kde-more.md K233: while a `QComboBox`'s list is open the focus stays in it).
     pub(super) fn paint(self, ctx: &egui::Context, id: egui::Id) {
         let place = egui::UiBuilder::new()
             .layer_id(self.layer)
