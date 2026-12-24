@@ -307,7 +307,9 @@ pub struct StrokeSide {
 /// outline (its box rounded by its corners), half the width where that is
 /// unstated, the band then along the inside of the outline. Where
 /// `stroke_inset` is less than half the width, the band reaches outside the
-/// box by the difference; layout reserves no room for it. No alignment and
+/// box by the difference, unless the part's
+/// [`clip`](crate::PartStyle::clip) cuts it; layout reserves no room for it.
+/// No alignment and
 /// no inset moves layout: the part's padding starts the stroke's width
 /// inside the outline. The alignment names the stroke's place against the
 /// edge of the fill; the stroke is painted over the fill.

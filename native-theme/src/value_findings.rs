@@ -569,6 +569,7 @@ impl Within {
                 "fill",
                 "stroke",
                 "stroke_inset",
+                "clip",
                 "corners",
                 "shadows",
                 "opacity",
