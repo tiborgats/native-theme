@@ -2462,6 +2462,20 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 47669cdb3, verified. Tests
       `an_emptied_field_keeps_escape_and_gives_the_number_back_as_the_focus_leaves` and
       `escape_in_a_dialogs_number_closes_it_and_sets_the_typed_value`.
+- [x] [error 0.8.3] (backlog 2552) Map the platform font-rendering preferences (see Core API above) onto
+      `Visuals::text_options` (`egui/src/style.rs:1001`) and the faces egui
+      draws with. Map `font_hinting` (default `true`,
+      `epaint/src/text/mod.rs:61`) from a stated no-hinting preference, and a
+      stated light hint style onto each face's `FontTweak::hinting_target`
+      (`epaint/src/text/fonts.rs:242`; `SmoothHinting::light`, `:340-348`) on
+      the faces `fonts::font_definitions` assembles (connector spec §4.9). The
+      other `TextOptions` fields and the two preferences egui cannot express
+      are settled in the connector spec (§3.4, §5.10, §14 items 41–42).
+  *Closed 2026-12-24, fixed (egui round AF, the stale audit of 68894f192):* 3a874cb14 (E15) maps the
+      model's `FontHinting`: `None` turns `text_options.font_hinting` off, `Slight` asks skrifa's light mode on
+      the faces the connector assembles. Tests `hinting_none_turns_eguis_hinting_off` and
+      `every_hinting_but_none_draws_the_same_pixels` (the decided equivalence). Antialiasing and subpixel
+      order egui cannot express (mapping.md).
 
 ### Closed items from native-theme-gpui connector
 

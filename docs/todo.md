@@ -46,6 +46,10 @@ not look for one.
       `XftAntialias` / `XftSubPixel` in `kdeglobals`, GNOME's
       `org.gnome.desktop.interface font-hinting` / `font-antialiasing`,
       Windows ClearType, macOS font smoothing.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the model's `typography::TextRendering` and
+      the KDE reader's `XftAntialias`, `XftHintStyle` and `XftSubPixel` are built; egui maps the hinting
+      (`[error 0.8.3] (backlog 2552)`, closed: 3a874cb14) and cannot express antialiasing or subpixel order
+      (mapping.md). Left: the other platforms' research and the other toolkits' shares.
 
       Since 0.7.1 native-theme reads no X resource: its font DPI is 96 on every Linux
       desktop, where it read `Xft.dpi` before
@@ -150,6 +154,10 @@ not look for one.
       three its mark is not the icon set's, while a menu's and a list's check mark are
       (`docs/archive/todo_v0.7.1_gpui-widget-icons-rationale.md` W8). A mark's shape in the model
       would give the connector's mark one.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states the mark (`marks.check` K36,
+      `marks.mixed` K37, `checkbox.checkmark` 16) and egui-widgets `CheckBox` paints it in place of egui's tick
+      (c152cdb22, test `the_check_mark_has_k36s_points_at_16_px`). Left: the other platforms' marks and the
+      other toolkits' shares.
 
 ### Slider: the thumb's outline or shadow
 
@@ -567,6 +575,9 @@ model, the platform presets and the three connectors
 - [ ] [error 0.8.3] (backlog 821) **The expander's arrow glyph.** KDE, GNOME and Windows draw a chevron,
       macOS a triangle (§2.27, `arrow_side` row); the model states no shape, so
       the iced showcase and egui draw a filled triangle and gpui a chevron.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets `Expander` draws the theme's
+      `marks.arrow` (K42's chevron) in place of egui's filled triangle (c152cdb22, test
+      `the_expander_draws_the_themes_arrow`). Left: iced's arrow and the other platforms' shapes.
 - [ ] [error 0.8.4] (backlog 829) The other desktops' group box: macOS's `NSBox` (padding 5), and Windows' and
       GNOME's where they have one. KDE's part is settled and closed (docs/archive/todo_closed.md, *Closed items from
       The tab gap, the check mark's line, the expander's structure, the text area (2026-09-28)*): a group box is
@@ -1271,6 +1282,9 @@ model, the platform presets and the three connectors
       No toolkit of the three takes these four. Each is a field and a step
       of its own, with its facts rows and presets, once a toolkit draws it
       or an application asks for it.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui writes `caret.width` (K73: 1) into
+      `text_cursor.stroke.width` (3a874cb14, test `the_caret_is_the_themes_width`). Left: the four
+      fields above, which the model does not have (`motion::CaretSpec` holds the blink alone).
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
@@ -1631,6 +1645,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       pressed and disabled shortcut unmapped; the gpui showcase draws the shortcut at rest, on the highlighted row
       and pressed, and the iced showcase at rest, a pressed row's shortcut keeping that colour (ea4b8a992). The
       other platforms' shortcut colours (MAC-MN04, W1-048, MAT-M4) stay open.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets `menu::Item` letters
+      `menu.shortcut(q)` in each state (a50bb3536, test `menu_item_states_take_each_look`, kde-breeze light and
+      dark); egui's own menu role keeps one colour, `[error 0.8.3] (limits L59)`. Left: the other platforms'
+      shortcut colours and the other toolkits' shares.
 - [ ] [error 0.8.3] (backlog 2102) **KDE: a menu's frame is Qt Quick's, its fill Qt Widgets'.**
       `docs/platform-facts.md` §2.6's KDE `background_color` cell records a Qt
       Widgets menu's panel outlined 1 px in
@@ -1651,6 +1669,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       menu's border a border of its own kind, which the model does not give it
       today (`native-theme/src/model/widgets/mod.rs`, `MenuTheme`). Not part of
       `docs/issues/0004_kde-open-items-rationale.md`'s step 1.
+      *2026-12-24 (egui round AF, the stale audit):* the premise no longer holds: kde-breeze's `menu()` states
+      the panel's own 1 px line in the separator colour (kde.md D30, Qt Widgets' outline), and egui maps
+      `menu.panel(NONE).stroke` onto the menu's `window_stroke` (mapping.md). Left: whether gpui's and iced's
+      menus read that line or still the popover's border; no egui test checks the drawn menu outline.
 - [ ] [error 0.8.4] (backlog 2122) **The focus ring's keyboard rule on GNOME and macOS.**
       `defaults.focus_ring_keyboard_only` is unset for adwaita and the macOS presets
       (`docs/platform-facts.md`, `focus_ring_keyboard_only`). GNOME shows its ring for
@@ -1745,6 +1767,10 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       there. To do: read the four platforms into `docs/platform-facts.md` §2.13, add the field, and
       build the showcases' tool buttons from it (egui `Button::sense(Sense::CLICK)`, gpui
       `Button::tab_stop(false)`).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* `toolbar.button_takes_focus` is in the model,
+      kde-breeze states false, and egui-widgets' tool `Button` leaves the Tab order there (151b4f58d, test
+      `tab_skips_a_tool_button_where_the_theme_says_so`). Left: the four other platforms' facts and the other
+      toolkits' shares.
 
 ### Dialog: the platform's vertical placement
 
@@ -1936,6 +1962,10 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       menu cell's `spacing.icon_width` would also size a check box or radio button
       drawn directly in a menu, and `SubMenuButton::from_button` reaches only
       buttons the caller builds (`docs/archive/todo_v0.7.2_egui-0.37-rationale.md`, E20).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states `menu.submenu_arrow` 10
+      (K43, `MENU_SUBMENU_ARROW_SIZE`), pen 1 (K42), and egui-widgets `SubMenu` draws the arrow in that square
+      (c431a29ed, test `the_check_column_and_the_arrow_mirror_from_right_to_left`); egui's own `SubMenuButton`
+      keeps its atom. Left: the other platforms' sizes and the other toolkits' shares.
 
 ### platform-facts: a search match's emphasis
 
@@ -1996,6 +2026,11 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `Style::hover_highlight` is the route in the egui connector, which leaves it
       unwritten today (`connectors/native-theme-egui/mapping.toml`, `[unwritten]`).
       Splitters were not checked. Found in the egui 0.38 move (0.8.2).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the scroll handle's fades are stated (K199,
+      K206, K207) and drawn, and egui's own scroll bar reads `scrollbar.thumb(NONE).transition` into
+      `hover_highlight` (b033b17e9, tests `a_scroll_handle_fades_as_measured`,
+      `eguis_own_scroll_bar_reads_no_transition_where_no_fades_are_stated`); the sentence on `[unwritten]`
+      above is out of date. Left: splitters, not checked, and the other toolkits' shares.
 
 ### Model: whether a table shows a grid or stripes by default (2026-12-03)
 
@@ -2006,6 +2041,11 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `QTableView` shows its grid by default (`grid_color`, KDE), and Material 3 has no
       row striping (`alternate_row_background`). Gather the rest, then decide whether the
       model states it.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states `list.grid_shown`
+      `Some(true)` and `list.alternate_rows` `Some(false)`; egui maps `alternate_rows` onto
+      `visuals.table.striped` and `grid_shown` onto the row lines (af24c2646, mapping.toml E7; tests
+      `a_striped_table_stripes_its_odd_rows_under_the_highlight`,
+      `a_line_at_a_cell_s_edge_keeps_its_length_without_row_lines`). Left: the other platforms' defaults.
 
 ### Model: a tooltip that moves between neighbours (2026-12-09)
 
@@ -2081,16 +2121,6 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
 
 ### native-theme-egui connector
 
-- [ ] [error 0.8.3] (backlog 2552) Map the platform font-rendering preferences (see Core API above) onto
-      `Visuals::text_options` (`egui/src/style.rs:1001`) and the faces egui
-      draws with. Map `font_hinting` (default `true`,
-      `epaint/src/text/mod.rs:61`) from a stated no-hinting preference, and a
-      stated light hint style onto each face's `FontTweak::hinting_target`
-      (`epaint/src/text/fonts.rs:242`; `SmoothHinting::light`, `:340-348`) on
-      the faces `fonts::font_definitions` assembles (connector spec §4.9). The
-      other `TextOptions` fields and the two preferences egui cannot express
-      are settled in the connector spec (§3.4, §5.10, §14 items 41–42).
-
 - [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
@@ -2138,6 +2168,9 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       scroll bar outside it (the `visuals.table.outer_stroke.width` line of
       `connectors/native-theme-egui/mapping.toml`), so the list's frame stays the
       application's. Read it again at the next egui.
+      *2026-12-24 (egui round AF, the stale audit):* the way round is built: egui-widgets `table::Table` draws
+      `list.container`'s frame round the table and its scroll bar. Left: egui_extras' own outline, which
+      still leaves the bar outside (README, mapping.toml); read it again at the next egui.
 - [ ] [error 0.8.3] (backlog 2655) **A scrolled table in a rounded frame needs a band below it.**
       egui_extras 0.38's `TableBuilder` has no `scroll_bar_rect`, and egui rounds the
       header's and the last row's fills alone (egui-0.38.0 `src/style/table_style.rs`,
@@ -2189,6 +2222,10 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       arrows' hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup
       is open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8.
       Lane: egui; no file of the crate cites K328 at dbdcee5bf.
+      *2026-12-24 (egui round AF, the stale audit):* the arrows' hover line is compared and built (e79b21e92,
+      test `a_navigation_buttons_hover_line_comes_at_once_and_fades_out`). Left: the year button is
+      `.selected(state.year.is_some())` in date_picker.rs, which no test asserts, and the today button's three
+      looks, not compared.
 - [ ] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
       (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
       drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
@@ -4735,12 +4772,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the wrong colour. Crate: egui; size M; checked: mapping.toml; backlog.md 2074 holds the missing values
       only. Way round: a menu item of our own, with the pressed look and the paddings below; release in the
       sorting: 0.8.3.
+      *2026-12-24 (egui round AF, the stale audit):* the way round is built: egui-widgets `menu::Item` letters
+      the shortcut in each state (a50bb3536, test `menu_item_states_take_each_look`). Left: egui's own menu
+      role, which maps the shortcut through `weak_text_color` alone, as the README says.
 - [ ] [error 0.8.4] (limits L60) egui README, Limits: One stroke per box: the fourth side's colour is dropped.
       As in gpui: Windows' darker edge is missing. Crate: egui; size M; checked: README *Strokes & borders*.
       Way round: the edge painted as a line of its own; release in the sorting: 0.8.4.
 - [ ] [error 0.8.3] (limits L61) egui README, Limits: Any other per-side stroke keeps egui's own. A line on
       one side only is drawn round the whole box, in egui's look. Crate: egui; size M; checked: as above;
       rationale C10; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, the stale audit):* 5966b9d68 (E8) draws one-sided panel lines, framed
+      windows and dialogs, `input_frame` and the progress bar (`paint_edges`). Left: every other per-side
+      stroke, which keeps egui's own and is reported as a `Note::Unmapped`, as the README says.
 - [ ] [error 0.8.4] (limits L62) egui README, Limits: Continuous corners are drawn as circles. As in gpui.
       Crate: egui; size L; checked: A shape of our own with the curve's points (not tried); release in the
       sorting: 0.8.4.
@@ -4756,6 +4799,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       marks. Every preset but none states the marks' length, and no connector draws a mark. Crate:
       egui-widgets, gpui, iced; size M; checked: snapshots slider.tick_length in all seven; no reader of it in
       the three connectors. A setting of our own sliders; release in the sorting: 0.8.3.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets draws the marks
+      (`Slider::ticks`, `RangeSlider::ticks`, 7b6fe9d63, test `a_mark_stands_at_each_values_handle_centre`),
+      and both egui READMEs no longer say so. Left: gpui and iced.
 - [ ] [error 0.8.4] (limits L84) egui README, Limits: A button's image has the label's colour; the application
       loads the icon per state. Icons do not follow the stated colour by themselves. Crate: egui; size S;
       checked: README *Buttons*; goes with the button above; release in the sorting: 0.8.4.
@@ -5371,6 +5417,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* the plugin lays a rectangle's and a circle's
+      thin line with Qt's thin-drawer passes, their coverage folded into one (`pixels::thin_strokes`,
+      `qt_line`), not piece by piece as Qt composites a corner's curve. Left: K306's corner pixels (#e5e7e9,
+      #1d2124), which no egui test checks, and the other connectors.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on the digitized fades no probe read)
       presets/kde.rs, `breeze_steps`: K516 and K524 to K527 read the key on a check box's, a field's
       and a slider handle's fades and a push button's leaving hover and focus line; the preset lays it on
@@ -5591,6 +5641,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       segments, a menu bar's title and an expander's header are closed: they end the fill under an opaque
       line where the theme's part lays the line (the ruling on the fill's end, 2026-12-23, item 2; test
       `a_buttons_fill_ends_where_its_parts_line_lies`, `a_segments_fill_ends_at_its_lines_inner_edge`).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' own painters end the fill on
+      the stated inset (7c24f9fb5: `indicator::fill_end`, `pixels::rounded_box`; tests
+      `a_frame_s_corners_are_cut_per_axis`, `an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis`).
+      Left: the parts egui itself draws keep its end (limits.md's rows on egui's own widgets).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
@@ -5815,6 +5869,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       says the mark fills the box on three platforms. The values are to be collected; no fact row names them.
       Size M; checked: snapshots checkbox.checkmark: colour and stroke only; platform-facts.md §2.5; release
       in the sorting: 0.8.3+0.8.5.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* "no preset states a check mark's size" no
+      longer holds for KDE: kde-breeze states `checkbox.checkmark` 16 (K36, K37), and egui-widgets draws it
+      (c152cdb22, test `the_check_mark_has_k36s_points_at_16_px`). Left: the group's other toolkits and
+      presets.
 - [ ] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
       is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
       and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
@@ -5933,6 +5991,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98). Size M; checked: egui-widgets
       expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27; release in the
       sorting: 0.8.3+0.8.4.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' expander draws the theme's
+      chevron (c152cdb22, test `the_expander_draws_the_themes_arrow`). Left: iced.
 - [ ] [error 0.8.3] (exceptions 972) `kde-breeze:basic.expander.more.title.y`: the reason speaks of
       material-3, the key is kde-breeze's; kde.md D24 changes the header there. Size S; checked: keys read;
       release in the sorting: 0.8.3.
@@ -6456,6 +6516,9 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       whole-control ring alike. Whether a stated `checkbox.indicator` focus is that field, or
       the model needs a part for the whole control, is to be settled with the facts question
       above and the platform-units item, and then stated per platform from its source.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* kde-breeze states `part_focus` on the check
+      box's and the radio button's indicator, and egui-widgets rings the indicator alone (fdf0522a5, test
+      `the_indicator_is_ringed_and_not_its_label`). Left: adwaita's and windows-11's ring (0.8.4).
 
 ### 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 
