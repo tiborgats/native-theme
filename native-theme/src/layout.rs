@@ -97,18 +97,24 @@ pub enum OverlayDialogPlacement {
 )]
 pub enum DialogTitlePlacement {
     /// Kirigami's `Dialog`: a title `h` high beside the close button's box
-    /// `b` high stands `r((b − h) / 2)` below the box's top, `r(v)` being
-    /// `floor(v + 0.5)`, in logical pixels: a whole logical pixel, the odd
-    /// spare pixel above the title, never on the half, at every scale
-    /// (kde-more.md K269 (4): a title 25 high beside the box 34 high at
-    /// y 8 stands at y 13, 5 above it and 4 below, at scales 1 and 2,
-    /// light; K334 (4): at y `8 + ceil((34 − h) / 2)` for titles of 7, 8, 9,
-    /// 11, 12, 13.5 and 14 pt at scale 1, 9, 11 and 13.5 pt at 2 too, the
-    /// odd pixel above at 8, 12 and 13.5 pt, the title 35 high of 14 pt at
-    /// the box's top; K405: below 1 the close button moves the title's ink
-    /// 5 logical pixels down, to the device row `r(s × (Y + 5))`, `Y` its
-    /// first logical row without the button, in 42 of 48 readings, one row
-    /// lower in the other 6, at 0.8).
+    /// `b` high stands `ceil((b − h) / 2)` logical pixels below the box's
+    /// top (K334's `8 + ceil((34 − h) / 2)`, the box at y 8 and 34 high): a
+    /// whole logical pixel, the odd spare pixel above the title, where `h`
+    /// is a whole number of logical pixels (kde-more.md K269 (4): a title
+    /// 25 high beside the box 34 high at y 8 stands at y 13, 5 above it and
+    /// 4 below, at scales 1 and 2, light; K334 (4): titles of 7, 8, 9, 11,
+    /// 12, 13.5 and 14 pt, 18 to 35 high, at scale 1, 9, 11 and 13.5 pt at
+    /// 2 too, the odd pixel above at 8, 12 and 13.5 pt, the title 35 high
+    /// of 14 pt at the box's top; K405: below 1 the close button moves the
+    /// title's ink 5 logical pixels down, to the device row
+    /// `r(s × (Y + 5))`, `r(v)` being `floor(v + 0.5)` and `Y` its first
+    /// logical row without the button, in 42 of 48 readings, one row lower
+    /// in the other 6, at 0.8).
+    ///
+    /// Not measured: the title at 1.25, 1.5 or 3 (K334 (3) there is the
+    /// panel's place, not the title's), and a title of a fractional height,
+    /// where `ceil((b − h) / 2)` and the half rounded up,
+    /// `floor((b − h) / 2 + 0.5)`, part (`h` 25.4 beside `b` 34: 5 and 4).
     RoundedHalfUp,
 }
 

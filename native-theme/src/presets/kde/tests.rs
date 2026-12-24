@@ -466,8 +466,8 @@ fn the_dialog_s_title_has_the_odd_pixel_above_as_kirigami_s() {
             ..SystemOverrides::default()
         });
         let high = theme.dialog.title.line_height;
-        // RoundedHalfUp: r((b − h) / 2), r(v) = floor(v + 0.5)
-        let placed = box_top + ((box_high - high) / 2.0 + 0.5).floor();
+        // RoundedHalfUp: K334's ceil((b − h) / 2) below the box's top
+        let placed = box_top + ((box_high - high) / 2.0).ceil();
         assert_eq!(placed, y, "{pt} pt, {high} high");
     }
 }

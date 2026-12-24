@@ -2234,6 +2234,11 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.list.selected_edge_fills[0].cover",
         ),
         (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = nan, \
+             focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].cover",
+        ),
+        (
             "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, edge = \"top\", cover = 1.0, \
              focused = \"#ff0000\", unfocused = \"#00ff00\" }]",
             "widgets.list.selected_edge_fills[0].cover",

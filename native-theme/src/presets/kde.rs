@@ -11752,8 +11752,8 @@ fn dialog(
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
     // kde-more.md K269 (4), K334 (4), K405 (measured): the title beside the close button's box 34
-    // high stands `r((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
-    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes at 1)
+    // high stands `ceil((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
+    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes, 18 to 35 high, at 1)
     dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
     dialog
 }

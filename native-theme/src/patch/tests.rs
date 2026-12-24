@@ -1387,6 +1387,36 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     assert_eq!(theme.spinner.room, preset.spinner.room);
 }
 
+/// A selected edge fill whose cover is not a number: a patch stating it is refused by
+/// `validate` at its cover and, applied, leaves the preset's edge fills.
+#[test]
+fn a_patch_with_a_nan_cover_leaves_the_edge_fills() {
+    use crate::RowEdge;
+    let nan: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(
+        0.75,
+        RowEdge::Bottom,
+        f32::NAN,
+        GREEN,
+        BLUE,
+    )]);
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().list(ListPatch::new().selected_edge_fills(nan)));
+    let refused = patch.validate().err().map(|error| error.to_string());
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|error| error.contains("selected_edge_fills[0].cover")),
+        "{refused:?}"
+    );
+    let theme = patched([patch]);
+    let preset = patched([]);
+    assert!(preset.list.selected_edge_fills.is_some());
+    assert_eq!(
+        theme.list.selected_edge_fills,
+        preset.list.selected_edge_fills
+    );
+}
+
 /// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of
 /// them (`adwaita` reads none of the five yet).
 #[test]

@@ -2087,9 +2087,18 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 
 ### Model: a dialog's title beside its close button (2026-12-24)
 
+- [ ] [measure 0.8.3] (KDE K269) Kirigami's dialog title beside the close button at scales 1.25 and 1.5 and at a
+      fractional title height (`dialog.title_placement`, `DialogTitlePlacement::RoundedHalfUp`). The rule
+      `ceil((b − h) / 2)` below the button's box's top was read at whole heights (18 to 35) at scales 1 and 2 and
+      below 1 (K269 (4), K334 (4), K405); K334 (3) at 1.25 and 1.5 is the panel's place, not the title's. At a
+      fractional `h` the rule's `ceil` and the half rounded up, `floor((b − h) / 2 + 0.5)`, part (`h` 25.4: 5 and
+      4), and egui's text heights are fractional. Probe Q33 (`kde-measure/batch/q33-rows.md`) is measuring both;
+      its result goes into the variant's doc, which until then names them not measured (review of core round 54,
+      S2). Crate: native-theme; size S; checked: kde-more.md K269, K334, K405, the variant's doc; release in the
+      sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K269) The other desktops' centring of a dialog's title beside its close button on whole
       pixels (`dialog.title_placement`, `DialogTitlePlacement`). KDE's is built: Kirigami's title `h` high beside
-      the close button's box `b` high stands `r((b − h) / 2)` below the box's top, a whole logical pixel, the odd
+      the close button's box `b` high stands `ceil((b − h) / 2)` below the box's top, a whole logical pixel, the odd
       spare pixel above (K269 (4), K334 (4) at seven title sizes, K405 below 1), `RoundedHalfUp` in
       `presets/kde.rs` (core round 54). Left: how libadwaita's `AdwDialog` header, WinUI's `ContentDialog` and
       AppKit's sheet or panel centre a title beside a close button at an odd spare height and a fractional scale,
@@ -2161,20 +2170,28 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 - [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
       states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
       and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an
-      edge cuts a device row, that device row goes to the selected row (the row holding its centre) and no grid
-      line takes it, fill it with `selected_edge_fill(query, scale, edge, cover)`: `edge` the selected row's
-      `RowEdge::Top` or `RowEdge::Bottom`, `cover` the selected row's share of that device row (the bottom edge's
-      device y's fractional part, or 1 minus the top edge's), for a shared edge of two selected rows the row
+      edge cuts a device row, that device row goes to the selected row and no grid line takes it; a device row
+      goes to the row holding its centre, and to the upper row where that centre lies exactly on the edge (a tie:
+      a cover of 1/2 to the hundredth), so at a tie a top edge's device row is the neighbour's and only a bottom
+      edge's is looked up; at 0.7 a tie goes to either row and no entry states it (K752). Fill the selected row's
+      device row with `selected_edge_fill(query, scale, edge, cover)`: `edge` the selected row's `RowEdge::Top`
+      or `RowEdge::Bottom`, `cover` the selected row's share of that device row on the window's device grid, `y`
+      the edge's logical y from the window's top after scrolling (not the view's or the content's), the bottom
+      edge's `fract(s × y)`, the top edge's `1 − fract(s × y)`; for a shared edge of two selected rows the row
       holding the centre's; the highlight's fill where it gives none; the gpui lane's own entry of the tint known
       at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
       round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
       0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The egui connector's table (egui-widgets `table::Table`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`).
-      Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
+      cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
+      neighbour's and only a bottom edge's is looked up; at 0.7 a tie goes to either row and no entry states it,
+      K752). Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
-      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`): it
-      draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
+      `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
+      cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
+      neighbour's and only a bottom edge's is looked up; at 0.7 a tie goes to either row and no entry states it,
+      K752): it draws the plain fill, right for an even row and up to 23 steps off in one channel for an odd one (K747).
       Crate: iced; size S; checked: core round 54's query; release in the sorting: 0.8.3.
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
