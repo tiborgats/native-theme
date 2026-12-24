@@ -5191,29 +5191,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       there is U + s (Highlight − U) over that pixel (K441, 71 of 72). The connector draws neither the tab's
       outline below the bar nor the base line so. Crate: iced; size M; checked: probe G1, `out_g1_tabbase_*`,
       `out_g1_tab1.txt` (K440, K441); K252; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Above scale 1 a header's lines lie half a logical pixel up and left
-      at 2 alone) native-theme-iced src/widgets/table.rs, `section_line_at`, `halved_bottom`: K163 (left to
-      right) and probe G10 (K454, right to left) read `QHeaderView` at 2: Qt's aliased 1 px line covers
-      device [2x − 1, 2x + 1), so each separator lies half a logical pixel left of its column (K163: 197 to 198
-      and 397 to 398, the rest's line 599 to 600; K454: 141 to 142 for 71, the inner one cut to 338) and
-      the bottom line half a logical pixel up, cut to each section (K163: rows 57 and 58, columns 199 and 399
-      bare; K454: rows 97 and 98, columns 143 and 337 bare); the connector draws so in both directions
-      where half the line is a whole number of physical pixels, at 4 too, unread. At 1.25, 1.5, 1.75 and 3 no
-      reading places the lines. Run: F5's and G10's set-up at 1.25, 1.5, 1.75, 3 and 4, both directions.
-      Crate: iced; size S; checked: K163; probe G10 (K454); the tests
-      `a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them`,
-      `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
-      `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
-      0.8.3.
-      *iced, 2026-12-24 (probe Q29; the rows cited KQ-29.n until core numbers them):* Measured: KQ-29.7 read F5's
-      and G10's header at 1.25, 1.5, 1.75, 2, 3 and 4, both directions, light: rule R, a line at logical column x
-      covers the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)]; left to right x is the inner
-      section's `right()` and the last section's end (12 of 12); right to left the outer line at the drawn left
-      less 1, the inner at the drawn left, cut to begin at round(s L); the bottom line R(49), the header's last
-      logical row (24 of 24), each section's bottom segment covering (s a, s (b + 1/2)]. At 2 and 4 that is the
-      connector's half pixel up and left. Left: `section_line_at` and `halved_bottom` drawn by rule R at 1.25,
-      1.5, 1.75 and 3, with tests at the six scales read (not built in iced round 43); dark and other fonts not
-      read.
 - [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
       native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
       whole device rows. Probe G3 (K443): KDE places the heading's ink continuously, its first row
@@ -5875,14 +5852,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10, Q11 and Q29. Run: two taps of a finger; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
       fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
       edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
       a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
       against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
-      Not measured: other scales, dark, the focus on the table. Crate: iced; size S; checked: probe Q6
-      (K508), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
-      0.9, 0.8, 0.7 and 0.5, light and dark; release in the sorting: 0.8.3.
+      Crate: iced; size S; checked: probe Q6 (K508), probe Q29 (KQ-29.1 to KQ-29.3), the test
+      `two_rows_parts_below_a_pixel_share_no_pixel`. Build: the tint, from a datum core states (none yet);
+      release in the sorting: 0.8.3.
       *iced, 2026-12-24 (probe Q29; the rows cited KQ-29.n until core numbers them):* Measured: KQ-29.1 to
       KQ-29.3, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, light and dark, focused and not: the edge's device row goes to
       the row holding its centre, a centre on the edge to the upper row; with alternating colours a selected odd
