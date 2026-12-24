@@ -455,6 +455,7 @@ impl ComboBox {
                     },
                 );
                 let button = out.response.rect;
+                place_list(&ctx, &out.response);
                 let arrow = arrow_box.get().map(|(place, at)| {
                     let Some(x) = sides.and_then(|s| s.column_centre(button.right(), border))
                     else {
@@ -753,6 +754,17 @@ fn one_current_row(r: &NtResolvedTheme) -> bool {
 /// its rows are in.
 fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
+}
+
+/// Ask that the open list of the drop-down whose button is `button` lands on whole device
+/// pixels as KDE's Qt puts a popup on X11 (K558, `native_theme_egui::place_popup`): egui's
+/// `ComboBox` lays it in a menu's layer of [`popup_id`], against the button.
+fn place_list(ctx: &egui::Context, button: &egui::Response) {
+    let popup = popup_id(button.id);
+    if egui::Popup::is_id_open(ctx, popup) {
+        let layer = egui::LayerId::new(egui::PopupKind::Menu.order(), popup);
+        native_theme_egui::place_popup(ctx, layer, button.rect);
+    }
 }
 
 /// How many advances of an "x" Qt's drop-down without a row takes for its text

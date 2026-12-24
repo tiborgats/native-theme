@@ -119,7 +119,7 @@ pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
-pub use popups::{draw_layer_at, register_popup};
+pub use popups::{draw_layer_at, place_popup, register_popup};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
 pub use shadow::{Under, corners_of, edge_cover, shadow_shape};

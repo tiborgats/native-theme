@@ -446,6 +446,8 @@ impl DatePickerButton<'_> {
             parts.show(ui, shown, fresh, state)
         });
         let inner = inner?;
+        // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+        native_theme_egui::place_popup(ctx, inner.response.layer_id, opener.rect);
         // the popup's height with its grid at the grid's own height is the window's that holds
         // KDE's table (K485)
         let around = inner.response.rect.height() - state.table;
@@ -727,6 +729,14 @@ impl Parts<'_, '_> {
                 }
                 drop
             });
+        if let Some(inner) = &inner {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+            native_theme_egui::place_popup(
+                ui.ctx(),
+                inner.response.layer_id,
+                egui::Rect::from_min_size(at, egui::Vec2::ZERO),
+            );
+        }
         if let Some(inner) = inner
             && let Some(top) = inner.inner
         {

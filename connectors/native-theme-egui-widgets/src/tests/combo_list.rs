@@ -384,3 +384,67 @@ fn a_disabled_rows_picture_is_qts_disabled_icon() -> TestResult {
     }
     Ok(())
 }
+
+/// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, the open list of the
+/// crate's drop-down lands where KDE's Qt puts a popup on X11 (K558), the window at device
+/// (76, 50) at 0.75 and (128, 83) at 1.25 (K558's placements): its device column and row from
+/// the window's are `r(s × (r(W / s) + o)) − W`, `o` its place below the drop-down, egui's own
+/// before it rounds it. egui's own `ComboBox`'s list is not moved: the crate does not lay it.
+#[test]
+fn the_open_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
+    let r = |v: f32| (v + 0.5).floor();
+    let mut apart = 0_u32;
+    for (scale, window) in [
+        (0.75_f32, egui::pos2(76.0, 50.0)),
+        (1.25, egui::pos2(128.0, 83.0)),
+    ] {
+        for stock in [false, true] {
+            let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+            let rows = Rows {
+                stock,
+                ..Default::default()
+            };
+            let at_window = |mut input: egui::RawInput| {
+                if let Some(root) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+                    root.native_pixels_per_point = Some(scale);
+                    root.inner_rect = Some(egui::Rect::from_min_size(
+                        (window.to_vec2() / scale).to_pos2(),
+                        egui::vec2(400.0, 300.0),
+                    ));
+                }
+                input
+            };
+            let shape = (3, 0);
+            let (_, combo) = list(&ctx, at_window(idle()), shape, &rows);
+            let centre = combo.rect.center();
+            let _ = list(&ctx, at_window(pointer(centre, true)), shape, &rows);
+            let _ = list(&ctx, at_window(pointer(centre, false)), shape, &rows);
+            let _ = list(&ctx, at_window(idle()), shape, &rows);
+            let (_, combo) = list(&ctx, at_window(idle()), shape, &rows);
+            let drawn = popup_rect(&ctx).ok_or("the list is not open")?;
+            let layer = egui::LayerId::new(egui::Order::Foreground, combo.id.with("popup"));
+            let by = ctx
+                .layer_transform_to_global(layer)
+                .map_or(egui::Vec2::ZERO, |t| t.translation);
+            let device = |v: f32| (v * scale).round();
+            let at = egui::pos2(device(drawn.min.x + by.x), device(drawn.min.y + by.y));
+            let o = combo.rect.left_bottom();
+            let kde = egui::pos2(
+                r(scale * (r(window.x / scale) + o.x)) - window.x,
+                r(scale * (r(window.y / scale) + o.y)) - window.y,
+            );
+            let own = egui::pos2(device(o.x), device(o.y));
+            let want = if stock { own } else { kde };
+            assert_eq!(
+                at, want,
+                "{scale}, egui's own {stock}: o {o:?}, drawn {drawn:?}"
+            );
+            apart += u32::from(kde != own);
+        }
+    }
+    assert!(
+        apart > 0,
+        "KDE's place and egui's agree in every case: the test proves nothing"
+    );
+    Ok(())
+}

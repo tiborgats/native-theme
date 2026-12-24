@@ -5642,6 +5642,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `src/input_state/mod.rs`, read; test `a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field`;
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: A popup egui lays for the application, not through the crate, lands where
+      egui rounds it on X11, not where KDE's Qt puts it) native-theme-egui `popups::place`, `place_popup`: egui
+      keeps only the place it rounded an area to and the plugin does not see what a popup was laid against, so
+      K558's r(s × (r(W / s) + o)) − W is applied only where the crate lays the popup (the drop-down's lists, the
+      date picker's calendar and month menu, a `BarTitle`'s and a `SubMenu`'s menu); egui's own `ComboBox`,
+      `Popup`, menu bar menus and context menus an application opens itself stay one device pixel off where the
+      roundings differ, unless it calls `place_popup`. Crate: egui; size -; checked: kde-more.md K558; egui
+      0.38.0 `src/containers/area.rs`, read; tests `the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it`,
+      `the_open_list_lands_where_kdes_qt_puts_a_popup`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A tie's turn taken before the menu bar is hidden or disabled is
       kept through it; KDE's is not measured) egui-widgets `menu::mnemonic`, `lay_in`: K692 and K693 read that
       presses made while the bar is away move no turn; whether a turn taken before survives the hide or the

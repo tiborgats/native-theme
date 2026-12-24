@@ -780,6 +780,8 @@ pub(crate) struct NativeThemePlugin {
     focus_origin: egui::ViewportIdMap<FocusOrigin>,
     /// Per viewport, the popups the last pass showed and those that vanish.
     popups: egui::ViewportIdMap<crate::popups::Popups>,
+    /// Per viewport, the popup layers moved to KDE's place on X11 ([`crate::popups::place`]).
+    placed: egui::ViewportIdMap<Vec<egui::LayerId>>,
     /// The `max_texture_side`, `pixels_per_point` and `RawInput::focused` of each pass in
     /// progress, innermost last: an immediate viewport runs its whole pass, hooks included,
     /// inside its parent's (`egui/src/context.rs:2799-2811`), so the cap one pass derives and
@@ -862,6 +864,7 @@ impl NativeThemePlugin {
             self.focus_origin.remove(viewport);
             self.lifted.remove(viewport);
             self.popups.remove(viewport);
+            self.placed.remove(viewport);
             self.escaped.remove(viewport);
         }
         ctx.data_mut(|data| {
@@ -1389,6 +1392,13 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             .entry(ctx.viewport_id())
             .or_default()
             .end_pass(ctx, recorded, looks);
+        let placement = ThemeAtlas::from_ctx(ctx)
+            .and_then(|atlas| atlas.resolved(ctx).and_then(|r| r.layout.popup_placement));
+        crate::popups::place::place(
+            ctx,
+            placement,
+            self.placed.entry(ctx.viewport_id()).or_default(),
+        );
     }
 }
 

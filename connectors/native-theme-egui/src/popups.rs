@@ -18,6 +18,24 @@ use crate::fades::{Motion, ms_between};
 use crate::style::push_note;
 use crate::{Note, Role, ThemeAtlas};
 
+pub(crate) mod place;
+
+/// Ask that the popup drawn in `layer` this pass, opened from `anchor` (the rect it is laid
+/// against: an opener's, in points in the window), lands where KDE's Qt puts a popup on X11
+/// (kde-more.md K558), where the installed theme states `layout.popup_placement`
+/// `GlobalRounded` and egui knows the window's place on the screen
+/// (`egui::ViewportInfo::inner_rect`). The install plugin moves the layer at the pass's end by
+/// egui's layer transform, so the popup's input moves with it; a layer no longer asked for is
+/// set back. Elsewhere nothing is moved.
+///
+/// egui keeps only the place it rounded the popup to: the place it laid it at, before that, is
+/// taken from `anchor`, the side of it egui put the popup against (below or above it, from its
+/// left or its right edge) where that rounds to the drawn place; else the drawn place is
+/// taken, rounded, and the popup lands where egui put it.
+pub fn place_popup(ctx: &Context, layer: LayerId, anchor: egui::Rect) {
+    place::ask(ctx, layer, anchor);
+}
+
 /// How one layer is drawn in a pass ([`draw_layer_at`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LayerLook {

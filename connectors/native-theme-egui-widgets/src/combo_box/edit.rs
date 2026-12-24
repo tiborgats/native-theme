@@ -178,6 +178,10 @@ impl ComboBox {
                 })
                 .inner
             });
+            if let Some(out) = &clicked {
+                // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+                native_theme_egui::place_popup(&ctx, out.response.layer_id, response.rect);
+            }
             take(clicked.and_then(|out| out.inner), &mut chosen, text);
         }
         let open = egui::Popup::is_id_open(&ctx, popup);

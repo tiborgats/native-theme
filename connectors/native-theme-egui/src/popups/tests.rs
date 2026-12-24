@@ -632,3 +632,100 @@ fn a_layer_is_drawn_at_its_opacity_and_offset() -> TestResult {
     );
     Ok(())
 }
+
+/// K558's figures: a combo box's list 10 points from the window's left edge, the window at
+/// device x 76 at a scale of 0.75 (Qt holds it at 101), lands at device x 83 (`r(0.75 × 111)`),
+/// where egui's own place is 76 + r(7.5) = 84; at 1.25, the window at 128 (Qt's 102), at 140,
+/// where egui's is 128 + r(12.5) = 141.
+#[test]
+fn a_popup_lands_where_kdes_qt_puts_it_on_x11() {
+    for (scale, window, kde) in [(0.75, 76.0, 83.0), (1.25, 128.0, 140.0)] {
+        let shift = super::place::shift(scale, window, 10.0);
+        let at = window + (scale * 10.0_f32).round() + shift * scale;
+        assert!((at - kde).abs() < 1e-4, "{scale}: {at}, K558's {kde}");
+    }
+}
+
+/// The install plugin moves a popup's layer by [`super::place::shift`] on each axis under
+/// kde-breeze, which states `layout.popup_placement` `GlobalRounded`, where egui knows the
+/// window's place on the screen; not without that place, and not under a preset that states no
+/// placement (adwaita).
+#[test]
+fn the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it() -> TestResult {
+    let adwaita = || -> Result<Context, crate::Unmapped> {
+        let ctx = Context::default();
+        let light = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        crate::to_theme(&light, &light, &light, &light)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        Ok(ctx)
+    };
+    for (scale, window) in [(0.75_f32, pos2(76.0, 50.0)), (1.25, pos2(128.0, 83.0))] {
+        for (ctx, placed, known) in [
+            (kde(MotionPreference::Full)?, true, true),
+            (kde(MotionPreference::Full)?, false, false),
+            (adwaita()?, false, true),
+        ] {
+            let layer = egui::LayerId::new(egui::Order::Foreground, Id::unique("list"));
+            let mut last = Vec::new();
+            for n in 0..3 {
+                let mut input = egui::RawInput {
+                    time: Some(f64::from(n) * STEP_MS / 1000.0),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                    ..Default::default()
+                };
+                if let Some(root) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+                    root.native_pixels_per_point = Some(scale);
+                    root.inner_rect = known.then(|| {
+                        Rect::from_min_size(
+                            (window.to_vec2() / scale).to_pos2(),
+                            vec2(400.0, 300.0),
+                        )
+                    });
+                }
+                // a list below an opener whose bottom left corner is at (10, 42)
+                let opener = Rect::from_min_max(pos2(10.0, 20.0), pos2(90.0, 42.0));
+                let mut out = ctx.run_ui(input, |ui| {
+                    egui::Area::new(layer.id)
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(opener.left_bottom())
+                        .show(ui.ctx(), |ui| mark(ui, MARK));
+                    crate::place_popup(ui.ctx(), layer, opener);
+                });
+                out.textures_delta.clear();
+                last = Pass {
+                    shapes: out.shapes,
+                    repaint: false,
+                }
+                .rects(MARK);
+            }
+            // the list's device column from the window's: K558's 83 − 76 = 7 at 0.75 and
+            // 140 − 128 = 12 at 1.25 where placed; egui's 8 and 13 elsewhere
+            let column = last.first().map(|(_, rect)| (rect.min.x * scale).round());
+            let kde = if scale < 1.0 { 7.0 } else { 12.0 };
+            assert_eq!(
+                column,
+                Some(if placed { kde } else { kde + 1.0 }),
+                "{scale}: placed {placed}, the window's place known {known}: {last:?}"
+            );
+            let want = placed.then(|| {
+                vec2(
+                    super::place::shift(scale, window.x, 10.0),
+                    super::place::shift(scale, window.y, 42.0),
+                )
+            });
+            let moved = ctx.layer_transform_to_global(layer).map(|t| t.translation);
+            assert_eq!(
+                moved.filter(|by| *by != Vec2::ZERO),
+                want.filter(|by| *by != Vec2::ZERO),
+                "{scale}: placed {placed}, the window's place known {known}"
+            );
+            if placed {
+                assert!(
+                    want.is_some_and(|by| by.x != 0.0),
+                    "{scale}: K558's case moves the list on x"
+                );
+            }
+        }
+    }
+    Ok(())
+}

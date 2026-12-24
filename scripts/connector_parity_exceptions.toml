@@ -476,6 +476,12 @@ kind = "absent"
 reason = "egui fades an `Area` in by its own curve and stops painting a closed popup at once, so the install plugin makes both fades at the end of the pass on the layer's shapes (connectors/native-theme-egui/src/popups.rs): `register_popup` says which part a popup's layer is, `draw_layer_at` gives the plugin the opacity and the place a dialog's layer is drawn at. gpui's and iced's popups are elements of their own widget modules, which fade themselves"
 
 [[exception]]
+connector = ["gpui", "iced"]
+name = ["place_popup"]
+kind = "absent"
+reason = "egui rounds an `Area`'s place to a device pixel and keeps only the rounded place, so the offset KDE's X11 placement rounds from (kde-more.md K558) is known only where a popup is laid: `place_popup` hands the install plugin the popup's layer and what it was laid against, and the plugin moves the layer at the end of the pass (connectors/native-theme-egui/src/popups.rs). gpui's and iced's popups are elements of their own widget modules, which place themselves"
+
+[[exception]]
 connector = "gpui"
 name = "to_color32"
 kind = "absent"

@@ -636,6 +636,14 @@ The figures below are computed from each connector's formula with a whole panel 
 | native-theme-gpui src/widgets/overlay/centred.rs, `Centred`; src/widgets/overlay.rs, the dialog's `centred` | The gpui dialog's panel is centred on device pixels, not by the overlay dialog placement | E | (1) The panel is placed by Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is `RoundedHalfUp`. (2) It reads the spare room on device pixels before halving it, `r((room − size) × s) / s` halved and rounded up, where Kirigami halves the logical spare in its overlay, `r((L' − d) / 2)`, the overlay the window's size as the window holds it, `L' = r(r(s × L) / s)` (K412, K408): in a room of 300 with a panel 119 high gpui's formula gives 90 at 1.25 where Kirigami's gives 91 (K334: `Math.round` holds at 1.25), in a room of 301 with a panel 110 high 95 at 0.75 where 96; with whole rooms 300 to 899 and panels 192, 119 and 110 the two differ in 450 of 1800 cases at 0.75 and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5 and 2. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | gpui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn; gpui's own rounding of the panel's size to device pixels not modelled | 0.8.3 |
 | native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up` | The egui dialog's panel is centred by Kirigami's rule under every theme | E | (1) The panel stands at half the spare room rounded up under every theme (the type's doc: "These two Kirigami rules hold under every preset"), not where `layout.overlay_dialog_placement` is `RoundedHalfUp`, which kde-breeze alone states. (2) The room is `ctx.content_rect()`'s size in points, the device size over the scale, where Kirigami's overlay is the window's size as the window holds it, `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (a window asked 403) is a room of 402.67, where a panel 192 wide stands at 105, and Kirigami's overlay of 403 puts it at 106; with a whole room the two agree. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | egui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn | 0.8.3 |
 
+## The egui lane's popups on X11 (round AE, 2026-12-24)
+
+Not read from a comment: egui 0.38.0's `Area` (`src/containers/area.rs`, `round_area_position`) and the crate's popup
+sites, against K558's rule as `layout.popup_placement` `GlobalRounded` states it (core rounds 41 and 42).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+| native-theme-egui src/popups/place.rs, `place_popup` | A popup egui lays for the application, not through the crate, lands where egui rounds it on X11, not where KDE's Qt puts it | U | KDE's Qt puts a popup on X11 at r(s × (r(W / s) + o)) − W from the window's device origin W, o the popup's offset in the window (K558). egui rounds an area's place to a device pixel and keeps only the rounded place (`round_area_position`), and the plugin does not see what a popup was laid against, so it cannot take back the offset o the rule needs. The crate asks for the place where it lays a popup itself (`native_theme_egui::place_popup`, the plugin moving the popup's layer at the pass's end: the drop-down's list, the editable drop-down's list, the date picker's calendar and month menu, a `BarTitle`'s menu and a `SubMenu`'s); egui's own `ComboBox`, `Popup`, `MenuBar` menus and context menus an application opens itself stay where egui rounds them, one device pixel off where the two roundings differ (K558: 84 where 83 at 0.75, 141 where 140 at 1.25); an application can call `place_popup` with the popup's layer and what it is laid against. A submenu laid where no side of its row rounds to egui's place keeps egui's. Tooltips are not moved: K558 measured a drop-down's list and menus | egui | - | NEW | K558; egui 0.38.0 `src/containers/area.rs`, read; tests `a_popup_lands_where_kdes_qt_puts_it_on_x11`, `the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it` (native-theme-egui), `the_open_list_lands_where_kdes_qt_puts_a_popup` (egui's own `ComboBox` left where egui puts it) | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -647,10 +655,10 @@ it goes with, so it stands in no size column either.
 | E | 137 | 86 | 35 | 32 | 13 |
 | M | 39 | 33 | 30 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 38 | 35 | 0 | 0 | 0 |
+| U | 39 | 36 | 0 | 0 | 0 |
 | D | 63 | 49 | 0 | 0 | 0 |
 | F | 39 | 17 | 0 | 1 | 0 |
-| all | 321 | 220 | 65 | 35 | 14 |
+| all | 322 | 221 | 65 | 35 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

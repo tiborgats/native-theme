@@ -349,6 +349,11 @@ impl<'a> SubMenu<'a> {
             // the Return a mnemonic gave it (K642) goes no further
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         }
+        if let Some(shown) = &inner {
+            // on whole device pixels as KDE's Qt puts a popup on X11 (K558), against the row
+            // egui lays the submenu beside
+            native_theme_egui::place_popup(ui.ctx(), shown.response.layer_id, handed.rect);
+        }
         (response, inner)
     }
 }
@@ -638,6 +643,10 @@ impl<'a> BarTitle<'a> {
             bar.title(ui, (response.id, popup), response.rect, (enabled, false));
             if let Some(way) = way {
                 bar.go(ui, popup, way);
+            }
+            if let Some(shown) = &inner {
+                // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
+                native_theme_egui::place_popup(ui.ctx(), shown.response.layer_id, response.rect);
             }
             (response, inner)
         })
