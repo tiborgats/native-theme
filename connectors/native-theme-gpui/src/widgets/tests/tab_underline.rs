@@ -148,6 +148,106 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
+/// KQ-29.18 (probe Q29, refuting K441's one reading without it): at 0.2
+/// KDE draws the focus line at every font from 7 to 14 pt, on the window's
+/// device row floor(s y) + 4 at 7 to 7.75 pt, + 5 at 8 to 12.25 pt and + 6
+/// at 12.5 to 14 pt, y the bar's top 50. Under the keyboard-focused
+/// selected tab the connector draws it as one row at the share s of the
+/// line's colour wherever its row lies in the tab, KDE's row at 8 pt; at
+/// the other fonts its row follows the tab gpui lays 30 high on whole
+/// device pixels (limits, 'Below 1 the focus line is drawn at 0.2').
+#[gpui::test]
+fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    const SCALE: f32 = 0.2;
+    let mut off = Vec::new();
+    for (points, below) in [
+        (7.0_f32, 4.0_f32),
+        (7.75, 4.0),
+        (8.0, 5.0),
+        (10.0, 5.0),
+        (12.25, 5.0),
+        (12.5, 6.0),
+        (13.5, 6.0),
+        (13.75, 6.0),
+        (14.0, 6.0),
+    ] {
+        let r = breeze_spaced(points, 0);
+        let tab = r
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+        let Some((_, Stroke::Uniform { color, .. }, _)) =
+            crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+                .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset))
+        else {
+            panic!("kde-breeze states the tab's underline");
+        };
+        let colour = crate::hsla(color);
+        let shared = colour.opacity(SCALE);
+        let mut app = base.clone();
+        let selected: Rc<RefCell<usize>> = Rc::default();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let selected = selected.clone();
+                let at = *selected.borrow();
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .child(
+                        TabBar::new("t")
+                            .children(
+                                TAB_NAMES[..2]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(at)
+                            .on_click(move |ix, _, _| *selected.borrow_mut() = *ix),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        cx.simulate_scale_factor_change(SCALE);
+        redraw(cx);
+        settle(cx);
+        let line = cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR);
+        let tab1 = bounds(cx, "tab1").scale(SCALE);
+        let rows: Vec<f32> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    q.background.as_solid().is_some_and(|c| {
+                        [c.h, c.s, c.l, c.a]
+                            .iter()
+                            .zip([shared.h, shared.s, shared.l, shared.a])
+                            .all(|(a, b)| (a - b).abs() < 1e-4)
+                    }) && q.bounds.intersects(&tab1)
+                })
+                .map(|q| q.bounds.top().0)
+                .collect()
+        });
+        let want = (SCALE * 50.0).floor() + below;
+        let inside = |row: f32| row >= tab1.top().0 && row < tab1.bottom().0;
+        let one_row = match rows.as_slice() {
+            [] => true,
+            [row] => inside(*row),
+            _ => false,
+        };
+        if line.is_none() || !one_row || (points == 8.0 && rows != [want]) {
+            off.push(format!(
+                "{points} pt: rows {rows:?} (KDE's {want}), line {line:?}"
+            ));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// Home and End select the first and the last tab, as the arrows select the
 /// next one, so the line shows under the label of the tab they reach; on
 /// that tab already, they ask for nothing.

@@ -5747,11 +5747,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       translucent line (kde-breeze's is opaque; the other presets' not read). The way: the fill as
       `PartFrame::fill_ends` ends it, by the line's alignment. Crate: gpui; size S; checked: `tab_bar.rs`;
       the review of gpui round 15, S4; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below 1 the focus line is drawn at 0.2) gpui's
-      `widgets::TabBar`: at 0.2, 13.5 pt KDE draws no focus line over the bar's last row (K441), the
-      connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
-      gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
-      G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: At 0.2 the focus line follows the tab gpui lays) gpui's
+      `widgets::TabBar`: probe Q29 (KQ-29.18) refutes K441's one reading without a line: at 0.2 KDE draws
+      the focus line at every font from 7 to 14 pt, on the window's device row floor(s y) + 4 at 7 to 7.75 pt,
+      + 5 at 8 to 12.25 pt, + 6 at 12.5 to 14 pt, one row at about the share s, as the connector's rule draws
+      it. In a real bar at (10, 50) the connector centres the line's text box in the tab gpui lays 30 high on
+      whole device pixels (KDE's bars 28 to 32): its line lies on row 15 at 7 and 7.75 pt (KDE's 14), on KDE's
+      15 at 8 pt, and is cut away below the tab at 10 to 14 pt (KDE's 15 and 16). Way, not tried: the line's
+      row from the tab's top and the label's place at scale 1 (KDE's tab height, which `tab_bar.rs` computes
+      for K440's foot), not from the laid box. Crate: gpui; size M; checked: KQ-29.18, the test
+      `at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale` (gpui round 26); release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A label whose marked letter gpui draws in a fallback face gets no
       mnemonic line, and a label gpui lays right to left or mixed is drawn whole while the line shows) gpui's
       mnemonics: the keys, the line (core's `fonts::qt_mnemonic_line`) and the split label are built (gpui
