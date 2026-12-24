@@ -13,7 +13,9 @@
 // dozen pixels (iOS 26.5, `glassTolerance`, a path holding `glass`);
 // drawHierarchy's copies (draw/) are listed and fail nothing, as is every
 // file under --list-only and every capture of the activity indicator, which
-// turns without end (a path holding `+activity_indicator_`). Under
+// turns without end (a path holding `+activity_indicator_`, or the more set's
+// `/spinner_`), and of a first responder, whose caret blinks (the more set's
+// state and pages holding `first_responder`). Under
 // --adaptive-glass (an iOS 26 SDK), so is every capture of a Liquid Glass
 // specimen (a glass style, a bar item, a back button) over black, white or the
 // pattern, and every page of one: the glass adapts to a backdrop unlike its
@@ -69,6 +71,7 @@ let list = (try? String(contentsOfFile: arguments[3], encoding: .utf8)) ?? ""
 var failed = false
 for path in list.split(separator: "\n").map(String.init) {
     let measured = !listOnly && !path.hasPrefix("./draw/") && !path.contains("+activity_indicator_")
+        && !path.contains("/spinner_") && !path.contains("first_responder")
         && !(adaptiveGlass && adapts(path))
     if !path.hasSuffix(".png") {
         let a = (try? String(contentsOf: first.appendingPathComponent(path), encoding: .utf8)) ?? ""

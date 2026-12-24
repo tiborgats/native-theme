@@ -37,19 +37,23 @@ on:
         required: false
         default: "render,press,focus"
       ios_host_measure:
-        description: "The ios-host job's measure passes (run.sh's IOS_HOST_MEASURE: roles, fonts, symbols), comma-separated"
+        description: "The ios-host job's measure passes (run.sh's IOS_HOST_MEASURE: roles, fonts, symbols, behavior, menus, fields, progress, scroll, modals, motion, timing, calendar, metrics, raster, bars, split), comma-separated"
         required: false
         default: "roles,fonts,symbols"
       ios_host_set:
-        description: "The ios-host job's render specimen set (run.sh's IOS_HOST_SET: base, campaign, popup or lists)"
+        description: "The ios-host job's render specimen set (run.sh's IOS_HOST_SET: base, campaign, popup, lists or more)"
         required: false
         default: "base"
       ios_host_device:
-        description: "The ios-host job's simulator (run.sh's IOS_HOST_DEVICE: iphone or ipad)"
+        description: "The ios-host job's simulator (run.sh's IOS_HOST_DEVICE: iphone, ipad or iphone_se)"
         required: false
         default: "iphone"
       ios_host_settings:
-        description: "The ios-host job's simulator settings (run.sh's IOS_HOST_SETTINGS: increase_contrast, bold_text, button_shapes, content_size=<category>), comma-separated; empty sets none"
+        description: "The ios-host job's simulator settings (run.sh's IOS_HOST_SETTINGS: increase_contrast, bold_text, button_shapes, full_keyboard_access, content_size=<category>, rtl, tint=<hex>), comma-separated; empty sets none"
+        required: false
+        default: ""
+      ios_host_runs:
+        description: "The ios-host job's runs in one job (run.sh's IOS_HOST_RUNS): device/settings/passes/set/measure tuples, semicolon-separated, an empty field the default; empty runs the inputs above once"
         required: false
         default: ""
 
@@ -1296,6 +1300,7 @@ jobs:
           IOS_HOST_SET: ${{ inputs.ios_host_set }}
           IOS_HOST_DEVICE: ${{ inputs.ios_host_device }}
           IOS_HOST_SETTINGS: ${{ inputs.ios_host_settings }}
+          IOS_HOST_RUNS: ${{ inputs.ios_host_runs }}
         run: bash tools/ios-host/run.sh ios-host-out
       - name: Upload the renders
         if: always() && runner.os == 'macOS'
