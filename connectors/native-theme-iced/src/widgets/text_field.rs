@@ -16,10 +16,13 @@ use iced_core::{
     Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
-use native_theme::{ResolvedTheme, ShadowLayer, TextStated, WidgetState};
+use native_theme::{
+    CaretDirectionMark, CaretTyping, ResolvedTheme, ShadowLayer, TextStated, WidgetState,
+};
 
 use super::baseline::FieldText;
-use super::blink::Blink;
+use super::blink::{Blink, Typed};
+use super::caret_flag::{caret_flag, draw_flag};
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
@@ -54,6 +57,9 @@ pub(crate) struct TextLook {
     pub(crate) caret_width: f32,
     /// `caret.blink_on_ms`, `blink_off_ms`, `blink_timeout_ms`.
     pub(crate) blink: Blink,
+    /// `caret.direction_mark`; iced's own caret, with no flag, where
+    /// `None`.
+    pub(crate) direction_mark: Option<CaretDirectionMark>,
     /// `colors.text_selection.foreground`.
     pub(crate) selected: Color,
     /// The selection's fill while the window is in the background:
@@ -86,6 +92,7 @@ pub(crate) fn text_look(r: &ResolvedTheme) -> Mapped<TextLook> {
         caret: to_color(r.colors.caret),
         caret_width,
         blink: Blink::of(&r.caret),
+        direction_mark: r.caret.direction_mark,
         selected: to_color(text.foreground),
         unfocused_background: to_color(text.unfocused_background.unwrap_or(text.background)),
         unfocused_foreground: to_color(text.unfocused_foreground.unwrap_or(text.foreground)),
@@ -382,7 +389,14 @@ where
 /// blinking by `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each
 /// where unstated) from the last change of text, cursor or focus, steady
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
-/// has passed, as GTK keeps it. While the window is in the background a
+/// has passed, as GTK keeps it. Where the theme states `input.caret_typing`
+/// (kde-breeze's `SolidUntilRelease`, K806), typing holds the caret as it
+/// states: shown from a key's press to its release, the blink starting
+/// again at the release; or shown at a press, the blink keeping its phase
+/// (`ShownAtPress`, K807). The field has no read-only state: iced's
+/// `TextInput` has none, and one with no [`Self::on_input`] is disabled and
+/// takes no focus, so `caret.shown_in_read_only` reaches no field of this
+/// crate's. While the window is in the background a
 /// selection keeps its place, in `colors.text_selection.unfocused_background`
 /// and `unfocused_foreground` (the focused selection's, each, where the
 /// theme leaves them unstated, as iced draws it), and no caret shows. The theme's focus ring is
@@ -421,6 +435,8 @@ where
     /// `input.interaction` `QLineEdit`: Escape passes on, as Qt's line
     /// edit leaves it (K264); else iced's field takes it.
     qt_escape: bool,
+    /// `input.caret_typing`; iced's own where `None`.
+    typing: Option<CaretTyping>,
 }
 
 impl<'a, Message, Renderer> TextField<'a, Message, Renderer>
@@ -466,6 +482,7 @@ where
                 r.input.interaction,
                 Some(native_theme::InputInteraction::QLineEdit)
             ),
+            typing: r.input.caret_typing,
         })
     }
 
@@ -677,6 +694,11 @@ struct State<P: text::Paragraph> {
     window: bool,
     /// The last change of text, cursor or focus, where the blink starts.
     changed: Instant,
+    /// What typing did to the caret since (`input.caret_typing`).
+    typed: Typed,
+    /// Whether a key's press that left the clock running published a
+    /// change, whose text the next layout takes in without restarting it.
+    typed_change: bool,
     /// The frame's time, from the last `window::Event::RedrawRequested`.
     now: Instant,
     /// The field's focus and cursor as last seen.
@@ -700,6 +722,8 @@ impl<P: text::Paragraph> State<P> {
             placeholder: paragraph::Plain::default(),
             window: true,
             changed: now,
+            typed: Typed::default(),
+            typed_change: false,
             now,
             seen: (false, cursor::Cursor::default()),
             shown: None,
@@ -711,21 +735,27 @@ impl<P: text::Paragraph> State<P> {
     /// Takes in the focus and cursor `input` iced's field holds now: a
     /// change of either, or `changed`, a change iced published, restarts
     /// the blink, and a field gaining the focus holds the window's, as
-    /// iced's does.
-    fn observe(&mut self, input: Option<(bool, cursor::Cursor)>, changed: bool) {
+    /// iced's does. Where `typed`, a key's press that leaves the clock
+    /// running made the change, only a change of focus restarts it.
+    fn observe(&mut self, input: Option<(bool, cursor::Cursor)>, changed: bool, typed: bool) {
         let seen = input.unwrap_or((false, cursor::Cursor::default()));
         if seen.0 && !self.seen.0 {
             self.window = true;
         }
-        if changed || seen != self.seen {
+        if !seen.0 {
+            self.typed.clear();
+        }
+        if seen.0 != self.seen.0 || (!typed && (changed || seen != self.seen)) {
             self.changed = Instant::now();
+        } else if typed && changed {
+            self.typed_change = true;
         }
         self.seen = seen;
     }
 
     /// Whether the blink shows the caret at the frame's time.
     fn caret_shown(&self, blink: Blink) -> bool {
-        blink.shown(self.now.saturating_duration_since(self.changed))
+        blink.shown_at(self.changed, self.typed, self.now)
     }
 }
 
@@ -839,7 +869,8 @@ where
                 wrapping: text::Wrapping::default(),
             };
             let _ = state.placeholder.update(placeholder);
-            if state.value.content() != shown {
+            let typed = std::mem::take(&mut state.typed_change);
+            if state.value.content() != shown && !typed {
                 state.changed = Instant::now();
             }
             let _ = state.value.update(text::Text {
@@ -879,7 +910,7 @@ where
         }
         let input = input_of::<Renderer::Paragraph>(tree);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
-            state.observe(input, false);
+            state.observe(input, false, false);
         }
     }
 
@@ -904,6 +935,23 @@ where
                 _ => {}
             }
         }
+        // A key the focused field receives, as `input.caret_typing` states
+        // it, before the field takes it or passes it on.
+        let typed = if let Event::Keyboard(key) = event
+            && self.typing.is_some()
+            && input_of::<Renderer::Paragraph>(tree).is_some_and(|(focused, _)| focused)
+            && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+        {
+            let now = Instant::now();
+            if state.typed.key(self.typing, key, now) {
+                state.changed = now;
+            }
+            shell.request_redraw();
+            matches!(key, keyboard::Event::KeyPressed { .. })
+                && !Typed::restarts_at_press(self.typing)
+        } else {
+            false
+        };
         // iced's field gives up the focus at Escape and keeps the key; Qt's
         // passes it on, to a dialog that it closes (kde-more.md K264, K359:
         // a line edit ignores Escape, one press closes its `QDialog`), where
@@ -963,7 +1011,7 @@ where
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        state.observe(input, published);
+        state.observe(input, published, typed);
         match event {
             Event::InputMethod(input_method::Event::Opened | input_method::Event::Closed) => {
                 state.composing = false;
@@ -989,7 +1037,7 @@ where
             && let Some(next) = self
                 .look
                 .blink
-                .next_change(now.saturating_duration_since(state.changed))
+                .next_change_at(state.changed, state.typed, *now)
             && let Some(at) = now.checked_add(next)
         {
             shell.request_redraw_at(at);
@@ -1150,20 +1198,36 @@ where
                 // Placed as iced places its own: at a whole logical pixel,
                 // then moved by the shift (a quad snaps to the pixel grid
                 // before the move).
-                let x = (bounds.x + caret_and_scroll(raw, bounds.width, index).0).floor();
+                // In a line of both directions under `caret.direction_mark`
+                // `QtFlag`, where Qt stands it, flagged (K808).
+                let flag = caret_flag(self.look.direction_mark, raw, index);
+                let from_start = match flag {
+                    Some((at, _)) => at,
+                    None => caret_and_scroll(raw, bounds.width, index).0,
+                };
+                let stem = Rectangle {
+                    x: (bounds.x + from_start).floor(),
+                    y: bounds.y,
+                    width: self.look.caret_width,
+                    height: bounds.height,
+                };
                 renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
                     renderer.fill_quad(
                         Quad {
-                            bounds: Rectangle {
-                                x,
-                                y: bounds.y,
-                                width: self.look.caret_width,
-                                height: bounds.height,
-                            },
+                            bounds: stem,
                             ..Quad::default()
                         },
                         ink(self.look.caret),
                     );
+                    if let Some((_, left)) = flag {
+                        draw_flag(
+                            renderer,
+                            stem,
+                            left,
+                            self.look.caret,
+                            crate::scale::current(),
+                        );
+                    }
                 });
                 draw_text(renderer);
             }

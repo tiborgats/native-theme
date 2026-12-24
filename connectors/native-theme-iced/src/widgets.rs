@@ -19,6 +19,7 @@ mod boxes;
 mod button;
 #[cfg(feature = "iced_aw")]
 mod calendar;
+mod caret_flag;
 mod checkbox;
 mod combo_box;
 mod dialog;

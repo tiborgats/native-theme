@@ -271,6 +271,106 @@ fn area_caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
     area_caret_at_times(&r, &[(750, false), (1750, true)])
 }
 
+/// Whether the area in `window` shows its caret at the start of its text
+/// at `at`, in `r`'s `colors.caret`.
+fn area_caret_shown(
+    window: &mut Window<'_>,
+    r: &ResolvedTheme,
+    at: Instant,
+) -> Result<bool, String> {
+    let caret = text_look(r)
+        .map_err(|e| format!("{e:?}"))?
+        .caret
+        .into_rgba8();
+    let text = window
+        .node
+        .bounds()
+        .shrink(Padding::new(ICED_EDITOR_PADDING));
+    let _ = window.redraw_at(at);
+    let shot = window.shot(1.0);
+    let pixel = window
+        .pixel(&shot, 1.0, text.x as u32, (text.y + 7.0) as u32)
+        .ok_or("outside")?;
+    Ok(pixel == [caret[0], caret[1], caret[2]])
+}
+
+/// `text_area.caret_typing` `ShownAtPress` (kde-breeze, K807): a key's
+/// press 600 ms into the blink, in its hidden half, shows the caret, and
+/// the blink keeps its phase: shown at 700, hidden at 1050 (where a clock
+/// started again at the press would show it) and shown at 1550. Under no
+/// `caret_typing` the press's change starts the blink again: shown at
+/// 1050.
+#[test]
+fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
+    for (typing, at_1050) in [(Some(CaretTyping::ShownAtPress), false), (None, true)] {
+        let mut r = kde();
+        r.text_area.caret_typing = typing;
+        let content = Content::with_text("");
+        let mut window = Window::new(area(&r, &content)?, SIZE)?;
+        window.focus(ID);
+        let start = Instant::now()
+            .checked_sub(Duration::from_millis(600))
+            .ok_or("no clock")?;
+        state_mut::<State>(&mut window.tree)
+            .ok_or("no state")?
+            .changed = start;
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(
+            !area_caret_shown(&mut window, &r, at(650))?,
+            "{typing:?}: before"
+        );
+        let d = keyboard::Key::Character("d".into());
+        let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+        assert!(
+            area_caret_shown(&mut window, &r, at(700))?,
+            "{typing:?}: at 700"
+        );
+        assert_eq!(
+            area_caret_shown(&mut window, &r, at(1050))?,
+            at_1050,
+            "{typing:?}: at 1050"
+        );
+        if typing.is_some() {
+            assert!(area_caret_shown(&mut window, &r, at(1550))?, "at 1550");
+        }
+    }
+    Ok(())
+}
+
+/// A read-only area takes no edit, and under kde-breeze's
+/// `caret.shown_in_read_only` `false` (K803) draws no caret, where an
+/// editable one shows it 250 ms after the focus; with the datum unstated,
+/// a read-only area shows it as iced's does.
+#[test]
+fn a_read_only_area_edits_nothing_and_shows_its_caret_as_stated() -> TestResult {
+    for (stated, shown) in [(Some(false), false), (None, true)] {
+        let mut r = kde();
+        r.caret.shown_in_read_only = stated;
+        let content = Content::with_text("");
+        let element = Element::new(
+            TextArea::new(&r, &content)?
+                .on_action(|_| ())
+                .read_only()
+                .id(ID)
+                .size(14.0)
+                .height(Length::Fixed(100.0)),
+        );
+        let mut window = Window::new(element, SIZE)?;
+        window.focus(ID);
+        let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+        let at = changed + Duration::from_millis(250);
+        assert_eq!(area_caret_shown(&mut window, &r, at)?, shown, "{stated:?}");
+        let d = keyboard::Key::Character("d".into());
+        let typed = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+        assert_eq!(typed.published, 0, "{stated:?}: no edit");
+        let left = keyboard::Key::Named(Named::ArrowRight);
+        let moved = window.event(key_event(left, None, false), mouse::Cursor::Unavailable);
+        assert_eq!(moved.published, 1, "{stated:?}: a move is sent");
+    }
+    let r = kde();
+    area_caret_at_times(&r, &[(250, true)])
+}
+
 /// A caret `caret.width` 2 wide: both columns in `colors.caret`, the next
 /// not.
 #[test]

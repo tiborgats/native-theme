@@ -12,12 +12,13 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, InputMethod, Length, Padding, Pixels, Rectangle, Shell, Size,
-    Theme, Widget, mouse, window,
+    Theme, Widget, keyboard, mouse, window,
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{CaretTyping, ResolvedTheme, WidgetState};
 
+use super::blink::Typed;
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
@@ -260,6 +261,8 @@ struct State {
     laid: (bool, bool),
     /// The last change of text, cursor or focus, where the blink starts.
     changed: Instant,
+    /// What typing did to the caret since (`text_area.caret_typing`).
+    typed: Typed,
     /// The frame's time, from the last `window::Event::RedrawRequested`.
     now: Instant,
     /// The caret iced reported to the input method at the last redraw
@@ -279,6 +282,7 @@ impl State {
             focused: false,
             laid: (false, false),
             changed: now,
+            typed: Typed::default(),
             now,
             caret_at: None,
             shown: None,
@@ -290,6 +294,21 @@ impl State {
     /// it, the window's.
     fn key(&self) -> (bool, bool) {
         (self.focused, self.focused && self.window)
+    }
+}
+
+/// Whether `binding` changes the text: a read-only area takes none.
+fn edits<Message>(binding: &text_editor::Binding<Message>) -> bool {
+    use text_editor::Binding;
+    match binding {
+        Binding::Cut
+        | Binding::Paste
+        | Binding::Insert(_)
+        | Binding::Enter
+        | Binding::Backspace
+        | Binding::Delete => true,
+        Binding::Sequence(bindings) => bindings.iter().any(edits),
+        _ => false,
     }
 }
 
@@ -317,7 +336,11 @@ fn focused(tree: &Tree) -> bool {
 /// `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each where
 /// unstated) from the last change of text, cursor or focus, steady where
 /// `blink_off_ms` is 0, and shown for good once `blink_timeout_ms` has
-/// passed. While the window is in the background a selection is painted in
+/// passed. Where the theme states `text_area.caret_typing`, typing holds
+/// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
+/// press shows it, the blink keeping its phase). [`Self::read_only`] keeps
+/// the text from every edit, its caret not drawn where the theme states
+/// `caret.shown_in_read_only` `false` (K803). While the window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
 /// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
@@ -351,6 +374,13 @@ where
     fades: FieldFades,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
+    /// `text_area.caret_typing`; iced's own where `None`.
+    typing: Option<CaretTyping>,
+    /// [`Self::read_only`]'s, which the key bindings read.
+    read_only: Rc<Cell<bool>>,
+    /// Whether a read-only area shows its caret: not where the theme states
+    /// `caret.shown_in_read_only` `false`.
+    caret_in_read_only: bool,
 }
 
 impl<'a, Message, Renderer> TextArea<'a, Message, Renderer>
@@ -399,13 +429,18 @@ where
             r.text_area.interaction,
             Some(native_theme::InputInteraction::QLineEdit)
         );
+        let read_only = Rc::new(Cell::new(false));
+        let reads = Rc::clone(&read_only);
         let editor = TextEditor::new(content)
             .key_binding(move |press| {
                 let ctrl = press.modifiers.control();
-                text_editor::Binding::from_key_press(press).filter(|binding| match binding {
-                    text_editor::Binding::Unfocus => !qt,
-                    text_editor::Binding::Enter => !qt || !ctrl,
-                    _ => true,
+                text_editor::Binding::from_key_press(press).filter(|binding| {
+                    !(reads.get() && edits(binding))
+                        && match binding {
+                            text_editor::Binding::Unfocus => !qt,
+                            text_editor::Binding::Enter => !qt || !ctrl,
+                            _ => true,
+                        }
                 })
             })
             .style(move |theme, status| {
@@ -441,7 +476,29 @@ where
             fades,
             ring,
             key_ring,
+            typing: r.text_area.caret_typing,
+            read_only,
+            caret_in_read_only: r.caret.shown_in_read_only != Some(false),
         })
+    }
+
+    /// `self` read-only: the area takes the focus, moves the cursor,
+    /// selects, copies and scrolls, and no key, paste, cut or input method
+    /// edits its text, whatever [`Self::on_action`] does with the actions.
+    /// Its caret shows as an editable area's, except where the theme states
+    /// `caret.shown_in_read_only` `false` (kde-breeze's: a focused read-only
+    /// `QTextEdit` draws none, kde-more.md K803); where it is unstated, as
+    /// iced's area draws its caret whatever its application lets it edit.
+    #[must_use]
+    pub fn read_only(self) -> Self {
+        self.read_only.set(true);
+        self
+    }
+
+    /// Whether the area draws its caret where it is focused: not where it is
+    /// read-only and the theme states a read-only field shows none.
+    fn draws_caret(&self) -> bool {
+        self.enabled && (self.caret_in_read_only || !self.read_only.get())
     }
 
     /// `self` with its editor changed by `change`.
@@ -657,9 +714,29 @@ where
             }
             _ => None,
         };
+        // A key the focused area receives, as `text_area.caret_typing`
+        // states it.
+        let typed = if let Event::Keyboard(key) = event
+            && self.typing.is_some()
+            && was_focused
+        {
+            let now = Instant::now();
+            if state.typed.key(self.typing, key, now) {
+                state.changed = now;
+            }
+            shell.request_redraw();
+            matches!(key, keyboard::Event::KeyPressed { .. })
+                && !Typed::restarts_at_press(self.typing)
+        } else {
+            false
+        };
         // iced's own clock, set to hide its caret: the area paints its own
         // ([`Self::draw`]).
         let clock = redraw.is_some() && state.window && was_focused;
+        // A read-only area composes and commits nothing.
+        if self.read_only.get() && matches!(event, Event::InputMethod(_)) {
+            return;
+        }
         let (Some(editor), Some(child)) = (self.editor.as_mut(), tree.children.first_mut()) else {
             return;
         };
@@ -711,7 +788,7 @@ where
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
-        observe(state, focused, published);
+        observe(state, focused, published && !typed);
         if state.key() != state.laid {
             shell.invalidate_layout();
             shell.request_redraw();
@@ -725,11 +802,11 @@ where
         self.fades.frame(&mut state.fades, shown, now, shell);
         if focused
             && state.window
-            && self.enabled
+            && self.draws_caret()
             && let Some(next) = self
                 .look
                 .blink
-                .next_change(now.saturating_duration_since(state.changed))
+                .next_change_at(state.changed, state.typed, now)
             && let Some(at) = now.checked_add(next)
         {
             shell.request_redraw_at(at);
@@ -758,11 +835,11 @@ where
         };
         let shown = focused(tree)
             && state.window
-            && self.enabled
+            && self.draws_caret()
             && self
                 .look
                 .blink
-                .shown(state.now.saturating_duration_since(state.changed));
+                .shown_at(state.changed, state.typed, state.now);
         self.selection
             .set((!state.window).then_some(self.look.unfocused_background));
         self.fades.draw(
@@ -820,6 +897,9 @@ where
 fn observe(state: &mut State, focused: bool, changed: bool) {
     if focused && !state.focused {
         state.window = true;
+    }
+    if !focused {
+        state.typed.clear();
     }
     if changed || focused != state.focused {
         state.changed = Instant::now();

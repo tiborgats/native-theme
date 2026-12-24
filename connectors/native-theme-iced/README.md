@@ -677,6 +677,21 @@ let controls: Column<'_, Message> = column![
   caret stays shown), the selected text in `colors.text_selection.foreground`,
   a selection kept in the inactive selection colours while the window is in
   the background, and the focus ring of the field's own part. Where the
+  theme states `input.caret_typing` and `text_area.caret_typing`, typing
+  holds the caret as they state (kde-breeze: the field's shown from a key's
+  press to its release, the blink starting again at the release, K806; the
+  area's shown at a press, its blink keeping its phase, K807); elsewhere the
+  blink starts again at each change of text, cursor or focus, as iced's.
+  `TextArea::read_only` takes no edit (no key, paste, cut or input method
+  changes its text) and draws no caret where the theme states
+  `caret.shown_in_read_only` `false` (kde-breeze, K803); iced's
+  `TextInput` has no read-only state, so the field has none. Where the
+  theme states `caret.direction_mark` `QtFlag` (kde-breeze, K808), a field's
+  line of both directions draws its caret where the text before it ends,
+  flagged at its top toward that text's direction, in K808's device pixels
+  at scales 1 and 2 (no flag at another scale, which K808 did not measure);
+  the area draws iced's caret with no flag, since iced's `text_editor` keeps
+  its laid text to itself. Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
   as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
