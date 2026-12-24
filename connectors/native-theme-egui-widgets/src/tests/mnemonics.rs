@@ -282,6 +282,86 @@ fn alt_and_a_disabled_titles_letter_opens_nothing() {
     assert!(window.menus().is_empty());
 }
 
+/// K680, K681: Alt and a disabled title's letter is used up and takes its turn, opening nothing:
+/// with a field holding the focus, Alt+T (`&Tools`, disabled, alone with T) and Alt+G leave the
+/// field empty; `&Go` (disabled, with entries) before `&Gear` take G in turn, wrapping: Alt+G
+/// opens nothing (`&Go`'s turn), Alt+G again `&Gear`'s menu, and after Escape the same again.
+#[test]
+fn alt_and_a_disabled_titles_letter_is_used_up_and_takes_its_turn() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let field = RefCell::new(String::new());
+    let shown: RefCell<Vec<&str>> = RefCell::new(Vec::new());
+    let focus_field = Cell::new(false);
+    let clock = Cell::new(0.0);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        pass(&ctx, input, |ui| {
+            shown.borrow_mut().clear();
+            let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                .unwrap_or_default();
+            let title = |ui: &mut egui::Ui, title: &'static str, entry: &'static str| {
+                BarTitle::mnemonic(title).show(ui, |ui| {
+                    let _ = ui.add(Item::mnemonic(entry));
+                    shown.borrow_mut().push(entry);
+                });
+            };
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    ui.add_enabled_ui(false, |ui| title(ui, "&Go", "&Back"));
+                    title(ui, "&Gear", "&Settings");
+                    ui.add_enabled_ui(false, |ui| title(ui, "&Tools", "&Options"));
+                });
+            let edit = ui.add(egui::TextEdit::singleline(&mut *field.borrow_mut()));
+            if focus_field.replace(false) {
+                edit.request_focus();
+            }
+        })
+    };
+    let quiet = || {
+        let _ = step(egui::Modifiers::NONE, Vec::new());
+    };
+    let press = |ch: char| {
+        let (modifiers, events) = typed(ch, true, false);
+        let _ = step(modifiers, events);
+        quiet();
+        quiet();
+    };
+    quiet();
+    quiet();
+    focus_field.set(true);
+    quiet();
+    quiet();
+    press('t');
+    assert!(shown.borrow().is_empty(), "Alt+T: no menu");
+    assert_eq!(field.borrow().as_str(), "", "Alt+T: typed into no field");
+    for round in 0..2 {
+        press('g');
+        assert!(shown.borrow().is_empty(), "round {round}: Alt+G is &Go's");
+        assert_eq!(field.borrow().as_str(), "", "round {round}: Alt+G typed");
+        press('g');
+        assert_eq!(
+            *shown.borrow(),
+            ["&Settings"],
+            "round {round}: &Gear's turn"
+        );
+        let (modifiers, events) = key(egui::Key::Escape);
+        let _ = step(modifiers, events);
+        quiet();
+        quiet();
+        assert!(shown.borrow().is_empty(), "round {round}: Escape");
+    }
+    Ok(())
+}
+
 /// K591, K580, K607: a letter in an open menu triggers the entry it marks and closes the menu,
 /// with Alt or not, in a menu a click opened and in one Alt+F opened; a letter no entry marks
 /// does nothing; another title's letter with Alt does nothing, the menu staying.
@@ -1078,11 +1158,13 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
     Ok(())
 }
 
-/// K688 to K690, K692: a hidden bar and a bar disabled whole take no letter, the key going on to
-/// the window (its text left, not used up as a disabled title's is), and a bar shown or enabled
-/// again takes its letters at once, the place a letter kept from before dropped: with `&File`
-/// and `&Format` sharing F, Alt+F opens `&File`, and after the bar is hidden or disabled and
-/// back, `&File` again, not `&Format`.
+/// K688 to K690, K692, K693: a hidden bar and a bar disabled whole take no letter, the key going
+/// on to the window (its text left, not used up as a disabled title's is), and a bar shown or
+/// enabled again takes its letters at once. No press moves a turn while the bar is away, so the
+/// turns are kept through it as they stood; whether Qt keeps a turn taken before the hide or the
+/// disable was not measured, and this encodes the crate's choice (limits.md): with `&File` and
+/// `&Format` sharing F, Alt+F opens `&File`; hidden and back, Alt+F opens `&Format`, the next
+/// turn; disabled and back, `&File`.
 #[test]
 fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
     let window = TitleBar::new(
@@ -1097,7 +1179,10 @@ fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
     let _ = window.step(typed('f', true, false));
     assert_eq!(window.menus(), ["&File"], "Alt+F");
     let _ = window.step(key(egui::Key::Escape));
-    for (what, away) in [("hidden", &window.hidden), ("disabled", &window.disabled)] {
+    for (what, away, want) in [
+        ("hidden", &window.hidden, "&Format"),
+        ("disabled", &window.disabled, "&File"),
+    ] {
         away.set(true);
         quiet();
         let (modifiers, events) = typed('f', true, false);
@@ -1110,11 +1195,7 @@ fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
         away.set(false);
         quiet();
         let _ = window.step(typed('f', true, false));
-        assert_eq!(
-            window.menus(),
-            ["&File"],
-            "{what}, back: Alt+F from the start"
-        );
+        assert_eq!(window.menus(), [want], "{what}, back: Alt+F's next turn");
         let _ = window.step(key(egui::Key::Escape));
     }
     Ok(())
@@ -1401,19 +1482,19 @@ fn a_context_menu_takes_letters() -> TestResult {
     Ok(())
 }
 
-/// K580, K605, K682, K683: a key a bar's menu passes on goes past it to the window, whose
-/// shortcuts see its press, and is typed into no widget: with `&File`'s menu open and a field
-/// holding the focus, x (no entry marks it) and Alt+E (`&Edit`'s letter, its menu holding an
-/// entry) leave `&File`'s menu open and open no other, the field empty, each press left for the
-/// window.
+/// K580, K605, K682, K683, K694: a key a bar's menu passes on reaches no shortcut and no focused
+/// widget, and egui's input carries both, so it is used up: with `&File`'s menu open and a field
+/// holding the focus, x (no entry marks it), Alt+E (`&Edit`'s letter, its menu holding an entry)
+/// and Alt+F (the open title's own) leave `&File`'s menu open and open no other, the field
+/// empty, and the application's input shows neither the press nor the text.
 #[test]
-fn a_key_a_bars_menu_passes_on_reaches_the_window_and_no_field() -> TestResult {
+fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     let field = RefCell::new(String::new());
     let shown: RefCell<Vec<&str>> = RefCell::new(Vec::new());
     let title = Cell::new(egui::Rect::NOTHING);
     let focus_field = Cell::new(false);
-    let left: RefCell<Vec<egui::Key>> = RefCell::new(Vec::new());
+    let left: RefCell<Vec<String>> = RefCell::new(Vec::new());
     let clock = Cell::new(0.0);
     let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
         clock.set(clock.get() + 0.25);
@@ -1448,14 +1529,15 @@ fn a_key_a_bars_menu_passes_on_reaches_the_window_and_no_field() -> TestResult {
             if focus_field.replace(false) {
                 edit.request_focus();
             }
-            // the presses the pass left for the window's shortcuts
+            // the presses and the text the pass left for the application
             let keys = ui.input(|i| {
                 i.events
                     .iter()
                     .filter_map(|e| match e {
                         egui::Event::Key {
                             key, pressed: true, ..
-                        } => Some(*key),
+                        } => Some(format!("{key:?}")),
+                        egui::Event::Text(text) => Some(text.clone()),
                         _ => None,
                     })
                     .collect()
@@ -1479,13 +1561,13 @@ fn a_key_a_bars_menu_passes_on_reaches_the_window_and_no_field() -> TestResult {
     quiet();
     quiet();
     assert_eq!(*shown.borrow(), ["&New", "&Open"], "File's menu open");
-    for (ch, alt, key) in [('x', false, egui::Key::X), ('e', true, egui::Key::E)] {
+    for (ch, alt) in [('x', false), ('e', true), ('f', true)] {
         let (modifiers, events) = typed(ch, alt, false);
         let _ = step(modifiers, events);
-        assert_eq!(
-            *left.borrow(),
-            [key],
-            "{ch}: its press goes on to the window"
+        assert!(
+            left.borrow().is_empty(),
+            "{ch}: used up, the application's input shows {:?}",
+            left.borrow()
         );
         quiet();
         quiet();

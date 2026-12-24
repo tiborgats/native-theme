@@ -5616,6 +5616,39 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.38.0 `lib.rs`, read; test `altgr_is_not_the_plain_letter`; review AC, minor 4; release in the sorting:
       -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
       rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: With a bar's menu open, a key the menu passes on reaches no plain key
+      handler of the window) egui-widgets `menu::mnemonic`, `menu_key`: in KDE's Qt the key goes on to the bar
+      and the window as a plain key press, firing no shortcut and reaching no focused widget (K682, K694), but
+      the window's key handler sees it; egui hands an application its shortcuts and its key handling in one
+      input, so the crate uses the key up (core round 43's `PassOn`) and a plain handler does not see it.
+      Crate: egui-widgets; size -; checked: kde-more.md K682, K694, core round 43; egui 0.38.0
+      `src/input_state/mod.rs`, read; test `a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A tie's turn taken before the menu bar is hidden or disabled is
+      kept through it; KDE's is not measured) egui-widgets `menu::mnemonic`, `lay_in`: K692 and K693 read that
+      presses made while the bar is away move no turn; whether a turn taken before survives the hide or the
+      disable is not read, and the crate keeps it (test
+      `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window`). Crate: egui-widgets; size S; checked:
+      K692, K693, core round 43; review AD S1. Sources to read: a probe of Q24's window, Alt+F once, the bar
+      hidden and shown, disabled and enabled, then Alt+F; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A frame egui's own widget draws lies on egui's stroke kind, not on
+      the part's stated stroke inset) egui: a `Button`'s, `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn
+      by egui keeps egui's place (inside by its `StrokeKind`, half-width inset, circular corners), where
+      Breeze lays the pen on the part's stated inset with its corners cut per axis (K215; probe FP); egui's
+      `Visuals` and `Frame` hold no inset. Crate: egui; size M; checked: K215, probe FP, round AD's report
+      item 4; review AD S2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A fill the crate lays through `filled_to` ends by its share of the
+      line's width, not by the part's stated stroke inset) egui-widgets `layers::Drawn::filled_to`: the
+      table's row highlight, the switch's, the slider's and the segmented control's fills end where a
+      half-width line would, not at the pen's centre line on the stated inset (K215; probe FP);
+      `indicator::fill_end` already does it for an `Outline`. Crate: egui-widgets; size S; checked: K215,
+      probe FP, round AD's report item 4; review AD S2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Where the theme states nothing the crate must draw itself, a check
+      box's frame is egui's own, on egui's stroke kind) egui-widgets `check_box::CheckBox`: `egui::Checkbox`
+      draws the box there, inside by egui's stroke kind with circular corners, not on the indicator's stated
+      inset with its corners cut per axis (K215; probe FP). Crate: egui-widgets; size S; checked: K215, probe
+      FP, round AD's report item 4; review AD S2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a table's titles and columns stand off KDE's whole
       logical places) egui-widgets `table::Table`: Qt lays a header's sections on whole logical pixels
       (K454); egui lays a table's columns below 1 where its layout puts them, half a point off at some scales

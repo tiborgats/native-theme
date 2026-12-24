@@ -330,14 +330,12 @@ struct Kept {
 }
 
 /// The items each menu and each bar of a viewport laid in a pass and in the one before, by the
-/// menu's or the bar's id, and which of them are bars; and every bar the viewport has laid, with
-/// the pass it was laid in last.
+/// menu's or the bar's id, and which of them are bars.
 #[derive(Clone, Debug, Default)]
 struct Laid {
     pass: u64,
     this: Pass,
     last: Pass,
-    seen: HashMap<Id, u64>,
 }
 
 /// What [`Laid`] keeps of one pass: the bars disabled whole among them.
@@ -388,8 +386,9 @@ pub(super) fn lay_title(
 }
 
 /// Records the item `id` of `holder`, a bar where `bar_off` is `Some` (disabled whole where it
-/// is `true`). A bar laid again after a pass without it, or enabled again, drops every letter's
-/// kept place (K692: presses made while it was hidden do not move the turns).
+/// is `true`). A bar hidden (not laid) or disabled whole takes no key ([`before`]), so no press
+/// moves a letter's turn meanwhile (K692, K693) and the turns are kept through it as they were;
+/// whether Qt keeps a turn taken before the hide or the disable was not measured (limits.md).
 fn lay_in(
     ctx: &egui::Context,
     (holder, bar_off): (Id, Option<bool>),
@@ -399,20 +398,15 @@ fn lay_in(
 ) {
     let pass = ctx.cumulative_pass_nr();
     let key = laid_key(ctx);
-    let back = ctx.data_mut(|d| {
+    ctx.data_mut(|d| {
         let laid = d.get_temp_mut_or_default::<Laid>(key);
         if laid.pass != pass {
             laid.pass = pass;
             laid.last = std::mem::take(&mut laid.this);
         }
-        let mut back = false;
         if let Some(off) = bar_off {
             if !laid.this.bars.contains(&holder) {
                 laid.this.bars.push(holder);
-                let was_off = laid.last.disabled.contains(&holder);
-                let before = laid.seen.insert(holder, pass);
-                let gone = before.is_some_and(|at| at.saturating_add(1) != pass);
-                back = before.is_some() && (gone || was_off) && !off;
             }
             if off && !laid.this.disabled.contains(&holder) {
                 laid.this.disabled.push(holder);
@@ -426,11 +420,7 @@ fn lay_in(
                 opted: mark.is_some(),
             });
         }
-        back
     });
-    if back {
-        ctx.data_mut(|d| d.remove::<HashMap<String, usize>>(last_key()));
-    }
 }
 
 /// What every menu and bar of the viewport laid in the last pass before this one that laid any.
@@ -457,18 +447,20 @@ fn laid_before(ctx: &egui::Context, holder: Id) -> Option<Vec<Kept>> {
 }
 
 /// The titles an open menu `menu` hands Alt and a letter to, as their bar laid them in the pass
-/// before: the bar's whose title opened `menu`, else, for a context menu or a submenu, the
-/// viewport's bar's (K642, K643: Alt and a title's letter is used up there); none where the
-/// viewport lays no bar, or several and none opened `menu`.
+/// before: the bar's whose title opened `menu` or the menu it was opened from (a submenu, K642),
+/// else, for a context menu, the viewport's bar's (K643: Alt and a title's letter is used up
+/// there); none where the viewport lays no bar, or several and none opened `menu`.
 fn titles_of(ctx: &egui::Context, menu: Id) -> Vec<MnemonicItem> {
     let mut laid = before(ctx);
     let owner = laid
         .bars
         .iter()
         .find(|bar| {
-            laid.items
-                .get(bar)
-                .is_some_and(|titles| titles.iter().any(|kept| kept.id == menu))
+            laid.items.get(bar).is_some_and(|titles| {
+                titles
+                    .iter()
+                    .any(|kept| super::current::chain(ctx, kept.id).contains(&menu))
+            })
         })
         .copied();
     let bar = owner.or(match laid.bars.as_slice() {
@@ -523,20 +515,6 @@ fn take(ui: &egui::Ui, ch: char) {
     });
 }
 
-/// Takes the text `ch` the pass's first key typed, its key press left for the window.
-fn take_text(ui: &egui::Ui, ch: char) {
-    ui.input_mut(|i| {
-        let mut text_taken = false;
-        i.events.retain(|event| match event {
-            egui::Event::Text(text) if !text_taken && text.starts_with(ch) => {
-                text_taken = true;
-                false
-            }
-            _ => true,
-        });
-    });
-}
-
 /// The title each letter last opened or lit, by its place in its bar, kept for the letter's next
 /// press: one for the context, as Qt keeps the cycle's place for the process, across windows
 /// (K605), another letter between leaving it.
@@ -547,7 +525,8 @@ fn last_key() -> Id {
 /// The key of this pass on the bar `bar` whose menus are all closed, under the theme `r`: Alt and
 /// a title's letter opens its menu, its first enabled entry active (K590, K599, K655), or lights
 /// a title whose menu holds no entries (K653), several sharing it in turn, the turn kept after
-/// the menu closes (K605, K654); a disabled title's letter does nothing (K609); a lit title with
+/// the menu closes (K605, K654); a disabled title's letter is used up and takes its turn, opening
+/// nothing and changing no pixel (K609, K680, K681); a lit title with
 /// no entries leaves the bar closed, so the keys act so then too (K610). The menu opens the bar
 /// `on`'s own way ([`Bar::open`]). Nothing where no title opted in or the theme gives no keys.
 pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
@@ -581,8 +560,9 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
         answer = fonts::mnemonic_on_closed_bar(&items, key, None);
     }
     let (at, opens) = match answer {
-        Some(MnemonicAction::OpenTitle(at)) => (at, true),
-        Some(MnemonicAction::LightTitle(at)) => (at, false),
+        Some(MnemonicAction::OpenTitle(at)) => (at, Some(true)),
+        Some(MnemonicAction::LightTitle(at)) => (at, Some(false)),
+        Some(MnemonicAction::DisabledTitle(at)) => (at, None),
         Some(MnemonicAction::Nothing) => return take(ui, ch),
         _ => return,
     };
@@ -594,12 +574,15 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
         d.get_temp_mut_or_default::<HashMap<String, usize>>(last_key())
             .insert(letter, at);
     });
-    if opens {
-        on.open(ui, title.id);
-    } else {
-        // lit as a click lights it, the focus where it was, the bar taking no key (K653)
-        on.set_lit(ui, Some((title.id, false)));
-        ui.ctx().request_repaint();
+    match opens {
+        Some(true) => on.open(ui, title.id),
+        Some(false) => {
+            // lit as a click lights it, the focus where it was, the bar taking no key (K653)
+            on.set_lit(ui, Some((title.id, false)));
+            ui.ctx().request_repaint();
+        }
+        // a disabled title takes the press and its turn, and opens nothing (K609, K680, K681)
+        None => {}
     }
 }
 
@@ -619,8 +602,10 @@ fn from_bar(ctx: &egui::Context, menu: Id) -> bool {
 /// opened from it, `fonts::mnemonic_in_context_menu` in a context menu and its submenus; K580,
 /// K591, K605 to K608, K642, K643): the row it triggers, opens or makes active, and that it is
 /// taken; `None` where no row opted in, the theme gives no keys or the key goes on. A key a
-/// bar's menu passes on (`PassOn`) goes past the menu to the window, whose shortcuts may take
-/// its press, and is typed into no widget: its text is taken (K682: the field stays empty).
+/// bar's menu passes on (`PassOn`) reaches no shortcut and no focused widget (K682: the field
+/// stays empty; K694: the window's shortcut is not activated): egui's input carries both, so the
+/// key is used up, and a plain key handler of the window, which Qt's key press reaches, does not
+/// see it (limits.md).
 pub(super) fn menu_key(
     ui: &egui::Ui,
     r: &ResolvedTheme,
@@ -642,14 +627,12 @@ pub(super) fn menu_key(
         fonts::mnemonic_in_context_menu(&items, &titles, active, key)
     };
     let moved = match answer? {
-        MnemonicAction::Nothing => MenuMove::Nothing,
+        // a key passed on reaches no shortcut and no focused widget (K682, K694); egui hands
+        // the application's shortcuts and key handlers the same input, so it is used up there
+        MnemonicAction::Nothing | MnemonicAction::PassOn => MenuMove::Nothing,
         MnemonicAction::Trigger(at) => MenuMove::Trigger(row(at)?),
         MnemonicAction::OpenSubmenu(at) => MenuMove::OpenSubmenu(row(at)?),
         MnemonicAction::Activate(at) => MenuMove::Activate(row(at)?),
-        MnemonicAction::PassOn => {
-            take_text(ui, ch);
-            return None;
-        }
         _ => return None,
     };
     take(ui, ch);
