@@ -27,7 +27,8 @@ use super::rules::{RuleBuilder, RuleSet};
 use super::style::{FocusIndicator, FocusKind, IconStyle, PartStyle, TextStyle};
 use super::typography::{TextRendering, Typography};
 use super::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
+    TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -1123,6 +1124,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             theme: None,
             theme_explicit: bool::default(),
             sizes: IconSizes::new(None, None, None, None, None),
+            follows_scheme: None,
         },
         layout: LayoutMetrics {
             widget_gap: None,
@@ -1225,6 +1227,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         badge: BadgeWidget::unstated(native),
         breadcrumb: BreadcrumbWidget::unstated(native),
         calendar: CalendarWidget::unstated(native),
+        rich_text: RichTextWidget::unstated(native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
     }

@@ -501,7 +501,8 @@ fn the_session_type_tells_where_a_submenu_opens() {
 /// distance under Plasma, read as Qt reads it, a C integer literal (hexadecimal after `0x`, octal
 /// after a leading 0) with an optional sign and spaces about it, in logical pixels; not set states
 /// nothing (the preset's 5); a value Qt does not take (not a number in its base, or outside an
-/// `i32`) states nothing and is reported, as is one not Unicode.
+/// `i32`) states nothing and is reported, as is one not Unicode. Probe Q29 (K725): a negative
+/// distance acts on input as 0, only a press at the same point a double click, so it is stated 0.
 #[test]
 fn qt_s_double_click_distance_variable_is_read() {
     use std::ffi::OsStr;
@@ -518,16 +519,17 @@ fn qt_s_double_click_distance_variable_is_read() {
         (Some(" 7"), Some(7.0)),
         (Some("7 "), Some(7.0)),
         (Some("+7"), Some(7.0)),
-        (Some("-3"), Some(-3.0)),
+        (Some("-3"), Some(0.0)),
+        (Some("-1"), Some(0.0)),
         (Some("2147483647"), Some(2_147_483_647.0)),
-        (Some("-2147483648"), Some(-2_147_483_648.0)),
+        (Some("-2147483648"), Some(0.0)),
         (Some("07"), Some(7.0)),
         (Some("0000000000005"), Some(5.0)),
         (Some("0000000000007"), Some(7.0)),
         (Some("-0"), Some(0.0)),
         (Some("010"), Some(8.0)),
         (Some("0010"), Some(8.0)),
-        (Some("-010"), Some(-8.0)),
+        (Some("-010"), Some(0.0)),
         (Some("0x7"), Some(7.0)),
         (Some("0x10"), Some(16.0)),
         (Some("0X1f"), Some(31.0)),
@@ -844,8 +846,13 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
         read("[WM]\nactiveFont=Noto Sans,10,-1,5,75,0,0,0,0,0\n").title_bar_font,
         os_font("Noto Sans", FontSize::Pt(10.0), 700)
     );
-    // An empty icon theme names none.
+    // An empty icon theme names none, and is read as written empty (K726); a name, or none
+    // written, is not.
     assert_eq!(read("[Icons]\nTheme=\n").icon_theme, None);
+    assert!(read("[Icons]\nTheme=\n").kde_icon_theme_empty);
+    assert!(!read("[Icons]\nTheme=breeze\n").kde_icon_theme_empty);
+    assert!(!read("[Icons]\n").kde_icon_theme_empty);
+    assert!(!read("").kde_icon_theme_empty);
 }
 
 /// A value the reader does not read as written is reported, one entry each in `kdeglobals`'s
@@ -1221,11 +1228,12 @@ fn fonts_as_qt_reads_them() {
 }
 
 /// Faces of Noto Sans by their style names, as [`crate::fonts::face_by_style_name`] finds them:
-/// Regular at 400, Light at 300, Medium, Bold, Italic, and, for the weights no probe read an
-/// artificial bold over, an "ExtraLight" at 200 and a "Book" at 650 (Noto Sans has no such
-/// face: the test's own).
+/// Regular at 400, Light at 300, Medium, Bold, Italic, Thin at 100, ExtraLight at 200,
+/// ExtraBold at 800, and, for a weight no probe read an artificial bold over, a "Book" at 650
+/// (Noto Sans has no such face: the test's own).
 fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
     [
+        ("Thin", 100, FontStyle::Normal),
         ("Regular", 400, FontStyle::Normal),
         ("Light", 300, FontStyle::Normal),
         ("Medium", 500, FontStyle::Normal),
@@ -1330,21 +1338,24 @@ fn an_artificial_slant_is_reported() {
     );
 }
 
-/// Probes Q7 and Q9 (K518 to K520, K533 to K535): weight 700, 800 or 900 over a face
-/// below 700, Light, Regular, Medium and SemiBold measured, is one artificial bold; 500 to 699
-/// over Regular, 600 over Light and Medium draw the face plain, 800 and 900 over Bold the Bold
-/// face plain, and the italic or oblique field over the Italic face adds no slant: nothing
-/// reported. Oblique over an upright face is italic's slant. An artificial bold over a face of a
-/// weight no probe read it over (200, 650) is marked not measured.
+/// Probes Q7, Q9 and Q29 (K518 to K520, K533 to K535, K723): weight 700, 800 or 900 over a
+/// face below 700, Thin, ExtraLight, Light, Regular, Medium and SemiBold measured, is one
+/// artificial bold; 500 to 699 over Regular, 600 over Light and Medium draw the face plain, 800
+/// and 900 over Bold the Bold face plain, 700, 800 and 900 over ExtraBold the ExtraBold face
+/// plain, and the italic or oblique field over the Italic face adds no slant: nothing reported.
+/// Oblique over an upright face is italic's slant. An artificial bold over a face of a weight no
+/// probe read it over (650) is marked not measured.
 #[test]
 fn an_unmeasured_artificial_bold_or_slant_is_marked() {
-    let unread = " (not measured: faces of weight 300 to 600 were read)";
+    let unread = " (not measured: faces of weight 100 to 600 were read, none of 601 to 699)";
     for (asked, name, weight, mark) in [
         (700, "Medium", 500, ""),
         (700, "SemiBold", 600, ""),
         (800, "Regular", 400, ""),
         (900, "Regular", 400, ""),
-        (700, "ExtraLight", 200, unread),
+        (700, "Thin", 100, ""),
+        (900, "Thin", 100, ""),
+        (700, "ExtraLight", 200, ""),
         (900, "Book", 650, unread),
     ] {
         assert_eq!(
@@ -1369,6 +1380,10 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
         (700, 0, "Bold"),
         (800, 0, "Bold"),
         (900, 0, "Bold"),
+        (700, 0, "ExtraBold"),
+        (800, 0, "ExtraBold"),
+        (900, 0, "ExtraBold"),
+        (400, 0, "Thin"),
         (400, 1, "Italic"),
         (400, 2, "Italic"),
     ] {
@@ -1390,25 +1405,6 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
              as the string asks oblique; the font states the face as it is (K480)"
         ]
-    );
-    assert_eq!(
-        named_face_reports(
-            "Noto Sans,10,-1,5,900,0,0,0,0,0,0,0,0,0,0,1,ExtraBold",
-            FONT_FACE_SOURCE
-        ),
-        [
-            "[General] font: Qt draws Noto Sans \"ExtraBold\", weight 800, perhaps emboldened \
-             artificially, as the string asks weight 900 (not measured: the Bold face, 700, was \
-             read plain at 800 and 900; no heavier face was read); the font states the face as \
-             it is (K480)"
-        ]
-    );
-    assert_eq!(
-        named_face_reports(
-            "Noto Sans,10,-1,5,800,0,0,0,0,0,0,0,0,0,0,1,ExtraBold",
-            FONT_FACE_SOURCE
-        ),
-        Vec::<String>::new()
     );
 }
 
@@ -1434,7 +1430,7 @@ fn a_style_name_names_the_face_s_weight() {
 #[test]
 fn a_style_name_no_face_has_keeps_the_fields() {
     assert_eq!(
-        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Thin"),
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Black"),
         os_font("Noto Sans", FontSize::Pt(10.0), 400)
     );
 }

@@ -945,6 +945,61 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Values the v0.7.1 gap map found against their sources
 
+- [x] [error 0.8.3] (backlog 2254) **KDE.** (1) `menu.hover_background` and `.hover_text_color`: the facts
+      give `[Colors:Selection]`, Breeze draws `focusColor` at `Blend_Value` with an outline
+      and keeps the text `WindowText` (`kstyle/breezestyle.cpp:6024-6047`, `:6159-6160`);
+      the solid selection colour is the pressed item. (2) `window.title_bar_background`
+      and the inactive colours: the reader reads `[WM]`, KWin uses `[Colors:Header]` and
+      `[Colors:Header][Inactive]` when the scheme has them (KWin 625e3132
+      `src/decorations/decorationpalette.cpp:126-160`). (3)
+      `defaults.selection_inactive_background`: the facts say unchanged on focus loss,
+      KColorScheme tints the window colour with the selection colour for the Inactive
+      group (`src/kcolorscheme.cpp:303-321`, `:386-389`). (4) `list.header_background`:
+      the reader reads `[Colors:Header]`, Breeze fills the header section with
+      `QPalette::Button` (`breezestyle.cpp:6832-6845`). (5)
+      `combo_box.border.shadow_enabled`: a non-editable combo box is a button frame with
+      the button's shadow (`breezestyle.cpp:7856-7871`, `breezehelper.cpp:729-732`). (6)
+      `list.hover_background`: Breeze draws `Highlight` at `Blend_Value`
+      (`breezestyle.cpp:4875-4880`), not a `DecorationHover` blend. (7)
+      `defaults.disabled_text_color`: the reader reads `[Colors:View] ForegroundInactive`
+      (`native-theme/src/kde/colors.rs:493` at caeddd6b), KDE derives it through
+      `[ColorEffects:Disabled]` (`kcolorscheme.cpp:21-56`). (8) `input.caret_color`: Qt
+      may draw the line edit's caret in the text colour, not `DecorationFocus`; to measure.
+      kde-breeze states no `input.caret_color`, so the preset's caret is
+      `defaults.text_color`, the text colour, while the reader writes `DecorationFocus`
+      (`native-theme/src/kde/colors.rs`, the Input block); the rule in
+      `docs/inheritance-rules.toml` names `DecorationFocus` since 0.7.2. Measure, then
+      state one of the two in the preset.
+      (9) `defaults.focus_ring_*`: Breeze's focus frame is a filled ring between two
+      rounded rectangles, `Highlight` at `Blend_Value` 0.3 (`breezestyle.cpp:6770-6786`,
+      `kstyle/breezemetrics.h:176`), not a 1.001 px stroke; its width is to read there.
+      *Issue #4 (0.7.1, 2026-11-14, abb3b761):* (1), (4) and (6) are fixed in the facts,
+      kde-breeze and the reader: the menu's hover is `focusColor` at alpha 0.3,
+      #3daee94d, under `[Colors:Window] ForegroundNormal`
+      (`docs/platform-facts.md:1269-1270`), the list header the Button set
+      (`:1428-1429`), the list's hover `Highlight` at alpha 0.3, #3daee94d (`:1435`),
+      each measured (`docs/evidence/breeze-offscreen/2026-11-13/`). (3) and (9) have
+      their facts corrected (`:1061`, `:1108-1110`) and continue in *KDE: what a Qt
+      application under Breeze shows that native-theme does not (issue #4)*, "The
+      selection of a view without the focus" and "KDE values that wait for a connector
+      design". (2), (5), (7) and (8) stay open here.
+      *Issue #4 (0.7.2, 2026-11-18, b1fc42ba):* (9) is fixed: kde-breeze and the reader
+      state Breeze's band, and the iced and egui connectors and the gpui connector's
+      own controls draw it only after a key press.
+  *Closed 2026-12-24, all of it fixed for KDE:* (1), (4), (6) and (9) as above. (3) went on in "The
+      selection of a view without the focus", closed in this file under its own heading. (2) the reader takes the
+      title bars from `[Colors:Header]` and `[Colors:Header][Inactive]` where the scheme has a Header group,
+      `[WM]` only where it has none, and kde-breeze states Breeze's Header colours (kde.md R1, D33 to D35;
+      180baafd2, a764459b1; test `the_title_bars_are_the_header_set_s_where_there_is_one`). (5) a non-editable
+      combo box's field takes the push button's 1 px shadow ring (kde.md D31, kde-more.md K7; 180baafd2; test
+      `k215_paths_are_the_recorded_ones`). (7) the disabled text is the Disabled group's `[Colors:Window]
+      ForegroundNormal`, through `[ColorEffects:Disabled]`, #a0a1a3 / #686a6c (kde.md D36, R3; 8b4b4ef52; test
+      `the_disabled_text_is_the_disabled_window_text`). (8) measured: a line edit draws its caret in the View
+      set's text, not in `DecorationFocus`; kde-breeze states the View set's text and the reader writes no caret
+      colour (kde.md D32, R4; 8b4b4ef52; test `the_caret_is_the_view_text`). `docs/platform-facts.md` §2.2's
+      title-bar cells, §2.4's `caret_color` cell and `docs/inheritance-rules.toml`'s caret rule say so (core
+      round 49).
+
 - [x] [v0.7.x] **KDE's dialog icon.** `kde-breeze.toml` `[light.dialog] icon_size_px` and
       `[dark.dialog] icon_size_px` are 32 and `platform-facts.md` §2.22 says "(none) —
       per-dialog", but on Plasma Breeze's base class is KStyle, whose
@@ -1284,6 +1339,26 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (primary is `roles.accent.fill`); gpui `mapping.rs` `primary`
 
 ### Closed items from The tab gap, the check mark's line, the expander's structure, the text area (2026-09-28)
+
+- [x] [error 0.8.3] (backlog 829) **Card as a group box** (CORE-PLAN3b item 6): KDE's `QGroupBox` pads 8,
+      macOS's `NSBox` 5 — awaits the maintainer's ruling on whether a group box
+      is the model's card.
+  *Closed 2026-12-24, settled by logic and fixed for KDE (`GroupBoxWidget` and kde-breeze's values, 72e9a8795):*
+      a group box is not the model's card. On KDE the two share their corners (5), their line's width (1) and their
+      padding (7 inside the line), and differ in the rest: a `QGroupBox` is the menu's fill #f4f5f5 / #1c1f22 in a
+      1 px `frameOutlineColor` line #c6c8c9 / #4c4e51 with no shadow (kde-more.md K112, K113), where Kirigami's
+      `Card` is the View set's #ffffff / #141618 in a line #ced1d4 with Kirigami's shadow layers (§2.26); and a
+      group box has a title, centred above its content, whose alignment and padding (`title_align`,
+      `title_padding`) a card has no use for. A card variant would carry those title fields and a second fill,
+      line and shadow under one widget for one platform's sake, so the model holds a group box of its own beside
+      the card (`GroupBoxWidget`: its frame part, `title_align`, `title_padding`; KDE spec §2.7), and kde-breeze
+      states each from its own source (correction of core round 50: the close's first reasoning said the two
+      differ in every drawn value and that one widget could state only one of them; neither holds, the review of
+      round 49, S1): the
+      content 8 from the outer edge, 7 inside the 1 px line (K114; the entry's 8 is the outer edge's), the title 5
+      below the line and 1 from its sides, the content 10 below the title (test
+      `kde_s_group_box_is_qt_widgets_frame_with_a_centred_title`). What is left, the other platforms' group box,
+      stands in docs/todo.md as `[error 0.8.4] (backlog 829)` and `[error 0.8.5] (backlog 829)`.
 
 - [x] [1.0] (backlog 824) **iced Basic tabs under adwaita.** The iced_aw tab bar clips "Three"
       ("Thr") at `tab.min_width` 64 (seen before this round in the r9 captures).
@@ -1667,7 +1742,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (tests `derivations_on_breeze_s_own_settings`, `the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction`,
       `k215_paths_are_the_recorded_ones` and the kde-breeze snapshots, `each_scheme_s_theme_is_its_snapshot`).
       `docs/platform-facts.md` §2.10's KDE `track_color` (#d2d3d5 / #3e4144) and `border.corner_radius` (3) cells,
-      which the entry asked to correct, give them since core round 48 (kde.md §6, D17, D18). What is left,
+      which the entry asked to correct, give them since core round 48 (kde.md §6, D17, D18), and its `min_width`
+      cell 6 (`PROGRESS_BAR_MIN_WIDTH`, kde.md U54) since core round 49 (the review of round 48). What is left,
       adwaita's, the macOS presets' and ios-13's progress bars, stands in docs/todo.md as
       `[error 0.8.4] (backlog 835)`.
 
@@ -1910,8 +1986,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       draws its segments `separator_width` apart as separate segments, with no
       divider line (`docs/archive/todo_egui-widgets-spec.md` §4.4); nothing is to be
       invented in the meantime.
-  *Closed 2026-12-24, fixed for KDE (20011d9a0, 180baafd2):* KDE's control is kirigami-addons' `SegmentedButton`
-      whole (S §3.1), which draws no divider: neighbours overlap by one pixel (`segment_gap` -1) and share one line,
+  *Closed 2026-12-24, fixed for KDE (20011d9a0, 180baafd2; `segment_gap` 7a066f977):* KDE's control is
+      kirigami-addons' `SegmentedButton` whole (S §3.1), which draws no divider: neighbours overlap by one pixel (`segment_gap` -1) and share one line,
       a highlighted segment on top of its neighbours (kde-more.md K19, K25); kde-breeze states the separator part's
       fill none and its width 0, and each segment's own 1 px line, rounded 6 on the row's outer corners only (K23,
       K24, K26, K247). `docs/platform-facts.md` §2.25's KDE cells give `SegmentedButton`'s facts, cited to K18 to
@@ -1939,7 +2015,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       whether and how the model carries an inactive window's palette as a whole (every
       colour of an unfocused window, on KDE and on the platforms that dim one), one
       item, not a patch on one field.
-  *Closed 2026-12-24, fixed for KDE (8b4b4ef52):* the model carries a background window's palette by the
+  *Closed 2026-12-24, fixed for KDE (8b4b4ef52; the reader's two `[ColorEffects:*]` groups a764459b1; the effects
+      over an explicit accent 78ad78d26, the title bars 86b37b86a and 7aa7ce380, the palette's border 2f9ae4c20, the
+      unfocused selection 2ad71effd):* the model carries a background window's palette by the
       context: under `ThemeContext::window_active` false kde-breeze takes every colour of the Window, View, Button,
       Selection, Tooltip and Header sets and of the title bars through the scheme's `[ColorEffects:Inactive]`
       contrast, intensity and colour effects where it sets `Enable=true` (the reader's `KdeColorEffects`), derives
@@ -1958,6 +2036,107 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 
 ## Toolkit Connectors
+
+### Closed items from Model: one `*_text_color` field, two meanings
+
+- [x] [error 0.8.3] (backlog 1005) For M3: `docs/platform-facts.md` §2.1.4's
+      `danger_text_color`, `warning_text_color`, `success_text_color` and
+      `info_text_color` are the body text beside a status colour on macOS
+      and KDE (footnote ¹) and the text on the status fill on Windows and
+      GNOME (footnote ²; libadwaita 1.10.0's `destructive_fg_color`,
+      `success_fg_color`, `warning_fg_color` and `accent_fg_color`,
+      `_colors.scss:13`, `:17`, `:20`, `adw-style-manager.c:161`, since M2e
+      fix round 1). So kde-breeze states the window text (`#232629`) and
+      adwaita white (`#ffffff`) for the same field, and gpui maps it to
+      `danger_fg`, the text on the fill
+      (`connectors/native-theme-gpui/src/colors.rs:208`). Give the model
+      one meaning per field (or two fields), then restate the presets.
+      M8 T21 (2026-10-17): no longer for M3, which closed on 2026-10-12
+      (ledger "## M3") without naming this entry, and no milestone of the
+      review is assigned.
+      M8 T21 fix round 1 (2026-10-17): [1.0], not [v0.7.0]: a model change
+      that no plan schedules fits neither of the header's `[v0.7.0]` clauses.
+  *Closed 2026-12-24, fixed in the model and for KDE (the two fields 7b427a938; kde-breeze 180baafd2):* the model
+      gives each meaning its own field: `StatusColors::foreground` is text on the solid status colour,
+      `StatusColors::standalone` the status colour as text on the window and the view. KDE writes no text on a
+      solid status colour; its status colour is itself a text and line colour (kde-more.md K121). kde-breeze
+      states `standalone` the colour itself and leaves `foreground` unstated, the crate's default, which
+      `ResolvedTheme::states` reports (`RequiredValue::StatusForeground`) (tests
+      `a_kde_status_colour_is_its_own_text_colour`, `kde_leaves_the_spinner_s_ring_and_the_status_text_unstated`);
+      `docs/platform-facts.md` §2.1.4's KDE text cells say so (core round 49). What is left, the other presets
+      restated by the two meanings, stands in docs/todo.md as `[error 0.8.4] (backlog 1005)` and `[error 0.8.5]
+      (backlog 1005)`.
+
+### Closed items from platform-facts: which part of a control the focus ring surrounds
+
+- [x] [error 0.8.3] (backlog 558) `docs/platform-facts.md` states each platform's focus-ring colour, width
+      and offset (§2.1.5) but not which part of a checkbox, radio button or
+      slider the ring surrounds — the indicator or knob alone, or the whole
+      control with its label. The egui connector's focus ring surrounds those
+      three, and the egui widgets crate's painted `Slider`, around their whole
+      response until this is recorded (`docs/archive/todo_egui-widgets-spec.md` §2.5).
+      Research it per platform from
+      source (Breeze's style, libadwaita's CSS, WinUI's templates, AppKit's
+      measured rendering) with citations, then register the shape there.
+      *Issue #4 (2026-11-13):* KDE answered from Breeze `f0b1d753`: the keyboard-focus
+      band surrounds a line edit, text edit, spin box, combo box, push or tool button
+      whole, from 1 px inside to 1 px outside (`breezestyle.cpp:6642-6651`), and a check
+      box's or radio button's indicator or a slider's handle alone (`:6652-6708`).
+      kde-breeze and the KDE reader state Breeze's band since 0.7.2; the question of the
+      part it surrounds stays, and so does what Breeze draws on a keyboard-focused tab:
+      the facts' list of the widgets that get the band names no tab bar
+      (`docs/platform-facts.md` §2.1.5, `focus_ring_color`, KDE), while
+      `widgets::TabBar` draws the band inside the tab.
+  *Closed 2026-12-24, fixed for KDE (kde-breeze 7a066f977):* Breeze rings a check box's indicator, a radio
+      button's circle and a slider's handle alone, never the label: a keyboard focus puts a band 2 wide round the
+      16 px box (offset 0, corners 5), round the circle (offset 0) and on the handle's outline's centre line
+      (offset -0.5005) (kde-more.md K139); the label gets its own 1 px line under its text, on any focus (K205).
+      The model registers the shape by the part that carries it: kde-breeze states the ring on
+      `checkbox.indicator`, `radio.indicator` and `slider.thumb` (test
+      `the_focus_rings_the_indicator_and_the_handle`). A keyboard-focused tab gets no band but one 1 px line, #3daee9,
+      under the current tab's label (K164, K252, where Highlight and DecorationFocus are both #3daee9; the preset
+      follows DecorationFocus; tests `a_tab_s_label_and_focus_line_follow_k252`,
+      `a_focused_tab_draws_a_line_under_its_label`). `docs/platform-facts.md` §2.1.5's KDE cells say both (core
+      round 49). What is left, the other platforms' part, stands in docs/todo.md as `[error 0.8.4] (backlog 558)`
+      and `[error 0.8.5] (backlog 558)`.
+
+### Closed items from Presets: a spinner stroke width platform-facts does not give
+
+- [x] [error 0.8.3] (backlog 385) `docs/platform-facts.md` §2.23 gives the spinner a stroke width on
+      Windows only — macOS draws fins, KDE and GNOME rotate an icon — and
+      states **(none)** for the other three (`docs/platform-facts.md:1601`),
+      yet `macos-monterey`, `kde-breeze` and `adwaita` each state
+      `stroke_width_px = 2.0` in both variants
+      (`native-theme/src/presets/macos-monterey.toml`,
+      `native-theme/src/presets/kde-breeze.toml` and
+      `native-theme/src/presets/adwaita.toml`, each `[light.spinner] stroke_width_px`
+      and `[dark.spinner] stroke_width_px`). Run the
+      `preset-validator` agent over the three presets against §2.23. The
+      field is required in `ResolvedSpinnerTheme` — every preset must resolve
+      it — so removing the value needs a decision in the model first: make
+      `stroke_width` optional, with a connector keeping its toolkit's own
+      stroke for `None`, or record in §2.23 a source for a ring's stroke on
+      those platforms. The egui widgets crate paints its spinner arc from this
+      field where the icon set has no animated indicator
+      (`docs/archive/todo_egui-widgets-spec.md` §4.3).
+      Found again 2026-09-28 (iced review): §2.23 gives KDE and GNOME no
+      `min_diameter` either (**(none)**, `docs/platform-facts.md:1600`), yet
+      `kde-breeze` and `adwaita` (and their `-live` twins, until M1-T4-01
+      removed them) state `min_diameter_px = 16.0` in both variants.
+      `min_diameter` is required in `ResolvedSpinnerTheme` too
+      (`native-theme/src/model/widgets/mod.rs`, `SpinnerTheme`, no
+      `soft_option`), so the same model decision covers both
+      fields; the presets keep the values until it is made.
+  *Closed 2026-12-24, decided in the model and fixed for KDE (the required values a8e9e118c; kde-breeze
+      7a066f977):* `stroke_width` and `min_diameter` stay required, and a preset that states neither is reported:
+      `ResolvedTheme::states` answers `false` for `RequiredValue::SpinnerStrokeWidth` and `SpinnerMinDiameter`,
+      whose values are then the crate's defaults, libadwaita's 2 and 16
+      (`RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH`, `DEFAULT_SPINNER_MIN_DIAMETER`). kde-breeze states neither:
+      KDE's spinner is the icon `process-working-symbolic` turned (`SpinnerKind::Icon`), with no ring and no least
+      size (kde.md D21, D22, U59, U60; kde-more.md K68), 32 in a room of 36 (test
+      `kde_leaves_the_spinner_s_ring_and_the_status_text_unstated`). What is left, the values the other presets
+      carry `(uncited)` from 0.7.2, stands in docs/todo.md as `[error 0.8.4] (backlog 385)` and, for ios-13 and
+      material-3, `[error 0.8.5] (backlog 385)`.
 
 ### Closed items from native-theme-egui connector
 
@@ -2102,6 +2281,87 @@ and many have since drifted, as the archive's [README](README.md) warns.
       and momentum, stands in docs/todo.md as `[measure 0.8.4] (backlog 2589)`.
 
 ### Closed items from native-theme-gpui connector
+
+- [x] [error 0.8.3] (backlog 3815) gpui-component's `Theme::motion` (`MotionTokens`, eleven fields: four
+      durations, three easings, two springs and two `Rems` travel distances,
+      `src/theme/motion.rs:8-20`) stays at upstream's default, because
+      `ResolvedTheme` has no motion field at all; KDE exposes
+      `AnimationDurationFactor` and GNOME `enable-animations`, which
+      native-theme reads only as the boolean `reduce_motion`
+      (`native-theme/src/kde/mod.rs:255-261`, `src/detect.rs:768-780`). Decide
+      whether native-theme should model motion — durations, easings,
+      distances — which is a core-type change.
+      2026-10-15: since c1208377 (M6 T5, M6-01) `apply` no longer overwrites
+      `motion` with upstream's defaults: it copies the installed theme's before
+      the write, as upstream's `Theme::change` leaves it (gpui-component 0.7.3
+      `src/theme/schema.rs:1064-1108`), so a value the application set
+      survives a theme switch; the connector still sets none.
+      M8 T21 fix round 1 (2026-10-17), the duplicate rule: the lines of the entry
+      "**Model motion.** The big one" (*native-theme-gpui connector*, *Follow-ups
+      from the v0.5.9 showcase and contract work*; 923471e9; its "argued above"
+      means its place in `docs/todo.md` at b2524822), all but its 2026-10-15 line,
+      which is the line of that date above:
+      **Model motion.** The big one, argued above: `Theme::motion` is a
+      writable field of twelve tokens that eighteen-plus widgets read, and
+      `apply` overwrites all of it with `Default::default()` because
+      native-theme states no motion. KDE has `AnimationDurationFactor`,
+      Windows has `SPI_GETCLIENTAREAANIMATION`, and
+      `detect::prefers_reduced_motion()` already exists. A `MotionSpec` on the
+      theme plus one line in `apply` would light up Checkbox, Switch, Slider,
+      Accordion, Collapsible, Progress, ProgressCircle, TabBar, TabPanel,
+      Carousel, the charts and the plot tooltip at once. Decide first whether
+      a *theme* should carry motion at all, or whether this belongs with the
+      accessibility preferences.
+  *Closed 2026-12-24, decided and fixed for KDE (the model's `MotionTokens` 7b427a938; kde-breeze's `fast`
+      3a94f9c84 and `standard` 7a066f977; gpui's durations 6e602f04d):* a theme carries motion:
+      `ResolvedTheme::motion_tokens` (`fast`, `standard`, `emphasized`, two springs, `theme_change`), which the
+      reduce-motion preference collapses or scales. kde-breeze states `fast`, Breeze's 100 ms in 10 steps, each
+      from breezerc where it sets them, and `standard`, Kirigami's 200 ms `QuadInOut` (kde-more.md K49, K50, K60,
+      K62), both scaled by `AnimationDurationFactor`; `emphasized` none (K58), no spring and no theme change
+      (tests `breeze_s_animations_follow_breezerc_and_the_factor`, `kirigami_s_parts_take_kirigami_s_durations`,
+      `breeze_s_digitized_animations_take_breezerc_s_steps`,
+      `no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance`). gpui's `apply` installs `fast` and
+      `standard` as gpui-component's `duration_fast` and `duration_normal`; its curves, springs and distances
+      stay the application's, as gpui-component draws each with every duration and for many parts. What is left,
+      the other platforms' tokens, stands in docs/todo.md as `[error 0.8.4] (backlog 5858)` and `[error 0.8.5]
+      (backlog 5858)`.
+
+- [x] [error 0.8.3] (backlog 4220) **A sidebar width and a tooltip delay are missing from the model.** Both
+      have receivers: `Sidebar` reads the caller's own style width and falls
+      back to 255px only when none is set (`sidebar/mod.rs:195-201`), and gpui
+      takes a hover delay on the element carrying the tooltip
+      (`gpui-pre/elements/div.rs:735`) -- but only on a tooltip set on an
+      element: `Button::tooltip` goes through `Root`'s overlay, whose 500ms
+      `SHOW_DELAY` is a module const (`gpui-base/tooltip.rs:14`), so for a
+      button the delay has no receiver at all. `SidebarTheme` and
+      `TooltipTheme` state neither, so both notes were "hardcoded" for
+      something the application can partly set already. Check `platform-facts.md` for what the four
+      platforms state — a hover delay at least is a documented system setting
+      on Windows (`SPI_GETMOUSEHOVERTIME`).
+      *GPUI Kit 0.7.3 (2026-10-14):* the Button half is no longer true. A
+      Button's tooltip delay has a receiver, `Button::tooltip_show_delay`
+      (`button/button.rs:422`), and the overlay's 500ms show delay and 300ms
+      grace are no longer module consts but the application-wide
+      `TooltipDefaults` (`gpui-base/tooltip.rs:58-108`), which a trigger's own
+      delay overrides (`:227-229`). gpui's own `.tooltip()` still defaults to
+      500ms (`gpui-pre/elements/div.rs:53`) and takes `tooltip_show_delay`
+      (`:1708`). The 0.7.3 work's G2 closes the tooltip half with a model
+      value; the sidebar width stays open.
+      *G2 (2026-10-14):* the tooltip half is done. `tooltip.show_delay_ms`
+      is model data (3ddfe91a), stated by `kde-breeze` 700, `adwaita` 500,
+      `windows-11` 800 and `material-3` 0 from `platform-facts.md` §2.7, and
+      unset on macOS and iOS, which state none. Its receivers: gpui's `apply`
+      installs it as the `TooltipDefaults` show delay and `tooltip_show_delay`
+      carries it to GPUI's own `.tooltip()` (0ae7be3c, b95ebe2b), egui's atlas
+      writes `interaction.tooltip_delay` (73e8c5ca), iced's
+      `tooltip_show_delay` is for `Tooltip::delay` (138c2674). The sidebar
+      width stays open.
+  *Closed 2026-12-24, fixed for KDE (`SidebarWidget::width` a8e9e118c; kde-breeze 7a066f977):* the tooltip
+      half closed with G2, above. The sidebar's width is `SidebarWidget::width`, which gpui's connector hands its
+      `Sidebar`; kde-breeze states 300, KPageView's flat list, fixed, as KDE's sidebar is Qt Widgets' (kde-more.md
+      K116: KDE has no single number; Kirigami's `GlobalDrawer` is as wide as its content, 144 to 450) (test
+      `the_small_fields_are_kde_s`). What is left, the other platforms' width, stands in docs/todo.md as `[error
+      0.8.4] (backlog 4220)` and `[error 0.8.5] (backlog 4220)`.
 
 - [x] **v0.5.9: the showcase as an application** — real chrome (the
       TitleBar as the window's title bar with menus, a toolbar sized by a new
@@ -2643,6 +2903,110 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (tests `the_room_the_exceptions_call_unstated_is_kde_s` and the kde-breeze snapshots,
       `each_scheme_s_theme_is_its_snapshot`). What is left stands in docs/todo.md as `[error 0.8.4] (backlog 3737)`,
       the macOS presets' track, and `[error 0.8.5] (backlog 3737)`, ios-13's.
+
+- [x] [measure 0.8.3] (backlog 3649) 174 of 512 text-on-background pairs sit below WCAG AA across the 16
+      presets in both modes (measured 2026-09-20, before macos-tahoe; 16
+      presets; alpha composited; on 2026-10-11 the gpui contract test
+      `no_pair_contrasts_worse_than_the_platforms_own` prints 284 sub-AA lines
+      over a larger pair set, 23 asserted pairs and the reported ones × 34
+      combinations, so the two counts are not comparable). Most are
+      the platform's own choice — macOS ships `success_color = "#34c759"` with
+      white text at about 2.2:1 — and the connectors must not override a
+      platform. But some look like preset data errors rather than platform
+      facts, and `preset-validator` should judge them: `material-3` light and
+      dark give `tab.active_text_color` and `tab.active_background` values
+      that leave the label on its own fill, and `nord` dark puts
+      `input.placeholder_color` at 1.36 against the field. The contrast test
+      added in v0.5.9 prints the whole list on every run, so it stays visible.
+  *Closed 2026-12-24, settled for KDE (core round 50, computed from the snapshots
+      `native-theme/tests/snapshots/kde-breeze.{light,dark}.json`, WCAG 2 contrast, a translucent colour laid over
+      its background):* of 60 text-on-background pairs of kde-breeze's colour roles (each surface's text and muted
+      text on its fill, selection and accent text on their fills, each status role's text on its fill and its
+      standalone colour on the window and the view, the link, the visited link, the disabled text and the caret
+      on the window and the view), 33 sit below 4.5 (21 light, 12 dark). Each is Breeze's own scheme colour as the
+      preset cites it (the muted text, #ffffff / #fcfcfc on #3daee9 at 2.49 / 2.43, the standalone status colours,
+      the links, the disabled text), or the status text the model's required defaults give where Breeze has no
+      such pair (error 4.26, success 2.87, info 2.49, `RequiredValue::DEFAULT_*_FOREGROUND`, KDE spec §2.1). None
+      is a preset data error; the connectors must not override them. The other presets' part stands as
+      `[measure 0.8.4] (backlog 3649)` and `[measure 0.8.5] (backlog 3649)`.
+      *Core round 51 (2026-12-24), the review of round 50 (S4):* this settles kde-breeze's colour roles alone. The
+      entry's own examples are widget-level pairs (a tab's label on its fill, a field's placeholder on the field),
+      which round 50 did not compute for kde-breeze; that part stands open as `[measure 0.8.3] (backlog 3649)`,
+      and the bundled palettes' part (`nord`'s placeholder at 1.36) is filed again in the 0.8.4 entry.
+- [x] [measure 0.8.3] (backlog 3649) kde-breeze's widget-level text pairs below WCAG AA: core round 50 computed
+      the 60 pairs of its colour roles alone (docs/archive/todo_closed.md), while the entry's examples of a data
+      error are widget-level: a tab's label on the tab's fill (`tab.label` on `tab.tab`, each state), a field's
+      placeholder on the field (`input.placeholder` on `input.field`). Left: every text-on-fill pair the model
+      states for kde-breeze, light and dark, at each state a rule names (a widget's label on its part's fill, a
+      translucent fill laid over the surface below it), each pair below 4.5 judged as Breeze's own colour or a
+      preset data error. Crate: native-theme; size S; checked: the colour roles' computation (core round 50), the
+      review of core round 50 (S4); release in the sorting: 0.8.3.
+  *Closed 2026-12-24 (core round 52, computed by a Python script over the snapshots
+      `native-theme/tests/snapshots/kde-breeze.{light,dark}.json`, no Rust; the script and its 590 lines of output:
+      scratch-keep `todo_v0.8.3_correct-values/reviews/core52-contrast/`; the calendar's, the menu's section label
+      and the window title added in core round 53, the review of round 52, S1, by `s1_pairs.py` over the same
+      snapshots, scratch-keep `todo_v0.8.3_correct-values/reviews/core53-contrast/`):* each widget's text part laid on the
+      stack of its own fills (the list's label on its view, row and highlight; a menu's on its panel and item; a
+      tab's on its bar and tab; a text without a fill of its own on the window, a rich text's on the view; a
+      progress bar's beside its groove, K237), each part evaluated at rest and at every state set a rule of those
+      parts names, for every variant a rule names, a translucent fill laid over what is below it and a
+      translucent text colour over its ground; WCAG 2 contrast. Round 52's script: 292 rows light and 292 dark, each a pair at one state set and
+      variant: 127 and 116 of them below 4.5, of those 85 and 85 a disabled widget's text, which WCAG 2 (1.4.3) does not hold to a ratio: of their 15 text colours as shown,
+      12 stand in kde.md, kde-more.md or platform-facts.md as measured or sourced, and 3 are such a colour at the
+      opacity the preset cites (a switch's label at 0.6, qqc2-desktop-style's `Switch.qml`; the dark menu
+      shortcut at `MENU_SHORTCUT_ALPHA`) laid over the window or the menu. The
+      lowest ratio of each pair, enabled, light / dark:
+
+      | pair | light | dark |
+      |---|---|---|
+      | `button.label` on `body` | 2.49 (`Primary`) | 2.43 (`Primary`) |
+      | `input.placeholder`, `text_area.placeholder` on `field` | 4.21 | 7.62 |
+      | `input.helper_text`, `text_area.helper_text` on the window | 3.69 | 6.64 |
+      | `input.text`, `text_area.text` on `field` | 15.21 | 17.68 |
+      | `link.label` on `container` | 3.77 (rest, hover), 4.09 visited | 1.77 pressed, 3.38 visited |
+      | `list.item_label` on `container`, `row`, `highlight` | 2.07 (selected and hovered), 2.49 selected | 2.02, 2.43 |
+      | `sidebar.item_label` on `container`, `item` | 2.07, 2.49 | 2.02, 2.43 |
+      | `menu.item_label` on `panel`, `item` | 2.49 pressed | 2.43 pressed |
+      | `menu.shortcut` on `panel`, `item` | 1.92 pressed | 1.88 pressed |
+      | `menu_bar.item_label` on `bar`, `item` | 2.49 hover, open | 2.43 hover, open |
+      | `tab.label` on `bar`, `tab` | 9.08 | 10.77 |
+      | `toolbar.button_label` on `bar`, `button` | 9.13 | 8.04 |
+      | `combo_box.label` on `field`; `item_label` on `list`, `item` | 11.49; 10.85 | 8.00; 9.26 |
+      | `segmented_control.label` on `track`, `segment` | 12.04 | 13.67 |
+      | `list.header_label` on `container`, `header` | 12.47 | 9.66 |
+      | `message.label`, `tag.label`, `badge.label` on `container` | 10.33, 10.49, 6.55 | 10.79, 8.87, 7.53 |
+      | `breadcrumb.item_label` on `container`, `item` | 14.20 | 16.10 |
+      | `expander.header_label`, `group_box.title` | 13.33, 13.92 | 15.39, 16.14 |
+      | `checkbox`, `radio`, `switch` and `progress_bar` labels, `calendar.title` on the window | 13.33 | 15.39 |
+      | `status_bar.label`, `popover.text`, `tooltip.text`, `dialog.title`, `dialog.body` | 13.33 to 15.21 | 13.67 to 17.68 |
+      | `rich_text.code_label`, `number`, `quote_label` on the view | 15.21 | 17.68 |
+      | `calendar.holiday` on the view | 10.95 (on #ffffff) | 1.66 (on #141618) |
+      | `calendar.holiday` on `refused_day_fill`, `refused_day_hover_fill` | 9.87, 10.95 | 1.67, 1.64 |
+      | `calendar.holiday` on the selection | 4.40 (on #3daee9) | 4.40 (on #3daee9) |
+      | `menu.section_label` on `menu.panel` | 5.47 | 8.53 |
+      | `window.title` on `window.title_bar` | 11.49 | 13.67 |
+
+      The enabled rows of round 52 below 4.5 hold 14 (light) and 10 (dark) pairs of a text part and a colour pair,
+      7 and 5 distinct colour pairs (recounted in core round 53 from `enabled-below.tsv`).
+
+      Each enabled pair below 4.5 is KDE's own colour or, for `Primary`, the preset's construction from them, none a preset data error: the selection's and the accent's
+      pair, Highlight #3daee9 with HighlightedText #ffffff / #fcfcfc (a selected row, a pressed menu item, a
+      hovered or open menu bar title: platform-facts.md §2.6, §2.15), a selected row under the pointer in
+      #44bfff (measured, K478 and K479; `Highlight.lighter(110)` a fit, not read, K478), the shortcut at 0.7 of the
+      label's colour (`MENU_SHORTCUT_ALPHA`, platform-facts.md §2.6, measured 178/255), the placeholder in the
+      View set's ForegroundInactive #707d8a (platform-facts.md §2.4), the helper text #707d8a / #a1a9b1 (K333,
+      measured), the links #2980b9 and #9b59b6, the scheme's `[Colors:View]` ForegroundLink and ForegroundVisited
+      (platform-facts.md §2.28), and the pressed link #0e4d79 in dark, `Qt.darker` of #1d99f3 (kde.md D11: a sourced
+      choice, Kirigami's `LinkButton`, not a measurement). The `Primary` button is the preset's own construction,
+      not a measured KDE colour: platform-facts.md §2.3 ("Breeze has no primary-button variant"; its fill is the
+      accent, its text the accent's text), the same pair. The calendar's holiday #800000 below 4.5 (dark on the
+      view 1.66, on the refused day's fills 1.67 and 1.64; on the selection 4.40 in both schemes) is KDE's measured
+      colour: K187 (Sunday #800000 on #ffffff / #141618 in both schemes, also chosen, on #3daee9), K236 (a refused
+      day keeps its text, a Sunday's #800000) and K326 (a chosen Sunday that is today, #800000 on #3daee9). Not computed: `menu_bar.item_label` at rest (no
+      colour stated: the toolkit's own) and `badge.label` without a variant (a badge always has one); the icons
+      and glyphs (not text). So the connectors must not
+      override these pairs. The other presets' part stands as `[measure 0.8.4] (backlog 3649)` and
+      `[measure 0.8.5] (backlog 3649)`.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -5272,6 +5636,84 @@ and many have since drifted, as the archive's [README](README.md) warns.
       drawn moving), and neither `AnimationsEnabled=false` nor the factor changes it, as the model's one busy
       bar has it. Nothing to change; limits.md's row is class D.
 
+- [x] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on the digitized fades no probe read)
+      presets/kde.rs, `breeze_steps`: K516 and K524 to K527 read the key on a check box's, a field's
+      and a slider handle's fades and a push button's leaving hover and focus line; the preset lays it on
+      every digitized fade (K49), also a scroll bar's handle, a list's header, a tool button and a spin box's
+      arrows, which no probe read with the key. Crate: native-theme; size S; checked: K516, K524 to
+      K527, the test `breeze_s_digitized_animations_take_breezerc_s_steps`; Run: K524's probe on a scroll
+      bar's handle, a header section, a tool button and a spin box's arrow at `AnimationSteps=5`; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (105b76a24):* probe Q29 read it (kde-more.md K722): a scroll bar's handle, a header
+      section, a tool button's leaving fade and a spin box's arrow fade in multiples of 1 / breezerc's
+      `AnimationSteps` (five levels at 5, about tenths at 10 and with the key absent), as the preset lays it; a tool button's entering hover is no fade at all, as the preset
+      has it (K193). The test `breeze_s_digitized_animations_take_breezerc_s_steps` reads those parts at 1, 5, 10, 20
+      and 0 steps (`probe_q29_timings`). The row is class D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold over a face of 601 to 699, of 701 to 899 or
+      below 300) reader/kde.rs, `with_named_face`: K480, K518, K519 and K533 to K535 read the bold over
+      faces of 300, 400, 500 and 600 and the Bold face plain at 800 and 900; no installed face lies between
+      601 and 699, and none below 300 or of 701 to 899 was run. The reader reports the bold over such a face
+      by the same rule, marked not measured, and a weight asked above a face of 701 to 899 as perhaps
+      emboldened, marked not measured. Crate: native-theme; size S; checked: K533 to K535, the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a
+      variable font's named instance, or one installed for it), a Thin or ExtraLight face, and an ExtraBold
+      face at 900; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed in part (105b76a24):* probe Q29 read it (kde-more.md K723): over a Thin (100) face at 700
+      and 900 and an ExtraLight (200) face at 700 Qt draws the artificial bold, as the reader's rule gives, so
+      `EMBOLDENED_FACES_READ` is 100 to 600 and those faces are reported unmarked; an ExtraBold face is drawn plain
+      at 800 and 900, so the "perhaps emboldened" report over a face heavier than Bold is gone. The test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`. Left: a face of 601 to 699, which no run could give (none
+      installed), stands in docs/todo.md as `[unknown] (limits, 2026-12-24: Qt's artificial bold over a face of
+      601 to 699)`. The row is class D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: The double-click distance at its corner and the drag distance at
+      scale 2) motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px`: K541 read a double
+      click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and (6, 1)
+      were not run, so a limit per axis is the fit, not proved at the corner. K565 and K566 read the drag's
+      start off the horizontal at scale 1 (the Manhattan length from the press point, strictly greater), so
+      logical or device pixels at scale 2 was not read; K542 read scale 2 for horizontal moves only. Crate:
+      native-theme; size S; checked: K541, K542, K544, K565, K566, the docs of both fields; Run: K541's case
+      `dist diag` at (5, 5), (5, 6), (6, 1) and (1, 6); K565's `q14_drag.py list` at `QT_SCALE_FACTOR=2`
+      with moves (6, 6), (5, 5) and (11, 0) at the default 10; K542's at scale 2 vertically; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (105b76a24):* probe Q29 read it (kde-more.md K724): the double click's limit holds
+      per axis at the corner ((5, 5) a double click, (5, 6) and (6, 1) none), and at scale 2 the drag and the
+      distance count logical pixels. `UiTimings::double_click_distance_px`'s and `drag_threshold_px`'s docs state
+      both as measured. The row is class D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: `QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its
+      effect on input unmeasured) reader/kde.rs, `qt_double_click_distance`: K545 and K561 read Qt's
+      distance as -3 for "-3", 1000 for "1000" and the ends of an `i32` as written, and the reader states
+      them so; real presses were tried at 0, 1, 2, 5 and 12 alone (K541, K543, K546), so what a negative
+      distance or one of 1000 does to a double click was not run; which side reads the variable (Qt or
+      Plasma's platform theme) was not settled (K561). Crate: native-theme; size S; checked: K545, K546,
+      K561, the test `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at
+      `QT_DBL_CLICK_DIST` -3 and 1000 with moves 0, 1, 5, 6 and 999; K545's read-back with
+      `QT_QPA_PLATFORMTHEME` unset; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (105b76a24):* probe Q29 read it (kde-more.md K725): a negative `QT_DBL_CLICK_DIST`
+      acts as 0 (a second press must not move), 1000 lets a move of 999 double-click, and Qt reads the variable
+      itself (with no platform theme it reads -3, 1000 and 7 as written), so the reader states a negative value 0 (`qt_double_click_distance`,
+      `SystemOverrides::double_click_distance_px`); the test `qt_s_double_click_distance_variable_is_read`. The row
+      is class D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: An empty `[Icons] Theme` gives the scheme's own icon theme)
+      kde/mod.rs, `icon_theme`: K548: an empty `[Icons] Theme` hides a name below it and Qt reports
+      `hicolor` (its fallback `breeze`); the reader states no theme and `kde-breeze` lays `breeze` or
+      `breeze-dark`; which glyphs Qt draws then was not shown. Crate: native-theme; size S; checked: K548,
+      the tests `an_empty_icon_theme_hides_the_files_below` and
+      `kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below`; Run: K548's case `icons` with the
+      user's `Theme=` empty in the dark scheme, comparing the drawn pixmaps of icons breeze and breeze-dark
+      draw apart; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (105b76a24):* probe Q29 refuted it (kde-more.md K726): with an empty `Theme=` in the
+      dark scheme Qt draws breeze's own glyphs, dark on the dark window, not breeze-dark's, and the colour icons
+      differ too. The KDE reader states the empty value (`SystemOverrides::kde_icon_theme_empty`), kde-breeze then
+      lays `breeze` with `IconThemeSpec::follows_scheme` `Some(false)`, and `IconColors::from_theme` gives no class a
+      colour, so a connector draws the files' own colours; the tests
+      `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours`, `an_empty_kde_icon_theme_keeps_the_files_colours`
+      and `scalars_as_the_0_7_2_reader_parses_them`. Not measured: the light scheme under an empty `Theme=` (the same
+      rule is laid). The row is class D.
+
 ### Closed items from Limits: Comments of the readers, watchers and icon code
 
 - [x] [measure 0.8.3] (limits L232) freedesktop.rs: An icon a theme has only as XPM is not found. Whether a
@@ -5393,8 +5835,29 @@ and many have since drifted, as the archive's [README](README.md) warns.
       group's reason names material-3 alone, so its kde-breeze keys go, or get the reason a capture shows, at the
       next capture of the showcases. What is left, the material-3 keys, stands in docs/todo.md as
       `[error 0.8.5] (exceptions 951)`.
+  *Reopened 2026-12-24 (review of core round 48, MUST 1):* the group's reason names kde-breeze too, and its four
+      kde-breeze keys are horizontal places that D24's vertical padding does not settle; the header's side padding
+      is unstated. The KDE part stands again in docs/todo.md as `[error 0.8.3] (exceptions 951)`.
 
 ## Post-1.0 / Deferred
+
+- [x] [error 0.8.3] (exceptions 951) `kde-breeze:basic.expander.details.arrow.x` and 3 more: the group's reason
+      holds for kde-breeze: the preset states the expander header's padding above and below, 2 (kde.md D24), and
+      not at its sides (`expander()` states `PaddingSides` for the top and the bottom alone), so the arrow's and the
+      title's x (`details.arrow.x`, `details.title.x`, `more.arrow.x`, `more.title.x`) are each toolkit's own. No
+      kde.md or kde-more.md row states the header's side padding (D24 and U86 are vertical; U88 is the gap from the
+      arrow to the title). Reopened 2026-12-24 (review of core round 48, MUST 1): the closing note said the reason
+      named material-3 alone, which it does not. Needs: the header's side padding measured (the arrow's first ink
+      column against the header's left edge, `KCollapsibleGroupBox`, light, scales 1 and 2), then stated and
+      tested. Size S; checked: the group's reason and keys, `expander()`, the snapshots; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (63b7473ac):* probe Q31 measured the header's sides (kde-more.md K739 to K742): the
+      arrow centred on logical 10 in Breeze's 20 px box at the header's edge, the title's origin at 24, nothing after
+      the title (at the least width it is cut), right to left the exact mirror. kde-breeze's `expander.header` states
+      its leading padding 5, the 10 px arrow's place in that box, so with U88's gap of 9 the title stands at 24, and
+      its trailing padding 0, mirrored right to left; D24, U86, U88 and K201 hold. The test
+      `an_expander_header_s_sides_are_breeze_s`. The exception's keys go when the asset run shows the three toolkits
+      at those places.
 
 ### Change notification
 Done: the `watch` feature's `on_theme_change()` has a backend on each
@@ -5945,6 +6408,15 @@ platform (`native-theme/src/watch/`).
 
 ### Closed items from 0.8.0's platform units: what has no source yet (2026-11-23)
 
+- [x] [error 0.8.3] (backlog 5858) Motion tokens: no bundled preset states any, so no connector maps them yet (gpui-component's
+      `MotionTokens` slots and the model's tokens are not paired; built in the first unit that states them).
+  *Closed 2026-12-24, fixed for KDE:* its premise no longer holds: kde-breeze states `motion_tokens.fast` and
+      `.standard` (3a94f9c84, 7a066f977), and the connectors map them: gpui installs both durations as
+      gpui-component's `duration_fast` and `duration_normal` (6e602f04d), and egui takes `fast` as its animation
+      time. See the close of backlog 3815 (*Closed items from native-theme-gpui connector*). What is left, the
+      other platforms' tokens, stands in docs/todo.md as `[error 0.8.4] (backlog 5858)` and `[error 0.8.5]
+      (backlog 5858)`.
+
 - [x] [0.8.x] **adwaita**'s pressed toggle under a palette (M4 RV-P7, 2026-11-27): a pressed toggle of the toggle group
       (`segmented_control.segment(PRESSED)`) fills with `active_layer`, libadwaita's `$active_color`, the window text
       at 16 % (`_toggle-group.scss:69-70`, `_colors.scss:269` at libadwaita 1.10.0), held as a fixed 8-bit layer of
@@ -6121,6 +6593,66 @@ platform (`native-theme/src/watch/`).
       kde-more.md K173 to K176, measured), so one font has one line box (test
       `every_text_style_states_qt_s_text_line`). The spec's rule (`docs/archive/v0.8.0-spec.md` §4) gives a line
       height only where the source states none, so it does not reach these.
+
+### Closed items from Model: the part of a check box its focus ring surrounds (2026-11-24)
+
+- [x] [error 0.8.3] (backlog 5875) Breeze draws a keyboard-focused check box's or radio button's band around the
+      indicator alone, not around the label (*platform-facts: which part of a control the
+      focus ring surrounds*, the issue #4 note, from `breezestyle.cpp` at Breeze f0b1d753), where
+      the egui connector rings a check box's, a radio button's and a slider's whole response
+      (the same entry); adwaita and windows-11 ring the box of the indicator and its label,
+      which `CheckboxParts` has no part for (*0.8.0's platform units: what has no source yet*,
+      the **adwaita** focus-ring item and its **windows-11** paragraph). The model has a
+      per-part `PartStyle::focus`, which adwaita states on the primary button, the switch, the
+      slider thumb, a segment and the expander header (8e78e9d0c) and no preset on a check box
+      or a radio button: no field says which part of a check box or a radio button the ring
+      goes around, so a connector cannot draw Breeze's indicator ring and its neighbours'
+      whole-control ring alike. Whether a stated `checkbox.indicator` focus is that field, or
+      the model needs a part for the whole control, is to be settled with the facts question
+      above and the platform-units item, and then stated per platform from its source.
+  *Closed 2026-12-24, fixed for KDE (kde-breeze 7a066f977; core round 50, the review of round 49, S6):* the
+      facts question above is backlog 558, closed for KDE in core round 49: Breeze rings the indicator, the
+      circle and the handle alone (kde-more.md K139), and kde-breeze states the ring on `checkbox.indicator`,
+      `radio.indicator` and `slider.thumb` (test `the_focus_rings_the_indicator_and_the_handle`): a stated
+      part's focus is the field that says which part the ring goes around. What is left stands in docs/todo.md
+      as `[error 0.8.3] (backlog 5875)` (the egui connector's whole-response ring) and `[error 0.8.4] (backlog
+      5875)` (adwaita's and windows-11's whole-control ring).
+
+### Closed items from Markdown: inline code, list markers and blockquotes in the model
+
+- [x] [error 0.8.3] (backlog 5481) gpui-component 0.8.1's `TextView` takes refinements for its
+      inline code, its list markers and its blockquotes:
+      `TextView::inline_code_style`, `list_style` and `blockquote_style`
+      (`text/compat.rs:114`, `:121`, `:127`). The model states none of them,
+      so the connector passes none, and the gpui showcase's TextView panel
+      names inline code's fill, gpui-component's `accent`, as this gap. What
+      exists: the connector already feeds `defaults.mono_font` as
+      `mono_font_family` (`connectors/native-theme-gpui/src/config.rs:62` at
+      3987442e), which gpui-component projects into gpui-base's mono token
+      (`theme/mod.rs:595`), the family inline code falls back to (gpui-base
+      0.8.1 `text/node.rs:2760-2766`). What is missing: `docs/platform-facts.md`
+      has no rows a value could come from, and these are not platform
+      controls.
+      *Core round 49 (2026-12-24):* KDE's code in rich text is measured (kde-more.md K192): a fenced block, an
+      indented block and inline code are the fixed font on the view's own background, with no fill and no frame.
+      KDE's list markers and blockquotes are not measured. Whether the model carries rich text's look at all (a
+      widget of its own with code, list-marker and quote parts, or no field and the connector clearing
+      gpui-component's code fill) is a model design choice not made yet.
+  *Closed 2026-12-24, settled by the maintainer's option (a) and fixed for KDE (63b7473ac):* the model carries rich
+      text as a widget, `ResolvedTheme::rich_text` (`RichTextWidget`: `code`, `code_label`, `bullet`, `number`,
+      `number_align`, `list_indent`, `bullet_gap`, `quote`, `quote_label`; `RichTextPatch`, the theme-file table
+      `widgets.rich_text`). kde-breeze states Qt's Markdown view as probe Q31 measured it (kde-more.md K192, K743 to
+      K746): inline code the monospace slot (Hack) in Text with no fill and no frame; a 6 px disc in Text, 3 before
+      the text; numbers in the body font aligned at their end; items and quotes 40 in, a quote 40 from the right
+      too, with no line and no fill. The tests `rich_text_is_qt_s_markdown_view`, `a_patch_states_rich_text`,
+      `a_theme_file_states_rich_text`. Left, in docs/todo.md: the gpui connector's reading of it
+      (`[error 0.8.3] (backlog 5481)`), the other desktops' values (`[error 0.8.4]`) and the phones'
+      (`[error 0.8.5]`).
+      *Core round 51 (2026-12-24), the review of round 50 (M1, S3):* the KDE part was closed with parts left
+      unfiled, now filed in docs/todo.md: the egui and the iced connectors' reading of it (`[error 0.8.3] (backlog
+      5481)`), and what Q31 did not read as `[measure 0.8.3]` entries with their limits rows: the end of the
+      numbers' column, the bullet's size and gap at another font, right to left, nested lists. The bullet's corners
+      are `Corners::pill()` and inline code's side padding 0 (K746), the test `rich_text_is_qt_s_markdown_view`.
 
 ### Closed items from 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
 

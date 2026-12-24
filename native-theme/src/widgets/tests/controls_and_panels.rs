@@ -519,6 +519,11 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
                 CalendarWidget::unstated(WidgetOrigin::Native),
                 "{at}"
             );
+            assert_eq!(
+                theme.rich_text,
+                RichTextWidget::unstated(WidgetOrigin::Native),
+                "{at}"
+            );
         }
     }
 }
@@ -552,6 +557,7 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
 fn controls_and_panels_are_clone_debug_eq_send_sync() {
     assert_send_sync_clone_debug_eq::<GroupBoxWidget>();
     assert_send_sync_clone_debug_eq::<CalendarWidget>();
+    assert_send_sync_clone_debug_eq::<RichTextWidget>();
     assert_send_sync_clone_debug_eq::<MessageWidget>();
     assert_send_sync_clone_debug_eq::<TagWidget>();
     assert_send_sync_clone_debug_eq::<BadgeWidget>();

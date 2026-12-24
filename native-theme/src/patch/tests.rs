@@ -1269,6 +1269,42 @@ fn a_patch_states_the_overlay_dialog_placement() {
     );
 }
 
+/// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states nothing
+/// leaves it.
+#[test]
+fn a_patch_states_the_dialog_title_placement() {
+    use crate::layout::DialogTitlePlacement;
+    assert_eq!(
+        patched([]).dialog.title_placement,
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.dialog.title_placement, None, "{preset:?}");
+        }
+    }
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .dialog
+            .title_placement
+    };
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().dialog(
+                    DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp)
+                ),
+            )
+        ),
+        Some(DialogTitlePlacement::RoundedHalfUp)
+    );
+}
+
 #[test]
 fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     let theme = patched([ThemePatch::new()
@@ -1540,6 +1576,62 @@ fn spacing_scale_scales_the_dialog_s_and_the_highlight_s_margin_and_not_the_cell
     );
     assert_eq!(theme.dialog.exit_transition, base.dialog.exit_transition);
     assert_eq!(theme.spinner.fade, base.spinner.fade);
+}
+
+/// Backlog 5481: a patch states rich text's parts and metrics over a preset that states none of
+/// them (`adwaita`); a negative indent or gap is refused; `spacing_scale` scales the list's indent
+/// and the bullet's gap.
+#[test]
+fn a_patch_states_rich_text() -> Result<(), String> {
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().rich_text(
+                    RichTextPatch::new()
+                        .code(PartPatch::new().fill(Paint::Solid(RED)))
+                        .code_label(TextPatch::new().color(BLUE))
+                        .bullet(PartPatch::new().fill(Paint::Solid(GREEN)))
+                        .number(TextPatch::new().color(RED))
+                        .quote(PartPatch::new().margin(Edges::new(0.0, 8.0, 0.0, 8.0)))
+                        .quote_label(TextPatch::new().color(GREEN))
+                        .number_align(TitleAlign::End)
+                        .list_indent(24.0)
+                        .bullet_gap(2.0),
+                ),
+            ),
+        )
+        .resolve_current();
+    let r = &theme.rich_text;
+    assert_eq!(r.code.fill, Paint::Solid(RED));
+    assert_eq!(r.code_label.color, BLUE);
+    assert_eq!(r.bullet.fill, Paint::Solid(GREEN));
+    assert_eq!(r.number.color, RED);
+    assert_eq!(r.quote.margin, Edges::new(0.0, 8.0, 0.0, 8.0));
+    assert_eq!(r.quote_label.color, GREEN);
+    assert_eq!(r.number_align, Some(TitleAlign::End));
+    assert_eq!((r.list_indent, r.bullet_gap), (Some(24.0), Some(2.0)));
+
+    let rich_text = |patch: RichTextPatch| {
+        ThemePatch::new().widget_rules(WidgetPatchMap::new().rich_text(patch))
+    };
+    assert_rejected(
+        &rich_text(RichTextPatch::new().list_indent(-1.0)),
+        "widgets.rich_text.list_indent",
+        "negative",
+    )?;
+    assert_rejected(
+        &rich_text(RichTextPatch::new().bullet_gap(-1.0)),
+        "widgets.rich_text.bullet_gap",
+        "negative",
+    )?;
+
+    let base = breeze();
+    let scaled = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.rich_text.list_indent, Some(40.0));
+    assert_eq!(base.rich_text.bullet_gap, Some(3.0));
+    assert_eq!(scaled.rich_text.list_indent, Some(40.0 * SCALE));
+    assert_eq!(scaled.rich_text.bullet_gap, Some(3.0 * SCALE));
+    Ok(())
 }
 
 /// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
@@ -2598,5 +2690,95 @@ fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_fami
     assert_eq!(label(&theme, WidgetState::HOVER).0, Arc::from("Patch Mono"));
     for states in [WidgetState::SELECTED, both] {
         assert_eq!(label(&theme, states), own, "{states:?}");
+    }
+}
+
+/// A list's `selected_edge_fills` hold under the fills probes Q29 and Q32 read them under
+/// (kde-more.md K715, K747; the reviews of core rounds 51, S2, and 52, M1): a patch whose list rule states a fill of
+/// the view, a row or the highlight takes kde-breeze's away, under any state set of the view
+/// (focused, hovered) and any axis (a surface), and the ones a patch stated itself where a later
+/// patch states those fills again; a patch that states its own keeps them; one whose rule states
+/// no such fill, requires a state of the row the edge fills are not read in, or names a variant
+/// other than a table keeps kde-breeze's.
+#[test]
+fn a_patch_that_changes_a_table_s_fills_takes_the_edge_fills_away() {
+    use crate::RowEdge;
+    use crate::query::{ListKind, Surface};
+    let base = breeze();
+    let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: true,
+    });
+    let edge = |theme: &ResolvedTheme| {
+        theme
+            .list
+            .selected_edge_fill(query, 0.75, RowEdge::Bottom, 0.75)
+    };
+    assert!(edge(&base).is_some());
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let changing = |color| {
+        [
+            ListRule::new()
+                .states(WidgetState::SELECTED)
+                .highlight(fill(color)),
+            ListRule::new()
+                .states(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW)
+                .highlight(fill(color)),
+            ListRule::new().alternate(true).row(fill(color)),
+            ListRule::new()
+                .variant(ListVariant::Table)
+                .alternate(false)
+                .row(fill(color)),
+            ListRule::new().container(fill(color)),
+            ListRule::new()
+                .states(WidgetState::FOCUSED)
+                .container(fill(color)),
+            ListRule::new()
+                .states(WidgetState::HOVER)
+                .container(fill(color)),
+            ListRule::new().surface(Surface::View).row(fill(color)),
+        ]
+    };
+    let own: Arc<[SelectedEdgeFill]> = Arc::from([SelectedEdgeFill::new(
+        0.75,
+        RowEdge::Bottom,
+        0.75,
+        GREEN,
+        BLUE,
+    )]);
+    for (index, (rule, later)) in changing(RED).into_iter().zip(changing(GREEN)).enumerate() {
+        let theme = patched([ThemePatch::new().list(rule.clone())]);
+        assert_eq!(theme.list.selected_edge_fills, None, "{index}");
+        assert_eq!(edge(&theme), None, "{index}");
+        let stated = ThemePatch::new().widget_rules(
+            WidgetPatchMap::new()
+                .list(ListPatch::new().selected_edge_fills(own.clone()).rule(rule)),
+        );
+        let theme = patched([stated.clone()]);
+        assert_eq!(theme.list.selected_edge_fills, Some(own.clone()), "{index}");
+        let theme = patched([stated, ThemePatch::new().list(later)]);
+        assert_eq!(theme.list.selected_edge_fills, None, "{index}");
+    }
+    let leaving = [
+        ListRule::new().header(fill(RED)),
+        ListRule::new()
+            .states(WidgetState::SELECTED | WidgetState::HOVER)
+            .highlight(fill(RED)),
+        ListRule::new()
+            .variant(ListVariant::Plain)
+            .highlight(fill(RED)),
+        ListRule::new()
+            .variant(ListVariant::Sidebar)
+            .container(fill(RED)),
+        ListRule::new()
+            .states(WidgetState::SELECTED | WidgetState::DISABLED)
+            .row(fill(RED)),
+    ];
+    for (index, rule) in leaving.into_iter().enumerate() {
+        let theme = patched([ThemePatch::new().list(rule)]);
+        assert_eq!(
+            theme.list.selected_edge_fills, base.list.selected_edge_fills,
+            "{index}"
+        );
     }
 }

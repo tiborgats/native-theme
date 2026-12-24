@@ -1659,6 +1659,7 @@
     "grid_color_disabled": null,
     "grid_line_after_last_column": null,
     "rows_end_at_last_column": null,
+    "selected_edge_fills": null,
     "container": {
       "base": {
         "fill": "#ffffff",
@@ -2508,6 +2509,7 @@
     "header_footer_from_outer_edge": null,
     "area_line": null,
     "close_button": null,
+    "title_placement": null,
     "panel": {
       "fill": "#036706",
       "stroke": {
@@ -2747,6 +2749,18 @@
     "year_popup": {},
     "year_bevel": null,
     "year_field_chars": null
+  },
+  "rich_text": {
+    "origin": "native",
+    "code": {},
+    "code_label": {},
+    "bullet": {},
+    "number": {},
+    "number_align": null,
+    "list_indent": null,
+    "bullet_gap": null,
+    "quote": {},
+    "quote_label": {}
   },
   "custom_colors": {},
   "custom_metrics": {}

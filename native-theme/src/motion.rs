@@ -137,21 +137,24 @@ pub struct UiTimings {
     /// this distance; a move of exactly this length does not start one, and
     /// the path travelled does not count, only where the pointer is (measured
     /// on KDE, K544, K565, K566: a move of 1 px starts a drag at 0; at 10,
-    /// (5, 5) does not and (6, 6) and (5, 6) do). Given in logical pixels;
-    /// whether KDE compares it in logical or device pixels at a scale other
-    /// than 1 is not measured.
+    /// (5, 5) does not and (6, 6) and (5, 6) do). Given in logical pixels,
+    /// as KDE compares it (K724, measured at scale 2: at 10, device moves
+    /// (21, 0), (11, 11) and (0, 21) start a drag, (20, 0) and (10, 10) do
+    /// not).
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels: a second press at most this
     /// far from the first horizontally and at most this far vertically,
     /// within [`double_click_ms`](Self::double_click_ms), is a double click,
-    /// one farther on either axis a click of its own. `None` where no source
-    /// states it: the toolkit's own. Of the bundled presets only `kde-breeze`
-    /// states it: Qt's 5 px, measured on KDE, which none of the kdeglobals
-    /// and `kcminputrc` keys tried changes; the KDE reader reads Qt's
-    /// `QT_DBL_CLICK_DIST`, which does, as Qt reads it: at 0 only a second
-    /// press on the same pixel is a double click, and a negative value is
-    /// stated as Qt reads it, its effect on input not measured.
+    /// one farther on either axis a click of its own (measured on KDE at the
+    /// corner, K724: (5, 5) a double click, (5, 6) and (6, 1) not; at scale 2
+    /// in logical pixels on both axes). `None` where no source states it: the
+    /// toolkit's own. Of the bundled presets only `kde-breeze` states it: Qt's
+    /// 5 px, measured on KDE, which none of the kdeglobals and `kcminputrc`
+    /// keys tried changes; the KDE reader reads Qt's `QT_DBL_CLICK_DIST`,
+    /// which does, as Qt reads it: at 0 only a second press on the same pixel
+    /// is a double click, and a negative value acts as 0 (K725), so it is
+    /// stated 0.
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
