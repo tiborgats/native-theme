@@ -2085,6 +2085,41 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       entry above; gate them on `list.header_line_placement`. Crate: iced; size S; checked: core round 55's
       field, the code read on `v0.8.3-iced`; release in the sorting: 0.8.3.
 
+### Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
+
+Found in core round 55 by reading the lanes' connector code (`v0.8.3-gpui`, `v0.8.3-egui`, `v0.8.3-iced`; the
+connectors not changed) for a Qt or KDE pixel rule a connector applies by the shape of the theme's data and not by a
+datum that names it, as the header lines were (above). The rules gated by a datum already (`popup_placement`,
+`context_menu_dismissal`, `overlay_dialog_placement` through iced's `look.kirigami`, `title_placement`) are not
+listed.
+
+- [ ] [error 0.8.3] (KDE K252) The model names no datum for Qt's raster engine, and the three connectors paint
+      with it under every preset wherever a line's or a part's shape calls for it. Below scale 1 a pen narrower
+      than a device pixel is drawn as Qt's thin pen, one device pixel on `floor(s × centre)` at `width × s` of
+      its alpha (rule A and PEN of the ruling on scales below 1; K252, K152, K164, K239, K394 to K417): gpui
+      `widgets/frame.rs` `thin_pen` (separators, underlines, slider marks, tables), egui `pixels::thin_strokes`
+      (the plugin's `output_hook` lays every stroke of the pass so while a theme's atlas is installed, Qt's thin
+      line drawer's passes through `native_theme::qt_pen_path`), iced `paint.rs` `thin_pen`; and iced's
+      `paint.rs` `qt_part` paints a part's brush and pen by Qt's raster engine (`native_theme::qt_fill_path`,
+      `qt_pen_path`; K215, K448) wherever the window's scale is stated (`scale::stated`). The gate is a stroke's
+      width times the scale, or the stated scale: an Adwaita, Windows or macOS theme gets Qt's pixels. Add a
+      datum that names the raster rule (kde-breeze stating Qt's, every other preset `None` until 0.8.4 and 0.8.5
+      measure theirs) and gate these paths on it. Not small: it reaches every connector's paint path. Crate:
+      native-theme, gpui, egui, iced; size M; checked: the code read; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
+      its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
+      shape of the data alone: gpui `widgets/tab_bar.rs` `laid_as_qt` (an opaque bar and a tab's border sides
+      equal but its bottom 0), egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate them on the
+      raster datum of the entry above, or on one of the tab's own. Crate: gpui, egui; size S once that datum
+      exists; checked: the code read; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K334) A date table's names' ground and the line under it end, at scale 1 and above, on
+      `QCalendarWidget`'s last device column (column j painted where `j + 0.5 <= s × E`, K334 (1), K356, K357),
+      under every preset whose calendar states the names' ground: gpui `widgets/date_field.rs`
+      `names_end_column`, egui-widgets `date_picker/grid.rs` `names_last_from_one`. Add a datum for the date
+      table's device-pixel end (kde-breeze Qt's, every other preset `None`) and gate them on it; iced's calendar
+      was not found to apply the rule. Crate: native-theme, gpui, egui-widgets; size S; checked: the code read;
+      release in the sorting: 0.8.3.
+
 ### Model: a dialog's title beside its close button (2026-12-24)
 
 - [ ] [measure 0.8.3] (KDE K269) Kirigami's dialog title beside the close button at scales 1.25 and 1.5 and at a
