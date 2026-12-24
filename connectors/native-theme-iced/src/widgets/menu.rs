@@ -2837,8 +2837,9 @@ where
     /// marks opens with its first row current (K171, K590, K599), or, where
     /// it has no entries, is lit with none open as a click lights it, the
     /// bar not taking the keyboard focus (K653); titles sharing it in turn,
-    /// the lit ones among them (K605, K654); Alt alone, a disabled title's
-    /// letter and a letter no title marks open nothing, and the key goes on.
+    /// the lit ones among them (K605, K654); a disabled title takes its
+    /// letter's press, opening nothing (K609, K680); Alt alone and a letter
+    /// no title marks open nothing, and the key goes on.
     /// A title a mnemonic opens from a lit one gives the bar the keyboard
     /// focus (K610 (6)); from a bar with none lit it leaves the focus as it
     /// was: which it holds then was not measured.

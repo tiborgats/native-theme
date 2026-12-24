@@ -5233,7 +5233,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       K657), a tab's title (`ShowTab`, `Nothing`, K624, K649, K678) and a label with a buddy (`FocusBuddy`, K620,
       K658) take no letter yet, nor a control in a popover or an `iced_aw` overlay (the window's operation does
       not reach overlays); a tie follows iced's layout order, core's the order of making (the same in every
-      probe). Crate: iced; size M; checked: design-mnemonics.md section 4, slice 2; release in the sorting: 0.8.3.
+      probe); the showcase shows no control with a mnemonic yet, so its buttons, check boxes and radio buttons
+      show no line while Alt is held, where KDE's do (review 42, S5). Crate: iced; size M; checked:
+      design-mnemonics.md section 4, slice 2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)
       native-theme-iced `widgets::menu::context`: a context menu in KDE is a `QMenu`, which holds submenus as a bar's
       menu does (`QMenu::addMenu`), their keys there not measured (K684 to K687); `context` lays its rows in one

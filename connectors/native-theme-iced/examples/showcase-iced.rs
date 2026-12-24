@@ -23406,8 +23406,11 @@ fn aw_menu_info(state: &State) -> String {
                 "AW_MENU_GAP, 2px, the showcase's own: a menu's panel lies that far \
                  from the item that opens it, and its rows that far apart, none \
                  where menu.panel(NONE).padding states its top and bottom \
-                 (aw_menu_row_gap); the context menu's panel opens with its \
-                 corner at the pointer, its rows touching",
+                 (aw_menu_row_gap); the context menu's panel opens at the \
+                 pointer, its rows touching: where layout.popup_placement is \
+                 GlobalRounded at the pointer rounded on the screen, to its right, \
+                 or left right to left, sliding and flipping at the window's edges \
+                 (K701 to K703); else its corner at the pointer, as iced_aw has it",
             ),
             (
                 "menu width",

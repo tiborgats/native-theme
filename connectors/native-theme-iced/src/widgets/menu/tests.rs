@@ -4666,16 +4666,18 @@ fn a_context_menu_takes_its_letters_and_keys_as_kdes() -> TestResult {
 
 /// Review 41, M1: Escape with a modifier held closes the context menu as
 /// `iced_aw` closes it, so the menu opened again is the connector's: its
-/// panel painted, a letter no row marks taken, Down and Return triggering.
+/// panel painted, a letter no row marks taken, Down and Return triggering;
+/// each modifier in a window of its own, the menu checked after each
+/// (review 42, minor 3).
 #[test]
 fn escape_with_a_modifier_leaves_the_context_menu_whole() -> TestResult {
     use iced_core::keyboard::Modifiers;
     use iced_core::keyboard::key::Named;
     let r = kde();
     let panel = rgb(crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?);
-    let mut window = context_window(&r)?;
     let place = Point::new(100.0, 80.0);
     for modifiers in [Modifiers::SHIFT, Modifiers::CTRL, Modifiers::ALT] {
+        let mut window = context_window(&r)?;
         right_click(&mut window, place);
         assert!(context_open(&mut window).is_some(), "{modifiers:?}: open");
         let escape = crate::widgets::drop_down::tests::held_key(
@@ -4687,27 +4689,64 @@ fn escape_with_a_modifier_leaves_the_context_menu_whole() -> TestResult {
         let (captured, told) = send_told(&mut window, escape, at(place));
         assert!(captured && told == 0, "{modifiers:?}+Escape closes it");
         assert!(context_open(&mut window).is_none(), "{modifiers:?}: closed");
+        let bare = shot(&mut window, mouse::Cursor::Unavailable);
+        right_click(&mut window, place);
+        let (_, entries) = context_open(&mut window).ok_or("a right click opens it again")?;
+        let first = *entries.first().ok_or("no row")?;
+        let (x, y) = ((first.x + 2.0) as u32, first.center_y() as u32);
+        let painted = shot(&mut window, mouse::Cursor::Unavailable);
+        let before = window.pixel(&bare, 1.0, x, y).ok_or("no pixel")?;
+        assert!(
+            !near(before, panel),
+            "{modifiers:?}: the window under the panel is not its fill"
+        );
+        let now = window.pixel(&painted, 1.0, x, y).ok_or("no pixel")?;
+        assert!(
+            near(now, panel),
+            "{modifiers:?}: {now:?}, the panel's fill {panel:?} is painted"
+        );
+        let (captured, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(place));
+        assert!(
+            captured && told == 0,
+            "{modifiers:?}: x is taken by the menu"
+        );
+        assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+        assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
     }
-    let bare = shot(&mut window, mouse::Cursor::Unavailable);
+    Ok(())
+}
+
+/// Review 41, minor 2 (review 42, minor 2): a context menu's row holding
+/// a submenu, which `context` does not open, publishes nothing, though it
+/// was given a message: a click on it, and its letter.
+#[test]
+fn a_context_row_with_a_submenu_publishes_nothing() -> TestResult {
+    let r = kde();
+    let entries = vec![
+        Entry::mnemonic(&r, "&Recent")
+            .on_press_maybe(Some(()))
+            .submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(())),
+    ];
+    let mut window = context_window_of(&r, entries)?;
+    let place = Point::new(100.0, 80.0);
     right_click(&mut window, place);
-    let (_, entries) = context_open(&mut window).ok_or("a right click opens it again")?;
-    let first = *entries.first().ok_or("no row")?;
-    let (x, y) = ((first.x + 2.0) as u32, first.center_y() as u32);
-    let painted = shot(&mut window, mouse::Cursor::Unavailable);
-    let before = window.pixel(&bare, 1.0, x, y).ok_or("no pixel")?;
-    assert!(
-        !near(before, panel),
-        "the window under the panel is not its fill"
+    let (_, entries) = context_open(&mut window).ok_or("not open")?;
+    let recent = *entries.first().ok_or("no row")?;
+    assert_eq!(click(&mut window, recent.center()), 0, "a click on Recent");
+    if context_open(&mut window).is_none() {
+        right_click(&mut window, place);
+    }
+    let (_, told) = send_told(
+        &mut window,
+        letter("r", iced_core::keyboard::Modifiers::empty()),
+        at(place),
     );
-    let now = window.pixel(&painted, 1.0, x, y).ok_or("no pixel")?;
+    assert_eq!(told, 0, "Recent's letter");
     assert!(
-        near(now, panel),
-        "{now:?}: the panel's fill {panel:?} is painted"
+        context_open(&mut window).is_some(),
+        "open after Recent's letter"
     );
-    let (captured, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(place));
-    assert!(captured && told == 0, "x is taken by the menu");
-    assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
-    assert_eq!(key_at(&mut window, Named::Enter, place), 1, "Return");
     Ok(())
 }
 
