@@ -1593,6 +1593,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         popup_placement: None,
         context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     ResolvedTheme {
         name: Arc::from(Preset::Adwaita.display_name()),
@@ -2019,6 +2020,8 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         mnemonic_underline: None,
         font_dpi: dpi,
         font_whole_pixels: None,
+        text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

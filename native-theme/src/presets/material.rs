@@ -1262,6 +1262,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         popup_placement: None,
         context_menu_dismissal: None,
         overlay_dialog_placement: None,
+        raster_rule: None,
     };
     let direction = ctx.direction;
     ResolvedTheme {
@@ -1743,6 +1744,8 @@ fn typography(c: &SchemeColors, text_scale: f32) -> Typography {
         mnemonic_underline: None,
         font_dpi: FONT_DPI,
         font_whole_pixels: None,
+        text_metrics: None,
+        mnemonic_line: None,
     }
 }
 

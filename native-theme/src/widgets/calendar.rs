@@ -60,6 +60,44 @@ impl BevelFrame {
     }
 }
 
+/// Where a date table's weekday names' ground and the line under it end on
+/// device pixels at the table's right
+/// ([`CalendarWidget::names_end`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum CalendarNamesEnd {
+    /// `KDatePicker`'s `KDateTable` under Qt: at scale `s` of 1 and above,
+    /// device column `j` is painted where `j + 0.5 <= s × E`, the columns
+    /// whose centre lies at or before `s × E`, with `E = x0 + S + c − 0.5`,
+    /// `x0` the table's logical left, `c = W / 7` a cell's width in a table
+    /// `W` wide, and `S` the last cell's logical x, `c` added six times in
+    /// floating point from left to right and `6 × c` from right to left; so
+    /// the ground and the line can end one device column short of the
+    /// table's last. Both directions, the ground and the line alike
+    /// (kde-more.md K269 (1): thirteen tables 284 to 300 wide at `x0` 0 to
+    /// 240, at scale 1, light; K334 (1): 77 of 78 readings at scales 1 to
+    /// 3, dark at 1 too, the miss K269 (2)'s at 3 left to right, W 284,
+    /// where the sum lies a rounding below the tie and KDE paints column
+    /// 850; K356: the rule again at 1, 1.25 and 1.5, light, both
+    /// directions, and dark right to left at 1.25 and 1.5; K357: at 1.25
+    /// and 1.5, light and dark, both directions, the ends on device columns
+    /// 353 and 424).
+    ///
+    /// Below scale 1 the rule does not give the end (K356): there the last
+    /// column is `floor(fma(s, c − 1, s × (x0 + S)))` (K383: 885 of 885
+    /// readings at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, both directions; not
+    /// verified that every Qt build computes it with a fused multiply-add),
+    /// and below 0.5 KDE ends one column short of that in some cases
+    /// (K400).
+    CentreInside,
+}
+
 /// A date picker's month view: the month and the year above a grid of the
 /// weekdays' names and the days. A day is drawn as a list row's label, its
 /// highlight as `list.highlight`; this widget holds what differs from them.
@@ -120,6 +158,11 @@ pub struct CalendarWidget {
     /// The width of the year entry's text, in advances of the body font's
     /// "x"; `None` where no source states it.
     pub year_field_chars: Option<f32>,
+    /// Where the weekday names' ground and the line under it end on device
+    /// pixels at the table's right; `None` where no source states it (the
+    /// toolkit's own end). A connector ends them by its rule where it is
+    /// stated, whatever the calendar's colours, and not where it is `None`.
+    pub names_end: Option<CalendarNamesEnd>,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
@@ -151,6 +194,7 @@ impl CalendarWidget {
             year_popup: PartStyle::default(),
             year_bevel: None,
             year_field_chars: None,
+            names_end: None,
             cell_height_from_font: false,
         }
     }

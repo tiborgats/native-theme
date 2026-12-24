@@ -466,10 +466,57 @@ fn the_dialog_s_title_has_the_odd_pixel_above_as_kirigami_s() {
             ..SystemOverrides::default()
         });
         let high = theme.dialog.title.line_height;
-        // RoundedHalfUp: r((b − h) / 2), r(v) = floor(v + 0.5)
+        // RoundedHalfUp: r((b − h) / 2) below the box's top, K334's ceil((b − h) / 2) at a whole h
         let placed = box_top + ((box_high - high) / 2.0 + 0.5).floor();
         assert_eq!(placed, y, "{pt} pt, {high} high");
+        assert_eq!(box_top + ((box_high - high) / 2.0).ceil(), y, "{pt} pt");
     }
+}
+
+/// kde-more.md K753, K754 (measured, probe Q33, scales 1, 1.25 and 1.5, light and dark):
+/// `DialogTitlePlacement::RoundedHalfUp`'s two forms as its doc states them, `r((b − h) / 2)` on
+/// the text's height and `ceil((b − ceil(h)) / 2)` on the laid-out one, give Kirigami's title y
+/// beside the close button's box, 34 high at y 8, for Q33's whole and fractional heights; `ceil`
+/// on a fractional height does not.
+#[test]
+fn the_dialog_s_title_at_a_fractional_height_as_q33_read() {
+    let (box_top, box_high) = (8.0_f64, 34.0_f64);
+    let rounded = |h: f64| box_top + ((box_high - h) / 2.0 + 0.5).floor();
+    let laid = |h: f64| box_top + ((box_high - h.ceil()) / 2.0).ceil();
+    let ceiled = |h: f64| box_top + ((box_high - h) / 2.0).ceil();
+    // K753: the whole heights of 7 to 13.5 pt.
+    for (h, y) in [
+        (18.0, 16.0),
+        (21.0, 15.0),
+        (22.0, 14.0),
+        (24.0, 13.0),
+        (25.0, 13.0),
+        (26.0, 12.0),
+        (28.0, 11.0),
+        (29.0, 11.0),
+        (33.0, 9.0),
+    ] {
+        assert_eq!([rounded(h), laid(h), ceiled(h)], [y; 3], "{h} high");
+    }
+    // K754: the fractional heights at 10 pt.
+    for (h, y) in [
+        (24.2, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ] {
+        assert_eq!([rounded(h), laid(h)], [y; 2], "{h} high");
+    }
+    // K754: ceil on the fractional height misses 25.01 to 25.9 and 27.3, one pixel low.
+    assert_eq!(
+        [25.01, 25.4, 25.5, 25.9, 27.3].map(ceiled),
+        [13.0, 13.0, 13.0, 13.0, 12.0]
+    );
 }
 
 /// kde-more.md K334 (4), K255, K475, K476 (measured): a dialog's title, Kirigami's level-1
@@ -9919,6 +9966,21 @@ fn the_small_fields_are_kde_s() {
             theme.layout.overlay_dialog_placement,
             Some(crate::layout::OverlayDialogPlacement::RoundedHalfUp)
         );
+        // kde-more.md K215, K448, K389, K393 to K398, K252: Qt's raster paint engine.
+        assert_eq!(
+            theme.layout.raster_rule,
+            Some(crate::layout::RasterRule::QtRaster)
+        );
+        // kde-more.md K251, K257, K258: QFontMetrics' widths.
+        assert_eq!(
+            theme.typography.text_metrics,
+            Some(crate::typography::TextMetrics::QtFontMetrics)
+        );
+        // kde-more.md K667 to K673: Qt's mnemonic line.
+        assert_eq!(
+            theme.typography.mnemonic_line,
+            Some(crate::typography::MnemonicLinePlacement::QtBand)
+        );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;
         assert_eq!(stripes.map(|s| s.width), Some(14.0));
@@ -15129,6 +15191,49 @@ fn k215_paths_are_the_recorded_ones() {
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+}
+
+/// `CalendarNamesEnd::CentreInside`'s rule as its doc states it gives the last device column
+/// kde-more.md K269 (1) read at scale 1 for thirteen tables, and K269 (2)'s at scale 3 right to
+/// left; left to right at 3 it gives the one miss K334 (1) names, 849 where KDE paints 850.
+#[test]
+fn the_date_table_s_names_end_on_kde_s_last_column() {
+    let last = |w: f64, x0: f64, s: f64, rtl: bool| {
+        let c = w / 7.0;
+        let cells = if rtl {
+            6.0 * c
+        } else {
+            (0..6).fold(0.0, |sum, _| sum + c)
+        };
+        (s * (x0 + cells + c - 0.5) - 0.5).floor()
+    };
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(
+        theme.calendar.names_end,
+        Some(crate::CalendarNamesEnd::CentreInside)
+    );
+    // K269 (1): (width, left edge, right to left, the last painted device column).
+    for (w, x0, rtl, column) in [
+        (285.0, 0.0, false, 284.0),
+        (286.0, 0.0, false, 285.0),
+        (291.0, 0.0, false, 289.0),
+        (298.0, 0.0, false, 296.0),
+        (300.0, 0.0, false, 298.0),
+        (286.0, 0.0, true, 284.0),
+        (293.0, 0.0, true, 291.0),
+        (285.0, 0.0, true, 284.0),
+        (284.0, 240.0, false, 523.0),
+        (286.0, 10.0, false, 295.0),
+        (286.0, 11.0, false, 295.0),
+        (289.0, 8.0, false, 296.0),
+        (289.0, 9.0, false, 296.0),
+    ] {
+        assert_eq!(last(w, x0, 1.0, rtl), column, "{w} at {x0}, rtl {rtl}");
+    }
+    // K269 (2): W 284 at x0 0 and scale 3 ends on 850 both ways; the rule gives it right to left
+    // and 849 left to right, where c added six times lies below 6 × c (K334 (1)'s miss).
+    assert_eq!(last(284.0, 0.0, 3.0, true), 850.0);
+    assert_eq!(last(284.0, 0.0, 3.0, false), 849.0);
 }
 
 /// `OverlayDialogPlacement::RoundedHalfUp`'s rule as its doc states it gives the readings of

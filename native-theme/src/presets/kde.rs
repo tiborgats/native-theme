@@ -238,8 +238,9 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, LabelSide, LayoutMetrics,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, TabIndicatorSide, TitleAlign,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
+    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
+    TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -290,10 +291,12 @@ use crate::style::{
     FontStyle, IconRenderingMode, IconStated, IconStyle, PartClip, PartStated, PartStyle,
     TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{FontHinting, MnemonicUnderline, Typography};
+use crate::typography::{
+    FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
+};
 use crate::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    RichTextWidget, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
+    MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -6696,6 +6699,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // logical pixels, its fill from ceil(s × (x + 1)) (48 of 48 each, scales 2 to 0.5, light;
         // the place in dark at 1 and 2, K334)
         overlay_dialog_placement: Some(OverlayDialogPlacement::RoundedHalfUp),
+        // kde-more.md K215, K448 (measured: the brush filled to the pen's centre line, scales 1
+        // and 2 and 2 to 0.2), K389, K388, K393 to K398 (measured: below 1 Qt's thin pen, one
+        // device pixel on floor(s × c) at alpha s aliased, at 0.9 to 0.2), K252 (measured: an
+        // aliased pen at 1, 1.25, 1.5 and 2), K409 (the widget's device span below 1): Qt's
+        // raster paint engine under Breeze
+        raster_rule: Some(RasterRule::QtRaster),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
     // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme); in
@@ -7705,6 +7714,15 @@ fn typography(
         ),
         font_dpi: units.dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
+        // kde-more.md K251, K257, K258 (measured: QFontMetrics' bounding width, natural width
+        // and the space's advance over FreeType and HarfBuzz, at scales 1, 1.25 and 2): Qt's
+        // measure of a label for a combo box's, a tab's and a tool button's size
+        text_metrics: Some(TextMetrics::QtFontMetrics),
+        // kde-more.md K667 to K673 (measured, probe QU: the band from the face's underline
+        // position and thickness under the unrounded baseline, its rows and columns, at scales 1,
+        // 1.25, 1.5 and 2), K708 to K710 (probe Q26: the cut at a label's and a push button's
+        // rect): Qt's mnemonic line
+        mnemonic_line: Some(MnemonicLinePlacement::QtBand),
     }
 }
 
@@ -9424,6 +9442,13 @@ fn list(
     list.grid_line_after_last_column = Some(true);
     list.rows_end_at_last_column = Some(true);
     list.selected_edge_fills = selected_edge_fills(c, roles);
+    // `list.header_line_placement`: kde-more.md K721 (measured, probe Q29: above 1 a line on
+    // logical column x covers the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)],
+    // cut to the section's device span, at 1.25 to 4, both directions), K454 (measured, probe
+    // G10: right to left each section's rect one column right of its mirrored place, at 2 to
+    // 0.5), K429 and K458 (measured, probes F5 and H2: below 1 floor(s × c), the separators
+    // clipped to their section, the empty rest's line unclipped)
+    list.header_line_placement = Some(HeaderLinePlacement::AliasedClipped);
     list
 }
 
@@ -11744,8 +11769,8 @@ fn dialog(
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
     // kde-more.md K269 (4), K334 (4), K405 (measured): the title beside the close button's box 34
-    // high stands `r((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
-    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes at 1)
+    // high stands `ceil((34 − h) / 2)` below its top, a whole logical pixel, the odd one above (25
+    // high: y 13, 5 above and 4 below, at scales 1 and 2; seven title sizes, 18 to 35 high, at 1)
     dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
     dialog
 }
@@ -12486,6 +12511,11 @@ fn calendar(
         mid_width,
     ));
     calendar.year_field_chars = Some(CALENDAR_YEAR_FIELD_CHARS);
+    // `calendar.names_end`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and above
+    // the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S + c −
+    // 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 (measured: below 1 floor(fma(s, c − 1, s × (x0
+    // + S))), at 0.9 to 0.5)
+    calendar.names_end = Some(CalendarNamesEnd::CentreInside);
     calendar
 }
 
