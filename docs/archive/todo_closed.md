@@ -1214,6 +1214,118 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `k215_paths_are_the_recorded_ones`). `docs/platform-facts.md` §2.5's KDE `indicator_width` (16),
       `label_gap` (6) and `border.corner_radius` (4.5) cells give them since core round 48 (kde.md §6, U35, U36,
       D27).
+- [x] [error 0.8.3] (backlog 1999) **What Breeze draws that the model has no field for.** Left after
+      issue #4's leftovers (`docs/issues/0004_kde-leftovers-rationale.md` §3), each
+      without a field. (S1–S4) The scroll bar: its 1 px line along its inner edge,
+      `Text` at alpha frameContrast (`breezestyle.cpp:8220-8227`), #d3d4d4 / #424445 in
+      a list (measured); the handle's outline, its colour at alpha frameContrast
+      (`breezehelper.cpp:1283`); the handle of the view that has the focus,
+      `focusColor()` (`breezehelper.cpp:298-299`), #b1d9ef / #2a546b (measured); the
+      handle while the pointer is on the bar but off it, `WindowText` at 0.25 over the
+      window, #bcbebf / #57595b (computed). gpui cannot draw any of the four without an
+      upstream change, so they are one unit, the scroll bar's lines and states, for the
+      release that sends the scroll-bar request upstream. (L2) A hovered row in a view
+      without the focus: two fields, fill and outline, for a state the showcases do not
+      track (they switch the selection on the window's activity, not the view's focus).
+      In an active window whose line edit has the focus, Breeze draws the view's rows
+      without `State_Active`, from the Inactive group (`breezestyle.cpp:4832-4837`): the
+      hovered row #ecf5fb / #16232b, the outline's pixel #cce5f7 / #1a3a4b (measured
+      2026-11-20, `docs/evidence/breeze-offscreen/2026-11-20/views_light.txt`,
+      `views_dark.txt`). (L3) A selected and hovered row, `Highlight.lighter(110)`,
+      #44bfff (`breezestyle.cpp:4876`; measured): `QColor::lighter` is Qt's (LGPL), and
+      the plain rule (the HSV value times 1.1, clamped) gives #43beff, so it waits for a
+      clean-room description of `lighter` and its test vectors. (L4) A list row's own
+      box: its margins, its padding beyond them, the highlight's 4.5 radius;
+      kde-breeze's `list.border.padding` holds Breeze's highlight margins, not a padding,
+      so it needs a field for the inset and a re-reading of every platform's
+      `docs/platform-facts.md` §2.15 padding cells under the new meaning. The parked
+      0.8.0 work traces some of these
+      (`docs/archive/todo_v0.8.0_model-completeness-spec-trace-kde.md` on `v0.8.0-rc1`: K1.92
+      the focused handle, K1.172 the selected and hovered row).
+      *0.7.2 (2026-11-18):* the check box's, the radio's and the combo box's hover
+      outlines are `checkbox.hover_border_color` and `combo_box.hover_border_color` (D6
+      of `docs/issues/0004_kde-open-items-rationale.md`); kde-breeze's two stand-in fills
+      are gone. Under the pointer Breeze strokes the indicator's outline in the focus
+      colour on a radio button and on a checked control as on an unchecked check box, on
+      the rectangle the frame is drawn on (`Helper::renderCheckBox`,
+      `Helper::renderRadioButton`, `kstyle/breezehelper.cpp:895-907`, `:1041-1054` at
+      `f0b1d753`, read 2026-11-15).
+      *0.7.2 (2026-11-18):* a toolbar button's hover outline, pressed and checked fills are
+      `toolbar.button_*` (D7 of `docs/issues/0004_kde-open-items-rationale.md`). gpui
+      draws no hover outline over a checked toolbar button: gpui-component's hover style
+      returns early on a selected button (gpui-component 0.10.0 `button/button.rs:754-760`).
+      *Issue #4, open items step 6 (0.7.2, 2026-11-19, 836619cd):* Breeze tints a dialog's
+      default button only in an active window (breezehelper.cpp:700-702 at breeze
+      f0b1d75, `isActiveWindow && defaultButton`; the parked facts'
+      `docs/facts/kde/button.toml:1342` on `v0.8.0-rc1` at `78ee0efd`); the model's
+      `button.default_button_*` fields hold the active look, and the connectors draw it
+      whatever the window's state.
+      *Issue #4, open items step 7 (0.7.2, 2026-11-19, a8598668):* the header section's hovered
+      and pressed fills are `list.header_hover_background` and `header_active_background`
+      (`kde-breeze.toml` `[light.list] header_hover_background`,
+      `[dark.list] header_hover_background`), drawn by the showcases' tables; the parked
+      trace's K1.177.
+      *Issue #4's leftovers, U1 (0.7.2, 2026-11-20, 96ef2531):* a hovered menu item's
+      outline is `menu.hover_border_color`, a menu-bar title's fills and text are
+      `menu.bar_hover_background`, `bar_open_background` and `bar_hover_text_color` (the
+      bar itself takes `toolbar.background_color`), and a hovered list row's outline is
+      `list.hover_border_color` (`docs/issues/0004_kde-leftovers-rationale.md` E1, E3,
+      E5; `kde-breeze.toml` `[light.menu] hover_border_color`,
+      `[light.list] hover_border_color`, and dark).
+      *Issue #4's leftovers, U2 and U3 (0.7.2, 2026-11-20, 38ba86af):* the pressed menu
+      item is `menu.active_background` and `active_text_color`; the 4 px gap round the
+      highlight is `menu.panel_padding_horizontal` and `panel_padding_vertical`, 3 inside
+      the panel's 1 px outline; the menu row's least height is `menu.min_row_height`, 29;
+      a header section's separators are `list.header_separator_color`; the slider
+      handle's hover is its outline, `slider.thumb_border_color`,
+      `thumb_hover_border_color`, `thumb_focus_border_color` and
+      `thumb_border_line_width`, and kde-breeze's hover fill is gone; a checked flat
+      button's pen is `toolbar.button_checked_border_color` (E2, E4, E7, E8, E9). The gap
+      of E6 is closed: the KDE reader writes `list.hover_text_color` from the View set's
+      `ForegroundNormal`, and `button.border.color` as Breeze's button frame (`kde-breeze.toml`
+      `[light.slider] thumb_border_color, thumb_hover_border_color`,
+      `[light.toolbar] button_checked_border_color`, and dark).
+      *Issue #4's leftovers, E10 (0.7.2, 2026-11-20, 625011c0):* an open combo box's frame
+      is `combo_box.open_background` and `open_border_color`, #c3e5f6 / #2f5368 under
+      #3daee9 (`kde-breeze.toml` `[light.combo_box] open_background, open_border_color`,
+      and dark).
+  *Closed 2026-12-24, fixed (core round 59; tests `the_handle_of_the_focused_view_and_of_a_view_without_the_focus`,
+      `the_handle_with_the_pointer_on_the_bar_but_off_the_handle`, `the_focused_handle_is_derived_to_breeze_s_measured_pixels`,
+      `a_focused_view_s_hovered_row_is_qt_s_raster_pixel`, `the_value_findings_hold`):* the model and kde-breeze
+      hold every part (`presets/kde.rs`'s module doc, "Issue #4's states"): S1, the line along the bar's inner edge,
+      and S2, the handle's outline (`scrollbar.track`'s and `scrollbar.thumb`'s strokes, K222 disabled); S3 and S4,
+      the handle of the focused view and with the pointer on the bar (`UNFOCUSED_VIEW`, `HOVER_WITHIN`, K199's
+      fades); L2, a hovered row in a view without the focus; L3, a selected row under the pointer through the
+      clean-room `qt_lighter` (K307); L4, a row's own box, its margins, padding and the highlight's corners. The
+      connectors draw them: gpui `widgets::ScrollBar` (the track's line per side, a view without the focus), egui
+      `native_scroll`, iced `widgets::scroll` (the line on the groove's inner edge, `view`).
+- [x] [error 0.8.3] (backlog 2102) **KDE: a menu's frame is Qt Quick's, its fill Qt Widgets'.**
+      `docs/platform-facts.md` §2.6's KDE `background_color` cell records a Qt
+      Widgets menu's panel outlined 1 px in
+      `frameOutlineColor()`, #c6c8c9 / #4c4e51 (measured), and §2.6's
+      `border.*` rows send the menu's frame to the popover ("popup border
+      from §2.16"), whose KDE cell is qqc2-desktop-style's Popup, which kde-breeze
+      states as #c2c5c9 / #474c51 (`kde-breeze.toml` `[light.popover.border] color`,
+      `[dark.popover.border] color`). Since 0.7.1 kde-breeze's menu fill follows Qt
+      Widgets, `mix(Window, Base, 0.3)`, and its frame Qt Quick: up to five levels
+      apart in a 1 px line. The model's `menu.border.color`, which no preset states
+      and which resolves to no line, could carry the Qt Widgets outline; the readers
+      that frame a menu from `popover.border` would then read it: the iced
+      connector's `styles::aw::menu` and `styles::menu`, and the three showcases'
+      window menus (iced `menu_bar_style`, gpui `MenuLook`, egui `menu_modifier`).
+      The other way, not taken in step 1: the resolver giving `menu.border` the
+      popover's border where a theme states none, so the readers keep reading
+      `menu.border` and a theme that states one keeps it; it would make the
+      menu's border a border of its own kind, which the model does not give it
+      today (`native-theme/src/model/widgets/mod.rs`, `MenuTheme`). Not part of
+      `docs/issues/0004_kde-open-items-rationale.md`'s step 1.
+  *Closed 2026-12-24, fixed (core round 59; test `the_value_findings_hold`, kde.md D30 at
+      `menu.panel(NONE).stroke`):* kde-breeze states the menu's own 1 px line, `frameOutlineColor()`, #c6c8c9 /
+      #4c4e51 (`presets/kde.rs` `menu`, kde.md D30, D1, U27), its fill, corners, padding and shadow, so a menu is
+      Qt Widgets' in both; the connectors frame a menu from `menu.panel(NONE)` where it states a stroke, else from
+      the popover's: gpui `widgets::Menu` and the showcase's `MenuLook` (`FrameFrom::Menu`), egui `menu_frame`
+      (`mapping/build.rs`), iced's showcase menu bar (`menu.panel(NONE).stroke where stated, else
+      popover.panel.stroke`).
 
 ### Model: the menu bar has no fill of its own
 
@@ -5750,6 +5862,19 @@ platform (`native-theme/src/watch/`).
 - [x] [1.0] (backlog 5618) Presets (windows-11): the checkbox's hover fill cites no source of its own. Laid over the window, it lands within one 8-bit level of WinUI's `ControlAltFillColorTertiary` (M6 T9's note), but whether the preset means a layer or a replacement is open preset-data work.
   *Closed 2026-12-15, no longer true (backlog.md, the sorting of 2026-12-13):* The hover fill is WinUI's own
       (#0000000f / #ffffff0b) facts windows.md D42 (FIXED ALREADY)
+- [x] [error 0.8.3] (backlog 5605) Presets (kde-breeze), found by M6 T16b's preset-validator run (2026-10-16): `segmented_control.hover_background` states the same uncited pair the expander's hover had (`#dee0e2` / `#31363b`, `kde-breeze.toml` `[light.segmented_control] hover_background`, `[dark.segmented_control] hover_background`). `expander.arrow_color` is uncited. The expander's border inherits `defaults.border` while platform-facts §2.27's KDE cells say none (`frame_enabled = false` must be honoured by every connector). platform-facts.md:1676 names `ItemView_ArrowSize` where :1639 says the arrow is Breeze's `renderArrow` with `ArrowSize`.
+      M8 T21 fix round 1 (2026-10-17): its
+      `segmented_control.hover_background` and `expander.arrow_color` are also
+      items of *Presets: values the M8 T15 platform-facts rows disagree with*
+      (kde-breeze, §2.25 and §2.27).
+  *Closed 2026-12-24, fixed (core round 59; tests `the_value_findings_hold` (kde-more.md K22 at
+      `segmented_control.segment(HOVER).fill`), gpui `an_accordion_stroked_as_none_is_built_with_no_line`):* the
+      segment's hover follows kirigami-addons' `SegmentedButton`, the line in DecorationFocus and no fill of its own
+      (K22, K24, rationale C12); the expander's arrow colour is cited (kde.md D9, U23; K223 disabled); kde-breeze
+      states `expander.frame_enabled` false (kde.md U90), which the showcases, egui and iced obey and gpui's
+      `mapping::accordion` too (7ba4486c5); and `docs/platform-facts.md` §2.27's KDE `arrow_icon_size` cell names
+      `ArrowSize`, the square `renderArrow` draws the arrow in (kde-more.md K42), where it named
+      `ItemView_ArrowSize` (core round 59).
 
 ### Closed items from M7 close (2026-10-16): items carried to M8, M9a and the presets
 
@@ -6288,3 +6413,18 @@ platform (`native-theme/src/watch/`).
       `8 + ceil((34 − ceil(h)) / 2)` (K754, 432 of 432 each), while `ceil` on the fractional `h` misses 120 of
       432. `DialogTitlePlacement::RoundedHalfUp`'s doc states both forms and the scales read; the name fits the
       rule on the text's height (review of core round 55, minor 3).
+
+### Model: a hover's timing (2026-12-03)
+
+- [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover
+      (`kstyle/animations/breezescrollbarengine.cpp`, KDE/breeze; its duration was not
+      read), and no preset states a hover transition. Once one does, egui 0.38's
+      `Style::hover_highlight` is the route in the egui connector, which leaves it
+      unwritten today (`connectors/native-theme-egui/mapping.toml`, `[unwritten]`).
+      Splitters were not checked. Found in the egui 0.38 move (0.8.2).
+  *Closed 2026-12-24, fixed (core round 59; test `the_value_findings_hold`, kde-more.md K199 at
+      `scrollbar.thumb(NONE).fades`):* kde-breeze states the handle's fades as measured (K199, design run 8): the
+      pointer on the handle, the view's focus and the pointer on the bar each fade both ways in 100 ms, the bar's
+      layered over the other two (`presets/kde.rs` `scrollbar`); the egui connector writes the transition to
+      `animation_time` and `hover_highlight` for the scroll bar (`mapping.toml`, `scrollbar.thumb(NONE).transition`).
+      A splitter has nothing to fade: Breeze draws its handle in `separatorColor()` in every state (kde.md D5).
