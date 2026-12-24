@@ -1579,11 +1579,13 @@ fn edge_lines(part: &PartStyle) -> Option<[Option<f32>; 4]> {
 /// focus and was not pressed, the same with `focus_stroke`, since egui gives
 /// a focused button its `active` look (`egui/src/widget_style/mod.rs:212-222`
 /// at egui 0.37.0), which `Button::stroke` overrides as well; while it was
-/// pressed, `hover_stroke` with neither `fill` nor `text`, so that egui
-/// draws the plain button's pressed fill and label, which the `Role::Button`
-/// scope gives it, as Breeze draws a pressed default button
-/// (docs/platform-facts.md §2.3). A width that is not finite gives a frame 0
-/// wide.
+/// pressed, `hover_stroke` with `pressed_fill` and `pressed_text`, what a rule
+/// states for `button.body(DEFAULT | PRESSED)` and `button.label(DEFAULT |
+/// PRESSED)` (kde-breeze's pressed rule comes after its default one, so the
+/// plain button's pressed fill, as Breeze draws a pressed default button,
+/// docs/platform-facts.md §2.3), each where `None` handed nothing, so that
+/// egui draws the pressed button the `Role::Button` scope gives it. A width
+/// that is not finite gives a frame 0 wide.
 ///
 /// # Errors
 ///
@@ -1614,6 +1616,11 @@ pub fn default_button(r: &ResolvedTheme) -> Mapped<Option<crate::DefaultButton>>
         focus: state_line_color(&focus, "button.body(FOCUS_VISIBLE).stroke.color")?,
         hover_width: state_line_width(&hover, "button.body(HOVER).stroke.width")?,
         focus_width: state_line_width(&focus, "button.body(FOCUS_VISIBLE).stroke.width")?,
+        pressed_fill: state_fill_of(
+            &b.body(WidgetState::DEFAULT | WidgetState::PRESSED),
+            "button.body(DEFAULT|PRESSED).fill",
+        )?,
+        pressed_text: state_text_color_of(&b.label(WidgetState::DEFAULT | WidgetState::PRESSED)),
     };
     Ok(Some(default_button_of(
         &reads,
@@ -1632,6 +1639,8 @@ pub(crate) struct DefaultButtonReads {
     pub focus: Option<Color32>,
     pub hover_width: Option<f32>,
     pub focus_width: Option<f32>,
+    pub pressed_fill: Option<Color32>,
+    pub pressed_text: Option<Color32>,
 }
 
 /// [`default_button`] from its reads over egui's own entries `stock`: an unstated label colour,
@@ -1651,6 +1660,8 @@ pub(crate) fn default_button_of(
             focus: reads.focus,
             hover_width: reads.hover_width,
             focus_width: reads.focus_width,
+            pressed_fill: reads.pressed_fill,
+            pressed_text: reads.pressed_text,
         },
         crate::style::states::Unstated::Egui(stock),
     )

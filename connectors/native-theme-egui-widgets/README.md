@@ -404,7 +404,10 @@ egui_extras' own `TableBuilder::striped`.
   corner is cut at twice the pen (`layout.raster_rule` `qt_raster`, K36, K42),
   else mitred as epaint mitres it; a table header's lines are Qt's aliased,
   clipped lines only where `list.header_line_placement` is `aliased_clipped`
-  (K721), else laid as egui lays a rectangle. kde-breeze alone states both.
+  (K721), else laid as egui lays a rectangle; an over-long corner of a box the
+  crate paints is cut per axis on Qt's `drawRoundedRect` path only under
+  `qt_raster`, else to half the shorter side as epaint cuts it. kde-breeze
+  alone states them.
 - Qt's interaction models apply only where the theme states them, and
   kde-breeze alone does: the table's current item, its keys and Qt's pairing
   of presses (`list.interaction` `qt_item_view`, K267, K537), the side bar's
@@ -414,13 +417,21 @@ egui_extras' own `TableBuilder::striped`.
   `QComboBox`'s keys and one current row (`combo_box.interaction`
   `q_combo_box`, K185, K132), the bar's focus given back after a menu
   (`menu.interaction`, K568), and the number field's keys and its check of
-  typed text (`input.interaction` `q_line_edit`, K243). Where a theme states
+  typed text, Ctrl's ten steps, an arrow's focus and a step's selection
+  (`input.interaction` `q_line_edit`, K243), and from right to left a table
+  starting at its right edge (`list.interaction`, K246). Where a theme states
   none, the table and the side bar are press-only: a left press chooses a row, egui's own double click
   is reported, no key is bound and a press takes no focus; the menus and the
-  drop-downs keep egui's own keys and focus, and the editable drop-down opens
-  by a press on its arrow. An application opts in under any preset by stating
-  the datum in a theme file or a patch (`[widgets.list] interaction =
-  "qt_item_view"`).
+  drop-downs keep egui's own keys, and the editable drop-down opens by a press
+  on its arrow. An application opts in under any preset by stating the datum in
+  a theme file or a patch (`[widgets.list] interaction = "qt_item_view"`).
+- Some of Qt's and Kirigami's interaction rules still run under every theme
+  once an atlas is installed, as no datum states them yet (`[error 0.8.3]`
+  entries in `docs/todo.md`): a button's Space and Escape (K177, K178), a
+  dialog's Enter, Ctrl+Enter and Shift+Enter and its focus at the open and the
+  close (K234, K585, K586, K189), the date picker's keys and focus (K235,
+  K330), the tooltip's dismissal (K98), and the calendar's six week rows, its
+  groups' gap and its bold names (K187, K242). With no atlas each is egui's own.
 - Third-party egui widget crates are unaffected.
 - Every widget lays itself out in its role's scope, which egui does not wrap: in a
   wrapping row (`Ui::horizontal_wrapped`, or a right-to-left layout with
@@ -477,7 +488,9 @@ egui_extras' own `TableBuilder::striped`.
   they are laid through `Look::each_col`.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
-- A press on a row of a list, a table or a side bar scrolls nothing; the
+- Where the theme states Qt's view (`list.interaction` `qt_item_view`, or the
+  side bar's `sidebar.interaction` `k_page_view`), a press on a row of a list,
+  a table or a side bar scrolls nothing; the
   double-click interval (`timings.double_click_ms`) and 100 ms after the press
   (K503) the view scrolls the least that shows the current item whole, as
   KDE's views do (K348, K303): so a
@@ -505,14 +518,16 @@ egui_extras' own `TableBuilder::striped`.
   one egui pass is not seen. A key ends it as it goes
   down; its release ends nothing (K444: Ctrl, Shift or a letter let go 120 to
   305 ms after the press, the scroll still came), a modifier let go while
-  another stays held neither. A theme that states no interval: no wait, and a
-  press scrolls nothing.
-- A list's Home, End, Page Up and Page Down where the row they would reach is
+  another stays held neither. A theme that states no such view: no wait, and
+  a press scrolls nothing.
+- Under Qt's view (`list.interaction` `qt_item_view`; under none no key is
+  bound), a list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row
   short of it. The list's is taken for a KDE defect and not copied: both views
   go to the nearest enabled row short of the key's target.
-- A table taking the focus while its first row is disabled: KDE's table makes
+- Under Qt's view (`list.interaction` `qt_item_view`), a table taking the
+  focus while its first row is disabled: KDE's table makes
   no cell current, and Down, Up and Space then do nothing, so the keyboard
   reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row
   current. The table's is taken for a KDE defect and not copied: the table

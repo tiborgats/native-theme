@@ -1194,6 +1194,18 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 state_text_color(&r.menu_bar.item_label(S::HOVER)),
                 state_text_color(&r.menu_bar.item_label(S::OPEN)),
             ],
+            bar_line: [
+                state_line(
+                    &r.menu_bar.item(S::HOVER),
+                    "menu_bar.item(HOVER).stroke.width",
+                    notes,
+                ),
+                state_line(
+                    &r.menu_bar.item(S::OPEN),
+                    "menu_bar.item(OPEN).stroke.width",
+                    notes,
+                ),
+            ],
             separator: fill(&m.separator(S::NONE), "menu.separator(NONE).fill", notes),
             padding: sides(
                 &item,

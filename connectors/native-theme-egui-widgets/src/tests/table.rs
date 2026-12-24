@@ -4146,6 +4146,37 @@ fn fitting_edge_in(theme: &NtTheme, setup: Setup) -> f32 {
     edge
 }
 
+/// Audit row 11: K246's start at the right edge is Qt's item view's: from right to left under
+/// adwaita, which states no `list.interaction`, a table wider than the view of its horizontal
+/// `ScrollArea` stays at egui's own start, offset 0, its first column past the view's right edge,
+/// where under kde-breeze it stands at that edge.
+#[test]
+fn from_right_to_left_only_qts_view_starts_at_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    let across = Setup {
+        across: true,
+        ..Setup::default()
+    };
+    for (preset, starts_there) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let theme = NtTheme::preset(preset);
+        let edge = fitting_edge_in(&theme, Setup::default());
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+        let mut right = f32::NAN;
+        for _ in 0..5 {
+            right = scrolled_in(&ctx, held, across, (None, 200.0), idle()).cells[0].right();
+        }
+        assert_eq!(
+            (right - edge).abs() < 0.5,
+            starts_there,
+            "{preset:?}: the first column's right edge {right}, the view's {edge}"
+        );
+        if !starts_there {
+            assert!(right > edge, "{preset:?}: {right} past {edge}");
+        }
+    }
+}
+
 /// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in
 /// is laid from the room's left in its first pass, the area scrolled to its right edge after it
 /// (K246: a view from right to left starts at its right edge), and keeps its first column there

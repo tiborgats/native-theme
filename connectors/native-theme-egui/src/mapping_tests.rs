@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 394, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 398, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1046,
+        1050,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -532,7 +532,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 51, 19],
-        [8, 73, 47, 61],
+        [8, 73, 51, 61],
         [15, 140, 46, 84],
         [3, 81, 47, 58],
         [5, 21, 27, 64],
@@ -1995,4 +1995,9 @@ const MODEL_ONLY: &[&str] = &[
     "radio.container(NONE).min_size[1]",
     "radio.container(NONE).padding.top",
     "radio.container(NONE).padding.bottom",
+    // a menu bar title's line under the pointer and open, where a rule states it (audit row 12)
+    "menu_bar.item(HOVER).stroke.color",
+    "menu_bar.item(HOVER).stroke.width",
+    "menu_bar.item(OPEN).stroke.color",
+    "menu_bar.item(OPEN).stroke.width",
 ];

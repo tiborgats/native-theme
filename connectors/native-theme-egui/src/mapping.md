@@ -9,12 +9,12 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
 | Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 102 | 29 | 3 | 51 | 19 |
-| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 189 | 8 | 73 | 47 | 61 |
+| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 193 | 8 | 73 | 51 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 285 | 15 | 140 | 46 | 84 |
 | Inputs (input, text area, combo box, list) | 189 | 3 | 81 | 47 | 58 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 117 | 5 | 21 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 164 | 0 | 84 | 39 | 41 |
-| **TOTAL** | **1046** | **60** | **402** | **257** | **327** |
+| **TOTAL** | **1050** | **60** | **402** | **261** | **327** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 225.
 
@@ -261,11 +261,15 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 
 | `menu.submenu_offset` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::SubMenu: MenuConfig::submenu_gap, and the response it hands egui's SubMenu::show moved by the difference from egui's own lift (the 0.8.3 spec's E3); a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no submenu offset; the submenu's panel from its menu's edge and from the top of its item |
 | `menu_bar.bar(NONE).fill` | `toolbar.background_color` | UNMAPPABLE |  | `egui-limited`: egui: no menu bar of its own; the 0.8.0 build fills the top panel and the toolbar from toolbar.bar(NONE).fill (mapping::build) and reads no menu bar home |
 | `menu_bar.item(HOVER).fill` | `menu.bar_hover_background` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's hovered and active weak_bg_fill over the «menu» cell |
+| `menu_bar.item(HOVER).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(a) | a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's hovered and active bg_stroke.color where a rule states the line; unstated, egui's own menu bar's, none (egui-0.38.0 src/containers/menu.rs, menu_style), never the menu item's outline (E1); probe `{ color = "#ff000080", width = 2.0 }` |
+| `menu_bar.item(HOVER).stroke.width` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(a) | a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's hovered and active bg_stroke.width where a rule states the line, egui's own hovered widget's width where it states a colour alone; unstated, none; probe `{ color = "#ff000080", width = 2.0 }` |
 | `menu_bar.item(NONE).padding.bottom` | `menu.bar_padding_vertical` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's button_padding.y; probe `5.0` |
 | `menu_bar.item(NONE).padding.left` | `menu.bar_padding_horizontal` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's button_padding.x; probe `5.0` |
 | `menu_bar.item(NONE).padding.right` | `menu.bar_padding_horizontal` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's button_padding.x; probe `5.0` |
 | `menu_bar.item(NONE).padding.top` | `menu.bar_padding_vertical` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's button_padding.y; probe `5.0` |
 | `menu_bar.item(OPEN).fill` | `menu.bar_open_background` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows |
+| `menu_bar.item(OPEN).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(a) | a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's open bg_stroke.color where a rule states the line; unstated, egui's own menu bar's, none (egui-0.38.0 src/containers/menu.rs, menu_style); probe `{ color = "#ff000080", width = 2.0 }` |
+| `menu_bar.item(OPEN).stroke.width` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(a) | a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's open bg_stroke.width where a rule states the line, egui's own hovered widget's width where it states a colour alone; unstated, none; probe `{ color = "#ff000080", width = 2.0 }` |
 | `menu_bar.item_label(HOVER).color` | `menu.bar_hover_text_color` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's hovered, active and open fg_stroke.color |
 | `menu_bar.item_label(OPEN).color` | `menu.bar_hover_text_color` | DERIVED | → T18(a) | per call: menu_bar_modifier, a menu-bar title's hovered, active and open fg_stroke.color |
 | `popover.exit_transition` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown; a home of the 0.8.0 model alone: 0.7.2's \[popover\] has no way out; how long and by what curve a popover vanishes, its last picture fading |

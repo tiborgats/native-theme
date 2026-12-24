@@ -8,7 +8,7 @@
 //! pass on to the widgets around it (a dialog's default button), except on a push button in a
 //! dialog, which they click on their press (K177, K234: an `autoDefault` push button).
 //! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
-//! (egui-0.38.0 `src/context.rs`, `Context::create_widget`), so the widget is added with those
+//! (egui-0.38.0 `src/context.rs`, `Context::get_response`), so the widget is added with those
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
 //! release.
 
@@ -269,7 +269,7 @@ fn window_left(ctx: &egui::Context) -> bool {
 
 /// Runs `add` with this pass's presses of Enter out of the input of `ctx`, put back after it
 /// where they stood: the focused widget `add` adds, which egui would click on Enter
-/// (`Context::create_widget`), is not clicked, and the widgets after it still see the key.
+/// (`Context::get_response`), is not clicked, and the widgets after it still see the key.
 pub(crate) fn passing_enter<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
     let kept = ctx.input_mut(|i| {
         let mut kept = Vec::new();

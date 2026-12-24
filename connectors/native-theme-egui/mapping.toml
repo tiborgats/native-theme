@@ -1605,6 +1605,30 @@ verdict   = "derived"
 tested_by = "T18(a)"
 note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows"
 
+["menu_bar.item(HOVER).stroke.color"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's hovered and active bg_stroke.color where a rule states the line; unstated, egui's own menu bar's, none (egui-0.38.0 src/containers/menu.rs, menu_style), never the menu item's outline (E1)"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["menu_bar.item(HOVER).stroke.width"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's hovered and active bg_stroke.width where a rule states the line, egui's own hovered widget's width where it states a colour alone; unstated, none"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["menu_bar.item(OPEN).stroke.color"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's open bg_stroke.color where a rule states the line; unstated, egui's own menu bar's, none (egui-0.38.0 src/containers/menu.rs, menu_style)"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["menu_bar.item(OPEN).stroke.width"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's open bg_stroke.width where a rule states the line, egui's own hovered widget's width where it states a colour alone; unstated, none"
+probe     = { width = 2.0, color = "#ff000080" }
+
 ["menu_bar.item_label(HOVER).color"]
 leaf    = "menu.bar_hover_text_color"
 verdict   = "derived"

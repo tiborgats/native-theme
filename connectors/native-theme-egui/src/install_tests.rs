@@ -256,9 +256,10 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() -> Tes
 
 /// T18 (a): `menu_bar_modifier` is the `Role::Menu` cell with the menu bar's title fields.
 /// kde-breeze states both title fills as Breeze's #3daee9 (docs/platform-facts.md §2.6), so the
-/// open one is set apart by a theme patch; a title draws the cell's resting stroke in every
-/// state, where the cell outlines a hovered item (E1). adwaita states no title field: the
-/// modifier gives the cell as it is.
+/// open one is set apart by a theme patch; a title draws no line in any state where no rule
+/// states its line, egui's own menu bar's (`menu_style`), where the cell outlines a hovered item
+/// (E1), and a line a rule states (audit row 12). adwaita states no title field: the modifier
+/// gives the cell with egui's own menu bar's lines.
 #[test]
 fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestResult {
     use native_theme::WidgetState;
@@ -290,7 +291,7 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
     assert_eq!(w.open.weak_bg_fill, open);
     for e in [&w.hovered, &w.active, &w.open] {
         assert_eq!(e.fg_stroke.color, egui::Color32::WHITE);
-        assert_eq!(e.bg_stroke, w.inactive.bg_stroke);
+        assert_eq!(e.bg_stroke, egui::Stroke::NONE);
     }
     assert_ne!(
         cell.visuals.widgets.hovered.bg_stroke, w.hovered.bg_stroke,
@@ -301,6 +302,22 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
 
+    // a stated line is the title's: under the pointer and pressed the hovered one's
+    let red = rgb(0xff, 0x00, 0x00);
+    let lined = patched(
+        Preset::KdeBreeze,
+        "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\n\
+         item.stroke = { width = 2.0, color = \"#ff0000\" }\n",
+    )?;
+    let mut bar = egui::Style::default();
+    theme_atlas(&lined)?
+        .menu_bar_modifier(egui::Theme::Light)
+        .apply(&mut bar);
+    let w = &bar.visuals.widgets;
+    assert_eq!(w.hovered.bg_stroke, egui::Stroke::new(2.0, red));
+    assert_eq!(w.active.bg_stroke, egui::Stroke::new(2.0, red));
+    assert_eq!(w.open.bg_stroke, egui::Stroke::NONE, "no open line stated");
+
     let atlas = preset_atlas(Preset::Adwaita)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut bar = egui::Style::default();
@@ -309,6 +326,11 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         atlas
             .role_modifier(theme, Role::Menu, RoleVariant::Normal)
             .apply(&mut cell);
+        // the cell with egui's own menu bar's lines, none (`menu_style`)
+        let w = &mut cell.visuals.widgets;
+        for e in [&mut w.hovered, &mut w.active, &mut w.open] {
+            e.bg_stroke = egui::Stroke::NONE;
+        }
         assert_eq!(bar, cell, "{theme:?}");
     }
     Ok(())
@@ -2719,6 +2741,14 @@ mod t18_accessors {
         // `PenWidth::Frame` 1.001 (kde-more.md K215, probe FP: a push button's frame)
         let frame = egui::Stroke::new(1.001, rgb(0x87, 0xc0, 0xdd));
         let highlight = egui::Stroke::new(1.001, rgb(0x3d, 0xae, 0xe9));
+        // pressed, the plain button's pressed fill, kde-breeze's pressed rule coming after its
+        // default one (audit m3)
+        let pressed = crate::state_fill_of(&light.button.body(WidgetState::PRESSED), "pressed")?;
+        let pressed_text = crate::state_text_color_of(
+            &light
+                .button
+                .label(WidgetState::DEFAULT | WidgetState::PRESSED),
+        );
         assert_eq!(
             crate::default_button(&light)?,
             Some(crate::DefaultButton {
@@ -2727,6 +2757,8 @@ mod t18_accessors {
                 stroke: frame,
                 hover_stroke: highlight,
                 focus_stroke: highlight,
+                pressed_fill: pressed,
+                pressed_text,
             })
         );
         let [adwaita, ..] = schemes(&Theme::preset(Preset::Adwaita));

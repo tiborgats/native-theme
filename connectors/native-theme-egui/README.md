@@ -834,9 +834,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   scale 1 and one tone where Breeze draws two at scale 2, about half those
   differences (computed, not measured).
   A line thinner than a device pixel, below scale 1 or a hairline stated
-  under a point, is drawn as Breeze's Qt draws a thin pen, the lines of egui's
-  own widgets and the application's own painting included: while an atlas is
-  installed this crate hands epaint a straight line segment (an aliased line in
+  under a point, is drawn as Breeze's Qt draws a thin pen where the theme
+  states `layout.raster_rule` `qt_raster`, the lines of egui's
+  own widgets and the application's own painting included: while such an atlas
+  is installed this crate hands epaint a straight line segment (an aliased line in
   Qt, rule PEN, K416) one device pixel wide at the share of its colour Qt lays
   where its pen wholly covers a pixel, and lays a rectangle's, a circle's and a
   path's line, which Qt draws antialiased, as Qt's thin line drawer lays it: its
@@ -846,7 +847,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   a `Separator` sits on the device pixels egui rounds its place to from an
   `f32` product, which at 0.7 rounds some ties the other way, and not on
   Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
-  themselves follow Breeze's rule (`pixels::ThinPen`, `pixels::DeviceBox`).
+  themselves follow Breeze's rule under that datum too (`pixels::ThinPen`,
+  `pixels::DeviceBox`); where it is unstated every line is epaint's own.
   A path's line is laid along the points egui flattened its curves to, not
   Qt's own cut of them, and an ellipse's and a Bézier curve's line stay one
   device pixel at the share. Below scale 1 the showcase's selected tab is
@@ -864,7 +866,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   end is reported as a `Note::Unmapped`.
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
-  rect's shorter side. Radii that differ per corner, or are concentric with a
+  rect's shorter side. The scroll bar's handle and the boxes
+  `native-theme-egui-widgets` paints on Qt's path cut an over-long radius to
+  half each side alone, a quarter ellipse, only where the theme states
+  `layout.raster_rule` `qt_raster`, else as epaint clamps it. Radii that differ per corner, or are concentric with a
   container, keep egui's own and are reported as a `Note::Unmapped`; the
   segments of `native-theme-egui-widgets`' `SegmentedControl` that are boxes of
   their own draw radii that differ per corner.

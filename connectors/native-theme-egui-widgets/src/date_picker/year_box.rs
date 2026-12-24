@@ -51,9 +51,12 @@ impl<'a> YearBox<'a> {
             .fill(fill.unwrap_or(ui.visuals().text_edit_bg_color()));
         let font = egui::TextStyle::Body.resolve(ui.style());
         let chars = self.r.calendar.year_field_chars.and_then(scope::length);
+        let qt = text::qt_metrics(ui.ctx());
         let width = chars.map(|chars| {
-            // a character's width in whole points, as Qt's metrics give it
-            let advance = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'x')).round();
+            // a character's width in whole points, as Qt's metrics give it, where the theme
+            // states them (`typography.text_metrics`); else egui's own advance
+            let advance = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'x'));
+            let advance = if qt { advance.round() } else { advance };
             left + chars * advance + right
         });
         let line = self.r.input.text_box_height.and_then(scope::length);

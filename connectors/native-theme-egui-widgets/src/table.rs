@@ -181,7 +181,8 @@ impl<'a> Table<'a> {
     /// scrolling reaches every column: in the table's first pass that lays its columns at their
     /// own widths (not the pass egui_extras measures `Column::auto` ones in) the area is
     /// scrolled to the table's right edge, as Qt's view starts at its right edge (kde-more.md
-    /// K246), and after it kept as far from that edge as it was, in every pass, where a column
+    /// K246), where the theme states `list.interaction` `QtItemView`, else left at egui's own
+    /// start, offset 0, and after it kept as far from that edge as it was, in every pass, where a column
     /// is resized or the view changes, as far as the area can scroll: where it stands at its
     /// start, the table's right edge moves in its place, and no room opens before the table.
     /// Without it such a table overflows the view at the left, which a scroll area cannot
@@ -1706,16 +1707,18 @@ fn show_themed<R>(
     if let Some(by) = before_room {
         ui.expand_to_include_x(rect.right() - by);
     }
-    // from right to left a view starts at its right edge (kde-more.md K246): in the first pass
-    // at the columns' own widths the area is scrolled by as much as the area's content ends past
-    // the view's right edge, its clip, the frame's right edge and the room the area keeps beyond
-    // it ([`content_end_room`]), mirrored as that room stands before the frame at the area's
-    // start; and that kept as asked, so that the next pass, which an `animated` area lays at the
-    // offset before, is laid as far further left
+    // from right to left a view starts at its right edge where the theme runs Qt's item view
+    // (kde-more.md K246, `list.interaction` `QtItemView`): in the first pass at the columns' own
+    // widths the area is scrolled by as much as the area's content ends past the view's right
+    // edge, its clip, the frame's right edge and the room the area keeps beyond it
+    // ([`content_end_room`]), mirrored as that room stands before the frame at the area's start;
+    // and that kept as asked, so that the next pass, which an `animated` area lays at the offset
+    // before, is laid as far further left; where it does not, egui's own `ScrollArea` start,
+    // offset 0
     let end = content_end_room(ui).map_or(rect.right(), |room| rect.right() + room);
     let past = end - ui.clip_rect().right();
     if let Some((over, seen)) = first_over {
-        let asked = (past > 0.0).then_some(past);
+        let asked = (past > 0.0 && qt).then_some(past);
         if let Some(by) = asked {
             scroll_across(ui, by);
         }

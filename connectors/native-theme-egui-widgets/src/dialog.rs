@@ -92,7 +92,11 @@ use width::{Needs, Width};
 /// (K585, K586). An Enter that opened the dialog, also again on its way out, or is held since
 /// before it did, does neither, and nothing to egui's own widgets in it, until it is let go.
 ///
-/// With no atlas installed it is egui's `Modal` with the title in egui's heading style.
+/// With no atlas installed it is egui's `Modal` with the title in egui's heading style: it takes
+/// no focus at the open and gives none back at the close, and binds no key but egui's own
+/// Escape. With an atlas the keys and the focus above are Qt's and Kirigami's under every
+/// theme, which no datum gates yet (a `[error 0.8.3]` entry in `docs/todo.md`, audit rows 2 and
+/// 3).
 #[must_use = "You should call `.show(..)`"]
 pub struct Dialog<'a> {
     id: egui::Id,
@@ -149,7 +153,7 @@ const WITHIN: &str = "native-theme-dialog";
 struct Within {
     key: egui::Id,
     /// Whether it takes keys: not in the pass it opens in, whose Enter may have opened it, nor
-    /// while it leaves.
+    /// while it leaves, nor with no atlas installed, where it is egui's `Modal`.
     keys: bool,
     leaving: bool,
     default: Option<Choice>,
@@ -488,12 +492,19 @@ impl<'a> Dialog<'a> {
             .data(|d| d.get_temp::<Kept>(key))
             .filter(|kept| kept.pass.saturating_add(1) >= pass);
         let fresh = last.is_none();
+        // the focus taken at the open and given back at the close only under a theme (K189);
+        // with no atlas egui's `Modal`, which moves no focus
+        let themed = r.is_some();
         if fresh && !self.open {
-            stack::give_back(ctx, key);
+            if themed {
+                stack::give_back(ctx, key);
+            }
             return None;
         }
         let mut kept = last.unwrap_or_else(|| {
-            stack::opened(ctx, key, layer);
+            if themed {
+                stack::opened(ctx, key, layer);
+            }
             // it comes from nothing
             let _: f32 = fade(ctx, key, 0.0, None);
             Kept::new(pass)
@@ -513,8 +524,10 @@ impl<'a> Dialog<'a> {
         // (kde-more.md K270); egui's own modal goes at once
         if !self.open && opacity <= 0.0 && (kept.leaving || r.is_none()) {
             ctx.data_mut(|d| d.remove::<Kept>(key));
-            stack::give_up_focus(ctx, layer);
-            stack::give_back(ctx, key);
+            if themed {
+                stack::give_up_focus(ctx, layer);
+                stack::give_back(ctx, key);
+            }
             return None;
         }
         if !self.open && !kept.leaving {
@@ -529,7 +542,7 @@ impl<'a> Dialog<'a> {
             }
         }
         let opened = self.open && (fresh || kept.leaving);
-        if opened || kept.enter_held {
+        if themed && (opened || kept.enter_held) {
             kept.enter_held = keys::drop_held_enter(ctx);
         }
         // opened again on its way out, it has given the focus up
@@ -540,7 +553,7 @@ impl<'a> Dialog<'a> {
         }
 
         // a field of one line keeps the focus at Shift+Enter, as KDE's line edit (K586)
-        let shift_enter_field = keys::field_at_shift_enter(ctx).filter(|_| self.open);
+        let shift_enter_field = keys::field_at_shift_enter(ctx).filter(|_| self.open && themed);
         let (least, most) = sizes(ctx, r);
         let from_content = r.is_some_and(|r| r.dialog.width_from_content == Some(true));
         let sizing = from_content && fresh;
@@ -559,7 +572,7 @@ impl<'a> Dialog<'a> {
         }
         let within = Within {
             key,
-            keys: self.open && !opened,
+            keys: self.open && !opened && themed,
             leaving: !self.open,
             default: self.default,
         };

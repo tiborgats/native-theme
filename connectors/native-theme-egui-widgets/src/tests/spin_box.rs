@@ -672,6 +672,49 @@ fn under_adwaita_the_field_binds_no_qt_key() {
     assert!(fails.is_empty(), "{fails:?}");
 }
 
+/// Audit row 8: under adwaita, which states no `input.interaction`, patched to step by the wheel,
+/// a press on an arrow steps the number and gives the field no focus, as egui gives none at a
+/// click outside a text field, a notch with Ctrl is one step, not K243's ten, and no step selects
+/// the number or takes the focus.
+#[test]
+fn under_adwaita_an_arrow_and_the_wheel_bind_no_qt_rule() -> TestResult {
+    let theme = patched_theme(Preset::Adwaita, "[widgets.input]\nwheel_steps = true\n");
+    assert_eq!(light(&theme).input.interaction, None);
+    let (mut number, at) = over(&theme, "up")?;
+    number.frame(after(0.0, vec![button(at, true)]));
+    number.frame(after(10.0, vec![button(at, false)]));
+    number.frame(after(20.0, vec![]));
+    let focused = number.ctx.memory(|m| m.has_focus(number.id));
+    assert_eq!(
+        (
+            number.value,
+            focused,
+            selected(&number).is_some_and(|r| !r.is_empty())
+        ),
+        (51.0, false, false),
+        "an arrow"
+    );
+    let mut notch = wheel(1.0);
+    if let egui::Event::MouseWheel { modifiers, .. } = &mut notch {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    let text = number.field.left_center() + egui::vec2(20.0, 0.0);
+    number.frame(after(1700.0, vec![egui::Event::PointerMoved(text)]));
+    number.frame(after(3400.0, vec![notch]));
+    number.frame(after(3410.0, vec![]));
+    let focused = number.ctx.memory(|m| m.has_focus(number.id));
+    assert_eq!(
+        (
+            number.value,
+            focused,
+            selected(&number).is_some_and(|r| !r.is_empty())
+        ),
+        (52.0, false, false),
+        "Ctrl and a notch"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_typed_number_counts_where_it_reads_and_lies_in_the_range() {
     let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 50.0);

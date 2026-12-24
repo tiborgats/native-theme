@@ -589,6 +589,25 @@ fn the_focus_comes_back_in_either_order() -> TestResult {
     })
 }
 
+/// Audit row 3: with no atlas installed the dialog is egui's `Modal`, which moves no focus: it
+/// gives its first widget none at the open and the opener none back at the close.
+#[test]
+fn with_no_atlas_the_dialog_moves_no_focus() -> TestResult {
+    let desk = Desk::new(egui::Context::default(), false, false);
+    desk.pass(0.0);
+    desk.focus(&desk.opener, 10.0)?;
+    let opener = desk.opener.get();
+    desk.open[0].set(true);
+    desk.passes(1000.0);
+    let inside = desk.inside[0].get();
+    assert!(inside.is_some(), "laid out");
+    assert_ne!(desk.focused(), inside, "no first stop");
+    desk.open[0].set(false);
+    desk.passes(2000.0);
+    assert_ne!(desk.focused(), opener, "no focus given back");
+    Ok(())
+}
+
 /// One dialog takes the place of another in one pass: once the second is gone too, the window's
 /// focus comes back, and the first takes nothing from the second as it goes.
 #[test]

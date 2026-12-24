@@ -56,6 +56,8 @@ pub(crate) struct MenuCell {
     pub bar_fill: [Option<Rgba>; 2],
     /// The menu bar title's text under the pointer and open.
     pub bar_text: [Option<Rgba>; 2],
+    /// The menu bar title's line under the pointer and open, where a rule states it.
+    pub bar_line: [Option<StateLine>; 2],
     pub separator: Option<Rgba>,
     pub padding: Sides,
     pub row_height: Read<f32>,

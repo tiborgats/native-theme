@@ -540,8 +540,10 @@ fn popup_frame(
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
-/// A title draws no line under the pointer or open (Breeze draws none; E1's item outline would
-/// show), so `hovered`, `active` and `open` take `inactive`'s stroke. `hovered` and `active`
+/// A title's line under the pointer and open is `menu_bar.item(HOVER)`'s and
+/// `menu_bar.item(OPEN)`'s stroke where a rule states it (`hovered` and `active` the hovered
+/// one's), else egui's own menu bar's, none (egui-0.38.0 `src/containers/menu.rs`, `menu_style`),
+/// never the menu item's outline (E1) the cell holds. `hovered` and `active`
 /// (also egui's keyboard-focused state, which stays on a closed title, S6) take
 /// `menu_bar.item(HOVER).fill` and `menu_bar.item_label(HOVER).color`, `open`
 /// `menu_bar.item(OPEN).fill`, else the hover fill, and `menu_bar.item_label(OPEN).color`; the
@@ -552,9 +554,13 @@ fn popup_frame(
 /// [`ThemeAtlas::menu_bar_modifier`]: crate::ThemeAtlas::menu_bar_modifier
 pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
     let w = &mut s.visuals.widgets;
-    let rest = w.inactive.bg_stroke;
-    for e in [&mut w.hovered, &mut w.active, &mut w.open] {
-        e.bg_stroke = rest;
+    let [hover_line, open_line] = m.line;
+    for (e, line) in [
+        (&mut w.hovered, hover_line),
+        (&mut w.active, hover_line),
+        (&mut w.open, open_line),
+    ] {
+        e.bg_stroke = line.unwrap_or(egui::Stroke::NONE);
     }
     let [hover_fill, open_fill] = m.fill.map(|c| c.map(to_color32));
     let [hover_text, open_text] = m.text.map(|c| c.map(to_color32));
@@ -586,15 +592,30 @@ pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
 pub(crate) struct MenuBarTitles {
     pub fill: [Option<Rgba>; 2],
     pub text: [Option<Rgba>; 2],
+    pub line: [Option<egui::Stroke>; 2],
     pub padding: [Option<f32>; 2],
 }
 
 impl MenuBarTitles {
-    /// The titles of a menu cell's reads.
+    /// The titles of a menu cell's reads: a stated line's colour, transparent for one stated as
+    /// none, at its stated width, a finite one through [`clamp_length`], else egui's own hovered
+    /// widget's line width (`Visuals::default`).
     pub(crate) fn of(m: &super::cells::MenuCell) -> Self {
+        let own = egui::Visuals::default().widgets.hovered.bg_stroke.width;
+        let line = |line: Option<super::states::StateLine>| {
+            let line = line?;
+            let color = line.color?;
+            let width = line
+                .width
+                .map(|(w, _)| w)
+                .filter(|w| w.is_finite())
+                .map_or(own, clamp_length);
+            Some(egui::Stroke::new(width, to_color32(color)))
+        };
         Self {
             fill: m.bar_fill,
             text: m.bar_text,
+            line: m.bar_line.map(line),
             padding: m.bar_padding.map(|side| side.map(|(v, _)| v)),
         }
     }

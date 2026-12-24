@@ -602,8 +602,9 @@ impl<'a> BarTitle<'a> {
     /// stripped; where the theme states a mode, its marked characters underlined as Breeze's Qt
     /// draws a title's line, antialiased over two rows at scale 1 (K612, K639), the label shaped
     /// in pieces and centred on the width it is drawn in (K637, K638); and Alt with its letter,
-    /// while no menu of the bar is open, opens its menu with the first entry active (K171,
-    /// K590, K599), titles sharing the letter in turn (K605), a disabled title's doing nothing
+    /// while no menu of the bar is open, opens its menu (K590, K599), its first entry active
+    /// where the theme states `menu.interaction` `QMenu` too (K171), else with no entry active
+    /// as egui opens a menu, titles sharing the letter in turn (K605), a disabled title's doing nothing
     /// (K609), by core's `fonts::mnemonic_on_closed_bar`. Alt alone changes nothing but the line
     /// (K171, K593).
     pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {

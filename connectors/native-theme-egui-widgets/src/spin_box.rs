@@ -37,14 +37,14 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then
 /// each time after the other, until the pointer leaves the arrow; over the other arrow it steps
 /// the other way. Where the theme states `input.wheel_steps` true, the wheel over the field steps
-/// it by each whole notch, without the focus too, and scrolls nothing else; each turn, a part of
-/// a notch too, selects the number. With the focus in the field Up and Down step it. Where the
-/// theme states `input.interaction` `QLineEdit` (K243), Page Up and Page Down go ten steps, with
-/// Ctrl a step is ten, and a key's step selects the number; where it states none, Up and Down
-/// alone step it, with no modifier, as egui's `DragValue` (egui 0.38.0
-/// `src/widgets/drag_value.rs`, `count_and_consume_key(Modifiers::NONE, Key::ArrowUp)`), and
-/// select nothing. An arrow's step, and the wheel's, give the field the focus and select the
-/// number.
+/// it by each whole notch, without the focus too, and scrolls nothing else. With the focus in the
+/// field Up and Down step it. Where the theme states `input.interaction` `QLineEdit` (K243),
+/// Page Up and Page Down go ten steps, with Ctrl a step of a key, an arrow or a notch is ten, a
+/// press on an arrow gives the field the focus, and every step selects the number, the wheel's
+/// at each turn, a part of a notch too; where it states none, Up and Down alone step it, with no
+/// modifier, as egui's `DragValue` (egui 0.38.0 `src/widgets/drag_value.rs`,
+/// `count_and_consume_key(Modifiers::NONE, Key::ArrowUp)`), an arrow takes no focus, as egui
+/// gives none at a click outside a text field, and no step selects anything.
 ///
 /// Where the theme states `input.interaction` `QLineEdit`, typing is checked as KDE's Qt checks
 /// it (`QSpinBox` without [`Self::decimals`], else `QDoubleSpinBox`): white space typed at either end is dropped, and the decimal separator typed
@@ -358,7 +358,7 @@ impl SpinBox<'_> {
         if self.enabled && ui.is_enabled() {
             let keys = keys_asked(ui.ctx(), id, self.qt);
             let wheel = (r.input.wheel_steps == Some(true))
-                .then(|| wheel_asked(ui, id))
+                .then(|| wheel_asked(ui, id, self.qt))
                 .flatten();
             let steps = [keys, wheel, actions_asked(ui.ctx(), id)]
                 .into_iter()
@@ -374,7 +374,7 @@ impl SpinBox<'_> {
             if keys.is_some() || wheel.is_some() {
                 typed = None;
             }
-            if keys.is_some() && self.qt || wheel.is_some() {
+            if (keys.is_some() || wheel.is_some()) && self.qt {
                 field::select_all(ui.ctx(), id, &self.words(*self.value));
             }
         }
@@ -419,7 +419,7 @@ impl SpinBox<'_> {
             self.judge(ui.ctx(), id, &mut text, (kept, edited));
         }
         let mut typed = (text != shown).then_some(text);
-        if asked.touched {
+        if asked.touched && self.qt {
             ui.memory_mut(|m| m.request_focus(id));
         }
         if asked.steps != 0.0 {
@@ -428,7 +428,7 @@ impl SpinBox<'_> {
             }
             typed = None;
         }
-        if asked.steps != 0.0 || asked.stepped {
+        if (asked.steps != 0.0 || asked.stepped) && self.qt {
             field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         if typed.is_some() && !response.has_focus() {
@@ -655,10 +655,11 @@ struct Wheel {
 }
 
 /// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
-/// of one added up; `None` where it was not turned over the field. The page round the field does
-/// not scroll by it. It is asked only while the field is enabled: a pass in which the field is
-/// disabled, as one without the field, drops the part of a notch turned before it.
-fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
+/// of one added up, a notch with Ctrl ten steps where `qt` (K243); `None` where it was not turned
+/// over the field. The page round the field does not scroll by it. It is asked only while the
+/// field is enabled: a pass in which the field is disabled, as one without the field, drops the
+/// part of a notch turned before it.
+fn wheel_asked(ui: &egui::Ui, id: egui::Id, qt: bool) -> Option<f64> {
     let ctx = ui.ctx();
     let key = id.with("native_theme_egui_widgets::spin_box::wheel");
     let kept: Option<Wheel> = ctx.data(|d| d.get_temp(key));
@@ -700,7 +701,7 @@ fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
             // thirds of a notch make a whole one
             let whole = f64::from((wheel.part as f32).trunc());
             wheel.part -= whole;
-            let one = if modifiers.ctrl { PAGE } else { 1.0 };
+            let one = if qt && modifiers.ctrl { PAGE } else { 1.0 };
             *steps.get_or_insert(0.0) += whole * one;
         }
     });

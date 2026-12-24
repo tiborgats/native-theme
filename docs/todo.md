@@ -2954,6 +2954,59 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       `.selected(state.year.is_some())` in date_picker.rs, which no test asserts, and the today button's three
       looks, not compared.
 
+### egui: the platform rules the audit of ungated rules found waiting for a datum (2026-12-24)
+
+- [ ] [error 0.8.3] (audit egui row 1) egui-widgets runs Qt's button keys under every theme once an atlas is
+      installed: `keys.rs` `add`, `take` and `lay`, called by `Button::ui`, the check box, the radio button, the
+      switch and the segments: Space presses and the action runs at its release, Escape cancels the press and keeps
+      the focus, the focus or the window leaving cancels it, Enter passes on (K177, K178), and the pressed look
+      without the hover. Gate it on a datum core adds (a `button.interaction` stating `QAbstractButton`'s keys);
+      under `None`, egui's own: a focused widget that senses clicks is clicked at the press of Space or Enter
+      (egui-0.38.0 `src/context.rs`, `Context::get_response`). Crate: egui-widgets; size S; checked:
+      `reviews/audit-none-egui.md` row 1, the code at `v0.8.3-egui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (audit egui rows 2 and 3) egui-widgets' dialog runs Qt's and Kirigami's keys and focus under
+      every theme once an atlas is installed: an Enter nothing took presses the default button (K234), Ctrl+Enter
+      accepts and Shift+Enter keeps a line field's focus (K585, K586), an Enter held since the open is dropped,
+      Enter clicks the focused push button (K177), the first stop or the default button takes the focus at the
+      open and the opener's focus comes back at the close (K189), and one unseen layout at the close (K270)
+      (`dialog.rs` `Dialog::show`, `takes_enter`; `keys.rs` `take_enter`, `field_at_shift_enter`,
+      `keep_field_at_shift_enter`, `drop_held_enter`; `dialog/stack.rs` `opened`, `give_back`). With no atlas each
+      is egui's `Modal`'s since egui round AI. Gate them on a datum core adds (a `dialog.interaction` stating
+      `QDialog`'s or Kirigami's); under `None`, egui's `Modal`, which binds Escape alone
+      (`containers/modal.rs`) and moves no focus. Crate: egui-widgets; size M; checked:
+      `reviews/audit-none-egui.md` rows 2 and 3; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (audit egui row 4) egui-widgets' date picker runs `KDateTable`'s keys and focus under every
+      theme: the arrows (K235), Minus, Plus, N and Enter (not measured), the day table taking the focus after
+      each step (K330), the month menu opened over its button with the current month focused (`date_picker/grid.rs`
+      `keys` and the arrows' focus lock; `date_picker.rs` `Parts::show`, the month menu). `calendar.table_placement`
+      covers the rows and the names' line only. Gate them on a datum core adds (a `calendar.interaction` stating
+      `KDatePicker`'s); under `None`, egui_extras' date picker's own: no key and no focus move, closed by Escape
+      or a click elsewhere (egui_extras-0.38.0 `src/datepicker/button.rs`). Crate: egui-widgets; size S; checked:
+      `reviews/audit-none-egui.md` row 4; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (audit egui row 7) The egui connector's tooltip runs `QToolTip`'s dismissal wherever the
+      theme states any tooltip time (adwaita, material and windows state `tooltip_show_ms`): the window going
+      inactive closes it and it waits for a pointer move (K98), a focus change closes it, a key, a click or the
+      wheel ends the faster reshow (`tooltip.rs` `open`). Gate it on a datum core adds for the dismissal; under
+      `None`, egui's own: a tooltip hidden after a click or a scroll alone (egui-0.38.0
+      `src/containers/tooltip.rs`, `should_show_tooltip`). Crate: egui; size S; checked:
+      `reviews/audit-none-egui.md` row 7; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (audit egui row 10) egui-widgets' date picker lays `KDateTable`'s month under every theme:
+      always six week rows, a month starting on the first column starting in the second row (not measured), the
+      week box's entries, the 6 px gap between the groups (K187), the days' names and today in bold and a 1 px
+      pen under the names (K242) (`date_picker/grid.rs` `dates`, `WEEKS`, `BOLD`, `PEN`, `bold`;
+      `date_picker.rs` `weeks_of`, `GROUP_GAP`). Gate them on datums core adds (a `calendar.group_gap`, the row
+      layout in `DateTablePlacement::KDateTable`, the names' and today's weight); under `None`, egui_extras' own:
+      the weeks the month spans from the week of the 1st, spacing 2.0 and rows 20.0
+      (egui_extras-0.38.0 `src/datepicker/mod.rs`, `month_data`; `src/datepicker/popup.rs`). Crate: egui-widgets;
+      size M; checked: `reviews/audit-none-egui.md` row 10; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (audit egui m1) egui-widgets' radio button grows its dot with the indicator's fade, `c` of
+      its radius at opacity `c` (K179), wherever the theme states indicator fades (`radio_button.rs`). The check
+      box's counterpart, `checkbox.check_reveal` (`MarkReveal::DrawnAlong`, N14), states a mark drawn along its
+      lines and stands on `CheckboxWidget` alone, so it does not fit the dot. Gate it on a datum core adds (a
+      `radio.dot_reveal` stating Breeze's growth); under `None`, egui's own: the dot drawn at once. Crate:
+      egui-widgets; size S; checked: `reviews/audit-none-egui.md` m1, `MarkReveal`'s doc; release in the sorting:
+      0.8.3.
+
 ### native-theme-gpui connector
 
 - [ ] [wish] (backlog 2666) Key the icon tables by `gpui_kit_assets::IconName` (gpui-kit 0.6.1:
