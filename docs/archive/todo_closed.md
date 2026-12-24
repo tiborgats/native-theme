@@ -587,6 +587,52 @@ and many have since drifted, as the archive's [README](README.md) warns.
       again.
   Archived 2026-10-17 (M8 T21): ticked in 0cf938bc.
 
+### Icons: recolour a Breeze `current-color-scheme` stylesheet from the theme, as KIconLoader does
+
+- [x] [error 0.8.3] (backlog 493) A Breeze SVG icon carries a `<style id="current-color-scheme">` whose
+      `.ColorScheme-*` classes set the `color` its `currentColor` paints take
+      (`/usr/share/icons/breeze-dark/actions/16/document-open.svg`:
+      `.ColorScheme-Text { color: #fcfcfc; }`). KDE's own loader replaces that
+      stylesheet from the palette: KIconLoader colours SVG icons from
+      `QGuiApplication::palette()` and follows it
+      (`/usr/include/KF6/KIconThemes/kiconloader.h:748-754`, KIconThemes
+      6.30.0), and `KIconColors::stylesheet` specifies the `.ColorScheme-Text`,
+      `-Background`, `-Highlight`, `-HighlightedText`, `-PositiveText`,
+      `-NeutralText`, `-NegativeText` and `-Accent` classes
+      (`/usr/include/KF6/KIconThemes/kiconcolors.h:153-161`). native-theme's
+      `FreedesktopLoader` hands such an icon on unchanged
+      (`native-theme/src/freedesktop.rs:521-524`), so under a KDE colour
+      scheme other than Breeze's own every Breeze icon whose stylesheet sets
+      its `color` keeps Breeze's stock colours, in all three connectors.
+      KIconLoader does this only for an icon theme whose `index.theme` sets
+      `FollowsColorScheme=true`, as `breeze` and `breeze-dark` do
+      (`/usr/share/icons/breeze/index.theme:120`,
+      `/usr/share/icons/breeze-dark/index.theme:120`; `kiconloader.cpp:719-720`,
+      `kicontheme.cpp:440`; kiconthemes 6.30.0 source). It replaces the
+      `<style id="current-color-scheme">` element's text (`processSvg`,
+      `kiconloader.cpp:668-711`) with, in the normal state: Text ←
+      `palette.windowText`, Background ← `window`, Highlight ← `highlight`,
+      HighlightedText ← `highlightedText`, Accent ← `accent`, and
+      Positive/Neutral/NegativeText ←
+      `KColorScheme(QPalette::Active, KColorScheme::Window)`'s foregrounds
+      (`kiconcolors.cpp:82-100`, `:122-130`). In the selected state Text and
+      the three status classes take `highlightedText`, Background and
+      HighlightedText take `highlight`, Highlight takes `highlightedText`, and
+      Accent is mixed 85 % `accent`, 15 % `highlightedText` (`:114-130`). Map each class to its
+      `ResolvedTheme` leaf. The KDE reader takes `text_color` from
+      `[Colors:Window] ForegroundNormal` but the status colours from
+      `[Colors:View]` (`native-theme/src/kde/colors.rs:477`, `:483`, `:499-503`),
+      so check which group Qt's palette fills from. Then `FreedesktopLoader`
+      takes those colours, not the one colour `color` takes, which would turn
+      all eight classes into one colour
+      (`/usr/include/KF6/KIconThemes/kiconcolors.h:40-42`), and rewrites the
+      stylesheet for a theme that follows the colour scheme.
+  *Closed 2026-12-24, fixed (008152ed3, 8476e23af; tests `follows_color_scheme_is_a_kconfig_boolean`,
+      `the_loader_writes_the_scheme_colours`, `only_the_first_scheme_sheet_is_written`):* `IconColors::from_theme`
+      maps the eight `.ColorScheme-*` classes to the theme's leaves, `FreedesktopLoader::scheme_colors` writes them
+      into an SVG's `current-color-scheme` style sheet, for a theme whose `index.theme` sets `FollowsColorScheme`
+      (a KConfig boolean) alone, and `IconColors::selected` gives the set KDE swaps in for a selected icon.
+
 ### windows-11: a border opacity with no source
 
 - [x] [v0.7.0] `windows-11.toml` states `defaults.border.opacity = 0.14` in both
