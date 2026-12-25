@@ -154,7 +154,10 @@ pub enum DateTablePlacement {
     /// checkable, opening the year's field,
     /// [`CalendarWidget::year_popup`]), the next month's and the next year's
     /// arrows (`arrow-right`, `arrow-right-double`), the names at 1 pt
-    /// above the body's size and no icon; 6 between the groups; below the
+    /// above the body's size and no icon; 6 between the groups. Where the
+    /// icon set holds none of an arrow's icons the button shows nothing, no
+    /// picture and no text, and keeps its size, its place and its tool tip
+    /// (K994); below the
     /// table a row 32 high, edge to edge: a framed tool button 32 × 32 with
     /// `go-jump-today`, a line field for the typed date and a week's combo
     /// box 91 wide. Right to left the whole picker is mirrored (K235).
@@ -191,9 +194,11 @@ impl DateTablePlacement {
         }
     }
 
-    /// The weekday names' weight, CSS 100 to 900: the bold of kde-more.md
-    /// K133's and K187's readings (the names bold), its number not yet
-    /// measured.
+    /// The weekday names' weight, CSS 100 to 900: Noto Sans Bold
+    /// (kde-more.md K995: "Tue", "Thu" and "Sat" match the 700 label by every
+    /// measure, the middle rows' coverage 9.706, 11.652 and 7.473 against
+    /// 700's 9.784, 11.667 and 7.452 and 600's 6.99, 8.201 and 5.523; K133,
+    /// K187: the names bold).
     #[must_use]
     pub fn names_weight(self) -> u16 {
         match self {
@@ -201,9 +206,10 @@ impl DateTablePlacement {
         }
     }
 
-    /// Today's weight, CSS 100 to 900: the bold of kde-more.md K133's and
-    /// K187's readings (today bold in LinkVisited; K326: a Sunday that is
-    /// today keeps it), its number not yet measured.
+    /// Today's weight, CSS 100 to 900: Noto Sans Bold (kde-more.md K995:
+    /// today's "25" pixel-equal to the 700 label; K133, K187: today bold in
+    /// LinkVisited; K326: a Sunday that is today keeps it). The chosen day,
+    /// the plain days and another month's are 400 (K995).
     #[must_use]
     pub fn today_weight(self) -> u16 {
         match self {
@@ -299,9 +305,16 @@ pub enum CalendarInteraction {
     ///   of the four arrows or on the month's name the focus goes to the day
     ///   table, never to the button; the year's name puts it in the year's
     ///   field, and back where it was when that field closes.
-    ///
-    /// Not measured, and so left to the toolkit's own under this rule: the
-    /// closed date field's keys.
+    /// * **The closed date field** (KDE's `KDateComboBox`, K979): Up and Down
+    ///   step its date one day on and back, with Alt, Ctrl or Shift too, Alt
+    ///   opening no popup; Page Up and Page Down step a month, with Ctrl
+    ///   too; each step reports the date chosen. F4 opens the popup. Home,
+    ///   End, Left and Right move the text cursor; Return, Enter, Escape and
+    ///   Delete at the text's end do nothing; Tab moves the focus out. Space,
+    ///   Plus and Minus are typed into the text, Backspace deletes; a date
+    ///   typed in the locale's short form is taken while it is typed, and
+    ///   Return or Tab keep it. A mouse's notch steps a day, turned up on,
+    ///   turned down back.
     KDatePicker,
 }
 
@@ -384,7 +397,13 @@ pub struct CalendarWidget {
     /// locale's own text), each as wide as the calendar where its text fits;
     /// a connector lays and draws them as the menu's rows
     /// ([`MenuWidget`](crate::MenuWidget)'s `item`, `item_label` and
-    /// `separator`). `Some(false)`: the popup holds the calendar alone.
+    /// `separator`). Each row's date counts from today, not from the date
+    /// shown (Next Month the same day a month from today, Next Week seven
+    /// days on); a choice, by a key or a click, sets the field's date at
+    /// once, reports it chosen and closes the popup, the focus back on the
+    /// field; a date range leaves out the rows whose date falls outside it,
+    /// not disabled but absent, the calendar and the separator staying
+    /// (kde-more.md K978). `Some(false)`: the popup holds the calendar alone.
     /// `None` where no source states it (the toolkit's own date popup).
     pub popup_date_actions: Option<bool>,
     /// How the calendar and the date field that opens it answer the keyboard

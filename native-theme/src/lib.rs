@@ -402,7 +402,7 @@ pub use widgets::{
 };
 pub use widgets::{
     MenuBarParts, MenuBarWidget, MenuParts, MenuSection, MenuWidget, SidebarParts, SidebarWidget,
-    StatusBarWidget, TabParts, TabWidget, ToolbarParts, ToolbarWidget,
+    StatusBarWidget, TabLayout, TabParts, TabWidget, ToolbarLayout, ToolbarParts, ToolbarWidget,
 };
 pub use window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,

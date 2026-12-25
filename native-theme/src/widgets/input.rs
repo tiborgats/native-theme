@@ -85,6 +85,22 @@ pub enum InputInteraction {
     ///   placeholder at the right, the caret of an empty field at the left;
     ///   only the parts around it are mirrored (K246; a text area, a number
     ///   field and an editable combo box alike).
+    /// * **The wheel's units** (K826, probe Q37, a `QSpinBox` and synthesised
+    ///   wheel events): only the angle delta steps, its parts adding up, a
+    ///   step at each 120 of their sum ([`InputWidget::wheel_steps`]); an
+    ///   event with only a pixel delta never steps. Two-thirds of a notch
+    ///   alone, or any part below 120, does not step: 40 three times steps
+    ///   at the third, 80 then 40 at the second (K1016, each on a new spin
+    ///   box). Not measured: a real touchpad's stream.
+    /// * **Group separators** (K827, probe Q37, `QSpinBox::validate` under
+    ///   en_US and de_DE): the field accepts its locale's group separator
+    ///   only where its range reaches four digits (±1000 or beyond). In en_US
+    ///   "1,000" is valid in 0..1000 and invalid in 0..999, and "1.000" is
+    ///   invalid. The value read is the number without the separator, and the
+    ///   text is shown without it. The locale is the application's data: a
+    ///   connector's number field takes the separator from the application,
+    ///   and where none is given it accepts none (the documented Rust parse,
+    ///   as under `None`).
     ///
     /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
     /// Not measured: a text field's or a text area's Escape at other scales
@@ -164,6 +180,13 @@ pub struct InputWidget {
     /// [`CaretTyping::SolidUntilRelease`], read on a `QLineEdit`, K806, and
     /// on a `QSpinBox` and a `QDoubleSpinBox`, K828).
     pub caret_typing: Option<CaretTyping>,
+    /// The character that stands for each character of a password field;
+    /// `None` where no source states it (the toolkit's own).
+    pub password_mask: Option<char>,
+    /// How long a character typed into a password field shows before it is
+    /// masked, in milliseconds; 0 masks it at once. `None` where no source
+    /// states it (the toolkit's own).
+    pub password_reveal_ms: Option<u32>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
@@ -205,6 +228,8 @@ impl InputWidget {
             wheel_steps: None,
             interaction: None,
             caret_typing: None,
+            password_mask: None,
+            password_reveal_ms: None,
             field,
             text,
             placeholder,
