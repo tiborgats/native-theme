@@ -19,7 +19,8 @@ pub(crate) enum Initial {
 /// (egui_extras-0.38.0 `src/table.rs`, `Column`), which the table reads its width, range and
 /// resizing from. Left to right the table hands egui_extras the same column; right to left it
 /// keeps a resizable column's width itself and resizes it by handles at the column's left edge
-/// (kde-more.md K246).
+/// (kde-more.md K246), and so from left to right at the column's right edge where the theme
+/// states Qt's header sections (K1085).
 ///
 /// All widths are inner widths: without the cell margins and the lines between the columns.
 #[derive(Clone, Copy, Debug, PartialEq)]

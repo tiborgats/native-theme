@@ -1,11 +1,11 @@
 //! [`Table`]: egui_extras' table in the theme's frame, header and rows (the 0.8.3 spec, E7).
 //!
 //! A layer over [`egui_extras::TableBuilder`], which keeps the widths, resizing, scrolling and
-//! virtual rows, but from right to left, where the table resizes its columns itself
-//! ([`Look::columns`]): the frame round table and scroll bar is `list.container`'s, a title
-//! ([`Look::title`]) is `list.header`'s section with its label, its line to the title before it
-//! and the sort arrow, and a body row ([`Rows::row`]) is filled as `list.row` and
-//! `list.highlight` state it.
+//! virtual rows, but from right to left, and where the theme states Qt's header sections, where
+//! the table resizes its columns itself ([`Look::columns`]): the frame round table and scroll
+//! bar is `list.container`'s, a title ([`Look::title`]) is `list.header`'s section with its
+//! label, its line to the title before it and the sort arrow, and a body row ([`Rows::row`]) is
+//! filled as `list.row` and `list.highlight` state it.
 
 pub use egui_extras;
 
@@ -1171,13 +1171,19 @@ fn show_themed<R>(
                 .iter()
                 .any(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
         // from right to left the table resizes its columns itself, a drag of a handle before
-        // the table is laid
+        // the table is laid; from left to right too where the theme states Qt's header sections
+        // (`list.header_line_placement` `AliasedClipped`, kde-more.md K1085), whose widths
+        // egui_extras does not lay
         let room = ui.available_rect_before_wrap();
         let mut sizes = resize::Sizes::load(&ctx, keep);
         let turned = sizes.turn(rtl);
         sizes.resizable(given.resizable.unwrap_or_default());
         sizes.vscroll(given.vscroll);
-        let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
+        sizes.qt_sections(aliased_clipped(r));
+        let owns = sizes.owns();
+        let grown = owns
+            .then(|| sizes.follow(&ctx, id, room.width()))
+            .filter(|_| rtl);
         // from right to left the columns end at the view's right edge: they are laid that much
         // further right as the last pass left room beyond them, or further left as it lacked
         // room (none known, none lacked), more what the view widened by and less what the
@@ -1423,7 +1429,8 @@ fn show_themed<R>(
                 };
                 // from left to right egui_extras draws a last resizable column's resize line at
                 // the far edge in its place, as it draws one between two columns in place of the
-                // column line; from right to left the table's own handle stands on it
+                // column line; where the table keeps the widths itself its own handle stands on
+                // it
                 let far_line = r.list.grid_line_after_last_column == Some(true)
                     && !laid.widths.is_empty()
                     && bottom > laid.top
@@ -1435,15 +1442,19 @@ fn show_themed<R>(
                     let line = grid_line((far, Rise::default()), rows, look.column, true, at);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
-                // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
-                let first = if far_line {
+                // the table's far edge, where the outermost column's handle stands: with
+                // `TableBuilder::edge_margin` off the edge cells' margins stick out of it; from
+                // left to right egui_extras' own (`Table::body`, `table_rect`)
+                let edge = if far_line {
                     far
-                } else {
+                } else if rtl {
                     laid.left.max(inside.left())
+                } else {
+                    laid.left + laid.span(column.width) - laid.end_out
                 };
                 let mut waits = sizes.read(&laid, (inside.width(), column.width));
-                if rtl {
-                    let lines = (first, far_line, column);
+                if owns {
+                    let lines = (edge, far_line, column);
                     waits |= resize::handles(ui, id, &mut sizes, &laid, lines, rows);
                 }
                 if waits {
@@ -2024,13 +2035,8 @@ fn grid_line(
     let Some(mut pen) = pen.filter(|_| qt && pixels_per_point < 1.0) else {
         return plain();
     };
-    pen.device = match rise.scrolled {
-        Some(v) => {
-            let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
-            (scale * (f64::from(c) - v)).floor()
-        }
-        None => pen.device - up,
-    };
+    let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+    pen.device = pen_row(c, rise, scale);
     let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
     let device = span.and_then(|span| {
         let (x, y) = if upright {
@@ -2045,6 +2051,18 @@ fn grid_line(
             egui::Shape::rect_filled(line, egui::CornerRadius::ZERO, pen.color(stroke.color))
         }
         None => plain(),
+    }
+}
+
+/// The device row the thin pen lays a line of the body's grid on ([`grid_line`]) at `scale` (as
+/// stated, `native_theme_egui::pixels::device_scale`), `c` the line's middle at rest in the
+/// table's frame, moved by `rise`: `floor(s × (c − v))`, v the scroll offset unrounded, where it
+/// is read (kde-more.md K720), else `floor(s × c)` less the whole device pixels egui moved the
+/// content by.
+fn pen_row(c: f32, rise: Rise, scale: f64) -> f64 {
+    match rise.scrolled {
+        Some(v) => (scale * (f64::from(c) - v)).floor(),
+        None => (scale * f64::from(c)).floor() - rise.whole,
     }
 }
 
@@ -2800,6 +2818,33 @@ struct Pending {
     hovered: bool,
 }
 
+impl Pending {
+    /// Moves the row's fills `dy` down: its rectangle, and its current and its hovered cell's.
+    fn lift(&mut self, dy: f32) {
+        let down = egui::vec2(0.0, dy);
+        self.rect = self.rect.translate(down);
+        if let Some((_, cell)) = &mut self.current {
+            *cell = cell.translate(down);
+        }
+        if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = cell.translate(down);
+        }
+    }
+
+    /// Fills the row's device rows `rows`: its rectangle's, and its current and its hovered
+    /// cell's, which span the row.
+    fn set_rows(&mut self, rows: egui::Rangef) {
+        let across = |rect: egui::Rect| egui::Rect::from_x_y_ranges(rect.x_range(), rows);
+        self.rect = across(self.rect);
+        if let Some((_, cell)) = &mut self.current {
+            *cell = across(*cell);
+        }
+        if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = across(*cell);
+        }
+    }
+}
+
 impl Look {
     /// egui's own look in `ui`: egui_extras' own fills and rows `interact_size.y` tall.
     fn egui(ui: &egui::Ui, striped: Option<bool>) -> Self {
@@ -2902,8 +2947,11 @@ impl Look {
     /// first, so that the first stands at the right (kde-more.md K246), a resizable column
     /// (`Column::resizable`, [`Table::resizable`]) resized by a handle at its left edge, its logical end, with
     /// its right edge fixed, within its range, double-clicked to size it by its contents, its
-    /// width kept by the table. Lay each row's cells by [`Look::each_col`], so that each gets
-    /// its column's width; `TableBody::widths` are in the laid order.
+    /// width kept by the table; so too from left to right where the theme states Qt's header
+    /// sections (`list.header_line_placement` `AliasedClipped`), the handle at the column's right
+    /// edge and the room the others leave shared out in whole logical pixels, the remainder to
+    /// the first columns (kde-more.md K1085). Lay each row's cells by [`Look::each_col`], so
+    /// that each gets its column's width; `TableBody::widths` are in the laid order.
     #[must_use]
     pub fn columns<'b>(
         &self,
@@ -2940,12 +2988,18 @@ impl Look {
         self.current.set(None);
     }
 
-    /// Runs `lay`, which lays the cell of the application's column `column`, and from right to
-    /// left keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`,
-    /// its used rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the
-    /// table's layer, together. A cell that holds none adds nothing to what its column used.
+    /// Runs `lay`, which lays the cell of the application's column `column`, and where the table
+    /// keeps the widths itself (from right to left, and where the theme states Qt's sections)
+    /// keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`, its used
+    /// rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the table's
+    /// layer, together. A cell that holds none adds nothing to what its column used.
     fn measured(&self, column: usize, lay: impl FnOnce()) {
-        if !self.rtl || self.sizes.borrow().is_none() {
+        let owns = self
+            .sizes
+            .borrow()
+            .as_ref()
+            .is_some_and(resize::Sizes::owns);
+        if !owns {
             lay();
             return;
         }
@@ -3624,7 +3678,8 @@ impl Look {
         let bar = (self.measure.clip_rect().right() - ui.clip_rect().right()).max(0.0);
         self.bar.set(bar);
         if let Some((widths, left)) = laid {
-            let margin = ui.visuals().table.cell_margin.sum().x;
+            let cell_margin = ui.visuals().table.cell_margin;
+            let margin = cell_margin.sum().x;
             self.laid.replace(Some(resize::Laid {
                 widths,
                 left: left - shift.x,
@@ -3632,6 +3687,11 @@ impl Look {
                 clip: ui.clip_rect(),
                 margin,
                 out: if sticks_out { margin } else { 0.0 },
+                end_out: if sticks_out {
+                    cell_margin.rightf()
+                } else {
+                    0.0
+                },
                 bar,
                 allocated: ui.spacing().scroll.allocated_width(),
                 sizing: ui.is_sizing_pass(),
@@ -3704,8 +3764,87 @@ impl Look {
         let shift = self.shift.get();
         let rise = self.rise.get();
         let ppp = (painter.pixels_per_point(), qt_raster(r));
-        let mut done = Vec::new();
-        for row in self.pending.take() {
+        // below 1, where the theme states Qt's raster and the body's scroll offset v is read
+        // ([`Rise`]), a row is filled at its place at rest less v, not moved by the whole device
+        // pixels egui moved the content by: Qt fills a scrolled view's row whose top is B from
+        // r(s × B) by the centre rule (kde-more.md K1088; K386, K508), as it lays the lines
+        // (K720, [`grid_line`]); the rounding is egui's, the cut rows' tints from that place
+        // ([`Look::edge_rows`])
+        let lift = rise
+            .scrolled
+            .filter(|_| ppp.1 && ppp.0 < 1.0)
+            .map(|v| (rise.whole / f64::from(ppp.0) - v) as f32);
+        let scale = native_theme_egui::pixels::device_scale(ppp.0);
+        // the lines between two rows set, by their shapes, each with the device row the thin pen
+        // lays it on where it does ([`pen_row`])
+        let mut done: Vec<(usize, Option<f64>)> = Vec::new();
+        for mut row in self.pending.take() {
+            // the gap above the row ends at its top; the one below begins at its bottom, which a
+            // clipped cell taller than the row lays further down: as egui laid them
+            let top = row.rect.top() + shift.y;
+            let bottom = row.rect.bottom() + shift.y;
+            let laid_rows = row.rect.y_range();
+            let (above, below) = row.around;
+            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
+            // the device row of the thin pen's line above the row
+            let mut over = None;
+            painter.ctx().graphics_mut(|graphics| {
+                let list = graphics.entry(layer);
+                // a line between two rows is the one's below and the other's above: set once
+                for (at, is_above) in lines.into_iter().flatten() {
+                    if let Some(&(_, pen)) = done.iter().find(|(set, _)| *set == at.0) {
+                        if is_above {
+                            over = pen;
+                        }
+                        continue;
+                    }
+                    list.mutate_shape(at, |drawn| {
+                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                            return;
+                        };
+                        let ([from, to], stroke) = (*points, *stroke);
+                        let y = from.y;
+                        let in_gap = if is_above {
+                            y >= top - stroke.width - 0.5 && y <= top + 0.5
+                        } else {
+                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
+                        };
+                        if from.y == to.y && from.x != to.x && in_gap {
+                            let across = view.unwrap_or_else(|| {
+                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
+                            });
+                            let c = y - rise.off;
+                            let pen = ThinPen::at(c, stroke.width, ppp.0)
+                                .filter(|_| ppp.1 && ppp.0 < 1.0)
+                                .map(|_| pen_row(c, rise, scale));
+                            drawn.shape = grid_line((c, rise), across, stroke, false, ppp);
+                            if let Some(view) = view {
+                                widen(&mut drawn.clip_rect, view);
+                            }
+                            done.push((at.0, pen));
+                            if is_above {
+                                over = pen;
+                            }
+                        }
+                    });
+                }
+            });
+            if let Some(lift) = lift {
+                row.lift(lift);
+            }
+            // with the grid, below 1, where the theme states Qt's raster, a row is filled from
+            // the device row after the thin pen's line above it, the selected row's highlight
+            // too, not from the centre rule's row (kde-more.md K1089, K720), at rest and
+            // scrolled; its bottom keeps the centre rule, under the line below where that
+            // reaches it, which the line's colour over the row above shows (K508); the first row
+            // has no line above it
+            if let Some(line) = over {
+                let ys = row.rect.y_range();
+                let min = ((line + 1.0) / scale) as f32;
+                if min < ys.max {
+                    row.set_rows(egui::Rangef::new(min, ys.max));
+                }
+            }
             let mut rect = row.rect;
             if let Some(view) = view {
                 rect.min.x = rect.min.x.min(view.min);
@@ -3718,12 +3857,6 @@ impl Look {
                 painter.set(at, egui::Shape::Vec(shapes));
                 clips.push((at, clip));
             }
-            // the gap above the row ends at its top; the one below begins at its bottom, which a
-            // clipped cell taller than the row lays further down: as egui laid them
-            let top = row.rect.top() + shift.y;
-            let bottom = row.rect.bottom() + shift.y;
-            let (above, below) = row.around;
-            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
                 for (at, clip) in clips {
@@ -3747,38 +3880,9 @@ impl Look {
                         let ([from, to], stroke) = (*points, *stroke);
                         let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
                         if from.x == to.x && stroke == self.column && across_row {
-                            let rows = row.rect.y_range();
+                            let rows = laid_rows;
                             let x = (from.x - shift.x, Rise::default());
                             drawn.shape = grid_line(x, rows, stroke, true, ppp);
-                        }
-                    });
-                }
-                // a line between two rows is the one's below and the other's above: set once
-                for (at, is_above) in lines.into_iter().flatten() {
-                    if done.contains(&at.0) {
-                        continue;
-                    }
-                    list.mutate_shape(at, |drawn| {
-                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
-                            return;
-                        };
-                        let ([from, to], stroke) = (*points, *stroke);
-                        let y = from.y;
-                        let in_gap = if is_above {
-                            y >= top - stroke.width - 0.5 && y <= top + 0.5
-                        } else {
-                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
-                        };
-                        if from.y == to.y && from.x != to.x && in_gap {
-                            let across = view.unwrap_or_else(|| {
-                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
-                            });
-                            let y = (y - rise.off, rise);
-                            drawn.shape = grid_line(y, across, stroke, false, ppp);
-                            if let Some(view) = view {
-                                widen(&mut drawn.clip_rect, view);
-                            }
-                            done.push(at.0);
                         }
                     });
                 }
