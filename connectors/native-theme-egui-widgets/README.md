@@ -91,7 +91,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `radio_button::RadioButton` | over the connector's `Role::Radio` cell (`radio.indicator`, `radio.dot`, `radio.label`, `radio.label_gap`, `radio.disabled_opacity`): `radio.checked_fill_alpha`, `radio.hover_line_over` and `radio.indicator(NONE)`'s transition and fades, the dot's growth under `radio.dot_reveal`, `radio.container`'s padding and least size round the two, and the focus line under the label with the fades it states; from right to left (`context.direction`) mirrored, the circle at the right | the `Role::Radio` cell's circle and dot, changing at once |
 | `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side; `progress_bar.fill(NONE)`'s stroke; its text: `progress_bar.label` at `NONE` and `DISABLED`, `progress_bar.label_layout` (`q_progress_bar`), `progress_bar.label_gap`, `progress_bar.label_end_inset`; `context.direction`; busy: `progress_bar.indeterminate_stripes` width and colour, disabled its `disabled_color`, `progress_bar.fill(INDETERMINATE)` fill, corners and stroke, `progress_bar.track(INDETERMINATE)`, `progress_bar.indeterminate_period_ms`, `progress_bar.indeterminate_ignores_motion` (true: the stripes move under reduced motion and under none too, as Breeze's, K56, K110; else they stand still there), `progress_bar.indeterminate_reversed` (true: they move against the reading direction, as a short Breeze step is seen, K532) | egui's minimum width, pill radius, no outline, its text over the bar; busy without stripes: egui's animated bar at 0 |
 | `spinner::Spinner` | `spinner.kind`, `room`, `icon_sizes`, `period_ms`, `fade`, `color`, in a disabled `Ui` `disabled_color`, `diameter`, `stroke_width`, plus, for a freedesktop icon, the theme's colours (`IconColors::from_theme`) and `colors.window.foreground` for its `currentColor` | an indicator or an arc; no more room than the drawing; one turn a second; there and gone at once; egui's stroke, 3, and its text colour |
-| `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, `track` and `active_track` strokes (at `NONE`, and at `DISABLED` where a rule states them), margin (the handle's space), thumb rest/hover/focus outlines and the thumb's shadows; with `ticks`, `slider.tick_length`, `slider.tick_length_above_only` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin (for a `vertical()` one, its `orientation=Vertical` margin); its label on `typography.body`'s baseline; from right to left (`context.direction`) the lowest value at the right, the label at the left, Right lowering the value; under `slider.interaction` `QSlider` (kde-breeze) Qt's keys, wheel and presses in the application's `single_step` and `page_step` (unset: Qt's documented 1 and 10), the rail's held repeat and a touchpad's scroll not drawn (`Slider`; `RangeSlider` keeps egui's) | egui's slider dimensions and colours, keys and pointer; a mark one point wide at the rail's edge, and none where no fill is stated |
+| `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, `track` and `active_track` strokes (at `NONE`, and at `DISABLED` where a rule states them), margin (the handle's space), thumb rest/hover/focus outlines and the thumb's shadows; with `ticks`, `slider.tick_length`, `slider.tick_length_above_only` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin (for a `vertical()` one, its `orientation=Vertical` margin); its label on `typography.body`'s baseline; from right to left (`context.direction`) the lowest value at the right, the label at the left, Right lowering the value; under `slider.interaction` `QSlider` (kde-breeze) Qt's keys, wheel and presses in the application's `single_step` and `page_step` (unset: Qt's documented 1 and 10), a held rail's page step repeated after 500 ms, then every 50 ms (K1014), a press anywhere in the square round the knob taking it (K1015), a touchpad's scroll not drawn (`Slider`; `RangeSlider` keeps egui's) | egui's slider dimensions and colours, keys and pointer; a mark one point wide at the rail's edge, and none where no fill is stated |
 | `segmented_control::SegmentedControl` | `segmented_control.segment_gap` and, with it, `segment` fill, line, corners, padding, least width and height and shadows and `label` colour, each at the segment's state and place, `segment_at_least_square`, `track` fill and line; without it `track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, and for a disabled control the `track`, `separator`, `segment` and `label` colours a rule states; `colors.window.background` as the ground a disabled control fades over | one frame round the segments where `segment_gap`, or a side of a segment's padding, is unstated; no room for a segment's line, least width or least height where unstated; no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill; the row of `link.label`'s baseline | egui's link colour, no background |
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, `checkbox.checked_fill_alpha`, `checkbox.hover_line_over` and `checkbox.indicator(NONE)`'s transition and fades, `checkbox.container`'s padding and least size round the two, and the focus line under the label with the fades it states; from right to left (`context.direction`) mirrored, the box at the right; over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox`'s own; no transition or fades stated: each state at once |
@@ -430,13 +430,19 @@ egui_extras' own `TableBuilder::striped`.
   Ctrl+Enter and Shift+Enter and its first stop only where it states
   `dialog.interaction` `q_dialog`, while under `kirigami_dialog` (kde-breeze)
   Enter presses no button and the dialog itself has the focus at the open
-  (K234, K377), its Tab order still egui's (the widgets' order, not the
-  footer first); the radio dot grows in only where `radio.dot_reveal` is
+  (K234, K377), Tab goes to the footer, the close button and the body in turn
+  and the arrows step the footer's current button (K943, K958, K964), except
+  from a text field that locks the focus, which gives Tab up to the dialog
+  (Kirigami's `TextArea` keeping Tab, K943, is not built); under `q_dialog`
+  the arrows on a push button follow the Tab order (K959), while in a line
+  edit Up and Down stay egui's move by place; push buttons are known only as
+  this crate's `Button`s; the radio dot grows in only where `radio.dot_reveal` is
   `breeze_grow` (K179). Elsewhere each is egui's own.
 - Some of Qt's interaction rules still run under every theme once an atlas is
   installed (`[error 0.8.3]` entries in `docs/todo.md`): the date picker's
-  keys and focus (K235, K330) and its month menu's place (K268), the
-  calendar's six week rows, its groups' gap and its bold names (K187, K242).
+  keys and focus (K235, K330) and its month menu's place (K268), and the
+  calendar's bold names (K242); its six week rows and its groups' gap follow
+  `DateTablePlacement` where the theme states it, else egui_extras' layout.
   With no atlas each is egui's own.
 - Third-party egui widget crates are unaffected.
 - Every widget lays itself out in its role's scope, which egui does not wrap: in a
@@ -446,7 +452,15 @@ egui_extras' own `TableBuilder::striped`.
   that wraps into columns (top-down or bottom-up with `main_wrap`) the widgets do
   not wrap: each stays in the column it is added to.
 - Bare `links::link` has no visited colour (`egui::Link` carries no URL), and
-  egui always underlines links on hover or focus.
+  egui always underlines links on hover or focus. egui has no inline link
+  outside the Tab order, so a Kirigami dialog's link in running text (K990)
+  has no counterpart: every link here is a Tab stop, as K989's `UrlButton`.
+- A text field's caret under a held key is egui's own: egui 0.38 restarts the
+  blink at each press that edits or moves the cursor, from
+  `TextEditState::last_interaction_time`, which is `pub(crate)`, so the crate
+  can neither hold the caret on until a key's release
+  (`CaretTyping::SolidUntilRelease`) nor give a held key its own phase (K806,
+  K954, K955).
 - Mnemonics are opt-in and the application's: `menu::BarTitle::mnemonic`,
   `menu::Item::mnemonic` and `menu::SubMenu::mnemonic` read `&x` in a label
   as Qt does (`&&` a literal `&`), and no letter is chosen by itself, as
