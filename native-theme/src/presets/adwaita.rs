@@ -1141,30 +1141,40 @@ const MENU_ITEM_PADDING_HORIZONTAL: f32 = 12.0;
 // `menu.border.padding.top`, `menu.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
 const MENU_ITEM_PADDING_VERTICAL: f32 = 0.0;
 
-/// A tab's least width.
-// `tab.min_width`: 0.7.2 adwaita.toml (uncited)
-const TAB_MIN_WIDTH: f32 = 64.0;
-
 /// A tab's least height.
-// `tab.min_height`: 0.7.2 adwaita.toml (uncited)
-const TAB_MIN_HEIGHT: f32 = 30.0;
+// `tab.min_height`: the GNOME black-box row GN-46 (platform-measure/gnome, a GtkNotebook's boxes,
+// light, dark, high contrast and right to left at text scale 1, and at text scale 1.5): every tab
+// 37 high, its label's box 30 high at both text scales, the text line centred in it
+const TAB_MIN_HEIGHT: f32 = 37.0;
 
 /// The gap between tabs.
-// `tab.item_gap`: platform-facts.md (§2.11): GtkNotebook places each tab at the previous one's
-// end (gtknotebook.c:5294)
-const TAB_ITEM_GAP: f32 = 0.0;
+// `tab.item_gap`: GN-46: the tabs' boxes 8 apart (55 wide at 49, 77 at 112, 60 at 197), each
+// tab's hover fill and selected line its own box's width, every case alike; platform-facts.md
+// (§2.11) reads 0 from GTK's source, which the boxes refute
+const TAB_ITEM_GAP: f32 = 8.0;
+
+/// The room from the tab bar's leading and trailing edge to the tabs.
+// `tab.bar` padding left and right: GN-46: the first tab's box 8 from the bar's left edge, from
+// its right edge right to left
+const TAB_BAR_PADDING_HORIZONTAL: f32 = 8.0;
 
 /// A tab's padding left and right.
 // `tab.border.padding.left`, `tab.border.padding.right`: platform-facts.md (§2.11): Adwaita CSS
-// 12; 3
+// 12; 3; GN-46: each label 12 from its tab's sides
 const TAB_PADDING_HORIZONTAL: f32 = 12.0;
 
-/// A tab's padding above and below.
-// `tab.border.padding.top`, `tab.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
-const TAB_PADDING_VERTICAL: f32 = 3.0;
+/// A tab's padding above its label.
+// `tab.border.padding.top`: GN-46: the label's box 3 below its tab's top
+const TAB_PADDING_TOP: f32 = 3.0;
+
+/// A tab's padding below its label.
+// `tab.border.padding.bottom`: GN-46: the label's box 4 above its tab's bottom, the selected
+// tab's line (4 rows) under it
+const TAB_PADDING_BOTTOM: f32 = 4.0;
 
 /// The selected tab's indicator thickness.
-// `tab.active_indicator_width`: 0.7.2 adwaita.toml (uncited)
+// `tab.active_indicator_width`: GN-46: the selected tab's line its box's last 4 rows, across its
+// width, in the accent colour
 const TAB_INDICATOR_WIDTH: f32 = 4.0;
 
 /// The side of the tab the indicator lies along.
@@ -3056,13 +3066,22 @@ fn bottom_line(width: f32, color: Color) -> PartProp {
 fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
+        // `tab.bar` padding above and below: GN-46: the tabs from the bar's top to its bottom
+        .base([PartProp::Padding(Edges::symmetric(
+            0.0,
+            TAB_BAR_PADDING_HORIZONTAL,
+        ))])
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
         .base([
-            PartProp::MinSize([Some(TAB_MIN_WIDTH), Some(TAB_MIN_HEIGHT)]),
-            PartProp::Padding(Edges::symmetric(
-                TAB_PADDING_VERTICAL,
+            // `tab.min_width` unstated: platform-facts.md (§2.11): Adwaita CSS states none; GN-46:
+            // a tab with a 31 px label 55 wide, its label and padding (0.7.2's 64 had no source)
+            PartProp::MinSize([None, Some(TAB_MIN_HEIGHT)]),
+            PartProp::Padding(Edges::new(
+                TAB_PADDING_TOP,
+                TAB_PADDING_HORIZONTAL,
+                TAB_PADDING_BOTTOM,
                 TAB_PADDING_HORIZONTAL,
             )),
             // `tab.border.color`, `border.line_width`: platform-facts.md (§2.11): Notebook and

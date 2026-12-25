@@ -53,6 +53,24 @@ fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult
     Ok(())
 }
 
+/// A notebook's tabs as the GNOME black-box row GN-46 reads their boxes: 37 high, the label's box
+/// 3 below the top and 4 above the bottom, 12 from each side, no least width, 8 apart and 8 from
+/// the bar's edges, the bar no higher than its tabs; the selected tab's line 4 thick.
+#[test]
+fn the_notebook_s_tabs_are_gn_46_s() {
+    for theme in both_schemes() {
+        let tab = theme.tab.tab(WidgetState::NONE);
+        assert_eq!(tab.min_size, [None, Some(37.0)]);
+        assert_eq!(tab.padding, Edges::new(3.0, 12.0, 4.0, 12.0));
+        assert_eq!(theme.tab.item_gap, Some(8.0));
+        let bar = theme.tab.bar(WidgetState::NONE);
+        assert_eq!(bar.padding, Edges::symmetric(0.0, 8.0));
+        let line = theme.tab.indicator(WidgetState::SELECTED);
+        assert_eq!(line.min_size[1], Some(4.0));
+        assert_eq!(line.max_size[1], Some(4.0));
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_and_the_high_contrast() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal, Contrast::High]);

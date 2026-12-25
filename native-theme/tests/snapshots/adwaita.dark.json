@@ -1528,14 +1528,20 @@
   },
   "tab": {
     "origin": "native",
-    "item_gap": 0.0,
+    "item_gap": 8.0,
     "indicator_side": "bottom",
     "active_outward_corner_radius": null,
     "layout": null,
     "interaction": null,
     "bar": {
       "base": {
-        "fill": "#222226"
+        "fill": "#222226",
+        "padding": {
+          "top": 0.0,
+          "right": 8.0,
+          "bottom": 0.0,
+          "left": 8.0
+        }
       }
     },
     "tab": {
@@ -1545,12 +1551,12 @@
         "padding": {
           "top": 3.0,
           "right": 12.0,
-          "bottom": 3.0,
+          "bottom": 4.0,
           "left": 12.0
         },
         "min_size": [
-          64.0,
-          30.0
+          "none",
+          37.0
         ]
       },
       "rules": [
