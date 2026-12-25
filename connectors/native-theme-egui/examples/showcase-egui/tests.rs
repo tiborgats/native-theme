@@ -12925,6 +12925,12 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
 /// 0.8.0 theme its `without_an_atlas_the_table_is_egui_extras_own`.
 #[test]
 fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), String> {
+    // its patched harness overflowed the 2 MiB of a test thread (SIGABRT, 2026-12-25)
+    on_a_large_stack(header_section_takes_the_pressed_fill_else_the_hovered_one)
+}
+
+/// [`a_header_section_takes_the_pressed_fill_else_the_hovered_one`]'s body.
+fn header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), String> {
     use native_theme::{ListRule, ListVariant, Paint, PartPatch, ThemePatch, WidgetState};
 
     let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |r| {
@@ -15261,6 +15267,73 @@ fn near_rect(a: egui::Rect, b: egui::Rect) -> bool {
         && near(a.min.y, b.min.y)
         && near(a.max.x, b.max.x)
         && near(a.max.y, b.max.y)
+}
+
+/// The window's tools area (datums-decision §14.4, K950, K951) under kde-breeze: at scale 1 the
+/// line on row 30 with the menu bar alone (30 high), on 41 with a tool bar alone (42), on 71 with
+/// both, on 0 with neither, the block rows 0 to F; at 2 with the menu bar alone the line on
+/// device rows 59 and 60 and the block to device row 61; under adwaita, which states no
+/// placement, nothing.
+#[test]
+fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
+    use native_theme::{Preset, Theme, WindowState};
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&native_theme::ThemeContext::light());
+    let part = r.window.tools_area(WindowState::default());
+    let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&part);
+    let line = bottom.ok_or("kde-breeze states no tools-area line")?;
+    let fill = native_theme_egui::fill_of(&part, "window.tools_area(normal).fill")
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("kde-breeze states no tools-area fill")?;
+    let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+    let rect_of = |shape: Option<egui::Shape>| match shape {
+        Some(egui::Shape::Rect(rect)) => Some((rect.rect.y_range(), rect.fill)),
+        _ => None,
+    };
+    // the bars' heights, row F, and the line's row
+    for (heights, foot, row) in [
+        ((Some(30.0), None), Some(30.0), 30.0),
+        ((None, Some(42.0)), Some(41.0), 41.0),
+        ((Some(30.0), Some(42.0)), Some(71.0), 71.0),
+        ((None, None), None, 0.0),
+    ] {
+        let (block, drawn) = crate::demo::tools_area_shapes(&r, window, heights, 1.0)
+            .ok_or("kde-breeze states no placement")?;
+        assert_eq!(
+            rect_of(drawn),
+            Some((egui::Rangef::new(row, row + 1.0), line.color)),
+            "{heights:?}: the line"
+        );
+        assert_eq!(
+            rect_of(block),
+            foot.map(|foot: f32| (egui::Rangef::new(0.0, foot + 1.0), fill)),
+            "{heights:?}: the block"
+        );
+    }
+    let (block, drawn) = crate::demo::tools_area_shapes(&r, window, (Some(30.0), None), 2.0)
+        .ok_or("kde-breeze states no placement")?;
+    // device rows 59 and 60, the block 0 to 61, in logical pixels at 2
+    assert_eq!(
+        rect_of(drawn),
+        Some((egui::Rangef::new(29.5, 30.5), line.color))
+    );
+    assert_eq!(rect_of(block), Some((egui::Rangef::new(0.0, 31.0), fill)));
+    let adwaita = Theme::preset(Preset::Adwaita).resolve(&native_theme::ThemeContext::light());
+    assert!(crate::demo::tools_area_shapes(&adwaita, window, (Some(30.0), None), 1.0).is_none());
+    // the showcase draws the line on the tool bar's last row, over the bars' fills
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let bar = place_of(&harness, "chrome.toolbar");
+    let drawn = flat_shapes(&harness).iter().any(|shape| {
+        matches!(shape, egui::Shape::Rect(rect)
+            if rect.fill == line.color
+                && (rect.rect.top() - (bar.bottom() - 1.0)).abs() < 0.01
+                && (rect.rect.height() - 1.0).abs() < 0.01)
+    });
+    assert!(
+        drawn,
+        "no line on the tool bar's last row {}",
+        bar.bottom() - 1.0
+    );
+    Ok(())
 }
 
 /// The shapes `harness` painted last, in paint order, each `Shape::Vec` opened into its

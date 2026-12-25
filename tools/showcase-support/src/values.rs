@@ -349,6 +349,7 @@ fn window_style(theme: &ResolvedTheme, getter: &str, query: &str) -> Result<Styl
         "frame" => Styled::Part(theme.window.frame(normal)),
         "title_bar" => Styled::Part(theme.window.title_bar(normal)),
         "title" => Styled::Text(theme.window.title(normal)),
+        "tools_area" => Styled::Part(theme.window.tools_area(normal)),
         other => return Err(format!("`window.{other}` is no getter of `WindowChrome`")),
     })
 }
@@ -1414,6 +1415,13 @@ mod tests {
         assert_eq!(
             value("window.title(normal)")?,
             text_of(&r.window.title(WindowState::default()))
+        );
+        let Paint::Solid(tools_fill) = r.window.tools_area(WindowState::default()).fill else {
+            return Err("kde-breeze's tools area has no solid fill".into());
+        };
+        assert_eq!(
+            value("window.tools_area(normal).fill")?,
+            tools_fill.to_string()
         );
         Ok(())
     }

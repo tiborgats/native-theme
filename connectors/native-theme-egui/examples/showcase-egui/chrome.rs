@@ -226,9 +226,15 @@ pub(crate) enum InspectorTab {
 /// shown, and again inside it (§4.4's recipe, §6.18); the panel's frame is the
 /// top panel surface fed from `theme.toolbar`.
 pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
+    // the window's tools area under the bars (§14.4): its block under their fills, its line over
+    // them, before the content below
+    let window = ui.max_rect();
+    let block_at = ui.painter().add(egui::Shape::Noop);
     // On macOS outside `cfg(test)` the menus are the system menu bar's.
     #[cfg(not(all(target_os = "macos", not(test))))]
-    menu_panel(app, ui);
+    let menu_bar = Some(menu_panel(app, ui));
+    #[cfg(all(target_os = "macos", not(test)))]
+    let menu_bar = None;
     let toolbar_role = Some((Role::Toolbar, RoleVariant::Normal));
     let mut seams = PanelSeams::apply(
         ui,
@@ -281,6 +287,18 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
         });
     seams.record(&mut app.registry, &out.response, "Toolbar");
     app.registry.tag("chrome.toolbar", &out.response);
+    let heights = (menu_bar, Some(out.response.rect.height()));
+    let ppp = ui.ctx().pixels_per_point();
+    if let Some((block, line)) =
+        demo::value(ui, |r| demo::tools_area_shapes(r, window, heights, ppp)).flatten()
+    {
+        if let Some(block) = block {
+            ui.painter().set(block_at, block);
+        }
+        if let Some(line) = line {
+            ui.painter().add(line);
+        }
+    }
     if let Some(sides) = demo::unstated_sides(stated) {
         let note = match margin {
             Some(margin) => format!(
@@ -330,9 +348,9 @@ fn fit_row(ui: &mut egui::Ui, shrink: f32) {
 /// egui's own top panel's `panel_fill` where the theme states none (`Frame::side_top_panel`,
 /// egui-0.37.0 `src/containers/frame.rs:185-189`), its menus `layout.container_margin` in from
 /// the window's sides, and [`MENU_BAR_PADDING`] where the theme states no such margin, as the
-/// gpui showcase's menu bar; no line under it.
+/// gpui showcase's menu bar; no line under it. Its height, for the window's tools area.
 #[cfg(not(all(target_os = "macos", not(test))))]
-fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
+fn menu_panel(app: &mut App, ui: &mut egui::Ui) -> f32 {
     let fill = demo::value(ui, |r| demo::drawn_fill(&r.menu_bar.bar(WidgetState::NONE)))
         .flatten()
         .unwrap_or(ui.visuals().panel_fill);
@@ -379,6 +397,7 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
             ),
         );
     }
+    out.response.rect.height()
 }
 
 /// The in-window menu bar (Linux, Windows, and macOS under `cfg(test)`; macOS has the system

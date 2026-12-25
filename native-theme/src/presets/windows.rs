@@ -3730,6 +3730,7 @@ fn window(
         frame,
         title_bar.clone(),
         title_bar,
+        PartStyle::default(),
         label(&title_font, Some(title_color)),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
