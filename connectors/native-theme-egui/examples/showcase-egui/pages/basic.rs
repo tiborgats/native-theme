@@ -1273,10 +1273,12 @@ fn segmented(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The Tabs group: a tab bar of two tabs, the first selected, on the installed 0.8.0 theme
-/// (`demo::TabLook::of`).
+/// (`demo::TabLook::of`), padded by `tab.bar(NONE).padding` where the theme states it
+/// (kde-breeze: the first tab 1 in, kde-more.md K814).
 fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.tabs.heading", "Tabs");
     let tabs: Vec<(usize, &'static str)> = TABS.into_iter().enumerate().collect();
+    let padding = demo::tab_bar_padding(ui, None);
     let picked = demo::tab_bar(
         reg,
         ui,
@@ -1286,7 +1288,7 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             tab_kind: "Tab · Basic",
             tabs: &tabs,
             current: state.basic_tab,
-            padding: [None; 4],
+            padding,
             scroll: false,
             full_width: false,
             element: "basic.tabs.bar",
@@ -3148,7 +3150,7 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             // A box with the line under it, in the gap below it, as Qt counts a cell's grid line
             // in its height (kde-more.md K152: 30, the cell 29 and the line 1; K818): the
             // header's line, the line between a row and the next, and the last row's, which the
-            // page draws itself (K437).
+            // page draws itself (K152: every row the cell and its line).
             let last_row = std::cell::Cell::new(None::<egui::Rect>);
             let with_line = |rect: egui::Rect, line: egui::Stroke| {
                 let below = if line.is_empty() { 0.0 } else { line.width };
@@ -3211,7 +3213,7 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                 });
                 // the line under the last row, which egui_extras draws only between two rows
                 // (`StripLayout::add_row_line`), where the theme states the grid: QTableView
-                // draws it at every section's end, the last included (K437)
+                // counts it in every row, the last included (K152: the cell 29 and the line 1)
                 if let Some(last) = last_row.get()
                     && !lines.row_stroke.is_empty()
                 {

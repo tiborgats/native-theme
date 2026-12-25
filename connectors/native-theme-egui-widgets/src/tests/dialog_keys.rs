@@ -2160,6 +2160,16 @@ fn text_link_pass(
     ms: f64,
     events: Vec<egui::Event>,
 ) -> (Option<Choice>, Option<egui::Response>, egui::FullOutput) {
+    text_link_pass_shown(ctx, ms, events, true)
+}
+
+/// [`text_link_pass`], the link laid only where `shown`.
+fn text_link_pass_shown(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    shown: bool,
+) -> (Option<Choice>, Option<egui::Response>, egui::FullOutput) {
     let choice = Cell::new(None);
     let link = RefCell::new(None);
     let out = run(ctx, ms, events, |ui| {
@@ -2171,6 +2181,9 @@ fn text_link_pass(
                 |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("See");
+                        if !shown {
+                            return;
+                        }
                         let added = ui.add(crate::links::text_link(ui, "the notes"));
                         // a pass after the first of a frame gets no events: the click is
                         // the first pass's, where the application acts on it
@@ -2220,6 +2233,71 @@ fn under_qdialog_a_text_links_click_leaves_the_focus_where_it_was() -> TestResul
     );
     let _ = text_link_pass(&ctx, 730.0, vec![]);
     assert_eq!(focused_node(&ctx), Some(no), "the focus kept");
+    Ok(())
+}
+
+/// The text link of [`text_link_pass`] under `theme`, Tab on No, then clicked, the link laid in
+/// the passes after the click only where `shown_after`, and laid again at last: the focused node
+/// before the click and at the end.
+fn focus_after_a_text_links_click(
+    theme: &NtTheme,
+    shown_after: bool,
+) -> Result<
+    (
+        Option<egui::accesskit::NodeId>,
+        Option<egui::accesskit::NodeId>,
+    ),
+    String,
+> {
+    let ctx = installed_still(theme);
+    let mut opened = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        opened = Some(text_link_pass(&ctx, ms, vec![]));
+    }
+    let (_, link, out) = opened.ok_or("no pass")?;
+    let link = link.ok_or("no link")?;
+    let no = node(&out, "No").ok_or("no No")?;
+    let mut at = 520.0;
+    while focused_node(&ctx) != Some(no) && at < 700.0 {
+        let _ = text_link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = text_link_pass(&ctx, at + 10.0, vec![]);
+        at += 20.0;
+    }
+    let before = focused_node(&ctx);
+    let centre = link.rect.center();
+    let _ = text_link_pass(&ctx, 700.0, enter(centre));
+    let _ = text_link_pass(&ctx, 710.0, press(centre, true));
+    let (_, clicked, _) = text_link_pass(&ctx, 720.0, press(centre, false));
+    if !clicked.is_some_and(|link| link.clicked()) {
+        return Err("the click is not the link's".to_owned());
+    }
+    for ms in [730.0, 740.0, 750.0, 760.0] {
+        let _ = text_link_pass_shown(&ctx, ms, vec![], shown_after);
+    }
+    let _ = text_link_pass(&ctx, 770.0, vec![]);
+    let _ = text_link_pass(&ctx, 780.0, vec![]);
+    Ok((before, focused_node(&ctx)))
+}
+
+/// Where the theme states no dialog rules (adwaita), a click on a link inside a text leaves the
+/// focus as egui leaves it, let go: no row states the focus kept there.
+#[test]
+fn where_no_dialog_rules_are_stated_a_text_links_click_lets_the_focus_go() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).dialog.interaction, None, "the premise");
+    let (before, after) = focus_after_a_text_links_click(&theme, true)?;
+    assert!(before.is_some(), "the premise: Tab on No");
+    assert_eq!(after, None, "egui's own: the focus let go");
+    Ok(())
+}
+
+/// Under `QDialog` the focus a text link's click keeps is given back in the passes right after
+/// the click alone: where the link is not laid then, its being laid again later moves no focus.
+#[test]
+fn under_qdialog_a_text_links_kept_focus_is_not_given_back_late() -> TestResult {
+    let (before, after) = focus_after_a_text_links_click(&qdialog_breeze(), false)?;
+    assert!(before.is_some(), "the premise: Tab on No");
+    assert_eq!(after, None, "nothing given back late");
     Ok(())
 }
 

@@ -1378,6 +1378,26 @@ fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> Tes
             close_to(own(cut), own(wide).min(share)),
             "{wide:?} {cut:?}: {case}"
         );
+        // the label cut on its one line, not wrapped onto a second
+        assert!(
+            close_to(cut.height(), wide.height()),
+            "{wide:?} {cut:?}: {case}"
+        );
+    }
+    // a custom action of the application's own in the row: no button narrows
+    let mut with_action = roles.clone();
+    with_action.push(DialogButton::new(DialogButtonRole::Action, "Act"));
+    let mut stage = Stage::of(&theme);
+    stage.window = egui::vec2(312.0, 600.0);
+    stage.body = egui::vec2(40.0, 40.0);
+    stage.roles = Some(with_action);
+    let shown = stage.settled();
+    for (name, wide) in names.iter().zip(&natural) {
+        let kept = shown.button(name)?;
+        assert!(
+            close_to(own(&kept), own(wide)),
+            "{name} with an action beside: {kept:?}, not narrowed from {wide:?}"
+        );
     }
     let mut boxes = narrow.clone();
     boxes.sort_by(|a, b| a.left().total_cmp(&b.left()));
@@ -1390,6 +1410,81 @@ fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> Tes
     assert!(
         close_to(last.right() + 1.0, panel.right() - padding.right),
         "the row's end: {case}"
+    );
+    Ok(())
+}
+
+/// K1070 with every button as wide as the theme's least width (kde-breeze's OK and Cancel, 84
+/// each with their margin): a share below that keeps each button at the share, under its least
+/// width, and stays laid so: pass after pass the same places, and no repaint asked for.
+#[test]
+fn a_kirigami_footer_share_below_the_least_width_holds_still() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let padding = r.dialog.footer_padding.ok_or("no footer padding")?;
+    let gap = r.dialog.button_gap;
+    let names = ["OK", "Cancel"];
+    let roles: Vec<DialogButton> = [DialogButtonRole::Accept, DialogButtonRole::Reject]
+        .into_iter()
+        .zip(names)
+        .map(|(role, text)| DialogButton::new(role, text))
+        .collect();
+    let stage_at = |window: f32| {
+        let mut stage = Stage::of(&theme);
+        stage.window = egui::vec2(window, 600.0);
+        stage.body = egui::vec2(40.0, 40.0);
+        stage.roles = Some(roles.clone());
+        stage
+    };
+    let own = |frame: &egui::Rect| frame.width() + 2.0;
+    let wide = stage_at(800.0).settled();
+    let natural: Vec<egui::Rect> = names
+        .iter()
+        .map(|name| wide.button(name))
+        .collect::<Result<_, _>>()?;
+    let least = natural.iter().map(own).fold(f32::INFINITY, f32::min);
+    // the narrowest window whose share is still 6 under the least width
+    let mut found = None;
+    for window in (150_u16..400).rev() {
+        let stage = stage_at(f32::from(window));
+        let panel = stage.settled().place()?;
+        let share = ((panel.width() - padding.left - padding.right - gap) / 2.0).floor();
+        if share <= least - 6.0 {
+            found = Some((stage, share));
+            break;
+        }
+    }
+    let (stage, share) = found.ok_or("no window gives a share under the least width")?;
+    let mut seen = Vec::new();
+    for ms in [0.0, 10.0, 20.0, 30.0] {
+        let shown = stage.pass(ms, vec![]);
+        let boxes: Vec<egui::Rect> = names
+            .iter()
+            .map(|name| shown.button(name))
+            .collect::<Result<_, _>>()?;
+        let repaint = shown
+            .out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay);
+        seen.push((boxes, repaint));
+    }
+    for (boxes, repaint) in &seen {
+        for frame in boxes {
+            assert!(
+                close_to(own(frame), share),
+                "each at the share {share}, under {least}: {seen:?}"
+            );
+        }
+        assert_eq!(
+            *repaint,
+            Some(std::time::Duration::MAX),
+            "no repaint asked for: {seen:?}"
+        );
+    }
+    assert!(
+        seen.windows(2).all(|pair| pair[0].0 == pair[1].0),
+        "the same places pass after pass: {seen:?}"
     );
     Ok(())
 }

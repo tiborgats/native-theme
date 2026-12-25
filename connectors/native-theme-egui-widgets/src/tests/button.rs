@@ -1646,6 +1646,21 @@ fn adwaitas_text_tool_button_is_drawn_as_a_push_button() -> TestResult {
     assert_eq!(tool_size, push_size);
     let (flat_fill, _) = laid(&flat, ButtonKind::Tool);
     assert_eq!(flat_fill, None, "patched to false");
+    // a tool button with an image beside its text is no text button: the bar's flat one
+    let ctx = installed(&adwaita);
+    let icon = egui::Image::from_texture(egui::load::SizedTexture::new(
+        egui::TextureId::User(1),
+        [16.0, 16.0],
+    ));
+    let (out, shown) = driven(&ctx, Drive::Rest, |ui| {
+        ui.add(Button::new((icon.clone(), "Bold")).kind(ButtonKind::Tool))
+    });
+    let (frame, _) = painted(&out, shown.rect, "Bold");
+    assert_eq!(
+        frame.map(|(fill, _)| fill),
+        None,
+        "an image and a text: the bar's own"
+    );
     Ok(())
 }
 

@@ -2052,7 +2052,8 @@ type DrawnPart = (
 );
 
 /// Every fill the showcase's own drawing sites read ([`DrawnPart`]): the menu bar
-/// (`chrome::menu_panel`), the selected tab's line (`indicator_line`), the Icons page's
+/// (`chrome::menu_panel`), the selected tab's line (`indicator_line`) and an unselected tab's in
+/// each state the row draws it in (`indicator_line_at`), the Icons page's
 /// skeleton, the toggle's and the edit switch's checked fills (`pages::basic::toggle_on_at`,
 /// `edit_look`), and their hovered and pressed ones and the side-panel toggle's, a flat button's,
 /// which the widgets crate's button draws (`native_theme_egui_widgets::button::Button`), a
@@ -2089,6 +2090,20 @@ const DRAWN_FILLS: &[DrawnPart] = {
         }),
         ("tab.indicator(DISABLED|SELECTED).fill", false, |r| {
             r.tab.indicator(OFF | SEL)
+        }),
+        ("tab.indicator(NONE).fill", false, |r| {
+            r.tab.indicator(S::NONE)
+        }),
+        ("tab.indicator(HOVER).fill", false, |r| r.tab.indicator(H)),
+        ("tab.indicator(PRESSED).fill", false, |r| r.tab.indicator(P)),
+        ("tab.indicator(HOVER|PRESSED).fill", false, |r| {
+            r.tab.indicator(H | P)
+        }),
+        ("tab.indicator(DISABLED).fill", false, |r| {
+            r.tab.indicator(OFF)
+        }),
+        ("tab.indicator(DISABLED|HOVER).fill", false, |r| {
+            r.tab.indicator(OFF | H)
         }),
         ("tab.scroll_button(NONE).fill", false, |r| {
             r.tab.scroll_button(S::NONE)
@@ -2690,6 +2705,17 @@ pub(crate) struct TabBar<'a, T> {
     pub icons: Option<(IconSet, Option<&'a str>)>,
 }
 
+/// A tab row's padding, laid from the tab widget's own place: `tab.bar(NONE).padding` where the
+/// theme states it (kde-breeze: the first tab 1 in from the widget's leading edge framed,
+/// kde-more.md K814), a side it leaves unstated across `across`, and none above and below.
+pub(crate) fn tab_bar_padding(ui: &egui::Ui, across: Option<f32>) -> [Option<f32>; 4] {
+    let [top, right, bottom, left] = value(ui, |r| {
+        native_theme_egui::padding_of(&r.tab.bar(native_theme::WidgetState::NONE))
+    })
+    .unwrap_or([None; 4]);
+    [top, right.or(across), bottom, left.or(across)]
+}
+
 /// Where the line under a tab bar with a page under it was laid in this pass, the bar's
 /// `element`'s ([`tab_bar`]), for the page to place it.
 pub(crate) fn page_line_id(element: &str) -> egui::Id {
@@ -2721,7 +2747,10 @@ fn bar_page_line(
 }
 
 /// `tab`'s columns inside its left and right `sides`' lines, where it has them.
-fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) -> egui::Rect {
+pub(crate) fn inside_side_lines(
+    tab: egui::Rect,
+    sides: Option<[Option<egui::Stroke>; 2]>,
+) -> egui::Rect {
     let Some([left, right]) = sides else {
         return tab;
     };
@@ -2736,7 +2765,7 @@ fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) 
 }
 
 /// `row` filled in `colour` but where `open` crosses it.
-fn paint_open_line(
+pub(crate) fn paint_open_line(
     painter: &egui::Painter,
     row: egui::Rect,
     colour: egui::Color32,
@@ -3586,7 +3615,8 @@ fn notebook_button(
     let response = ui.interact(
         rect,
         ui.scope_id().with(("notebook scroll button", end)),
-        egui::Sense::click(),
+        // press only, no focus stop: no row states that GTK's arrows take the focus
+        egui::Sense::CLICK,
     );
     let state = if !enabled {
         S::DISABLED

@@ -198,6 +198,8 @@ struct Within {
     /// not in the pass it opens in, whose Enter may have opened it, nor while it leaves, nor
     /// under another rule or none, where Enter presses no button of it.
     keys: bool,
+    /// Whether it keeps Qt Widgets' rules (`dialog.interaction` `QDialog`).
+    qdialog: bool,
     /// Whether it keeps Kirigami's rules (`dialog.interaction` `KirigamiDialog`).
     kirigami: bool,
     leaving: bool,
@@ -260,6 +262,12 @@ pub(crate) fn takes_enter(ui: &egui::Ui) -> bool {
 #[cfg(feature = "datepicker")]
 pub(crate) fn leaves(ui: &egui::Ui) -> bool {
     Within::of(ui).is_some_and(|within| within.leaving)
+}
+
+/// Whether `ui` is in a dialog that keeps Qt Widgets' rules (`dialog.interaction` `QDialog`) and
+/// does not leave.
+pub(crate) fn in_qdialog(ui: &egui::Ui) -> bool {
+    Within::of(ui).is_some_and(|within| within.qdialog && !within.leaving)
 }
 
 /// The accept button of [`buttons`] in the dialog `ui` is in, where it keeps Kirigami's rules
@@ -516,8 +524,13 @@ struct HeldTab {
 impl HeldTab {
     /// After the body: where the field's cursor has not moved, the field typed no tab, and the
     /// Tab gives the focus to the target; else the field keeps the focus and the Tab is its own.
+    /// A field that had no cursor before the body (focused after its last layout) counts as
+    /// unmoved: egui stores one for every focused field it lays, a tab typed or not.
     fn after_body(self, ctx: &egui::Context) {
-        if cursor_of(ctx, self.field) == self.cursor {
+        let moved = self
+            .cursor
+            .is_some_and(|before| cursor_of(ctx, self.field) != Some(before));
+        if !moved {
             tab_to(ctx, self.target);
             ctx.request_repaint();
         }
@@ -927,6 +940,7 @@ impl<'a> Dialog<'a> {
         let within = Within {
             key,
             keys: self.open && !opened && qdialog,
+            qdialog,
             kirigami: kirigami_rules,
             leaving: !self.open,
             default: self.default,
@@ -1925,7 +1939,14 @@ fn lay_row_at<T: Copy>(
             // unwrapped, as a stacked row wraps its labels
             let margin = room - shown.rect.width();
             let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x + margin;
-            if was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel) {
+            // under the share a button's own width is the one it had without: a cut button
+            // reports its least width lowered to the share, which would end the share at the
+            // next pass and bring it back at the one after
+            let own = match (share, was) {
+                (Some(_), Some((was, _))) => was,
+                _ => own,
+            };
+            if share.is_none() && was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel) {
                 ui.ctx().data_mut(|d| d.insert_temp(own_key, (own, margin)));
             }
             let between = if n > 0 { gap } else { 0.0 };

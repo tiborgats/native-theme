@@ -5,6 +5,7 @@
 use egui_extras::syntax_highlighting::{CodeTheme, code_view_ui};
 use native_theme_egui::text_role_weight;
 use native_theme_egui::{Role, RoleVariant, TextRole};
+use native_theme_egui_widgets::links;
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -90,6 +91,18 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
             link.add(reg, ui, "ui.hyperlink_to", |ui| {
                 ui.hyperlink_to("ui.hyperlink_to", REPOSITORY)
             });
+        })
+        .response
+    });
+    // a link inside a text: no Tab stop and no key reaches it, a click alone (kde-more.md K990)
+    demo::scoped_container(reg, ui, Role::Link, normal, "text link", |ui, link, reg| {
+        ui.horizontal_wrapped(|ui| {
+            demo::base(reg, ui, "caption", |ui| ui.label("A text with"));
+            link.add(reg, ui, "text_link", |ui| {
+                let text_link = links::text_link(ui, "a link inside it");
+                ui.add(text_link)
+            });
+            demo::base(reg, ui, "caption", |ui| ui.label("that is no Tab stop."));
         })
         .response
     });

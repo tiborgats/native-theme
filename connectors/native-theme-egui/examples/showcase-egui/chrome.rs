@@ -9,6 +9,7 @@ use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Sur
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
 use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::dialog::Dialog;
+use native_theme_egui_widgets::line_field::LineField;
 use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_showcase_support::{cli, rows, status};
@@ -1688,11 +1689,13 @@ fn setting<T: Clone + PartialEq>(
     picked
 }
 
-/// The inspector's two tabs, drawn as the page tabs are (`demo::tab_bar`), padded by
-/// `container_margin`, their rule from edge to edge: the gpui showcase's inspector `TabBar`
-/// (`showcase-gpui/inspector.rs:958-973`).
+/// The inspector's two tabs, drawn as the page tabs are (`demo::tab_bar`), their rule from edge
+/// to edge: the gpui showcase's inspector `TabBar` (`showcase-gpui/inspector.rs:958-973`). Laid
+/// from the panel's edge, padded by `tab.bar(NONE).padding` where the theme states it (kde-breeze:
+/// the first tab 1 in, kde-more.md K814), a side it leaves unstated by `container_margin`.
 fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
     let look = demo::TabLook::of(app.atlas.shown(ui.ctx()));
+    let padding = demo::tab_bar_padding(ui, margin);
     let picked = demo::tab_bar(
         &mut app.registry,
         ui,
@@ -1705,7 +1708,7 @@ fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
                 (InspectorTab::Theme, "Theme"),
             ],
             current: app.inspector_tab,
-            padding: [None, margin, None, margin],
+            padding,
             scroll: false,
             full_width: true,
             element: "chrome.side_panel.inspector_tabs",
@@ -1770,15 +1773,10 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 /// arrow is the chosen set's `NavBack` or `NavForward` (`demo::tab_bar`, GN-77).
 pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let (set, icon_theme) = app.chosen_icons();
-    // The row's padding where the theme states it, `tab.bar(NONE).padding` (kde-breeze: the
-    // first tab 1 in from the leading edge, kde-more.md K814); a side it leaves unstated across
-    // `layout.container_margin`, as the gpui showcase's tab row takes it, and none above and below.
+    // The row's padding where the theme states it, `tab.bar(NONE).padding`; a side it leaves
+    // unstated across `layout.container_margin`, as the gpui showcase's tab row takes it.
     let margin = demo::metric(ui, |l| l.container_margin);
-    let [top, right, bottom, left] = demo::value(ui, |r| {
-        native_theme_egui::padding_of(&r.tab.bar(WidgetState::NONE))
-    })
-    .unwrap_or([None; 4]);
-    let padding = [top, right.or(margin), bottom, left.or(margin)];
+    let padding = demo::tab_bar_padding(ui, margin);
     let App {
         registry,
         settings,
@@ -1864,7 +1862,9 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
 
 /// The rule under the page tabs, across the content, between the tab row and the page: where
 /// the theme states the bar's stroke, the line the tab bar lays in a row of its own under its
-/// tabs (`demo::tab_bar`), which the rule only places; else a separator line,
+/// tabs (`demo::tab_bar`), which the rule only places; where it states the stroke but lays its
+/// bar in no stated way (`tab.layout` unstated), the stroke's bottom side in the rule's own row,
+/// open under the selected tab inside its side lines; else a separator line,
 /// `separator.thickness` tall in `separator.color` of the installed 0.8.0 theme; without one,
 /// egui's own separator's line, the `noninteractive.bg_stroke` (egui-0.37.0
 /// `src/theme/default_style.rs:207-215`).
@@ -1880,13 +1880,29 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
     // none where the theme states the bar's stroke with no line under the tabs; where it states
     // no stroke, the separator's line, `separator.thickness` in `separator.color`, from edge to
     // edge, as the gpui showcase's
-    let stroked = demo::value(ui, |r| {
-        r.tab
-            .bar(WidgetState::NONE)
-            .stated
-            .contains(native_theme::PartStated::STROKE)
-    }) == Some(true);
-    let (width, colour) = if stroked {
+    let (stroked, own_row) = demo::value(ui, |r| {
+        let bar = r.tab.bar(WidgetState::NONE);
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&bar);
+        let stroked = bar.stated.contains(native_theme::PartStated::STROKE);
+        (
+            stroked,
+            bottom.filter(|_| stroked && r.tab.layout.is_none()),
+        )
+    })
+    .unwrap_or((false, None));
+    let mut open = None;
+    let (width, colour) = if let Some(line) = own_row {
+        let sides = demo::value(ui, |r| {
+            let [_, right, _, left] =
+                native_theme_egui::edge_strokes_of(&r.tab.tab(WidgetState::SELECTED));
+            [left, right]
+        });
+        open = ui
+            .ctx()
+            .data(|d| d.get_temp::<egui::Rect>(demo::selected_tab_id("chrome.page_tabs")))
+            .map(|tab| demo::inside_side_lines(tab, sides));
+        (line.width, line.color)
+    } else if stroked {
         (0.0, egui::Color32::TRANSPARENT)
     } else {
         demo::value(ui, |r| {
@@ -1904,8 +1920,7 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
         egui::vec2(ui.available_width(), width),
         egui::Sense::hover(),
     );
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::ZERO, colour);
+    demo::paint_open_line(ui.painter(), rect, colour, open);
     app.registry
         .place_on(ui.ctx(), response.layer_id, "chrome.page_tabs.rule", rect);
 }
@@ -2269,12 +2284,14 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                         } else {
                             ui.available_width()
                         };
+                        // the widgets crate's line field, all its text selected where Tab brings
+                        // the focus in as the theme states (kde-more.md K957)
                         dialog.add(registry, ui, "palette query", |ui| {
                             let field = ui.add(
-                                egui::TextEdit::singleline(&mut query)
+                                LineField::new(&mut query)
                                     .id(query_id)
                                     .hint_text("A page, a preset or a colour mode…")
-                                    .desired_width(width),
+                                    .width(width),
                             );
                             // the field takes the focus as the palette opens, gpui-component's
                             // `Command` focusing its input, under every dialog rule
@@ -2290,10 +2307,10 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                         });
                         registry.note_last(
                             "padding",
-                            "outside the input scope: the button's padding, one value per axis \
-                         (egui-0.37.0 src/theme/default_style.rs:155), button.body(NONE).padding \
-                         under the pair rule, egui's own 8 × 2 (src/style.rs:1568) on a pair \
-                         the theme states neither side of",
+                            "the widgets crate's LineField, in the input scope: \
+                         input.field(NONE).padding, each side as stated \
+                         (native_theme_egui::input_frame); egui's own field where the theme \
+                         states no field",
                         );
                         let needle = query.to_lowercase();
                         let groups: Vec<_> = groups

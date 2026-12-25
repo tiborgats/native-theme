@@ -995,7 +995,7 @@ fn answered_key(viewport: egui::ViewportId) -> Id {
 pub(crate) struct MnemonicKeys {
     /// The window whose pass is ending: its end ([`egui::Plugin::on_end_pass`]) comes before
     /// egui's memory ends the pass, its output ([`egui::Plugin::output_hook`]) after.
-    ending: Option<egui::ViewportId>,
+    ending: Option<(egui::ViewportId, (bool, Option<egui::LayerId>))>,
     /// The window whose pass ended last: egui's memory outside a pass is that window's.
     ended_last: Option<egui::ViewportId>,
     /// Whether a popup was open and the modal layer, as each window's last pass ended them.
@@ -1008,20 +1008,31 @@ impl egui::Plugin for MnemonicKeys {
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
-        self.ending = Some(ui.ctx().viewport_id());
+        let ctx = ui.ctx();
+        let read = (
+            egui::Popup::is_any_open(ctx),
+            ctx.memory(|m| m.top_modal_layer()),
+        );
+        self.ending = Some((ctx.viewport_id(), read));
     }
 
     /// After egui's memory ended the window's pass, which takes this pass's modal layer as the
     /// top one (`Memory::end_pass`): its state as the window's next pass begins, so that another
-    /// window's pass between does not leave it a pass old.
+    /// window's pass between does not leave it a pass old. A window shown inside another's pass
+    /// (`Context::show_viewport_immediate`) hands egui's memory back to that one as its pass
+    /// ends, before this hook: its state is then the one read as its pass ended, a pass old.
     fn output_hook(&mut self, ctx: &egui::Context, _: &mut egui::FullOutput) {
-        let Some(viewport) = self.ending.take() else {
+        let Some((viewport, at_end)) = self.ending.take() else {
             return;
         };
-        let open = egui::Popup::is_any_open(ctx);
-        let modal = ctx.memory(|m| m.top_modal_layer());
-        self.ended_last = Some(viewport);
-        self.ended.insert(viewport, (open, modal));
+        if ctx.viewport_id() == viewport {
+            let open = egui::Popup::is_any_open(ctx);
+            let modal = ctx.memory(|m| m.top_modal_layer());
+            self.ended_last = Some(viewport);
+            self.ended.insert(viewport, (open, modal));
+        } else {
+            self.ended.insert(viewport, at_end);
+        }
     }
 
     /// The window's answer to the pass's key ([`answer`]), kept for the pass, the key taken from
@@ -1361,4 +1372,25 @@ pub(super) fn set_moved(ctx: &egui::Context, row: Id) {
 pub(super) fn moved(ctx: &egui::Context, row: Id) -> bool {
     let (pass, key) = (ctx.cumulative_pass_nr(), moved_key(ctx));
     ctx.data(|d| d.get_temp::<(u64, Id)>(key)) == Some((pass, row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A batch of two presses of the letter loses the first alone: its text and its key.
+    #[test]
+    fn taking_a_letter_twice_pressed_keeps_the_second_press() {
+        let press = egui::Event::Key {
+            key: egui::Key::G,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::ALT,
+        };
+        let text = egui::Event::Text("g".to_owned());
+        let mut events = vec![press.clone(), text.clone(), press.clone(), text.clone()];
+        take_from(&mut events, 'g');
+        assert_eq!(events, vec![press, text]);
+    }
 }

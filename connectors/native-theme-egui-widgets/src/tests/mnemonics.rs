@@ -1746,6 +1746,77 @@ fn a_bar_under_an_open_dialog_takes_no_letter() -> TestResult {
     Ok(())
 }
 
+thread_local! {
+    /// The events the next pass of [`in_a_window_shown_inside_another_its_own_modal_rules_its_letters`]'s
+    /// inner window gets.
+    static INNER_EVENTS: RefCell<Vec<egui::Event>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A window shown inside another's pass (`Context::show_viewport_immediate`, a native window of
+/// its own) reads its own modal layer and popups for its mnemonics, not the outer window's,
+/// whose memory egui takes back as the inner pass ends: with a dialog open in the outer window,
+/// Alt+G in the inner one clicks its `&Go`.
+#[test]
+fn in_a_window_shown_inside_another_its_own_modal_rules_its_letters() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    ctx.set_embed_viewports(false);
+    let clock = std::rc::Rc::new(Cell::new(0.0));
+    let inner_clock = std::rc::Rc::clone(&clock);
+    egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+        let events = INNER_EVENTS.with(|e| e.take());
+        let input = egui::RawInput {
+            viewport_id: viewport.ids.this,
+            viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo::default()))
+                .collect(),
+            time: Some(inner_clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+    });
+    let inner = egui::ViewportId::from_hash_of("inner window");
+    let went = Cell::new(0_u32);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        INNER_EVENTS.with(|e| e.replace(events));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            focused: true,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let _ = crate::dialog::Dialog::new(egui::Id::unique("over the outer window"))
+                .open(true)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        ui.label("Modal");
+                    },
+                    |_| {},
+                );
+            ui.ctx()
+                .show_viewport_immediate(inner, egui::ViewportBuilder::default(), |ui, _| {
+                    if ui.add(crate::button::Button::mnemonic("&Go")).clicked() {
+                        went.set(went.get() + 1);
+                    }
+                });
+        });
+    };
+    for _ in 0..4 {
+        step(egui::Modifiers::NONE, Vec::new());
+    }
+    let (modifiers, events) = typed('g', true, false);
+    step(modifiers, events);
+    for _ in 0..4 {
+        step(egui::Modifiers::NONE, Vec::new());
+    }
+    assert_eq!(went.get(), 1, "Alt+G in the inner window clicks Go");
+    Ok(())
+}
+
 /// K622, K625: under an open dialog only the dialog's own controls take a letter. With `&Find`
 /// and `&Go` under the dialog, the window's own shortcut on Alt+F handed in, and `&Fetch` in
 /// the dialog, Alt+F clicks Fetch at each press, the focus never on Find (neither the control

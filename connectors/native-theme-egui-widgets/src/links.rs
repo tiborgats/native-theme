@@ -28,6 +28,10 @@ use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtl
 
 use crate::{reads, text};
 
+/// The passes after a [`text_link`]'s click within which the focus is given back: the click's
+/// release pass may hold more pointer events, so the one after it too.
+const BACK_PASSES: u64 = 2;
+
 /// The URLs a [`hyperlink`] of this `Context` was clicked for: its visited set, kept in
 /// `Context` data for the life of the `Context`. Shared, so a read clones the `Arc` and not the
 /// set (`IdTypeMap::get_temp` clones the value it finds, `egui/src/util/id_type_map.rs:448-450`);
@@ -143,10 +147,11 @@ pub fn link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::
 /// click does is the application's
 /// ([`egui::Response::clicked`](native_theme_egui::egui::Response::clicked)); in a
 /// [`crate::dialog::Dialog`] whose theme states `dialog.interaction` `KirigamiDialog` the focus
-/// is then on the accept button of [`crate::dialog::buttons`]; elsewhere it stays where it was,
-/// as a click on a link in a `QLabel` leaves it, where egui takes it from the focused widget at
-/// a click elsewhere (`SurrenderFocusOn`): the focus goes there in the pass after the click.
-/// `ui` is read for the atlas and the scheme only.
+/// is then on the accept button of [`crate::dialog::buttons`]; in one whose theme states
+/// `QDialog` it stays where it was, where egui takes it from the focused widget at a click
+/// elsewhere (`SurrenderFocusOn`): the focus goes there in the pass after the click, and not
+/// later. Elsewhere egui's own: the focus let go. `ui` is read for the atlas and the scheme
+/// only.
 pub fn text_link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::Widget + 'a {
     let theme = link_theme(ui);
     let text = text.into();
@@ -157,10 +162,13 @@ pub fn text_link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl e
         let (held_key, back_key) = (key.with("held"), key.with("back"));
         let ctx = ui.ctx().clone();
         let pointer = ui.input(|i| i.pointer.any_released() || i.pointer.any_pressed());
+        let pass = ctx.cumulative_pass_nr();
         if !pointer
-            && let Some(back) = ctx
-                .data_mut(|d| d.remove_temp::<Option<egui::Id>>(back_key))
+            && let Some((at, back)) = ctx
+                .data_mut(|d| d.remove_temp::<Option<(u64, egui::Id)>>(back_key))
                 .flatten()
+            // given back in the passes right after the click alone, never later
+            && at.saturating_add(BACK_PASSES) >= pass
         {
             ctx.memory_mut(|m| m.request_focus(back));
         }
@@ -169,11 +177,15 @@ pub fn text_link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl e
             None => ui.add(in_text(text)),
         };
         if response.clicked() {
-            let held = ctx
-                .data(|d| d.get_temp::<Option<egui::Id>>(held_key))
+            // the focus where it was in a dialog of Qt Widgets' rules alone
+            let held = crate::dialog::in_qdialog(ui)
+                .then(|| {
+                    ctx.data(|d| d.get_temp::<Option<egui::Id>>(held_key))
+                        .flatten()
+                })
                 .flatten();
             if let Some(back) = crate::dialog::accept_after_link(ui).or(held) {
-                ctx.data_mut(|d| d.insert_temp(back_key, Some(back)));
+                ctx.data_mut(|d| d.insert_temp(back_key, Some((pass, back))));
             }
         } else if !pointer {
             let focused = ctx.memory(egui::Memory::focused);
