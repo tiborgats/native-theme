@@ -56,12 +56,7 @@ impl ScrollersLook {
     /// in an area with scroll bars.
     pub(super) fn of(r: &ResolvedTheme, panel: &PartStyle) -> Option<Self> {
         let part = r.menu.scroller(WidgetState::NONE);
-        let height = part
-            .stated
-            .contains(PartStated::MIN_SIZE)
-            .then_some(part.min_size[1])
-            .flatten()
-            .filter(|height| height.is_finite() && *height > 0.0)?;
+        let height = part.min_size[1].filter(|height| height.is_finite() && *height > 0.0)?;
         let ground = crate::fill_color(&part)
             .filter(|fill| fill.a > 0.0)
             .or_else(|| crate::fill_color(panel))

@@ -84,11 +84,7 @@ impl ButtonsLook {
             WidgetState::NONE
         };
         let part = r.tab.scroll_button(base);
-        let width = part
-            .stated
-            .contains(PartStated::MIN_SIZE)
-            .then_some(part.min_size[0])
-            .flatten()
+        let width = part.min_size[0]
             .and_then(crate::widgets::length)
             .filter(|width| f32::from(*width) > 0.0)?;
         let ground = [base, base | WidgetState::DISABLED]
@@ -269,7 +265,10 @@ fn press(
         return false;
     };
     let to = strip.step(forward, back_inset);
-    if !(to < strip.scrolled || to > strip.scrolled) {
+    if !matches!(
+        to.partial_cmp(&strip.scrolled),
+        Some(std::cmp::Ordering::Less | std::cmp::Ordering::Greater)
+    ) {
         return false;
     }
     let x = if rtl { to - strip.end } else { -to };

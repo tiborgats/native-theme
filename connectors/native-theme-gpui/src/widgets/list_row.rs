@@ -753,13 +753,8 @@ impl CheckPlace {
         let length = |v: f32| (v.is_finite() && v >= 0.0).then_some(v);
         let side =
             |flag: PartStated, v: f32| part.stated.contains(flag).then(|| length(v)).flatten();
-        let size = |v: Option<f32>| {
-            part.stated
-                .contains(PartStated::MIN_SIZE)
-                .then_some(v)
-                .flatten()
-                .and_then(length)
-        };
+        // A dimension's `Option` says whether it is stated.
+        let size = |v: Option<f32>| v.and_then(length);
         let m = &part.margin;
         let (leading, trailing) = if rtl {
             (

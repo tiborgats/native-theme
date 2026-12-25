@@ -1708,19 +1708,20 @@ fn the_row_text_takes_an_edited_menu_font(cx: &mut TestAppContext) {
     );
 }
 
-/// `menu.width_columns`' tie: the nearest whole pixel, none at an exact
-/// half until KDE probe Q47 measures it.
+/// `menu.width_columns`' shortcut advance: the nearest whole pixel, an exact
+/// half rounded up (KDE probe Q47).
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 ))]
 #[test]
-fn a_shortcuts_whole_advance_is_the_nearest_pixel_but_at_a_tie() {
+fn a_shortcuts_whole_advance_is_the_nearest_pixel_a_tie_rounded_up() {
     use crate::widgets::menu::whole_advance;
-    assert_eq!(whole_advance(33 * 64 + 31), Some(33), "33.48");
-    assert_eq!(whole_advance(33 * 64 + 33), Some(34));
-    assert_eq!(whole_advance(33 * 64), Some(33));
-    assert_eq!(whole_advance(33 * 64 + 32), None, "a tie, not measured");
+    assert_eq!(whole_advance(33 * 64 + 31), 33, "33.48");
+    assert_eq!(whole_advance(33 * 64 + 33), 34);
+    assert_eq!(whole_advance(33 * 64), 33);
+    assert_eq!(whole_advance(33 * 64 + 32), 34, "a tie");
+    assert_eq!(whole_advance(0), 0);
 }
 
 /// kde-more.md K897 to K903, K938: under kde-breeze a menu is as wide as
@@ -1728,8 +1729,7 @@ fn a_shortcuts_whole_advance_is_the_nearest_pixel_but_at_a_tie() {
 /// widest item, its label's natural width plus 30, 16 more with a
 /// shortcut, 22 where any item is checkable, plus the widest shortcut's
 /// whole-pixel advance, the shortcut as the menu shows it. Skipped where
-/// the system has no face to measure a label or a shortcut in, or the
-/// shortcut's advance is a tie.
+/// the system has no face to measure a label or a shortcut in.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -1766,9 +1766,9 @@ fn a_menu_is_as_wide_as_width_columns_rule_makes_it(cx: &mut TestAppContext) {
     let (Some(open), Some(wrap), Some(k)) = (
         natural_width(face, size, "Open", scale),
         natural_width(face, size, "Wrap lines", scale),
-        advance(face, size, &key).and_then(whole_advance),
+        advance(face, size, &key).map(whole_advance),
     ) else {
-        println!("width_columns check skipped: no face measures the labels, or a tie");
+        println!("width_columns check skipped: no face measures the labels");
         return;
     };
     #[allow(clippy::cast_precision_loss)]

@@ -2198,7 +2198,7 @@ impl Menu {
             let end = match shortcut {
                 Some(shortcut) => {
                     let advance = super::bounding::advance(face, size, &shortcut)?;
-                    widest_shortcut = widest_shortcut.max(whole_advance(advance)?);
+                    widest_shortcut = widest_shortcut.max(whole_advance(advance));
                     gap + trailing?
                 }
                 None => without,
@@ -2233,18 +2233,18 @@ impl Menu {
 /// A text's whole-pixel advance from its advance in 1/64 px, as Qt's integer
 /// `QFontMetrics::horizontalAdvance` gives it for a menu's widest shortcut
 /// (kde-more.md K897; K938: the integer advance rounds, "Open" at 10 pt
-/// 33.48 to 33): the nearest whole pixel. `None` at an exact half, whose
-/// rounding is not measured yet (KDE probe Q47); the one place to change
-/// once it is.
+/// 33.48 to 33): the nearest whole pixel, an exact half rounded up (KDE
+/// probe Q47: 89 ties of 89 over 5,519 strings, at scales 1, 1.25, 1.5
+/// and 2), as `QFontMetrics` rounds its `QFixed` advance; the one place to
+/// change were a face to round otherwise.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 ))]
-pub(super) fn whole_advance(advance: u32) -> Option<u32> {
+pub(super) fn whole_advance(advance: u32) -> u32 {
     match advance % 64 {
-        32 => None,
-        rest if rest < 32 => Some(advance / 64),
-        _ => Some((advance / 64).saturating_add(1)),
+        rest if rest < 32 => advance / 64,
+        _ => (advance / 64).saturating_add(1),
     }
 }
 
