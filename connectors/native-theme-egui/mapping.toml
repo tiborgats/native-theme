@@ -1869,6 +1869,7 @@ sinks   = [
   { path = "fill", surface = "window" },
   { path = "stroke.color", surface = "window", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "fill", surface = "panel_top", when = "the tool bar's fill is stated as none and window.tools_area_placement is not QtMainWindow: what lies under the top panel (mapping::build::ground_under_top_bar, datums-decision §16.4)" },
+  { path = "fill", surface = "toolbar_at_foot", when = "the tool bar's fill is stated as none: the window's, under a tool bar at the foot (mapping::build::ground_under_foot_bar, kde-more.md K971)" },
 ]
 
 ["window.frame(normal).padding.bottom"]
@@ -6767,7 +6768,10 @@ probe   = 2.0
 ["toolbar.bar(NONE).corners"]
 leaf    = "toolbar.border.corner_radius"
 verdict = "scoped"
-sinks   = [{ path = "corner_radius", surface = "panel_top" }]
+sinks   = [
+  { path = "corner_radius", surface = "panel_top" },
+  { path = "corner_radius", surface = "toolbar_at_foot" },
+]
 probe   = 4.0
 
 ["toolbar.bar(NONE).fill"]
@@ -6775,8 +6779,10 @@ leaf    = "toolbar.background_color"
 verdict = "scoped"
 sinks   = [
   { path = "fill", surface = "panel_top", when = "the bar states a fill other than none; a fill stated as none takes what lies under the top panel (mapping::build::ground_under_top_bar)" },
+  { path = "fill", surface = "toolbar_at_foot", when = "the bar states a fill other than none; a fill stated as none takes the window's (mapping::build::ground_under_foot_bar)" },
   { path = "visuals.panel_fill", scope = "toolbar" },
   { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "stroke.color", surface = "toolbar_at_foot", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["toolbar.bar(NONE).min_size[1]"]
@@ -6789,24 +6795,32 @@ leaf    = "toolbar.border.padding.bottom"
 verdict = "scoped"
 sinks   = [
   { path = "inner_margin.bottom", surface = "panel_top" },
+  { path = "inner_margin.bottom", surface = "toolbar_at_foot" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
 ["toolbar.bar(NONE).padding.left"]
 leaf    = "toolbar.border.padding.left"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.left", surface = "panel_top" }]
+sinks   = [
+  { path = "inner_margin.left", surface = "panel_top" },
+  { path = "inner_margin.left", surface = "toolbar_at_foot" },
+]
 
 ["toolbar.bar(NONE).padding.right"]
 leaf    = "toolbar.border.padding.right"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.right", surface = "panel_top" }]
+sinks   = [
+  { path = "inner_margin.right", surface = "panel_top" },
+  { path = "inner_margin.right", surface = "toolbar_at_foot" },
+]
 
 ["toolbar.bar(NONE).padding.top"]
 leaf    = "toolbar.border.padding.top"
 verdict = "scoped"
 sinks   = [
   { path = "inner_margin.top", surface = "panel_top" },
+  { path = "inner_margin.top", surface = "toolbar_at_foot" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
@@ -6815,9 +6829,13 @@ leaf    = "toolbar.border.shadow_enabled"
 verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_top" },
+  { path = "shadow.offset", surface = "toolbar_at_foot" },
   { path = "shadow.blur", surface = "panel_top" },
+  { path = "shadow.blur", surface = "toolbar_at_foot" },
   { path = "shadow.spread", surface = "panel_top", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
+  { path = "shadow.spread", surface = "toolbar_at_foot", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "panel_top" },
+  { path = "shadow.color", surface = "toolbar_at_foot" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
@@ -6828,6 +6846,7 @@ note    = "a line stated on the bottom side alone, the edge facing the content, 
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar", when = "the line lies on the bottom side alone" },
   { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
+  { path = "stroke.color", surface = "toolbar_at_foot", when = "the bar's frame draws the stroke on every side" },
 ]
 
 ["toolbar.bar(NONE).stroke.width"]
@@ -6837,6 +6856,7 @@ note    = "a line stated on the bottom side alone, the edge facing the content, 
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the line lies on the bottom side alone, or on no side (0) where the toolbar separator does not take the scope's line (mapping::build::separator_takes); the base style's where the bar's frame draws the stroke" },
   { path = "stroke.width", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
+  { path = "stroke.width", surface = "toolbar_at_foot", when = "the bar's frame draws the stroke on every side" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
@@ -7065,7 +7085,7 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 
 ["toolbar.separator(NONE).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no separator; the colour of the line between two groups of a tool bar, which an application's Separator in the bar draws in the scope's noninteractive.bg_stroke where the panel draws no line of the bar's (mapping::build::separator_takes; review AK, S4); the panel then shows no separator line (NativeThemeUiExt::native_separator_line), and a stated bar height reserves no room for it; where the panel's separator draws the bar's line that line stays the scope's; the showcase draws the separator with its room (demo::tool_separator)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no separator; the colour of the line between two groups of a tool bar, which an application's Separator in the bar draws in the scope's noninteractive.bg_stroke where the panel draws no line of the bar's (mapping::build::separator_takes; kde-more.md K239, K951); the panel then shows no separator line (NativeThemeUiExt::native_separator_line), and a stated bar height reserves no room for it; where the panel's separator draws the bar's line that line stays the scope's; the showcase draws the separator with its room (demo::tool_separator)"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar", when = "the panel draws no line of the bar's: the bar's frame draws its stroke, or the bar states a line on no side (mapping::build::separator_takes)" },
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the separator takes the scope's line where the bar's was another width (mapping::build::separator_takes)" },
@@ -7206,9 +7226,13 @@ sinks   = [
 "panel_right.outer_margin.top"    = "as window.outer_margin.left"
 "panel_right.outer_margin.bottom" = "as window.outer_margin.left"
 "panel_top.outer_margin.left"   = "as window.outer_margin.left"
+"toolbar_at_foot.outer_margin.left"   = "as window.outer_margin.left"
 "panel_top.outer_margin.right"  = "as window.outer_margin.left"
+"toolbar_at_foot.outer_margin.right"  = "as window.outer_margin.left"
 "panel_top.outer_margin.top"    = "as window.outer_margin.left"
+"toolbar_at_foot.outer_margin.top"    = "as window.outer_margin.left"
 "panel_top.outer_margin.bottom" = "as window.outer_margin.left"
+"toolbar_at_foot.outer_margin.bottom" = "as window.outer_margin.left"
 "panel_bottom.outer_margin.left"   = "as window.outer_margin.left"
 "panel_bottom.outer_margin.right"  = "as window.outer_margin.left"
 "panel_bottom.outer_margin.top"    = "as window.outer_margin.left"

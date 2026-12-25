@@ -99,6 +99,9 @@ pub(crate) struct FrameSource {
     pub group_box: SurfaceSource,
     pub sidebar: SurfaceSource,
     pub toolbar: SurfaceSource,
+    /// The toolbar's, its fill the window's where the bar states none
+    /// (`mapping::build::ground_under_foot_bar`).
+    pub toolbar_at_foot: SurfaceSource,
     pub status_bar: SurfaceSource,
     /// Whether a panel framed as the toolbar and as the status bar shows no separator line, in
     /// that order: the frame draws the bar's stated stroke itself
@@ -223,6 +226,7 @@ fn bar_like(base: &egui::Style, s: &SurfaceSource, notes: &mut Vec<Note>) -> egu
 pub(crate) fn lines_drawn(surface: Surface, src: &FrameSource) -> bool {
     match surface {
         Surface::Panel(PanelSide::Top) => src.toolbar.lines.is_some(),
+        Surface::ToolbarAtFoot => src.toolbar_at_foot.lines.is_some(),
         Surface::Panel(PanelSide::Bottom) => src.status_bar.lines.is_some(),
         _ => crate::shadow::carrier::Part::lines_drawn(surface),
     }
@@ -236,7 +240,7 @@ pub(crate) fn lines_drawn(surface: Surface, src: &FrameSource) -> bool {
 pub(crate) fn draws_bar_line(surface: Surface, src: &FrameSource) -> bool {
     let [toolbar, status_bar] = src.bar_lines;
     match surface {
-        Surface::Panel(PanelSide::Top) => toolbar,
+        Surface::Panel(PanelSide::Top) | Surface::ToolbarAtFoot => toolbar,
         Surface::Panel(PanelSide::Bottom) => status_bar,
         _ => false,
     }
@@ -314,6 +318,7 @@ pub(crate) fn surface_frame_from(
         Surface::GroupBox => group_like(base, &src.group_box, notes),
         Surface::Panel(PanelSide::Left | PanelSide::Right) => panel_like(base, &src.sidebar, notes),
         Surface::Panel(PanelSide::Top) => bar_like(base, &src.toolbar, notes),
+        Surface::ToolbarAtFoot => bar_like(base, &src.toolbar_at_foot, notes),
         Surface::Panel(PanelSide::Bottom) => bar_like(base, &src.status_bar, notes),
         // `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`) over `Frame::central_panel`
         // (`frame.rs:191-193`), whose fill carries the base style's `panel_fill`; the inner margin

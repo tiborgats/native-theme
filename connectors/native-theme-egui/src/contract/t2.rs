@@ -793,7 +793,7 @@ fn guarded(
                 window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
             if together && m.rows.contains_key(h) {
                 moved.push(h.clone());
-            } else if !window {
+            } else if !(window && h.starts_with("window.")) {
                 // (a home of the chrome no row holds, the tools area's line, which egui does not
                 // draw, moves with the chrome spliced whole and declares nothing)
                 return Err(format!("`{h}` moved too: {x:?} -> {y:?}"));

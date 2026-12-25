@@ -200,7 +200,9 @@ pub(crate) fn preset_reads(surface: Surface) -> &'static [(&'static str, &'stati
             ),
             ("stroke", "visuals.widgets.noninteractive.bg_stroke"),
         ],
-        Surface::Panel(_) | Surface::CentralPanel => &[("fill", "visuals.panel_fill")],
+        Surface::Panel(_) | Surface::ToolbarAtFoot | Surface::CentralPanel => {
+            &[("fill", "visuals.panel_fill")]
+        }
     }
 }
 

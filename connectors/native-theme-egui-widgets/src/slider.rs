@@ -1075,12 +1075,15 @@ fn qt_keys(
 /// notch up raises the value, one sideways (egui's content moved right) lowers it, each
 /// [`WHEEL_SINGLE_STEPS`] single steps, with Ctrl or Shift one page step; the parts of a notch
 /// add up in single steps (K919: with Ctrl half a notch is 5 and an eighth 1 of the 10 a page
-/// step holds), the value moving by the whole single steps of the sum (a page step that is no
-/// whole number of single steps, which K919 did not measure, moves by those it holds); whether a
+/// step holds), the value moving by the whole single steps of the sum and the part left over
+/// carried to the next notch (a page step that is no whole number of single steps, which K919
+/// did not measure, so moves by the whole single steps it holds, its rest carried); whether a
 /// part left over is kept across Ctrl's press or release is not measured, and it is kept. Only a
-/// wheel's finite lines are taken (the class doc); the wheel moving the slider scrolls nothing
-/// under it, neither in the pass of its notch nor in the passes egui spreads the notch's scroll
-/// over (`egui/src/input_state/wheel_state.rs`) while that scroll lasts.
+/// wheel's finite lines are taken (the class doc), and a sum that is no longer finite starts
+/// again from 0, moving nothing; the wheel moving the slider scrolls nothing under it, neither
+/// in the pass of its notch nor in the passes egui spreads the notch's scroll over
+/// (`egui/src/input_state/wheel_state.rs`) while that scroll lasts, until a wheel turns with
+/// the pointer off the slider, which scrolls as egui's own.
 fn qt_wheel(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -1090,7 +1093,14 @@ fn qt_wheel(
 ) -> f64 {
     let taken = response.id.with("qt-wheel-taken");
     if ui.data(|d| d.get_temp::<bool>(taken)).unwrap_or_default() {
-        if ui.input(|i| i.is_scrolling()) {
+        let wheeled = ui.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::MouseWheel { .. }))
+        });
+        if wheeled && !response.hovered() {
+            ui.data_mut(|d| d.remove::<bool>(taken));
+        } else if ui.input(|i| i.is_scrolling()) {
             ui.ctx()
                 .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
         } else {
@@ -1115,18 +1125,43 @@ fn qt_wheel(
                 )),
                 _ => None,
             })
-            .filter(|(notch, _)| notch.is_finite())
             .collect()
     });
-    if notches.is_empty() {
+    if !notches.iter().any(|(notch, _)| notch.is_finite()) {
         return value;
     }
     let id = response.id.with("qt-wheel");
-    let mut sum = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or_default();
-    let mut value = value;
-    for (notch, paged) in notches {
+    let sum = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or_default();
+    let (value, sum) = wheel_notches(
+        (value, sum),
+        &notches,
+        (steps.single, steps.page),
+        &track.range,
+    );
+    ui.data_mut(|d| {
+        d.insert_temp(id, sum);
+        d.insert_temp(taken, true);
+    });
+    ui.ctx()
+        .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+    value
+}
+
+/// `value` and the part of a single step left over, `sum`, after the wheel's `notches`, each
+/// its lines and whether Ctrl or Shift was held, as [`qt_wheel`] takes them: a notch that is
+/// not finite is passed over, the parts kept; a sum no longer finite starts again from 0,
+/// moving nothing; each notch moves `value` by the whole `single` steps of the sum, kept in
+/// `range`.
+pub(crate) fn wheel_notches(
+    (value, sum): (f64, f64),
+    notches: &[(f64, bool)],
+    (single, page): (f64, f64),
+    range: &RangeInclusive<f64>,
+) -> (f64, f64) {
+    let (mut value, mut sum) = (value, sum);
+    for &(notch, paged) in notches.iter().filter(|(notch, _)| notch.is_finite()) {
         let per_notch = if paged {
-            steps.page / steps.single
+            page / single
         } else {
             WHEEL_SINGLE_STEPS
         };
@@ -1137,15 +1172,9 @@ fn qt_wheel(
         }
         let whole = sum.trunc();
         sum -= whole;
-        value = clamp_to(value + whole * steps.single, &track.range);
+        value = clamp_to(value + whole * single, range);
     }
-    ui.data_mut(|d| {
-        d.insert_temp(id, sum);
-        d.insert_temp(taken, true);
-    });
-    ui.ctx()
-        .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
-    value
+    (value, sum)
 }
 
 /// Declare `id` an AccessKit slider between `min` and `max`, settable, and stepping up or

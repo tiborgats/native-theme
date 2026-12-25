@@ -507,7 +507,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
 /// egui's own, are gone (EM6); the tool bar separator's fill and width are scoped, the toolbar
-/// scope's line where the bar draws none (review AK, S4). Read through
+/// scope's line where the bar draws none (kde-more.md K239, K951). Read through
 /// the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
@@ -1553,7 +1553,7 @@ const HOMES: &[&str] = &[
 /// disabled view, a short header, a submenu, an Enter in an open list and a row's image take,
 /// unmappable, read by the companion crate and the showcase; and the two of a tool bar's
 /// separator, its fill and its width, scoped, the toolbar scope's line where the bar draws none
-/// (review AK, S4); and the window's tools area's fill, scoped, the top panel's under a bar that
+/// (kde-more.md K239, K951); and the window's tools area's fill, scoped, the top panel's under a bar that
 /// paints none (datums-decision §16.4); and the resting
 /// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
 /// the selected tab's; and the eighteen of a side bar's rows (the 0.8.3 spec's E22, K167): their

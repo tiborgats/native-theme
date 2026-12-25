@@ -7570,6 +7570,34 @@ fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() ->
     Ok(())
 }
 
+/// K239, K951: where a bar's frame draws its stated stroke (a line all round the toolbar,
+/// patched over adwaita) and the theme states `toolbar.separator`'s fill (patched too), the
+/// separator takes the toolbar scope's line, its fill the colour and its least width the width,
+/// though the bar states a line of its own (`mapping::build::separator_takes`).
+#[test]
+fn a_framed_bar_with_a_stated_separator_gives_its_scope_the_separators_line() -> TestResult {
+    let theme = patched(
+        Preset::Adwaita,
+        "[[widgets.toolbar.rules]]\nstates = []\nbar.stroke = { width = 1.0, color = \"#ff00ff\" }\n\
+         separator.fill = \"#00ff00\"\nseparator.min_size = [3.0, \"none\"]\n",
+    )?;
+    let r = theme.resolve(&ThemeContext::light());
+    let none = native_theme::WidgetState::NONE;
+    assert!(crate::mapping::build::separator_takes(
+        &r.toolbar.bar(none),
+        &r.toolbar.separator(none)
+    ));
+    let atlas = theme_atlas(&theme)?;
+    let cell = atlas
+        .scheme_in(egui::Theme::Light, true)
+        .cell(Role::Toolbar, RoleVariant::Normal);
+    assert_eq!(
+        cell.visuals.widgets.noninteractive.bg_stroke,
+        egui::Stroke::new(3.0, egui::Color32::from_rgb(0x00, 0xff, 0x00))
+    );
+    Ok(())
+}
+
 /// Datums-decision §15: where a bar's frame draws its stated stroke (a line all round the
 /// toolbar, patched over adwaita), the panel shows no separator line
 /// (`native_separator_line` false) and the toolbar's scope keeps the base style's
@@ -7638,7 +7666,7 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
         .count();
     assert_eq!(outlines, 1, "the bar's outline, the frame's");
     // kde-breeze's toolbar states no line (core round 68) and a separator, whose line the
-    // scope holds, the panel showing none (review AK, S4); with no atlas egui's own
+    // scope holds, the panel showing none (K239, K951); with no atlas egui's own
     for (atlas, want) in [
         (Some(preset_atlas(Preset::KdeBreeze)?), false),
         (None, true),
@@ -7721,7 +7749,44 @@ fn a_tool_bar_that_paints_no_fill_takes_the_colour_under_it() -> TestResult {
     Ok(())
 }
 
-/// Review AK, S4: kde-breeze's tool bar draws no line of its own (K951) and states
+/// K971: a tool bar at the window's foot under kde-breeze, the preset as shipped (its tools
+/// area placed), shows the window's colour, #eff0f1 light and #202326 dark, active and inactive,
+/// with no line at its edge (`Surface::ToolbarAtFoot`), where the top panel shows the tools
+/// area's (K950).
+#[test]
+fn a_tool_bar_at_the_foot_shows_the_windows_colour() -> TestResult {
+    let foot = Surface::ToolbarAtFoot;
+    let top = Surface::Panel(crate::PanelSide::Top);
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let light = egui::Color32::from_rgb(0xef, 0xf0, 0xf1);
+    let dark = egui::Color32::from_rgb(0x20, 0x23, 0x26);
+    for (theme, active, ground) in [
+        (egui::Theme::Light, true, light),
+        (egui::Theme::Light, false, light),
+        (egui::Theme::Dark, true, dark),
+        (egui::Theme::Dark, false, dark),
+    ] {
+        let at = format!("{theme:?}, active {active}");
+        let scheme = atlas.scheme_in(theme, active);
+        let frame = scheme.frame(foot);
+        assert_eq!(frame.fill, ground, "{at}: the window's colour");
+        assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
+        assert!(
+            !scheme.separator_line(foot),
+            "{at}: no separator line at its edge"
+        );
+        if active {
+            assert_ne!(
+                scheme.frame(top).fill,
+                ground,
+                "{at}: the top bar's is another"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// K239, K951: kde-breeze's tool bar draws no line of its own (K951) and states
 /// `toolbar.separator` (K239), so the toolbar scope's `noninteractive.bg_stroke` is that
 /// separator's, its fill and its width 1, and an application's `Separator` in the bar draws it,
 /// the panel showing no separator line; adwaita states no tool bar separator, and its scope's

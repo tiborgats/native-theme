@@ -1116,7 +1116,7 @@ fn bar_edge(
 }
 
 /// The toolbar scope's `noninteractive.bg_stroke`, the line an application's `Separator` in the
-/// bar draws (review AK, S4): `toolbar.separator(NONE)`'s where it takes the line
+/// bar draws (kde-more.md K239, K951): `toolbar.separator(NONE)`'s where it takes the line
 /// ([`separator_takes`]), its fill the colour and its least width `min_size[0]` the width, the
 /// base style's width where that is unstated; else the bar's line ([`bar_edge`]).
 fn toolbar_edge(bar: &PartStyle, separator: &PartStyle, notes: &mut Vec<Note>) -> PanelEdge {
@@ -2478,6 +2478,26 @@ pub(crate) fn ground_under_top_bar(
     }
 }
 
+/// The fill of a tool bar's frame at the window's foot (`Surface::ToolbarAtFoot`) where its bar
+/// paints none, a fill stated `Paint::None`: the window's, `window.frame(normal)`'s fill (K971: a
+/// `QMainWindow`'s bottom tool bar shows the Window colour, active and inactive; the tools area of
+/// K950 lies at the top only); `None` where the bar states a fill of its own or none at all, or
+/// the window states no fill, the frame then as the bar's reads give it.
+pub(crate) fn ground_under_foot_bar(
+    r: &ResolvedTheme,
+    bar: &PartStyle,
+    notes: &mut Vec<Note>,
+) -> Option<Rgba> {
+    if !(bar.stated.contains(PartStated::FILL) && matches!(bar.fill, Paint::None)) {
+        return None;
+    }
+    fill(
+        &r.window.frame(WindowState::default()),
+        "window.frame(normal).fill",
+        notes,
+    )
+}
+
 /// The eight homes [`surface`] names, of the part whose path is `$p`.
 macro_rules! homes {
     ($p:literal) => {
@@ -2546,6 +2566,14 @@ pub(crate) fn frame_source(
             let bar = r.toolbar.bar(S::NONE);
             let mut toolbar = bar_surface(&bar, homes!("toolbar.bar(NONE)"), Facing::Bottom, notes);
             if let Some(ground) = ground_under_top_bar(r, &bar, notes) {
+                toolbar.fill = Some(ground);
+            }
+            toolbar
+        },
+        toolbar_at_foot: {
+            let bar = r.toolbar.bar(S::NONE);
+            let mut toolbar = bar_surface(&bar, homes!("toolbar.bar(NONE)"), Facing::Bottom, notes);
+            if let Some(ground) = ground_under_foot_bar(r, &bar, notes) {
                 toolbar.fill = Some(ground);
             }
             toolbar

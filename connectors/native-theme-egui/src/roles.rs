@@ -192,6 +192,13 @@ pub enum Surface {
     /// related controls. Its inner margin is the content's room on all four sides; the `group_box`
     /// of `native-theme-egui-widgets` lays a title in it as the theme states.
     GroupBox,
+    /// `Panel::bottom(..).frame(..)` of a tool bar at the window's foot: `toolbar.bar(NONE)` as
+    /// [`Surface::Panel`]`(`[`PanelSide::Top`]`)` frames it, but where the bar states its fill
+    /// `Paint::None` the panel shows the window's own colour, `window.frame(normal)`'s fill (a
+    /// bottom tool bar under kde-breeze, kde-more.md K971: #eff0f1 light, #202326 dark): the
+    /// tools area a placement states (K950) lies at the top only. `Panel(Bottom)` stays the
+    /// status bar's frame.
+    ToolbarAtFoot,
 }
 
 /// Which side a `Panel` is anchored to. Exhaustive on purpose: four sides is a closed fact of
@@ -351,7 +358,7 @@ impl RoleVariant {
 }
 
 /// Every `Surface`, panel sides expanded, in the order of `Surface::key`'s list (spec §4.4).
-pub(crate) const SURFACES: [Surface; 12] = [
+pub(crate) const SURFACES: [Surface; 13] = [
     Surface::Window,
     Surface::WindowTitleBar,
     Surface::Dialog,
@@ -364,10 +371,11 @@ pub(crate) const SURFACES: [Surface; 12] = [
     Surface::Panel(PanelSide::Bottom),
     Surface::CentralPanel,
     Surface::GroupBox,
+    Surface::ToolbarAtFoot,
 ];
 
 impl Surface {
-    /// Every surface known to this build, panel sides expanded — 12 entries.
+    /// Every surface known to this build, panel sides expanded — 13 entries.
     #[must_use]
     pub fn all() -> &'static [Self] {
         &SURFACES
@@ -376,7 +384,7 @@ impl Surface {
     /// The stable identifier a `mapping.toml` sink's `surface` names (spec §13.1), one per entry
     /// of [`Surface::all`]: `"window"`, `"window_title_bar"`, `"dialog"`, `"popover"`,
     /// `"tooltip"`, `"card"`, `"panel_left"`, `"panel_right"`, `"panel_top"`,
-    /// `"panel_bottom"`, `"central_panel"`, `"group_box"`.
+    /// `"panel_bottom"`, `"central_panel"`, `"group_box"`, `"toolbar_at_foot"`.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -392,6 +400,7 @@ impl Surface {
             Self::Panel(PanelSide::Bottom) => "panel_bottom",
             Self::CentralPanel => "central_panel",
             Self::GroupBox => "group_box",
+            Self::ToolbarAtFoot => "toolbar_at_foot",
         }
     }
 
@@ -410,6 +419,7 @@ impl Surface {
             Self::Panel(PanelSide::Bottom) => 9,
             Self::CentralPanel => 10,
             Self::GroupBox => 11,
+            Self::ToolbarAtFoot => 12,
         }
     }
 }
@@ -594,9 +604,9 @@ mod tests {
         }
     }
 
-    /// §4.4: twelve surfaces, panel sides expanded, with the twelve keys of `Surface::key`.
+    /// §4.4: thirteen surfaces, panel sides expanded, with the thirteen keys of `Surface::key`.
     #[test]
-    fn surfaces_are_twelve_with_distinct_keys_and_stable_indices() {
+    fn surfaces_are_thirteen_with_distinct_keys_and_stable_indices() {
         let keys: Vec<&str> = Surface::all().iter().map(|s| s.key()).collect();
         assert_eq!(
             keys,
@@ -612,7 +622,8 @@ mod tests {
                 "panel_top",
                 "panel_bottom",
                 "central_panel",
-                "group_box"
+                "group_box",
+                "toolbar_at_foot"
             ]
         );
         for (i, s) in Surface::all().iter().enumerate() {

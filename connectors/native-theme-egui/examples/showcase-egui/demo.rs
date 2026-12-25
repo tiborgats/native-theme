@@ -476,10 +476,14 @@ pub(crate) fn tools_area_shapes(
     let line = bottom.map(|line| {
         let s = native_theme_egui::pixels::device_scale(pixels_per_point);
         // the device rows the model states at the scales measured (K950, K951, K1016: on row 0
-        // rows 0 and 1 at 2); elsewhere K721's rule R: the device rows whose centre lies in
-        // (s (y0 − 1/2), s (y1 − 1/2)], the line from logical y0 to y1, y0 and its width
+        // rows 0 and 1 at 2), counted from the window's top; elsewhere K721's rule R: the
+        // device rows whose centre lies in (s (y0 − 1/2), s (y1 − 1/2)], the line from logical
+        // y0 to y1, y0 and its width
         let (first, past) = match placement.line_device_rows(foot, pixels_per_point) {
-            Some([first, last]) => (f64::from(first), f64::from(last) + 1.0),
+            Some([first, last]) => {
+                let top = s * f64::from(window.top());
+                (top + f64::from(first), top + f64::from(last) + 1.0)
+            }
             None => {
                 let y0 = f64::from(row);
                 let y1 = y0 + f64::from(line.width);

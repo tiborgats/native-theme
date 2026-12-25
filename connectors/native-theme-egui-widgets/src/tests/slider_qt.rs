@@ -150,6 +150,78 @@ fn under_qslider_a_part_of_a_paged_notch_moves_its_single_steps() {
     );
 }
 
+/// A wheel delta that is not finite is not taken: half a notch, a NaN one and half a notch move
+/// three single steps, the first half's left-over part kept past the NaN one (egui's own input
+/// panics on a NaN wheel delta before a widget sees it, so the steps are asked directly); and a
+/// paged notch whose sum is no longer finite (a page step of 1e300 single steps of 1e-300)
+/// starts the sum again and moves nothing, a notch after it three single steps.
+#[test]
+fn under_qslider_a_wheel_that_is_not_finite_moves_nothing() {
+    let none = egui::Modifiers::NONE;
+    let notches = [(0.5, false), (f64::NAN, false), (0.5, false)];
+    let (value, sum) =
+        crate::slider::wheel_notches((50.0, 0.0), &notches, (1.0, 10.0), &(0.0..=100.0));
+    assert_eq!((value, sum), (53.0, 0.0));
+    let mut huge = Rig::new(breeze(), |s| s.single_step(1e-300).page_step(1e300));
+    assert_eq!(
+        huge.wheel(egui::vec2(0.0, 1.0), egui::Modifiers::CTRL),
+        50.0
+    );
+    let after = huge.wheel(egui::vec2(0.0, 1.0), none);
+    assert!(
+        (after - 50.0).abs() < 1e-9,
+        "the sum started again: {after}"
+    );
+}
+
+/// A wheel turned with the pointer off the slider, after a notch over it, scrolls the area round
+/// it as egui's own wheel does, though the notch's scroll still lasts.
+#[test]
+fn under_qslider_a_wheel_off_the_slider_scrolls_again() {
+    let ctx = breeze();
+    let mut value = 50.0;
+    let mut frame = |events: Vec<egui::Event>, time: f64| {
+        let input = egui::RawInput {
+            events,
+            time: Some(time),
+            focused: true,
+            ..Default::default()
+        };
+        let mut seen = (0.0_f32, egui::Rect::NOTHING);
+        let _ = pass(&ctx, input, |ui| {
+            let out = egui::ScrollArea::vertical()
+                .max_height(60.0)
+                .show(ui, |ui| {
+                    let r = ui.add(Slider::new(&mut value, 0.0..=100.0));
+                    ui.add_space(400.0);
+                    r
+                });
+            seen = (out.state.clamped_offset().y, out.inner.rect);
+        });
+        seen
+    };
+    let notch = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -1.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let slider = frame(Vec::new(), 0.0).1;
+    frame(
+        vec![egui::Event::PointerMoved(slider.center()), notch.clone()],
+        0.016,
+    );
+    let off = egui::pos2(slider.center().x, slider.bottom() + 20.0);
+    frame(vec![egui::Event::PointerMoved(off), notch], 0.032);
+    let mut most = 0.0_f32;
+    for n in 3..60 {
+        most = most.max(frame(Vec::new(), 0.016 * f64::from(n)).0);
+    }
+    assert!(most > 0.0, "the area scrolled {most}");
+    assert_eq!(value, 47.0, "the notch over the slider moved it");
+}
+
 /// The notch that moves the slider scrolls nothing under it: egui spreads a notch's scroll over
 /// the passes after its event (`egui/src/input_state/wheel_state.rs`), and an enclosing
 /// `ScrollArea` stays where it was in each of them; under none (adwaita) the area scrolls.

@@ -286,7 +286,10 @@ reaches is then shown a frame later where the passes run out.
   state (`Normal`, `Selected`, `Disabled`, `SelectedDisabled`).
 - **`Surface`** — precompiled `egui::Frame`s (`Window`, `Dialog`, `Card`,
   `GroupBox`, `Popover`, `Tooltip`, `Panel(PanelSide)`, …) via
-  `ui.native_frame(surface)`. A group box with its title where the theme lays
+  `ui.native_frame(surface)`. `Panel(Top)` is the tool bar's and
+  `Panel(Bottom)` the status bar's; a tool bar at the window's foot takes
+  `ToolbarAtFoot`, which shows the window's colour where the bar paints no
+  fill. A group box with its title where the theme lays
   it is the `group_box` of
   [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md).
 - **`Area`-based containers** (`Window`, `Modal`, `Popup`, menus, `ComboBox`)
@@ -820,7 +823,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `.show_separator_line(ui.native_separator_line(surface))`, so the line is
   drawn once; the bar's scope keeps the base style's
   `noninteractive.bg_stroke`, so a `Separator` or a group in the bar keeps its
-  line. On a window's, dialog's,
+  line. Where the theme states `toolbar.separator`'s fill and the toolbar
+  draws no line of its own (kde-breeze's, kde-more.md K239, K951) or its
+  frame draws its stroke, the toolbar's scope takes that separator's line
+  instead, its fill and its least width, and
+  `ui.native_separator_line(surface)` is false: a `Separator` in the bar draws
+  the tool bar separator's line, and an application's `Panel` that does not
+  ask `native_separator_line` draws that line under the bar too. On a window's, dialog's,
   popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
   whose corners between two differing sides are square, the install plugin
   draws each side's line, held in the frame's inner margin. Any other

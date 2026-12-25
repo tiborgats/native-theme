@@ -1335,7 +1335,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     // a bar whose frame draws its stated stroke (`mapping::build::bar_frame_draws`): the bar's
     // part, by its scope or its frame
     let bar = match (scope, surface) {
-        (Some("toolbar"), None) | (None, Some("panel_top")) => {
+        (Some("toolbar"), None) | (None, Some("panel_top" | "toolbar_at_foot")) => {
             Some(("toolbar", r.toolbar.bar(S::NONE)))
         }
         (Some("status_bar"), None) | (None, Some("panel_bottom")) => {
@@ -1366,6 +1366,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // (`mapping::build::ground_under_top_bar`, datums-decision §16.4), else the bar's ----
         (None, _, Some("panel_top"), "fill") => {
             match crate::mapping::build::ground_under_top_bar(
+                r,
+                &r.toolbar.bar(S::NONE),
+                &mut Vec::new(),
+            ) {
+                Some(ground) => Some(c32(convert::to_color32(ground))),
+                None => converted(at_home(c, "toolbar.bar(NONE).fill")?, sink, inherited)?,
+            }
+        }
+        // ---- a tool bar's at the foot: the window's where its bar paints none
+        // (`mapping::build::ground_under_foot_bar`, K971), else the bar's ----
+        (None, _, Some("toolbar_at_foot"), "fill") => {
+            match crate::mapping::build::ground_under_foot_bar(
                 r,
                 &r.toolbar.bar(S::NONE),
                 &mut Vec::new(),
@@ -1836,7 +1848,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             _,
             Some(
                 owner @ ("card" | "group_box" | "panel_left" | "panel_right" | "panel_top"
-                | "panel_bottom"),
+                | "toolbar_at_foot" | "panel_bottom"),
             ),
             p,
         ) if p.starts_with("shadow.") => {
@@ -1844,7 +1856,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "card" => r.card.container(S::NONE),
                 "group_box" => r.group_box.container(S::NONE),
                 "panel_left" | "panel_right" => r.sidebar.container(S::NONE),
-                "panel_top" => r.toolbar.bar(S::NONE),
+                "panel_top" | "toolbar_at_foot" => r.toolbar.bar(S::NONE),
                 _ => r.status_bar.bar.clone(),
             };
             let surface = surface_by_key(owner);

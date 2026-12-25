@@ -62,7 +62,7 @@ impl Part {
             Surface::Tooltip => Self::Tooltip,
             Surface::Card => Self::Card,
             Surface::Panel(PanelSide::Left | PanelSide::Right) => Self::Sidebar,
-            Surface::Panel(PanelSide::Top) => Self::Toolbar,
+            Surface::Panel(PanelSide::Top) | Surface::ToolbarAtFoot => Self::Toolbar,
             Surface::Panel(PanelSide::Bottom) => Self::StatusBar,
             Surface::CentralPanel => Self::CentralPanel,
             Surface::GroupBox => Self::GroupBox,

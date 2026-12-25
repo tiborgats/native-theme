@@ -82,7 +82,7 @@ pub(crate) fn egui_preset(surface: Surface, base: &egui::Style) -> egui::Frame {
         Surface::Window | Surface::WindowTitleBar => egui::Frame::window(base),
         Surface::Dialog | Surface::Popover | Surface::Tooltip => egui::Frame::popup(base),
         Surface::Card | Surface::GroupBox => egui::Frame::group(base),
-        Surface::Panel(_) => egui::Frame::side_top_panel(base),
+        Surface::Panel(_) | Surface::ToolbarAtFoot => egui::Frame::side_top_panel(base),
         Surface::CentralPanel => egui::Frame::central_panel(base),
     }
 }
@@ -160,7 +160,7 @@ pub(crate) fn compile_from(
             selected_disabled.unwrap_or(disabled),
         ];
     }
-    let mut frames = [egui::Frame::NONE; 12];
+    let mut frames = [egui::Frame::NONE; 13];
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
         let mut frame =
             frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
@@ -176,7 +176,7 @@ pub(crate) fn compile_from(
         );
         *slot = frame;
     }
-    let mut bar_lines = [false; 12];
+    let mut bar_lines = [false; 13];
     for (slot, surface) in bar_lines.iter_mut().zip(Surface::all()) {
         *slot = frames::draws_bar_line(*surface, &src.frames);
     }
