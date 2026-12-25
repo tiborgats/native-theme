@@ -1884,12 +1884,36 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().list(ListPatch::new().grid_width(1.0)))
 }
 
-a_patch_states! {
-    /// `tab.layout` (K249, K813, K815): the tabs' gap alone states no layout.
-    a_patch_states_the_tab_layout:
-    tab.layout = crate::widgets::TabLayout::QTabBar;
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().layout(crate::widgets::TabLayout::QTabBar)))
+/// `tab.layout`: kde-breeze (K249, K813, K815) and adwaita (GN-46, GN-77 to GN-80) state it, no
+/// other preset; a patch over a preset that states none states it, and the tabs' gap alone states
+/// none.
+#[test]
+fn a_patch_states_the_tab_layout() {
+    use crate::widgets::TabLayout;
+    assert_eq!(patched([]).tab.layout, Some(TabLayout::QTabBar));
+    for &preset in Preset::ALL {
+        let layout = Theme::preset(preset).resolve_current().tab.layout;
+        let stated = matches!(preset, Preset::KdeBreeze | Preset::Adwaita);
+        assert_eq!(layout.is_some(), stated, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .tab
+            .layout
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0))
+        )),
+        None
+    );
+    for layout in [TabLayout::QTabBar, TabLayout::GtkNotebook] {
+        let stating = widgets(WidgetPatchMap::new().tab(TabPatch::new().layout(layout)));
+        assert_eq!(windows(stating), Some(layout));
+    }
 }
 
 a_patch_states! {

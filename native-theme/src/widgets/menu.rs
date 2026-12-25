@@ -87,17 +87,17 @@ pub enum MenuInteraction {
     /// the menu's height less the scroller's, or starts at the scroller's
     /// height, so its last or first margin's worth of pixels
     /// (`PM_MenuVMargin`, 4) stays under the scroller, which lies from the
-    /// margin to the margin plus its height. The first step is 24 at 1 and
-    /// 5 at 2 down, 1 at 1 and 11 at 2 up (K1005, amended); a wheel notch
+    /// margin to the margin plus its height. In K1005's menu (60 items at
+    /// (100, 40) on a screen 600 high) the first step is 24 at 1 and 5 at 2
+    /// down, 1 at 1 and 11 at 2 up (K1005, amended); a wheel notch
     /// and Down past the last item shown scroll the same way, a key's
     /// reveal stopping at the same line. Home makes the first item current
     /// and scrolls to the top, End the last and scrolls to the end, from
     /// any current item or none (K1092). Page Down makes current the item
-    /// under the bottom scroller's first row (the menu's height less the
-    /// scroller's), whatever item was current, and scrolls that item's top
-    /// to the scroller's height from the top, or to 0 where the menu had not
-    /// scrolled yet; Page Up the mirror, the item under the top scroller's
-    /// last row (the scroller's height less 1) current and its bottom
+    /// under row H − 10 (H the menu's height), whatever item was current,
+    /// and scrolls that item's top to the scroller's height from the top,
+    /// or to 0 where the menu had not scrolled yet; Page Up the mirror, the
+    /// item under row 9 current and its bottom
     /// scrolled to the menu's height less the scroller's, or to the
     /// menu's height where the menu was at its end; each scroll stops at the
     /// menu's end, and where that item is already current only the menu

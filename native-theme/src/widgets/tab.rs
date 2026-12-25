@@ -135,6 +135,39 @@ pub enum TabLayout {
     /// scales below 0.75, and a bar alone (with no pages under it) below 1
     /// (K1008 read a `QTabWidget`'s bar).
     QTabBar,
+    /// GTK 4's `GtkNotebook` with its tabs above its pages, as libadwaita
+    /// 1.10 styles it (gnome-black-box.md, the GNOME black-box rows GN-46
+    /// and GN-77 to GN-80, light and dark, both directions).
+    ///
+    /// * **The line** is the bottom side of the `bar`'s stroke, on the bar's
+    ///   last row, taking no room: the bar is as high as its tabs, and the
+    ///   tabs stand over the line's row (GN-46: the bar and its tabs 37 high,
+    ///   the line on the 37th row). It is drawn before the tabs, so it shows
+    ///   under a tab that states no fill and beside the tabs, a translucent
+    ///   hover fill and a translucent line show it through, and an opaque
+    ///   indicator covers it (GN-78: the selected tab's accent line).
+    /// * **The tabs' places**: as many as fit, from the bar's padding at its
+    ///   leading end, [`item_gap`](TabWidget::item_gap) apart, the rest of
+    ///   the bar left free at the trailing end (GN-80).
+    /// * **The overflow**: tabs that do not fit are not elided, and no menu
+    ///   button is shown. One scroll button
+    ///   ([`scroll_button`](TabWidget::scroll_button)) stands at each end of
+    ///   the bar, the bar's full height, reaching 1 past the bar's end over
+    ///   the frame's side line where the bar is framed; the one at the
+    ///   leading end scrolls back, the one at the trailing end forward, and
+    ///   the one whose end the strip has reached is disabled. Each
+    ///   [`scroll_arrow`](TabWidget::scroll_arrow) points to its own end, in
+    ///   both directions. Between the buttons only whole tabs show, as many
+    ///   as fit at their own widths with `item_gap` between them, widened to
+    ///   share what is left of the room; the first and the last shown run 1
+    ///   under the buttons, and the bar's padding is not laid at an end that
+    ///   has a button (GN-77's dumps: 358 between the frame's lines, buttons
+    ///   32 wide, four tabs shown at text scale 1, each widened by 6 at the
+    ///   strip's start and by 1, 2, 2 and 2 at its end; two at text scale 2).
+    ///
+    /// Not measured: the scrolling's motion; a hover on a disabled button; a
+    /// bar with its tabs at the side or below.
+    GtkNotebook,
 }
 
 /// A tab bar and its tabs. The current tab is queried with `SELECTED`.
