@@ -5364,6 +5364,60 @@ fn where_the_theme_states_qts_sections_the_rest_is_shared_in_whole_pixels() {
     );
 }
 
+/// kde-more.md K1087: where the theme states Qt's header sections, a column 100 wide whose
+/// handle is pressed at x₀, the line's middle − 0.5, the middle and + 0.5, and dragged from left
+/// to right by k device pixels (1 to 12) at 0.75 is 100 + r(x) − r(x₀) wide, `r(v)` being
+/// `floor(v + 0.5)` and x the pointer's logical x: never between whole pixels, and a device
+/// pixel moves it by 1 or 2. The drag is first taken past egui's click distance and brought back,
+/// which egui needs to tell it from a click.
+#[test]
+fn where_the_theme_states_qts_sections_a_dragged_edge_follows_whole_pixels() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let s = 0.75_f32;
+    let column = tables::Column::initial(100.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let r = |v: f32| (v + 0.5).floor();
+    for start in [-0.5_f32, 0.0, 0.5] {
+        let mut steps = Vec::new();
+        for k in 1..=12_u8 {
+            let table = Mirrored::read(Direction::Ltr, [column, other]);
+            table.ctx.set_pixels_per_point(s);
+            for _ in 0..3 {
+                let _ = table.titles(idle());
+            }
+            let ([first, second], rest) = table.laid(idle());
+            assert_eq!(rest.first().copied(), Some(100.0), "at rest");
+            let from = egui::pos2(
+                0.5 * (first.right() + second.left()) + start,
+                first.center().y,
+            );
+            let to = from + egui::vec2(f32::from(k) / s, 0.0);
+            let _ = table.titles(moved(from));
+            let _ = table.titles(pointer(from, true));
+            let _ = table.titles(moved(from + egui::vec2(20.0, 0.0)));
+            let _ = table.titles(moved(to));
+            let (_, held) = table.laid(idle());
+            let _ = table.titles(pointer(to, false));
+            let width = held.first().copied().ok_or("a width")?;
+            let case = format!("from {from:?}, {k} device pixels");
+            assert_eq!(width, 100.0 + r(to.x) - r(from.x), "{case}");
+            steps.push(width);
+        }
+        let moves: Vec<f32> = std::iter::once(100.0)
+            .chain(steps.iter().copied())
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .collect();
+        assert!(
+            moves.iter().all(|m| *m == 1.0 || *m == 2.0),
+            "{start}: {steps:?}"
+        );
+        assert!(moves.contains(&2.0), "{start}: {steps:?}");
+    }
+    Ok(())
+}
+
 /// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four
 /// passes: its titles and the columns' inner widths, in the application's order.
 fn settled(

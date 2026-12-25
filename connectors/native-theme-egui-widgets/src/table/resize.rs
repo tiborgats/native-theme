@@ -62,9 +62,19 @@ struct Drag {
 
 /// The width the drag `drag` gives its column with the pointer at `x`: as wide as at the drag's
 /// start and as much wider as the pointer went toward the column's far side since the press,
-/// from right to left (`rtl`) left of where it was pressed, from left to right right of it.
-fn dragged(drag: Drag, x: f32, rtl: bool) -> f32 {
-    let moved = if rtl { drag.from - x } else { x - drag.from };
+/// from right to left (`rtl`) left of where it was pressed, from left to right right of it;
+/// from left to right where the theme states Qt's sections (`qt`, [`Sizes::qt`]) by the whole
+/// logical pixels the pointer's place went over, as Qt's `QHeaderView` takes it: the size at the
+/// press plus `r(x) − r(x₀)`, `r(v)` being `floor(v + 0.5)` (kde-more.md K1087, 36 of 36 moves
+/// at every scale and start: below scale 1 a device pixel moves the edge by 1 or 2). Right to
+/// left Qt's is not measured: egui_extras' own, mirrored.
+fn dragged(drag: Drag, x: f32, rtl: bool, qt: bool) -> f32 {
+    let whole = |v: f32| (v + 0.5).floor();
+    let moved = match (rtl, qt) {
+        (true, _) => drag.from - x,
+        (false, true) => whole(x) - whole(drag.from),
+        (false, false) => x - drag.from,
+    };
     drag.width + moved
 }
 
@@ -132,8 +142,9 @@ pub(super) struct Sizes {
     /// Whether the theme lays the columns as Qt's `QHeaderView` lays its sections
     /// (`list.header_line_placement` `AliasedClipped`, kde-more.md K1085), as this pass takes
     /// it ([`Sizes::qt_sections`]): the table then keeps the widths from left to right too
-    /// ([`Sizes::owns`]), and the room the others leave is shared out in whole logical pixels
-    /// ([`stretched`]).
+    /// ([`Sizes::owns`]), the room the others leave is shared out in whole logical pixels
+    /// ([`stretched`]), and from left to right a handle's drag follows the pointer's whole
+    /// logical pixels ([`dragged`], K1087).
     qt: bool,
 }
 
@@ -392,7 +403,7 @@ impl Sizes {
                         },
                     };
                     self.drag = Some(drag);
-                    let wider = dragged(drag, pointer.x, rtl);
+                    let wider = dragged(drag, pointer.x, rtl, self.qt);
                     used.map_or(wider, |used| wider.max(used - MAX_SHRINKAGE_PER_FRAME))
                 }
                 (true, None) => width,
@@ -933,7 +944,38 @@ mod tests {
 
 #[cfg(test)]
 mod sections {
-    use super::{Column, Own, Sizes, stretched};
+    use super::{Column, Drag, Own, Sizes, dragged, stretched};
+
+    /// kde-more.md K1087: a section 100 wide, its edge dragged from left to right by k device
+    /// pixels from x₀ = the edge − 0.5, the edge and the edge + 0.5, is 100 + r(x) − r(x₀): at
+    /// 0.75 one device pixel moves it by 1 or 2 logical pixels, at 1 by one. Where the theme does
+    /// not state Qt's sections, egui_extras' own, by the pointer's move as it is; from right to
+    /// left, not measured, the same mirrored.
+    #[test]
+    fn a_dragged_edge_follows_the_pointers_whole_pixels() {
+        let at = |from: f32| Drag {
+            column: 0,
+            width: 100.0,
+            from,
+        };
+        let s = 0.75_f32;
+        let sizes = |from: f32| -> Vec<f32> {
+            (1..=4_u8)
+                .map(|k| dragged(at(from), from + f32::from(k) / s, false, true))
+                .collect()
+        };
+        assert_eq!(sizes(100.0), vec![101.0, 103.0, 104.0, 105.0]);
+        assert_eq!(sizes(99.5), vec![101.0, 102.0, 104.0, 105.0]);
+        assert_eq!(sizes(100.5), vec![101.0, 102.0, 104.0, 105.0]);
+        for k in 1..=12_u8 {
+            let x = 100.0 + f32::from(k);
+            assert_eq!(dragged(at(100.0), x, false, true), x, "at 1, {k}");
+        }
+        let x = 100.0 + 1.0 / s;
+        assert_eq!(dragged(at(100.0), x, false, false), 100.0 + (x - 100.0));
+        let x = 100.0 - 1.0 / s;
+        assert_eq!(dragged(at(100.0), x, true, true), 100.0 + (100.0 - x));
+    }
 
     /// Qt's `QHeaderView` shares the room the other sections leave among its stretching ones in
     /// whole logical pixels, the remainder one more pixel each to the first in logical order
