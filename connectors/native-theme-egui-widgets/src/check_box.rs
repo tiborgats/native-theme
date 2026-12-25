@@ -366,9 +366,19 @@ fn add_box(
         parts.push("mark", square);
     }
     let label_left = box_rect.right() + style.atom_layout.gap;
+    // the label's rows as egui painted them, its galleys' boxes; the row's inside where it
+    // painted none
+    let mut words_box: Option<egui::Rect> = None;
+    text::each_shape(ui, first, |shape| {
+        if let egui::Shape::Text(line) = shape {
+            let drawn = line.galley.rect.translate(line.pos.to_vec2());
+            words_box = Some(words_box.map_or(drawn, |w| w.union(drawn)));
+        }
+    });
+    let rows = words_box.map_or(inner.y_range(), |w| w.y_range());
     parts.push(
         "label",
-        egui::Rect::from_x_y_ranges(label_left..=contents.right(), inner.y_range()),
+        egui::Rect::from_x_y_ranges(label_left..=contents.right(), rows),
     );
     // the focus line under the label: its one row's box, or all its rows'
     let row = ui.fonts_mut(|f| f.row_height(&style.atom_layout.text_style.font_id));

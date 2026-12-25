@@ -1905,10 +1905,13 @@ fn view_state(ui: &egui::Ui) -> NtState {
 /// The frame a list of `variant` draws, of the installed 0.8.0 theme `r`:
 /// `list.container(view)`'s fill, stroke and corners, each where the theme states it, else
 /// egui's own, a frame with none (`Frame::NONE`), and all of them without an installed 0.8.0
-/// theme; no padding of its own (a row pads its text). With it, the radius of its inside, its
-/// corners' radius less its stroke's width (egui lays a frame's content inside its stroke, and
-/// the frame has no margin), none where that is not a positive length; a pill's inside is a
-/// pill, the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
+/// theme; `list.container(view)`'s padding on each side the theme states it, the room between
+/// the line and the rows (kde-breeze's blank pixel, kde.md D42: a framed view's rows start 2
+/// in, kde-more.md K267), egui's own frame's none on a side it leaves unstated (a row pads its
+/// text). With it, the radius of the inside of its line, its corners' radius less its stroke's
+/// width (egui lays a frame's content inside its stroke), none where that is not a positive
+/// length, the caller taking the padding off as `table::Table` does; a pill's inside is a pill,
+/// the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
 pub(crate) fn list_frame(
     r: Option<&ResolvedTheme>,
     variant: ListVariant,
@@ -1929,6 +1932,11 @@ pub(crate) fn list_frame(
     }
     let radius = native_theme_egui::radius_of(&part).unwrap_or(own);
     frame = frame.corner_radius(to_corner_radius(frame.corner_radius, radius));
+    let padding = native_theme_egui::padding_of(&part);
+    frame = frame.inner_margin(native_theme_egui::convert::to_margin(
+        frame.inner_margin,
+        padding,
+    ));
     let pill = part.stated.contains(PartStated::CORNERS)
         && matches!(part.corners.radius, native_theme::CornerRadius::Pill);
     if pill {
@@ -2385,7 +2393,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                 [padding.y, padding.x, padding.y, padding.x],
                 0.0,
             );
-            let (frame, inner_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
+            let (frame, line_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
+            // the rows inside the frame's padding too, rounded by the radius less it, as
+            // `table::Table` rounds its corners
+            let padded = frame.inner_margin;
+            let inner_radius = (line_radius - f32::from(padded.top.max(padded.left))).max(0.0);
             let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
             let visible = row_height * LIST_VISIBLE as f32;
             frame
@@ -3127,6 +3139,14 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             ui.set_max_width(BASIC_WIDE);
             let lines = ui.visuals().table;
             let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
+            // A box with the line egui_extras draws under it, in the gap below it, as Qt counts a
+            // cell's grid line in its height (kde-more.md K152: 30, the cell 29 and the line 1;
+            // K818): the header's line, and the line between a row and the next; the last row
+            // has none under it (`StripLayout::add_row_line`).
+            let with_line = |rect: egui::Rect, line: egui::Stroke| {
+                let below = if line.is_empty() { 0.0 } else { line.width };
+                egui::Rect::from_min_max(rect.min, rect.max + egui::vec2(0.0, below))
+            };
             ui.scope(|ui| {
                 Table::new(ui).show(|builder, look| {
                     overrun.set(look.header_overrun());
@@ -3149,7 +3169,7 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                 };
                                 let title = look.title(header, text, None);
                                 list.record(reg, &title, "table header");
-                                let cell = title.rect;
+                                let cell = with_line(title.rect, lines.header_stroke);
                                 whole = Some(whole.map_or(cell, |w| w.union(cell)));
                                 places.push((id.to_string(), cell));
                             });
@@ -3174,7 +3194,13 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                         });
                                     });
                                     let id = format!("basic.table.row_{}", i.saturating_add(1));
-                                    places.push((id, row.rect));
+                                    let last = i.saturating_add(1) == TABLE_ROWS.len();
+                                    let line = if last {
+                                        egui::Stroke::NONE
+                                    } else {
+                                        lines.row_stroke
+                                    };
+                                    places.push((id, with_line(row.rect, line)));
                                 });
                             }
                         });

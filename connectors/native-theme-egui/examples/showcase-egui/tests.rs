@@ -8993,6 +8993,78 @@ fn the_basic_list_rows_are_the_stated_text_line_and_padding() {
     }
 }
 
+/// The Basic list's rows inside `list.container`'s padding as well as its line: under kde-breeze
+/// a framed view's first row starts 2 in from the frame's outer edge, its line and the blank
+/// pixel after it (kde.md D42; kde-more.md K267: the cell of row 0 at x 2, y 2 of the view), the
+/// frame 1 + 1 + 3 x 24 + 1 + 1 = 76 high, and the scroll bar ends 2 inside the frame's right
+/// edge; under adwaita, which states no padding, the rows start 1 in, after the line alone.
+#[test]
+fn the_basic_list_rows_lie_inside_the_frames_padding() {
+    for (preset, inset) in [("kde-breeze", 2.0), ("adwaita", 1.0)] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let frame = place_of(&harness, "basic.list.frame");
+        let row = place_of(&harness, "basic.list.row_1");
+        assert_eq!(
+            row.min - frame.min,
+            egui::vec2(inset, inset),
+            "{preset}: {row:?} in {frame:?}"
+        );
+        if preset == "kde-breeze" {
+            assert_eq!(frame.height(), 76.0, "{preset}: the frame {frame:?}");
+            let bar = place_of(&harness, "basic.list.scrollbar");
+            assert_eq!(
+                frame.right() - bar.right(),
+                inset,
+                "{preset}: the bar {bar:?}"
+            );
+            assert_eq!(row.right(), bar.left(), "{preset}: the row ends at the bar");
+        }
+    }
+}
+
+/// The Basic table's header and rows under kde-breeze are placed with the line egui_extras
+/// draws under each, as Qt counts a cell's grid line in its height (kde-more.md K152: 30, the
+/// cell 29 and the line 1): the header and the first row 30 high, the last row, which has no
+/// line under it, 29.
+#[test]
+fn the_basic_table_rows_are_placed_with_the_line_under_them() {
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    for (id, high) in [
+        ("basic.table.header", 30.0),
+        ("basic.table.header.name", 30.0),
+        ("basic.table.header.size", 30.0),
+        ("basic.table.row_1", 30.0),
+        ("basic.table.row_2", 29.0),
+    ] {
+        let place = place_of(&harness, id);
+        assert_eq!(place.height(), high, "{id}: {place:?}");
+    }
+    let header = place_of(&harness, "basic.table.header");
+    let row = place_of(&harness, "basic.table.row_1");
+    assert_eq!(
+        row.top(),
+        header.bottom(),
+        "the first row right under the header's line"
+    );
+}
+
+/// The Basic check boxes' labels are placed as egui paints their text, one line box centred in
+/// the row, not the row's whole height: under adwaita, whose 20 px box makes the row taller than
+/// the 17.75 line box, the label is less high than its row and centred in it to half a point.
+#[test]
+fn the_basic_checkbox_labels_are_their_text() {
+    let harness = open_page_under(Page::Basic, egui::Theme::Dark, "adwaita");
+    for id in ["unchecked", "checked", "disabled"] {
+        let row = place_of(&harness, &format!("basic.checkboxes.{id}"));
+        let label = place_of(&harness, &format!("basic.checkboxes.{id}.label"));
+        assert!(label.height() < row.height(), "{id}: {label:?} in {row:?}");
+        assert!(
+            (label.center().y - row.center().y).abs() <= 0.5,
+            "{id}: {label:?} off the middle of {row:?}"
+        );
+    }
+}
+
 /// M9x CI item I2 (M9-170): each Basic list row's label is placed for the layout dump as the
 /// text it paints, centred down its row, as the iced and gpui showcases place theirs: under
 /// windows-11 (rows `list.row(NONE).min_size[1]` 40, no vertical padding), `basic.list.row_N.text` is where
@@ -9739,7 +9811,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 ("basic.table.header.size", corners(0, table_inner, 0, 0)),
             ] {
                 assert_eq!(
-                    corners_over(&harness, places[id], header),
+                    corners_over(&harness, table_fill_box(&harness, id)?, header),
                     want,
                     "{preset}: the table's header at {id}"
                 );
@@ -9889,10 +9961,10 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             ("basic.table.header.name", corners(table_inner, 0, 0, 0)),
             ("basic.table.header.size", corners(0, table_inner, 0, 0)),
         ] {
+            // the section reaches down through the header's line (kde-more.md K218): the title's
+            // place
             let place = places[id];
-            // the section reaches down through the header's line (kde-more.md K218)
-            let line = list_table(&harness)?.header_stroke.width;
-            let section = place.with_max_y(place.max.y + line);
+            let section = place;
             harness.hover_at(place.center());
             harness.run_steps(3);
             assert_eq!(
@@ -10965,7 +11037,16 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         let clear = crate::demo::drawn_fill(&r.scrollbar.track(vertical(WidgetState::NONE)))
             == Some(egui::Color32::TRANSPARENT);
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
-        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width;
+        // inside the line and the padding the theme states (kde-breeze's blank pixel, kde.md D42)
+        let [pt, pr, pb, pl] = native_theme_egui::padding_of(&part).map(Option::unwrap_or_default);
+        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width - pt.max(pl);
+        let within = |frame: egui::Rect| {
+            let line_in = frame.shrink(width);
+            egui::Rect::from_min_max(
+                line_in.min + egui::vec2(pl, pt),
+                line_in.max - egui::vec2(pr, pb),
+            )
+        };
         let style = scope_style(&harness, native_theme_egui::Role::List)?;
         let scroll = style.spacing.scroll;
         assert!(
@@ -10993,7 +11074,7 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             }
             let at = format!("{preset}, at the end {at_end}");
             let places = harness.state().registry.places();
-            let inside = places["basic.list.frame"].shrink(width);
+            let inside = within(places["basic.list.frame"]);
             let found: Vec<[egui::Rect; 2]> = box_pairs(&harness)
                 .filter(|[(groove, _), (_, fill)]| {
                     inside.expand(SLACK).contains_rect(*groove)
@@ -13054,10 +13135,9 @@ fn header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), St
         ));
     }
     let mut harness = harness;
-    let place = harness.state().registry.places()["basic.table.header.name"];
     // the section fills its title's box down through the header's line, which lies over it
-    // (kde-more.md K218)
-    let place = place.with_max_y(place.max.y + list_table(&harness)?.header_stroke.width);
+    // (kde-more.md K218), the title's place
+    let place = harness.state().registry.places()["basic.table.header.name"];
     let section = |harness: &Harness<'_, App>| -> Vec<egui::Color32> {
         flat_shapes(harness)
             .iter()
@@ -13165,7 +13245,10 @@ fn list_row_filled_under_its_highlight() -> Result<(), String> {
         })
         .collect();
     for (id, selected, variant) in rows {
-        let place = harness.state().registry.places()[&id];
+        let place = match variant {
+            ListVariant::Table => table_fill_box(&harness, &id)?,
+            _ => harness.state().registry.places()[&id],
+        };
         let at = |colour: Option<egui::Color32>| {
             shapes.iter().position(|s| {
                 Some(s.fill) == colour && place.contains_rect(s.rect) && s.rect.is_positive()
@@ -15126,17 +15209,26 @@ fn the_basic_page_has_every_group_in_its_column() {
             continue;
         }
         // The list's frame line: `list.container(NONE)`'s stroke where the installed 0.8.0
-        // theme states its width and colour, else egui's own frame's, none (`list_frame`).
-        let line = harness
+        // theme states its width and colour, else egui's own frame's, none (`list_frame`); and
+        // inside it the padding the theme states (kde-breeze's blank pixel, kde.md D42).
+        let part = harness
             .state()
             .atlas
             .resolved(egui::Theme::Light)
-            .and_then(|r| {
-                let part = r.list.container(native_theme::WidgetState::NONE);
-                native_theme_egui::stroke_width_of(&part)
-                    .filter(|_| native_theme_egui::stroke_color_of(&part).is_some())
+            .map(|r| r.list.container(native_theme::WidgetState::NONE));
+        let line = part
+            .as_ref()
+            .and_then(|part| {
+                native_theme_egui::stroke_width_of(part)
+                    .filter(|_| native_theme_egui::stroke_color_of(part).is_some())
             })
             .unwrap_or(egui::Frame::NONE.stroke.width);
+        let [top, _, bottom, _] = part
+            .as_ref()
+            .map(native_theme_egui::padding_of)
+            .unwrap_or_default()
+            .map(Option::unwrap_or_default);
+        let line = line + (top + bottom) / 2.0;
         let list = records
             .iter()
             .find(|r| r.info.kind == "List")
@@ -22183,6 +22275,30 @@ fn scope_style(
     role: native_theme_egui::Role,
 ) -> Result<egui::Style, String> {
     scope_style_in(harness, role, RoleVariant::Normal)
+}
+
+/// The box egui_extras fills of the Basic table's `id`, its place less the line placed with it
+/// (`pages::basic::table`): the header's line under the header and its titles, the line
+/// between two rows under each row but the last.
+fn table_fill_box(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, String> {
+    use crate::pages::basic::TABLE_ROWS;
+    let place = place_of(harness, id);
+    let lines = scope_style(harness, native_theme_egui::Role::List)?
+        .visuals
+        .table;
+    let last = format!("basic.table.row_{}", TABLE_ROWS.len());
+    let line = if id.starts_with("basic.table.header") {
+        lines.header_stroke
+    } else if id.starts_with("basic.table.row_") && id != last {
+        lines.row_stroke
+    } else {
+        egui::Stroke::NONE
+    };
+    let below = if line.is_empty() { 0.0 } else { line.width };
+    Ok(egui::Rect::from_min_max(
+        place.min,
+        place.max - egui::vec2(0.0, below),
+    ))
 }
 
 /// The style of `role`'s scope in `variant` as `demo::scoped` sets it, in light, under the atlas
