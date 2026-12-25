@@ -172,7 +172,11 @@ impl SliderWidget {
         self.thumb.eval(&query.into())
     }
 
-    /// A tick mark's style for `query`: its colour is the `fill`.
+    /// A tick mark's style for `query`: its colour is the `fill`, and its
+    /// width, the line's thickness along the slider's axis, its `min_size`
+    /// on that axis, width and height on screen as every size: the first
+    /// for a horizontal slider, the second for a vertical one (`None` where
+    /// no source states it).
     #[must_use]
     pub fn tick(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.tick.eval(&query.into())
