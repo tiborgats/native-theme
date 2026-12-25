@@ -6606,7 +6606,8 @@ fn the_area_stays_inside_the_page() {
 /// At the window size `main` opens, under every preset this platform offers, the page tabs and
 /// the Text page's link row lie inside the content: the link row wraps where it is too wide,
 /// and the tab row scrolls, its page menu at its right end inside the content, as the gpui
-/// showcase's page `TabBar` does (parity item 9).
+/// showcase's page `TabBar` does (parity item 9); where the theme lays its tabs as GTK's
+/// notebook (adwaita), with no menu and its scroll buttons inside the row (GN-77).
 #[test]
 fn the_rows_fit_the_content() -> Result<(), String> {
     for preset in native_theme::Preset::list_for_platform() {
@@ -6625,14 +6626,35 @@ fn the_rows_fit_the_content() -> Result<(), String> {
                 .ok_or_else(|| format!("{key}: no {kind} record"))
         };
         let right_of = |kind: &str| rect_of(kind).map(|rect| rect.right());
-        let (content, bar, menu) = (
-            rect_of("Central panel")?,
-            rect_of("TabBar · Pages")?,
-            rect_of("Menu button · Pages")?,
-        );
+        let (content, bar) = (rect_of("Central panel")?, rect_of("TabBar · Pages")?);
+        // GTK's notebook shows no menu, its scroll buttons where its tabs overflow (GN-77)
+        let notebook = native_theme::Theme::preset(preset)
+            .resolve(&native_theme::ThemeContext::light())
+            .tab
+            .layout
+            == Some(native_theme::TabLayout::GtkNotebook);
+        let ends: Vec<egui::Rect> = records
+            .iter()
+            .filter(|r| r.info.kind == crate::demo::NOTEBOOK_BUTTON_KIND)
+            .map(|r| r.rect)
+            .collect();
+        match (notebook, rect_of("Menu button · Pages")) {
+            (true, Ok(menu)) => {
+                return Err(format!("{key}: GTK's notebook shows a menu at {menu:?}"));
+            }
+            (true, Err(_)) => {}
+            (false, menu) => {
+                let menu = menu?;
+                assert!(
+                    bar.contains_rect(menu),
+                    "{key}: the tab row's menu {menu:?} is outside the row {bar:?}"
+                );
+            }
+        }
         assert!(
-            content.contains_rect(bar) && bar.contains_rect(menu),
-            "{key}: the tab row {bar:?} or its menu {menu:?} is outside the content {content:?}"
+            content.contains_rect(bar) && ends.iter().all(|end| bar.contains_rect(*end)),
+            "{key}: the tab row {bar:?} or its scroll buttons {ends:?} are outside the content \
+             {content:?}"
         );
         // A horizontal separator spans the page's width, less a scroll bar where the page
         // scrolls.
@@ -18545,9 +18567,13 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 /// radius of a tab or the Pages button, which egui so counts under the pointer. Whether the
 /// tabs reach as far as that button depends on the widths of the host's font: in a narrower
 /// one the strip keeps points between the last tab and the button, and has to show itself.
+/// adwaita's row, GTK's notebook, where its tabs overflow: a scroll button at each end, the
+/// first and the last tab shown under them and the tabs between widened to fill the room
+/// (GN-77); where they fit, the bar's padding and the room after the last tab are its own.
 const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[
     ("kde-breeze", "TabBar · Pages"),
     ("macos-tahoe", "TabBar · Pages"),
+    ("adwaita", "TabBar · Pages"),
 ];
 
 /// Each point's centre from `from` to `to`.
@@ -18575,11 +18601,15 @@ fn page_tabs_fill_their_strip(harness: &Harness<'_, App>, radius: f32) -> Result
         .first()
         .copied()
         .ok_or("no TabBar · Pages record")?;
-    let items: Vec<egui::Rect> = rects(&["Tab · Page", "Menu button · Pages"])
-        .into_iter()
-        .map(|r| r.expand(radius))
-        .filter(|r| r.top() <= strip.top() && r.bottom() >= strip.bottom())
-        .collect();
+    let items: Vec<egui::Rect> = rects(&[
+        "Tab · Page",
+        "Menu button · Pages",
+        crate::demo::NOTEBOOK_BUTTON_KIND,
+    ])
+    .into_iter()
+    .map(|r| r.expand(radius))
+    .filter(|r| r.top() <= strip.top() && r.bottom() >= strip.bottom())
+    .collect();
     Ok(point_centres(strip.left(), strip.right())
         .all(|x| items.iter().any(|r| r.x_range().contains(x))))
 }
@@ -21551,6 +21581,164 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
     assert!(
         label.is_some_and(|label| drawn < label),
         "adwaita: the line drawn before the tabs ({drawn}, the label at {label:?})"
+    );
+    Ok(())
+}
+
+/// The page tab row this pass: the bar (`chrome.page_tabs`), its scroll buttons
+/// (`demo::NOTEBOOK_BUTTON_KIND`), its tabs shown, whole, in order, and whether a pages menu
+/// is recorded.
+fn notebook_page_row(
+    harness: &Harness<'_, App>,
+) -> Result<(egui::Rect, Vec<egui::Rect>, Vec<egui::Rect>, bool), String> {
+    let records = harness.state().registry.records();
+    let of = |kind: &str| -> Vec<egui::Rect> {
+        records
+            .iter()
+            .filter(|r| r.info.kind == kind)
+            .map(|r| r.whole)
+            .collect()
+    };
+    let bar = harness
+        .state()
+        .registry
+        .places()
+        .get("chrome.page_tabs")
+        .copied()
+        .ok_or("chrome.page_tabs is not placed")?;
+    let menu = !of("Menu button · Pages").is_empty();
+    Ok((
+        bar,
+        of(crate::demo::NOTEBOOK_BUTTON_KIND),
+        of("Tab · Page"),
+        menu,
+    ))
+}
+
+/// A press and release of the primary button at `at`, the pointer there before.
+fn press_at(harness: &mut Harness<'_, App>, at: egui::Pos2) {
+    harness.hover_at(at);
+    harness.run_steps(1);
+    harness.drag_at(at);
+    harness.run_steps(1);
+    harness.drop_at(at);
+    harness.run_steps(SETTLE);
+}
+
+/// GN-77: under adwaita (`TabLayout::GtkNotebook`) the page tabs of a window too narrow for
+/// them are GTK's notebook's: no menu button; a scroll button at each end of the bar, its full
+/// height and `tab.scroll_button(NONE).min_size[0]` wide; no bar padding at those ends, the
+/// first and the last tab shown 1 under the buttons; between them only whole tabs, `item_gap`
+/// apart, widened to fill the room. The back button is disabled at the strip's start (a press
+/// moves nothing); a press on the forward button shows the tabs from the next one, the Basic
+/// tab no longer shown, and a press on the back button the Basic tab first again.
+#[test]
+fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita's 0.8.0 theme is installed")?;
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    let button = r.tab.scroll_button(WidgetState::NONE).min_size[0]
+        .ok_or("the premise: adwaita states the scroll button's width (GN-77)")?;
+    let gap = r
+        .tab
+        .item_gap
+        .ok_or("the premise: adwaita states the gap between tabs")?;
+    // the first and the last tab shown under the buttons (GN-77)
+    let under = 1.0;
+    // egui lays a widget on its layout grid, so a widened tab's edges fall within a point
+    let slack = 0.25;
+    let near = |a: f32, b: f32| (a - b).abs() <= slack;
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    harness.run_steps(SETTLE);
+
+    let (bar, ends, tabs, menu) = notebook_page_row(&harness)?;
+    assert!(!menu, "GTK's notebook shows no menu button");
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    let (back, forward) = (*back, *forward);
+    for (end, left) in [(back, bar.left()), (forward, bar.right() - button)] {
+        assert!(
+            (end.left() - left).abs() < ROW_SLACK
+                && (end.width() - button).abs() < ROW_SLACK
+                && (end.top() - bar.top()).abs() < ROW_SLACK
+                && (end.bottom() - bar.bottom()).abs() < ROW_SLACK,
+            "{end:?}: {button} wide at an end of the bar {bar:?}, its full height"
+        );
+    }
+    assert!(
+        !tabs.is_empty() && tabs.len() < Page::ALL.len(),
+        "the tabs overflow, some shown: {tabs:?}"
+    );
+    let first = tabs.first().copied().ok_or("no tab shown")?;
+    let last = tabs.last().copied().ok_or("no tab shown")?;
+    assert!(
+        near(first.left(), back.right() - under),
+        "the first tab {first:?} from 1 under the back button {back:?}, no bar padding"
+    );
+    assert!(
+        near(last.right(), forward.left() + under),
+        "the last tab {last:?} widened to 1 under the forward button {forward:?}"
+    );
+    for pair in tabs.windows(2) {
+        if let [one, next] = pair {
+            assert!(
+                near(next.left() - one.right(), gap),
+                "tabs {gap} apart: {one:?}, {next:?}"
+            );
+        }
+    }
+    let basic = harness
+        .state()
+        .registry
+        .places()
+        .get("chrome.page_tabs.basic")
+        .copied()
+        .ok_or("the Basic tab, the open page's, is shown")?;
+    assert!(near(basic.left(), first.left()), "{basic:?} first");
+
+    // the back button at the strip's start is disabled: a press moves nothing
+    press_at(&mut harness, back.center());
+    let (_, _, again, _) = notebook_page_row(&harness)?;
+    assert_eq!(again, tabs, "a press on the disabled back button");
+
+    press_at(&mut harness, forward.center());
+    let (_, _, on, _) = notebook_page_row(&harness)?;
+    let places = harness.state().registry.places();
+    assert!(
+        !places.contains_key("chrome.page_tabs.basic"),
+        "after a press forward the Basic tab is not shown: {on:?}"
+    );
+    let buttons = places
+        .get("chrome.page_tabs.buttons")
+        .copied()
+        .ok_or("after a press forward the Buttons tab is shown")?;
+    let first = on.first().copied().ok_or("no tab shown")?;
+    assert!(
+        near(buttons.left(), back.right() - under) && near(first.left(), buttons.left()),
+        "after a press forward the Buttons tab {buttons:?} first"
+    );
+    assert_eq!(
+        harness.state().settings.page,
+        Page::Basic,
+        "a scroll button changes no page"
+    );
+
+    press_at(&mut harness, back.center());
+    assert!(
+        harness
+            .state()
+            .registry
+            .places()
+            .get("chrome.page_tabs.basic")
+            .is_some_and(|basic| near(basic.left(), back.right() - under)),
+        "after a press back the Basic tab first again"
     );
     Ok(())
 }

@@ -1714,6 +1714,7 @@ fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
                 "chrome.side_panel.inspector_tabs.theme",
             ],
             alone: false,
+            icons: None,
         },
         |_, _, _| {},
     );
@@ -1763,7 +1764,10 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 /// ([`toggle_icon_colour`] closed), else in the `Ui`'s text colour; where the icon
 /// theme has none, or the
 /// theme states no such size, the button reads "Pages" (§10.4's icon rule). The tabs and the
-/// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::tool_button`).
+/// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::tool_button`). Where
+/// the theme lays its bar as GTK's notebook (adwaita, `TabLayout::GtkNotebook`), the row is the
+/// notebook's, with no menu and, where the tabs overflow, a scroll button at each end whose
+/// arrow is the chosen set's `NavBack` or `NavForward` (`demo::tab_bar`, GN-77).
 pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let (set, icon_theme) = app.chosen_icons();
     // The row's padding where the theme states it, `tab.bar(NONE).padding` (kde-breeze: the
@@ -1805,6 +1809,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
             element: "chrome.page_tabs",
             tab_elements: &["chrome.page_tabs.basic", "chrome.page_tabs.buttons"],
             alone: false,
+            icons: Some((set, icon_theme.as_deref())),
         },
         |ui, tab, registry| {
             let caret = caret_size.and_then(|size| {
