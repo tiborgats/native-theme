@@ -1398,6 +1398,24 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `Input` itself (`Input::context_menu`) does not show, as its rows cannot be
   read: `TextField::context_menu` hands the application the menu's rows to
   add to, or to replace.
+- **gpui-component's own fields, selects and segments:** drawn by the
+  application without `widgets`, they keep upstream's look whatever the
+  theme states. A `Textarea` pads its text by its `Size`'s editor padding
+  inside the root (`Size::Medium`, upstream's default, 10 across and 8 down);
+  sized `Size::XSmall`, as `widgets::TextField::area` sizes it, that is 4
+  across and 0 down, and a stated side below it (adwaita's 0 across) stays
+  the editor's there as well (`geometry::text_area`). An `Input` halves the
+  alpha of a disabled field's text and placeholder (gpui-base 1.0.0
+  `input/base/element.rs`), and rings a focused field in `ring` as *Focus
+  look* says; `widgets::TextField` hands that text at twice its alpha and
+  draws the theme's frame and ring in place of upstream's. A `Select` draws
+  its arrow in `muted_foreground` in every state (gpui-component 1.0.0
+  `select.rs`, `Caret`); `widgets::DropDown` draws it in
+  `combo_box.chevron(state)`. A segmented `TabBar` pads its segments
+  `SEGMENTED_TRACK_PADDING` (0.25 rem) left and right inside its track;
+  `widgets::SegmentedControl` pads them by `segmented_control.track`'s stated
+  sides, kde-breeze's 0, and draws the track's fill and line only where the
+  theme states them.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
