@@ -1616,30 +1616,30 @@ fn show_themed<R>(
         // and only where that column lies in the device columns of the title it is drawn in
         // (CHILD, K409), as Qt clips it to its section: from right to left, at the left edge c of
         // the title before, where floor(s × c) is not short of r(s × c), so where the fraction of
-        // s × c is under a half (amendments 4, G10); all that where the theme states
+        // s × c is under a half (amendments 4, G10); at 1 and above on the device columns rule R
+        // gives ([`line_across`], K721), cut to the same title's columns; over a section showing
+        // a fill of its own, opaque by Qt's 8-bit composite where the theme states Qt's raster
+        // ([`laid_colour`], K152); all that where the theme states
         // `list.header_line_placement` `AliasedClipped` (K721), elsewhere the line as laid
         let ppp = ui.pixels_per_point();
         let aliased = aliased_clipped(r);
-        for (rect, colour, within) in look.lines.take() {
-            let pen = ThinPen::at(rect.left(), rect.width(), ppp).filter(|_| aliased);
-            let Some(pen) = pen else {
-                painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
+        let raster = qt_raster(r);
+        for line in look.lines.take() {
+            let rect = line.rect;
+            let laid = line_across(rect.left(), rect.width(), ppp, aliased).and_then(
+                |(across, coverage)| Some((across, DeviceBox::of_widget(rect, ppp)?.y, coverage)),
+            );
+            let Some((across, along, coverage)) = laid else {
+                painter.rect_filled(rect, egui::CornerRadius::ZERO, line.colour);
                 continue;
             };
-            let inside = in_title(pen.across(), within, ppp);
-            let line = DeviceBox::of_widget(rect, ppp).and_then(|along| {
-                DeviceBox::new(pen.across(), along.y, ppp)
-                    .to_rect()
-                    .map(|line| (line, pen.color(colour)))
-            });
-            match line {
-                Some((line, colour)) if inside => {
-                    painter.rect_filled(line, egui::CornerRadius::ZERO, colour);
-                }
-                Some(_) => {}
-                None => {
-                    painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
-                }
+            let Some(across) = cut_to_title(across, line.within, ppp) else {
+                continue;
+            };
+            let over = line.over.filter(|_| raster);
+            let colour = laid_colour(line.colour, over, coverage);
+            if let Some(laid) = DeviceBox::new(across, along, ppp).to_rect() {
+                painter.rect_filled(laid, egui::CornerRadius::ZERO, colour);
             }
         }
         // where the theme says a table's rows run across the view
@@ -1758,7 +1758,8 @@ fn show_themed<R>(
 
 /// Whether `r` lays a header's lines as Qt's `QHeaderView` does (`list.header_line_placement`
 /// `AliasedClipped`, K721): a line thinner than a device pixel as Qt's thin pen, a separator
-/// clipped to its title ([`in_title`]), the empty rest's line unclipped.
+/// clipped to its title ([`cut_to_title`]), the empty rest's line unclipped, at 1 and above on
+/// rule R's device pixels ([`line_across`]).
 fn aliased_clipped(r: &ResolvedTheme) -> bool {
     r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
 }
@@ -1782,12 +1783,118 @@ pub(crate) fn qt_item_view(r: &ResolvedTheme) -> bool {
 /// the last, lie in the device columns of the title it is drawn in, whose logical edges are
 /// `within`'s finite ends, at `pixels_per_point`: a title's columns run from r(s × a) to
 /// r(s × b), r(v) being floor(v + 0.5) (CHILD, kde-more.md K409), as Qt clips the separator to
-/// its section (amendments 4, K454).
+/// its section (amendments 4, K454): where [`cut_to_title`] leaves a line of one column whole.
+#[cfg(test)]
 pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_point: f32) -> bool {
     let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
     let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
     (!within.min.is_finite() || columns.0 >= device(within.min))
         && (!within.max.is_finite() || columns.1 <= device(within.max))
+}
+
+/// The device columns `columns` of a line between titles, the first and the one past the last,
+/// cut to the device columns of the title it is drawn in, whose logical edges are `within`'s
+/// finite ends, at `pixels_per_point`: a title's columns run from r(s × a) to r(s × b), r(v)
+/// being floor(v + 0.5) (CHILD, kde-more.md K409), as Qt clips the separator to its section
+/// (amendments 4; K454: at 2 a line of two columns cut to one; K721: right to left the inner
+/// line clipped to begin at r(s × L)). `None` where none is left.
+fn cut_to_title(
+    columns: (f64, f64),
+    within: egui::Rangef,
+    pixels_per_point: f32,
+) -> Option<(f64, f64)> {
+    let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
+    let first = if within.min.is_finite() {
+        columns.0.max(device(within.min))
+    } else {
+        columns.0
+    };
+    let end = if within.max.is_finite() {
+        columns.1.min(device(within.max))
+    } else {
+        columns.1
+    };
+    (first < end).then_some((first, end))
+}
+
+/// The device columns or rows, the first and the one past the last, that a line of a header
+/// `width` wide covers at `pixels_per_point`, `c` the logical column or row it is drawn at (a
+/// separator's column, the logical row of the line under the titles), and the coverage of 255
+/// Qt lays them at, where the theme lays the header's lines as `QHeaderView` does (`aliased`,
+/// `list.header_line_placement` `AliasedClipped`): below scale 1, where the pen is thinner than a
+/// device pixel, the one at floor(s × c) at the pen's whole pass ([`ThinPen`]); at 1 and above,
+/// wholly, those whose middle lies in (s (c − 1/2), s (c + 1/2)] (rule R, kde-more.md K721: at 2
+/// the line half a pixel up and left, at 4 [4c − 2, 4c + 2)). `None` where not `aliased` or a
+/// value is not finite: the line is then laid as egui lays it.
+fn line_across(
+    c: f32,
+    width: f32,
+    pixels_per_point: f32,
+    aliased: bool,
+) -> Option<((f64, f64), u8)> {
+    if !aliased {
+        return None;
+    }
+    if let Some(pen) = ThinPen::at(c, width, pixels_per_point) {
+        let coverage = (pen.share * f32::from(u8::MAX)).round() as u8;
+        return Some((pen.across(), coverage));
+    }
+    let s = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let c = f64::from(c);
+    if !(s >= 1.0 && s.is_finite() && c.is_finite()) {
+        return None;
+    }
+    let first = (s * (c - 0.5) - 0.5).floor() + 1.0;
+    let end = (s * (c + 0.5) - 0.5).floor() + 1.0;
+    Some(((first, end), u8::MAX))
+}
+
+/// The colour a line of a header in `colour` is laid in on the device pixels it covers at
+/// `coverage` of 255 ([`line_across`]): where `over` gives its colour as the theme states it and
+/// the opaque colour under it, the pixel Qt's 8-bit composite leaves there, opaque (Breeze lays
+/// the header's line over a hovered or selected section's own fill: #b2c5ce / #566a76 over
+/// #d6ecf8 / #2d4655, kde-more.md K152); else `colour` at that share, as egui blends it over
+/// what lies under it.
+fn laid_colour(
+    colour: egui::Color32,
+    over: Option<(native_theme_egui::native_theme::Color, egui::Color32)>,
+    coverage: u8,
+) -> egui::Color32 {
+    let composited =
+        over.filter(|(_, ground)| ground.a() == u8::MAX)
+            .and_then(|(stated, ground)| {
+                let source = native_theme_egui::native_theme::qt_raster_source8(stated, 1.0)?;
+                let ground = [ground.r(), ground.g(), ground.b()];
+                native_theme_egui::native_theme::qt_raster_composite(ground, source, &[coverage])
+            });
+    match composited {
+        Some([r, g, b]) => egui::Color32::from_rgb(r, g, b),
+        None => colour.gamma_multiply(f32::from(coverage) / f32::from(u8::MAX)),
+    }
+}
+
+/// The one colour `paint` states, where it is one.
+fn solid(
+    paint: &native_theme_egui::native_theme::Paint,
+) -> Option<native_theme_egui::native_theme::Color> {
+    match paint {
+        native_theme_egui::native_theme::Paint::Solid(colour) => Some(*colour),
+        _ => None,
+    }
+}
+
+/// The colour `part` states for the line on its bottom side, where it states one there
+/// ([`native_theme_egui::edge_strokes_of`]) and it is one colour.
+fn bottom_colour(part: &PartStyle) -> Option<native_theme_egui::native_theme::Color> {
+    use native_theme_egui::native_theme::Stroke;
+    let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(part);
+    bottom?;
+    match &part.stroke {
+        Stroke::Uniform { color, .. } => Some(*color),
+        Stroke::Complex(sides) => solid(&sides.bottom.paint),
+        _ => None,
+    }
 }
 
 /// How far egui's scroll area laid the body's content off the table's frame this pass, and the
@@ -2061,12 +2168,31 @@ fn rest_of_header(
     };
     let under =
         egui::Rect::from_x_y_ranges(rest.x_range(), rest.bottom() - line.width..=rest.bottom());
-    painter.rect_filled(under, egui::CornerRadius::ZERO, line.color);
+    let ppp = ui.pixels_per_point();
+    let aliased = aliased_clipped(r);
+    let width = title_line(r);
+    // where the theme states `list.header_line_placement` `AliasedClipped` (K721), on the device
+    // rows of the line under the titles ([`line_across`]), at its share of the colour, from left
+    // to right from the first device column of the last title's line, where the empty area
+    // starts (K721), else across the columns the rest covers (CHILD, K409); else as laid
+    let laid = line_across(under.top(), line.width, ppp, aliased).and_then(|(rows, coverage)| {
+        let mut columns = DeviceBox::of_widget(under, ppp)?.x;
+        if edge <= rest.left()
+            && let Some(((first, _), _)) =
+                width.and_then(|width| line_across(edge, width, ppp, aliased))
+        {
+            columns.0 = first;
+        }
+        let laid = DeviceBox::new(columns, rows, ppp).to_rect()?;
+        Some((laid, laid_colour(line.color, None, coverage)))
+    });
+    let (under, colour) = laid.unwrap_or((under, line.color));
+    painter.rect_filled(under, egui::CornerRadius::ZERO, colour);
     let separator = reads::fill_of(
         &r.list.header_separator(q),
         "list.header_separator(NONE).fill",
     );
-    if let Some(width) = title_line(r)
+    if let Some(width) = width
         && let Some(fill) = separator.ok().flatten()
     {
         let x = if edge <= rest.left() {
@@ -2076,17 +2202,17 @@ fn rest_of_header(
         };
         let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         // one thinner than a device pixel one device column at the floor of the scale times its
-        // column, at its share of the colour, not clipped (the empty area's own line, K458:
-        // floor(s (H + 199)); K454 from right to left: floor(s c2)), where the theme states
-        // `list.header_line_placement` `AliasedClipped` (K721)
-        let ppp = ui.pixels_per_point();
-        let pen = ThinPen::at(line.left(), line.width(), ppp).filter(|_| aliased_clipped(r));
-        let thin = pen.and_then(|pen| {
-            let along = DeviceBox::of_widget(line, ppp)?.y;
-            DeviceBox::new(pen.across(), along, ppp)
-                .to_rect()
-                .map(|thin| (thin, pen.color(fill)))
-        });
+        // column, at its share of the colour, at 1 and above the device columns rule R gives
+        // (K721), not clipped (the empty area's own line, K458: floor(s (H + 199)); K454 from
+        // right to left: floor(s c2)), where the theme states `list.header_line_placement`
+        // `AliasedClipped` (K721)
+        let thin =
+            line_across(line.left(), line.width(), ppp, aliased).and_then(|(across, coverage)| {
+                let along = DeviceBox::of_widget(line, ppp)?.y;
+                DeviceBox::new(across, along, ppp)
+                    .to_rect()
+                    .map(|thin| (thin, laid_colour(fill, None, coverage)))
+            });
         let (line, fill) = thin.unwrap_or((line, fill));
         painter.rect_filled(line, egui::CornerRadius::ZERO, fill);
     }
@@ -2322,6 +2448,8 @@ struct Themed {
     /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
     /// lays below the titles' cells.
     header_line: f32,
+    /// The header's fill (`TableStyle::header_fill`), under a section's own.
+    header_fill: egui::Color32,
 }
 
 impl Themed {
@@ -2352,6 +2480,7 @@ impl Themed {
             icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
             header_line: v.table.header_stroke.width,
+            header_fill: v.table.header_fill,
         }
     }
 
@@ -2377,9 +2506,8 @@ pub struct Look {
     selected_before: bool,
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
-    /// The lines between titles, each with the side of the title it lies in that it stays on:
-    /// from left to right before the title's right edge, from right to left after its left one.
-    lines: RefCell<Vec<(egui::Rect, egui::Color32, egui::Rangef)>>,
+    /// The lines between titles ([`Separator`]).
+    lines: RefCell<Vec<Separator>>,
     /// The room the vertical bar takes beside the body.
     bar: Cell<f32>,
     /// How far egui's scroll area laid the body's content off the table's frame this pass
@@ -2577,6 +2705,21 @@ struct Titled {
     colour: egui::Color32,
     text: String,
     sorted: Option<Sort>,
+}
+
+/// A line between two titles ([`Look::paint_title`]), laid once the table is laid.
+struct Separator {
+    /// Its rectangle as laid.
+    rect: egui::Rect,
+    /// Its colour.
+    colour: egui::Color32,
+    /// The side of the title it lies in that it stays on: from left to right before the title's
+    /// right edge, from right to left after its left one.
+    within: egui::Rangef,
+    /// Its colour as the theme states it and the opaque colour under it, the shown fill of the
+    /// title it lies in over the header's, where that title shows a fill of its own and the
+    /// colour is one stated colour ([`laid_colour`]).
+    over: Option<(native_theme_egui::native_theme::Color, egui::Color32)>,
 }
 
 /// A body row whose fills wait for the table's rectangle: its reserved shapes, its cells'
@@ -3019,7 +3162,9 @@ impl Look {
     /// the cell's `outer` rectangle as this pass laid it (the response's is the last pass's, a
     /// pass behind while the table moves), over the header's fill egui_extras paints as it adds
     /// the cell, in shapes reserved now and set once the table is laid
-    /// ([`Look::finish_titles`]); and its line, but for the `first` column's. Its cell is the
+    /// ([`Look::finish_titles`]); and the line between it and the title before, but for the
+    /// `first` column, in the state of the title before, over whose section it lies
+    /// ([`Separator`]). Its cell is the
     /// `column`th laid; the leftmost's section, the 0th's, takes the table's top left corner. From
     /// right to left its label and arrow are the mirror image of their places from left to right,
     /// its line at its right.
@@ -3068,6 +3213,9 @@ impl Look {
         let parts = (&r.list.header(query(WidgetState::NONE, false)), &part);
         let key = (response.id, Some(themed.id));
         let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
+        // the title before, laid just before this one, whose section the line between the two
+        // lies over: Breeze draws it in that section, in its state, over its fill (K152, K458)
+        let before = self.titles.borrow().last().map(|t| (t.query, t.fill));
         // the section's box holds the line under the header, which egui_extras draws after the
         // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
         // kde-breeze's lies over the section's own fill); drawn once the table is laid
@@ -3093,15 +3241,19 @@ impl Look {
             text: text.to_owned(),
             sorted,
         });
+        let between = r.list.header_separator(before.map_or(q, |(q, _)| q));
         if !first
             && let Some(width) = themed.separator
-            && let Some(fill) = reads::fill_of(
-                &r.list.header_separator(q),
-                "list.header_separator(NONE).fill",
-            )
-            .ok()
-            .flatten()
+            && let Some(fill) = reads::fill_of(&between, "list.header_separator(NONE).fill")
+                .ok()
+                .flatten()
         {
+            let over = before
+                .map(|(_, shown)| shown)
+                .filter(|shown| *shown != egui::Color32::TRANSPARENT)
+                .map(|shown| themed.header_fill.blend(shown))
+                .zip(solid(&between.fill))
+                .map(|(ground, stated)| (stated, ground));
             // the title before stands at its left, from right to left at its right
             let (x, within) = if self.rtl {
                 (
@@ -3115,7 +3267,12 @@ impl Look {
                 )
             };
             let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
-            self.lines.borrow_mut().push((line, fill, within));
+            self.lines.borrow_mut().push(Separator {
+                rect: line,
+                colour: fill,
+                within,
+                over,
+            });
         }
     }
 
@@ -3151,6 +3308,11 @@ impl Look {
             self.inside.left()..=right,
             self.inside.top()..=f32::INFINITY,
         );
+        let from = titles
+            .first()
+            .and_then(|title| title.slots.first().copied());
+        let mut sections = Vec::with_capacity(count);
+        let mut bottom = f32::NEG_INFINITY;
         for (index, title) in titles.into_iter().enumerate() {
             let last = match columns {
                 Some(columns) => columns.checked_sub(1) == Some(title.column),
@@ -3197,12 +3359,96 @@ impl Look {
             let clip = boxed
                 .intersect(themed.painter.clip_rect())
                 .intersect(inside);
+            bottom = bottom.max(outer.bottom());
+            sections.push((clip.x_range(), title.fill, title.query));
             let painter = themed.painter.with_clip_rect(clip);
             // each its own shape, as a cell's painter adds them
             for (slot, shape) in title.slots.into_iter().zip(shapes) {
                 painter.set(slot, shape);
             }
         }
+        if let Some(from) = from {
+            self.relay_header_line(r, themed, (from, bottom), &sections);
+        }
+    }
+
+    /// The line under the titles, which egui_extras draws across the header's row in
+    /// `header_stroke` as a line segment (`StripLayout::add_row_line`), found among the shapes
+    /// laid from `from` to the body's first row, laid again where the theme lays the header's
+    /// lines as `QHeaderView` does (`list.header_line_placement` `AliasedClipped`, kde-more.md
+    /// K721): on the device rows [`line_across`] gives the logical row under the titles,
+    /// `bottom`, as long as egui laid it, in its colour at the pen's share; and, where the theme
+    /// states Qt's raster (`layout.raster_rule` `QtRaster`), under each of `sections` (the
+    /// columns it shows, its shown fill and the query of its parts) that shows a fill of its own,
+    /// `list.header`'s bottom line of the section's state, opaque by Qt's 8-bit composite over
+    /// that fill over the header's ([`laid_colour`]): Breeze lays the header's line over the
+    /// section's own fill (K152). Along, at 1 and above, the device columns whose middle lies in
+    /// (s a, s (b + 1/2)], a and b the first and last logical columns (K721: each section's
+    /// bottom segment); below 1 the ones a widget there covers (CHILD, K409).
+    fn relay_header_line(
+        &self,
+        r: &ResolvedTheme,
+        themed: &Themed,
+        (from, bottom): (egui::layers::ShapeIdx, f32),
+        sections: &[(egui::Rangef, egui::Color32, ListQuery)],
+    ) {
+        if !aliased_clipped(r) {
+            return;
+        }
+        let ppp = themed.ctx.pixels_per_point();
+        let width = themed.header_line;
+        let Some((rows, coverage)) = line_across(bottom, width, ppp, true) else {
+            return;
+        };
+        let raster = qt_raster(r);
+        let middle = bottom + 0.5 * width;
+        let s = native_theme_egui::pixels::device_scale(ppp);
+        let lay = |x: egui::Rangef, colour: egui::Color32| {
+            let columns = if s >= 1.0 {
+                let first = (s * f64::from(x.min) - 0.5).floor() + 1.0;
+                let end = (s * (f64::from(x.max) - 0.5) - 0.5).floor() + 1.0;
+                (first, end)
+            } else {
+                native_theme_egui::pixels::device_span(x.min, x.span(), ppp)?
+            };
+            DeviceBox::new(columns, rows, ppp)
+                .to_rect()
+                .map(|rect| egui::Shape::rect_filled(rect, egui::CornerRadius::ZERO, colour))
+        };
+        let end = self.pending.borrow().iter().map(|row| row.slot.0).min();
+        let layer = themed.painter.layer_id();
+        themed.ctx.graphics_mut(|graphics| {
+            let list = graphics.entry(layer);
+            let end = end.unwrap_or(list.next_idx().0);
+            for at in from.0..end {
+                list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
+                    let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                        return;
+                    };
+                    let ([a, b], stroke) = (*points, *stroke);
+                    if a.y != b.y || (a.y - middle).abs() > 0.5 || stroke.width != width {
+                        return;
+                    }
+                    let along = egui::Rangef::new(a.x.min(b.x), a.x.max(b.x));
+                    let colour = laid_colour(stroke.color, None, coverage);
+                    let mut shapes: Vec<egui::Shape> = lay(along, colour).into_iter().collect();
+                    for &(x, shown, q) in sections {
+                        if !raster || shown == egui::Color32::TRANSPARENT {
+                            continue;
+                        }
+                        let part = r.list.header(q);
+                        let [_, _, line, _] = native_theme_egui::edge_strokes_of(&part);
+                        let (Some(line), Some(stated)) = (line, bottom_colour(&part)) else {
+                            continue;
+                        };
+                        let ground = themed.header_fill.blend(shown);
+                        let colour = laid_colour(line.color, Some((stated, ground)), coverage);
+                        shapes.extend(lay(x.intersection(along), colour));
+                    }
+                    drawn.shape = egui::Shape::Vec(shapes);
+                });
+            }
+        });
     }
 
     /// `title`'s label and arrow, laid in `outer` by `list.header`'s padding from its edges on

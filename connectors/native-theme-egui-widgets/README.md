@@ -211,7 +211,8 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   `list.header` of a table (kde-breeze: rows of 30 with their grid line).
 - `Look::title(&mut row, text, sorted)` draws a title in its own cell: the
   label by `list.header`'s padding and `list.header_align`, a hovered, pressed
-  or selected section's fill, the line before it in `list.header_separator`,
+  or selected section's fill, the line between it and the title before in
+  `list.header_separator` of that title's state, over that title's section,
   and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it (none
   where unstated). While a row is selected (every column then holds a selected
   cell) the titles are in `list.header_label(SELECTED)`'s face (kde-breeze:
@@ -404,7 +405,10 @@ egui_extras' own `TableBuilder::striped`.
   corner is cut at twice the pen (`layout.raster_rule` `qt_raster`, K36, K42),
   else mitred as epaint mitres it; a table header's lines are Qt's aliased,
   clipped lines only where `list.header_line_placement` is `aliased_clipped`
-  (K721), else laid as egui lays a rectangle; an over-long corner of a box the
+  (K721: at 1 and above on the device pixels whose middle lies in
+  (s (c − 1/2), s (c + 1/2)]), else laid as egui lays a rectangle, and over a
+  section showing a fill of its own Qt's 8-bit composite of the line on it
+  only under `qt_raster` (K152); an over-long corner of a box the
   crate paints is cut per axis on Qt's `drawRoundedRect` path only under
   `qt_raster`, else to half the shorter side as epaint cuts it. kde-breeze
   alone states them.
