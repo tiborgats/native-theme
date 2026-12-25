@@ -61,6 +61,8 @@
 //!   button.
 //! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
 //!   `DragValue` is a number dragged in a button.
+//! * [`line_field::LineField`]: a line of text in the theme's field, all of it selected where Tab
+//!   brings the focus in as the theme states; egui's `TextEdit` puts its caret at the end.
 //! * [`tab::label_on_row`]: a tab's label with its baseline on the pixel row the theme's
 //!   `tab.label` stands on; egui centres a button's text line, not the font's ascent and
 //!   descent. [`tab::least_width`]: a text-only tab's least width, its label's natural width as
@@ -97,7 +99,8 @@
 //! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
 //! with its title and buttons as egui's own,
 //! [`expander::Expander`] as `egui::CollapsingHeader`, [`group_box::group_box`] as `Ui::group`
-//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`, the
+//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`,
+//! [`line_field::LineField`] as `egui::TextEdit::singleline`, the
 //! [`sidebar::Sidebar`]'s rows as selectable `egui::Button`s, the [`menu`] rows as
 //! egui's own
 //! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
@@ -188,6 +191,7 @@ pub mod dialog; // Tier C: `Dialog`, `buttons`
 pub mod expander;
 pub mod fade;
 pub mod group_box; // Tier C: `group_box`
+pub mod line_field; // Tier W: `LineField`
 pub mod links; // Tier W: `link`, `hyperlink`, `text_link`
 pub mod marks;
 pub mod menu;

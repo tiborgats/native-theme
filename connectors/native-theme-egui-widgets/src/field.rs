@@ -54,6 +54,18 @@ impl Field {
         also: &[String],
         over: impl FnOnce(&mut egui::Ui, &egui::Response, egui::Rect),
     ) -> (egui::Response, f32) {
+        self.show_hinted(ui, text, also, None, over)
+    }
+
+    /// [`Self::show`], with `hint` shown in the empty field, as egui's `TextEdit::hint_text`.
+    pub(crate) fn show_hinted(
+        self,
+        ui: &mut egui::Ui,
+        text: &mut String,
+        also: &[String],
+        hint: Option<egui::WidgetText>,
+        over: impl FnOnce(&mut egui::Ui, &egui::Response, egui::Rect),
+    ) -> (egui::Response, f32) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
@@ -124,6 +136,9 @@ impl Field {
                 .min_size(egui::vec2(width, least))
                 .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
+            if let Some(hint) = hint {
+                edit = edit.hint_text(hint);
+            }
             if self.escape
                 && r.is_some_and(|r| r.input.interaction == Some(InputInteraction::QLineEdit))
             {

@@ -1,0 +1,143 @@
+//! [`LineField`]: a single line of text in the theme's field
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K957).
+
+use native_theme_egui::ThemeAtlas;
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::InputInteraction;
+
+use crate::field::{self, Field};
+
+/// A field of one line of text.
+///
+/// **Tier W.** egui's `TextEdit` in `input.field`'s frame, its line fading as the field's
+/// ([`connector::input_frame`](native_theme_egui::input_frame)), its text on the row the theme
+/// lays a field's text on (`input.text`'s line and baseline, `input.text_box_height`), as the
+/// [`spin_box::SpinBox`](crate::spin_box::SpinBox)'s field. Where the theme states
+/// `input.interaction` `QLineEdit`, Tab into the field selects all its text, as KDE's
+/// `QLineEdit` does in a dialog (kde-more.md K957), so that what is typed then replaces it, and
+/// Escape passes on and leaves the focus and the text in the field (K264); a field that takes the
+/// focus another way (Shift+Tab, a click, the application) keeps egui's caret, which K957 does
+/// not measure. Where it states none, egui's `TextEdit` keeps its own: the caret at the end of the
+/// text, and Escape lets go of the focus. An egui `TextEdit` the application adds itself keeps
+/// egui's own, as no plugin can tell a field of one line from a text area.
+///
+/// Unless [`Self::width`] is set, egui's `Spacing::text_edit_width`. With no atlas installed it
+/// is egui's own `TextEdit::singleline`.
+///
+/// ```rust,no_run
+/// use native_theme_egui_widgets::connector::egui;
+/// use native_theme_egui_widgets::line_field::LineField;
+///
+/// fn name(ui: &mut egui::Ui, name: &mut String) {
+///     ui.add(LineField::new(name));
+/// }
+/// ```
+pub struct LineField<'a> {
+    text: &'a mut String,
+    id: Option<egui::Id>,
+    id_salt: Option<egui::IdSalt>,
+    hint: Option<egui::WidgetText>,
+    width: Option<f32>,
+    enabled: bool,
+}
+
+impl<'a> LineField<'a> {
+    /// A field of `text`.
+    pub fn new(text: &'a mut String) -> Self {
+        Self {
+            text,
+            id: None,
+            id_salt: None,
+            hint: None,
+            width: None,
+            enabled: true,
+        }
+    }
+
+    /// The field's id, as egui's `TextEdit::id`; it goes before [`Self::id_salt`].
+    pub fn id(mut self, id: egui::Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    /// What the field's state is kept under, in place of an id by its place in the `Ui`.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
+        self
+    }
+
+    /// What the empty field shows, as egui's `TextEdit::hint_text`.
+    pub fn hint_text(mut self, hint: impl Into<egui::WidgetText>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// The width of the field with its frame.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// `false` shows the platform's disabled field and takes no input.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl std::fmt::Debug for LineField<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LineField")
+            .field("text", &self.text)
+            .field("width", &self.width)
+            .field("enabled", &self.enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+impl egui::Widget for LineField<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
+            let mut edit = egui::TextEdit::singleline(self.text);
+            if let Some(id) = self.id {
+                edit = edit.id(id);
+            } else if let Some(salt) = self.id_salt {
+                edit = edit.id_salt(salt);
+            }
+            if let Some(hint) = self.hint {
+                edit = edit.hint_text(hint);
+            }
+            if let Some(width) = self.width {
+                edit = edit.desired_width(width);
+            }
+            return ui.add_enabled(self.enabled, edit);
+        };
+        let qt = r.input.interaction == Some(InputInteraction::QLineEdit);
+        let id = match (self.id, self.id_salt) {
+            (Some(id), _) => id,
+            (None, Some(salt)) => ui.make_persistent_id(salt),
+            (None, None) => ui.next_auto_id().with("LineField"),
+        };
+        let field = Field {
+            id,
+            width: Some(self.width.unwrap_or(ui.spacing().text_edit_width)),
+            enabled: self.enabled,
+            trailing: 0.0,
+            bare: None,
+            least: None,
+            escape: true,
+        };
+        let (response, _) = field.show_hinted(ui, self.text, &[], self.hint, |_, _, _| {});
+        // egui gives a field the focus by Tab while it lays it, and puts its caret at the end:
+        // the whole text selected from the next pass on (K957)
+        if qt
+            && response.gained_focus()
+            && response.focused_via() == Some(egui::FocusDirection::Next)
+        {
+            field::select_all(ui.ctx(), id, self.text);
+            ui.ctx().request_repaint();
+        }
+        response
+    }
+}
