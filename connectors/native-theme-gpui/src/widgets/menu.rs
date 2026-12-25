@@ -815,6 +815,8 @@ pub struct MenuLook {
     /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`),
     /// whose keys the menu then takes.
     qmenu: bool,
+    /// The scrollers of a menu that does not fit, under `QMenu`.
+    scrollers: Option<scrollers::ScrollersLook>,
 }
 
 /// The four states a row is drawn at.
@@ -972,7 +974,11 @@ impl MenuLook {
         });
         let icon = m.icon(WidgetState::NONE);
         let line = r.typography.line_height_multiplier;
+        let scrollers = (m.interaction == Some(native_theme::MenuInteraction::QMenu))
+            .then(|| scrollers::ScrollersLook::of(r, &panel))
+            .flatten();
         Ok(Self {
+            scrollers,
             panel,
             padding: crate::padding_of(&rest),
             bands: bands_inside(&rest, "menu.item").map(Option::unwrap_or_default),
@@ -1230,6 +1236,12 @@ pub struct Menu {
     hover_task: Option<Task<()>>,
     sloppy_task: Option<Task<()>>,
     scroll: ScrollHandle,
+    /// The height of the scrollers laid at the last render, under `QMenu`
+    /// (`MenuLook::scrollers`); the steps the pointer resting on one makes;
+    /// the wheel's turn short of a whole notch.
+    scrollers: Option<f32>,
+    scroller_task: Option<Task<()>>,
+    turned: f32,
     label: Option<SharedString>,
     parts: Option<(usize, MenuPartBounds)>,
     /// The bar a menu bar's menu opened from and its titles, as last laid:
@@ -1358,6 +1370,9 @@ impl Menu {
             hover_task: None,
             sloppy_task: None,
             scroll: ScrollHandle::new(),
+            scrollers: None,
+            scroller_task: None,
+            turned: 0.0,
             label: None,
             parts: None,
             spared: None,
@@ -1679,7 +1694,16 @@ impl Menu {
         let view = self.scroll.bounds();
         let offset = self.scroll.offset();
         let (top, bottom) = (f32::from(row.top()), f32::from(row.bottom()));
-        let (view_top, view_bottom) = (f32::from(view.top()), f32::from(view.bottom()));
+        // Under scrollers, a row ends at the bottom one's edge and starts at
+        // the top one's, or at the view's ends where the scroll reaches
+        // them (kde-more.md K1005).
+        let (view_top, view_bottom) = match self.scrollers {
+            Some(height) => (
+                f32::from(view.top()) + height,
+                f32::from(view.bottom()) - height,
+            ),
+            None => (f32::from(view.top()), f32::from(view.bottom())),
+        };
         let by = if top < view_top {
             view_top - top
         } else if bottom > view_bottom {
@@ -1884,7 +1908,7 @@ impl Menu {
 
     /// The row laid at `at`, where it is in view.
     fn row_at(&self, at: Point<Pixels>) -> Option<usize> {
-        if !self.scroll.bounds().contains(&at) {
+        if !self.scroll.bounds().contains(&at) || self.on_a_scroller(at) {
             return None;
         }
         self.rows_at
@@ -2539,8 +2563,15 @@ impl Render for Menu {
         let margins = VIEWPORT_MARGIN + VIEWPORT_MARGIN;
         let room = f32::from(window.viewport_size().height) - margins - above - below;
         let room = px(room.max(0.0));
-        let rows = super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
-            .max_h(self.most.map_or(room, |most| room.min(most)));
+        let cap = self.most.map_or(room, |most| room.min(most));
+        let scrollers = skin.look().and_then(|look| look.scrollers.clone());
+        self.scrollers = scrollers.as_ref().map(|look| look.height);
+        let rows = match &scrollers {
+            Some(look) => self.scrolled_rows(look, rows, cap, cx),
+            None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
+                .max_h(cap)
+                .into_any_element(),
+        };
         let stated = |sides| {
             let look = skin.look()?;
             let r = theme.as_ref()?;
@@ -4404,3 +4435,200 @@ impl Element for MenuUnder {
         }
     }
 }
+
+impl Menu {
+    /// The rows in a view `cap` high at most that scrolls with no bars,
+    /// under `look`'s scrollers, as `QMenu` scrolls a menu that does not
+    /// fit (kde-more.md K823, K1005): the top one once the rows have
+    /// scrolled, the bottom one until they reach their end, each covering
+    /// the rows under it with the menu's ground. The pointer resting on one
+    /// scrolls a step every [`scrollers::STEP_EVERY`], and a wheel notch a
+    /// step ([`Menu::scroller_step`]); a press on one goes to no row. A
+    /// wheel that turns by pixels, a touchpad's, scrolls as gpui's view does
+    /// (not measured).
+    fn scrolled_rows(
+        &self,
+        look: &scrollers::ScrollersLook,
+        rows: impl IntoElement,
+        cap: Pixels,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let depth = self.depth;
+        let shown_now = |handle: &ScrollHandle| {
+            let scrolled = -f32::from(handle.offset().y);
+            let end = f32::from(handle.max_offset().y);
+            [true, false].map(|up| scrollers::shown(scrolled, end, up))
+        };
+        let shown = shown_now(&self.scroll);
+        let view = div()
+            .id(("native-menu-scroll", depth))
+            .w_full()
+            .max_h(cap)
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(rows);
+        let scroller = |up: bool| {
+            scrollers::scroller(look, up, depth)
+                .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                    this.scroller_hovered(hovered.then_some(!up), window, cx);
+                }))
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        };
+        let up = shown[0].then(|| scroller(true));
+        let down = shown[1].then(|| scroller(false));
+        let menu = cx.entity().downgrade();
+        let wheel = canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || !hitbox.should_handle_scroll(window)
+                    {
+                        return;
+                    }
+                    let notches = match event.delta {
+                        gpui::ScrollDelta::Lines(delta) => {
+                            delta.y / super::number_field::NOTCH_LINES
+                        }
+                        // A notch of GPUI Fast's Windows wheel set to a
+                        // screen at a time.
+                        #[cfg(feature = "gpui-fast")]
+                        gpui::ScrollDelta::Pages(delta) => delta.y,
+                        gpui::ScrollDelta::Pixels(_) => return,
+                    };
+                    cx.stop_propagation();
+                    if let Some(menu) = menu.upgrade() {
+                        menu.update(cx, |menu, cx| menu.wheel_turned(notches, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        // The scrollers come in the frame after the one that finds the
+        // rows scrolled, or at their end, otherwise than this render did.
+        let handle = self.scroll.clone();
+        let probe = canvas(
+            move |_, window, _| {
+                if shown_now(&handle) != shown {
+                    window.request_animation_frame();
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_0();
+        div()
+            .relative()
+            .child(view)
+            .child(wheel)
+            .children(up)
+            .children(down)
+            .child(probe)
+            .into_any_element()
+    }
+
+    /// Scrolls the rows a step under the scrollers laid at the last render,
+    /// down (`down`) or up ([`scrollers::step`]), by the rows as last
+    /// painted; whether they moved.
+    fn scroller_step(&mut self, down: bool) -> bool {
+        let Some(height) = self.scrollers else {
+            return false;
+        };
+        let laid: Vec<Bounds<Pixels>> = self.rows_at.borrow().iter().flatten().copied().collect();
+        let Some(first) = laid.first().map(|row| f32::from(row.top())) else {
+            return false;
+        };
+        let spans: Vec<(f32, f32)> = laid
+            .iter()
+            .map(|row| {
+                (
+                    f32::from(row.top()) - first,
+                    f32::from(row.bottom()) - first,
+                )
+            })
+            .collect();
+        let offset = self.scroll.offset();
+        let scrolled = -f32::from(offset.y);
+        let to = scrollers::step(
+            &spans,
+            scrolled,
+            f32::from(self.scroll.bounds().size.height),
+            f32::from(self.scroll.max_offset().y),
+            height,
+            down,
+        );
+        if (to - scrolled).abs() <= f32::EPSILON {
+            return false;
+        }
+        self.scroll.set_offset(Point::new(offset.x, px(-to)));
+        true
+    }
+
+    /// The pointer came onto a scroller, the bottom one (`Some(true)`) or
+    /// the top one, or left it (`None`): while it rests there the rows
+    /// scroll a step every [`scrollers::STEP_EVERY`], until they reach
+    /// their end.
+    fn scroller_hovered(
+        &mut self,
+        down: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.scroller_task = down.map(|down| {
+            cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(scrollers::STEP_EVERY).await;
+                    let moved = this.update_in(cx, |this, _, cx| {
+                        let moved = this.scroller_step(down);
+                        cx.notify();
+                        moved
+                    });
+                    if !matches!(moved, Ok(true)) {
+                        break;
+                    }
+                }
+            })
+        });
+    }
+
+    /// The wheel turned by `notches`, a positive turn towards the rows'
+    /// start: a step for each whole notch, the rest kept for the next turn.
+    fn wheel_turned(&mut self, notches: f32, cx: &mut Context<Self>) {
+        if !notches.is_finite() {
+            return;
+        }
+        self.turned += notches;
+        let whole = self.turned.trunc();
+        self.turned -= whole;
+        let down = whole < 0.0;
+        for _ in 0..whole.abs() as usize {
+            if !self.scroller_step(down) {
+                break;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Whether `at` lies on a scroller shown at the last render.
+    fn on_a_scroller(&self, at: Point<Pixels>) -> bool {
+        let Some(height) = self.scrollers else {
+            return false;
+        };
+        let view = self.scroll.bounds();
+        let scrolled = -f32::from(self.scroll.offset().y);
+        let end = f32::from(self.scroll.max_offset().y);
+        let y = f32::from(at.y);
+        (scrollers::shown(scrolled, end, true) && y < f32::from(view.top()) + height)
+            || (scrollers::shown(scrolled, end, false) && y >= f32::from(view.bottom()) - height)
+    }
+}
+
+// The scrollers of a menu that does not fit, under `menu.interaction`
+// `QMenu`.
+pub(super) mod scrollers;
