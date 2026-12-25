@@ -465,6 +465,10 @@ egui_extras' own `TableBuilder::striped`.
   can neither hold the caret on until a key's release
   (`CaretTyping::SolidUntilRelease`) nor give a held key its own phase (K806,
   K954, K955).
+- egui has one key, `Key::Enter`, for Return and the keypad's Enter, so in a
+  dialog under `DialogInteraction::QDialog` the keypad's Enter goes by Return's
+  rule: from a control that is no field Shift+ and Alt+keypad Enter press
+  nothing, where KDE's dialog presses the default button (K1062).
 - Mnemonics are opt-in and the application's: `menu::BarTitle::mnemonic`,
   `menu::Item::mnemonic`, `menu::SubMenu::mnemonic`, `button::Button::mnemonic`,
   `check_box::CheckBox::mnemonic` and `radio_button::RadioButton::mnemonic` read `&x` in a label

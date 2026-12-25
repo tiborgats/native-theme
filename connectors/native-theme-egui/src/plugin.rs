@@ -711,6 +711,11 @@ pub(crate) struct FocusOrigin {
     focused: Option<egui::Id>,
     /// Whether that widget's focus followed a key.
     by_key: bool,
+    /// Whether the window made active again gives its focus back following no key: where the
+    /// installed theme states `FocusTrigger::KeyboardOnly` for its ring (kde-more.md K949,
+    /// K1010), set before each [`FocusOrigin::read`]; under no rule stated, the focus keeps its
+    /// answer, as egui moves no focus then.
+    resets_on_activation: bool,
 }
 
 impl FocusOrigin {
@@ -722,7 +727,8 @@ impl FocusOrigin {
     /// Lock and Num Lock among them (xkeysym 0.2.1 `src/lib.rs:168-176`), reaches gpui as no
     /// key; a pointer button press or a touch's start is the pointer's press; a
     /// pointer move or any other touch event is the pointer; the window made active again
-    /// (`Event::WindowFocused(true)`) leaves the focused widget's focus following no key; every
+    /// (`Event::WindowFocused(true)`) leaves the focused widget's focus following no key where
+    /// `resets_on_activation` holds; every
     /// other event changes nothing. A pass after the first of a frame gets no events (egui 0.37.0
     /// `src/data/input/raw_input.rs:124-143`), so its previous pass is the one that had them.
     fn read(&mut self, events: &[egui::Event]) {
@@ -763,7 +769,7 @@ impl FocusOrigin {
                 egui::Event::PointerMoved(_) | egui::Event::Touch { .. } => self.key_last = false,
                 // the window made active again: the focus it gives back follows no key, as
                 // `FocusTrigger::KeyboardOnly` states (kde-more.md K949, K1010)
-                egui::Event::WindowFocused(true) => {
+                egui::Event::WindowFocused(true) if self.resets_on_activation => {
                     self.key_last = false;
                     self.by_key = false;
                 }
@@ -1203,10 +1209,15 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         self.filled.insert(input.viewport_id, filled);
         // before the focus origin reads the presses: one a context menu uses up is none
         crate::popups::context::take_outside_press(ctx, input);
-        self.focus_origin
-            .entry(input.viewport_id)
-            .or_default()
-            .read(&input.events);
+        let keyboard_only = atlas
+            .as_ref()
+            .and_then(|atlas| atlas.resolved_for(ctx.theme()))
+            .is_some_and(|r| {
+                r.focus_ring.trigger == Some(native_theme::FocusTrigger::KeyboardOnly)
+            });
+        let origin = self.focus_origin.entry(input.viewport_id).or_default();
+        origin.resets_on_activation = keyboard_only;
+        origin.read(&input.events);
         let max_texture_side = input
             .max_texture_side
             .unwrap_or_else(|| ctx.input_for(input.viewport_id, |i| i.max_texture_side));
@@ -1991,10 +2002,14 @@ mod tests {
     }
 
     /// A window made inactive keeps its focus's answer; made active again it gives the focus
-    /// back with no key, until a key moves it (kde-more.md K949, K1010).
+    /// back with no key, until a key moves it, where the theme states `KeyboardOnly`
+    /// (kde-more.md K949, K1010).
     #[test]
     fn focus_origin_a_window_made_active_again() {
-        let mut origin = FocusOrigin::default();
+        let mut origin = FocusOrigin {
+            resets_on_activation: true,
+            ..FocusOrigin::default()
+        };
         origin.read(&[key(egui::Key::Tab)]);
         assert!(origin.settle(widget("a")));
         origin.read(&[egui::Event::WindowFocused(false)]);
@@ -2005,6 +2020,23 @@ mod tests {
         assert!(!origin.settle(widget("a")), "the pass after");
         origin.read(&[key(egui::Key::Tab)]);
         assert!(origin.settle(widget("b")), "a Tab after it");
+    }
+
+    /// Where the theme states no `KeyboardOnly`, the window made active again leaves the
+    /// focus's answer as it was (review AM's plugin S2).
+    #[test]
+    fn focus_origin_a_window_made_active_again_under_no_keyboard_only() {
+        let mut origin = FocusOrigin::default();
+        origin.read(&[key(egui::Key::Tab)]);
+        assert!(origin.settle(widget("a")));
+        origin.read(&[egui::Event::WindowFocused(false)]);
+        origin.read(&[egui::Event::WindowFocused(true)]);
+        assert!(
+            origin.settle(widget("a")),
+            "active again: the key's focus kept"
+        );
+        origin.read(&[]);
+        assert!(origin.settle(widget("a")), "the pass after");
     }
 
     /// Tab moves the focus inside its pass; a pointer move after it in the same input clears

@@ -6,7 +6,8 @@
 //! loss and Escape as Qt's buttons are taken to answer them (not measured: a `[measure 0.8.3]`
 //! entry in `docs/todo.md`, the connectors' source citations); Enter and Return press nothing and
 //! pass on to the widgets around it (a dialog's default button), except on a push button in a
-//! dialog, which they click on their press (K177, K234: an `autoDefault` push button).
+//! dialog, which they click on their press and at each of its auto-repeats (K177, K234: an
+//! `autoDefault` push button; K966).
 //! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
 //! (egui-0.38.0 `src/context.rs`, `Context::get_response`), so the widget is added with those
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
@@ -33,8 +34,9 @@ pub(crate) struct Press {
 pub(crate) enum Enter {
     /// Nothing, and it passes on.
     Passes,
-    /// Its press clicks the widget and is used; a repeat of it passes on, so that a key held
-    /// from before the widget was there clicks nothing.
+    /// Its press clicks the widget and is used, an auto-repeat of it as the first press: in
+    /// Qt's dialog each repeat of an Enter held into it goes to the focused control, which it
+    /// presses (kde-more.md K966).
     Clicks,
 }
 
@@ -61,16 +63,20 @@ impl Passed {
     }
 }
 
-/// Takes this pass's press of Enter out of the input of `ctx`, where no widget has used it, one
-/// with no modifier and no repeat (K234: the dialog's default button takes an Enter no widget
-/// took; the modifier and the repeat as KDE's dialog is taken to read them, not measured: a
-/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations); whether there
-/// was one. A focused
+/// Takes this pass's presses of Enter out of the input of `ctx`, where no widget has used them,
+/// those with no modifier, an auto-repeat as the first press (K234: the dialog's default button
+/// takes an Enter no widget took; K966, K1062: a repeat presses it too); whether there was one.
+/// From a control that is no field, Shift+, Alt+ and Ctrl+Return press nothing in KDE's dialog
+/// (K1062); egui has one key, `Key::Enter`, for Return and the keypad's Enter (egui-winit 0.38.0
+/// `src/lib.rs`: `key_from_named_key`, `key_from_key_code`, the key's `location` unread), so the
+/// keypad's Enter goes by Return's rule here, where
+/// KDE's dialog presses the default button at Shift+ and Alt+keypad Enter. A focused
 /// widget that senses clicks has used it (egui clicks it on Enter, and a field of many lines
 /// takes it), unless it let it pass on ([`add`], [`passing_enter`]); a field of one line has
 /// given the focus up by then. Ctrl+Enter (Command+Enter on a Mac) is taken too where a text
 /// field of one line or of many has the focus or no widget has, which adds no line: KDE's
-/// dialog accepts at it through its default button's shortcut (K585, K586).
+/// dialog accepts at it through its default button's shortcut (K585, K586); its repeat, which
+/// no probe read, is taken as the plain key's is.
 pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
     // reading the focused widget's response at a click beside it takes its focus
     if !ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -127,7 +133,7 @@ pub(crate) fn keep_field_at_shift_enter(ctx: &egui::Context, field: Option<egui:
     }
 }
 
-/// Takes this pass's presses of Enter with no repeat whose modifiers `with` accepts out of the
+/// Takes this pass's presses of Enter, repeats too, whose modifiers `with` accepts out of the
 /// input of `ctx`; whether there was one.
 fn take_enter_with(ctx: &egui::Context, with: impl Fn(&egui::Modifiers) -> bool) -> bool {
     ctx.input_mut(|i| {
@@ -138,32 +144,12 @@ fn take_enter_with(ctx: &egui::Context, with: impl Fn(&egui::Modifiers) -> bool)
                 egui::Event::Key {
                     key: egui::Key::Enter,
                     pressed: true,
-                    repeat: false,
                     modifiers,
                     ..
                 } if with(modifiers)
             )
         });
         i.events.len() < before
-    })
-}
-
-/// Takes the repeats of an Enter that is held down out of this pass's input of `ctx`; whether it
-/// is still held at its end.
-pub(crate) fn drop_held_enter(ctx: &egui::Context) -> bool {
-    ctx.input_mut(|i| {
-        i.events.retain(|event| {
-            !matches!(
-                event,
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    repeat: true,
-                    ..
-                }
-            )
-        });
-        i.keys_down.contains(&egui::Key::Enter)
     })
 }
 
@@ -401,7 +387,6 @@ fn take(
             egui::Event::Key {
                 key: egui::Key::Enter,
                 pressed: true,
-                repeat: false,
                 ..
             } if enter == Enter::Clicks => press.fired = true,
             egui::Event::Key {

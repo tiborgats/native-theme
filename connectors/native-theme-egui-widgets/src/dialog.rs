@@ -108,8 +108,14 @@ use width::{Needs, Width};
 /// field of one line say, presses the default button ([`Self::default_button`]), if the dialog
 /// has one; Ctrl+Enter (Command+Enter on a Mac) presses it too from a text field of one line or
 /// of many, which adds no line, as KDE's dialog accepts through its default button's shortcut
-/// (K585, K586). An Enter that opened the dialog, also again on its way out, or is held since
-/// before it did, does neither, and nothing to egui's own widgets in it, until it is let go.
+/// (K585, K586). From a widget that is no field, Shift+, Alt+ and Ctrl+Enter press nothing, and
+/// an auto-repeated Enter presses as its first press does (K1062). The press of an Enter that
+/// opened the dialog, also again on its way out, does neither; each auto-repeat of an Enter held
+/// since before goes to the widget that has the focus in the dialog, as KDE's dialog takes it
+/// (K966): a push button is clicked, egui's own widgets take it as a press, and where nothing
+/// takes it the default button is pressed. egui has one key for Return and the keypad's Enter,
+/// so the keypad's goes by Return's rule, where KDE's dialog presses the default button at
+/// Shift+ and Alt+keypad Enter (K1062).
 ///
 /// Under `KirigamiDialog` Enter and Return press no button (K234, K377): a focused button is
 /// pressed by Space at its release.
@@ -142,8 +148,6 @@ struct Kept {
     unfocused: bool,
     /// The default button Enter was pressed for, which is clicked in this pass.
     press: Option<egui::Id>,
-    /// Whether Enter is held down since before it opened.
-    enter_held: bool,
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
     width: Width,
@@ -169,7 +173,6 @@ impl Kept {
             leaving: false,
             unfocused: true,
             press: None,
-            enter_held: false,
             popup_pressed: false,
             width: Width::default(),
             foot: None,
@@ -756,8 +759,8 @@ impl<'a> Dialog<'a> {
         // `KirigamiDialog`); unstated, egui's `Modal`, which moves no focus
         let rules = r.and_then(|r| r.dialog.interaction);
         let themed = rules.is_some();
-        // Qt Widgets' Enter and Return: the default button, a line field's Shift+Enter, the
-        // Enter held from before (K234, K586)
+        // Qt Widgets' Enter and Return: the default button, a line field's Shift+Enter (K234,
+        // K586)
         let qdialog = rules == Some(DialogInteraction::QDialog);
         let kirigami_rules = rules == Some(DialogInteraction::KirigamiDialog);
         if fresh && !self.open {
@@ -811,9 +814,6 @@ impl<'a> Dialog<'a> {
             }
         }
         let opened = self.open && (fresh || kept.leaving);
-        if qdialog && (opened || kept.enter_held) {
-            kept.enter_held = keys::drop_held_enter(ctx);
-        }
         // opened again on its way out, it has given the focus up
         kept.unfocused |= opened;
         if opened {

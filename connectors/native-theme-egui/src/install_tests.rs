@@ -1261,6 +1261,45 @@ fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() -> TestRe
     Ok(())
 }
 
+/// The window made inactive and active again: under kde-breeze, which states `KeyboardOnly`,
+/// the focus it gives back to the button Tab focused follows no key (kde-more.md K949, K1010);
+/// under adwaita, which states no trigger, it keeps its answer (review AM's plugin S2).
+#[test]
+fn a_window_made_active_again_resets_the_key_focus_only_where_keyboard_only() -> TestResult {
+    for (preset, kept) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let (ctx, atlas, _probe) = ring_harness(preset)?;
+        let trigger = atlas
+            .resolved_for(ctx.theme())
+            .map(|t| t.focus_ring.trigger);
+        let stated = trigger == Some(Some(native_theme::FocusTrigger::KeyboardOnly));
+        assert_eq!(
+            stated, !kept,
+            "{preset:?} states the trigger the test reads"
+        );
+        let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.button("focus me"));
+        let _ = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        let button = pass_ui(&ctx, tab_press(), &mut show);
+        assert!(button.has_focus(), "{preset:?}: Tab focuses the button");
+        assert!(crate::focus_by_key(&ctx, button.id), "{preset:?}: by key");
+        for focused in [false, true] {
+            let input = egui::RawInput {
+                focused,
+                events: vec![egui::Event::WindowFocused(focused)],
+                ..Default::default()
+            };
+            let _ = pass_ui(&ctx, input, &mut show);
+        }
+        let button = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        assert!(button.has_focus(), "{preset:?}: the focus given back");
+        assert_eq!(
+            crate::focus_by_key(&ctx, button.id),
+            kept,
+            "{preset:?}: the answer after the window is active again"
+        );
+    }
+    Ok(())
+}
+
 /// T14 (b), D4 and decision 14: Shift+Tab from a focused widget moves the focus at the next
 /// pass's start (egui 0.37.0 `src/memory/mod.rs:674`, `:572-574`); that pass's input is a
 /// pointer move, and the ring is painted round the widget the focus moved to.

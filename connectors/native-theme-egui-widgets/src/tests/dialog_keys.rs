@@ -390,10 +390,11 @@ fn a_default_button_of_the_body_is_one_too() {
     assert_eq!(clicks.get(), 100, "the next one");
 }
 
-/// An Enter that opened the dialog, or was held from before, accepts nothing in it; the next
-/// press does.
+/// K966: the press of an Enter that opened the dialog presses nothing in it, nor does its
+/// release; each of its auto-repeats goes to the dialog's focus, the push button there clicked,
+/// else the default button pressed.
 #[test]
-fn an_enter_held_from_before_accepts_nothing() -> TestResult {
+fn an_enter_held_from_before_presses_at_its_repeats() -> TestResult {
     let theme = qdialog_breeze();
     for focused in [At::Nothing, At::BodyButton, At::Yes] {
         let ctx = installed(&theme);
@@ -415,29 +416,91 @@ fn an_enter_held_from_before_accepts_nothing() -> TestResult {
         let mut last = run(&ctx, 20.0, strike(ENTER, false), show);
         assert!(form.open.get(), "opened by Enter");
         for ms in [30.0, 40.0, 500.0] {
-            last = run(&ctx, ms, strike(ENTER, false), show);
+            last = run(&ctx, ms, vec![], show);
         }
+        assert_eq!(*form.choices.borrow(), [], "{focused:?}: its press");
+        assert_eq!(form.body.get(), 0, "{focused:?}: its press");
         focus(&ctx, &form, focused, &last)?;
-        for ms in [1020.0, 1030.0, 1040.0] {
-            let _ = run(&ctx, ms, strike(ENTER, false), show);
-        }
-        assert_eq!(*form.choices.borrow(), [], "{focused:?}: held on");
-        assert_eq!(form.body.get(), 0, "{focused:?}: held on");
+        // still held: egui tells the next press of it a repeat
+        let _ = run(&ctx, 1020.0, strike(ENTER, false), show);
+        let _ = run(&ctx, 1030.0, vec![], show);
+        let (body, choices): (u32, &[Choice]) = if focused == At::BodyButton {
+            (1, &[])
+        } else {
+            (0, &[Choice::Accept])
+        };
+        assert_eq!(form.body.get(), body, "{focused:?}: its repeat");
+        assert_eq!(*form.choices.borrow(), choices, "{focused:?}: its repeat");
         let up = strike(ENTER, true).split_off(1);
         let _ = run(&ctx, 1050.0, up, show);
-        let _ = run(&ctx, 1060.0, strike(ENTER, true), show);
-        let _ = run(&ctx, 1070.0, vec![], show);
-        let expected = if focused == At::BodyButton { 1 } else { 0 };
-        assert_eq!(form.body.get(), expected, "{focused:?}: pressed anew");
-        assert_eq!(form.choices.borrow().len() as u32, 1 - expected);
+        let _ = run(&ctx, 1060.0, vec![], show);
+        assert_eq!(form.body.get(), body, "{focused:?}: its release");
+        assert_eq!(*form.choices.borrow(), choices, "{focused:?}: its release");
     }
     Ok(())
 }
 
-/// Nor does it click a button of egui's own that has the focus in the dialog, or write lines in a
-/// field, until it has been let go.
+/// K1062: from a check box, Return with no modifier presses the dialog's default button, with
+/// Shift, Alt or Ctrl nothing; its auto-repeat with no modifier presses it as the first press
+/// does. egui has one key for Return and the keypad's Enter (`Key::Enter`), which goes by
+/// Return's rule.
 #[test]
-fn an_enter_held_from_before_is_no_key_of_the_dialogs() -> TestResult {
+fn from_a_check_box_enter_with_a_modifier_presses_nothing_its_repeat_does() -> TestResult {
+    let theme = qdialog_breeze();
+    // Ctrl as egui-winit reports it off a Mac
+    let ctrl = egui::Modifiers::CTRL | egui::Modifiers::COMMAND;
+    let press = |modifiers| {
+        vec![egui::Event::Key {
+            key: ENTER,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]
+    };
+    for modifiers in [
+        egui::Modifiers::NONE,
+        egui::Modifiers::SHIFT,
+        egui::Modifiers::ALT,
+        ctrl,
+    ] {
+        let ctx = installed(&theme);
+        let form = Form::default();
+        form.open.set(true);
+        form.default.set(Some(Choice::Accept));
+        let mut last = run(&ctx, 0.0, vec![], |ui| form.show(ui.ctx()));
+        for ms in [10.0, 500.0] {
+            last = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        focus(&ctx, &form, At::CheckBox, &last)?;
+        let _ = run(&ctx, 1020.0, press(modifiers), |ui| form.show(ui.ctx()));
+        for ms in [1030.0, 1040.0] {
+            let _ = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        let mut choices = Vec::new();
+        if !modifiers.any() {
+            choices.push(Choice::Accept);
+        }
+        assert_eq!(*form.choices.borrow(), choices, "{modifiers:?}: its press");
+        assert!(!form.checked.get(), "{modifiers:?}: the check box kept");
+        // still held, the modifier let go: egui tells the next press of it a repeat
+        let _ = run(&ctx, 1050.0, press(egui::Modifiers::NONE), |ui| {
+            form.show(ui.ctx());
+        });
+        for ms in [1060.0, 1070.0] {
+            let _ = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        choices.push(Choice::Accept);
+        assert_eq!(*form.choices.borrow(), choices, "{modifiers:?}: its repeat");
+    }
+    Ok(())
+}
+
+/// K966: the auto-repeats of an Enter held since before the dialog opened go to egui's own
+/// widget that has the focus in it, a button clicked and a field of many lines given a line at
+/// each; the press that opened it and its release do nothing there.
+#[test]
+fn an_enter_held_from_before_repeats_into_the_dialogs_own_widgets() -> TestResult {
     let ctx = installed(&qdialog_breeze());
     let (open, clicks) = (Cell::new(false), Cell::new(0));
     let (opener, own) = (Cell::new(None), Cell::new(None));
@@ -462,25 +525,26 @@ fn an_enter_held_from_before_is_no_key_of_the_dialogs() -> TestResult {
     let id = opener.get().ok_or("no opener")?;
     ctx.memory_mut(|m| m.request_focus(id));
     let _ = run(&ctx, 10.0, vec![], show);
-    for ms in [20.0, 30.0, 40.0, 500.0] {
-        let _ = run(&ctx, ms, strike(ENTER, false), show);
+    let _ = run(&ctx, 20.0, strike(ENTER, false), show);
+    assert!(open.get(), "opened by Enter");
+    for ms in [30.0, 40.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], show);
     }
     let (stock, field) = own.get().ok_or("no dialog")?;
     assert_eq!(ctx.memory(|m| m.focused()), Some(stock), "its first widget");
-    assert_eq!(clicks.get(), 0, "held on");
+    assert_eq!(clicks.get(), 0, "the press that opened it");
+    // still held: egui tells each next press of it a repeat
+    let _ = run(&ctx, 510.0, strike(ENTER, false), show);
+    assert_eq!(clicks.get(), 1, "a repeat clicks it");
     ctx.memory_mut(|m| m.request_focus(field));
-    for ms in [510.0, 520.0] {
+    for ms in [520.0, 530.0] {
         let _ = run(&ctx, ms, strike(ENTER, false), show);
     }
-    assert_eq!(*lines.borrow(), "", "held on");
-    let _ = run(&ctx, 530.0, strike(ENTER, true).split_off(1), show);
-    let _ = run(&ctx, 540.0, strike(ENTER, false), show);
-    let _ = run(&ctx, 550.0, strike(ENTER, true), show);
-    assert_eq!(*lines.borrow(), "\n\n", "pressed anew, its repeat too");
-    ctx.memory_mut(|m| m.request_focus(stock));
-    let _ = run(&ctx, 560.0, vec![], show);
-    let _ = run(&ctx, 570.0, strike(ENTER, true), show);
-    assert_eq!(clicks.get(), 1);
+    assert_eq!(*lines.borrow(), "\n\n", "a line at each repeat");
+    let _ = run(&ctx, 540.0, strike(ENTER, true).split_off(1), show);
+    let _ = run(&ctx, 550.0, vec![], show);
+    assert_eq!(*lines.borrow(), "\n\n", "its release types nothing");
+    assert_eq!(clicks.get(), 1, "its release clicks nothing");
     Ok(())
 }
 
