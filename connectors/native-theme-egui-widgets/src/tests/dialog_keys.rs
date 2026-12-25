@@ -1852,3 +1852,73 @@ fn under_kirigami_a_dialog_opened_again_focuses_where_it_closed() -> TestResult 
     );
     Ok(())
 }
+
+/// One pass of a Kirigami dialog whose body holds a [`crate::links::hyperlink`]: the choice the
+/// footer made, the link's id, and the pass's output.
+fn link_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+) -> (Option<Choice>, Option<egui::Id>, egui::FullOutput) {
+    let choice = Cell::new(None);
+    let link = Cell::new(None);
+    let out = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("link dialog"))
+            .title("Link")
+            .on_close(|| {})
+            .show(
+                ui.ctx(),
+                |ui| {
+                    let added = ui.add(crate::links::hyperlink(ui, "Link", LINK_URL));
+                    link.set(Some(added.id));
+                },
+                |ui| {
+                    if let Some(made) = buttons(ui, "Yes", "No") {
+                        choice.set(Some(made));
+                    }
+                },
+            );
+    });
+    (choice.get(), link.get(), out)
+}
+
+/// The URL of [`link_pass`]'s link.
+const LINK_URL: &str = "https://example.com/";
+
+/// Under `KirigamiDialog` a link in the body is a Tab stop after the footer's buttons and the
+/// close button; Return and Space on it open its URL, and the dialog neither accepts nor closes
+/// (kde-more.md K989).
+#[test]
+fn under_kirigami_a_body_link_is_a_tab_stop_that_return_opens() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let mut link = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        link = link_pass(&ctx, ms, vec![]).1;
+    }
+    let link = link.ok_or("no link")?;
+    // Yes, No, Close, then the link
+    let mut at = 520.0;
+    for _ in 0..4 {
+        let _ = link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = link_pass(&ctx, at + 10.0, vec![]);
+        at += 20.0;
+    }
+    assert_eq!(ctx.memory(|m| m.focused()), Some(link), "the fourth stop");
+    let opened = |out: &egui::FullOutput| {
+        out.platform_output.commands.iter().any(
+            |command| matches!(command, egui::OutputCommand::OpenUrl(open) if open.url == LINK_URL),
+        )
+    };
+    for (ms, key) in [(700.0, ENTER), (750.0, egui::Key::Space)] {
+        let (made, _, out) = link_pass(&ctx, ms, strike(key, true));
+        let (after, _, _) = link_pass(&ctx, ms + 10.0, vec![]);
+        assert!(opened(&out), "{key:?} opens the link");
+        assert_eq!(made.or(after), None, "{key:?}: no choice");
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            Some(link),
+            "{key:?}: still open"
+        );
+    }
+    Ok(())
+}
