@@ -8676,6 +8676,11 @@ fn bottom_line(width: f32, color: Color) -> PartProp {
 /// Shift+Tab focus alone (kde-more.md K948, K949 on a `QLineEdit`; K960,
 /// K961 on a `QSpinBox`, a `QDoubleSpinBox` and a `QTextEdit`).
 fn field_focus_ring(roles: &ColorRoles) -> PartProp {
+    // `focus` ring: kde-more.md K948 (measured, probe Q42): the `QFocusFrame`'s band round a
+    // `QLineEdit`, Highlight at alpha 0x4d, 2 wide from 1 outside the field to 1 inside it, its
+    // inner edge rounded by 5; K949 (measured): shown for a Tab or Shift+Tab focus alone; K960,
+    // K961 (measured, probe Q43): the same band round a `QSpinBox`, a `QDoubleSpinBox` and a
+    // `QTextEdit`
     PartProp::Focus(Some(Arc::new(FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
