@@ -1146,7 +1146,11 @@ The pickers draw their arrows and the marks of their buttons in `iced_aw`'s own
 font, which the application loads: `.font(iced_aw::ICED_AW_FONT_BYTES)` on its
 `iced::application`. `widgets::date_picker(r, picker)` lays a `DatePicker` by
 the theme's direction: from right to left its calendar mirrored, as KDE's.
-They are shown and closed by the application
+Where the theme states `calendar.interaction` `KDatePicker` (kde-breeze), its
+day table with the focus also takes KDE's keys: Minus and Plus the day before
+and after, N today, Return and the keypad's Enter choose the date as OK does,
+Page Up, Page Down, Home and End nothing (K925); a press on an arrow leaves
+the focus on the day table (K330). They are shown and closed by the application
 (`show_picker`): by their OK and Cancel buttons, as a shown picker lies over
 the element it is wrapped round.
 
@@ -1986,8 +1990,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     at a time, so the theme's year field and its popup (`calendar.year_*`)
     are not drawn, and the month menu's keys and place
     (`calendar.interaction`, K927, K945 to K947) have no menu to run on;
-  - takes its keys as `iced_aw` binds them, not as `calendar.interaction`
-    states the day table's (K235, K925).
+  - takes its keys as `iced_aw` binds them, unless wrapped in
+    `widgets::date_picker`, which adds the day table's keys
+    `calendar.interaction` states (K925); the day table has the focus only
+    where `iced_aw` gives it (a press on it, the pointer over it, Tab).
 
   Nor does it draw a holiday's colour (`calendar.holiday`), bold weekday
   names on their own row with the line under them, a name or a day where

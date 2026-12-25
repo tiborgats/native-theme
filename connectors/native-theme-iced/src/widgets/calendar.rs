@@ -6,11 +6,13 @@ use iced_aw::DatePicker;
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget, mouse,
-    overlay, renderer,
+    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
+    keyboard, mouse, overlay, renderer, touch,
 };
 use iced_widget::Renderer;
-use native_theme::{Direction, ResolvedTheme};
+use native_theme::{CalendarInteraction, Direction, ResolvedTheme};
+
+use super::text_field::state_mut;
 
 /// `picker` laid by the direction of `r`: from right to left its calendar
 /// is its left-to-right self mirrored, every part at x' = W − x − w in the
@@ -23,6 +25,20 @@ use native_theme::{Direction, ResolvedTheme};
 /// the previous. The arrow keys are not mirrored: Left is the day before,
 /// as from left to right (K235). Left to right `picker` as it is.
 ///
+/// Where the theme states `calendar.interaction` `KDatePicker`
+/// (kde-breeze), the day table with the focus takes KDE's keys besides
+/// `iced_aw`'s arrows, which are KDE's already (K235): Minus is the day
+/// before and Plus the day after, the keypad's too, N today, Return and the
+/// keypad's Enter keep the date and report it chosen, as the OK button
+/// does, and Page Up, Page Down, Home and End do nothing, with Shift, Ctrl
+/// or Alt or without (K925); at the release of a press on one of the
+/// arrows, KDE's navigation tool buttons, the focus goes to the day table
+/// (K272, K330).
+/// The table has the focus where `iced_aw` gives it: a press on it, the
+/// pointer over it or Tab. `iced_aw`'s calendar has no month's menu, so
+/// K927 and K945 to K947 have nothing to run on, and no year's field. Where
+/// the theme states none, `iced_aw`'s own keys.
+///
 /// Requires the `iced_aw` feature.
 pub fn date_picker<'a, Message>(
     r: &ResolvedTheme,
@@ -34,30 +50,33 @@ where
     Element::new(Directed {
         inner: picker.into(),
         rtl: r.context.direction == Direction::Rtl,
+        kde_keys: r.calendar.interaction == Some(CalendarInteraction::KDatePicker),
     })
 }
 
-/// A date picker and its direction.
+/// A date picker, its direction and its keys.
 struct Directed<'a, Message> {
     inner: Element<'a, Message, Theme, Renderer>,
     rtl: bool,
+    /// `calendar.interaction` `KDatePicker` ([`Keyed`]).
+    kde_keys: bool,
 }
 
 impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
     fn tag(&self) -> tree::Tag {
-        self.inner.as_widget().tag()
+        tree::Tag::of::<Keys>()
     }
 
     fn state(&self) -> tree::State {
-        self.inner.as_widget().state()
+        tree::State::new(Keys::default())
     }
 
     fn children(&self) -> Vec<Tree> {
-        self.inner.as_widget().children()
+        vec![Tree::new(&self.inner)]
     }
 
     fn diff(&self, tree: &mut Tree) {
-        self.inner.as_widget().diff(tree);
+        tree.diff_children(std::slice::from_ref(&self.inner));
     }
 
     fn size(&self) -> Size<Length> {
@@ -74,7 +93,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        self.inner.as_widget_mut().layout(tree, renderer, limits)
+        match tree.children.first_mut() {
+            Some(tree) => self.inner.as_widget_mut().layout(tree, renderer, limits),
+            None => layout::Node::new(Size::ZERO),
+        }
     }
 
     fn draw(
@@ -87,9 +109,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.inner
-            .as_widget()
-            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        if let Some(tree) = tree.children.first() {
+            self.inner
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        }
     }
 
     fn operate(
@@ -99,9 +123,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        self.inner
-            .as_widget_mut()
-            .operate(tree, layout, renderer, operation);
+        if let Some(tree) = tree.children.first_mut() {
+            self.inner
+                .as_widget_mut()
+                .operate(tree, layout, renderer, operation);
+        }
     }
 
     fn update(
@@ -115,9 +141,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        self.inner.as_widget_mut().update(
-            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
-        );
+        if let Some(tree) = tree.children.first_mut() {
+            self.inner.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
     }
 
     fn mouse_interaction(
@@ -128,9 +156,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        self.inner
-            .as_widget()
-            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+        tree.children
+            .first()
+            .map(|tree| {
+                self.inner
+                    .as_widget()
+                    .mouse_interaction(tree, layout, cursor, viewport, renderer)
+            })
+            .unwrap_or_default()
     }
 
     fn overlay<'b>(
@@ -142,15 +175,361 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let rtl = self.rtl;
+        let Tree {
+            state, children, ..
+        } = tree;
+        let child = children.first_mut()?;
+        let mut keys = match state {
+            tree::State::Some(keys) if self.kde_keys => keys.downcast_mut::<Keys>(),
+            _ => None,
+        };
+        // Today, which N asked for, as the calendar is made again.
+        if let Some(keys) = keys.as_deref_mut()
+            && std::mem::take(&mut keys.today)
+            && let Some(picker) = state_mut::<iced_aw::date_picker::State>(child)
+        {
+            picker.reset();
+        }
         let inner =
             self.inner
                 .as_widget_mut()
-                .overlay(tree, layout, renderer, viewport, translation)?;
-        if rtl {
-            Some(overlay::Element::new(Box::new(Mirrored { inner })))
+                .overlay(child, layout, renderer, viewport, translation)?;
+        let inner = if rtl {
+            overlay::Element::new(Box::new(Mirrored { inner }))
         } else {
-            Some(inner)
+            inner
+        };
+        Some(match keys {
+            Some(keys) => overlay::Element::new(Box::new(Keyed { inner, keys })),
+            None => inner,
+        })
+    }
+}
+
+/// `iced_aw`'s focus in its calendar, which it keeps to itself, as its own
+/// events move it (iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`:
+/// `Focus`, `on_event_keyboard`, `on_event_month_year`, `on_event_days`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum AwFocus {
+    #[default]
+    None,
+    Overlay,
+    Month,
+    Year,
+    Day,
+    Cancel,
+    Submit,
+}
+
+impl AwFocus {
+    /// After Tab, as `Focus::next`.
+    fn next(self) -> Self {
+        match self {
+            Self::Overlay => Self::Month,
+            Self::Month => Self::Year,
+            Self::Year => Self::Day,
+            Self::Day => Self::Cancel,
+            Self::Cancel => Self::Submit,
+            Self::Submit | Self::None => Self::Overlay,
         }
+    }
+
+    /// After Shift+Tab, as `Focus::previous`.
+    fn previous(self) -> Self {
+        match self {
+            Self::None => Self::None,
+            Self::Overlay => Self::Submit,
+            Self::Month => Self::Overlay,
+            Self::Year => Self::Month,
+            Self::Day => Self::Year,
+            Self::Cancel => Self::Day,
+            Self::Submit => Self::Cancel,
+        }
+    }
+}
+
+/// What a date picker under `KDatePicker` keeps from view to view.
+#[derive(Debug, Default)]
+struct Keys {
+    focus: AwFocus,
+    /// Shift as `iced_aw` last took it, which it takes only with a focus.
+    shift: bool,
+    /// Whether N asked for today, which the picker's state takes as the
+    /// calendar is made again.
+    today: bool,
+    /// Whether the left press went down on one of the arrows, KDE's
+    /// navigation tool buttons (K330).
+    on_arrow: bool,
+}
+
+/// The parts of `iced_aw`'s calendar its events go by.
+struct Parts {
+    month: Rectangle,
+    year: Rectangle,
+    /// The month's ◀ and ▶, then the year's.
+    arrows: [Rectangle; 4],
+    days: Rectangle,
+    /// The weekdays' names' row, in the day table and on no day.
+    names: Rectangle,
+    submit: Rectangle,
+}
+
+impl Parts {
+    /// The parts of `layout`, the calendar's (iced_aw 0.14.1
+    /// `src/widget/overlay/date_picker.rs`, `update`: the calendar's column
+    /// of the month's and the year's row and of the day table's parent, then
+    /// the Cancel and the OK button); `None` for any other layout.
+    fn of(layout: Layout<'_>) -> Option<Self> {
+        let mut children = layout.children();
+        let mut column = children.next()?.children();
+        let submit = children.nth(1)?.bounds();
+        let mut rows = column.next()?.children();
+        let (month, year) = (rows.next()?, rows.next()?);
+        let days = column.next()?.children().next()?;
+        let names = days.children().next()?.bounds();
+        let ends = |row: Layout<'_>| {
+            let mut arrows = row.children();
+            Some([arrows.next()?.bounds(), arrows.nth(1)?.bounds()])
+        };
+        let ([a, b], [c, d]) = (ends(month)?, ends(year)?);
+        Some(Self {
+            month: month.bounds(),
+            year: year.bounds(),
+            arrows: [a, b, c, d],
+            days: days.bounds(),
+            names,
+            submit,
+        })
+    }
+}
+
+impl Keys {
+    /// The focus `event` at `cursor` leaves `iced_aw` with, as it moves it.
+    fn follow(&mut self, event: &Event, cursor: mouse::Cursor, parts: &Parts) {
+        match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(keyboard::key::Named::Tab),
+                ..
+            }) if self.focus != AwFocus::None => {
+                self.focus = if self.shift {
+                    self.focus.previous()
+                } else {
+                    self.focus.next()
+                };
+            }
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
+                if self.focus != AwFocus::None =>
+            {
+                self.shift = modifiers.shift();
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if cursor.is_over(parts.month) {
+                    self.focus = AwFocus::Month;
+                }
+                if cursor.is_over(parts.year) {
+                    self.focus = AwFocus::Year;
+                }
+                if cursor.is_over(parts.days) {
+                    self.focus = AwFocus::Day;
+                }
+                self.on_arrow = parts.arrows.iter().any(|arrow| cursor.is_over(*arrow));
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if cursor.is_over(parts.days) => {
+                self.focus = AwFocus::Day;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What a key does on KDE's day table besides the arrows (K925).
+enum TableKey {
+    /// The day after, or the day before.
+    Day {
+        after: bool,
+    },
+    Today,
+    /// Keep the date and report it chosen.
+    Choose,
+    /// Nothing.
+    Nothing,
+}
+
+/// The [`TableKey`] of a key, `key` and `modified_key` as iced gives them,
+/// whatever the modifiers.
+fn table_key(key: &keyboard::Key, modified_key: &keyboard::Key) -> Option<TableKey> {
+    use keyboard::key::Named;
+    let is = |text: &str| {
+        [key, modified_key]
+            .iter()
+            .any(|key| matches!(key, keyboard::Key::Character(c) if c.eq_ignore_ascii_case(text)))
+    };
+    match key {
+        keyboard::Key::Named(Named::Enter) => Some(TableKey::Choose),
+        keyboard::Key::Named(Named::PageUp | Named::PageDown | Named::Home | Named::End) => {
+            Some(TableKey::Nothing)
+        }
+        _ if is("+") => Some(TableKey::Day { after: true }),
+        _ if is("-") => Some(TableKey::Day { after: false }),
+        _ if is("n") => Some(TableKey::Today),
+        _ => None,
+    }
+}
+
+/// A date picker's calendar under `KDatePicker` ([`date_picker`]): the
+/// keys of [`TableKey`] with the focus on the day table, sent on to
+/// `iced_aw` as its own (an arrow for a day, a click of the OK button for
+/// Return) or kept for the next calendar (today), and the focus back on the
+/// day table at the release of a press on an arrow, by the pointer's way
+/// over the weekdays' names, which gives it there.
+struct Keyed<'b, Message> {
+    inner: overlay::Element<'b, Message, Theme, Renderer>,
+    keys: &'b mut Keys,
+}
+
+impl<Message> Keyed<'_, Message> {
+    fn send(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        self.inner
+            .as_overlay_mut()
+            .update(event, layout, cursor, renderer, clipboard, shell);
+    }
+}
+
+impl<Message> overlay::Overlay<Message, Theme, Renderer> for Keyed<'_, Message> {
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.inner.as_overlay_mut().layout(renderer, bounds)
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        self.inner
+            .as_overlay()
+            .draw(renderer, theme, style, layout, cursor);
+    }
+
+    fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        self.inner
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let Some(parts) =
+            Parts::of(layout).filter(|_| is_calendar(&node_of(layout, Point::ORIGIN)))
+        else {
+            self.send(event, layout, cursor, renderer, clipboard, shell);
+            return;
+        };
+        if let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            repeat,
+            ..
+        }) = event
+            && self.keys.focus == AwFocus::Day
+            && let Some(table) = table_key(key, modified_key)
+        {
+            match table {
+                TableKey::Day { after } => {
+                    use keyboard::key::Named;
+                    let arrow = keyboard::Key::Named(if after {
+                        Named::ArrowRight
+                    } else {
+                        Named::ArrowLeft
+                    });
+                    let arrow = Event::Keyboard(keyboard::Event::KeyPressed {
+                        key: arrow.clone(),
+                        modified_key: arrow,
+                        physical_key: keyboard::key::Physical::Unidentified(
+                            keyboard::key::NativeCode::Unidentified,
+                        ),
+                        location: keyboard::Location::Standard,
+                        modifiers: *modifiers,
+                        text: None,
+                        repeat: *repeat,
+                    });
+                    self.send(&arrow, layout, cursor, renderer, clipboard, shell);
+                }
+                TableKey::Today => {
+                    self.keys.today = true;
+                    shell.request_redraw();
+                }
+                TableKey::Choose => {
+                    let on_ok = mouse::Cursor::Available(parts.submit.center());
+                    for click in [
+                        mouse::Event::ButtonPressed(mouse::Button::Left),
+                        mouse::Event::ButtonReleased(mouse::Button::Left),
+                    ] {
+                        let click = Event::Mouse(click);
+                        self.send(&click, layout, on_ok, renderer, clipboard, shell);
+                    }
+                }
+                TableKey::Nothing => {}
+            }
+            shell.capture_event();
+            return;
+        }
+        self.keys.follow(event, cursor, &parts);
+        self.send(event, layout, cursor, renderer, clipboard, shell);
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. })
+        ) && std::mem::take(&mut self.keys.on_arrow)
+        {
+            let position = parts.names.center();
+            let over = Event::Mouse(mouse::Event::CursorMoved { position });
+            let at = mouse::Cursor::Available(position);
+            self.keys.follow(&over, at, &parts);
+            self.send(&over, layout, at, renderer, clipboard, shell);
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.inner
+            .as_overlay()
+            .mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn overlay<'a>(
+        &'a mut self,
+        layout: Layout<'a>,
+        renderer: &Renderer,
+    ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
+        self.inner.as_overlay_mut().overlay(layout, renderer)
+    }
+
+    fn index(&self) -> f32 {
+        self.inner.as_overlay().index()
     }
 }
 

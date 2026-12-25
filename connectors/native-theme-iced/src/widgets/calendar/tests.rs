@@ -20,7 +20,11 @@ struct Open {
 
 impl Open {
     fn new(direction: Direction, scale: f32) -> Result<Self, String> {
-        let r = theme(Preset::KdeBreeze, direction);
+        Self::of(Preset::KdeBreeze, direction, scale)
+    }
+
+    fn of(preset: Preset, direction: Direction, scale: f32) -> Result<Self, String> {
+        let r = theme(preset, direction);
         let picker = DatePicker::new(true, DATE, iced_widget::text("Date"), None, Some);
         let mut element = crate::widgets::window_scale(Some(scale), date_picker(&r, picker));
         let renderer = renderer()?;
@@ -97,11 +101,20 @@ impl Open {
 
     /// A click of the left button at `at`, and what the calendar published.
     fn click(&mut self, at: Point) -> Result<Vec<Option<Date>>, String> {
+        self.send(
+            &[
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            ],
+            at,
+        )
+    }
+
+    /// `events` with the pointer at `at`, the calendar made anew for each,
+    /// as a window makes it, and what the calendar published.
+    fn send(&mut self, events: &[Event], at: Point) -> Result<Vec<Option<Date>>, String> {
         let mut messages = Vec::new();
-        for event in [
-            mouse::Event::ButtonPressed(mouse::Button::Left),
-            mouse::Event::ButtonReleased(mouse::Button::Left),
-        ] {
+        for event in events {
             let laid = self.calendar()?;
             let Self {
                 element,
@@ -121,7 +134,7 @@ impl Open {
                 .ok_or("no overlay")?;
             let mut shell = Shell::new(&mut messages);
             overlay.as_overlay_mut().update(
-                &Event::Mouse(event),
+                event,
                 Layout::new(&laid),
                 mouse::Cursor::Available(at),
                 renderer,
@@ -238,5 +251,126 @@ fn from_right_to_left_the_calendar_is_mirrored_as_kdes() -> TestResult {
             );
         }
     }
+    Ok(())
+}
+
+/// The press of `key` at `location`.
+fn press(key: keyboard::Key, location: keyboard::Location) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: key.clone(),
+        modified_key: key,
+        physical_key: keyboard::key::Physical::Unidentified(
+            keyboard::key::NativeCode::Unidentified,
+        ),
+        location,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat: false,
+    })
+}
+
+fn typed(text: &str) -> Event {
+    press(
+        keyboard::Key::Character(text.into()),
+        keyboard::Location::Standard,
+    )
+}
+
+fn named(key: keyboard::key::Named) -> Event {
+    press(keyboard::Key::Named(key), keyboard::Location::Standard)
+}
+
+/// The calendar's parts of `open`, and its month's ▶.
+fn parts_of(open: &mut Open) -> Result<(Parts, Rectangle), String> {
+    let laid = open.calendar()?;
+    let layout = Layout::new(&laid);
+    let parts = Parts::of(layout).ok_or("no calendar")?;
+    let next = (layout.children().next())
+        .and_then(|column| column.children().next())
+        .and_then(|rows| rows.children().next())
+        .and_then(|month| month.children().nth(2))
+        .ok_or("no month's ▶")?
+        .bounds();
+    Ok((parts, next))
+}
+
+fn ymd(published: &[Option<Date>]) -> Option<(i32, u32, u32)> {
+    let date = published.first().copied().flatten()?;
+    Some((date.year, date.month, date.day))
+}
+
+/// Under kde-breeze's `KDatePicker` the day table with the focus takes
+/// KDE's keys (K925): Plus is the day after and Minus the day before, the
+/// keypad's too, Page Up, Page Down, Home and End do nothing, Return and
+/// the keypad's Enter report the date chosen, N goes to today; without the
+/// focus on the table none of them does anything (K235's popup). At the
+/// release of a press on the month's ▶ the focus is on the day table
+/// (K330), so Plus then moves the day. Under adwaita, which states no
+/// `calendar.interaction`, `iced_aw`'s own: none of them.
+#[test]
+fn kdes_day_table_takes_its_keys() -> TestResult {
+    use keyboard::key::Named;
+    let mut open = Open::new(Direction::Ltr, 1.0)?;
+    let (parts, next) = parts_of(&mut open)?;
+    let away = parts.submit.center();
+    let keys = [typed("+"), named(Named::Enter)];
+    assert!(open.send(&keys, away)?.is_empty(), "no focus on the table");
+    let over = Event::Mouse(mouse::Event::CursorMoved {
+        position: parts.names.center(),
+    });
+    open.send(std::slice::from_ref(&over), parts.names.center())?;
+    let numpad = keyboard::Location::Numpad;
+    let keys = [
+        typed("+"),
+        typed("-"),
+        press(keyboard::Key::Character("-".into()), numpad),
+        named(Named::PageUp),
+        named(Named::PageDown),
+        named(Named::Home),
+        named(Named::End),
+        press(keyboard::Key::Named(Named::Enter), numpad),
+    ];
+    assert_eq!(ymd(&open.send(&keys, away)?), Some((2026, 12, 14)));
+    let today = Date::today();
+    let keys = [typed("n"), named(Named::Enter)];
+    assert_eq!(
+        ymd(&open.send(&keys, away)?),
+        Some((today.year, today.month, today.day)),
+        "N: today"
+    );
+
+    let mut open = Open::new(Direction::Rtl, 1.0)?;
+    let (rtl, _) = parts_of(&mut open)?;
+    let at = rtl.names.center();
+    open.send(
+        &[Event::Mouse(mouse::Event::CursorMoved { position: at })],
+        at,
+    )?;
+    let keys = [typed("+"), named(Named::ArrowRight), named(Named::Enter)];
+    assert_eq!(
+        ymd(&open.send(&keys, rtl.submit.center())?),
+        Some((2026, 12, 17)),
+        "from right to left as from left to right (K235)"
+    );
+
+    let mut open = Open::new(Direction::Ltr, 1.0)?;
+    open.click(next.center())?;
+    let keys = [typed("+"), named(Named::Enter)];
+    assert_eq!(
+        ymd(&open.send(&keys, away)?),
+        Some((2027, 1, 16)),
+        "the month's ▶: the focus on the table"
+    );
+
+    let adwaita = theme(Preset::Adwaita, Direction::Ltr);
+    assert_eq!(adwaita.calendar.interaction, None);
+    let mut open = Open::of(Preset::Adwaita, Direction::Ltr, 1.0)?;
+    let (parts, _) = parts_of(&mut open)?;
+    open.send(&[over], parts.names.center())?;
+    let keys = [typed("+"), typed("n"), named(Named::Enter)];
+    assert!(
+        open.send(&keys, parts.submit.center())?.is_empty(),
+        "adwaita"
+    );
     Ok(())
 }
