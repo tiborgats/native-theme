@@ -498,18 +498,33 @@ fn box_path(
 /// the passes' coverage folded, over a ground the plugin does not know
 /// (`native_theme::QtThinPen::coverage`), cut to the shape's clip. A line segment, which Qt
 /// draws aliased (K416), stays one device pixel at the whole pass.
+///
+/// A rectangle's line inside its box (`StrokeKind::Inside`, a `Frame`'s) lies on its part's
+/// stated path where the part is named (audit 152; K215, probe FP): at its stated stroke inset
+/// with its stated corners ([`FramePath`]), where egui's own lies half the pen inside with its
+/// whole radius. `carried` names the part of the top-level shapes at those indices, the pairs
+/// `shadow::carrier::draw_carried` matched to a carrier (the surface and popup frames); else
+/// `frames`, the tables of the pass's theme in turn, name it by its line's width, corners and
+/// colour ([`FramePaths::of`], a widget's frame). A frame named by neither keeps egui's path.
 pub(crate) fn thin_strokes(
     shapes: &mut Vec<egui::epaint::ClippedShape>,
     pixels_per_point: f32,
     (window, round_rects): (Rect, bool),
+    (frames, carried): (&[&FramePaths], &[(usize, FramePath)]),
 ) {
     let mut laid = Vec::with_capacity(shapes.len());
-    for mut clipped in shapes.drain(..) {
+    for (index, mut clipped) in shapes.drain(..).enumerate() {
+        let named = carried
+            .iter()
+            .find(|(at, _)| *at == index)
+            .map(|(_, path)| *path);
         let on = Surface {
             pixels_per_point,
             window,
             clip: clipped.clip_rect,
             round_rects,
+            named,
+            frames,
         };
         // a line laid on its own goes right after its shape, the shape kept where it was
         let line = qt_line(&clipped.shape, &on);
@@ -526,17 +541,20 @@ pub(crate) fn thin_strokes(
 }
 
 /// Where [`thin_strokes`] lays a shape: the pass's scale, the window and the shape's clip, in
-/// points, and whether epaint rounds a rectangle to the device grid
-/// (`TessellationOptions::round_rects_to_pixels`).
-struct Surface {
+/// points, whether epaint rounds a rectangle to the device grid
+/// (`TessellationOptions::round_rects_to_pixels`), the path of the part a carrier named for the
+/// shape and the tables that name a widget's frame by its line.
+struct Surface<'a> {
     pixels_per_point: f32,
     window: Rect,
     clip: Rect,
     round_rects: bool,
+    named: Option<FramePath>,
+    frames: &'a [&'a FramePaths],
 }
 
 /// [`thin_strokes`] of one shape, the shapes it holds included.
-fn thin_shape(shape: &mut egui::Shape, on: &Surface) {
+fn thin_shape(shape: &mut egui::Shape, on: &Surface<'_>) {
     if let Some(line) = qt_line(shape, on) {
         let mut kept = std::mem::replace(shape, egui::Shape::Noop);
         hide_line(&mut kept, on);
@@ -569,14 +587,16 @@ fn thin_shape(shape: &mut egui::Shape, on: &Surface) {
 /// A thin line of `shape` as Qt's thin line drawer lays it, one mesh of device pixels
 /// ([`thin_strokes`]): a rectangle's line on its centre line (half the width inside the
 /// rectangle, on its edge or half the width outside it, by its stroke kind), its corners per
-/// axis as Qt cuts them ([`box_path`]); a circle's and an unrotated ellipse's half the width
-/// outside its radius, where epaint lays it, on Qt's ellipse (`QtPath::ellipse`); a solid line
+/// axis as Qt cuts them ([`box_path`]); a line inside the rectangle whose part `on` names on
+/// that part's stated path instead ([`FramePath`]: the carrier's part, else the part the
+/// tables name by the line's width, corners and colour); a circle's and an unrotated
+/// ellipse's half the width outside its radius, where epaint lays it, on Qt's ellipse (`QtPath::ellipse`); a solid line
 /// in the middle of a path's points, closed where the path is; a solid line in the middle of a
 /// Bézier curve, on the curve itself as Qt cuts a cubic (`QtPath::cubic_to`, `quad_to`), not on
 /// epaint's flattening of it. `None` for every other shape, a rotated ellipse, a line not thinner than a device pixel at the scale or empty,
 /// a rotated or blurred rectangle, a path's line whose colour is a function or which lies off
 /// its middle, a clip outside the window, and where the core lays nothing.
-fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
+fn qt_line(shape: &egui::Shape, on: &Surface<'_>) -> Option<egui::Shape> {
     use native_theme::QtPath;
     let (path, stroke) = match shape {
         egui::Shape::Rect(rect) => {
@@ -588,16 +608,26 @@ fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
             {
                 return None;
             }
-            let half = 0.5 * rect.stroke.width;
-            let inset = match rect.stroke_kind {
-                egui::StrokeKind::Inside => half,
-                egui::StrokeKind::Middle => 0.0,
-                egui::StrokeKind::Outside => -half,
+            // a frame whose part is named lies on the part's stated path (audit 152)
+            let named = match rect.stroke_kind {
+                egui::StrokeKind::Inside => on
+                    .named
+                    .or_else(|| on.frames.iter().find_map(|table| table.of(rect))),
+                egui::StrokeKind::Middle | egui::StrokeKind::Outside => None,
             };
-            (
-                box_path(rect.rect, rect.corner_radius.into(), inset)?,
-                rect.stroke,
-            )
+            let half = 0.5 * rect.stroke.width;
+            let path = match named {
+                Some(stated) => box_path(rect.rect, stated.radii, stated.inset)?,
+                None => {
+                    let inset = match rect.stroke_kind {
+                        egui::StrokeKind::Inside => half,
+                        egui::StrokeKind::Middle => 0.0,
+                        egui::StrokeKind::Outside => -half,
+                    };
+                    box_path(rect.rect, rect.corner_radius.into(), inset)?
+                }
+            };
+            (path, rect.stroke)
         }
         egui::Shape::Circle(circle) => {
             if circle.stroke.is_empty() || !thin(circle.stroke.width, on) {
@@ -674,7 +704,7 @@ fn xy(p: egui::Pos2) -> [f64; 2] {
 
 /// A path's line as a plain stroke where [`qt_line`] lays it: of one colour, in the middle of
 /// the path's points, thinner than a device pixel on `on` and drawing something.
-fn solid_middle(stroke: &egui::epaint::PathStroke, on: &Surface) -> Option<egui::Stroke> {
+fn solid_middle(stroke: &egui::epaint::PathStroke, on: &Surface<'_>) -> Option<egui::Stroke> {
     let egui::epaint::ColorMode::Solid(color) = stroke.color else {
         return None;
     };
@@ -698,11 +728,14 @@ pub fn qt_box_line(
     if crate::mapping::installed_raster(ctx) != Some(native_theme::RasterRule::QtRaster) {
         return None;
     }
+    // the caller passes the inset itself: no part is named here
     let on = Surface {
         pixels_per_point: ctx.pixels_per_point(),
         window: ctx.viewport_rect(),
         clip: painter.clip_rect(),
         round_rects: ctx.tessellation_options(|o| o.round_rects_to_pixels),
+        named: None,
+        frames: &[],
     };
     if line.is_empty() || !thin(line.width, &on) {
         return None;
@@ -717,7 +750,7 @@ pub fn qt_box_line(
 fn qt_thin_mesh(
     path: &native_theme::QtPath,
     stroke: egui::Stroke,
-    on: &Surface,
+    on: &Surface<'_>,
 ) -> Option<egui::Shape> {
     let ppp = on.pixels_per_point;
     if !thin(stroke.width, on) {
@@ -757,7 +790,7 @@ fn qt_thin_mesh(
 }
 
 /// Whether a line `width` wide is thinner than a device pixel on `on` and draws something.
-fn thin(width: f32, on: &Surface) -> bool {
+fn thin(width: f32, on: &Surface<'_>) -> bool {
     let product = width * on.pixels_per_point;
     product > 0.0 && product < 1.0
 }
@@ -776,7 +809,7 @@ fn device_pixels(b: DeviceBox) -> native_theme::DevicePixels {
 /// line's width subtracted from the path; a circle's line lies outside its radius). A rectangle
 /// becomes [`rect_fill`]: epaint turns a rectangle's transparent line into none and fills it to
 /// the line's outer edge.
-fn hide_line(shape: &mut egui::Shape, on: &Surface) {
+fn hide_line(shape: &mut egui::Shape, on: &Surface<'_>) {
     match shape {
         egui::Shape::Rect(rect) => *shape = rect_fill(rect, on),
         egui::Shape::Circle(circle) => circle.stroke.color = egui::Color32::TRANSPARENT,
@@ -802,7 +835,7 @@ fn hide_line(shape: &mut egui::Shape, on: &Surface) {
 /// `min_inside_cr` 0.1), closed, with the line transparent at its width laid inside it, which
 /// `stroke_and_fill_path` takes out of the fill. `on`'s `round_rects` is the context's
 /// `TessellationOptions::round_rects_to_pixels`, which the shape's own setting overrides.
-fn rect_fill(rect: &egui::epaint::RectShape, on: &Surface) -> egui::Shape {
+fn rect_fill(rect: &egui::epaint::RectShape, on: &Surface<'_>) -> egui::Shape {
     use egui::emath::GuiRounding as _;
     use egui::epaint::{CornerRadiusF32, PathShape, PathStroke, RoundedRect, StrokeKind};
     let width = rect.stroke.width;
@@ -894,6 +927,26 @@ fn thin_path_stroke(stroke: &mut egui::epaint::PathStroke, pixels_per_point: f32
             }))
         }
     };
+}
+
+/// The thin line `stroke` of a frame `rect` laid on `path`, as [`thin_strokes`] lays a named
+/// frame's line, at `ppp` in `window`, cut to `clip`: the mesh a test expects.
+#[cfg(test)]
+pub(crate) fn line_on(
+    rect: Rect,
+    path: FramePath,
+    stroke: egui::Stroke,
+    (ppp, window, clip): (f32, Rect, Rect),
+) -> Option<egui::Shape> {
+    let on = Surface {
+        pixels_per_point: ppp,
+        window,
+        clip,
+        round_rects: true,
+        named: None,
+        frames: &[],
+    };
+    qt_thin_mesh(&box_path(rect, path.radii, path.inset)?, stroke, &on)
 }
 
 #[cfg(test)]
@@ -1158,7 +1211,7 @@ mod tests {
             transform_after_tessellation: Default::default(),
         })
         .collect();
-        thin_strokes(&mut shapes, 0.75, (rect, true));
+        thin_strokes(&mut shapes, 0.75, (rect, true), (&[], &[]));
         // Qt's whole pass at 0.75: ⌊255 × 192 / 256⌋ = 191 for a pen of 1
         let quarter = black.gamma_multiply(191.0 / 255.0);
         let segment = |shape: &egui::Shape| match shape {
@@ -1252,7 +1305,7 @@ mod tests {
                         shape,
                         transform_after_tessellation: Default::default(),
                     }];
-                    thin_strokes(&mut shapes, ppp, (window, true));
+                    thin_strokes(&mut shapes, ppp, (window, true), (&[], &[]));
                     let [kept, _] = &shapes[..] else {
                         return Err(format!("{at}: the fill and the line"));
                     };
@@ -1310,7 +1363,7 @@ mod tests {
                 shape,
                 transform_after_tessellation: Default::default(),
             }];
-            thin_strokes(&mut shapes, 0.8, (window, true));
+            thin_strokes(&mut shapes, 0.8, (window, true), (&[], &[]));
             let [kept, line] = &shapes[..] else {
                 return Err(format!("{name}: the shape and its line"));
             };
@@ -1443,7 +1496,7 @@ mod tests {
             shape: egui::Shape::rect_stroke(frame, 0.0, (1.0, white), egui::StrokeKind::Inside),
             transform_after_tessellation: Default::default(),
         }];
-        thin_strokes(&mut shapes, 0.8, (window, true));
+        thin_strokes(&mut shapes, 0.8, (window, true), (&[], &[]));
         let [_, line] = &shapes[..] else {
             return Err("a rectangle and its line".into());
         };
@@ -1546,92 +1599,172 @@ mod tests {
         Ok(())
     }
 
-    /// Audit 152 (kde-more.md K215, probe FP): whether, below scale 1, Qt's thin line of a
-    /// rounded box lays the same device pixels with the same passes when its path stands at the
-    /// stroke inset kde-breeze states as at half the pen, where [`qt_line`] lays egui's own
-    /// frames (an `Inside` line half its width in: egui's shapes name no part). For each part
-    /// whose frame egui draws itself under kde-breeze, with its stated pen and inset and the
-    /// whole radius egui takes for it ([`crate::convert::to_corner_radius`]), at 0.75 and 0.5,
-    /// the box's corner at every 1/32 of a point (egui's `GUI_ROUNDING`) through a whole period
-    /// of the device grid on both axes (4 points at 0.75, 2 at 0.5). A pixel that differs is
-    /// listed. Run by hand (`--run-ignored only`), its result the evidence that closes audit 152
-    /// or the case it reports.
-    #[test]
-    #[ignore = "audit 152's comparison, run by hand"]
-    fn below_one_the_stated_inset_and_half_the_pen_lay_the_same_pixels() {
-        use native_theme::{Preset, Theme, ThemeContext, WidgetState};
-        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-        let none = WidgetState::NONE;
-        let parts = [
-            ("button.body", r.button.body(none)),
-            ("toolbar.button", r.toolbar.button(none)),
-            ("combo_box.field", r.combo_box.field(none)),
-            ("combo_box.list", r.combo_box.list(none)),
-            ("input.field", r.input.field(none)),
-            ("text_area.field", r.text_area.field(none)),
-            ("list.container", r.list.container(none)),
-            ("group_box.container", r.group_box.container(none)),
-            ("menu.panel", r.menu.panel(none)),
-        ];
-        let mut kinds: Vec<(f32, f32, u8)> = Vec::new();
-        for (name, part) in &parts {
-            let width = crate::stroke_width_of(part).unwrap_or_else(|| panic!("{name}: a pen"));
-            let stated = part
-                .stroke_inset
-                .unwrap_or_else(|| panic!("{name}: an inset"));
-            let radius = crate::radius_of(part).unwrap_or_else(|| panic!("{name}: a radius"));
-            let radius = crate::convert::to_corner_radius(egui::CornerRadius::ZERO, radius).nw;
-            if !kinds.contains(&(width, stated, radius)) {
-                kinds.push((width, stated, radius));
+    /// The window the frame tests lay their boxes in, from the origin, 64 points square.
+    fn frame_window() -> Rect {
+        Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(64.0, 64.0))
+    }
+
+    /// A box 20 by 16 points whose corner stands `i` and `j` 32nds of a point (egui's
+    /// `GUI_ROUNDING`) right of and below (8, 8).
+    fn frame_box(i: u8, j: u8) -> Rect {
+        let corner = egui::pos2(8.0 + f32::from(i) / 32.0, 8.0 + f32::from(j) / 32.0);
+        Rect::from_min_size(corner, egui::vec2(20.0, 16.0))
+    }
+
+    /// The thin line [`thin_strokes`] lays at `ppp` for the frame egui draws on `rect` with the
+    /// signature's width, corners and colour (`Frame::paint`: a `RectShape`, `Inside`, here
+    /// with no fill), with `frames` naming its part.
+    fn laid_through(
+        rect: Rect,
+        (bits, radius, color): Signature,
+        ppp: f32,
+        frames: &[&FramePaths],
+    ) -> Option<egui::Shape> {
+        let stroke = egui::Stroke::new(f32::from_bits(bits), color);
+        let shape = egui::epaint::RectShape::new(
+            rect,
+            radius,
+            egui::Color32::TRANSPARENT,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+        let mut shapes = vec![egui::epaint::ClippedShape {
+            clip_rect: frame_window(),
+            shape: egui::Shape::Rect(shape),
+            transform_after_tessellation: Default::default(),
+        }];
+        thin_strokes(&mut shapes, ppp, (frame_window(), true), (frames, &[]));
+        match &shapes[..] {
+            [_, line] => Some(line.shape.clone()),
+            _ => None,
+        }
+    }
+
+    /// The kinds of frame egui's own widgets draw under kde-breeze, from the compiled tables of
+    /// both schemes and window states: each signature once, with its part's path and the table
+    /// that holds it.
+    fn kde_kinds(atlas: &crate::ThemeAtlas) -> Vec<(Signature, FramePath, FramePaths)> {
+        let mut kinds: Vec<(Signature, FramePath, FramePaths)> = Vec::new();
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            for active in [true, false] {
+                let table = &atlas.scheme_in(theme, active).frame_paths;
+                for &(signature, path) in &table.0 {
+                    if !kinds.iter().any(|(s, _, _)| *s == signature) {
+                        kinds.push((signature, path, table.clone()));
+                    }
+                }
             }
         }
-        let device = native_theme::DevicePixels::new(0, 0, 63, 63);
-        let laid = |rect: Rect, radius: u8, inset: f32, width: f32, ppp: f32| {
-            let radii: egui::epaint::CornerRadiusF32 = egui::CornerRadius::same(radius).into();
-            let path = box_path(rect, radii, inset).expect("a path");
-            let pen = native_theme::qt_thin_pen_path(
-                &path,
-                device_scale(ppp),
-                [0.0; 2],
-                f64::from(width),
-                native_theme::QtPenCap::Square,
-                device,
-                device,
-            )
-            .expect("a thin pen");
-            pen.pixels()
-                .map(|(x, y, passes)| (x, y, passes.to_vec()))
-                .collect::<Vec<(i64, i64, Vec<u8>)>>()
-        };
+        kinds
+    }
+
+    /// Audit 152 (kde-more.md K215, probe FP), per kind: below scale 1 under kde-breeze, the
+    /// thin line of a frame egui's own widget draws, named by the table of the scheme's
+    /// compiled styles, lies on its part's stated path, its stated stroke inset and its stated
+    /// corners, not on egui's half the pen inside with egui's whole radius. For each kind and at
+    /// 0.75 and 0.5, the first box corner, at a 32nd of a point through one period of the device
+    /// grid, where the two paths lay different pixels: there the line is the stated path's and
+    /// differs from egui's, which a frame no table names keeps. A kind whose path is egui's own,
+    /// or whose paths lay the same pixels throughout, is checked at (8, 8). Break check: without
+    /// the lookup in [`qt_line`] the named line is egui's and the test fails.
+    #[test]
+    fn below_one_a_named_frame_lies_on_its_part_s_stated_path() -> Result<(), String> {
+        let atlas = crate::install_tests::preset_atlas(native_theme::Preset::KdeBreeze)
+            .map_err(|e| format!("{e:?}"))?;
+        let kinds = kde_kinds(&atlas);
+        assert!(!kinds.is_empty(), "kde-breeze names its frames");
+        let window = frame_window();
+        let mut differed = 0_u32;
+        for (signature, path, table) in &kinds {
+            let (bits, radius, color) = *signature;
+            let stroke = egui::Stroke::new(f32::from_bits(bits), color);
+            let own = FramePath::egui(stroke.width, radius);
+            for (ppp, steps) in [(0.75_f32, 128_u8), (0.5, 64)] {
+                let on = (ppp, window, window);
+                let found = if *path == own {
+                    None
+                } else {
+                    (0..steps)
+                        .flat_map(|i| (0..steps).map(move |j| frame_box(i, j)))
+                        .find(|&rect| {
+                            line_on(rect, *path, stroke, on) != line_on(rect, own, stroke, on)
+                        })
+                };
+                let rect = match found {
+                    Some(rect) => rect,
+                    None => frame_box(0, 0),
+                };
+                let at = format!("{signature:?} on {path:?} at {ppp}, {rect:?}");
+                let stated = line_on(rect, *path, stroke, on);
+                assert!(stated.is_some(), "{at}: a thin line");
+                let named = laid_through(rect, *signature, ppp, &[table]);
+                assert_eq!(named, stated, "{at}: named, on the stated path");
+                let bare = laid_through(rect, *signature, ppp, &[]);
+                assert_eq!(
+                    bare,
+                    line_on(rect, own, stroke, on),
+                    "{at}: unnamed, egui's"
+                );
+                if found.is_some() {
+                    assert_ne!(named, bare, "{at}");
+                    differed += 1;
+                }
+            }
+        }
+        assert!(
+            differed > 0,
+            "no kind's stated path lays other pixels than egui's at 0.75 or 0.5: {kinds:?}"
+        );
+        Ok(())
+    }
+
+    /// Audit 152's closing evidence (`reviews/design-audit-152.md`, section 5, test 1): for each
+    /// kind of frame egui's own widgets draw under kde-breeze ([`kde_kinds`]), at 0.75 and 0.5,
+    /// the box's corner at every 32nd of a point through a whole period of the device grid on
+    /// both axes (4 points at 0.75, 2 at 0.5): the line [`thin_strokes`] lays for the frame egui
+    /// draws, its `u8` radius and its stroke as written, `Inside`, named by the table, is Qt's
+    /// thin pen on the part's stated path, pixel for pixel and coverage for coverage. A box that
+    /// differs is listed. Run by hand (`--run-ignored only`) at the close-out.
+    #[test]
+    #[ignore = "audit 152's sweep, run by hand at the close-out"]
+    fn below_one_every_named_frame_lies_on_its_stated_path_through_a_period() -> Result<(), String>
+    {
+        let atlas = crate::install_tests::preset_atlas(native_theme::Preset::KdeBreeze)
+            .map_err(|e| format!("{e:?}"))?;
+        let kinds = kde_kinds(&atlas);
+        assert!(!kinds.is_empty(), "kde-breeze names its frames");
+        let window = frame_window();
         let mut differ = Vec::new();
         let mut compared = 0_u32;
-        for &(width, stated, radius) in &kinds {
-            let half = 0.5 * width;
+        for (signature, path, table) in &kinds {
+            let (bits, _, color) = *signature;
+            let stroke = egui::Stroke::new(f32::from_bits(bits), color);
             for (ppp, steps) in [(0.75_f32, 128_u8), (0.5, 64)] {
                 for i in 0..steps {
                     for j in 0..steps {
-                        let corner =
-                            egui::pos2(8.0 + f32::from(i) / 32.0, 8.0 + f32::from(j) / 32.0);
-                        let rect = Rect::from_min_size(corner, egui::vec2(20.0, 16.0));
+                        let rect = frame_box(i, j);
                         compared += 1;
-                        if laid(rect, radius, stated, width, ppp)
-                            != laid(rect, radius, half, width, ppp)
+                        let stated = line_on(rect, *path, stroke, (ppp, window, window));
+                        if stated.is_none()
+                            || laid_through(rect, *signature, ppp, &[table]) != stated
                         {
-                            differ.push((width, stated, radius, ppp, corner));
+                            differ.push((*signature, ppp, rect.min));
                         }
                     }
                 }
             }
         }
         println!(
-            "audit 152: {kinds:?}, {compared} boxes, {} differ",
+            "audit 152: {} kinds, {compared} boxes, {} differ",
+            kinds.len(),
             differ.len()
         );
         assert!(
             differ.is_empty(),
-            "{} of {compared} boxes differ (pen, inset, radius, scale, corner); the first 20: {:?}",
+            "{} of {compared} boxes differ (signature, scale, corner); the first 20: {:?}",
             differ.len(),
             differ.iter().take(20).collect::<Vec<_>>()
         );
+        Ok(())
     }
 }

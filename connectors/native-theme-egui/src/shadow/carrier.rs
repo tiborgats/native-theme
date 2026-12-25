@@ -18,6 +18,7 @@ use native_theme::{
 };
 
 use super::Under;
+use crate::pixels::FramePath;
 use crate::{PanelSide, Surface};
 
 /// A part whose shadows and sides the plugin draws for a frame that carries its carrier, by
@@ -122,6 +123,9 @@ pub(crate) struct CarrierSource {
     /// has the active one's.
     pub(crate) theme: i8,
     parts: Vec<(Part, PartStyle)>,
+    /// Whether the theme states `layout.raster_rule` `QtRaster`, the one rule under which the
+    /// plugin lays a carried frame's line on its part's path ([`Entry::path`]).
+    qt_raster: bool,
 }
 
 impl CarrierSource {
@@ -130,6 +134,7 @@ impl CarrierSource {
         let none = WidgetState::NONE;
         Self {
             theme: 0,
+            qt_raster: r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster),
             parts: vec![
                 (Part::Window, r.window.frame(WindowState::default())),
                 (Part::Menu, r.menu.panel(none)),
@@ -180,6 +185,11 @@ pub(crate) struct Entry {
     pub(crate) fill: egui::Color32,
     /// The stroke of that frame, which gives the fade where its fill is transparent.
     pub(crate) stroke: egui::Stroke,
+    /// The path the part's line lies on, its stated inset and corners, for that frame's stroke
+    /// ([`FramePath::of`]): below scale 1 under `layout.raster_rule` `QtRaster` the plugin lays
+    /// the frame's thin line on it (`pixels::thin_strokes`, audit 152). `None` where the frame
+    /// draws no line or the part states no corners, and egui's path stays.
+    pub(crate) path: Option<FramePath>,
 }
 
 impl Entry {
@@ -188,11 +198,12 @@ impl Entry {
         self.layers.is_some() || self.sides.is_some()
     }
 
-    /// Whether two parts draw the same, their layers and their sided lines (the frame's fill
-    /// and stroke only fade it).
+    /// Whether two parts draw the same, their layers, their sided lines and the path of their
+    /// line (the frame's fill and stroke only fade it).
     fn alike(&self, other: &Self) -> bool {
         self.layers == other.layers
             && self.sides.as_ref().map(|s| &s.stroke) == other.sides.as_ref().map(|s| &s.stroke)
+            && self.path == other.path
     }
 }
 
@@ -262,6 +273,9 @@ impl Carriers {
             sides: style.filter(|s| lines && sided(s)).cloned(),
             fill,
             stroke,
+            path: style
+                .filter(|_| src.qt_raster && !stroke.is_empty())
+                .and_then(|s| FramePath::of(s, stroke.width)),
         };
         let start = if shadow == egui::Shadow::NONE {
             transparent(part, self.theme)
@@ -309,12 +323,16 @@ const PLACE: f32 = 1.0e-3;
 /// context's scheme and the pass's window state `active`), then in the same scheme's other window
 /// state, then in the other scheme's two; the first that holds it draws. A pair no table holds
 /// is left as it is.
+///
+/// Returns the index in `output.shapes` of each pair whose entry holds its part's path
+/// ([`Entry::path`]), with that path, an entry that draws nothing included: the frame stays a
+/// rectangle of the shape at that index, whose line `pixels::thin_strokes` lays on the path.
 pub(crate) fn draw_carried(
     ctx: &egui::Context,
     atlas: &crate::ThemeAtlas,
     active: bool,
     output: &mut egui::FullOutput,
-) {
+) -> Vec<(usize, FramePath)> {
     let theme = ctx.theme();
     let other = match theme {
         egui::Theme::Light => egui::Theme::Dark,
@@ -338,7 +356,8 @@ pub(crate) fn draw_carried(
     let raster = atlas.resolved(ctx).and_then(|r| r.layout.raster_rule);
     // A shape's clip may be unbounded; nothing beyond the viewport is seen.
     let screen = ctx.viewport_rect();
-    for clipped in &mut output.shapes {
+    let mut named = Vec::new();
+    for (index, clipped) in output.shapes.iter_mut().enumerate() {
         let egui::Shape::Vec(pair) = &clipped.shape else {
             continue;
         };
@@ -352,6 +371,9 @@ pub(crate) fn draw_carried(
         let Some((entry, fade)) = found else {
             continue;
         };
+        if let Some(path) = entry.path {
+            named.push((index, path));
+        }
         if !entry.draws() {
             continue;
         }
@@ -371,6 +393,7 @@ pub(crate) fn draw_carried(
         let how = (fade, rounded, raster);
         clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, how, under));
     }
+    named
 }
 
 /// The opacity a pair was painted at, where `carried` is `carrier`'s rectangle for `frame`: the
