@@ -20,6 +20,7 @@ that no `Style` reaches, this crate draws it:
 | `spinner::Spinner` | The theme's spinner: the icon theme's busy icon, turned in its room, where the theme's is one (KDE's cog), else the icon set's animated indicator, or an arc at the theme's stroke width; it fades in, and out when stopped, where the theme says |
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
+| `links::text_link` | A link inside a text in the theme's link colours that senses clicks alone, so it is no Tab stop and takes no key, as Kirigami's link in a `Text` (K990); in a Kirigami dialog the focus is then on the accept button |
 | `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
 | `combo_box::ComboBox::show_index` | A drop-down that knows its rows; where the theme states `combo_box.interaction` `q_combo_box` (K185), with `QComboBox`'s keys: the arrows, Home, End and a letter choose without opening it, and move the highlight of the open list (else egui's own keys), the highlight staying with its item while the rows change (`Item::id` for a row whose text is a live value; else its text, the n-th of rows alike staying the n-th) |
 | `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
@@ -94,6 +95,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, `track` and `active_track` strokes (at `NONE`, and at `DISABLED` where a rule states them), margin (the handle's space), thumb rest/hover/focus outlines and the thumb's shadows; with `ticks`, `slider.tick_length`, `slider.tick_length_above_only` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin (for a `vertical()` one, its `orientation=Vertical` margin); its label on `typography.body`'s baseline; from right to left (`context.direction`) the lowest value at the right, the label at the left, Right lowering the value; under `slider.interaction` `QSlider` (kde-breeze) Qt's keys, wheel and presses in the application's `single_step` and `page_step` (unset: Qt's documented 1 and 10), a held rail's page step repeated after 500 ms, then every 50 ms (K1014), a press anywhere in the square round the knob taking it (K1015), a touchpad's scroll not drawn (`Slider`; `RangeSlider` keeps egui's) | egui's slider dimensions and colours, keys and pointer; a mark one point wide at the rail's edge, and none where no fill is stated |
 | `segmented_control::SegmentedControl` | `segmented_control.segment_gap` and, with it, `segment` fill, line, corners, padding, least width and height and shadows and `label` colour, each at the segment's state and place, `segment_at_least_square`, `track` fill and line, `segmented_control.wraps` (a stated `false` keeps one row whatever `wrap()` asks, K829); without it `track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, and for a disabled control the `track`, `separator`, `segment` and `label` colours a rule states; `colors.window.background` as the ground a disabled control fades over | one frame round the segments where `segment_gap`, or a side of a segment's padding, is unstated; no room for a segment's line, least width or least height where unstated; no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill; the row of `link.label`'s baseline | egui's link colour, no background |
+| `links::text_link` | as `links::link`; where `dialog.interaction` is `kirigami_dialog`, a click in a `dialog::Dialog` gives the focus to the accept button of `dialog::buttons` (K990) | egui's `Link` as it draws itself, sensing clicks alone; the focus left as egui leaves it |
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, `checkbox.checked_fill_alpha`, `checkbox.hover_line_over` and `checkbox.indicator(NONE)`'s transition and fades, `checkbox.container`'s padding and least size round the two, and the focus line under the label with the fades it states; from right to left (`context.direction`) mirrored, the box at the right; over egui's `Checkbox` in its `Role::Checkbox` cell; for a label written with `&` marks (`CheckBox::mnemonic`), `typography.mnemonic_underline` | no mark stated: `egui::Checkbox`'s own; no transition or fades stated: each state at once; a `&`-label with its marks stripped, no line and no key |
 | `combo_box::ComboBox` | `combo_box.field` left/right padding, margin round its frame, stroke width & outer shadows, `combo_box.arrow_area_width`, `combo_box.text_end_room` for its width by its rows (each text as Qt's `QFontMetrics::boundingRect` measures it where `typography.text_metrics` is stated, `native_theme_egui::fonts::bounding_width`, from the face's own advances, kerning and glyph boxes in 1/64 px, the outlines loaded as FreeType loads them at the window's pixels per point; by its advance where no face heads the font's family, that face does not parse, has no `glyf` outlines, has variation axes or lacks a character, where the text mixes scripts (spaces, digits and marks belong to any), holds a right-to-left character or a bidi control, where the size is not a positive number of pixels, where a glyph has no metrics, or at 1 pixel per point where a glyph is one FreeType's auto-hinter does not hint as Latin; without a row seven advances of an "x"), `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen; its open list in `Role::ComboBoxList`, `combo_box.max_rows` rows high; a row's image at `list.item_icon`'s opacity; `combo_box.list_enter_reaches_parent` | egui's padding, arrow layout, and scope stroke width; no margin: the frame is the box; no `text_end_room`: egui's width, the padding on both sides and the arrow's box; a chevron 0.7 × 0.45 of the arrow's box; egui's list height; the Enter that chose a row is used |
 | `combo_box::ComboBox::show_editable` | `input.field`'s frame as `SpinBox`'s, `combo_box.edit_chevron`'s size, pen, colour and fades at `HOVER` and `DISABLED`, `marks.arrow`, `combo_box.edit_arrow_inset` with `arrow_area_width`, its width by its rows with `input.field`'s leading line and padding, `combo_box.edit_height` its height, `combo_box.edit_focus` its focus ring (K948), the same list | no `edit_arrow_inset`: the drop-down's column; no `edit_chevron` colour: the text's; no `edit_height`: the text field's height; no `edit_focus`: `combo_box.field`'s ring |
@@ -435,11 +437,15 @@ egui_extras' own `TableBuilder::striped`.
   `dialog.interaction` `q_dialog`, while under `kirigami_dialog` (kde-breeze)
   Enter presses no button and the dialog itself has the focus at the open
   (K234, K377), Tab goes to the footer, the close button and the body in turn
-  and the arrows step the footer's current button (K943, K958, K964), except
-  from a text field that locks the focus, which gives Tab up to the dialog
-  (Kirigami's `TextArea` keeping Tab, K943, is not built); under `q_dialog`
-  the arrows on a push button follow the Tab order (K959), while in a line
-  edit Up and Down stay egui's move by place; push buttons are known only as
+  and the arrows step the footer's current button (K943, K958, K964); a text
+  field that keeps Tab for itself (`egui::TextEdit::lock_focus`) keeps it
+  there, a field of many lines typing a tab, as Kirigami's `TextArea`, and
+  Shift+Tab leaves it (K943), while a field of many lines without
+  `lock_focus` gives Tab up to the dialog, as egui's own field does (egui
+  tells no other widget whether a field has many lines, so give
+  `lock_focus(true)` to a dialog's field of many lines); under `q_dialog`
+  the arrows on a push button follow the Tab order, and in a text field
+  they stay the field's (K959); push buttons are known only as
   this crate's `Button`s; the radio dot grows in only where `radio.dot_reveal` is
   `breeze_grow` (K179). Elsewhere each is egui's own.
 - Some of Qt's interaction rules still run under every theme once an atlas is
@@ -456,9 +462,11 @@ egui_extras' own `TableBuilder::striped`.
   that wraps into columns (top-down or bottom-up with `main_wrap`) the widgets do
   not wrap: each stays in the column it is added to.
 - Bare `links::link` has no visited colour (`egui::Link` carries no URL), and
-  egui always underlines links on hover or focus. egui has no inline link
-  outside the Tab order, so a Kirigami dialog's link in running text (K990)
-  has no counterpart: every link here is a Tab stop, as K989's `UrlButton`.
+  egui always underlines links on hover or focus. `links::link` and
+  `links::hyperlink` are Tab stops, as K989's `UrlButton`; a link in running
+  text, which a Kirigami dialog keeps out of the Tab order (K990), is
+  `links::text_link`, laid as one widget among the text's labels (egui lays
+  no link inside a label's own text).
 - A text field's caret under a held key is egui's own: egui 0.38 restarts the
   blink at each press that edits or moves the cursor, from
   `TextEditState::last_interaction_time`, which is `pub(crate)`, so the crate

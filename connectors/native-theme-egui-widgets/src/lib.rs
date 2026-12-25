@@ -25,7 +25,8 @@
 //! * [`segmented_control::SegmentedControl`]: a segmented control; egui has none.
 //! * [`links::link`] and [`links::hyperlink`]: egui's links in their hover,
 //!   pressed, disabled and visited colours, the per-call colours the connector's
-//!   mapping names for them, written once.
+//!   mapping names for them, written once; [`links::text_link`], a link inside a
+//!   text that is no Tab stop, in the same colours.
 //! * [`combo_box::ComboBox`]: egui's drop-down at the height the theme states,
 //!   which egui's square arrow box can exceed, with the open chevron the
 //!   platforms draw where egui draws a filled triangle.
@@ -89,7 +90,8 @@
 //! [`slider::Slider`] as `egui::Slider`, [`slider::RangeSlider`] as
 //! `egui::RangeSlider`, [`spinner::Spinner`] as
 //! `egui::Spinner`, [`segmented_control::SegmentedControl`] as unscoped
-//! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
+//! buttons, the [`links`] functions as egui's `Link` and `Hyperlink` ([`links::text_link`] as a
+//! `Link` that senses clicks alone),
 //! [`combo_box::ComboBox`] as `egui::ComboBox`, [`radio_button::RadioButton`]
 //! as `egui::RadioButton`, [`check_box::CheckBox`] as `egui::Checkbox`,
 //! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
@@ -186,7 +188,7 @@ pub mod dialog; // Tier C: `Dialog`, `buttons`
 pub mod expander;
 pub mod fade;
 pub mod group_box; // Tier C: `group_box`
-pub mod links; // Tier W: `link`, `hyperlink`
+pub mod links; // Tier W: `link`, `hyperlink`, `text_link`
 pub mod marks;
 pub mod menu;
 pub mod parts;
@@ -229,7 +231,8 @@ pub use scope::row_room;
 /// layers that are all gradients, which have no single colour for egui to paint
 /// (docs/archive/v0.8.0-spec.md §10, rule 4). A [`radio_button::RadioButton`]'s are the atlas's,
 /// its scope's cell holding them. The [`switch::Switch`], [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
-/// frame, the links ([`links::link`], [`links::hyperlink`]) and the drop-down's rows
+/// frame, the links ([`links::link`], [`links::hyperlink`], [`links::text_link`]) and the
+/// drop-down's rows
 /// ([`combo_box::row`]) draw egui's own there, as where
 /// the theme states no fill (rule 0); a
 /// switch whose fill at `switch.track(NONE)`, `switch.track(CHECKED)` or
