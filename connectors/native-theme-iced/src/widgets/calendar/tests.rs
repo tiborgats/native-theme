@@ -324,7 +324,9 @@ fn ymd(published: &[Option<Date>]) -> Option<(i32, u32, u32)> {
 /// the keypad's Enter report the date chosen, N goes to today; without the
 /// focus on the table none of them does anything (K235's popup). At the
 /// release of a press on the month's ▶ the focus is on the day table
-/// (K330), so Plus then moves the day. Under adwaita, which states no
+/// (K330), so Plus then moves the day; while it is held, the focus stays on
+/// the table where it was there and off it where it was on the year's row.
+/// Under adwaita, which states no
 /// `calendar.interaction`, `iced_aw`'s own: none of them.
 #[test]
 fn kdes_day_table_takes_its_keys() -> TestResult {
@@ -406,11 +408,20 @@ fn kdes_day_table_takes_its_keys() -> TestResult {
     let mut open = Open::new(Direction::Ltr, 1.0)?;
     open.send(std::slice::from_ref(&over), parts.names.center())?;
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-    open.send(&[press], next.center())?;
+    open.send(std::slice::from_ref(&press), next.center())?;
     assert_eq!(
         ymd(&open.send(&keys, next.center())?),
         Some((2027, 1, 16)),
         "the month's ▶ held: the focus on the table"
+    );
+    // The press alone, the focus on the year's row before it: not on the
+    // table, which a press on an arrow gives no focus (K330).
+    let mut open = Open::new(Direction::Ltr, 1.0)?;
+    open.click(parts.year.center())?;
+    open.send(&[press], next.center())?;
+    assert!(
+        open.send(&keys, next.center())?.is_empty(),
+        "the month's ▶ held from the year's row: not on the table"
     );
 
     let adwaita = theme(Preset::Adwaita, Direction::Ltr);

@@ -524,3 +524,61 @@ impl Operation for Covered<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A push button of `id`, whether it is the default one and whether it
+    /// accepts, holding the focus where `focused`.
+    fn button(id: &'static str, default: bool, accepting: bool, focused: bool) -> Stop {
+        Stop {
+            id: Some(Id::new(id)),
+            focused,
+            caret: None,
+            button: Some(default),
+            accepting: default || accepting,
+        }
+    }
+
+    /// Where the focus of `stops` goes back to, by its control's id.
+    fn reopened(stops: &[Stop], footer: usize) -> Option<Option<Id>> {
+        match Reopen::of(stops, footer)? {
+            Reopen::Control(owed) => Some(owed.id),
+            Reopen::Footer => Some(None),
+        }
+    }
+
+    #[test]
+    fn a_footer_gives_the_focus_back_to_its_default_button_before_an_accepting_one() {
+        let field = Stop {
+            id: Some(Id::new("field")),
+            focused: false,
+            caret: None,
+            button: None,
+            accepting: false,
+        };
+        let stops = [
+            button("apply", false, true, false),
+            button("ok", true, true, false),
+            button("cancel", false, false, true),
+            field,
+        ];
+        assert_eq!(
+            reopened(&stops, 3),
+            Some(Some(Id::new("ok"))),
+            "the default button after an accepting one"
+        );
+        let stops = [
+            button("apply", false, true, false),
+            button("cancel", false, false, true),
+        ];
+        assert_eq!(
+            reopened(&stops, 2),
+            Some(Some(Id::new("apply"))),
+            "no default button: the accepting one"
+        );
+        let stops = [button("close", false, false, true)];
+        assert_eq!(reopened(&stops, 1), Some(None), "neither: the footer");
+    }
+}

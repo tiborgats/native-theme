@@ -269,10 +269,22 @@ struct State {
     /// The caret iced reported to the input method at the last redraw
     /// request (`Shell::input_method`).
     caret_at: Option<Rectangle>,
+    /// The caret's flag as the last redraw request laid it.
+    flag: Option<Flagged>,
     /// The area's state at the last redraw request, as iced keeps its own
     /// status, and its line's fades.
     shown: Option<WidgetState>,
     fades: Fades,
+}
+
+/// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
+/// cursor's place, its line's text and the text box's width.
+#[derive(Clone, Debug, PartialEq)]
+struct Flagged {
+    position: Position,
+    line: String,
+    width: f32,
+    flag: Option<(f32, bool)>,
 }
 
 impl State {
@@ -286,6 +298,7 @@ impl State {
             typed: Typed::default(),
             now,
             caret_at: None,
+            flag: None,
             shown: None,
             fades: Fades::default(),
         }
@@ -519,28 +532,38 @@ where
     /// Where the caret's flag stands, from the start of `text_box`, the
     /// area's text box, and whether it points left ([`line_caret_flag`]):
     /// the caret's line laid in the editor's font, size, line height and
-    /// width, shaped and wrapped as iced lays the editor's text.
-    fn flag(&self, renderer: &Renderer, text_box: Rectangle) -> Option<(f32, bool)> {
+    /// width, shaped and wrapped as iced lays the editor's text; `laid`
+    /// where it was laid for the same place, line and width.
+    fn flag(&self, renderer: &Renderer, text_box: Rectangle, laid: Option<&Flagged>) -> Flagged {
         let position = self.content.cursor().position;
-        let line = self.content.line(position.line)?;
-        line_caret_flag(
-            self.look.direction_mark,
-            &line.text,
-            position.column,
-            || {
-                <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
-                    content: line.text.as_ref(),
-                    bounds: Size::new(text_box.width, f32::INFINITY),
-                    size: self.text_size.unwrap_or_else(|| renderer.default_size()),
-                    line_height: self.line_height,
-                    font: self.font.unwrap_or_else(|| renderer.default_font()),
-                    align_x: text::Alignment::Default,
-                    align_y: alignment::Vertical::Top,
-                    shaping: text::Shaping::Advanced,
-                    wrapping: text::Wrapping::default(),
-                })
-            },
-        )
+        let line = (self.content.line(position.line))
+            .map_or_else(String::new, |line| line.text.into_owned());
+        if let Some(laid) = laid
+            && laid.position == position
+            && laid.width == text_box.width
+            && laid.line == line
+        {
+            return laid.clone();
+        }
+        let flag = line_caret_flag(self.look.direction_mark, &line, position.column, || {
+            <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
+                content: line.as_str(),
+                bounds: Size::new(text_box.width, f32::INFINITY),
+                size: self.text_size.unwrap_or_else(|| renderer.default_size()),
+                line_height: self.line_height,
+                font: self.font.unwrap_or_else(|| renderer.default_font()),
+                align_x: text::Alignment::Default,
+                align_y: alignment::Vertical::Top,
+                shaping: text::Shaping::Advanced,
+                wrapping: text::Wrapping::default(),
+            })
+        });
+        Flagged {
+            position,
+            line,
+            width: text_box.width,
+            flag,
+        }
     }
 
     /// `self` with its editor changed by `change`.
@@ -845,6 +868,8 @@ where
             return;
         };
         state.caret_at = caret_at;
+        let text_box = layout.bounds().shrink(self.padding);
+        state.flag = caret_at.map(|_| self.flag(renderer, text_box, state.flag.as_ref()));
         let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, now, shell);
@@ -909,7 +934,7 @@ where
         {
             // In a line of both directions under `caret.direction_mark`
             // `QtFlag`, where Qt stands it, flagged (K808).
-            let flag = self.flag(renderer, text_box);
+            let flag = self.flag(renderer, text_box, state.flag.as_ref()).flag;
             let at = match flag {
                 Some((x, _)) => Rectangle {
                     x: (text_box.x + x).floor(),
@@ -917,10 +942,11 @@ where
                 },
                 None => at,
             };
-            if let Some(bar) = text_box.intersection(&Rectangle {
+            let stem = Rectangle {
                 width: self.look.caret_width,
                 ..at
-            }) {
+            };
+            if let Some(bar) = text_box.intersection(&stem) {
                 renderer.fill_quad(
                     Quad {
                         bounds: bar,
@@ -928,14 +954,18 @@ where
                     },
                     ink(self.look.caret),
                 );
+                // At the stem's own top, cut to the text box as the stem
+                // is, where its line is partly scrolled out.
                 if let Some((_, left)) = flag {
-                    draw_flag(
-                        renderer,
-                        bar,
-                        left,
-                        self.look.caret,
-                        crate::scale::current(),
-                    );
+                    renderer.with_layer(text_box, |renderer| {
+                        draw_flag(
+                            renderer,
+                            stem,
+                            left,
+                            self.look.caret,
+                            crate::scale::current(),
+                        );
+                    });
                 }
             }
         }

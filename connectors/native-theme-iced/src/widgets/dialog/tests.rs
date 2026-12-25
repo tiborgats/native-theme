@@ -1801,6 +1801,25 @@ fn a_qdialog_draws_the_tools_areas_line_on_its_row_0() -> TestResult {
         assert_eq!(stage.px(x, at.y) == line, drawn, "{what}: row 0");
         assert_ne!(stage.px(x, at.y + 1.0), line, "{what}: row 1");
     }
+    // A rounded panel: the line between its top corners' arcs alone.
+    let r = qdialog();
+    let [left, right, ..] = dialog_look(&r)?.panel.radii();
+    assert!(left > 1.0 && right > 1.0, "precondition: rounded");
+    let line = [0xb9, 0xbb, 0xbd];
+    let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 80.0)))?;
+    let at = panel(&mut stage)?;
+    assert_ne!(stage.px(at.x, at.y), line, "the top left corner");
+    assert_ne!(
+        stage.px(at.x + at.width - 1.0, at.y),
+        line,
+        "the top right corner"
+    );
+    assert_eq!(stage.px(at.x + left, at.y), line, "past the left arc");
+    assert_eq!(
+        stage.px(at.x + at.width - right - 1.0, at.y),
+        line,
+        "before the right arc"
+    );
     Ok(())
 }
 

@@ -302,6 +302,8 @@ struct State {
     /// While moving stripes are shown: when they set off, and the time of
     /// the last frame.
     busy: Option<(Instant, Instant)>,
+    /// The label's box's width at the last layout ([`ProgressBar::label_box`]).
+    label_width: Option<f32>,
 }
 
 /// One pair of bands `width` wide at `scale`, in whole physical pixels, at
@@ -449,13 +451,16 @@ where
             Some(width) => limits.min_width(width),
             None => *limits,
         };
-        let line = self.line().zip(tree.children.first_mut());
-        let Some((mut line, tree)) = line else {
+        let label_box = self.line().map(|line| self.label_box(&line, renderer));
+        if let Some(state) = state_mut::<State>(tree) {
+            state.label_width = label_box.map(|label_box| label_box.width);
+        }
+        let line = self.line().zip(label_box).zip(tree.children.first_mut());
+        let Some(((mut line, label_box), tree)) = line else {
             let size = limits.resolve(self.width, look.height, Size::new(0.0, look.height));
             let groove = layout::Node::new(size);
             return layout::Node::with_children(size, vec![groove]);
         };
-        let label_box = self.label_box(&line, renderer);
         let room = label_box.width;
         let height = look.height.max(label_box.height);
         let size = limits.resolve(self.width, height, Size::new(0.0, height));
@@ -571,12 +576,16 @@ where
         let Some(bounds) = parts.next().map(|groove| groove.bounds()) else {
             return;
         };
+        let label_width = state_of::<State>(tree).and_then(|state| state.label_width);
         if let Some(((line, tree), layout)) =
             self.line().zip(tree.children.first()).zip(parts.next())
         {
             // Centred in its box as Qt centres a label's text, where the
             // theme states `QtFontMetrics` (K325, K350).
-            let width = self.label_box(&line, renderer).width;
+            let width = match label_width {
+                Some(width) => width,
+                None => self.label_box(&line, renderer).width,
+            };
             let text = layout.bounds();
             let room = Rectangle {
                 x: text.center_x() - width / 2.0,

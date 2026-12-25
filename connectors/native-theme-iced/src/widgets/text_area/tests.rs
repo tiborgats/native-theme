@@ -388,9 +388,27 @@ type Caret = (usize, (i32, i32), Vec<(i32, i32)>);
 /// The caret the area shows in `text` with the cursor moved by `moves`
 /// under `r`, at scale 1.
 fn area_caret_in(r: &ResolvedTheme, text: &str, moves: &[Motion]) -> Result<Caret, String> {
+    area_caret_laid(r, text, moves, &[])
+}
+
+/// [`area_caret_in`], then each of `steps` after the area is laid out, as
+/// where the area's height takes part (a page, the wheel's scroll).
+fn area_caret_laid(
+    r: &ResolvedTheme,
+    text: &str,
+    moves: &[Motion],
+    steps: &[Action],
+) -> Result<Caret, String> {
     let mut content = Content::with_text(text);
     for &motion in moves {
         content.perform(Action::Move(motion));
+    }
+    for step in steps {
+        drop(Window::new(
+            area(r, &content).map_err(|e| format!("{e:?}"))?,
+            SIZE,
+        )?);
+        content.perform(step.clone());
     }
     let column = content.cursor().position.column;
     let mut window = Window::new(area(r, &content).map_err(|e| format!("{e:?}"))?, SIZE)?;
@@ -442,7 +460,9 @@ fn area_caret_in(r: &ResolvedTheme, text: &str, moves: &[Motion]) -> Result<Care
 /// toward the left its mirror); the caret before the Hebrew, at byte 4,
 /// stands at the column the logical end takes, past the one at 3. A line
 /// of Latin alone has no flag; under no `direction_mark` neither, the end
-/// where iced stands it, past the Hebrew.
+/// where iced stands it, past the Hebrew. A line of both directions that
+/// wraps has none either, its caret where iced stands it (K808 read a
+/// single line).
 #[test]
 fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
     let r = kde();
@@ -478,5 +498,40 @@ fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResul
     let (_, (at_end, _), rest) = area_caret_in(&none, text, &[Motion::DocumentEnd])?;
     assert!(rest.is_empty(), "no mark: {rest:?}");
     assert!(at_end > stem(4)?, "no mark: iced's end");
+
+    let wrapped = text.repeat(12);
+    let moves = [Motion::Home, Motion::Right, Motion::Right];
+    assert_eq!(
+        area_caret_in(&r, &wrapped, &moves)?,
+        area_caret_in(&none, &wrapped, &moves)?,
+        "a wrapped line: no flag, iced's caret"
+    );
+    Ok(())
+}
+
+/// A caret flagged under K808 on a line scrolled partly out at the area's
+/// top keeps its flag where it is at the caret's own top, cut to the text
+/// box as the caret is: the rows left are K808's, as many higher as the
+/// line's top is cut.
+#[test]
+fn a_flag_on_a_line_cut_at_the_top_stands_at_the_carets_own_top() -> TestResult {
+    let r = kde();
+    let text = ["abc אבג"; 12].join("\n");
+    // A page down puts the caret at the start of a line whose bottom the
+    // area's height cuts, scrolling the text by less than a line; four
+    // lines more and the caret's line is at the top, cut by as much.
+    let steps = [Action::Move(Motion::PageDown), Action::Scroll { lines: 4 }];
+    let (_, _, rest) = area_caret_laid(&r, &text, &[], &steps)?;
+    let right = [(1, 1), (2, 2), (1, 3)];
+    let higher = |cut: i32| -> Vec<(i32, i32)> {
+        (right.iter())
+            .map(|&(x, y)| (x, y - cut))
+            .filter(|&(_, y)| y >= 0)
+            .collect()
+    };
+    assert!(
+        (1..=3).any(|cut| rest == higher(cut)),
+        "the flag's rows: {rest:?}"
+    );
     Ok(())
 }

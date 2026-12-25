@@ -262,7 +262,8 @@ impl Paddings {
 /// # Errors
 ///
 /// [`Unmapped`] where `dialog.panel` or `dialog.area_line` states a value
-/// the painter cannot draw.
+/// the painter cannot draw, and under `dialog.interaction` `QDialog` where
+/// `window.tools_area` does ([`super::main_window::tools_line`]).
 pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
     let d = &r.dialog;
     let area_line = match d.area_line.as_ref().map(Stroke::prevailing) {
@@ -349,7 +350,8 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// `QtMainWindow`), the panel draws that line on its row 0 under its parts,
 /// as Qt's `QDialog` does (kde-more.md K950), on the device rows a
 /// [`super::MainWindow`] with no bars draws it on, which K950 did not
-/// measure above scale 1.
+/// measure above scale 1; on a panel with rounded corners, which a Qt
+/// `QDialog` does not have, only between its top corners' arcs.
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
@@ -452,7 +454,8 @@ where
     ///
     /// [`Unmapped`] where `dialog.panel`, `dialog.area_line`, the scroll bar
     /// or the close button's flat button states a value the painter cannot
-    /// draw.
+    /// draw, and under `dialog.interaction` `QDialog` where
+    /// `window.tools_area` does, as [`super::MainWindow::new`].
     pub fn new(
         r: &ResolvedTheme,
         base: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -1573,10 +1576,17 @@ where
                         paint_part(renderer, bounds, &self.look.panel);
                     }
                     // A `QDialog`'s own paint: the line on its row 0, under
-                    // its children (K950).
+                    // its children (K950); on a rounded panel, between its
+                    // top corners' arcs.
+                    let [left, right, ..] = self.look.panel.radii();
+                    let straight = Rectangle {
+                        x: bounds.x + left.max(0.0),
+                        width: bounds.width - left.max(0.0) - right.max(0.0),
+                        ..bounds
+                    };
                     if let Some((width, color)) = self.look.top_line
                         && let Some(line) = super::main_window::line_at(bounds, 0.0, width)
-                        && let Some(line) = line.intersection(&bounds)
+                        && let Some(line) = line.intersection(&straight)
                     {
                         fill(renderer, line, color);
                     }
