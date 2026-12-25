@@ -1374,6 +1374,111 @@ fn an_unstated_submenu_offset_is_eguis_gap() {
     );
 }
 
+/// From right to left a submenu opens on its menu's left, its right edge over the menu's left
+/// edge by `submenu_offset`'s first number, as a `QMenu`'s: 4 px under KWin Wayland (kde-more.md
+/// K913, kde-breeze with no session read, `[-4, 0]`, its top level with the item) and on X11
+/// (K775, `[-4, -4]`, its first item level with the item). Where the theme states no offset
+/// (adwaita) it stays where egui lays it, on the right, 2 points from its menu (audit 55).
+#[test]
+fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
+    let rtl = ThemeContext::light().with_direction(Direction::Rtl);
+    let wayland = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        wayland.resolve(&rtl).menu.submenu_offset,
+        Some([-4.0, 0.0]),
+        "the premise"
+    );
+    let x11 = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.menu]\nsubmenu_offset = [-4.0, -4.0]",
+    );
+    for (session, theme, over, lower) in [("Wayland", &wayland, 4.0, 4.0), ("X11", &x11, 4.0, 0.0)]
+    {
+        let (menu_rect, sub_rect, row, first) = submenu_shown_from_right(theme);
+        assert!(
+            sub_rect.left() < menu_rect.left(),
+            "{session}: {menu_rect:?} {sub_rect:?}"
+        );
+        assert!(
+            (sub_rect.right() - menu_rect.left() - over).abs() < 0.5,
+            "{session}: {menu_rect:?} {sub_rect:?}"
+        );
+        assert!(
+            (first.top() - row.top() - lower).abs() < 0.5,
+            "{session}: {first:?} {row:?}"
+        );
+    }
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        adwaita.resolve(&rtl).menu.submenu_offset,
+        None,
+        "the premise"
+    );
+    let (menu_rect, sub_rect, _, _) = submenu_shown_from_right(&adwaita);
+    let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
+    assert!(
+        (sub_rect.left() - menu_rect.right() - gap).abs() < 0.5,
+        "{menu_rect:?} {sub_rect:?}"
+    );
+}
+
+/// [`submenu_shown`] from right to left: `theme` resolved for [`Direction::Rtl`], the bar's title
+/// laid from the window's right edge, so its menu has room on its left; the menu's, the
+/// submenu's, the submenu row's and the submenu's first row's rectangles once the pointer has
+/// rested on the row.
+fn submenu_shown_from_right(theme: &NtTheme) -> (egui::Rect, egui::Rect, egui::Rect, egui::Rect) {
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(Direction::Rtl)));
+    let title = RefCell::new(None);
+    let sub = RefCell::new(None);
+    let first = RefCell::new(None);
+    let step = |input: egui::RawInput| {
+        let _ = pass(&ctx, input, |ui| {
+            let style =
+                native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (shown, _) = BarTitle::new("File").show(ui, |ui| {
+                            ui.add(Item::new("Open"));
+                            let (row, _) = SubMenu::new("Recent").show(ui, |ui| {
+                                *first.borrow_mut() = Some(ui.add(Item::new("One")).rect);
+                            });
+                            *sub.borrow_mut() = Some(row);
+                        });
+                        *title.borrow_mut() = Some(shown);
+                    });
+                });
+        });
+    };
+    let mut t = 0.25;
+    step(at(t));
+    let centre = title.borrow().as_ref().unwrap().rect.center();
+    for events in [button(centre, true), button(centre, false)] {
+        t += 0.25;
+        step(at_with(t, events));
+    }
+    for _ in 0..2 {
+        t += 0.25;
+        step(at(t));
+    }
+    let row = sub.borrow().clone().unwrap();
+    // the pointer on the submenu's row, and long enough there
+    t += 0.25;
+    step(at_with(t, moved(row.rect.center())));
+    for _ in 0..5 {
+        t += 0.25;
+        step(at(t));
+    }
+    let title = title.borrow().clone().unwrap();
+    let menu_id = egui::Popup::default_response_id(&title);
+    let sub_id = EguiSubMenu::id_from_widget_id(row.id);
+    let (menu_rect, sub_rect) =
+        ctx.memory(|m| (m.area_rect(menu_id).unwrap(), m.area_rect(sub_id).unwrap()));
+    let first = first.borrow().unwrap();
+    (menu_rect, sub_rect, row.rect, first)
+}
+
 /// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, on X11 (the
 /// submenu's place `[-5, -4]`, `MENU_SUBMENU_OFFSET_X11`), a bar title's menu and a submenu land
 /// where KDE's Qt puts them (K558): the menu below its title, the submenu from its row's place in
