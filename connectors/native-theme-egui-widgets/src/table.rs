@@ -3803,7 +3803,8 @@ impl Rows<'_> {
     /// (an application's scroll in that time not told apart); a scroll put back
     /// within one pass is not seen. A press on a disabled row, under the rows or on no row
     /// starts no wait (K362, K363), nor does any press where the theme states no interval;
-    /// other intervals than 400 ms are not measured. A key's own scroll comes at once.
+    /// other intervals than 200, 250, 400, 900 and 1000 ms are not measured (K503, K780). A
+    /// key's own scroll comes at once.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
     /// next row below and above that is not disabled; PageDown and PageUp a page further, as many

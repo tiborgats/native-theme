@@ -529,7 +529,7 @@ egui_extras' own `TableBuilder::striped`.
   scroll, a right or a middle one leaves it running; its second press is one
   of the same button within the theme's double-click distance of the first on
   each axis (kde-breeze's 5 points, K505, K541, K542), with no press of another button between (K537). Not measured:
-  other intervals than 250, 400 and 900 ms (K503: Qt's coarse timer, 5 %
+  other intervals than 200, 250, 400, 900 and 1000 ms (K503, K780: Qt's coarse timer, 5 %
   either way, which egui's exact end does not copy); a scroll put back within
   one egui pass is not seen. A key ends it as it goes
   down; its release ends nothing (K444: Ctrl, Shift or a letter let go 120 to

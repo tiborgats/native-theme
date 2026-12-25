@@ -274,17 +274,18 @@ impl<'a> Sidebar<'a> {
         // starting it anew; K503) the side bar scrolls the least that shows the item current then whole,
         // as a list's does, KDE's page list too (kde-more.md K303, K348; K466); a double
         // click's second press, a key the side bar receives or a scroll of its view ends the wait
-        // with no scroll (K362, K363; K465)
+        // with no scroll (K362, K363; K465; K779 for KDE's page list)
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let timings = r.map(|r| r.timings).unwrap_or_default();
         let reveal = views::reveal_wait(&timings).filter(|_| qt);
         let now = ui.input(|i| i.time);
+        // Tab, the focus leaving the side bar, ends none (K779); a lone Shift does
         let keyed = ui.memory(|m| m.has_focus(id))
             && ui.input(|i| {
-                i.events
-                    .iter()
-                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+                i.events.iter().any(|e| {
+                    matches!(e, egui::Event::Key { key, pressed: true, .. } if *key != egui::Key::Tab)
+                })
             });
         if keyed {
             wait.end = None;
