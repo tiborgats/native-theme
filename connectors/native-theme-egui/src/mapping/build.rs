@@ -1115,6 +1115,43 @@ fn bar_edge(
     panel_edge(part, width_path, facing, notes)
 }
 
+/// The toolbar scope's `noninteractive.bg_stroke`, the line an application's `Separator` in the
+/// bar draws (review AK, S4): `toolbar.separator(NONE)`'s where it takes the line
+/// ([`separator_takes`]), its fill the colour and its least width `min_size[0]` the width, the
+/// base style's width where that is unstated; else the bar's line ([`bar_edge`]).
+fn toolbar_edge(bar: &PartStyle, separator: &PartStyle, notes: &mut Vec<Note>) -> PanelEdge {
+    let edge = bar_edge(bar, "toolbar.bar(NONE).stroke.width", Facing::Bottom, notes);
+    if !separator_takes(bar, separator) {
+        return edge;
+    }
+    PanelEdge {
+        color: fill(separator, "toolbar.separator(NONE).fill", notes),
+        width: separator.min_size[0].map(|w| (w, "toolbar.separator(NONE).min_size[0]")),
+    }
+}
+
+/// Whether the toolbar scope's line is `toolbar.separator(NONE)`'s: the theme states the
+/// separator's fill and the panel draws no line of the bar's, the bar's frame drawing its
+/// stated stroke ([`bar_frame_draws`]) or the bar stating a stroke that draws no line: none, one
+/// 0 wide, or a line on no side ([`no_side_drawn`]; kde-breeze's, K951). Where the panel's
+/// separator draws the bar's line, that line stays the scope's, the one field holding both.
+pub(crate) fn separator_takes(bar: &PartStyle, separator: &PartStyle) -> bool {
+    let no_line = bar.stated.contains(PartStated::STROKE)
+        && match bar.stroke.prevailing() {
+            Stroke::None => true,
+            Stroke::Uniform { width, .. } => width == 0.0,
+            Stroke::Complex(_) => no_side_drawn(bar),
+        };
+    reads::fill(separator).is_some() && (bar_frame_draws(bar, Facing::Bottom) || no_line)
+}
+
+/// Whether a panel framed as the toolbar shows no separator line: its frame draws the bar's
+/// stated stroke ([`bar_frame_draws`]), or the scope's line is the toolbar separator's
+/// ([`separator_takes`]), which is no line of the bar's.
+pub(crate) fn toolbar_panel_unlined(bar: &PartStyle, separator: &PartStyle) -> bool {
+    bar_frame_draws(bar, Facing::Bottom) || separator_takes(bar, separator)
+}
+
 /// A panel part's separator line, with the home of its width: a stroke on every side as one
 /// line, or a line the theme states on the one side `facing` holds ([`facing_line`]), or none
 /// where it states a line on no side (width 0); noted where stated per side otherwise and not
@@ -1550,15 +1587,11 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &tool.button_label(S::NONE),
                     "toolbar.button_label(NONE).size_px",
                 ),
-                edge: bar_edge(
-                    &bar,
-                    "toolbar.bar(NONE).stroke.width",
-                    Facing::Bottom,
-                    notes,
-                ),
+                edge: toolbar_edge(&bar, &tool.separator(S::NONE), notes),
             },
             bar_height: bar.min_size[1].map(|v| (v, "toolbar.bar(NONE).min_size[1]")),
             frame_line: bar_frame_line(&bar, Facing::Bottom),
+            panel_line: !toolbar_panel_unlined(&bar, &tool.separator(S::NONE)),
             item_gap: tool.item_gap.map(|v| (v, "toolbar.item_gap")),
             rest: Capsule {
                 fill: fill_at(&tool.button(S::NONE), "toolbar.button(NONE).fill", notes),
@@ -2496,7 +2529,7 @@ pub(crate) fn frame_source(
             notes,
         ),
         bar_lines: [
-            bar_frame_draws(&r.toolbar.bar(S::NONE), Facing::Bottom),
+            toolbar_panel_unlined(&r.toolbar.bar(S::NONE), &r.toolbar.separator(S::NONE)),
             bar_frame_draws(&r.status_bar.bar, Facing::Top),
         ],
         shadow_color: rgba(r.colors.shadow),

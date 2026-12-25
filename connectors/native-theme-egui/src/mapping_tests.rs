@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 404, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 405, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1056,
+        1057,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -506,7 +506,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
 /// the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
-/// egui's own, are gone (EM6). Read through
+/// egui's own, are gone (EM6); the tool bar separator's fill and width are scoped, the toolbar
+/// scope's line where the bar draws none (review AK, S4). Read through
 /// the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
@@ -536,7 +537,7 @@ fn verdict_totals_match_the_specification() {
         [15, 140, 46, 84],
         [3, 81, 47, 60],
         [5, 21, 27, 64],
-        [0, 85, 39, 41],
+        [0, 87, 39, 40],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -549,7 +550,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(100));
+    assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1548,9 +1549,11 @@ const HOMES: &[&str] = &[
 /// `native_scroll` draws, the handle's lines, its fill with the pointer on the bar, its fades
 /// and the line beside the content; the eighteen of the radio button that `Role::Radio`'s
 /// cells read by state (the 0.8.3 spec's E11), as the check box's; and the seven of a drop-down
-/// of colours, its box and its rows, unmappable widgets-crate, egui having none; and the six a
-/// disabled view, a short header, a submenu, an Enter in an open list, a row's image and a tool
-/// bar's groups take, unmappable, read by the companion crate and the showcase; and the resting
+/// of colours, its box and its rows, unmappable widgets-crate, egui having none; and the five a
+/// disabled view, a short header, a submenu, an Enter in an open list and a row's image take,
+/// unmappable, read by the companion crate and the showcase; and the two of a tool bar's
+/// separator, its fill and its width, scoped, the toolbar scope's line where the bar draws none
+/// (review AK, S4); and the resting
 /// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
 /// the selected tab's; and the eighteen of a side bar's rows (the 0.8.3 spec's E22, K167): their
 /// margin, padding, least height and corners at rest, the hovered outline, the selected fill
@@ -1731,6 +1734,7 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button_label_spaces",
     "toolbar.button_takes_focus",
     "toolbar.separator(NONE).fill",
+    "toolbar.separator(NONE).min_size[0]",
     "expander.container(NONE).fill",
     "segmented_control.segment(NONE).corners",
     "segmented_control.track(NONE).padding.bottom",

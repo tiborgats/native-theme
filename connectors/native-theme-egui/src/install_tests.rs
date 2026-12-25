@@ -7637,8 +7637,12 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
         )
         .count();
     assert_eq!(outlines, 1, "the bar's outline, the frame's");
-    // kde-breeze's toolbar states no line (core round 68), and with no atlas egui's own
-    for atlas in [Some(preset_atlas(Preset::KdeBreeze)?), None] {
+    // kde-breeze's toolbar states no line (core round 68) and a separator, whose line the
+    // scope holds, the panel showing none (review AK, S4); with no atlas egui's own
+    for (atlas, want) in [
+        (Some(preset_atlas(Preset::KdeBreeze)?), false),
+        (None, true),
+    ] {
         let plain = bare_context();
         if let Some(atlas) = &atlas {
             atlas.install(&plain);
@@ -7647,7 +7651,7 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
         let _ = pass(&plain, egui::RawInput::default(), |ui| {
             plain_shown = Some(ui.native_separator_line(bar));
         });
-        assert_eq!(plain_shown, Some(true), "{}", atlas.is_some());
+        assert_eq!(plain_shown, Some(want), "{}", atlas.is_some());
     }
     // the status bar: a line all round, which its frame draws, shows no separator line;
     // kde-breeze's line above it alone is the panel's separator, which shows
@@ -7693,12 +7697,53 @@ fn a_bottom_tool_bar_shows_the_windows_ground_and_no_line() -> TestResult {
         assert_eq!(frame.fill, egui::Color32::TRANSPARENT, "{at}: no fill");
         assert_eq!(scheme.base.visuals.panel_fill, ground, "{at}: the ground");
         assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
-        assert!(scheme.separator_line(bar), "{at}");
-        let cell = scheme.cell(Role::Toolbar, RoleVariant::Normal);
-        assert_eq!(
-            cell.visuals.widgets.noninteractive.bg_stroke.width, 0.0,
+        assert!(
+            !scheme.separator_line(bar),
             "{at}: no separator line at its edge"
         );
     }
+    Ok(())
+}
+
+/// Review AK, S4: kde-breeze's tool bar draws no line of its own (K951) and states
+/// `toolbar.separator` (K239), so the toolbar scope's `noninteractive.bg_stroke` is that
+/// separator's, its fill and its width 1, and an application's `Separator` in the bar draws it,
+/// the panel showing no separator line; adwaita states no tool bar separator, and its scope's
+/// line stays the bar's.
+#[test]
+fn a_separator_in_a_kde_tool_bar_draws_the_tool_bar_separators_line() -> TestResult {
+    use native_theme::WidgetState as S;
+    let bar = Surface::Panel(crate::PanelSide::Top);
+    for (theme, context) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = NtTheme::preset(Preset::KdeBreeze).resolve(&context);
+        let separator = r.toolbar.separator(S::NONE);
+        let colour =
+            crate::fill_color(&separator).ok_or("kde-breeze states the separator's fill")?;
+        let width = separator.min_size[0].ok_or("kde-breeze states the separator's width")?;
+        let atlas = preset_atlas(Preset::KdeBreeze)?;
+        let scheme = atlas.scheme_in(theme, true);
+        let cell = scheme.cell(Role::Toolbar, RoleVariant::Normal);
+        assert_eq!(
+            cell.visuals.widgets.noninteractive.bg_stroke,
+            egui::Stroke::new(width, colour),
+            "{theme:?}"
+        );
+        assert!(!scheme.separator_line(bar), "{theme:?}: no panel line");
+    }
+    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(
+        crate::fill_color(&r.toolbar.separator(S::NONE)).is_none(),
+        "adwaita states no tool bar separator"
+    );
+    assert!(
+        !crate::mapping::build::separator_takes(
+            &r.toolbar.bar(S::NONE),
+            &r.toolbar.separator(S::NONE)
+        ),
+        "adwaita's scope keeps the bar's line"
+    );
     Ok(())
 }

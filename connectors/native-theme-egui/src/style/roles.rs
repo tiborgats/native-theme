@@ -3268,7 +3268,14 @@ mod tests {
                 // a bar whose frame draws its stated stroke keeps the base's line, the panel
                 // showing none (datums-decision §15, `mapping::build::bar_frame_draws`)
                 let framed = crate::mapping::build::bar_frame_draws_stroke(&panel, key);
-                let (line_color, line_width) = if framed {
+                // a toolbar that draws no line of its own takes its separator's (review AK,
+                // S4, `mapping::build::separator_takes`)
+                let separator = r.toolbar.separator(S::NONE);
+                let (line_color, line_width) = if role == Role::Toolbar
+                    && crate::mapping::build::separator_takes(&panel, &separator)
+                {
+                    (crate::fill_color(&separator), separator.min_size[0])
+                } else if framed {
                     (None, None)
                 } else {
                     (

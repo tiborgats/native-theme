@@ -100,8 +100,10 @@ pub(crate) struct FrameSource {
     pub sidebar: SurfaceSource,
     pub toolbar: SurfaceSource,
     pub status_bar: SurfaceSource,
-    /// Whether the toolbar's and the status bar's frames draw their bar's stated stroke
-    /// themselves (`mapping::build::bar_frame_draws`), in that order.
+    /// Whether a panel framed as the toolbar and as the status bar shows no separator line, in
+    /// that order: the frame draws the bar's stated stroke itself
+    /// (`mapping::build::bar_frame_draws`), or, the toolbar's, the scope's line is the toolbar
+    /// separator's (`mapping::build::toolbar_panel_unlined`).
     pub bar_lines: [bool; 2],
     /// The colour of a popup surface's shadow.
     pub shadow_color: Rgba,
@@ -226,10 +228,11 @@ pub(crate) fn lines_drawn(surface: Surface, src: &FrameSource) -> bool {
     }
 }
 
-/// Whether `surface`'s frame draws a bar's stated stroke itself, its outline or its sided lines
-/// (`mapping::build::bar_surface`): the toolbar's and the status bar's where the theme states a
-/// stroke the panel's separator line does not draw ([`FrameSource::bar_lines`]); a panel on
-/// that surface then shows no separator line (`NativeThemeUiExt::native_separator_line`).
+/// Whether a panel on `surface` shows no separator line (`NativeThemeUiExt::native_separator_line`,
+/// [`FrameSource::bar_lines`]): the toolbar's and the status bar's frames where they draw the
+/// bar's stated stroke themselves, its outline or its sided lines
+/// (`mapping::build::bar_surface`), and the toolbar's where its scope's line is the toolbar
+/// separator's.
 pub(crate) fn draws_bar_line(surface: Surface, src: &FrameSource) -> bool {
     let [toolbar, status_bar] = src.bar_lines;
     match surface {

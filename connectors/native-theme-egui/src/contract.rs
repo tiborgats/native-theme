@@ -1345,7 +1345,37 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     let frame_draws = bar
         .as_ref()
         .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
+    let separator = r.toolbar.separator(S::NONE);
+    let separator_takes = scope == Some("toolbar")
+        && crate::mapping::build::separator_takes(&r.toolbar.bar(S::NONE), &separator);
     Ok(Some(match (scope, variant, surface, p) {
+        // ---- the toolbar scope's line where it is the toolbar separator's
+        // (`mapping::build::toolbar_edge`): its fill and its least width ----
+        (Some("toolbar"), _, None, "visuals.widgets.noninteractive.bg_stroke.color")
+            if separator_takes =>
+        {
+            crate::fill_color(&separator).map(c32)
+        }
+        (Some("toolbar"), _, None, "visuals.widgets.noninteractive.bg_stroke.width")
+            if separator_takes =>
+        {
+            separator.min_size[0].map(Val::F32)
+        }
+        // else the bar's own line, as its row reads it
+        (
+            Some("toolbar"),
+            _,
+            None,
+            w @ ("visuals.widgets.noninteractive.bg_stroke.width"
+            | "visuals.widgets.noninteractive.bg_stroke.color"),
+        ) if !frame_draws => {
+            let home = if w.ends_with(".width") {
+                "toolbar.bar(NONE).stroke.width"
+            } else {
+                "toolbar.bar(NONE).stroke.color"
+            };
+            converted(at_home(c, home)?, sink, inherited)?
+        }
         // ---- a bar's line (`mapping::build::bar_edge`, `bar_surface`): where its frame draws
         // the stated stroke, the scope's line the base's (the panel shows no separator line,
         // datums-decision §15), the frame's outline as stated, or none where the plugin draws

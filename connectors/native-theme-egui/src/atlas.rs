@@ -138,7 +138,7 @@ pub(crate) struct SchemeStyles {
     pub(crate) cells: [[Arc<egui::Style>; 4]; 27],
     /// `frames[surface.index()]`.
     pub(crate) frames: [egui::Frame; 12],
-    /// Whether `frames[surface.index()]` draws a bar's stated stroke itself
+    /// Whether a panel framed by `frames[surface.index()]` shows no separator line
     /// (`style::frames::draws_bar_line`).
     pub(crate) bar_lines: [bool; 12],
     /// The ring the install plugin paints (spec §6.18); `None` for a zero or non-finite width or a
@@ -187,7 +187,8 @@ impl SchemeStyles {
     }
 
     /// Whether a panel framed by [`SchemeStyles::frame`]`(surface)` shows egui's separator line:
-    /// not where the frame draws the bar's stated stroke itself ([`SchemeStyles::bar_lines`]).
+    /// not where the frame draws the bar's stated stroke itself, nor where the toolbar's scope
+    /// holds the toolbar separator's line ([`SchemeStyles::bar_lines`]).
     pub(crate) fn separator_line(&self, surface: Surface) -> bool {
         !self
             .bar_lines

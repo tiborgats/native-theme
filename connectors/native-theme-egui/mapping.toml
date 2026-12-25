@@ -6827,7 +6827,7 @@ leaf    = "toolbar.border.line_width"
 verdict = "scoped"
 note    = "a line stated on the bottom side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
 sinks   = [
-  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the line lies on the bottom side alone, or on no side; 0 where the bar's frame draws the stroke" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the line lies on the bottom side alone, or on no side (0) where the toolbar separator does not take the scope's line (mapping::build::separator_takes); the base style's where the bar's frame draws the stroke" },
   { path = "stroke.width", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
@@ -7056,10 +7056,20 @@ verdict = "scoped"
 sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 
 ["toolbar.separator(NONE).fill"]
-verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no separator; the line between two groups of a tool bar, its width and the room beside it"
-sub_tag  = "egui-limited"
-upstream = "native-theme-egui has no cell for it: egui's Separator takes the scope's noninteractive.bg_stroke, the line of the bar itself; the showcase draws it (demo::tool_separator)"
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no separator; the colour of the line between two groups of a tool bar, which an application's Separator in the bar draws in the scope's noninteractive.bg_stroke where the panel draws no line of the bar's (mapping::build::separator_takes; review AK, S4); the panel then shows no separator line (NativeThemeUiExt::native_separator_line), and a stated bar height reserves no room for it; where the panel's separator draws the bar's line that line stays the scope's; the showcase draws the separator with its room (demo::tool_separator)"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar", when = "the panel draws no line of the bar's: the bar's frame draws its stroke, or the bar states a line on no side (mapping::build::separator_takes)" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the separator takes the scope's line where the bar's was another width (mapping::build::separator_takes)" },
+  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated: the panel's separator line turned off reserves no room, §6.10" },
+]
+
+["toolbar.separator(NONE).min_size[0]"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no separator; the width of the line between two groups of a tool bar, the scope's noninteractive.bg_stroke width where the separator takes the scope's line (mapping::build::separator_takes), the base style's where unstated"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the separator takes the scope's line (mapping::build::separator_takes)" },
+]
 
 # Sinks no row writes, with the reason egui's own value stands (T10b): every path style_diff
 # can emit and every Frame field of every Surface that no row writes.

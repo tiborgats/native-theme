@@ -255,6 +255,9 @@ pub(crate) struct ToolbarCell {
     /// The line the bar's frame draws, which a stated height holds; `None` where the panel's
     /// separator draws it.
     pub frame_line: Option<FrameLine>,
+    /// Whether a panel framed as the toolbar shows its separator line
+    /// (`mapping::build::toolbar_panel_unlined`), which a stated height holds.
+    pub panel_line: bool,
     pub item_gap: Read<f32>,
     /// A tool button at rest: its fill and its corner radius.
     pub rest: Capsule,

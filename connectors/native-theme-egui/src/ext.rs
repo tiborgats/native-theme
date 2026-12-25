@@ -134,7 +134,10 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// separator line, for its `.show_separator_line(..)`: `false` where that frame draws the
     /// bar's stated stroke itself (a toolbar's or a status bar's outline or sided lines), so the
     /// line is drawn once, the bar's scope keeping the base style's `noninteractive.bg_stroke`
-    /// for a `Separator` or a group in the bar; `true` otherwise, and when nothing is installed.
+    /// for a `Separator` or a group in the bar; `false` too for the toolbar where the theme
+    /// states `toolbar.separator`'s fill and the bar draws no line of its own (kde-breeze's), the
+    /// toolbar's scope then holding the separator's line; `true` otherwise, and when nothing is
+    /// installed.
     #[must_use = "hand it to the panel's `.show_separator_line(..)`"]
     fn native_separator_line(&self, surface: Surface) -> bool;
 
