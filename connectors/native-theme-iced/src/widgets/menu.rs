@@ -2150,9 +2150,10 @@ fn title_style(
 /// `menu_bar.item(NONE).padding`'s stated sides, else the rows'; no title
 /// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
 /// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides,
-/// draws its stroke on each side it states, inside it ([`lined`]: adwaita's
-/// line along the bottom, GN-48), and its titles stand `menu_bar.item_gap`
-/// apart, each where stated, else none, as `iced_aw`'s; a title's menu opens at its foot, lowered by
+/// draws its stroke on each side it states, inside it and over its fill
+/// (adwaita's line along the bottom, GN-48), and its titles stand
+/// `menu_bar.item_gap` apart, each where stated, else none, as `iced_aw`'s;
+/// a title's menu opens at its foot, lowered by
 /// `menu_bar.menu_offset`'s second number where stated (kde-breeze: 0, 0
 /// and 0, 0, K809, K810). A submenu opens `timings.menu_hover_open_ms` after the pointer came
 /// to rest on its row, and stays `timings.menu_hover_close_ms` after it went
