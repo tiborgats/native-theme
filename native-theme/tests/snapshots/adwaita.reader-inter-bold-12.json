@@ -1778,15 +1778,46 @@
   },
   "menu_bar": {
     "origin": "native",
-    "item_gap": null,
+    "item_gap": 0.0,
     "menu_offset": null,
     "bar": {
       "base": {
-        "fill": "#fafafb"
+        "fill": "#fafafb",
+        "stroke": {
+          "top": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "right": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "bottom": {
+            "width": 1.0,
+            "paint": "#dcdcde"
+          },
+          "left": {
+            "width": 0.0,
+            "paint": "none"
+          }
+        },
+        "padding": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 1.0,
+          "left": 0.0
+        }
       }
     },
     "item": {
-      "base": {}
+      "base": {
+        "padding": {
+          "top": 4.0,
+          "right": 8.0,
+          "bottom": 4.0,
+          "left": 8.0
+        }
+      }
     },
     "item_label": {
       "base": {}
@@ -2074,7 +2105,20 @@
       }
     },
     "button": {
-      "base": {},
+      "base": {
+        "padding": {
+          "top": 9.0,
+          "right": 9.0,
+          "bottom": 9.0,
+          "left": 9.0
+        },
+        "margin": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
       "rules": [
         {
           "states": [
@@ -2154,6 +2198,7 @@
     "origin": "native",
     "bar": {
       "fill": "#fafafb",
+      "stroke": "none",
       "padding": {
         "top": 6.0,
         "right": 10.0,
