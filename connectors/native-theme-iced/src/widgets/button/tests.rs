@@ -508,6 +508,36 @@ fn an_unstated_icon_takes_the_labels_colour_and_its_own_size() -> TestResult {
     Ok(())
 }
 
+/// `toolbar.text_button_as_push_button` (adwaita `true`, GN-51): a toolbar
+/// button showing its text alone takes the push button's padding, least
+/// size and look; given an icon it is the tool button again; one showing
+/// its icon alone keeps the tool button's; where the theme states none
+/// (kde-breeze) a text tool button keeps the tool button's.
+#[test]
+fn a_text_tool_button_is_a_push_button_where_the_theme_states_it() -> TestResult {
+    let ad = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(ad.toolbar.text_button_as_push_button, Some(true));
+    let (push, tool) = (
+        button_kind_padding(&ad, ButtonKind::Plain),
+        button_kind_padding(&ad, ButtonKind::Toolbar),
+    );
+    assert_ne!(push, tool, "the two forms tell nothing apart");
+    let text: Ours = Button::new(&ad, ButtonKind::Toolbar, iced_widget::text("Label"))?;
+    let plain: Ours = Button::new(&ad, ButtonKind::Plain, iced_widget::text("Label"))?;
+    assert_eq!((text.padding, text.min), (push, plain.min));
+    assert_eq!(text.look.states, plain.look.states);
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let with_icon = text.icon(Icon::in_text_color(handle.clone()));
+    assert_eq!(with_icon.padding, tool, "an icon given: the tool button");
+    let icon: Ours = Button::icon_only(&ad, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    assert_eq!(icon.padding, tool, "an icon alone: the tool button");
+    let r = kde();
+    assert_eq!(r.toolbar.text_button_as_push_button, None);
+    let text: Ours = Button::new(&r, ButtonKind::Toolbar, iced_widget::text("Label"))?;
+    assert_eq!(text.padding, button_kind_padding(&r, ButtonKind::Toolbar));
+    Ok(())
+}
+
 /// A button showing its icon alone lays no gap beside it: the icon, the
 /// first leaf of the content, sits at the button's centre at the size the
 /// toolbar states for it, and is drawn in the label's colour.
