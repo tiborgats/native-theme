@@ -16,7 +16,7 @@ use iced_core::{
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
-use native_theme::{CaretTyping, ResolvedTheme, WidgetState};
+use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
 use super::caret_flag::{draw_flag, line_caret_flag};
@@ -278,12 +278,18 @@ struct State {
 }
 
 /// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
-/// cursor's place, its line's text and the text box's width.
+/// cursor's place, its line's text, the text box's width, the theme's
+/// `caret.direction_mark`, and the text's size and line height. The font
+/// is not kept: a new area, built under another theme or font, clears it
+/// ([`TextArea::diff`]).
 #[derive(Clone, Debug, PartialEq)]
 struct Flagged {
     position: Position,
     line: String,
     width: f32,
+    mark: Option<CaretDirectionMark>,
+    size: Pixels,
+    line_height: text::LineHeight,
     flag: Option<(f32, bool)>,
 }
 
@@ -533,23 +539,29 @@ where
     /// area's text box, and whether it points left ([`line_caret_flag`]):
     /// the caret's line laid in the editor's font, size, line height and
     /// width, shaped and wrapped as iced lays the editor's text; `laid`
-    /// where it was laid for the same place, line and width.
+    /// where it was laid for the same place, line, width, mark, size and
+    /// line height.
     fn flag(&self, renderer: &Renderer, text_box: Rectangle, laid: Option<&Flagged>) -> Flagged {
         let position = self.content.cursor().position;
         let line = (self.content.line(position.line))
             .map_or_else(String::new, |line| line.text.into_owned());
+        let mark = self.look.direction_mark;
+        let size = self.text_size.unwrap_or_else(|| renderer.default_size());
         if let Some(laid) = laid
             && laid.position == position
             && laid.width == text_box.width
             && laid.line == line
+            && laid.mark == mark
+            && laid.size == size
+            && laid.line_height == self.line_height
         {
             return laid.clone();
         }
-        let flag = line_caret_flag(self.look.direction_mark, &line, position.column, || {
+        let flag = line_caret_flag(mark, &line, position.column, || {
             <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
                 content: line.as_str(),
                 bounds: Size::new(text_box.width, f32::INFINITY),
-                size: self.text_size.unwrap_or_else(|| renderer.default_size()),
+                size,
                 line_height: self.line_height,
                 font: self.font.unwrap_or_else(|| renderer.default_font()),
                 align_x: text::Alignment::Default,
@@ -562,6 +574,9 @@ where
             position,
             line,
             width: text_box.width,
+            mark,
+            size,
+            line_height: self.line_height,
             flag,
         }
     }
@@ -689,10 +704,15 @@ where
             .collect()
     }
 
+    /// iced's editor diffed; the caret's flag laid again at the next
+    /// redraw, as this area may be built in another font.
     fn diff(&self, tree: &mut Tree) {
         if let Some(editor) = &self.editor {
             let editor: &dyn Widget<Message, Theme, Renderer> = editor;
             tree.diff_children(&[editor]);
+        }
+        if let Some(state) = state_mut::<State>(tree) {
+            state.flag = None;
         }
     }
 

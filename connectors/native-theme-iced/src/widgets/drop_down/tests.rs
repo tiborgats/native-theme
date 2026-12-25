@@ -1263,6 +1263,38 @@ fn the_first_row_is_one_higher_as_k982_reads() -> TestResult {
     Ok(())
 }
 
+/// [`row_text_padding`]: in a list of text the first row's text stands in
+/// `combo_box.first_row_padding` (K982), every other row's in the list's
+/// row padding; in a colour combo box's list every row's, the first's too,
+/// in the swatch's own room.
+#[test]
+fn a_row_s_text_padding_is_the_first_row_s_or_the_list_s() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    let list = &look.list;
+    assert_ne!(
+        list.first_row_padding, list.row_padding,
+        "kde-breeze's first row has a padding of its own"
+    );
+    assert_eq!(row_text_padding(list, None, 0), list.first_row_padding);
+    for index in [1, 2, 7] {
+        assert_eq!(
+            row_text_padding(list, None, index),
+            list.row_padding,
+            "row {index}"
+        );
+    }
+    let swatch = look.swatch.as_ref().ok_or("kde-breeze states a swatch")?;
+    for index in [0, 1, 7] {
+        assert_eq!(
+            row_text_padding(list, Some(swatch), index),
+            swatch.text_padding(),
+            "a colour row {index}"
+        );
+    }
+    Ok(())
+}
+
 /// kde-breeze with the list's padding patched to `padding`.
 fn list_padded(padding: f32) -> ResolvedTheme {
     let patch = ThemePatch::new()

@@ -385,6 +385,10 @@ fn area_caret_is_as_wide_as_the_theme_states() -> TestResult {
 /// and row.
 type Caret = (usize, (i32, i32), Vec<(i32, i32)>);
 
+/// A caret's stem, its column and top row, and the other pixels the blink
+/// changes, from that column and row.
+type CaretPixels = ((i32, i32), Vec<(i32, i32)>);
+
 /// The caret the area shows in `text` with the cursor moved by `moves`
 /// under `r`, at scale 1.
 fn area_caret_in(r: &ResolvedTheme, text: &str, moves: &[Motion]) -> Result<Caret, String> {
@@ -415,9 +419,17 @@ fn area_caret_laid(
     window.focus(ID);
     let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
     // A second into the blink, past the focus line's fade.
-    let _ = window.redraw_at(changed + Duration::from_millis(1250));
+    let (stem, rest) = caret_shown_at(&mut window, changed + Duration::from_millis(1250))?;
+    Ok((column, stem, rest))
+}
+
+/// The caret `window`'s area shows at `at`, while the blink shows it, and
+/// hides half a second later: its stem's column and top row, and the other
+/// pixels the blink changes, from that column and row.
+fn caret_shown_at(window: &mut Window<'_>, at: Instant) -> Result<CaretPixels, String> {
+    let _ = window.redraw_at(at);
     let shown = window.shot(1.0);
-    let _ = window.redraw_at(changed + Duration::from_millis(1750));
+    let _ = window.redraw_at(at + Duration::from_millis(500));
     let hidden = window.shot(1.0);
     let text = window
         .node
@@ -451,7 +463,7 @@ fn area_caret_laid(
         .filter(|&&(x, _)| x != stem)
         .map(|&(x, y)| (x - stem, y - top))
         .collect();
-    Ok((column, (stem, top), rest))
+    Ok(((stem, top), rest))
 }
 
 /// `caret.direction_mark` `QtFlag` (kde-breeze, K808) in the area's `abc
@@ -506,6 +518,33 @@ fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResul
         area_caret_in(&none, &wrapped, &moves)?,
         "a wrapped line: no flag, iced's caret"
     );
+    Ok(())
+}
+
+/// A theme switched under a still cursor lays the caret's flag again: from
+/// kde-breeze's `QtFlag` (K808) to a theme that states no
+/// `direction_mark`, the caret at the end of `abc אבג` loses its flag and
+/// stands where iced stands it, as in an area built under that theme.
+#[test]
+fn a_theme_switched_under_a_still_cursor_lays_the_flag_again() -> TestResult {
+    let r = kde();
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    let mut content = Content::with_text("abc אבג");
+    content.perform(Action::Move(Motion::DocumentEnd));
+    let built = |r: &ResolvedTheme| area(r, &content).map_err(|e| format!("{e:?}"));
+    let mut window = Window::new(built(&r)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    let (_, flagged) = caret_shown_at(&mut window, changed + Duration::from_millis(1250))?;
+    assert!(!flagged.is_empty(), "kde-breeze flags the caret");
+    window.rebuild(built(&none)?);
+    let switched = caret_shown_at(&mut window, changed + Duration::from_millis(2250))?;
+    let mut own = Window::new(built(&none)?, SIZE)?;
+    own.focus(ID);
+    let own_changed = state_of::<State>(&own.tree).ok_or("no state")?.changed;
+    let unflagged = caret_shown_at(&mut own, own_changed + Duration::from_millis(1250))?;
+    assert_eq!(switched, unflagged, "the switched theme's caret");
     Ok(())
 }
 

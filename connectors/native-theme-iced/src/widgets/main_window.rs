@@ -74,7 +74,9 @@ fn tools_look(r: &ResolvedTheme) -> Mapped<Option<ToolsLook>> {
 /// not measure, the line is on the logical row F as iced places a quad;
 /// bars of heights not whole, and the block's end at a scale above 1 not
 /// whole, K950 did not measure either: the block ends at the logical row
-/// F + 1 and the line starts at F, as iced places a quad. A bar laid out 0
+/// F + 1, and the line, at 1, 1.25, 1.5 and 2, on the device rows of rule
+/// R, the measured one, for a row F not whole too (a fractional F at 1 on
+/// the row whose centre lies within half a row of it). A bar laid out 0
 /// high is hidden, and none (K950: a hidden menu bar leaves the tool bar
 /// alone).
 /// The bars draw no line of their own there: kde-breeze's `toolbar.bar`
@@ -178,7 +180,8 @@ pub(super) fn tools_line(r: &ResolvedTheme) -> Mapped<Option<(ToolsAreaPlacement
 /// `foot` ([`ToolsAreaPlacement::foot_row`]; `None`: row 0), as
 /// `placement` lays it: a line 1 wide on the device rows
 /// [`ToolsAreaPlacement::line_device_rows`] gives at the scales it was
-/// measured at (K950, K1016), else as [`line_at`] lays it.
+/// measured at (K950, K1016), core's rule R, the measured one, for a row
+/// not whole too; else as [`line_at`] lays it.
 pub(super) fn tools_line_at(
     bounds: Rectangle,
     placement: ToolsAreaPlacement,
