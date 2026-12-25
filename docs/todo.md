@@ -2619,6 +2619,30 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       K969, K970, D33, `CaptionLayout`, `SystemOverrides`, `WindowIconRule`. Run: none, the reader's kwinrc keys
       (their values' form read from a KWin with the keys set, as K915 read the default); release in the sorting:
       0.8.3.
+      *Core round 75 (2026-12-25):* the box, its place and the ink above were read under a private KWin started
+      without `KDE_FULL_SESSION` (DejaVu LGC Sans 12, gridUnit 12, a 36-high bar). Measured again with it (Noto
+      Sans 10, gridUnit 10), kde-more.md K952, K972 and K970 as corrected: the box 20 x 20 at (4, 4) and the icon's
+      size 20, the margin 4 in the title bar's direction, the title bar 28 high normal and maximized
+      (`title_bar.min_size[1]`, K914, K988), and a monochrome icon's ink the Header set's text colour, its Inactive
+      group's in an inactive window (#232629 light, #fcfcfc dark). kde-breeze states these since core round 75.
+      What stays open is the kwinrc layout above.
+- [ ] [measure 0.8.3] (KDE K969) presets/kde.rs, `WindowIconRule::KWinDecoration`'s doc, the window menu at a press
+      on the title bar's icon: K969 read it under the private KWin alone (kwin_wayland 6.8.4 `--virtual`, with
+      `KDE_FULL_SESSION` as corrected 2026-12-25, light and dark, both runs): nothing at the press, at the release a
+      Breeze-styled popup 289 x 158 at the frame's (4, 23), fill #f4f5f5 / #1c1f22, outline #c6c8c9 / #4c4e51,
+      Maximize, Minimize, Keep Above Others, More Actions, a separator and Close, Escape closing it, and a tooltip
+      "Window menu" on hover; the first runs, without the variable, drew it unstyled. Not measured on a real
+      Plasma session. Crate: native-theme; size S; checked: K969, K952, K915. Run: the close-out desktop pass on
+      the real session, a press and release on a window's title-bar icon, light and dark (the menu's place, size,
+      colours and entries against K969's); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K970) presets/kde.rs, `window.caption_icon(WindowIcon)`'s colour, a monochrome window
+      icon's ink: K970 read it under the private KWin alone (with `KDE_FULL_SESSION` as corrected 2026-12-25): the
+      Header set's ForegroundNormal, its `[Inactive]` group's in an inactive window, #232629 light and #fcfcfc dark,
+      active and inactive, and in the marked schemes #2828fa active and #fafa28 inactive; the first runs, without
+      the variable, drew #232629 in every scheme. kde-breeze states it since core round 75. Not measured on a real
+      Plasma session, nor under a scheme with no Header group. Crate: native-theme; size S; checked: K970, K953,
+      D35. Run: the close-out desktop pass on the real session, a window with the theme icon `document-edit`,
+      light and dark, active and inactive (the ink in the icon's box against K970's); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
       `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
       and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
@@ -2862,21 +2886,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       Crate: egui; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
       Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
-
-### Model: a selected row over adwaita's alternate row (2026-12-25)
-
-- [ ] [measure 0.8.4] (adwaita: a selected alternate row) presets/adwaita.rs, `list.row(alternate)` under
-      `list.highlight(SELECTED)`: adwaita states the alternate row's fill (#2a2a2e dark, 0.7.2's value, uncited) and
-      the selection as a translucent fill, so the egui showcase draws the stripe under a selected row and the
-      highlight over it (the Basic table's second row #494b56 dark, where gpui and iced draw #414356 with no stripe
-      under a selected row; the differences fit about a third of the highlight's alpha over the stripe, the parity
-      finding E-5 of egui round AM). egui follows the model as written. Not read: whether GTK 4 draws the stripe
-      under a selected row (in GTK CSS a `:selected` background on the same row node replaces it), and whether gpui
-      and iced leave it out on purpose. gnome.md finds no source for the stripe at all
-      (`list.alternate_row_background`, NO SOURCE: GNOME's tables have no stripes); stating none there settles this
-      too. Crate: native-theme, the connectors; size S; checked: the egui, gpui and iced showcases' Basic table
-      under adwaita dark, read in egui round AM. Run: gnome.md's row on the stripe first; if a stripe stays, a GNOME
-      black-box sample of a selected row over it; release in the sorting: 0.8.4.
 
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
