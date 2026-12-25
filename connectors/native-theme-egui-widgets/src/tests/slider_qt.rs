@@ -424,6 +424,66 @@ fn under_qslider_a_press_on_the_rail_moves_one_page_step() {
     );
 }
 
+/// K1015: under `QSlider` a left press anywhere in the square round the knob takes it, its
+/// corners outside the drawn circle included, and drags it from there; a press a point outside
+/// the square along the rail is a press on the rail, one page step.
+#[test]
+fn under_qslider_the_knob_s_corner_takes_the_knob() {
+    use egui::PointerButton as B;
+    let press = |at: egui::Pos2, down: bool| egui::RawInput {
+        events: vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: B::Primary,
+                pressed: down,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    let thumb = |r: &egui::Response| {
+        Parts::of(r)
+            .and_then(|parts| parts.get("thumb"))
+            .expect("the slider's knob")
+    };
+    let mut rig = Rig::new(breeze(), plain);
+    let square = thumb(&rig.run(idle()));
+    let corner = square.left_top() + egui::vec2(0.25, 0.25);
+    assert!(
+        corner.distance(square.center()) > 0.5 * square.width(),
+        "the corner lies outside the drawn knob"
+    );
+    rig.run(press(corner, true));
+    assert_eq!(
+        rig.value, 50.0,
+        "a press on the knob's corner moves nothing"
+    );
+    rig.run(egui::RawInput {
+        events: vec![egui::Event::PointerMoved(corner + egui::vec2(10.0, 0.0))],
+        focused: true,
+        ..Default::default()
+    });
+    let moved = thumb(&rig.run(idle())).center().x - square.center().x;
+    assert!(
+        (moved - 10.0).abs() < 0.01,
+        "the corner drags the knob: {moved}"
+    );
+    rig.run(press(corner + egui::vec2(10.0, 0.0), false));
+    let square = thumb(&rig.run(idle()));
+    let value = rig.value;
+    rig.run(press(
+        egui::pos2(square.left() - 1.0, square.center().y),
+        true,
+    ));
+    assert_eq!(
+        rig.value,
+        value - 10.0,
+        "a point outside the square is the rail"
+    );
+}
+
 /// Under no `slider.interaction` (adwaita) the slider is egui's own: Page Up, Home and the wheel
 /// move nothing, an arrow one point along the rail.
 #[test]

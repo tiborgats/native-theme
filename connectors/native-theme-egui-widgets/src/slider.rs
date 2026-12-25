@@ -931,6 +931,16 @@ struct Grip {
     radius: f32,
 }
 
+impl Grip {
+    /// Whether a press at `at` takes the knob: anywhere in the square round its circle, the
+    /// corners outside the drawn knob included (kde-more.md K1015: every point of the 20 x 20
+    /// handle rect grabs, 1 px outside it is a press on the rail).
+    fn holds(self, at: egui::Pos2) -> bool {
+        egui::Rect::from_center_size(self.centre, egui::Vec2::splat(self.radius + self.radius))
+            .contains(at)
+    }
+}
+
 /// What a press held on a `QSlider` holds, from its press to its release.
 #[derive(Clone, Copy, Debug)]
 enum Held {
@@ -967,7 +977,7 @@ fn qt_pointer(
     if let (Some(button), Some((at, x)), true) = (pressed, along, response.hovered()) {
         response.request_focus();
         let (held, moved) = match button {
-            B::Primary if at.distance(knob.centre) <= knob.radius => (
+            B::Primary if knob.holds(at) => (
                 Some(Held::Knob(x - track.axis.along_of(knob.centre))),
                 value,
             ),
@@ -1073,7 +1083,9 @@ fn qt_keys(
 
 /// `value` after this pass's wheel over a `QSlider` (K919), focused or not, giving no focus: a
 /// notch up raises the value, one sideways (egui's content moved right) lowers it, each
-/// [`WHEEL_SINGLE_STEPS`] single steps, with Ctrl or Shift one page step; the parts of a notch
+/// [`WHEEL_SINGLE_STEPS`] single steps, with Ctrl or Shift one page step (K1013: Qt's +120
+/// sideways 50 to 47 and with Shift 40, a real wheel's button 6, left, 3 down and 7, right, 3
+/// up; a delta in pixels alone moves nothing); the parts of a notch
 /// add up in single steps (K919: with Ctrl half a notch is 5 and an eighth 1 of the 10 a page
 /// step holds), the value moving by the whole single steps of the sum and the part left over
 /// carried to the next notch (a page step that is no whole number of single steps, which K919
