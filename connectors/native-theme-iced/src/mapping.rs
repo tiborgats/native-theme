@@ -1609,23 +1609,39 @@ pub(crate) fn tab_indicator_look(
     r: &ResolvedTheme,
     enabled: bool,
 ) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
+    if enabled {
+        tab_indicator_look_in(r, WidgetState::SELECTED)
+    } else {
+        tab_indicator_look_in(r, WidgetState::SELECTED | WidgetState::DISABLED)
+    }
+}
+
+/// [`tab_indicator_look`] of a tab in `state`: `tab.indicator(state)`'s
+/// line, a tab in any state whose indicator states a fill getting it
+/// (`native_theme::TabWidget::indicator`; adwaita's hovered and pressed
+/// unselected tab, GN-78).
+#[cfg(feature = "widgets")]
+pub(crate) fn tab_indicator_look_in(
+    r: &ResolvedTheme,
+    state: WidgetState,
+) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
     use crate::tab_indicator::{IndicatorLook, top_corners};
     use iced_core::alignment::Vertical;
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let (state, fill_home, corner_home) = if enabled {
+    let (fill_home, corner_home) = if state == WidgetState::SELECTED {
         (
-            WidgetState::SELECTED,
             "tab.indicator(SELECTED).fill",
             "tab.indicator(SELECTED).corners",
         )
-    } else {
+    } else if state == WidgetState::SELECTED | WidgetState::DISABLED {
         (
-            WidgetState::SELECTED | WidgetState::DISABLED,
             "tab.indicator(SELECTED|DISABLED).fill",
             "tab.indicator(SELECTED|DISABLED).corners",
         )
+    } else {
+        ("tab.indicator(..).fill", "tab.indicator(..).corners")
     };
     let indicator = t.indicator(state);
     let [_, width] = indicator.min_size;

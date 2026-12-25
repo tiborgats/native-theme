@@ -1032,10 +1032,6 @@ impl Reading {
                 .map(|look| (look.padding, look.min, look.gap, look.room)),
         );
         x.accessor(
-            "crate::widgets::TabBar (indicator)",
-            tabs.as_ref().map(|look| look.indicator),
-        );
-        x.accessor(
             "crate::widgets::TabBar (flares)",
             tabs.as_ref().map(|look| look.flares),
         );

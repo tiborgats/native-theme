@@ -95,12 +95,14 @@ fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
     }
 }
 
-/// What a tab draws in one state: its part and its label's colour, where
-/// the label's style states one.
+/// What a tab draws in one state: its part, its label's colour, where the
+/// label's style states one, and its indicator line, where
+/// `tab.indicator` states one for the state.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TabLook {
     pub(crate) look: Look,
     pub(crate) label: Option<Color>,
+    pub(crate) indicator: Option<IndicatorLook>,
 }
 
 /// How a focused bar shows its focus, on its selected tab.
@@ -126,7 +128,8 @@ pub(crate) struct TabBarLook {
     /// on each side `tab.bar(NONE)`'s stated padding, none where unstated,
     /// plus its line there, the model's padding counting from the stroke's
     /// inner edge (kde-breeze: the line under the tabs, 1, K813, and 1 at
-    /// the leading end, K814).
+    /// the leading end, K814); under `tab.layout` `GtkNotebook` the bottom
+    /// line takes no room, the tabs standing over its row (adwaita, GN-46).
     pub(crate) inset: Padding,
     /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
     /// selected tab rounded on its top corners alone.
@@ -146,8 +149,6 @@ pub(crate) struct TabBarLook {
     /// The selected tab has a line and none at its bottom: it is open to
     /// its page.
     pub(crate) open: bool,
-    /// The selected tab's indicator line, where the theme states one.
-    pub(crate) indicator: Option<IndicatorLook>,
     /// The focus's look.
     pub(crate) focus: TabFocus,
     /// The context's direction is right to left: the first tab stands
@@ -249,6 +250,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             Ok(TabLook {
                 look: tab(flags)?,
                 label: text_color_of(&t.label(flags | always)),
+                indicator: crate::mapping::tab_indicator_look_in(r, flags | always)?,
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -289,6 +291,12 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let bar = t.bar(always);
     let padding = crate::padding_with(&bar, 0.0, Padding::ZERO);
     let [top, right, bottom, left] = stroke_sides(&bar, "tab.bar(NONE).stroke.width")?;
+    // GTK's notebook lays its tabs over its line's row (GN-46).
+    let bottom = if t.layout == Some(native_theme::TabLayout::GtkNotebook) {
+        0.0
+    } else {
+        bottom
+    };
     Ok(TabBarLook {
         bar: Look::of(
             &bar,
@@ -326,7 +334,6 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         room,
         flares: crate::tab_flares_look(r, enabled)?,
         open: selected.line_width() > 0.0 && foot == 0.0,
-        indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
@@ -484,10 +491,11 @@ fn reveal_start(
 /// Each tab is `tab.tab` in its state, selected, hovered and pressed
 /// together, so the theme's rules decide (a selected tab under the pointer
 /// keeps the selected look where its rules say so), its label in
-/// `tab.label`'s colour; the selected tab is rounded on its top corners
-/// alone, carries the indicator line where the theme states one
-/// (`tab.indicator(SELECTED)` along `tab.indicator_side`, along the top the
-/// tab's rounded outline cut off at the line's thickness), has no line at a
+/// `tab.label`'s colour; a tab in any state carries the indicator line
+/// where `tab.indicator` states a fill for its state (along
+/// `tab.indicator_side`, along the top the tab's rounded outline cut off at
+/// the line's thickness; adwaita's hovered and pressed unselected tab too,
+/// GN-78); the selected tab is rounded on its top corners alone, has no line at a
 /// bottom the theme states none for ([`Self::page_line`]), and curves out
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
@@ -1431,9 +1439,7 @@ where
                             );
                         });
                     }
-                    if i == self.selected
-                        && let Some(line) = look.indicator
-                    {
+                    if let Some(line) = tab.indicator {
                         line.draw(renderer, bounds, &clip);
                     }
                 };

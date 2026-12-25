@@ -1618,6 +1618,99 @@ fn a_hovered_and_a_pressed_tab_take_their_rules() -> TestResult {
     Ok(())
 }
 
+/// The indicator contract (GN-78): every tab whose `tab.indicator` states
+/// a fill for its own state carries the line, not the selected one alone.
+/// adwaita's hovered and pressed unselected tab: its 4 px line in the
+/// window text at 15 % over its hover fill along its bottom; an unselected
+/// tab at rest has none.
+#[test]
+fn a_hovered_unselected_tab_carries_its_states_line() -> TestResult {
+    use crate::widgets::drop_down::tests::over;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let line = crate::fill_of(&r.tab.indicator(WidgetState::HOVER), "fill")?.ok_or("no line")?;
+    let [_, thick] = r.tab.indicator(WidgetState::HOVER).min_size;
+    assert_eq!(thick, Some(4.0), "GN-78's 4 px");
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let (first, last) = (
+        *tabs.first().ok_or("no tab")?,
+        *tabs.get(2).ok_or("no third tab")?,
+    );
+    let inside = Point::new(first.x + 3.0, first.y + 2.0);
+    for pressed in [false, true] {
+        if pressed {
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                at(inside),
+            );
+        }
+        let shot = shot_at(&mut window, at(inside));
+        let fill = px(&window, &shot, inside.x, inside.y).ok_or("no pixel")?;
+        let foot = first.y + first.height - 3.0;
+        let fill = Color::from_rgb8(fill[0], fill[1], fill[2]);
+        assert!(
+            near(px(&window, &shot, inside.x, foot), over(fill, line), 2.0),
+            "pressed {pressed}: the line over the fill: {:?}",
+            px(&window, &shot, inside.x, foot)
+        );
+        let rest = |y: f32| px(&window, &shot, last.x + 3.0, y);
+        assert_eq!(
+            rest(last.y + last.height - 3.0),
+            rest(last.y + 2.0),
+            "pressed {pressed}: no line on a tab at rest"
+        );
+    }
+    Ok(())
+}
+
+/// `tab.layout` `GtkNotebook` (adwaita, GN-46, GN-78): the bar's bottom
+/// line takes no room, the bar as high as its tabs, which stand over the
+/// line's row; it is drawn before them, showing under an unselected tab at
+/// rest, which states no fill, and covered by the selected tab's opaque
+/// indicator.
+#[test]
+fn the_notebooks_line_lies_under_its_tabs() -> TestResult {
+    use crate::widgets::drop_down::tests::over;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    let bar = r.tab.bar(WidgetState::NONE);
+    let native_theme::Stroke::Complex(sides) = &bar.stroke else {
+        return Err(format!("no line on one side: {:?}", bar.stroke).into());
+    };
+    let native_theme::Paint::Solid(line) = sides.bottom.paint else {
+        return Err("no line colour".into());
+    };
+    let ground = crate::fill_of(&bar, "fill")?.ok_or("no bar fill")?;
+    let accent =
+        crate::fill_of(&r.tab.indicator(WidgetState::SELECTED), "fill")?.ok_or("no indicator")?;
+    let (mut window, _) = three(&r, 1)?;
+    let (shown, tabs) = nodes(&window);
+    let (rest, selected) = (
+        *tabs.get(2).ok_or("no third tab")?,
+        *tabs.get(1).ok_or("no second tab")?,
+    );
+    assert_eq!(
+        rest.y + rest.height,
+        shown.y + shown.height,
+        "over the line's row"
+    );
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let foot = shown.y + shown.height - 1.0;
+    let lined = over(over(Color::WHITE, ground), crate::to_color(line));
+    assert!(
+        near(px(&window, &shot, rest.x + 3.0, foot), lined, 2.0),
+        "under the tab at rest: {:?}",
+        px(&window, &shot, rest.x + 3.0, foot)
+    );
+    assert!(
+        near(px(&window, &shot, selected.x + 3.0, foot), accent, 2.0),
+        "under the selected tab: {:?}",
+        px(&window, &shot, selected.x + 3.0, foot)
+    );
+    Ok(())
+}
+
 /// The bar [`three`] lays out under kde-breeze with `motion`, its frames
 /// taken at set times, and each tab's box.
 fn followed(

@@ -3468,7 +3468,15 @@ leaves = ["tab.active_indicator_color"]
 moves = [
   { row = "crate::tab_indicator_line", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::TabBar (disabled)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "crate::widgets::TabBar (indicator)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, hovered)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, hovered, focused by key)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, hovered, focused)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, pressed)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, pressed, focused by key)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, pressed, focused)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, rest)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, rest, focused by key)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, rest, focused)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."tab.label(HOVER).color"]
@@ -4902,35 +4910,32 @@ homes = ["tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 [rows."crate::widgets::TabBar (focus)"]
 homes = ["focus_ring.stroke.color"]
 
-[rows."crate::widgets::TabBar (indicator)"]
-homes = ["tab.indicator(SELECTED).fill"]
-
 [rows."crate::widgets::TabBar (selected, hovered)"]
-homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, hovered, focused by key)"]
-homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, hovered, focused)"]
-homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, pressed)"]
-homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, pressed, focused by key)"]
-homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, pressed, focused)"]
-homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, rest)"]
-homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, rest, focused by key)"]
-homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, rest, focused)"]
-homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.indicator(SELECTED).fill", "tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (unselected, hovered)"]
 homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
