@@ -1768,13 +1768,49 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `calendar.table_placement` (adwaita), the table takes egui_extras'
+/// picker's colours, not `KDateTable`'s (K133, K187): no names' ground in the window's colour
+/// and no ground under the days in the view's, the names in the label's own colour, the line
+/// under them egui_extras' header line; stated by a patch, both grounds are the theme's.
+#[test]
+fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
+    let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#ffffff\"\n\
+                   [colors.window]\nbackground = \"#e0e0e0\"\n";
+    for stated in [false, true] {
+        let end = if stated {
+            "[widgets.calendar]\ntable_placement = \"k_date_table\"\n"
+        } else {
+            ""
+        };
+        let theme = patched_theme(Preset::Adwaita, &format!("{colours}{end}"));
+        let picker = Picker::of(installed_still(&theme), TODAY, |picker| picker);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        let (sunday, _) = picker.day(date(2026, 12, 6))?;
+        let table = monday.union(sunday);
+        let wide = |fill: egui::Color32| {
+            rects(&picker.out)
+                .iter()
+                .any(|shape| shape.fill == fill && shape.rect.width() > 5.0 * monday.width())
+        };
+        let names = egui::Color32::from_rgb(0xe0, 0xe0, 0xe0);
+        let days = egui::Color32::WHITE;
+        assert_eq!(wide(names), stated, "{stated}: the names' ground");
+        assert_eq!(
+            wide(days),
+            stated,
+            "{stated}: the days' ground under {table:?}"
+        );
+    }
+    Ok(())
+}
+
 /// KDE's end of the names' ground and line is the theme's `calendar.table_placement`, not a KDE
-/// theme's alone: adwaita, whose calendar states none, ends both at the table's right edge at
-/// every scale, egui's own; adwaita with `k_date_table` stated by a patch ends them on KDE's
-/// last column from 1 up ([`names_last_from_one`]), which at some widths falls one device column
-/// short of the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule
-/// picks is the kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts
-/// from the panel's corner.
+/// theme's alone: adwaita with `k_date_table` stated by a patch ends them on KDE's last column
+/// from 1 up ([`names_last_from_one`]), which at some widths falls one device column short of
+/// the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule picks is the
+/// kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts from the
+/// panel's corner. Under none egui_extras' layout and colours stand
+/// (`the_tables_colours_are_kdes_only_under_its_placement`).
 #[test]
 fn the_names_end_where_the_theme_states_it() -> TestResult {
     let theme = |extra: f32, stated: bool| {
@@ -1791,11 +1827,11 @@ fn the_names_end_where_the_theme_states_it() -> TestResult {
             &format!("{colours}[widgets.calendar]\ncell_extra_width = {extra}\n{end}"),
         )
     };
-    let (wide, _) = Names::of(&theme(30.0, false), false, 1.0).map(|n| (n.table, n.row))?;
+    let (wide, _) = Names::of(&theme(30.0, true), false, 1.0).map(|n| (n.table, n.row))?;
     let widest = wide.width() / COLUMNS - 30.0;
     let mut wrong = Vec::new();
     let mut short = 0;
-    for stated in [false, true] {
+    for stated in [true] {
         for rtl in [false, true] {
             for (width, ppp) in (283..=300).flat_map(|w| [(w, 1.0), (w, 1.25), (w, 2.0)]) {
                 let width = width as f32;

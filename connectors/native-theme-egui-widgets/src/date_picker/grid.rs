@@ -536,14 +536,29 @@ impl Look {
         let stated_row = r
             .and_then(|r| r.calendar.cell_min_height)
             .and_then(scope::length);
+        // `KDateTable`'s colours under its placement (K133, K187); under none egui_extras'
+        // picker's: no ground of its own under the names or the days, the names in the label's
+        // own colour, the line under them egui_extras' header line ([`Self::paint_names`])
+        let (names_ground, names, ground) = match table {
+            Some(_) => (
+                color(window.map(|w| w.background)).unwrap_or(v.panel_fill),
+                Letters {
+                    color: window_text,
+                    ..Letters::of(ui, atlas, names_style.as_ref(), window_text)
+                },
+                color(view.map(|w| w.background)).unwrap_or(v.extreme_bg_color),
+            ),
+            None => (
+                egui::Color32::TRANSPARENT,
+                Letters::of(ui, atlas, names_style.as_ref(), words),
+                egui::Color32::TRANSPARENT,
+            ),
+        };
         Self {
-            names_ground: color(window.map(|w| w.background)).unwrap_or(v.panel_fill),
-            names: Letters {
-                color: window_text,
-                ..Letters::of(ui, atlas, names_style.as_ref(), window_text)
-            },
+            names_ground,
+            names,
             names_line: color(view.map(|w| w.foreground)).unwrap_or(words),
-            ground: color(view.map(|w| w.background)).unwrap_or(v.extreme_bg_color),
+            ground,
             today: Letters::of(ui, atlas, today_style.as_ref(), words),
             today_color: of(
                 r.map(|r| r.link.label(WidgetState::VISITED)),

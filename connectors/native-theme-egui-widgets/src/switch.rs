@@ -31,7 +31,8 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   `HOVER|CHECKED`) where a rule for `HOVER` states it: the whole fill it shows, taken as it
 ///   is (spec §6, step 2).
 /// * The thumb is a circle `switch.thumb(CHECKED)`'s minimum width across, in its fill, centred
-///   on the track's axis and inset `0.5 · (track height − thumb diameter)` from its ends; a
+///   on the track's axis, its edge `switch.thumb_inset` from the track's ends where the theme
+///   states it (K830), else inset `0.5 · (track height − thumb diameter)` from its ends; a
 ///   thumb taller than its track overhangs it above and below and sits flush with its ends, as
 ///   qqc2-desktop-style's handle does (`docs/platform-facts.md` §2.21). While off it is
 ///   `switch.thumb(NONE)`'s width across in its fill where the theme states them, else the
@@ -720,10 +721,17 @@ fn switch_ui(
     };
     // The thumb grows from its off diameter to its on one as it travels.
     let diameter = egui::lerp(g.unchecked_thumb..=g.thumb, position);
-    // The thumb's centre travels between the two ends of the track's axis, each half the
-    // track's height in from its end: the thumb inset `0.5 · (track_height − thumb_diameter)`;
-    // a thumb taller than the track half its own diameter in, flush with the end.
-    let half = 0.5 * g.track.y.max(diameter);
+    // The thumb's centre travels between the two ends of the track's axis: its edge
+    // `switch.thumb_inset` in from each end where the theme states it (K830: 0, flush); else
+    // half the track's height in: the thumb inset `0.5 · (track_height − thumb_diameter)`, a
+    // thumb taller than the track half its own diameter in, flush with the end.
+    let stated_inset = resolved
+        .and_then(|r| r.switch.thumb_inset)
+        .filter(|inset| inset.is_finite());
+    let half = match stated_inset {
+        Some(inset) => inset + 0.5 * diameter,
+        None => 0.5 * g.track.y.max(diameter),
+    };
     let (off_end, on_end) = match rtl {
         true => (track.right() - half, track.left() + half),
         false => (track.left() + half, track.right() - half),
