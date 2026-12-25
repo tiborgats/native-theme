@@ -16275,6 +16275,32 @@ fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
     Ok(())
 }
 
+/// `DateTablePlacement::KDateTable`'s numbers are the rows': seven rows (kde-more.md K133, K926),
+/// 6 between the navigation groups (K187, K242), the names and today bold (K133, K187), the line
+/// under the names a pen of 1 from 22.5 to 23.5 in a row 24 high (K187, K242 (2)), and the text
+/// centred in the cell less one across and down, 39.571 of 40.571 and 23 of 24 (K187, K242 (3)).
+#[test]
+fn the_date_table_s_numbers_are_k187_s_and_k242_s() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let Some(table) = theme.calendar.table_placement else {
+        panic!("kde-breeze states no date table");
+    };
+    assert_eq!(table, crate::DateTablePlacement::KDateTable);
+    assert_eq!(table.rows(), 7);
+    assert_eq!(table.group_gap(), 6.0);
+    assert_eq!((table.names_weight(), table.today_weight()), (700, 700));
+    let (row, width) = (24.0_f32, table.names_line_width());
+    let centre = row - table.names_line_centre();
+    assert_eq!(
+        (width, centre - width / 2.0, centre + width / 2.0),
+        (1.0, 22.5, 23.5)
+    );
+    let cell = 284.0_f32 / 7.0;
+    let less = table.cell_text_less();
+    assert!((cell - less - 39.571).abs() < 0.001, "{}", cell - less);
+    assert_eq!(row - less, 23.0);
+}
+
 /// `DateTablePlacement::KDateTable`'s rule as its doc states it gives the last device column
 /// kde-more.md K269 (1) read at scale 1 for thirteen tables, and K269 (2)'s at scale 3 right to
 /// left; left to right at 3 it gives the one miss K334 (1) names, 849 where KDE paints 850.
