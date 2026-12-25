@@ -3606,21 +3606,22 @@ fn an_unplaced_role_row_keeps_the_applications_order(cx: &mut TestAppContext) {
     let pressed = Rc::new(RefCell::new(Vec::new()));
     let (mut cx, _) = themed(cx, &r);
     let told = pressed.clone();
-    // Wide enough for the four on one row.
-    open(&mut cx, move |dialog| {
-        role_row(dialog, &told).width(px(800.))
-    });
+    open(&mut cx, move |dialog| role_row(dialog, &told));
     settle(&mut cx);
-    let lefts = [
+    // In reading order, a row wrapped where the panel is too narrow.
+    let places = [
         "native-dialog-button-0",
         "native-dialog-button-1",
         "native-dialog-button-2",
         "native-dialog-button-3",
     ]
-    .map(|name| bounds(&mut cx, name).left());
+    .map(|name| {
+        let b = bounds(&mut cx, name);
+        (b.top(), b.left())
+    });
     assert!(
-        lefts.windows(2).all(|pair| pair[0] < pair[1]),
-        "not in the application's order: {lefts:?}"
+        places.windows(2).all(|pair| pair[0] < pair[1]),
+        "not in the application's order: {places:?}"
     );
     use native_theme::DialogButtonRole as Role;
     let row = crate::widgets::overlay::RoleRow::of(

@@ -1143,7 +1143,8 @@ pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     if let Some(left) = left {
         style = style.pl(px(left));
     }
-    Ok(text_refined(style, &r.rich_text.code_label))
+    let colour = text_color_of(&r.rich_text.code_label);
+    Ok(text_refined(style, &r.rich_text.code_label, colour))
 }
 
 /// [`super::geometry::blockquote`].
@@ -1170,7 +1171,8 @@ pub(crate) fn blockquote(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     if let Some(left) = left {
         style = style.pl(px(left));
     }
-    Ok(text_refined(style, &r.rich_text.quote_label))
+    let colour = text_color(&r.rich_text.quote_label, "rich_text.quote_label.color").ok();
+    Ok(text_refined(style, &r.rich_text.quote_label, colour))
 }
 
 /// [`super::geometry::list_marker`].
@@ -1183,13 +1185,18 @@ pub(crate) fn list_marker(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     })
 }
 
-/// `style` with what `label`, a document's text, states: its colour, its
-/// family, its size, its weight and its slant, each where stated, as
-/// `TextView`'s inline code and block quote styles take them (gpui-base
-/// `text/style.rs`, `with_inline_code_style`, `with_blockquote_style`).
-fn text_refined(mut style: StyleRefinement, label: &TextStyle) -> StyleRefinement {
+/// `style` with `colour`, `label`'s where stated, and what `label`, a
+/// document's text, states of its family, its size, its weight and its
+/// slant, each where stated, as `TextView`'s inline code and block quote
+/// styles take them (gpui-base `text/style.rs`, `with_inline_code_style`,
+/// `with_blockquote_style`).
+fn text_refined(
+    mut style: StyleRefinement,
+    label: &TextStyle,
+    colour: Option<Hsla>,
+) -> StyleRefinement {
     let stated = label.stated;
-    if let Some(colour) = text_color_of(label) {
+    if let Some(colour) = colour {
         style = style.text_color(colour);
     }
     if stated.contains(TextStated::FAMILY) {
@@ -1781,22 +1788,24 @@ mod tests {
     }
 
     /// `geometry::toolbar_button_rest` lays `toolbar.button(NONE).margin`
-    /// round the frame, 1 a side under kde-breeze (K149), and sets no side
-    /// where a preset states none.
+    /// round the frame, 1 a side under kde-breeze (K149), 0 a side under
+    /// adwaita (GN-51).
     #[test]
     fn a_toolbar_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
         let margin = |preset| -> Mapped<_> {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
             Ok(toolbar_button_rest(&r)?.margin)
         };
-        let one = StyleRefinement::default()
-            .mt(px(1.))
-            .mr(px(1.))
-            .mb(px(1.))
-            .ml(px(1.))
-            .margin;
-        assert_eq!(margin(Preset::KdeBreeze)?, one);
-        assert_eq!(margin(Preset::Adwaita)?, StyleRefinement::default().margin);
+        let sides = |v: f32| {
+            StyleRefinement::default()
+                .mt(px(v))
+                .mr(px(v))
+                .mb(px(v))
+                .ml(px(v))
+                .margin
+        };
+        assert_eq!(margin(Preset::KdeBreeze)?, sides(1.));
+        assert_eq!(margin(Preset::Adwaita)?, sides(0.));
         Ok(())
     }
 }

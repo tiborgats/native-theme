@@ -53,6 +53,9 @@ fn stage<'a>(
                         .top(px(40.))
                         .left(px(left.get()))
                         .w(px(240.))
+                        // A row, as the popup a menu opens in lays it
+                        // (`CoveredBy::new`): the menu as wide as its panel.
+                        .flex()
                         .children(held.borrow().clone()),
                 )
                 .into_any_element()
@@ -632,8 +635,9 @@ fn a_submenu_stands_at(cx: &mut TestAppContext, r: &native_theme::ResolvedTheme)
         "{child:?} level with {more:?}"
     );
 
+    // The menu 10 from the window's right edge: no room for the submenu.
     let width = cx.update(|window, _| f32::from(window.viewport_size().width));
-    left.set(width - 250.);
+    left.set(width - f32::from(parent.size.width) - 10.);
     open(cx, &stage, rows(stage.pinged.clone()));
     activate_key(cx, "up");
     activate_key(cx, "right");

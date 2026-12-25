@@ -1,15 +1,12 @@
 //! What the Typography page's widgets and text samples report about
 //! themselves (showcase-app spec §3.4). Its Labels are `info::text`'s.
 
-use gpui::Hsla;
 use gpui_component::theme::Theme;
 
-#[cfg(feature = "widgets")]
-use super::stated_claim;
 use super::{
     WidgetInfo,
     chrome::{GhostContent, ghost_colours},
-    claim, px_text,
+    claim, px_text, stated_claim,
 };
 use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
 use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
@@ -530,44 +527,49 @@ pub fn own_search(info: WidgetInfo, t: &Theme) -> WidgetInfo {
 }
 
 /// What the connector's builders give the Markdown `TextView`: whether its
-/// inline code is refined by `geometry::inline_code` and the fill
-/// `rich_text.code` states, its list markers' colour by
-/// `geometry::list_marker`, and its quotes' text colour by
+/// inline code is refined by `geometry::inline_code`, its list markers
+/// coloured by `geometry::list_marker`, and its quotes' text coloured by
 /// `geometry::blockquote`.
 #[derive(Clone, Copy, Default)]
 pub struct MarkdownRefined {
     pub inline_code: bool,
-    pub code_fill: Option<Hsla>,
-    pub marker: Option<Hsla>,
-    pub quote_text: Option<Hsla>,
+    pub marker: bool,
+    pub quote_text: bool,
 }
 
-/// The Markdown `TextView`, refined as `refined` says.
-pub fn markdown(t: &Theme, refined: MarkdownRefined) -> WidgetInfo {
-    let mut info = markdown_upstream(t, refined);
-    if let Some(marker) = refined.marker {
-        info = info.color(claim(
+/// The Markdown `TextView`, refined as `refined` says on the installed
+/// 0.8.0 theme `r`.
+pub fn markdown(
+    t: &Theme,
+    r: Option<&native_theme::ResolvedTheme>,
+    refined: MarkdownRefined,
+) -> WidgetInfo {
+    use native_theme_gpui::{fill_of, text_color_of};
+    let mut info = markdown_upstream(t, r.filter(|_| refined.inline_code));
+    if let Some(r) = r.filter(|_| refined.marker) {
+        info = info.colors(stated_claim(
             "list marker",
             "rich_text.bullet.fill",
-            marker,
-            "native-theme-gpui/mapping/builders.rs:1181",
+            fill_of(&r.rich_text.bullet, "rich_text.bullet.fill"),
+            "native-theme-gpui/mapping/builders.rs:1180",
         ));
     }
-    if let Some(text) = refined.quote_text {
-        info = info.color(claim(
+    if let Some(r) = r.filter(|_| refined.quote_text) {
+        info = info.colors(stated_claim(
             "quote text",
             "rich_text.quote_label.color",
-            text,
-            "native-theme-gpui/mapping/builders.rs:1193",
+            text_color_of(&r.rich_text.quote_label),
+            "native-theme-gpui/mapping/builders.rs:1174",
         ));
     }
     info.not_themeable("list markers", "the glyph \"•\" or the number in a column 1.4 body sizes wide, its end 0.3 of that before the text, the items a quarter body size apart (gpui-base/text/node.rs, render_list_item_row): gpui-base has no seam for the marker's element, the indent or the gap between items, so rich_text.bullet's disc, list_indent, bullet_gap and block_spacing are not laid; the markers take rich_text.bullet's colour where rich_text.number states the same (native-theme-gpui geometry::list_marker)")
 }
 
-/// [`markdown`]'s claims of upstream's own and of inline code.
-fn markdown_upstream(t: &Theme, refined: MarkdownRefined) -> WidgetInfo {
-    let inline_code = refined.inline_code;
-    WidgetInfo::new("TextView")
+/// [`markdown`]'s claims of upstream's own and of inline code, `code` the
+/// theme where `geometry::inline_code` refines it.
+fn markdown_upstream(t: &Theme, code: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
+    use native_theme_gpui::fill_of;
+    let info = WidgetInfo::new("TextView")
         .variant("markdown")
         .color(claim(
             "text",
@@ -594,30 +596,35 @@ fn markdown_upstream(t: &Theme, refined: MarkdownRefined) -> WidgetInfo {
             "muted",
             t.muted,
             "gpui-component/text/mod.rs:56",
-        ))
-        .color(if let Some(fill) = refined.code_fill.filter(|_| inline_code) {
-            claim(
+        ));
+    let info = match code {
+        Some(r)
+            if matches!(
+                fill_of(&r.rich_text.code, "rich_text.code.fill"),
+                Ok(Some(_))
+            ) =>
+        {
+            info.colors(stated_claim(
                 "inline code bg",
                 "rich_text.code.fill",
-                fill,
-                "native-theme-gpui/mapping/builders.rs:1123",
-            )
-        } else if inline_code {
-            claim(
-                "inline code bg",
-                "muted",
-                t.muted,
-                "native-theme-gpui/mapping/builders.rs:1124",
-            )
-        } else {
-            claim(
-                "inline code bg",
-                "accent",
-                t.accent,
-                "gpui-component/text/mod.rs:63",
-            )
-        })
-        .color(claim(
+                fill_of(&r.rich_text.code, "rich_text.code.fill"),
+                "native-theme-gpui/mapping/builders.rs:1122",
+            ))
+        }
+        Some(_) => info.color(claim(
+            "inline code bg",
+            "muted",
+            t.muted,
+            "native-theme-gpui/mapping/builders.rs:1124",
+        )),
+        None => info.color(claim(
+            "inline code bg",
+            "accent",
+            t.accent,
+            "gpui-component/text/mod.rs:63",
+        )),
+    };
+    info.color(claim(
             "table border",
             "border",
             t.border,
@@ -665,7 +672,7 @@ fn markdown_upstream(t: &Theme, refined: MarkdownRefined) -> WidgetInfo {
             format!("mono_font_family: {}", t.mono_font_family),
         )
         .not_themeable("style source", "a TextView reads no theme field itself: gpui-component builds a TextViewStyle from the theme once and the view takes it (text/mod.rs)")
-        .not_themeable("inline code", if inline_code {
+        .not_themeable("inline code", if code.is_some() {
             "rich_text.code's fill, line, corners and padding and rich_text.code_label's text where the theme states them, the code block's muted fill where it states no fill, through TextView::inline_code_style (text/compat.rs; native-theme-gpui geometry::inline_code)"
         } else {
             "accent again -- the menu highlight, shared with menu rows, Toggle and a hovered ghost button; under a 0.8.0 theme the connector refines it through TextView::inline_code_style (text/compat.rs)"

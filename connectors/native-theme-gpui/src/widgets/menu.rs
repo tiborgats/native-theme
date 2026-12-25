@@ -2122,11 +2122,11 @@ impl Menu {
         (!chords.is_empty()).then(|| chords.join(", ").into())
     }
 
-    /// The panel's width by `menu.width_columns`' rule (kde-more.md K897 to
-    /// K903, K938), where `r` states it: `sides`, the panel's line and
-    /// padding at either side, plus the widest item, plus the widest
-    /// shortcut. An item is `menu.label_inset`, its label's natural width
-    /// (Qt's, [`super::bounding::natural_width`], the label as it is shown),
+    /// The panel's least width (a wider row, an icon above its room, widens
+    /// it) by `menu.width_columns`' rule (kde-more.md K897 to K903, K938):
+    /// `sides`, the panel's line and padding at either side, plus the widest
+    /// item, plus the widest shortcut. An item is `menu.label_inset`, its
+    /// label's natural width (Qt's, [`super::bounding::natural_width`], as shown),
     /// then, where it has a shortcut, `menu.shortcut_gap` and the item's
     /// trailing padding, else `menu.trailing_padding_without_shortcuts`, plus
     /// the icon room where any item has an icon and the check room where any
@@ -2552,7 +2552,7 @@ impl Render for Menu {
                 .flex()
                 .flex_col()
                 .map(|panel| match stated([top, right, bottom, left]) {
-                    Some(width) => panel.w(px(width)),
+                    Some(width) => panel.min_w(px(width)),
                     None => panel.min_w(rems(KIT_MIN_WIDTH)),
                 })
                 .pt(px(top))

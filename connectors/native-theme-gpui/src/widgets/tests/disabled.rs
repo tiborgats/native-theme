@@ -811,9 +811,12 @@ fn a_disabled_tab_bar_is_inert(cx: &mut TestAppContext) {
         cx.simulate_click(at, gpui::Modifiers::default());
         redraw(cx);
         assert_eq!(hits.get(), usize::from(!disabled), "a click");
+        // Sideways: under `tab.interaction` `QTabBar` a touchpad's precise
+        // scroll up or down does nothing, sideways it scrolls the strip
+        // (kde-more.md K937).
         cx.simulate_event(gpui::ScrollEvent {
             position: at,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+            delta: gpui::ScrollDelta::Pixels(point(px(-20.), px(0.))),
             ..Default::default()
         });
         redraw(cx);

@@ -8176,6 +8176,18 @@ fn the_layout_dump_records_a_controls_frame_inside_its_margin(cx: &mut TestAppCo
             )),
         }
     }
+    // The drop-down's frame `BASIC_WIDTH` wide, at least the field's least
+    // width, its box the margin wider: as the iced and egui pages lay it.
+    let width = r.combo_box.field(none).min_size[0]
+        .map_or(crate::pages::basic::BASIC_WIDTH, |min| {
+            crate::pages::basic::BASIC_WIDTH.max(min)
+        });
+    let dumped = drawn.get("basic.drop_down.trigger").map(|b| b.size.width);
+    if dumped != Some(px(width)) {
+        faults.push(format!(
+            "basic.drop_down.trigger is dumped {dumped:?} wide, not {width}"
+        ));
+    }
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
@@ -8954,10 +8966,18 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
         px(gap),
         "the icon buttons are not the patched toolbar.item_gap apart"
     );
+    // The box holds the field's stated margin round it (kde-breeze's 1 a
+    // side, K254).
+    let field = r.combo_box.field(WidgetState::NONE);
+    let side = |bit: native_theme::PartStated, v: f32| {
+        if field.stated.contains(bit) { v } else { 0.0 }
+    };
+    let margin = side(native_theme::PartStated::MARGIN_LEFT, field.margin.left)
+        + side(native_theme::PartStated::MARGIN_RIGHT, field.margin.right);
     assert_eq!(
         bounds_of(&mut cx, "basic-select").size.width,
-        px(width),
-        "the drop-down's box is not the patched combo_box.field(NONE).min_size[0] wide"
+        px(width + margin),
+        "the drop-down's box is not the patched combo_box.field(NONE).min_size[0] and its margin wide"
     );
     let list = bounds_of(&mut cx, "basic-list");
     let row = bounds_of(&mut cx, "basic-list-row-0");
@@ -34769,13 +34789,19 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
         first.left() < rule.left() && tab.right() <= menu.left(),
         "precondition: the tabs overflow the strip, the first at {first:?}, and the selected last at {tab:?} is scrolled into view"
     );
-    // The selected tab, the last, half under the menu.
+    // The selected tab, the last, half under the menu: a sideways scroll,
+    // as a QTabBar strip takes no precise scroll up or down (kde-more.md
+    // K937).
     let strip = bounds_of(&mut cx, Page::ThemeMap.tab()).center();
-    scroll_at(
-        &mut cx,
-        point(rule.left() + px(20.), strip.y),
-        menu.left() - tab.center().x,
-    );
+    cx.simulate_event(gpui::ScrollEvent {
+        position: point(rule.left() + px(20.), strip.y),
+        delta: gpui::ScrollDelta::Pixels(point(menu.left() - tab.center().x, px(0.))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
     let tab = bounds_of(&mut cx, Page::ThemeMap.tab());
     assert!(
         tab.left() < menu.left() && tab.right() > menu.left() + px(4.),

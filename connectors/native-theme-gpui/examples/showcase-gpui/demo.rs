@@ -10442,13 +10442,14 @@ pub(crate) fn markdown(
     let marker = geometry(cx, native_theme_gpui::geometry::list_marker).and_then(Result::ok);
     let refined = info::typography::MarkdownRefined {
         inline_code: code.is_some(),
-        code_fill: resolved(cx)
-            .and_then(|r| native_theme_gpui::fill_of(&r.rich_text.code, "rich_text.code.fill").ok())
-            .flatten(),
-        marker: marker.as_ref().and_then(|marker| marker.text.color),
-        quote_text: quote.as_ref().and_then(|quote| quote.text.color),
+        marker: marker
+            .as_ref()
+            .is_some_and(|marker| marker.text.color.is_some()),
+        quote_text: quote
+            .as_ref()
+            .is_some_and(|quote| quote.text.color.is_some()),
     };
-    let mut info = info::typography::markdown(cx.theme(), refined);
+    let mut info = info::typography::markdown(cx.theme(), resolved(cx), refined);
     for (name, built) in [
         ("inline_code", code.is_some()),
         ("blockquote", quote.is_some()),
