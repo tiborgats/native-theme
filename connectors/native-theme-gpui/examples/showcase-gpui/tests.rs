@@ -4601,8 +4601,15 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
         let padding = table_cell_padding_y(&r);
         assert!(padding.is_some(), "{preset}: no table cell padding");
         let Some((top, bottom)) = padding else { return };
-        let basic_row = r.list.row(native_theme::WidgetState::NONE).min_size[1]
-            .map_or(px(top + line + bottom), px);
+        // The Basic table's header is as tall as its body row, a table's
+        // cell (`ListVariant::Table`), where the theme states no header height.
+        let table_cell = native_theme::ListQuery::new(native_theme::WidgetState::NONE).variant(
+            native_theme::ListKind {
+                variant: native_theme::ListVariant::Table,
+                alternate: false,
+            },
+        );
+        let basic_row = r.list.row(table_cell).min_size[1].map_or(px(top + line + bottom), px);
         // The DataTable reads the installed 0.8.0 theme.
         let next = read(&mut cx, &showcase, |_, cx| {
             crate::support::resolved(cx).map(|r| {
@@ -18004,8 +18011,78 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
         }
         assert_eq!(
             filled(&mut cx, "basic-table-row-0", grid),
-            1,
-            "{preset}: the first row's column line is not list.grid_color"
+            if r.list.grid_shown == Some(true) {
+                2
+            } else {
+                1
+            },
+            "{preset}: the first row's column line, and its grid line where the grid is shown, are not list.grid_color"
+        );
+    }
+}
+
+/// The unsourced-showcase sweep's finding 1: the Basic table asks a
+/// table's parts (`ListVariant::Table`), as a `QTableView` is drawn: under
+/// kde-breeze a body row is a table cell's 30 tall (K152); the header
+/// starts inside the frame by its stroke and `list.container(NONE)`'s
+/// padding (D42: at 2); each body row is closed by a line in
+/// `list.grid_color` across its width on its last row of pixels, where
+/// `list.grid_shown` is `Some(true)` (K75, K256). Under adwaita, which
+/// states no grid, no line closes a row.
+#[gpui::test]
+fn the_basic_table_reads_a_tables_parts(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let table =
+            native_theme::ListQuery::new(WidgetState::NONE).variant(native_theme::ListKind {
+                variant: native_theme::ListVariant::Table,
+                alternate: false,
+            });
+        let cell = r.list.row(table);
+        if preset == "kde-breeze" {
+            assert_eq!(cell.min_size[1], Some(30.), "precondition: K152's cell");
+            assert_eq!(r.list.grid_shown, Some(true), "precondition: K75");
+        }
+        hover(&mut cx, point(px(1200.), px(8900.)));
+        draw(&mut cx);
+        let row = bounds_of(&mut cx, "basic-table-row-0");
+        if let Some(height) = cell.min_size[1] {
+            assert_eq!(row.size.height, px(height), "{preset}: a body row's height");
+        }
+        let container = r.list.container(WidgetState::NONE);
+        let inset = crate::info::stroke_width_of(&container).unwrap_or_default()
+            + native_theme_gpui::padding_of(&container)[0].unwrap_or_default();
+        let frame = bounds_of(&mut cx, "basic-table");
+        let header = bounds_of(&mut cx, "basic-table-header");
+        assert_eq!(
+            header.origin.y - frame.origin.y,
+            px(inset),
+            "{preset}: the header's inset in the frame"
+        );
+        let grid = crate::info::stated(r.list.grid_color);
+        let lines: Vec<_> = quads_inside(&mut cx, "basic-table-row-0")
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(grid))
+            .map(|q| q.bounds)
+            .collect();
+        let device = cx.update(|window, _| row.scale(window.scale_factor()));
+        let closing = lines
+            .iter()
+            .filter(|b| {
+                b.size.width.0 >= device.size.width.0 - 1.
+                    && (b.bottom().0 - device.bottom().0).abs() < 0.01
+            })
+            .count();
+        assert_eq!(
+            closing,
+            usize::from(r.list.grid_shown == Some(true)),
+            "{preset}: the line closing a body row {row:?}, among its lines {lines:?}"
         );
     }
 }

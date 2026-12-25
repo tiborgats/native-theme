@@ -14249,21 +14249,49 @@ const TABLE_ROW_GROUP: &str = "showcase-table-row";
 /// home: where the theme states no value gpui can take at a home the frame,
 /// the header or a row needs, [`TableLook::of`] names it and the Basic
 /// page shows gpui-component's own table instead (0.8.0 spec §10, rule 0).
+/// The query of a table's part at `state`: `ListVariant::Table`, as a
+/// `QTableView`'s cells, highlight and header are asked for (the
+/// connector's `widgets::TableParts` asks the same).
+fn table_query(state: WidgetState) -> native_theme::ListQuery {
+    native_theme::ListQuery::new(state).variant(native_theme::ListKind {
+        variant: native_theme::ListVariant::Table,
+        alternate: false,
+    })
+}
+
+/// A refinement padding each side of `sides` (top, right, bottom, left,
+/// as `native_theme_gpui::padding_of` gives them) that is stated, and no
+/// other.
+fn sides_padding(sides: [Option<f32>; 4]) -> StyleRefinement {
+    let mut refined = StyleRefinement::default();
+    let [top, right, bottom, left] = sides.map(|side| side.map(|v| px(v).into()));
+    refined.padding.top = top;
+    refined.padding.right = right;
+    refined.padding.bottom = bottom;
+    refined.padding.left = left;
+    refined
+}
+
 struct TableLook<'a> {
     typography: &'a native_theme::Typography,
     /// `native_theme_gpui::geometry::list`: `list.container(NONE)`'s fill, edge and
-    /// corners on the frame.
+    /// corners on the frame, and its padding on the sides it states.
     frame: StyleRefinement,
     /// The frame's inner radius ([`list_inner_radius`]).
     inner: Pixels,
-    /// The padding sides `native_theme_gpui::geometry::list_item` gives a List row, which
-    /// pad each cell over gpui-component's own table cell padding on a side
-    /// the theme states none for (table/table.rs, `TableCell::render`).
+    /// The padding sides a table's cell states (`list.row` of
+    /// `ListVariant::Table`, [`table_query`]), which pad each cell over
+    /// gpui-component's own table cell padding on a side the theme states
+    /// none for (table/table.rs, `TableCell::render`).
     padding: StyleRefinement,
-    /// `list.row(NONE).min_size[1]`; where the theme states none a row is
-    /// as tall as its cells, as gpui-component's own table row is, which
-    /// sets no height (table/table.rs, `TableRow::render`).
+    /// A table cell's `list.row(NONE).min_size[1]`; where the theme states
+    /// none a row is as tall as its cells, as gpui-component's own table
+    /// row is, which sets no height (table/table.rs, `TableRow::render`).
     row_height: Option<Pixels>,
+    /// `list.grid_shown`: a line in `list.grid_color` on each body row's
+    /// last row of pixels where it is `Some(true)` (kde-more.md K75, K256);
+    /// none otherwise.
+    grid_shown: bool,
     /// `native_theme_gpui::geometry::list_header_height`; where it gives none the header
     /// is as tall as a body row is.
     header_height: Option<Pixels>,
@@ -14319,27 +14347,31 @@ impl<'a> TableLook<'a> {
         {
             return Err(unmapped.home());
         }
-        let mut padding = StyleRefinement::default();
-        padding.padding = native_theme_gpui::geometry::list_item(r)
-            .map_err(|unstated| unstated.home())?
-            .padding;
+        let cell = l.row(table_query(WidgetState::NONE));
+        let padding = sides_padding(native_theme_gpui::padding_of(&cell));
         let section_hover = native_theme_gpui::state_fill_of(
-            &l.header(head.state() | WidgetState::HOVER),
+            &l.header(table_query(head.state() | WidgetState::HOVER)),
             homes.hover,
         )
         .map_err(|unmapped| unmapped.home())?;
-        let hovered = l.highlight(WidgetState::HOVER);
+        let hovered = l.highlight(table_query(WidgetState::HOVER));
         let grid = info::stated(l.grid_color);
+        let mut frame = native_theme_gpui::geometry::list(r).map_err(|unstated| unstated.home())?;
+        frame.padding = sides_padding(native_theme_gpui::padding_of(
+            &l.container(WidgetState::NONE),
+        ))
+        .padding;
         Ok(Self {
             typography: &r.typography,
-            frame: native_theme_gpui::geometry::list(r).map_err(|unstated| unstated.home())?,
+            frame,
             inner: list_inner_radius(r).ok_or("list.container(NONE).corners")?,
             padding,
-            row_height: l.row(WidgetState::NONE).min_size[1].map(px),
+            row_height: cell.min_size[1].map(px),
+            grid_shown: l.grid_shown == Some(true),
             header_height: native_theme_gpui::geometry::list_header_height(r)
                 .map_err(|unstated| unstated.home())?,
             header: (
-                native_theme_gpui::fill_of(&l.header(head.state()), homes.fill)
+                native_theme_gpui::fill_of(&l.header(table_query(head.state())), homes.fill)
                     .map_err(|unmapped| unmapped.home())?
                     .ok_or(homes.fill)?,
                 native_theme_gpui::text_color_of(&header_label).ok_or(homes.colour)?,
@@ -14347,7 +14379,7 @@ impl<'a> TableLook<'a> {
             sections: SectionFills::of(
                 section_hover,
                 native_theme_gpui::state_fill_of(
-                    &l.header(head.state() | WidgetState::PRESSED),
+                    &l.header(table_query(head.state() | WidgetState::PRESSED)),
                     homes.pressed,
                 )
                 .map_err(|unmapped| unmapped.home())?,
@@ -14385,10 +14417,12 @@ impl<'a> TableLook<'a> {
 /// line of its own between rows, after the caller's style: table/table.rs,
 /// `TableRow::render`), on the installed 0.8.0 theme ([`TableLook`]): two
 /// columns, each half the width inside the frame; a header row reading
-/// `head` over a row for each of `rows`; every cell padded as
-/// `native_theme_gpui::geometry::list_item` pads a List row, and every row
-/// `list.row(NONE).min_size[1]` tall where the theme states it, else as
-/// tall as its cells, its padding and one line of its font (`text_in`);
+/// `head` over a row for each of `rows`, the table's parts asked for as a
+/// `QTableView`'s, `ListVariant::Table` ([`table_query`]); every cell padded
+/// as a table's cell states, and every row its `min_size[1]` tall where the
+/// theme states it, else as tall as its cells, its padding and one line of
+/// its font (`text_in`); each body row closed by a line in
+/// `list.grid_color` where `list.grid_shown` is `Some(true)`;
 /// the header `native_theme_gpui::geometry::list_header_height` tall where that gives a
 /// height, else as a row is; the header in `list.header`'s fill and
 /// `list.header_label`, at `SELECTED` where a row is selected, so that each
@@ -14407,7 +14441,8 @@ impl<'a> TableLook<'a> {
 /// `list.header_separator(NONE).fill` where the theme states it
 /// (platform-facts §2.15: the last section has none of its own, and the
 /// two half-width columns leave no space after it); the whole framed and
-/// filled by `native_theme_gpui::geometry::list`. The header, its two cells and every
+/// filled by `native_theme_gpui::geometry::list`, inset by
+/// `list.container(NONE).padding`. The header, its two cells and every
 /// row report themselves. Without a 0.8.0 theme, or where it leaves a home
 /// the look needs without a value gpui can take, the Data page's
 /// declarative `Table`.
@@ -14559,7 +14594,7 @@ pub(crate) fn files_table(
             text,
             fill,
             line: look.grid,
-            closed: false,
+            closed: look.grid_shown,
             height: look.row_height,
             sections: None,
         })
