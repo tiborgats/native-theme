@@ -7201,6 +7201,30 @@ fn a_slider_tick_s_margin_faces_the_groove() {
     }
 }
 
+/// A slider's mark is a line 1 px wide in either orientation and every state (kde-more.md
+/// K130), its width `slider.tick`'s least size along the slider's axis.
+#[test]
+fn a_slider_tick_is_1_px_wide() {
+    for theme in both_schemes() {
+        for (orientation, size) in [
+            (Orientation::Horizontal, [Some(1.0), None]),
+            (Orientation::Vertical, [None, Some(1.0)]),
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::CHECKED,
+                WidgetState::DISABLED,
+                WidgetState::DISABLED | WidgetState::CHECKED,
+            ] {
+                let tick = theme
+                    .slider
+                    .tick(StyleQuery::new(state).orientation(orientation));
+                assert_eq!(tick.min_size, size, "{orientation:?} {state:?}");
+            }
+        }
+    }
+}
+
 /// kde-more.md K130's measured row: the handle's space is 20 (an 18 px handle 1 inside it, U50),
 /// so the slider is 20 across, 23 with marks on one side and 26 with both, its end marks 10 inside
 /// it; with marks below, the groove's rows 7 to 12 and the marks' 14 to 22; with marks above
@@ -16280,11 +16304,12 @@ fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
 /// under the names a pen of 1 from 22.5 to 23.5 in a row 24 high (K187, K242 (2)), and the text
 /// centred in the cell less one across and down, 39.571 of 40.571 and 23 of 24 (K187, K242 (3)).
 #[test]
-fn the_date_table_s_numbers_are_k187_s_and_k242_s() {
+fn the_date_table_s_numbers_are_k187_s_and_k242_s() -> TestResult {
     let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let Some(table) = theme.calendar.table_placement else {
-        panic!("kde-breeze states no date table");
-    };
+    let table = theme
+        .calendar
+        .table_placement
+        .ok_or("kde-breeze states no date table")?;
     assert_eq!(table, crate::DateTablePlacement::KDateTable);
     assert_eq!(table.rows(), 7);
     assert_eq!(table.group_gap(), 6.0);
@@ -16299,6 +16324,7 @@ fn the_date_table_s_numbers_are_k187_s_and_k242_s() {
     let less = table.cell_text_less();
     assert!((cell - less - 39.571).abs() < 0.001, "{}", cell - less);
     assert_eq!(row - less, 23.0);
+    Ok(())
 }
 
 /// `DateTablePlacement::KDateTable`'s rule as its doc states it gives the last device column

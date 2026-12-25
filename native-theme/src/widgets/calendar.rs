@@ -191,9 +191,9 @@ impl DateTablePlacement {
         }
     }
 
-    /// The weekday names' weight, CSS 100 to 900 (kde-more.md K133, K187:
-    /// the names bold; kdatetable.cpp `paintCell` at kwidgetsaddons v6.33.0;
-    /// bold is 700, as K248 measured a bold title).
+    /// The weekday names' weight, CSS 100 to 900: the bold of kde-more.md
+    /// K133's and K187's readings (the names bold), its number not yet
+    /// measured.
     #[must_use]
     pub fn names_weight(self) -> u16 {
         match self {
@@ -201,9 +201,9 @@ impl DateTablePlacement {
         }
     }
 
-    /// Today's weight, CSS 100 to 900 (kde-more.md K133, K187: today bold in
-    /// LinkVisited; K326: a Sunday that is today keeps it; bold is 700, as
-    /// K248 measured a bold title).
+    /// Today's weight, CSS 100 to 900: the bold of kde-more.md K133's and
+    /// K187's readings (today bold in LinkVisited; K326: a Sunday that is
+    /// today keeps it), its number not yet measured.
     #[must_use]
     pub fn today_weight(self) -> u16 {
         match self {

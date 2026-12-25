@@ -7655,32 +7655,31 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
 /// Datums-decision §16.4 (K971): kde-breeze's tool bar states `Paint::None`, so a tool bar laid
 /// at the window's foot in the tool bar's frame (`Surface::Panel(Top)`) draws no fill and no line
 /// at its top edge, light and dark, active and inactive; what shows through it is the window's
-/// ground, the base style's `panel_fill`, #eff0f1 / #202326.
+/// ground, the base style's `panel_fill`, #eff0f1 / #202326, where the application paints it.
 #[test]
 fn a_bottom_tool_bar_shows_the_windows_ground_and_no_line() -> TestResult {
     let atlas = preset_atlas(Preset::KdeBreeze)?;
     let bar = Surface::Panel(crate::PanelSide::Top);
-    for (theme, ground) in [
-        (
-            egui::Theme::Light,
-            egui::Color32::from_rgb(0xef, 0xf0, 0xf1),
-        ),
-        (egui::Theme::Dark, egui::Color32::from_rgb(0x20, 0x23, 0x26)),
+    let light_ground = egui::Color32::from_rgb(0xef, 0xf0, 0xf1);
+    let dark_ground = egui::Color32::from_rgb(0x20, 0x23, 0x26);
+    for (theme, active, ground) in [
+        (egui::Theme::Light, true, light_ground),
+        (egui::Theme::Light, false, light_ground),
+        (egui::Theme::Dark, true, dark_ground),
+        (egui::Theme::Dark, false, dark_ground),
     ] {
-        for active in [true, false] {
-            let scheme = atlas.scheme_in(theme, active);
-            let frame = scheme.frame(bar);
-            let at = format!("{theme:?}, active {active}");
-            assert_eq!(frame.fill, egui::Color32::TRANSPARENT, "{at}: no fill");
-            assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
-            assert!(scheme.separator_line(bar), "{at}");
-            let cell = scheme.cell(Role::Toolbar, RoleVariant::Normal);
-            assert_eq!(
-                cell.visuals.widgets.noninteractive.bg_stroke.width, 0.0,
-                "{at}: no separator line at its edge"
-            );
-            assert_eq!(scheme.base.visuals.panel_fill, ground, "{at}: the ground");
-        }
+        let at = format!("{theme:?}, active {active}");
+        let scheme = atlas.scheme_in(theme, active);
+        let frame = scheme.frame(bar);
+        assert_eq!(frame.fill, egui::Color32::TRANSPARENT, "{at}: no fill");
+        assert_eq!(scheme.base.visuals.panel_fill, ground, "{at}: the ground");
+        assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
+        assert!(scheme.separator_line(bar), "{at}");
+        let cell = scheme.cell(Role::Toolbar, RoleVariant::Normal);
+        assert_eq!(
+            cell.visuals.widgets.noninteractive.bg_stroke.width, 0.0,
+            "{at}: no separator line at its edge"
+        );
     }
     Ok(())
 }

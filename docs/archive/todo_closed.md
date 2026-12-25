@@ -7904,30 +7904,13 @@ platform (`native-theme/src/watch/`).
       left to right, and 6 from the top and the right, `TOP | RIGHT`, right to left (K972: x 610..633 of 640);
       `caption_layout` unchanged, read in that direction (`CaptionLayout`'s doc). Round 68's top-side-only exception
       is gone. No reader fills the field (what in KWin's locale turns the direction is not settled, K972). gpui's
-      `TitleBar` is its own entry. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
+      `TitleBar` is the gpui entry `[error 0.8.3] (KDE K952)`. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
       `a_context_without_a_decoration_direction_is_read`, `the_title_bar_lies_in_its_own_direction_as_k972_read`,
       `right_to_left_is_left_to_right_mirrored`.
 
 
 
 ### Closed items from egui: the platform rules the audit of ungated rules found waiting for a datum (2026-12-24)
-
-- [x] [error 0.8.3] (KDE K950) The egui connector draws the window's tools area (core round 68): as the gpui entry
-      `[error 0.8.3] (KDE K950)` says, at the menu-bar and tool-bar `TopBottomPanel`s and the central panel's
-      fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
-      so `window.window_icon_rule` is not drawn there. Crate: egui; size M; checked: the work folder's
-      `prep/datums-decision.md` §14.4 and §14.7, K950, K951; test: as gpui's; release in the sorting: 0.8.3.
-      *2026-12-25 (egui round AK):* the showcase draws it (`demo::tools_area_shapes`, called by
-      `chrome::chrome_bar`: the block in a shape reserved before the menu bar, the line after the tool bar,
-      rule R's device rows; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and
-      the menu bar alone at 2, adwaita nothing). Left: the `mapping.md` line on `window_icon_rule`, and the
-      menu-bar-alone case in the showcase itself, which always shows its tool bar.
-      *Closed 2026-12-25 (egui round AK):* with core round 69's §16.4 rule: kde-breeze's tool bar and menu bar
-      state `Paint::None` and draw no fill (`Surface::Panel(Top)`'s frame transparent), the showcase's block of
-      `window.tools_area` showing through them; a bottom tool bar shows the window's ground, the base
-      `panel_fill` #eff0f1 / #202326, and no line at its top edge, light and dark, active and inactive (test
-      `a_bottom_tool_bar_shows_the_windows_ground_and_no_line`); `mapping.md` states that
-      `decoration_direction` and `window_icon_rule` are not read, the window manager drawing the title bar.
 
 - [x] [error 0.8.3] (audit egui row 1) egui-widgets runs Qt's button keys under every theme once an atlas is
       installed: `keys.rs` `add`, `take` and `lay`, called by `Button::ui`, the check box, the radio button, the
