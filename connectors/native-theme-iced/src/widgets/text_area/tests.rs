@@ -630,6 +630,13 @@ struct LaidBreak {
     line_height: f32,
 }
 
+/// A paragraph's break cosmic-text never lays: its text and position.
+type Unlaid = (String, usize);
+
+/// A break wanted: its position, where the caret stands, and whether its
+/// flag points left.
+type Wanted = (usize, AtBreak, bool);
+
 /// K1093 and K1094's 12 breaks: Q49's six paragraphs (K1031's two first),
 /// each laid at the narrowest width that wraps a line at position 15, and
 /// at 30, with every line inside the width; and two where the space takes
@@ -640,12 +647,12 @@ struct LaidBreak {
 /// places are in the area's text box, the width
 /// wide, where the editor stands a right-to-left line at the box's right
 /// end, past where iced's re-laid paragraph stands it.
-fn k1093_breaks(r: &ResolvedTheme) -> Result<(Vec<LaidBreak>, Vec<(String, usize)>), String> {
+fn k1093_breaks(r: &ResolvedTheme) -> Result<(Vec<LaidBreak>, Vec<Unlaid>), String> {
     use AtBreak::{FullWidth, RightEnd, RunStart};
     use iced_core::text::{Paragraph as _, Renderer as _};
     use iced_widget::graphics::text::Paragraph as Laid;
     let (a, b, c) = ("אבגד", "הוזח", "שלום");
-    let paragraphs: [(String, Vec<(usize, AtBreak, bool)>, bool); 8] = [
+    let paragraphs: [(String, Vec<Wanted>, bool); 8] = [
         (
             format!("abcd efgh {a} {b} ijkl mnop {c} qrst"),
             vec![(15, RunStart, true), (30, FullWidth, false)],
