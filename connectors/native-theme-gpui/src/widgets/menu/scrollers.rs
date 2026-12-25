@@ -9,7 +9,7 @@ use gpui::{
     Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::Placement;
-use native_theme::{IconStated, MarkShape, PartStated, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{IconStated, MarkShape, PartStyle, ResolvedTheme, WidgetState};
 
 use crate::widgets::Mark;
 

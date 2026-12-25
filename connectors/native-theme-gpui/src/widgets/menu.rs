@@ -4570,11 +4570,11 @@ impl Menu {
         let Some(laid) = self.scrollers else {
             return false;
         };
-        let laid: Vec<Bounds<Pixels>> = self.rows_at.borrow().iter().flatten().copied().collect();
-        let Some(first) = laid.first().map(|row| f32::from(row.top())) else {
+        let rows: Vec<Bounds<Pixels>> = self.rows_at.borrow().iter().flatten().copied().collect();
+        let Some(first) = rows.first().map(|row| f32::from(row.top())) else {
             return false;
         };
-        let spans: Vec<(f32, f32)> = laid
+        let spans: Vec<(f32, f32)> = rows
             .iter()
             .map(|row| {
                 (

@@ -12,9 +12,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use gpui_base::Placement;
-use native_theme::{
-    IconStated, MarkShape, PartStated, ResolvedTheme, TabInteraction, TabLayout, WidgetState,
-};
+use native_theme::{IconStated, MarkShape, ResolvedTheme, TabInteraction, TabLayout, WidgetState};
 
 use crate::widgets::Mark;
 

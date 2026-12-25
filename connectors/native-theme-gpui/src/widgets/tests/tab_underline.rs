@@ -1226,7 +1226,9 @@ fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
 /// The wheel turned by `delta` over the bar of [`wheel_tab_window`],
 /// Control held where `control`.
 fn wheel_over_bar(cx: &mut VisualTestContext, delta: gpui::ScrollDelta, control: bool) {
-    let at = centre(bounds(cx, TAB_NAMES[0]));
+    // Over the strip, which scrolls a chosen tab into view, and not over
+    // its scroll buttons.
+    let at = centre(bounds(cx, crate::widgets::tab_bar::TAB_STRIP_SELECTOR));
     cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta,
@@ -1778,13 +1780,18 @@ fn below_scale_one_a_wrapped_bars_selected_tab_stays_in_its_row(cx: &mut TestApp
         next.top() >= tab.bottom(),
         "the bar wraps: {tab:?}, {next:?}"
     );
+    // The bar's own line, under its last row and across it (`TabLayout`
+    // `QTabBar`, kde-more.md K813), is no tab's.
+    let bar = bounds(cx, "native-tab-bar");
     let below: Vec<_> = cx.update(|window, _| {
         let tab = tab.scale(window.scale_factor());
+        let bar = bar.scale(window.scale_factor());
         scene_quads(window)
             .into_iter()
             .filter(|q| {
                 let b = q.bounds;
                 (b.size.height.0 - 1.0).abs() < 0.01
+                    && b.size.width < bar.size.width
                     && b.top() >= tab.bottom()
                     && b.left() < tab.right()
                     && tab.left() < b.right()

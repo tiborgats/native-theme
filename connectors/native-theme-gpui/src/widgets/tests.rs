@@ -5600,10 +5600,11 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
         );
     }
 
-    // Tab 2 runs past the bar's right edge: the click lands on its visible
-    // part.
+    // Tab 2 runs past the strip's right edge, before the scroll buttons
+    // (K815): the click lands on its visible part.
     let tab2 = bounds(cx, "tab2");
-    let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
+    let strip = bounds(cx, crate::widgets::tab_bar::TAB_STRIP_SELECTOR);
+    let visible = point((tab2.left() + strip.right()) / 2., tab2.center().y);
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
     assert_eq!(
