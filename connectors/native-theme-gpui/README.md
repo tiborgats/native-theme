@@ -312,7 +312,11 @@ row is its label's 18 and its padding, 24), else at
 box edge on whole device pixels, where Qt keeps whole logical pixels: under
 kde-breeze, measured, a body line of 18 is 17.6 at a display scale of 1.25,
 a first title's 25 is 24.8 at 1.25 and 24.67 at 1.5, and a list row of 24 is
-23.33 at 1.5; at 1 and 2 each is exact. A combo box's margin (`select`,
+23.33 at 1.5; at 1 and 2 each is exact. A text's width is its shaped
+advance rounded up to a whole logical pixel, then to a whole device pixel,
+and what follows it starts at that edge, so a label and the boxes after it
+stand up to a pixel from where its fractional advance would put them; no
+element built from gpui's keeps the fraction. A combo box's margin (`select`,
 `combobox`; KDE's 1 a side) and its least height are each laid on a device
 pixel before layout, halves toward zero, so at 1.25 and 1.5 its box stands up
 to one and a half device pixels from KDE's fractional height (measured: 31.2
