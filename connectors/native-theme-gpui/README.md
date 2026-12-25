@@ -931,8 +931,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   takes gpui-component's `DatePicker`'s keys elsewhere (Enter opens, Delete
   and Backspace take the date away); a
   tab bar selects by Left and Right, stopping at the ends, Home and End
-  doing nothing, only under `tab.interaction` `QTabBar` (K231, K936),
-  gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
+  doing nothing, and a notch of the wheel over it chooses the tab beside,
+  a touchpad's scroll none, only under `tab.interaction` `QTabBar` (K231,
+  K936, K937), gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
   `typography.mnemonic_underline` is stated; a scroll bar's track press
   holds the handle that jumped there, focuses the view and takes every
   button, and its held handle keeps its hover, only under
@@ -941,9 +942,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere; a
   radio's dot grows under `radio.dot_reveal` and a switch's track fills up
   to the thumb under `switch.slide_fill`, gpui-component's spring and
-  state colours elsewhere. Not yet so: a tab bar's Control keys, Control
-  with Tab and its wheel (K936, K937), which gpui-base's `Tabs` leaves
-  unanswered under every theme.
+  state colours elsewhere. Not so: a tab bar's Control with Left and Right
+  and Control with Tab (K936), which gpui-base's `Tabs` leaves unanswered
+  under every theme; the bar could choose the tab, but not move the focus
+  onto it, as each tab's focus handle is gpui-base's own (`tabs.rs`,
+  `Tab::render`), and from the page Control with Tab never reaches a bar
+  that does not hold the page.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

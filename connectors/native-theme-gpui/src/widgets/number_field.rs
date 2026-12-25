@@ -19,7 +19,7 @@ use gpui_component::input::{InputEvent, InputState};
 /// Wayland's `value120` over 120 times 3, X11's 3), and Windows the lines
 /// its wheel setting gives, 3 unless the user changed it
 /// (gpui_platform_windows events.rs, `wheel_scroll_amount`).
-const NOTCH_LINES: f32 = 3.0;
+pub(super) const NOTCH_LINES: f32 = 3.0;
 
 /// How many logical pixels of a touchpad's scroll are one notch, 12 of a
 /// notch's 120 parts for each, the figure the iced connector takes (not

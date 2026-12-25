@@ -1220,6 +1220,93 @@ fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
     );
 }
 
+/// The wheel turned by `delta` over the bar of [`wheel_tab_window`],
+/// Control held where `control`.
+fn wheel_over_bar(cx: &mut VisualTestContext, delta: gpui::ScrollDelta, control: bool) {
+    let at = centre(bounds(cx, TAB_NAMES[0]));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta,
+        modifiers: if control {
+            Modifiers::control()
+        } else {
+            Modifiers::default()
+        },
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// A bar of [`TAB_NAMES`] under `preset`, the first tab selected at first,
+/// then the one last chosen, which `selected` holds.
+fn wheel_tab_window(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    selected: Rc<RefCell<usize>>,
+) -> &mut VisualTestContext {
+    let cx = window_with_resolved(
+        cx,
+        preset,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let s = selected.clone();
+            let at = *s.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *s.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx
+}
+
+/// Under `tab.interaction` `QTabBar` (kde-breeze) a notch of the wheel over
+/// the bar, 3 of gpui's lines, makes the next tab current turned down and
+/// the one before turned up, stopping at the ends, Control or not; two half
+/// notches add up to one; sideways it does the same where it turns neither
+/// up nor down; a touchpad's scroll up or down chooses none (kde-more.md
+/// K937).
+#[gpui::test]
+fn under_qtabbar_a_notch_of_the_wheel_chooses_the_tab_beside(cx: &mut TestAppContext) {
+    use gpui::ScrollDelta::{Lines, Pixels};
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let cx = wheel_tab_window(cx, Preset::KdeBreeze, selected.clone());
+    let chosen = |selected: &Rc<RefCell<usize>>| *selected.borrow();
+    wheel_over_bar(cx, Lines(point(0., 3.)), false);
+    assert_eq!(chosen(&selected), 0, "a notch up at the first tab");
+    wheel_over_bar(cx, Lines(point(0., -3.)), false);
+    assert_eq!(chosen(&selected), 1, "a notch down chooses the next");
+    wheel_over_bar(cx, Lines(point(0., -1.5)), false);
+    assert_eq!(chosen(&selected), 1, "half a notch alone chooses none");
+    wheel_over_bar(cx, Lines(point(0., -1.5)), false);
+    assert_eq!(chosen(&selected), 2, "two halves add up to a notch");
+    wheel_over_bar(cx, Lines(point(0., 3.)), true);
+    assert_eq!(chosen(&selected), 1, "Control changes nothing");
+    wheel_over_bar(cx, Lines(point(-3., 0.)), false);
+    assert_eq!(chosen(&selected), 2, "sideways, as up and down");
+    wheel_over_bar(cx, Pixels(point(px(0.), px(-12.))), false);
+    assert_eq!(chosen(&selected), 2, "a touchpad's scroll chooses none");
+    let last = TAB_NAMES.len() - 1;
+    wheel_over_bar(cx, Lines(point(0., -3. * 8.)), false);
+    assert_eq!(chosen(&selected), last, "past the last tab, no wrap");
+}
+
+/// Without `tab.interaction` (adwaita) the wheel over the bar chooses no
+/// tab, as gpui-base's `Tabs` takes none.
+#[gpui::test]
+fn without_qtabbar_the_wheel_chooses_no_tab(cx: &mut TestAppContext) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let cx = wheel_tab_window(cx, Preset::Adwaita, selected.clone());
+    wheel_over_bar(cx, gpui::ScrollDelta::Lines(point(0., -3.)), false);
+    assert_eq!(*selected.borrow(), 0);
+}
+
 /// Probe G1's readings this test compares with (`tab_foot_below_one.txt`).
 const TAB_FOOT: &str = include_str!("tab_foot_below_one.txt");
 

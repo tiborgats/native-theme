@@ -868,7 +868,11 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// a click focuses and rings the tab. Under `tab.interaction` `QTabBar`
 /// (kde-breeze) a click on a bar that has no focus gives it none, Tab and
 /// the application's call alone do, and a click on a bar that has it moves
-/// it to the tab clicked (kde-more.md K1009). The strip scrolls the tab the focus
+/// it to the tab clicked (kde-more.md K1009). There a notch of the wheel over
+/// the bar makes the tab before or after the current one current, stopping
+/// at the ends, parts of a notch adding up, and a touchpad's scroll chooses
+/// none, sideways scrolling the strip (K937); under no other rule does the
+/// wheel choose a tab. The strip scrolls the tab the focus
 /// moves to into view. Where the indicator is an underline, it spans the
 /// label's text box and half a pixel more on each side, centred in the tab's
 /// box inset by the label's room, as KDE's in its text rect (kde-more.md
@@ -1775,11 +1779,28 @@ impl RenderOnce for TabBar {
             .track_scroll(&scroll)
             .children(tabs)
             .children(outward.map(|_| flares(selected_bounds, look)));
+        let wheel = selects.then(|| {
+            let turned = window.use_keyed_state(format!("{}-wheel", self.id), cx, |_, _| 0.0_f32);
+            wheel_chooses(
+                total,
+                selected,
+                turned,
+                self.on_click.clone(),
+                scroll.clone(),
+                view,
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+        });
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         div()
             .id(self.id)
+            .relative()
             .flex_row_dir(cx)
             .when_some(keys, |bar, keys| bar.capture_key_down(keys))
+            .children(wheel)
             .items_end()
             .bg(look.bar)
             .refine_style(&self.style)
@@ -1849,6 +1870,83 @@ fn keys_select(
         cx.notify(view);
         on_click(&target, window, cx);
     }
+}
+
+/// A box under the bar that takes the wheel turned over it, in the capture
+/// phase of the wheel's dispatch, ahead of the strip, which scrolls after
+/// it, under a theme whose focus stays on the selected tab
+/// ([`focus_stays_on_selected`]), as QTabBar does (kde-more.md K937): a
+/// notch of the wheel, [`NOTCH_LINES`](super::number_field::NOTCH_LINES) of
+/// gpui's lines up or down, else sideways where it turns no way up or down
+/// (taken by the sign gpui gives it, as up and down are), makes the tab
+/// before the current one current by the application's `on_click` where it
+/// turns up, the one after it where it turns down, stopping at the ends,
+/// Control or not; parts of a notch add
+/// up (`turned` keeps what is left of one); the strip scrolls to the tab
+/// chosen. A touchpad's precise scroll chooses no tab: up or down it does
+/// nothing, sideways the strip scrolls by it. Without an `on_click` no tab
+/// is chosen, and the wheel does nothing. `selected` is the current tab of
+/// `total`.
+fn wheel_chooses(
+    total: usize,
+    selected: usize,
+    turned: gpui::Entity<f32>,
+    on_click: Option<TabClick>,
+    scroll: ScrollHandle,
+    view: gpui::EntityId,
+) -> gpui::Canvas<gpui::Hitbox> {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                if phase != gpui::DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                    return;
+                }
+                let lines = match event.delta {
+                    gpui::ScrollDelta::Lines(delta) if delta.y == 0.0 => delta.x,
+                    gpui::ScrollDelta::Lines(delta) => delta.y,
+                    // A notch of GPUI Fast's Windows wheel set to a screen
+                    // at a time (the number field's wheel).
+                    #[cfg(feature = "gpui-fast")]
+                    gpui::ScrollDelta::Pages(delta) if delta.y == 0.0 => {
+                        delta.x * super::number_field::NOTCH_LINES
+                    }
+                    #[cfg(feature = "gpui-fast")]
+                    gpui::ScrollDelta::Pages(delta) => delta.y * super::number_field::NOTCH_LINES,
+                    gpui::ScrollDelta::Pixels(delta) => {
+                        if delta.x == px(0.) {
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
+                };
+                cx.stop_propagation();
+                let notches = lines / super::number_field::NOTCH_LINES;
+                if !notches.is_finite() {
+                    return;
+                }
+                let whole = turned.update(cx, |turned, _| {
+                    *turned += notches;
+                    let whole = turned.trunc();
+                    *turned -= whole;
+                    whole
+                });
+                let steps = whole.abs() as usize;
+                let last = total.saturating_sub(1);
+                let target = if whole > 0.0 {
+                    selected.saturating_sub(steps)
+                } else {
+                    selected.saturating_add(steps).min(last)
+                };
+                let Some(on_click) = on_click.as_ref().filter(|_| target != selected) else {
+                    return;
+                };
+                scroll.scroll_to_item(target);
+                cx.notify(view);
+                on_click(&target, window, cx);
+            });
+        },
+    )
 }
 
 /// A tab's outer bounds, recorded while the frame is laid out, before its
