@@ -2149,9 +2149,10 @@ fn title_style(
 /// the crate's button in `menu_bar.item` and `.item_label`, padded by
 /// `menu_bar.item(NONE).padding`'s stated sides, else the rows'; no title
 /// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
-/// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides
-/// and its titles stand `menu_bar.item_gap` apart, each where stated, else
-/// none, as `iced_aw`'s; a title's menu opens at its foot, lowered by
+/// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides,
+/// draws its stroke on each side it states, inside it ([`lined`]: adwaita's
+/// line along the bottom, GN-48), and its titles stand `menu_bar.item_gap`
+/// apart, each where stated, else none, as `iced_aw`'s; a title's menu opens at its foot, lowered by
 /// `menu_bar.menu_offset`'s second number where stated (kde-breeze: 0, 0
 /// and 0, 0, K809, K810). A submenu opens `timings.menu_hover_open_ms` after the pointer came
 /// to rest on its row, and stays `timings.menu_hover_close_ms` after it went
@@ -2332,18 +2333,22 @@ where
         bar = bar.spacing(gap);
     }
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
-    Ok(Element::new(Titles {
-        content: bar.into(),
-        open,
-        empty,
-        keys: keys.into(),
-        marks: marks.into(),
-        spots,
-        delay: wait(r.timings.menu_hover_open_ms),
-        close: wait(r.timings.menu_hover_close_ms),
-        enabled: true,
-        look: Some(look),
-    }))
+    lined(
+        r.menu_bar.bar(WidgetState::NONE),
+        "menu_bar.bar(NONE)",
+        Element::new(Titles {
+            content: bar.into(),
+            open,
+            empty,
+            keys: keys.into(),
+            marks: marks.into(),
+            spots,
+            delay: wait(r.timings.menu_hover_open_ms),
+            close: wait(r.timings.menu_hover_close_ms),
+            enabled: true,
+            look: Some(look),
+        }),
+    )
 }
 
 /// A [`mnemonic_bar`]'s title: the text its label shows, laid out as the
@@ -2538,18 +2543,45 @@ where
         "menu_bar.bar(DISABLED).fill",
     )?;
     let bar = MenuBar::new(roots).style(crate::toolkit::styles::aw::menu_from(&source));
-    Ok(Element::new(Titles {
-        content: bar.into(),
-        open: pointed,
-        empty: Vec::new(),
-        keys: Rc::from([]),
-        marks: Rc::from([]),
-        spots,
-        delay: None,
-        close: None,
-        enabled: false,
-        look: None,
-    }))
+    lined(
+        r.menu_bar.bar(WidgetState::DISABLED),
+        "menu_bar.bar(DISABLED)",
+        Element::new(Titles {
+            content: bar.into(),
+            open: pointed,
+            empty: Vec::new(),
+            keys: Rc::from([]),
+            marks: Rc::from([]),
+            spots,
+            delay: None,
+            close: None,
+            enabled: false,
+            look: None,
+        }),
+    )
+}
+
+/// `bar`, a menu bar, with the rest of its part `part` that `iced_aw`'s
+/// bar, which draws the fill alone, leaves out: its stroke on each side it
+/// states (adwaita's line along the bottom, GN-48), drawn inside the bar
+/// and over its fill ([`crate::paint::part_over`]).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part states a value the
+/// painter cannot draw.
+fn lined<'a, Message, Renderer>(
+    mut part: PartStyle,
+    home: &'static str,
+    bar: Element<'a, Message, Theme, Renderer>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    part.fill = native_theme::Paint::None;
+    part.stated = part.stated.difference(PartStated::FILL);
+    crate::paint::part_over(&part, home, bar)
 }
 
 /// A menu bar that tells its titles which one has its menu open.

@@ -6563,12 +6563,14 @@ struct IconButton<'a> {
 /// (`os_tint`, [`disabled_tool_tint`]), which [`icon_button`] draws as
 /// before. Where the connector maps no tool button for the theme
 /// (`native_theme_iced::Unmapped`), the button is not drawn and a line
-/// naming why stands in its place.
+/// naming why stands in its place. With it the margin the button is laid
+/// in, which its frame is recorded inside ([`Tagged::framed`]); none for
+/// the line.
 fn tool_button_widget<'a>(
     state: &State,
     spec: &IconButton<'_>,
     os_tint: bool,
-) -> Option<Element<'a, Message>> {
+) -> Option<(Element<'a, Message>, Option<Padding>)> {
     use native_theme_iced::widgets::{Button, ButtonKind, Icon};
     let r = state.shown();
     let (kind, size) = if spec.toolbar {
@@ -6586,11 +6588,16 @@ fn tool_button_widget<'a>(
         Icon::in_text_color(handle)
     };
     Some(match Button::icon_only(r, kind, icon) {
-        Ok(ours) => ours
-            .checked(spec.selected)
-            .on_press_maybe(spec.action.clone())
-            .into(),
-        Err(unmapped) => text(format!("{}: {unmapped}", spec.label)).body(r).into(),
+        Ok(ours) => (
+            ours.checked(spec.selected)
+                .on_press_maybe(spec.action.clone())
+                .into(),
+            native_theme_iced::widgets::button_margin(r, kind).ok(),
+        ),
+        Err(unmapped) => (
+            text(format!("{}: {unmapped}", spec.label)).body(r).into(),
+            None,
+        ),
     })
 }
 
@@ -6618,8 +6625,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     // colour the theme states ([`disabled_tool_tint`]).
     let os_tint = os_tool_tint(state, &spec);
     // Recorded as its frame, inside the margin the button lays it in.
-    let frame = icon_button_frame(state, &spec);
-    if let Some(ours) = tool_button_widget(state, &spec, os_tint.is_some()) {
+    if let Some((ours, frame)) = tool_button_widget(state, &spec, os_tint.is_some()) {
         let ours: Element<'a, Message> = match spec.tags {
             Some((button_id, icon_id)) => tagged(button_id, ours)
                 .part(icon_id, |layout| Some(first_leaf(layout).bounds()))
@@ -6689,10 +6695,13 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     let margin = spec
         .toolbar
         .then(|| native_theme_iced::widgets::tool_button_margin(r));
-    let button: Element<'a, Message> = match margin {
-        Some(Ok(margin)) => container(button).padding(margin).into(),
-        Some(Err(unmapped)) => text(format!("{}: {unmapped}", spec.label)).body(r).into(),
-        None => button.into(),
+    let (button, frame): (Element<'a, Message>, _) = match margin {
+        Some(Ok(margin)) => (container(button).padding(margin).into(), Some(margin)),
+        Some(Err(unmapped)) => (
+            text(format!("{}: {unmapped}", spec.label)).body(r).into(),
+            None,
+        ),
+        None => (button.into(), None),
     };
     // Recorded as its frame, inside its margin.
     let button: Element<'a, Message> = match spec.tags {
@@ -6721,9 +6730,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// bar's `toolbar.bar(NONE).fill` (none, iced's own container, where
 /// unstated; under kde-breeze stated none, so that the window's tools area
 /// shows, K971), as the bar and the toolbar under it, and no frame. The row's
-/// padding is [`menu_bar_padding`]: `menu_bar.bar(NONE).padding` where the
-/// theme states it, else across `layout.container_margin`, as the gpui
-/// showcase's, and [`MENU_BAR_PADDING`] where that is unstated. Where the connector cannot draw the theme's menus the
+/// padding is [`menu_bar_padding`]: none where `menu_bar.bar(NONE).padding`
+/// states a side, which the connector's bar pads inside its line, else
+/// across `layout.container_margin`, as the gpui showcase's, and
+/// [`MENU_BAR_PADDING`] where that is unstated. Where the connector cannot draw the theme's menus the
 /// row says why in their place.
 fn menu_bar(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::menu::{self, Entry};
@@ -6852,27 +6862,28 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
 }
 
 /// The menu bar row's padding round the bar on the installed 0.8.0 theme:
-/// each side `menu_bar.bar(NONE).padding` states (kde-breeze's 0, K809:
-/// the first title at the bar's x 0 and y 0); at the left and the right
-/// side where unstated `layout.container_margin`, as the gpui showcase's,
-/// and [`MENU_BAR_PADDING`] where that is unstated too; above and below
-/// none where unstated, as the row lays.
+/// none on a side `menu_bar.bar(NONE).padding` states, which the
+/// connector's bar pads itself, inside its line (`widgets::menu::bar`;
+/// kde-breeze's 0, K809: the first title at the bar's x 0 and y 0); at the
+/// left and the right side where unstated `layout.container_margin`, as
+/// the gpui showcase's, and [`MENU_BAR_PADDING`] where that is unstated
+/// too; above and below none where unstated, as the row lays.
 fn menu_bar_padding(r: &native_theme::ResolvedTheme) -> Padding {
     use native_theme::PartStated;
     let bar = r.menu_bar.bar(WidgetState::NONE);
     let across = r.layout.container_margin.unwrap_or(MENU_BAR_PADDING);
-    let side = |bit: PartStated, stated: f32, unstated: f32| {
+    let side = |bit: PartStated, unstated: f32| {
         if bar.stated.contains(bit) {
-            stated
+            0.0
         } else {
             unstated
         }
     };
     Padding {
-        top: side(PartStated::PADDING_TOP, bar.padding.top, 0.0),
-        right: side(PartStated::PADDING_RIGHT, bar.padding.right, across),
-        bottom: side(PartStated::PADDING_BOTTOM, bar.padding.bottom, 0.0),
-        left: side(PartStated::PADDING_LEFT, bar.padding.left, across),
+        top: 0.0,
+        right: side(PartStated::PADDING_RIGHT, across),
+        bottom: 0.0,
+        left: side(PartStated::PADDING_LEFT, across),
     }
 }
 
@@ -8380,17 +8391,13 @@ fn status_toggle(state: &State) -> IconButton<'_> {
 /// The margin an icon button of `spec` is recorded inside, as its frame
 /// ([`Tagged::framed`]): the connector's tool or flat button's where
 /// [`icon_button`] draws one ([`tool_button_widget`]), a tool button of
-/// iced's own its `toolbar.button(NONE).margin`, none for a flat one.
+/// iced's own its `toolbar.button(NONE).margin`, none for a flat one. The
+/// tests' reading of what [`icon_button`] records.
+#[cfg(test)]
 fn icon_button_frame(state: &State, spec: &IconButton<'_>) -> Option<Padding> {
-    use native_theme_iced::widgets::ButtonKind;
     let r = state.shown();
-    if tool_button_widget(state, spec, os_tool_tint(state, spec).is_some()).is_some() {
-        let kind = if spec.toolbar {
-            ButtonKind::Toolbar
-        } else {
-            ButtonKind::Flat
-        };
-        return native_theme_iced::widgets::button_margin(r, kind).ok();
+    if let Some((_, frame)) = tool_button_widget(state, spec, os_tool_tint(state, spec).is_some()) {
+        return frame;
     }
     spec.toolbar
         .then(|| native_theme_iced::widgets::tool_button_margin(r).ok())
@@ -11637,11 +11644,18 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
              unstated (menu_bar_padding); MENU_BAR_PADDING, {MENU_BAR_PADDING}px, gpui's showcase \
              constant, where unstated too"
         ),
+        "menu_bar.bar(NONE).stroke.width" | "menu_bar.bar(NONE).stroke.color" => {
+            "widgets::menu::mnemonic_bar: the bar's stroke on each side it states, inside the \
+             bar, over its fill (adwaita's line along the bottom, GN-48); none where unstated"
+                .to_owned()
+        }
         "menu_bar.bar(NONE).padding.top"
         | "menu_bar.bar(NONE).padding.right"
         | "menu_bar.bar(NONE).padding.bottom"
         | "menu_bar.bar(NONE).padding.left" => {
-            "menu_bar_padding: the row's padding round the bar, each side where stated".to_owned()
+            "widgets::menu::mnemonic_bar: the bar's padding inside its line, each side where \
+             stated; menu_bar_padding: none on that side of the row"
+                .to_owned()
         }
         "menu_bar.item_gap" => {
             "widgets::menu::mnemonic_bar: the titles' spacing, menu_bar.item_gap where stated"
@@ -16841,13 +16855,21 @@ fn basic_list(state: &State) -> Element<'_, Message> {
     container(list).width(Length::Fixed(BASIC_WIDE)).into()
 }
 
-/// The width of the Basic table's view, inside its frame: [`BASIC_WIDE`]
-/// less `list.container(NONE)`'s line on both sides, none where it draws
-/// none, and its padding, none on a side it leaves unstated.
+/// The width of the Basic table's view, inside its frame, as
+/// `widgets::Table` insets it: [`BASIC_WIDE`] less the table's
+/// `list.container(NONE; table)` line on the left and on the right side,
+/// none on a side it draws none, and its padding there, none on a side it
+/// leaves unstated.
 fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
-    let frame = r.list.container(WidgetState::NONE);
-    let line = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
-    BASIC_WIDE - 2.0 * line - stated_sides(&frame, Padding::ZERO).x()
+    use native_theme::{ListKind, ListQuery, ListVariant};
+    let frame = r
+        .list
+        .container(ListQuery::new(WidgetState::NONE).variant(ListKind {
+            variant: ListVariant::Table,
+            alternate: false,
+        }));
+    let [_, right, _, left] = line_widths(&frame);
+    BASIC_WIDE - left - right - stated_sides(&frame, Padding::ZERO).x()
 }
 
 /// The Basic page's table (Basic v3), the one the gpui and egui showcases
@@ -20962,9 +20984,11 @@ const ROLE_DIALOG_BUTTONS: [(native_theme::DialogButtonRole, &str); 4] = [
 /// (`widgets::Dialog::buttons`: in the order `dialog.button_places`
 /// gives, at the end `dialog.button_align` names, `dialog.button_gap`
 /// apart, the default button as `dialog.default_button` states it, OK
-/// where it states none), closed by its close button and Escape. Where the
-/// connector maps no dialog for the theme, a line naming why over the
-/// window.
+/// where it states none), closed by its close button and Escape, over a
+/// space the window's size stacked over the window. Where the connector
+/// maps no dialog for the theme, a line naming why over the window, which
+/// a click closes (no button: the theme that maps no dialog may map no
+/// button either).
 fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a, Message> {
     use native_theme_iced::widgets::{Dialog, DialogButton};
     let r = state.shown();
@@ -20975,30 +20999,28 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
                 .default_where_unstated(role == native_theme::DialogButtonRole::Accept)
         })
         .collect();
-    let body =
-        || text("A row of four roles, in the order and at the end the theme states.").body(r);
-    // `Dialog::new` takes the window: whether the theme maps a dialog is
-    // asked first, with nothing under it.
-    let mapped = Dialog::<Message, iced::Renderer>::new(r, space(), body())
-        .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed));
-    if let Err(unmapped) = mapped {
-        return stack![
-            window,
-            opaque(text(format!("The dialog is not drawn: {unmapped}")).body(r))
-        ]
-        .into();
-    }
-    match Dialog::new(r, window, body())
+    let body = text("A row of four roles, in the order and at the end the theme states.").body(r);
+    // The dialog over a space as large as the window, stacked over it, so
+    // that the window stays where the theme maps no dialog.
+    let over = space().width(Fill).height(Fill);
+    let dialog: Element<'a, Message> = match Dialog::new(r, over, body)
         .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed))
     {
         Ok(dialog) => dialog
             .title("Dialog")
             .on_dismiss(Message::CloseRoleDialog)
             .into(),
-        Err(unmapped) => text(format!("The dialog is not drawn: {unmapped}"))
-            .body(r)
-            .into(),
-    }
+        Err(unmapped) => opaque(
+            mouse_area(
+                text(format!(
+                    "The dialog is not drawn: {unmapped}. A click closes this line."
+                ))
+                .body(r),
+            )
+            .on_press(Message::CloseRoleDialog),
+        ),
+    };
+    stack![window, dialog].into()
 }
 
 /// The Display page's boxes on the installed 0.8.0 theme: a popover, a
@@ -47793,6 +47815,47 @@ mod tests {
             [0.0; 2],
             "macos-tahoe's section gap and container margin"
         );
+    }
+
+    /// Parity group I-1: under kde-breeze the status bar's side-panel toggle
+    /// is the connector's flat button, recorded as its frame, 30 × 30,
+    /// inside the margin it is laid in, a box of 32 × 32, and the status bar
+    /// round it 38 high: egui's frame, gpui's box, and both their bars.
+    #[test]
+    fn the_status_toggle_is_the_connectors_flat_button() {
+        let state = loaded("kde-breeze", false);
+        let (drawn, _) = drawn_frame(&state);
+        let rect = |id: &str| match drawn.get(id) {
+            Some(rect) => *rect,
+            None => panic!("{id} is not drawn"),
+        };
+        let toggle = rect("chrome.status_bar.toggle");
+        let around = icon_button_frame(&state, &status_toggle(&state)).unwrap_or(Padding::ZERO);
+        let boxed = (toggle.width + around.x(), toggle.height + around.y());
+        assert_eq!(
+            ((toggle.width, toggle.height), boxed),
+            ((30.0, 30.0), (32.0, 32.0)),
+            "the toggle's frame and box"
+        );
+        assert_eq!(rect("chrome.status_bar").height, 38.0, "the status bar");
+    }
+
+    /// Parity group I-6: under kde-breeze each of the Basic table's two
+    /// columns is half the view inside the table's frame
+    /// ([`table_view_width`]), 83 wide, as gpui's halves of 166.
+    #[test]
+    fn the_basic_tables_columns_are_each_half_the_view() {
+        let state = loaded("kde-breeze", false);
+        let (drawn, _) = drawn_frame(&state);
+        let width = |id: &str| match drawn.get(id) {
+            Some(rect) => rect.width,
+            None => panic!("{id} is not drawn"),
+        };
+        let half = table_view_width(state.shown()) / 2.0;
+        assert_eq!(half, 83.0, "half the view");
+        for id in ["basic.table.header.name", "basic.table.header.size"] {
+            assert_eq!(width(id), half, "{id}");
+        }
     }
 
     /// M9-134 (F rows 4, 6 and 7): the chrome bars are padded as gpui's,

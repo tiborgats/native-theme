@@ -589,6 +589,57 @@ fn a_flag_points_as_k1031_reads_on_one_line_and_wrapped() -> TestResult {
     Ok(())
 }
 
+/// The caret after the space a line wraps at stands at the upper line's
+/// end, past that space, as Qt's at K1031's position 30 (x 112, the end of
+/// line 2): K1031's first paragraph 160 wide, the caret after the wrapped
+/// space a space's advance, the one between "abcd" and "efgh" (positions 4
+/// and 5), right of the caret before it, within a device pixel.
+#[test]
+fn a_caret_after_a_wrapped_space_stands_past_it_as_k1031_reads() -> TestResult {
+    let r = kde();
+    let text = "abcd efgh אבגד הוזח ijkl mnop שלום qrst";
+    let columns: Vec<usize> = (text.char_indices().map(|(at, _)| at))
+        .chain([text.len()])
+        .collect();
+    let mut shown = Vec::new();
+    for &column in &columns {
+        let mut content = Content::with_text(text);
+        content.move_to(text_editor::Cursor {
+            position: Position { line: 0, column },
+            selection: None,
+        });
+        let mut window = Window::new(
+            area(&r, &content).map_err(|e| format!("{e:?}"))?,
+            Size::new(160.0, SIZE.height),
+        )?;
+        window.focus(ID);
+        let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+        let ((stem, top), _) = caret_shown_at(&mut window, changed + Duration::from_millis(1250))
+            .map_err(|e| format!("column {column}: {e}"))?;
+        shown.push((stem, top));
+    }
+    let first_top = shown.first().ok_or("no position")?.1;
+    let below = (shown.iter().position(|&(_, top)| top > first_top)).ok_or("not wrapped")?;
+    let wrapped = below - 1;
+    let space = text.chars().nth(wrapped - 1);
+    assert_eq!(space, Some(' '), "the line wraps at a space");
+    let stem = |position: usize| shown.get(position).map(|&(stem, _)| stem);
+    let advance = stem(5).zip(stem(4)).map(|(after, before)| after - before);
+    let past = stem(wrapped)
+        .zip(stem(wrapped - 1))
+        .map(|(after, before)| after - before);
+    let (Some(advance), Some(past)) = (advance, past) else {
+        return Err("a caret not shown".into());
+    };
+    assert!(advance > 0, "a space's advance: {advance}");
+    assert!(
+        (past - advance).abs() <= 1,
+        "the caret after the wrapped space {past} px past the one before it, a space {advance}"
+    );
+    assert_eq!(shown.get(wrapped).map(|&(_, top)| top), Some(first_top));
+    Ok(())
+}
+
 /// A theme switched under a still cursor lays the caret's flag again: from
 /// kde-breeze's `QtFlag` (K808) to a theme that states no
 /// `direction_mark`, the caret at the end of `abc אבג` loses its flag and

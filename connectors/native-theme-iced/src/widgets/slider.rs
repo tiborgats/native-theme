@@ -580,8 +580,9 @@ struct State {
 struct Held {
     /// The page step it moves the value by, up or down.
     toward: f64,
-    /// When it steps again; `None` until the first frame after the press.
-    due: Option<Instant>,
+    /// When it steps again, the first time [`GROOVE_REPEAT`]'s 500 ms
+    /// after the press.
+    due: Instant,
 }
 
 /// The index into [`FOCUS`] of `focus`, as the window holds it.
@@ -874,9 +875,11 @@ where
                             } else {
                                 -page
                             };
-                            if self.page_moved(toward, shell) {
-                                state.held = Some(Held { toward, due: None });
-                                shell.request_redraw();
+                            if self.page_moved(toward, shell)
+                                && let Some(due) = Instant::now().checked_add(GROOVE_REPEAT[0])
+                            {
+                                state.held = Some(Held { toward, due });
+                                shell.request_redraw_at(due);
                             }
                         }
                     }
@@ -915,20 +918,19 @@ where
                 let Some(held) = state.held else {
                     return;
                 };
-                let next = match held.due {
-                    None => now.checked_add(GROOVE_REPEAT[0]),
-                    Some(due) if *now < due => Some(due),
-                    Some(due) => {
-                        if !self.page_moved(held.toward, shell) {
-                            state.held = None;
-                            return;
-                        }
-                        due.checked_add(GROOVE_REPEAT[1])
-                            .filter(|next| next > now)
-                            .or_else(|| now.checked_add(GROOVE_REPEAT[1]))
+                let due = held.due;
+                let next = if *now < due {
+                    Some(due)
+                } else {
+                    if !self.page_moved(held.toward, shell) {
+                        state.held = None;
+                        return;
                     }
+                    due.checked_add(GROOVE_REPEAT[1])
+                        .filter(|next| next > now)
+                        .or_else(|| now.checked_add(GROOVE_REPEAT[1]))
                 };
-                state.held = Some(Held { due: next, ..held });
+                state.held = next.map(|due| Held { due, ..held });
                 if let Some(next) = next {
                     shell.request_redraw_at(next);
                 }
@@ -1192,12 +1194,16 @@ where
         let qt = self.look().is_some_and(|look| look.qt);
         // A theme switched to one that states no interaction leaves no
         // focus, as the slider takes none there ([`Self::operate`]).
+        // Nor does it keep a press held on the groove, whose release iced's
+        // own slider would not see.
         if !qt {
             state.focus.unfocus();
+            state.held = None;
         }
         if !self.enabled {
             state.focus.unfocus();
             state.dragging = false;
+            state.held = None;
         } else if !shell.is_event_captured() {
             if qt {
                 self.qt_update(state, &geometry, event, cursor, shell);

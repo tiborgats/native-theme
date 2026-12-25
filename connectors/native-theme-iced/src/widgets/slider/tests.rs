@@ -1055,13 +1055,17 @@ fn a_held_press_on_the_groove_repeats_as_k1033_reads() -> TestResult {
     let b = bounds(&window).ok_or("no slider")?;
     // At 190 along, the value 90 under the pointer.
     let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+    let before = Instant::now();
     let _ = window.event(button(Left, true), at);
+    let after = Instant::now();
     assert_eq!(seen.get(), 60.0, "the press's own page step");
-    let start = Instant::now();
-    let first = window.frame(start, at);
-    assert_eq!(
-        first.asked,
-        window::RedrawRequest::At(start + Duration::from_millis(500)),
+    let half = Duration::from_millis(500);
+    let start = match window.frame(before, at).asked {
+        window::RedrawRequest::At(due) => due - half,
+        other => return Err(format!("the first repeat asked {other:?}").into()),
+    };
+    assert!(
+        before <= start && start <= after,
         "the first repeat asked for 500 ms after the press"
     );
     for (ms, want) in [
@@ -1086,12 +1090,50 @@ fn a_held_press_on_the_groove_repeats_as_k1033_reads() -> TestResult {
     seen.set(50.0);
     let mut window = Window::new(framed(build()?), WIDE)?;
     let _ = window.event(button(Left, true), at);
-    let _ = window.frame(start, at);
-    let _ = window.frame(start + Duration::from_millis(500), at);
+    let start = Instant::now();
+    let _ = window.frame(start + half, at);
     assert_eq!(seen.get(), 70.0);
     let _ = window.event(button(Left, false), at);
     let _ = window.frame(start + Duration::from_millis(550), at);
     assert_eq!(seen.get(), 70.0, "the release stops the repeat");
+    Ok(())
+}
+
+/// A press held on the groove whose release comes while the slider is
+/// disabled, or while the theme states no `QSlider` (adwaita), repeats no
+/// more once it is enabled again or the theme switched back: a frame past
+/// 500 ms after the press leaves the value as the press left it.
+#[test]
+fn a_held_press_released_while_disabled_or_unthemed_repeats_no_more() -> TestResult {
+    use mouse::Button::Left;
+    let kde = kde();
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let seen = Rc::new(Cell::new(50.0));
+    let build = |r: &ResolvedTheme, enabled: bool| -> Mapped<Ours> {
+        let into = Rc::clone(&seen);
+        Ok(Slider::new(r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+            .id(ID)
+            .page_step(10.0_f32)
+            .enabled(enabled))
+    };
+    for (between, what) in [((&kde, false), "disabled"), ((&adwaita, true), "adwaita")] {
+        seen.set(50.0);
+        let mut window = Window::new(framed(build(&kde, true)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+        let _ = window.event(button(Left, true), at);
+        let start = Instant::now();
+        assert_eq!(seen.get(), 60.0, "{what}: the press's own page step");
+        window.rebuild(framed(build(between.0, between.1)?));
+        let _ = window.event(button(Left, false), at);
+        window.rebuild(framed(build(&kde, true)?));
+        let _ = window.frame(start + Duration::from_millis(501), at);
+        assert_eq!(
+            seen.get(),
+            60.0,
+            "{what}: the press repeated after its release"
+        );
+    }
     Ok(())
 }
 

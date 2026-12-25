@@ -1,7 +1,11 @@
 //! The direction flag Qt draws on the caret in a line of both directions
 //! (`caret.direction_mark` [`CaretDirectionMark::QtFlag`], kde-more.md
 //! K808): one caret at every position, standing where the text before it
-//! ends, a flag at its top pointing the way that text runs.
+//! ends, a flag at its top pointing against the paragraph's direction only
+//! where the characters on both sides of the caret are resolved against
+//! it, else the paragraph's way, at the text's end the way of the text
+//! before it (K1031, [`points_left`]); a wrapped paragraph is flagged as
+//! on one line.
 
 use std::any::Any;
 
@@ -172,10 +176,10 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
         })
     };
     // At the end of the last character before the caret that is laid: a
-    // caret after the space a line wraps at stands on that line, as Qt's
-    // at the end of K1031's line 2 (position 30); cosmic-text lays no
-    // glyph for that space, so the caret stands where the text before it
-    // ends, short of Qt's by the space (not measured).
+    // caret after the space a line wraps at stands on that line, past that
+    // space, as Qt's at the end of K1031's line 2 (position 30, x 112);
+    // cosmic-text lays no glyph for that space, so the caret stands where
+    // the text before it ends, moved by the space's advance ([`unlaid`]).
     let (target, (ours, glyph), after) = match before {
         Some(_) => (line.get(..column)?.char_indices().rev())
             .find_map(|(at, _)| laid(at).map(|found| (at, found, true)))?,
@@ -183,11 +187,45 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
     };
     let stands_left = rtl_of(target)?;
     let iced = iced_line(&runs, column, iced_x)?;
+    let past = unlaid(line, &runs, target, column, rtl_of);
     Some(LineFlag {
-        x: edge(glyph, after, stands_left),
+        x: edge(glyph, after, stands_left) + past,
         left,
         below: runs.get(ours)?.line_top - runs.get(iced)?.line_top,
     })
+}
+
+/// How far the characters of `line` after byte `target`, the last one
+/// before the caret at byte `column` that is laid, and before the caret
+/// move it: the spaces a line wraps at, which cosmic-text lays no glyph
+/// for, each by the advance of a glyph of the same character laid in
+/// `runs` (the space between two words of the line), towards the right
+/// where it is resolved left to right (`rtl_of`), else towards the left.
+/// Where a character has no such glyph, it and those after it move the
+/// caret no further: its advance is not known.
+fn unlaid(
+    line: &str,
+    runs: &[graphics::cosmic_text::LayoutRun<'_>],
+    target: usize,
+    column: usize,
+    rtl_of: impl Fn(usize) -> Option<bool>,
+) -> f32 {
+    let skipped = (line.get(..column).into_iter())
+        .flat_map(str::char_indices)
+        .filter(|&(at, _)| at > target);
+    let mut past = 0.0;
+    for (at, character) in skipped {
+        let mut buffer = [0; 4];
+        let shown: &str = character.encode_utf8(&mut buffer);
+        let advance = (runs.iter().flat_map(|run| run.glyphs.iter()))
+            .find(|glyph| line.get(glyph.start..glyph.end) == Some(shown))
+            .map(|glyph| glyph.w);
+        let (Some(advance), Some(rtl)) = (advance, rtl_of(at)) else {
+            break;
+        };
+        past += if rtl { -advance } else { advance };
+    }
+    past
 }
 
 /// Whether a caret's flag points left (kde-more.md K1031): against the

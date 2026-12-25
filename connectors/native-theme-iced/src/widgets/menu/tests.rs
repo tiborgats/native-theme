@@ -1462,6 +1462,54 @@ fn the_bars_padding_gap_and_menu_place_are_the_themes() -> TestResult {
     Ok(())
 }
 
+/// Review 54, S2: the bar draws its stroke on each side the theme states,
+/// inside it: adwaita's 1 px line of `menu_bar.bar(NONE)` on the bar's
+/// bottom row, over its fill (GN-48), the row above it the fill alone, and
+/// no line on its top row; the enabled bar and the disabled one alike.
+#[test]
+fn the_bar_draws_its_stated_line_along_the_bottom() -> TestResult {
+    use crate::widgets::drop_down::tests::{near as close, over};
+    use crate::widgets::text_field::tests::Swatch;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    for state in [WidgetState::NONE, WidgetState::DISABLED] {
+        let part = r.menu_bar.bar(state);
+        let native_theme::Stroke::Complex(sides) = &part.stroke else {
+            return Err(format!("{state:?}: no line on one side: {:?}", part.stroke).into());
+        };
+        let native_theme::Paint::Solid(line) = sides.bottom.paint else {
+            return Err(format!("{state:?}: no line colour: {sides:?}").into());
+        };
+        assert_eq!(sides.bottom.width, 1.0, "{state:?}");
+        assert_eq!(sides.top.width, 0.0, "{state:?}");
+        let fill = crate::fill_of(&part, "fill")?.ok_or("no bar fill")?;
+        let element = if state == WidgetState::DISABLED {
+            bar_disabled(&r, vec![El::new(Swatch(16.0))])?
+        } else {
+            bar(&r, vec![(title("File"), file_rows(&r))])?
+        };
+        let mut window = Window::new(framed(element, None), SIZE)?;
+        let shown = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        let x = (shown.x + shown.width - 2.0) as u32;
+        let foot = (shown.y + shown.height) as u32;
+        let under = over(Color::WHITE, fill);
+        let lined = over(under, crate::to_color(line));
+        for (y, want, what) in [
+            (foot - 1, lined, "the bottom row"),
+            (foot - 2, under, "the row above it"),
+            (shown.y as u32, under, "the top row"),
+        ] {
+            let got = window.pixel(&pixels, 1.0, x, y);
+            assert!(close(got, want, 1.0), "{state:?}, {what}: {got:?}");
+        }
+    }
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn at rest in the title's own label colour (kde-breeze's
 /// `menu_bar.item_label` at rest, #232629, K809), and where a theme states

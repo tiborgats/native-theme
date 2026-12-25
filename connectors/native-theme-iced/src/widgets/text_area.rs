@@ -16,7 +16,7 @@ use iced_core::{
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
-use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
+use native_theme::{CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
 use super::caret_flag::{LineFlag, draw_flag, line_caret_flag};
@@ -278,20 +278,17 @@ struct State {
 }
 
 /// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
-/// cursor's place, its line's text, the text box's width, iced's caret's
-/// offset from its visual line's start, the theme's
-/// `caret.direction_mark`, and the text's size and line height. The font
-/// is not kept: a new area, built under another theme or font, clears it
-/// ([`TextArea::diff`]).
+/// cursor's place, its line's text, the text box's width and iced's
+/// caret's offset from its visual line's start. The theme's
+/// `caret.direction_mark`, the font, and the text's size and line height
+/// are not kept: a new area, built under another theme, font or size,
+/// clears it ([`TextArea::diff`]).
 #[derive(Clone, Debug, PartialEq)]
 struct Flagged {
     position: Position,
     line: String,
     width: f32,
     iced_x: f32,
-    mark: Option<CaretDirectionMark>,
-    size: Pixels,
-    line_height: text::LineHeight,
     flag: Option<LineFlag>,
 }
 
@@ -546,7 +543,7 @@ where
     /// own lies ([`line_caret_flag`]): the caret's line laid in the
     /// editor's font, size, line height and width, shaped and wrapped as
     /// iced lays the editor's text; `laid` where it was laid for the same
-    /// place, line, width, iced's caret, mark, size and line height.
+    /// place, line, width and iced's caret.
     fn flag(
         &self,
         renderer: &Renderer,
@@ -564,9 +561,6 @@ where
             && laid.width == text_box.width
             && laid.iced_x == iced_x
             && laid.line == line
-            && laid.mark == mark
-            && laid.size == size
-            && laid.line_height == self.line_height
         {
             return laid.clone();
         }
@@ -588,9 +582,6 @@ where
             line,
             width: text_box.width,
             iced_x,
-            mark,
-            size,
-            line_height: self.line_height,
             flag,
         }
     }
