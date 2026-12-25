@@ -86,6 +86,20 @@ impl Room {
                 .saturating_add(egui::Margin::from(free.max(0.0)).right);
         } else if let Some(line) = line {
             least.y = least.y.max(line + margin.sum().y);
+            // the text egui would make shrink, as it picks it (`ContainerAtom::measure`), which
+            // it can no longer find once laid by a closure
+            if ui.wrap_mode() != egui::TextWrapMode::Extend
+                && !atoms.any_shrink()
+                && let Some(first) = atoms
+                    .iter_mut()
+                    .find(|atom| matches!(atom.kind, egui::AtomKind::Text(_)))
+            {
+                first.shrink = true;
+            }
+            atoms.map_kind(|kind| match kind {
+                egui::AtomKind::Text(text) => in_line(text, line),
+                kind => kind,
+            });
         }
         atoms.push_left(egui::Atom::custom(
             egui::IdSalt::new("contained indicator"),
@@ -100,6 +114,34 @@ impl Room {
         let layout = egui::WidgetAtom::new(atoms).sense(egui::Sense::click());
         style.apply(layout).show(ui).response
     }
+}
+
+/// `text` laid as egui lays a text atom, its row as high as `line`, the stated line, where it
+/// takes one row: egui lays a row's height on whole device pixels (`epaint-0.38.0`
+/// `text/text_layout.rs`, `galley_from_rows`), which below 1 makes it taller than its line,
+/// where Qt keeps the control its logical height at every scale (kde-more.md K718: a check box
+/// 22 high at 1 to 0.5). A text of several rows is laid as egui lays it.
+fn in_line<'a>(text: egui::WidgetText, line: f32) -> egui::AtomKind<'a> {
+    egui::AtomKind::closure(move |ui, args| {
+        let egui::IntoSizedResult {
+            intrinsic_size,
+            sized,
+        } = egui::AtomKind::Text(text).into_sized(ui, args);
+        match sized {
+            egui::SizedAtomKind::Text(mut galley) if galley.rows.len() == 1 => {
+                let laid = std::sync::Arc::make_mut(&mut galley);
+                laid.rect.max.y = laid.rect.min.y + line;
+                egui::IntoSizedResult {
+                    intrinsic_size: egui::vec2(intrinsic_size.x, line),
+                    sized: egui::SizedAtomKind::Text(galley),
+                }
+            }
+            sized => egui::IntoSizedResult {
+                intrinsic_size,
+                sized,
+            },
+        }
+    })
 }
 
 /// The indicator `rect`, centred in `control`, a whole number of points below its top, an odd one
