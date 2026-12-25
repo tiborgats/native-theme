@@ -5398,6 +5398,11 @@ fn snapshot_colour_homes() -> Result<(Vec<String>, Vec<String>), Box<dyn std::er
             let Some(fields) = value.as_object() else {
                 continue;
             };
+            // the window's chrome is the window manager's: no widget of the crate reads a
+            // `window.*` part (egui draws no title bar), and no patch states one
+            if widget == "window" {
+                continue;
+            }
             let ruled = fields.values().any(|v| v.get("base").is_some());
             if !ruled {
                 colour_leaves(widget, value, &mut globals);

@@ -12522,8 +12522,9 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
 }
 
 /// E3 (issue #4's leftovers): the menu bar is filled with the installed 0.8.0 theme's
-/// `menu_bar.bar(NONE).fill` (`chrome::menu_panel`; kde-breeze light #dee0e2, Breeze's tools
-/// area, docs/platform-facts.md §2.13), not the window's, and the title of the open menu takes
+/// `menu_bar.bar(NONE).fill` (`chrome::menu_panel`); kde-breeze's bar paints none (K971), and
+/// the window's tools area shows through it, `window.tools_area`'s fill (light #dee0e2, Breeze's
+/// tools area, docs/platform-facts.md §2.13), not the window's; the title of the open menu takes
 /// the bar's open fill (`menu_bar.item(OPEN).fill`) with the pointer off it, where
 /// `chrome::menu_bar` swaps `widgets.open` in; a closed title is not so filled. Under
 /// kde-breeze with the bar's fill patched to magenta, which the unpatched
@@ -12574,7 +12575,7 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
         assert!(
             rects
                 .iter()
-                .any(|r| near_rect(r.rect, bar) && r.fill == want),
+                .any(|r| r.rect.contains(bar.center()) && r.fill == want),
             "the menu bar's fill {want:?} at {bar:?}"
         );
         let filled = |id: &str| {
@@ -12596,8 +12597,13 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
         .atlas
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
-    let fill =
-        drawn_fill(&r.menu_bar.bar(WidgetState::NONE)).ok_or("kde-breeze states no bar fill")?;
+    assert_eq!(
+        drawn_fill(&r.menu_bar.bar(WidgetState::NONE)),
+        Some(egui::Color32::TRANSPARENT),
+        "kde-breeze's menu bar paints no fill (K971)"
+    );
+    let fill = drawn_fill(&r.window.tools_area(native_theme::WindowState::default()))
+        .ok_or("kde-breeze states no tools area fill")?;
     assert_eq!(fill, egui::Color32::from_rgb(0xde, 0xe0, 0xe2));
     assert_ne!(
         fill,

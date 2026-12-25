@@ -7651,3 +7651,36 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
     }
     Ok(())
 }
+
+/// Datums-decision §16.4 (K971): kde-breeze's tool bar states `Paint::None`, so a tool bar laid
+/// at the window's foot in the tool bar's frame (`Surface::Panel(Top)`) draws no fill and no line
+/// at its top edge, light and dark, active and inactive; what shows through it is the window's
+/// ground, the base style's `panel_fill`, #eff0f1 / #202326.
+#[test]
+fn a_bottom_tool_bar_shows_the_windows_ground_and_no_line() -> TestResult {
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let bar = Surface::Panel(crate::PanelSide::Top);
+    for (theme, ground) in [
+        (
+            egui::Theme::Light,
+            egui::Color32::from_rgb(0xef, 0xf0, 0xf1),
+        ),
+        (egui::Theme::Dark, egui::Color32::from_rgb(0x20, 0x23, 0x26)),
+    ] {
+        for active in [true, false] {
+            let scheme = atlas.scheme_in(theme, active);
+            let frame = scheme.frame(bar);
+            let at = format!("{theme:?}, active {active}");
+            assert_eq!(frame.fill, egui::Color32::TRANSPARENT, "{at}: no fill");
+            assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
+            assert!(scheme.separator_line(bar), "{at}");
+            let cell = scheme.cell(Role::Toolbar, RoleVariant::Normal);
+            assert_eq!(
+                cell.visuals.widgets.noninteractive.bg_stroke.width, 0.0,
+                "{at}: no separator line at its edge"
+            );
+            assert_eq!(scheme.base.visuals.panel_fill, ground, "{at}: the ground");
+        }
+    }
+    Ok(())
+}

@@ -4,6 +4,8 @@
 
 One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; the 0.7.2 leaf the row described before the 0.8.0 cut beside it, a label. A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \[surface\] a `Frame`'s; (of `leaf`) the leaf whose value it carries, on a row of two.
 
+The window manager draws the title bar: `ThemeContext::decoration_direction` and `window.window_icon_rule` are not read (an `egui::Window` is an in-app window, not the window manager's title bar).
+
 ## Totals
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
