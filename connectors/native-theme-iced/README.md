@@ -1092,7 +1092,8 @@ let controls: Column<'_, Message> = column![
   on whole device rows, a part's sides that lie between two physical pixels
   on the nearest one, a mark's and an icon's square drawn as pixels on
   whole device pixels, and the arrows with Qt's pen (kde-more.md K215, K252,
-  K388, K389, K409, K751, K160). Where the rule is `None` (every other
+  K388, K389, K409, K751, K160; at 0.7 a far edge on a decimal half is not
+  stated, K409, and none is claimed). Where the rule is `None` (every other
   preset), and under `window_scale` and `window_scale_at`, which state none,
   iced draws them its own way: no Qt pixel.
 

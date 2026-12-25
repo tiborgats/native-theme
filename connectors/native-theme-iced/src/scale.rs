@@ -337,10 +337,13 @@ pub(crate) fn window_length(length: f32, scale: f32) -> f32 {
 
 /// A widget's device span along one axis at `scale` below 1, as KDE lays a
 /// child widget there (rule CHILD, the ruling on scales below 1, part 2,
-/// sections 1 and 4; probe P21f, 768 of 768 readings): from the device
-/// pixel r(s × `at`) to r(fma(s, `length`, s × `at`)), that end not in it,
-/// `at` and `length` logical from the window's origin, s the stated decimal
-/// ([`device_scale`]), halves away from zero.
+/// sections 1 and 4; kde-more.md K409): from the device pixel r(s × `at`)
+/// to r(fma(s, `length`, s × `at`)), that end not in it, `at` and `length`
+/// logical from the window's origin, s the stated decimal
+/// ([`device_scale`]), halves away from zero. Where s × (`at` + `length`)
+/// is a decimal half at 0.7 (x 12, 13 wide) the far edge is not stated:
+/// the fused sum is one Qt build's, the unfused another's (K409, K423), and
+/// this crate's end there is the fused one, claimed by no test.
 pub(crate) fn span(at: f32, length: f32, scale: f32) -> (f64, f64) {
     let s = device_scale(scale);
     let first = s * f64::from(at);

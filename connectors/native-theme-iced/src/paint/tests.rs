@@ -5344,8 +5344,8 @@ pub(crate) fn both_renderers() -> &'static [&'static str] {
 }
 
 /// The scales and boxes a ground is checked on below 1: whole boxes at
-/// 0.9, 0.75, 0.6 and 0.5, and at 0.7 the box at x and y 12, 13 wide and
-/// high, whose span ends on a tie KDE's arithmetic rounds down (8..17).
+/// 0.9, 0.75, 0.7, 0.6 and 0.5, none of whose edges falls on a decimal
+/// half at 0.7, where the far edge is not stated (kde-more.md K409).
 pub(crate) const SPAN_CASES: [(f32, Rectangle); 5] = [
     (
         0.9,
@@ -5386,10 +5386,10 @@ pub(crate) const SPAN_CASES: [(f32, Rectangle); 5] = [
     (
         0.7,
         Rectangle {
-            x: 12.0,
-            y: 12.0,
-            width: 13.0,
-            height: 13.0,
+            x: 10.0,
+            y: 10.0,
+            width: 50.0,
+            height: 30.0,
         },
     ),
 ];
@@ -5544,8 +5544,8 @@ fn draw_from(
 /// their device span, as every part the painter draws (rule CHILD; the
 /// ruling on B2, section 4.1), each drawn through its widget: the fill
 /// under [`crate::widgets::pane_grid_lines`]'s grid (one pane, with no
-/// `Content::style`) on the box, under kde-breeze, at 0.9, 0.75, 0.6 and
-/// 0.5 on whole boxes and at 0.7 on the box at x 12, 13 wide (8..17); from
+/// `Content::style`) on the box, under kde-breeze, at the five
+/// [`SPAN_CASES`]; from
 /// each box's corner the track of adwaita's [`crate::widgets::Segmented`]
 /// (no gap between its segments) of one label the box's size, on the box
 /// it lays out, and kde-breeze's [`crate::radio`]'s dot, selected, read
@@ -5711,12 +5711,10 @@ pub(crate) fn spans(bounds: Rectangle, scale: f32) -> ((usize, usize), (usize, u
 /// (`container::draw_background`, which `Container::draw` calls on its
 /// layout's bounds) under [`crate::styles::pane`] (the window's fill;
 /// kde-breeze's tool bar states none, K971) fills on wgpu, with
-/// iced's `crisp` on, exactly the span at 0.9, 0.75, 0.6 and 0.5, and at
-/// 0.7 on the box at x 12, 13 wide, column 17 too, where KDE's span ends
-/// at 17; on tiny-skia, at 0.75 on x 10, device column 7 is a blend,
-/// neither the ground nor the fill. The same part, drawn by the
-/// painter as [`part_box`] draws it, lies on the span at all five on both
-/// renderers.
+/// iced's `crisp` on, exactly the span at the five [`SPAN_CASES`]; on
+/// tiny-skia, at 0.75 on x 10, device column 7 is a blend, neither the
+/// ground nor the fill. The same part, drawn by the painter as
+/// [`part_box`] draws it, lies on the span at all five on both renderers.
 #[test]
 fn a_container_styles_ground_lies_where_iced_puts_its_quad() -> Result<(), String> {
     use native_theme::{Preset, ThemeContext};
@@ -5756,12 +5754,7 @@ fn a_container_styles_ground_lies_where_iced_puts_its_quad() -> Result<(), Strin
                 wrong.push(format!("{name} {scale}: the painter's"));
             }
             if name == "wgpu" {
-                let expected = if scale == 0.7 {
-                    ((xs.0, xs.1 + 1), (ys.0, ys.1 + 1))
-                } else {
-                    (xs, ys)
-                };
-                if (iced_own.xs, iced_own.ys) != (Some(expected.0), Some(expected.1)) {
+                if (iced_own.xs, iced_own.ys) != (Some(xs), Some(ys)) {
                     wrong.push(format!("{name} {scale}: iced's container"));
                 }
             } else if scale == 0.75 {
@@ -5836,7 +5829,7 @@ fn whole_canvas(
 /// Below scale 1 a fading square part lies on the device span of the
 /// widget its painter states, as its fill at rest does (rule CHILD,
 /// [`crate::scale::span`]; the ruling on B2 below scale 1, section 3.3): at
-/// 0.9, 0.75, 0.6, 0.5 and at 0.7 on the box at 12, 13 wide (span 8..17), a
+/// the five [`SPAN_CASES`], a
 /// part whose sides lie across device pixels, drawn by [`paint_part`] at
 /// half its opacity, leaves every pixel round the span, three deep, as the
 /// ground was and paints the middle of each of the span's edges, on both
@@ -5848,15 +5841,11 @@ fn below_one_a_fading_square_part_lies_on_its_span() -> Result<(), String> {
     for &backend in both_renderers() {
         for (scale, whole) in SPAN_CASES {
             // Its right and bottom sides a tenth past whole logical pixels,
-            // across a device pixel the span leaves out, but on the tie.
-            let bounds = if scale == 0.7 {
-                whole
-            } else {
-                Rectangle {
-                    width: whole.width + 0.1,
-                    height: whole.height + 0.1,
-                    ..whole
-                }
+            // across a device pixel the span leaves out.
+            let bounds = Rectangle {
+                width: whole.width + 0.1,
+                height: whole.height + 0.1,
+                ..whole
             };
             for (name, look) in &looks {
                 let (rgba, _) = whole_canvas(backend, scale, 0.5, bounds, look)?;
