@@ -600,6 +600,46 @@ fn focused_shot(
     Ok(window.shot(scale))
 }
 
+/// K957: Tab into a field of a theme stating `input.interaction`
+/// `QLineEdit` (kde-breeze) selects all its text; Shift+Tab, which K957 did
+/// not read, a press before the focus, and a theme stating no interaction
+/// (adwaita) leave iced's caret at the end.
+#[test]
+fn tab_into_a_qt_field_selects_all_its_text() -> TestResult {
+    use iced_core::widget::operation::focusable;
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let value = Value::new("abc");
+    let all = cursor::State::Selection { start: 0, end: 3 };
+    let end = cursor::State::Index(3);
+    let tab = |shift: bool| {
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(keyboard::key::Named::Tab),
+            None,
+            false,
+            if shift {
+                keyboard::Modifiers::SHIFT
+            } else {
+                keyboard::Modifiers::default()
+            },
+        )
+    };
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    for (r, before, want, what) in [
+        (kde(), tab(false), all, "Tab, QLineEdit"),
+        (kde(), tab(true), end, "Shift+Tab"),
+        (kde(), press, end, "a press, then the focus by code"),
+        (adwaita, tab(false), end, "Tab, no interaction stated"),
+    ] {
+        let mut window = Window::new(ours(&r, "abc", |f| f)?, SIZE)?;
+        let _ = window.event(before, mouse::Cursor::Unavailable);
+        window.operate_chained(focusable::focus_next());
+        let (focused, cursor) = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+        assert!(focused, "{what}: focused");
+        assert_eq!(cursor.state(&value), want, "{what}");
+    }
+    Ok(())
+}
+
 /// Escape with the focus in the field, its caret at 3 or characters 2 to 7
 /// selected: the key goes on to the parent, and the focus, the text, the
 /// caret and the selection stay, after one press and after a second, as
