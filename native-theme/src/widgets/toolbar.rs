@@ -7,6 +7,59 @@ use crate::layout::WholePixelCentring;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// How a tool bar lays its handle, the items that do not fit and a button's
+/// menu arrow ([`ToolbarWidget::layout`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ToolbarLayout {
+    /// Qt's `QToolBar` and its `QToolButton`s, as KDE runs them (Qt 6.12.1,
+    /// Breeze 6.8.4; kde-more.md K821, probe Q37, light and dark, scale 1):
+    ///
+    /// * **The handle**: a movable bar shows
+    ///   [`handle`](ToolbarWidget::handle) at its leading end and its items
+    ///   after it.
+    /// * **The overflow**: where the items do not fit,
+    ///   [`extension_button`](ToolbarWidget::extension_button) stands at the
+    ///   bar's trailing end. Its
+    ///   [`extension_arrow`](ToolbarWidget::extension_arrow) is the style's
+    ///   own horizontal extension icon, not a theme icon, drawn at the bar's
+    ///   icon size at 3 from the button's leading edge and 6 from its top: a
+    ///   chevron about 2 thick toward the trailing side, mirrored from right
+    ///   to left (K1016, light and dark at 1, 1.25 and 2). In a main
+    ///   window a press checks the button and the bar grows to a second row
+    ///   holding the items that did not fit, and a second press takes it
+    ///   back; on a bar alone a press opens a menu of those items, the button
+    ///   not checked (K1002).
+    /// * **A menu button**: the application's popup mode decides (Qt's
+    ///   `QToolButton::popupMode`, the application's data): a menu-button
+    ///   popup widens the button by
+    ///   [`menu_arrow_room`](ToolbarWidget::menu_arrow_room), a delayed popup
+    ///   draws a small arrow inside the button at its bottom right, an
+    ///   instant popup and none draw no arrow. Measured (K1003, K1004, light
+    ///   and dark at 1, light at 2, the same logical points at 2): a delayed
+    ///   popup's arrow is an open chevron 4 wide and 2 deep pointing down, its
+    ///   apex 6.5 from the button's right edge and 4.5 from its bottom; a
+    ///   menu-button popup's is one 9 wide and 4.5 deep, its apex 10 from the
+    ///   right edge and 3 below the middle, beside a line at 18.5 from the
+    ///   right edge, in the hover line's colour hovered and pressed. Both are
+    ///   drawn with a pen of 1.001, square caps, mitred, in a tool bar
+    ///   #3f4245 / #dcdddd, disabled #9ea1a3 / #636568, which neither the
+    ///   hover nor a press changes. The whole button shows the hover, wherever the pointer is
+    ///   on it; a press on its arrow part opens the menu directly below the
+    ///   button, from its left edge, the button not drawn pressed, and a press
+    ///   on its main part draws the whole button pressed.
+    ///
+    /// Not measured: the arrows' colour in a background window; when a
+    /// delayed popup opens (probe Q46).
+    QToolBar,
+}
+
 /// A toolbar and its buttons. The bar's least height is `bar.min_size[1]`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -41,11 +94,22 @@ pub struct ToolbarWidget {
     /// 13.5 pt the icon button at y 7 in the row of 37 (kde-more.md K266, at
     /// scales 1 and 2, light). Not measured: fractional scales.
     pub item_centring: Option<WholePixelCentring>,
+    /// How the bar lays its handle, the items that do not fit and a
+    /// button's menu arrow; `None` where no source states it (the toolkit's
+    /// own).
+    pub layout: Option<ToolbarLayout>,
+    /// The width a button whose menu opens from a part of its own (a
+    /// menu-button popup) adds for that part and its arrow, in logical
+    /// pixels; `None` where no source states it.
+    pub menu_arrow_room: Option<f32>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
     pub(crate) button_icon: IconRules,
     pub(crate) separator: PartRules,
+    pub(crate) handle: PartRules,
+    pub(crate) extension_button: PartRules,
+    pub(crate) extension_arrow: IconRules,
 }
 
 /// The parts of a toolbar for one query.
@@ -62,6 +126,12 @@ pub struct ToolbarParts {
     pub button_icon: IconStyle,
     /// The line between groups of items.
     pub separator: PartStyle,
+    /// A movable bar's handle.
+    pub handle: PartStyle,
+    /// The button that holds the items that do not fit.
+    pub extension_button: PartStyle,
+    /// The extension button's arrow.
+    pub extension_arrow: IconStyle,
 }
 
 impl ToolbarWidget {
@@ -81,11 +151,16 @@ impl ToolbarWidget {
             button_takes_focus: None,
             button_label_spaces: None,
             item_centring: None,
+            layout: None,
+            menu_arrow_room: None,
             bar,
             button,
             button_label,
             button_icon,
             separator,
+            handle: unstated_part(),
+            extension_button: unstated_part(),
+            extension_arrow: unstated_icon(),
         }
     }
 
@@ -145,6 +220,31 @@ impl ToolbarWidget {
         self.separator.eval(&query.into())
     }
 
+    /// The style for `query` of a movable bar's handle
+    /// ([`ToolbarLayout`]): its box, `min_size[0]` and `max_size[0]` its
+    /// width, as high as the bar's items; its `margin` the room before it and
+    /// after it, its two lines the leading and trailing sides of its
+    /// `stroke`.
+    #[must_use]
+    pub fn handle(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.handle.eval(&query.into())
+    }
+
+    /// The style for `query` of the button that holds the items that do not
+    /// fit ([`ToolbarLayout`]): its box, `min_size[0]` and `max_size[0]` its
+    /// width, as high as the bar's items.
+    #[must_use]
+    pub fn extension_button(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.extension_button.eval(&query.into())
+    }
+
+    /// The style for `query` of the extension button's arrow, asked with the
+    /// button's flags.
+    #[must_use]
+    pub fn extension_arrow(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.extension_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ToolbarParts {
@@ -155,6 +255,9 @@ impl ToolbarWidget {
             button_label: self.button_label.eval(&query),
             button_icon: self.button_icon.eval(&query),
             separator: self.separator.eval(&query),
+            handle: self.handle.eval(&query),
+            extension_button: self.extension_button.eval(&query),
+            extension_arrow: self.extension_arrow.eval(&query),
         }
     }
 
@@ -167,6 +270,12 @@ impl ToolbarWidget {
             ("toolbar.button_label", self.button_label.dead_rules()),
             ("toolbar.button_icon", self.button_icon.dead_rules()),
             ("toolbar.separator", self.separator.dead_rules()),
+            ("toolbar.handle", self.handle.dead_rules()),
+            (
+                "toolbar.extension_button",
+                self.extension_button.dead_rules(),
+            ),
+            ("toolbar.extension_arrow", self.extension_arrow.dead_rules()),
         ]
     }
 }

@@ -278,6 +278,8 @@ fn list_getters_evaluate_their_rule_sets() {
             assert_eq!(list.item_icon(query), IconStyle::default());
             assert_eq!(list.header_rest(query), PartStyle::default());
             assert_eq!(list.item_focus(query), PartStyle::default());
+            assert_eq!(list.item_check(query), PartStyle::default());
+            assert_eq!(list.drop_indicator(query), PartStyle::default());
             assert_eq!(
                 list.parts(query),
                 ListParts {
@@ -292,6 +294,8 @@ fn list_getters_evaluate_their_rule_sets() {
                     item_icon: list.item_icon(query),
                     header_rest: list.header_rest(query),
                     item_focus: list.item_focus(query),
+                    item_check: list.item_check(query),
+                    drop_indicator: list.drop_indicator(query),
                 }
             );
         }

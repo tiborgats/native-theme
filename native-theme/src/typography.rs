@@ -220,12 +220,59 @@ pub enum TextMetrics {
     ///   the bounding width and not the advance in 112 of 112 per scheme and
     ///   scale). With rows the placeholder's bounding width counts beside the
     ///   widest row's, and there is no floor of 7 × "x" (K763).
+    /// * **The line boxes** of a text of several lines lie a whole logical
+    ///   pixel apart, each line [`TextStyle::line_height`] high and
+    ///   [`TextStyle::line_gap`] below the one before
+    ///   ([`line_advance`](Self::line_advance); K991: 18 for Noto Sans 10,
+    ///   whose `QFontMetricsF` height is 17.6875, in a `QLabel` and a
+    ///   `QPlainTextEdit`; K992: the same in Qt Quick, a `Label`'s
+    ///   `contentHeight` 54 for three lines). Each line's glyphs are snapped
+    ///   to whole device rows on their own: the line's top on the device row
+    ///   [`line_device_row`](Self::line_device_row) gives, so at 1.25 the
+    ///   lines of 18 lie 22 and 23 device rows apart, by where the text
+    ///   starts, at 1.5 27 (K991: the ink tops of every line one darkness
+    ///   profile, none at a fractional place; K992 alike).
     ///
     /// The rule does not hold under full hinting, under which Qt rounds each
     /// advance to a whole pixel (K251). Not measured: other scales, faces
     /// outside K251's and K257's sets (a face with variation axes only at
-    /// its default instance, K323), and Qt Quick's text.
+    /// its default instance, K323), and Qt Quick's text but its line boxes
+    /// (K992); the line boxes in other fonts and sizes, and at scales other
+    /// than 1, 1.25 and 1.5.
     QtFontMetrics,
+}
+
+impl TextMetrics {
+    /// The distance from one line's top to the next line's of a paragraph in
+    /// `style`, in logical pixels: its line height and its line gap, the
+    /// line height alone where `style` states no gap (kde-more.md K991,
+    /// K992).
+    #[must_use]
+    pub fn line_advance(self, style: &TextStyle) -> f32 {
+        match self {
+            Self::QtFontMetrics => style
+                .line_gap
+                .map_or(style.line_height, |gap| style.line_height + gap),
+        }
+    }
+
+    /// The device row on which line `index` (0 the first) of a paragraph
+    /// whose first line's top lies at logical `top` is drawn at the display
+    /// scale `scale`, each line `advance` below the one before
+    /// ([`line_advance`](Self::line_advance)): its logical top in device
+    /// pixels rounded to the nearest row, halves down the screen (kde-more.md
+    /// K991: a `QPlainTextEdit`'s blocks at 4, 22 and 40, their ink tops 23
+    /// and 22 rows apart at 1.25, 18 at 1 and 27 at 1.5, the half at 27.5
+    /// going down; K992: a Qt Quick label's ink 23 and 22 rows apart).
+    #[must_use]
+    pub fn line_device_row(self, top: f32, advance: f32, index: u32, scale: f32) -> f32 {
+        match self {
+            Self::QtFontMetrics => {
+                let logical = f64::from(top) + f64::from(index) * f64::from(advance);
+                (f64::from(scale) * logical + 0.5).floor() as f32
+            }
+        }
+    }
 }
 
 impl Typography {

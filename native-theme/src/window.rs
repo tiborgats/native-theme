@@ -152,7 +152,15 @@ pub enum ToolsAreaPlacement {
     /// * **Device rows.** Above scale 1 the line covers the device rows of
     ///   K721's rule R ([`HeaderLinePlacement`](crate::HeaderLinePlacement)):
     ///   at 2, rows 2F − 1 and 2F (K950: 59 and 60, 81 and 82), and the block
-    ///   covers device rows 0 to 2F + 1 (K950: 61, 83).
+    ///   covers device rows 0 to 2F + 1 (K950: 61, 83). With neither bar the
+    ///   line on row 0 is drawn with a pen of 2.002 and covers device rows 0
+    ///   and 1 at 2 (K950 as amended: a `QMainWindow` with neither bar, with a
+    ///   tool bar at the bottom or at the left, and a `QDialog`). At 1.25 and
+    ///   1.5, light and dark, the same rule: the line on one device row, or
+    ///   two (44 and 45 under a menu bar 30 high at 1.5), and the block to
+    ///   the row before `r(s (F + 1))`, `r` K721's rounding (38, 52 and 89 at
+    ///   1.25); on row 0 the line's pen is 1.001 × s and covers row 0 alone
+    ///   (K1016). [`line_device_rows`](Self::line_device_rows) gives them.
     /// * **Colours.** The same line in an active and an inactive window
     ///   (K951, kde.md B17).
     /// * **A `QDialog`** draws the same line at row 0 (K950); kde-breeze's
@@ -164,9 +172,9 @@ pub enum ToolsAreaPlacement {
     /// Under kde-breeze the bars state no fill, so the block and the line show
     /// through them.
     ///
-    /// Not measured: fractional scales and scales below 1; the device rows
-    /// at 2 with neither bar; two stacked top tool bars (B21's source reading
-    /// only); a Kirigami `ApplicationWindow`.
+    /// Not measured: other fractional scales and scales below 1; the dark
+    /// scheme at 2; two stacked top tool bars (B21's source reading only); a
+    /// Kirigami `ApplicationWindow`.
     QtMainWindow,
 }
 
@@ -192,6 +200,34 @@ impl ToolsAreaPlacement {
                 (Some(menu), None) => Some(menu),
                 (None, None) => None,
             },
+        }
+    }
+
+    /// The first and the last device row the tools area's line covers at
+    /// the display scale `scale`, `foot` being [`foot_row`](Self::foot_row)'s
+    /// row F (`None`: the line on row 0). On row F, the rows of K721's rule R:
+    /// those whose centre lies in `(s (F − 1/2), s (F + 1/2)]`, row F at 1, at
+    /// 2 rows 2F − 1 and 2F. On row 0, row 0 alone at 1, 1.25 and 1.5, rows 0
+    /// and 1 at 2. Measured at 1, 1.25, 1.5 and 2 (kde-more.md K950, as
+    /// amended 2026-12-25; K951; K1016): `None` at every other scale.
+    #[must_use]
+    pub fn line_device_rows(self, foot: Option<f32>, scale: f32) -> Option<[f32; 2]> {
+        match self {
+            Self::QtMainWindow => {
+                if ![1.0, 1.25, 1.5, 2.0].contains(&scale) {
+                    return None;
+                }
+                Some(match foot {
+                    None if scale == 2.0 => [0.0, 1.0],
+                    None => [0.0, 0.0],
+                    Some(row) => {
+                        let (scale, row) = (f64::from(scale), f64::from(row));
+                        let first = (scale * (row - 0.5) - 0.5).floor() + 1.0;
+                        let last = (scale * (row + 0.5) - 0.5).floor();
+                        [first as f32, last as f32]
+                    }
+                })
+            }
         }
     }
 }
@@ -820,6 +856,24 @@ mod tests {
         assert_eq!(placement.foot_row(None, Some(42.0)), Some(41.0));
         assert_eq!(placement.foot_row(Some(30.0), Some(42.0)), Some(71.0));
         assert_eq!(placement.foot_row(None, None), None);
+        // K950 (as amended), K951, K1016: the line's device rows at 1, 1.25, 1.5 and 2, a menu bar
+        // 30 high, a tool bar 42, both; none measured elsewhere
+        let rows = |foot, scale| placement.line_device_rows(foot, scale);
+        assert_eq!(rows(Some(30.0), 2.0), Some([59.0, 60.0]));
+        assert_eq!(rows(Some(41.0), 2.0), Some([81.0, 82.0]));
+        assert_eq!(rows(None, 2.0), Some([0.0, 1.0]));
+        assert_eq!(rows(Some(30.0), 1.0), Some([30.0, 30.0]));
+        assert_eq!(rows(None, 1.0), Some([0.0, 0.0]));
+        assert_eq!(rows(Some(30.0), 1.25), Some([37.0, 37.0]));
+        assert_eq!(rows(Some(41.0), 1.25), Some([51.0, 51.0]));
+        assert_eq!(rows(Some(71.0), 1.25), Some([88.0, 88.0]));
+        assert_eq!(rows(None, 1.25), Some([0.0, 0.0]));
+        assert_eq!(rows(Some(30.0), 1.5), Some([44.0, 45.0]));
+        assert_eq!(rows(Some(41.0), 1.5), Some([61.0, 61.0]));
+        assert_eq!(rows(Some(71.0), 1.5), Some([106.0, 106.0]));
+        assert_eq!(rows(None, 1.5), Some([0.0, 0.0]));
+        assert_eq!(rows(None, 1.75), None);
+        assert_eq!(rows(Some(30.0), 3.0), None);
     }
 
     /// A bar 0 high or less, or of no number, is no bar.

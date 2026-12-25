@@ -50,6 +50,7 @@ use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
 use crate::typography::MnemonicUnderline;
 use crate::typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering};
+use crate::window::{CaptionButtonKind, CaptionLayout};
 
 /// The theme's name where kdeglobals states no `[General] ColorScheme`, as
 /// the 0.7.2 reader names it (`kde::read_kde_ini`).
@@ -63,7 +64,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
 /// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them; and
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
-/// size ([`decoration_border_size`]); `breezerc` as KConfig cascades it
+/// size ([`decoration_border_size`]) and title bar layout
+/// ([`caption_layout`]); `breezerc` as KConfig cascades it
 /// (`kde::read_breezerc`), Breeze's animations and busy bars
 /// ([`breeze_style`]); the environment's session type and Qt's double-click
 /// distance ([`lay_environment`]); fontconfig's hint style for the UI
@@ -102,6 +104,9 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
         snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
         snapshot.overrides.kde_decoration_border_size = border_size;
+        let (layout, report) = caption_layout(&kwinrc);
+        snapshot.overrides.caption_layout = layout;
+        snapshot.overrides.diagnostics.extend(report);
     }
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
@@ -1383,6 +1388,69 @@ pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<
             .get(GROUP, "BorderSize")
             .map(|value| Arc::from(value.trim())),
     )
+}
+
+/// The source of the reports [`caption_layout`] makes.
+const KWINRC_SOURCE: &str = "kwinrc";
+
+/// The title bar's layout `kwinrc` states, `[org.kde.kdecoration2]`
+/// `ButtonsOnLeft` and `ButtonsOnRight`, each laid from its first letter to
+/// its last, the left string at the leading end (kde-more.md K986, K987:
+/// read under KWin with the keys set): `M` the window's icon, `I` minimise,
+/// `A` maximise, `X` close, a letter twice drawn twice; another capital
+/// letter and a small one draw nothing (K986: Q, Z, W, m, x) and are passed
+/// over; an empty string lays no buttons. `None` where neither key is
+/// written (the preset's layout, K986's unset keys). `_` (a space 18 wide),
+/// `F` and `B` (keep above and below) take room no [`CaptionButtonKind`]
+/// stands for, and `S`, `H`, `L` and `N` draw buttons where the session
+/// offers what they do (K986 read none of them drawn); a string holding one
+/// of them, or one key written without the other, states no layout and is
+/// reported.
+pub(crate) fn caption_layout(kwinrc: &Ini) -> (Option<CaptionLayout>, Option<DiagnosticEntry>) {
+    const GROUP: &str = "org.kde.kdecoration2";
+    let left = kwinrc.get(GROUP, "ButtonsOnLeft");
+    let right = kwinrc.get(GROUP, "ButtonsOnRight");
+    let refused = |why: String| {
+        (
+            None,
+            Some(DiagnosticEntry::new(
+                KWINRC_SOURCE,
+                format!("[{GROUP}] {why}; the title bar's layout is not read"),
+            )),
+        )
+    };
+    let (left, right) = match (left, right) {
+        (None, None) => return (None, None),
+        (Some(left), Some(right)) => (left, right),
+        (Some(_), None) => {
+            return refused("ButtonsOnLeft is written without ButtonsOnRight".into());
+        }
+        (None, Some(_)) => {
+            return refused("ButtonsOnRight is written without ButtonsOnLeft".into());
+        }
+    };
+    let kinds = |key: &str, value: &str| -> Result<Arc<[CaptionButtonKind]>, String> {
+        value
+            .chars()
+            .filter_map(|letter| match letter {
+                'M' => Some(Ok(CaptionButtonKind::WindowIcon)),
+                'I' => Some(Ok(CaptionButtonKind::Minimize)),
+                'A' => Some(Ok(CaptionButtonKind::Maximize)),
+                'X' => Some(Ok(CaptionButtonKind::Close)),
+                '_' | 'F' | 'B' | 'S' | 'H' | 'L' | 'N' => Some(Err(format!(
+                    "{key} {value:?} holds {letter:?}, which the model does not lay"
+                ))),
+                _ => None,
+            })
+            .collect()
+    };
+    match (
+        kinds("ButtonsOnLeft", &left),
+        kinds("ButtonsOnRight", &right),
+    ) {
+        (Ok(leading), Ok(trailing)) => (Some(CaptionLayout::new(leading, trailing)), None),
+        (Err(why), _) | (_, Err(why)) => refused(why),
+    }
 }
 
 /// The environment `var` gives (`std::env::var_os` in [`read`]) laid into

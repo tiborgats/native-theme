@@ -96,6 +96,24 @@ pub enum RichTextLayout {
     ///   dark and at scale 2). A heading and a fenced code block have no
     ///   margins of their own: the paragraphs' margin stands between them
     ///   and a paragraph (K834, K835, probe Q37).
+    /// * **Inline formats** (K837, probe Q37, scales 1 and 2, light and
+    ///   dark): bold is weight 700; a strike-out is one device pixel at
+    ///   every scale, in the text's colour, at the face's strike-out position
+    ///   above the baseline (row 13 at the baseline 17.89, the position 4.63
+    ///   at Noto Sans 10 pt); inline code has no fill (K837, K192). That
+    ///   position is Qt's, a third of the face's ascent at its whole pixel
+    ///   size, not the face's own OS/2 strike-out position (K1006, probe Q45:
+    ///   16 families at 7 to 36 pt, 187 of 187 face sizes, light and dark at
+    ///   1 and 2); at 1 the strike's first device row is `floor(baseline −
+    ///   position)` in 161 of the 187. Not settled: the other 26 at 1, and
+    ///   the strike's rows at 2, antialiased there (probe Q46).
+    /// * **A task's mark** (K838, probe Q37, a redraw exact at 1 and 2, light
+    ///   and dark): the [`task_box`](RichTextWidget::task_box) is four lines
+    ///   one device pixel thick at every scale, not joined at the corners,
+    ///   centred on the item's first line; an unchecked box is empty, a
+    ///   checked one holds an X, two diagonals through the box's centre to 3
+    ///   from it each way, a pen of 2 logical pixels with square caps, in the
+    ///   text's colour. The item's text is at the list's indent, 40.
     ///
     /// Not measured: the rule of a right-to-left bullet's column (K841), a
     /// bullet's height at other fonts than K843's, why the digit 4 makes a
@@ -171,7 +189,8 @@ impl RichTextLayout {
 }
 
 /// The look of a rich-text document's own elements, as a text view draws
-/// them: inline code, a list's markers and a block quote. The document's
+/// them: inline code, a list's markers, a block quote, the headings, a rule,
+/// a table, a link and a task's box. The document's
 /// plain text is the view's text, as elsewhere; this widget holds what
 /// differs from it.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,6 +239,28 @@ pub struct RichTextWidget {
     /// `None` it draws its toolkit's own list unchanged. No preset states a
     /// list's look without it.
     pub block_spacing: Option<f32>,
+    /// The headings of levels 1 to 6, in order: each its size, its weight
+    /// and its line height, read at the theme's body font, the one they were
+    /// stated with; a level that states nothing is the toolkit's own.
+    pub headings: [TextStyle; 6],
+    /// A horizontal rule: a block one body line high, with no margins, its
+    /// line (`fill`, its thickness `min_size[1]` equal to `max_size[1]`)
+    /// across the text's width, centred on the block's middle (kde-breeze,
+    /// K835: logical 36.5 to 37.5 of a block from 28 to 46 at scale 2, the
+    /// row 37 to 38 at 1).
+    pub rule: PartStyle,
+    /// A table's outer lines (`stroke`, each side its own).
+    pub table: PartStyle,
+    /// A table cell: its padding and its trailing and bottom lines
+    /// (`stroke`); the table's own lines are drawn over the last ones.
+    pub table_cell: PartStyle,
+    /// A header cell's text.
+    pub table_header: TextStyle,
+    /// A link's text in a document.
+    pub link: TextStyle,
+    /// A task list item's box, before the item's text: its size
+    /// (`min_size`), its line and its `margin` before the text.
+    pub task_box: PartStyle,
 }
 
 impl RichTextWidget {
@@ -246,6 +287,13 @@ impl RichTextWidget {
             quote_label,
             layout: None,
             block_spacing: None,
+            headings: Default::default(),
+            rule: PartStyle::default(),
+            table: PartStyle::default(),
+            table_cell: PartStyle::default(),
+            table_header: TextStyle::default(),
+            link: TextStyle::default(),
+            task_box: PartStyle::default(),
         }
     }
 

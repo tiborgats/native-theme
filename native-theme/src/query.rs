@@ -339,7 +339,11 @@ impl WidgetState {
     /// never with `SELECTED` or `PRESSED`: it cannot be chosen, and the keys
     /// pass over it. So `DISABLED | SELECTED` always means the selected row
     /// of a disabled view, while `DISABLED` alone and `DISABLED | HOVER` mean
-    /// either kind, which look the same.
+    /// either kind, which look the same. The current item's frame
+    /// ([`ListWidget::item_focus`](crate::ListWidget::item_focus)) is asked
+    /// with `DISABLED` and [`FOCUSED`](Self::FOCUSED) where that row is
+    /// current in a focused view (kde-more.md K275 (5)); the focus flags that
+    /// cannot occur are a disabled control's own.
     pub const DISABLED: Self = Self(1 << 6);
     /// The part is checked.
     pub const CHECKED: Self = Self(1 << 7);

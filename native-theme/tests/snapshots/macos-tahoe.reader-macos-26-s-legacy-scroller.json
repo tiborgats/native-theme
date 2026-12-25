@@ -587,6 +587,8 @@
     "wheel_steps": null,
     "interaction": null,
     "caret_typing": null,
+    "password_mask": null,
+    "password_reveal_ms": null,
     "field": {
       "base": {
         "fill": "#ffffff",
@@ -702,6 +704,8 @@
     "wheel_steps": null,
     "interaction": null,
     "caret_typing": null,
+    "password_mask": null,
+    "password_reveal_ms": null,
     "field": {
       "base": {
         "fill": "#ffffff",
@@ -1497,7 +1501,7 @@
     "item_gap": null,
     "indicator_side": null,
     "active_outward_corner_radius": null,
-    "document_line_one_device_pixel": null,
+    "layout": null,
     "interaction": null,
     "bar": {
       "base": {
@@ -1588,6 +1592,12 @@
     },
     "close_icon": {
       "base": {}
+    },
+    "scroll_button": {
+      "base": {}
+    },
+    "scroll_arrow": {
+      "base": {}
     }
   },
   "menu": {
@@ -1669,6 +1679,12 @@
       "base": {
         "fill": "#c8c8c8"
       }
+    },
+    "scroller": {
+      "base": {}
+    },
+    "scroller_arrow": {
+      "base": {}
     }
   },
   "menu_bar": {
@@ -1844,6 +1860,12 @@
     },
     "item_focus": {
       "base": {}
+    },
+    "item_check": {
+      "base": {}
+    },
+    "drop_indicator": {
+      "base": {}
     }
   },
   "sidebar": {
@@ -1946,6 +1968,8 @@
     "button_takes_focus": null,
     "button_label_spaces": null,
     "item_centring": null,
+    "layout": null,
+    "menu_arrow_room": null,
     "bar": {
       "base": {
         "fill": "#f6f6f6"
@@ -2126,6 +2150,15 @@
     },
     "separator": {
       "base": {}
+    },
+    "handle": {
+      "base": {}
+    },
+    "extension_button": {
+      "base": {}
+    },
+    "extension_arrow": {
+      "base": {}
     }
   },
   "status_bar": {
@@ -2155,6 +2188,7 @@
     "edit_height": null,
     "disabled_opacity": 1.0,
     "row_padding": null,
+    "first_row_padding": null,
     "max_rows": null,
     "swatch": null,
     "list_exit_transition": null,
@@ -2762,7 +2796,21 @@
     "quote": {},
     "quote_label": {},
     "layout": null,
-    "block_spacing": null
+    "block_spacing": null,
+    "headings": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+    ],
+    "rule": {},
+    "table": {},
+    "table_cell": {},
+    "table_header": {},
+    "link": {},
+    "task_box": {}
   },
   "custom_colors": {},
   "custom_metrics": {}

@@ -647,7 +647,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 27] = [
+const STATIC_PARTS: [(&str, &str, Within); 33] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -668,6 +668,12 @@ const STATIC_PARTS: [(&str, &str, Within); 27] = [
     ("rich_text", "number", Within::Text),
     ("rich_text", "quote", Within::Part),
     ("rich_text", "quote_label", Within::Text),
+    ("rich_text", "rule", Within::Part),
+    ("rich_text", "table", Within::Part),
+    ("rich_text", "table_cell", Within::Part),
+    ("rich_text", "table_header", Within::Text),
+    ("rich_text", "link", Within::Text),
+    ("rich_text", "task_box", Within::Part),
     ("typography", "display", Within::Text),
     ("typography", "headline", Within::Text),
     ("typography", "body", Within::Text),
@@ -797,6 +803,8 @@ fn ruled(
         ("list", "item_icon") => style(theme.list.item_icon(q.list()?)),
         ("list", "header_rest") => style(theme.list.header_rest(q.list()?)),
         ("list", "item_focus") => style(theme.list.item_focus(q.list()?)),
+        ("list", "item_check") => style(theme.list.item_check(q.list()?)),
+        ("list", "drop_indicator") => style(theme.list.drop_indicator(q.list()?)),
         ("input", "field") => style(theme.input.field(q.input()?)),
         ("input", "text") => style(theme.input.text(q.input()?)),
         ("input", "placeholder") => style(theme.input.placeholder(q.input()?)),
@@ -823,6 +831,8 @@ fn ruled(
         ("tab", "indicator") => style(theme.tab.indicator(q.tab()?)),
         ("tab", "close_button") => style(theme.tab.close_button(q.tab()?)),
         ("tab", "close_icon") => style(theme.tab.close_icon(q.tab()?)),
+        ("tab", "scroll_button") => style(theme.tab.scroll_button(q.tab()?)),
+        ("tab", "scroll_arrow") => style(theme.tab.scroll_arrow(q.tab()?)),
         ("menu", "panel") => style(theme.menu.panel(q.style()?)),
         ("menu", "item") => style(theme.menu.item(q.style()?)),
         ("menu", "item_label") => style(theme.menu.item_label(q.style()?)),
@@ -830,6 +840,8 @@ fn ruled(
         ("menu", "icon") => style(theme.menu.icon(q.style()?)),
         ("menu", "submenu_arrow") => style(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => style(theme.menu.separator(q.style()?)),
+        ("menu", "scroller") => style(theme.menu.scroller(q.style()?)),
+        ("menu", "scroller_arrow") => style(theme.menu.scroller_arrow(q.style()?)),
         ("menu_bar", "bar") => style(theme.menu_bar.bar(q.style()?)),
         ("menu_bar", "item") => style(theme.menu_bar.item(q.style()?)),
         ("menu_bar", "item_label") => style(theme.menu_bar.item_label(q.style()?)),
@@ -844,6 +856,9 @@ fn ruled(
         ("toolbar", "button_label") => style(theme.toolbar.button_label(q.style()?)),
         ("toolbar", "button_icon") => style(theme.toolbar.button_icon(q.style()?)),
         ("toolbar", "separator") => style(theme.toolbar.separator(q.style()?)),
+        ("toolbar", "handle") => style(theme.toolbar.handle(q.style()?)),
+        ("toolbar", "extension_button") => style(theme.toolbar.extension_button(q.style()?)),
+        ("toolbar", "extension_arrow") => style(theme.toolbar.extension_arrow(q.style()?)),
         ("switch", "track") => style(theme.switch.track(q.style()?)),
         ("switch", "thumb") => style(theme.switch.thumb(q.style()?)),
         ("switch", "label") => style(theme.switch.label(q.style()?)),

@@ -2541,6 +2541,51 @@ fn kwinrc_s_border_size_is_read() {
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
 }
 
+/// kde-more.md K986 (probe Q44): `kwinrc`'s `ButtonsOnLeft` and `ButtonsOnRight` laid letter by
+/// letter, the cases KWin was read under; what the model cannot lay is reported, no layout stated.
+#[test]
+fn kwinrc_s_caption_layout_is_read_as_kwin_lays_it() {
+    use CaptionButtonKind::{Close, Maximize, Minimize, WindowIcon};
+    let read = |left: &str, right: &str| {
+        caption_layout(&parsed(&format!(
+            "[org.kde.kdecoration2]\nButtonsOnLeft={left}\nButtonsOnRight={right}\n"
+        )))
+    };
+    let layout = |leading: &[CaptionButtonKind], trailing: &[CaptionButtonKind]| {
+        Some(CaptionLayout::new(Arc::from(leading), Arc::from(trailing)))
+    };
+    assert_eq!(
+        caption_layout(&parsed("[Windows]\nBorderSize=None\n")),
+        (None, None)
+    );
+    assert_eq!(
+        read("M", "IAX"),
+        (layout(&[WindowIcon], &[Minimize, Maximize, Close]), None)
+    );
+    assert_eq!(
+        read("XAI", "M"),
+        (layout(&[Close, Maximize, Minimize], &[WindowIcon]), None)
+    );
+    assert_eq!(
+        read("MM", "XX"),
+        (layout(&[WindowIcon, WindowIcon], &[Close, Close]), None)
+    );
+    assert_eq!(read("QZ", "W"), (layout(&[], &[]), None));
+    assert_eq!(read("m", "x"), (layout(&[], &[]), None));
+    assert_eq!(read("", ""), (layout(&[], &[]), None));
+    for (left, right) in [("M_X", "I_A"), ("F", "B"), ("S", "H"), ("L", "N")] {
+        let (layout, report) = read(left, right);
+        assert_eq!(layout, None, "{left} {right}");
+        assert!(
+            report.is_some_and(|report| report.source == "kwinrc"),
+            "{left} {right}"
+        );
+    }
+    let (layout, report) = caption_layout(&parsed("[org.kde.kdecoration2]\nButtonsOnLeft=M\n"));
+    assert_eq!(layout, None);
+    assert!(report.is_some());
+}
+
 /// The four settings [`breeze_style`] lays from `breezerc`, with kdeglobals `kdeglobals`, and the
 /// messages of its reports.
 #[allow(
