@@ -5,6 +5,11 @@ for 0.8.4 in advance. The rows below are copied word for word. The measurements,
 the work folder (`platform-measure/gnome/probe/`); the paths in the "files" column are relative to it. The section
 "Read again from the dumps" at the end adds what core round 73 read from the same dumps for the preset's citations.
 
+`scripts/check_known_errors.py` reads this file as a fact file, as it reads gnome.md: each row of a table whose header
+starts `#` and has a `verdict` column is the value row `GNOME GN-n`, of the preset adwaita and the release 0.8.3 (the
+adwaita values these rows give shipped in 0.8.3). Its verdicts (**new**, **confirms**, **refutes**) name none of WRONG,
+UNSTATED, CHOICE and NO SOURCE, so no row needs an entry; an entry of `docs/value-findings.toml` may name one.
+
 ## How they were measured (from rows.md)
 
 Measured 2026-12-24 from 15:24:53 CET to 16:25:00 CET. GTK 4.24.2, libadwaita 1.10.0, PyGObject 3.58.1, Arch Linux
@@ -148,11 +153,19 @@ by an `Adw.Clamp`), `notebook_fill` / `notebook_natural` (GN-46's 3 tabs with `t
 
 ## G. GN-49, copied from rows.md (core round 74, 2026-12-25)
 
-Copied word for word from the work folder's `platform-measure/gnome/rows.md` for `list.grid_shown`.
+Copied word for word from the work folder's `platform-measure/gnome/rows.md` for `list.grid_shown`: the summary's
+line from its section "Summary", the row from its section D.
+
+### G summary
+
+| row | what | answer | settled? |
+|---|---|---|---|
+| GN-49 | lists | rows, selection 25 / 32 %, boxed list, column view | yes |
+
+### G rows
 
 | # | part | property | measured | not measured | files | row | verdict | model part |
 |---|---|---|---|---|---|---|---|---|
-| GN-49 | lists | rows, selection 25 / 32 %, boxed list, column view | yes |
 | GN-49 | 25 | lists | GtkListBox plain: rows 22 (text scale 1.5: 31), selected accent 25 % (#3584e440), selected hover accent 32 % (#3584e452), pressed #00000610 (6 % net); `.rich-list` rows 48; `.boxed-list`: card radius 12 with the card shadows (GN-53), rows 54 to 55, 1 px row lines #00000612 (7 % net); GtkColumnView: header 30 with Bold 9.02 pt at #00000652 (L, 32 % net), rows 34, column lines 1 px fg 15 %, the sort arrow 10.2 x 6.2 at 0.128 opacity; the keyboard-focused row: the 2 px ring inside the row (radius 0) | `selected_edge_fills` (no grid with selection read), icon sizes in list rows | `S(L)`, `S(D)`, `S(T15)` | PF §2.15; E (backlog 2530), E (KDE K721) | **new** | `list` |
 
 ### GN-49 read again from the dumps (core round 74, 2026-12-25)

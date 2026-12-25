@@ -28854,3 +28854,41 @@ at = "list.selected_edge_fills[79]"
 context = { reader_fixture = "breeze-dark" }
 value = { scale = 0.5, edge = "bottom", cover = 0.5, focused = "#399cd0", unfocused = "#21485d" }
 source = "kde-more.md K1069 (probe Q47: a = 32/255 at scale 0.5 and cover 0.5, at the bottom edge alone); as the KDE reader resolves the fixture: colors.selection.background #3daee9, colors.selection.unfocused_background #224e65, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 32/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+# gnome-black-box.md (GNOME's measured GN rows): the adwaita values that shipped in 0.8.3's core
+
+[[entry]]
+row = "GNOME GN-51"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.text_button_as_push_button"
+value = true
+source = "gnome-black-box.md GN-51 (S(L)): a text button in a toolbar keeps its fill (fg 10 %), image buttons flat; read again from the dumps (toolbar__rest, light, dark, right to left): the text button 66 x 34, its label's box 32 x 24 at 17 from its side and 5 from its top"
+
+[[entry]]
+row = "GNOME GN-51"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.text_button_as_push_button"
+value = true
+source = "gnome-black-box.md GN-51 (S(D)): a text button in a toolbar keeps its fill (fg 10 %), image buttons flat; read again from the dumps (toolbar__rest, light, dark, right to left): the text button 66 x 34, its label's box 32 x 24 at 17 from its side and 5 from its top"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.grid_shown"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 74, columnview__rest, light_normal_t1, both runs): a GtkColumnView with show-row-separators and show-column-separators at their defaults draws no line between its rows and none between its columns (the second column's 1 px left border rgba(0,0,0,0)); the lines come only when the two are set"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.grid_shown"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 74, columnview__rest, dark_normal_t1, both runs): a GtkColumnView with show-row-separators and show-column-separators at their defaults draws no line between its rows and none between its columns (the second column's 1 px left border rgba(0,0,0,0)); the lines come only when the two are set"
