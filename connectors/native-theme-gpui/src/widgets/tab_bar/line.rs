@@ -215,11 +215,12 @@ impl BarLine {
 /// bounds and the strip's clip of them, once the frame is laid out.
 pub(super) type SelectedAt = Rc<Cell<Option<(Bounds<Pixels>, Bounds<Pixels>)>>>;
 
-/// The line's opening under a selected tab open to the pages: one whose
-/// stroke has no bottom side, over its pages (`TabWidget`; kde-more.md
-/// K249: the line open from the tab's second to its last but one column,
-/// the tab's fill running on into the page and its side lines going down
-/// to the line).
+/// The line's opening under a selected tab whose stroke has no bottom
+/// side, over its pages (`TabWidget`) or in a bar alone whose line lies
+/// below the tab as gpui lays it (kde-more.md K249: no line under the
+/// selected tab in any kind, the line open from the tab's second to its
+/// last but one column, the tab's fill running on into the page and its
+/// side lines going down to the line).
 #[derive(Clone)]
 pub(super) struct Opening {
     pub(super) at: SelectedAt,

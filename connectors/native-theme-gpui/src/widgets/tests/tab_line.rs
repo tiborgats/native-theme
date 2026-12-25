@@ -81,6 +81,29 @@ fn on(a: f32, b: f32, scale: f32) -> bool {
     (a * scale - b).abs() < 0.01
 }
 
+/// Whether the painted quad `q`, in device px, has `b`'s bounds at `scale`.
+fn lies_on(q: &gpui::Quad, b: Bounds<Pixels>, scale: f32) -> bool {
+    on(f32::from(b.top()), q.bounds.origin.y.0, scale)
+        && on(
+            f32::from(b.bottom()),
+            q.bounds.origin.y.0 + q.bounds.size.height.0,
+            scale,
+        )
+        && on(f32::from(b.left()), q.bounds.origin.x.0, scale)
+        && on(
+            f32::from(b.right()),
+            q.bounds.origin.x.0 + q.bounds.size.width.0,
+            scale,
+        )
+}
+
+/// Whether the painted quad `q`, in device px, lies within `b`'s columns at
+/// `scale`.
+fn within_columns(q: &gpui::Quad, b: Bounds<Pixels>, scale: f32) -> bool {
+    q.bounds.origin.x.0 > f32::from(b.left()) * scale - 0.01
+        && q.bounds.origin.x.0 + q.bounds.size.width.0 < f32::from(b.right()) * scale + 0.01
+}
+
 /// The painted quads filled in `colour` whose bounds are `b`'s at `scale`.
 fn quads_over(
     cx: &mut VisualTestContext,
@@ -91,21 +114,21 @@ fn quads_over(
     cx.update(|window, _| {
         scene_quads(window)
             .into_iter()
-            .filter(|q| {
-                q.background.as_solid() == Some(colour)
-                    && on(f32::from(b.top()), q.bounds.origin.y.0, scale)
-                    && on(
-                        f32::from(b.bottom()),
-                        q.bounds.origin.y.0 + q.bounds.size.height.0,
-                        scale,
-                    )
-                    && on(f32::from(b.left()), q.bounds.origin.x.0, scale)
-                    && on(
-                        f32::from(b.right()),
-                        q.bounds.origin.x.0 + q.bounds.size.width.0,
-                        scale,
-                    )
-            })
+            .filter(|q| q.background.as_solid() == Some(colour) && lies_on(q, b, scale))
+            .collect()
+    })
+}
+
+/// The places, in paint order, of the painted quads `keep` takes. Official
+/// GPUI only: GPUI Fast's scene is not in paint order (`scene_read.rs`).
+#[cfg(not(feature = "gpui-fast"))]
+fn places(cx: &mut VisualTestContext, keep: impl Fn(&gpui::Quad) -> bool) -> Vec<usize> {
+    cx.update(|window, _| {
+        scene_quads(window)
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| keep(q))
+            .map(|(ix, _)| ix)
             .collect()
     })
 }
@@ -204,10 +227,6 @@ fn a_bar_alone_stands_on_its_last_device_row(cx: &mut TestAppContext) {
     let Some((colour, _)) = kde_line(WidgetState::NONE, TabVariant::Standard) else {
         panic!("kde-breeze states the bar's line");
     };
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(look) = mapped(TabLook::of(&r), "kde-breeze's tab bar") else {
-        return;
-    };
     for scale in [1.0, 1.25, 2.0] {
         let line = at_scale(cx, scale, &seen);
         let (bar, tab) = (bounds(cx, "native-tab-bar"), bounds(cx, "two"));
@@ -228,27 +247,39 @@ fn a_bar_alone_stands_on_its_last_device_row(cx: &mut TestAppContext) {
             (bar.left(), bar.right()),
             "{scale}"
         );
-        let painted = quads_over(cx, colour, line, scale);
-        // The selected tab's fill: a quad of its colour within the tab,
-        // not the bar's ground under it.
-        let tab_fill = cx.update(|window, _| {
-            scene_quads(window)
-                .into_iter()
-                .filter(|q| {
-                    q.background.as_solid() == Some(look.active)
-                        && q.bounds.origin.x.0 > f32::from(tab.left()) * scale - 0.01
-                        && q.bounds.origin.x.0 + q.bounds.size.width.0
-                            < f32::from(tab.right()) * scale + 0.01
-                })
-                .map(|q| q.order)
-                .min()
-        });
         assert!(
-            painted
-                .iter()
-                .any(|q| tab_fill.is_some_and(|tab| q.order < tab)),
-            "{scale}: the line is painted before the selected tab: {painted:?}"
+            !quads_over(cx, colour, line, scale).is_empty(),
+            "{scale}: the line is painted at {line:?}"
         );
+        // No line under the selected tab: over the line's row at the tab's
+        // middle the last quad painted is the tab's, within it, painted
+        // after the line and not in the line's colour (at 1 and 2 its fill;
+        // at 1.25, where the line's row 37 lies below the tab gpui lays 37
+        // device rows high, the line's opening under it, its fill).
+        #[cfg(not(feature = "gpui-fast"))]
+        {
+            let lines = places(cx, |q| {
+                q.background.as_solid() == Some(colour) && lies_on(q, line, scale)
+            });
+            let at = point(tab.center().x, line.center().y);
+            let over = cx.update(|window, _| {
+                let at = at.scale(window.scale_factor());
+                scene_quads(window)
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, q)| q.bounds.contains(&at) && !q.background.is_transparent())
+                    .map(|(ix, q)| (ix, q.background.as_solid(), within_columns(q, tab, scale)))
+                    .next_back()
+            });
+            assert!(
+                lines
+                    .first()
+                    .is_some_and(|line| over.is_some_and(|(ix, fill, within)| ix > *line
+                        && within
+                        && fill != Some(colour))),
+                "{scale}: the selected tab not painted over the line: {lines:?} {over:?}"
+            );
+        }
     }
     let line = at_scale(cx, 1.0, &seen);
     let bar = bounds(cx, "native-tab-bar");
@@ -307,29 +338,40 @@ fn in_document_mode_the_line_lies_under_the_tabs_open_under_the_selected_one(
             "{scale}: under the tabs: {line:?}, {tab:?}"
         );
         assert_eq!(line.left(), bar.left(), "{scale}: from the bar's edge");
-        let painted = quads_over(cx, colour, line, scale);
-        let Some(order) = painted.iter().map(|q| q.order).min() else {
-            panic!("{scale}: the line is not painted at {line:?}");
+        assert!(
+            !quads_over(cx, colour, line, scale).is_empty(),
+            "{scale}: the line is not painted at {line:?}"
+        );
+        // The opening: the selected tab's fill from its bottom to the
+        // line's, within the tab, painted after the line.
+        let opening = |q: &gpui::Quad| {
+            q.background.as_solid() == Some(look.active)
+                && on(f32::from(tab.bottom()), q.bounds.origin.y.0, scale)
+                && on(
+                    f32::from(line.bottom()),
+                    q.bounds.origin.y.0 + q.bounds.size.height.0,
+                    scale,
+                )
+                && within_columns(q, tab, scale)
         };
-        let opened = cx.update(|window, _| {
-            scene_quads(window).into_iter().any(|q| {
-                q.background.as_solid() == Some(look.active)
-                    && q.order > order
-                    && on(f32::from(tab.bottom()), q.bounds.origin.y.0, scale)
-                    && on(
-                        f32::from(line.bottom()),
-                        q.bounds.origin.y.0 + q.bounds.size.height.0,
-                        scale,
-                    )
-                    && q.bounds.origin.x.0 > f32::from(tab.left()) * scale - 0.01
-                    && q.bounds.origin.x.0 + q.bounds.size.width.0
-                        < f32::from(tab.right()) * scale + 0.01
-            })
-        });
+        let opened = cx.update(|window, _| scene_quads(window).iter().any(opening));
         assert!(
             opened,
             "{scale}: the line is not open under the selected tab"
         );
+        #[cfg(not(feature = "gpui-fast"))]
+        {
+            let lines = places(cx, |q| {
+                q.background.as_solid() == Some(colour) && lies_on(q, line, scale)
+            });
+            let fills = places(cx, opening);
+            assert!(
+                lines
+                    .first()
+                    .is_some_and(|line| fills.iter().any(|fill| fill > line)),
+                "{scale}: the opening not painted over the line: {lines:?} {fills:?}"
+            );
+        }
     }
 }
 

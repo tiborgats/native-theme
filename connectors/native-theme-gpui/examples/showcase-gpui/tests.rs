@@ -34829,10 +34829,17 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
     cx.run_until_parked();
     draw(&mut cx);
     let tab = bounds_of(&mut cx, Page::ThemeMap.tab());
+    // The strip shows its tabs up to its scroll buttons (kde-more.md K815,
+    // K1000, K1001), which stand before the menu.
+    let buttons = bounds_of(&mut cx, "native-tab-scroll-back")
+        .left()
+        .min(bounds_of(&mut cx, "native-tab-scroll-forward").left());
     assert!(
-        tab.left() < menu.left() && tab.right() > menu.left() + px(4.),
-        "precondition: the selected tab at {tab:?} runs under the menu at {menu:?}"
+        tab.left() + px(8.) < buttons && tab.right() > menu.left() + px(4.),
+        "precondition: the selected tab at {tab:?} shows before the scroll buttons at {buttons:?} and runs under the menu at {menu:?}"
     );
+    // The line as the bar draws it, recorded from `Part::TabBarLine`: the
+    // topmost quad painted over its middle row at `x`.
     let top_at = |cx: &mut VisualTestContext, x: Pixels| {
         cx.update(|window, _| {
             let at = point(x, rule.center().y).scale(window.scale_factor());
@@ -34844,9 +34851,14 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
         })
     };
     assert_eq!(
-        top_at(&mut cx, (tab.left() + menu.left()) / 2.),
+        top_at(&mut cx, (tab.left() + buttons) / 2.),
         Some(fill),
         "under the selected tab's seen part"
+    );
+    assert_eq!(
+        top_at(&mut cx, buttons + px(2.)),
+        Some(line),
+        "under the selected tab's part under the scroll buttons"
     );
     assert_eq!(
         top_at(&mut cx, menu.left() + px(2.)),

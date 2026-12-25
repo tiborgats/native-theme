@@ -6136,13 +6136,15 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
     });
     let field = field.borrow().clone().expect("the field's handle");
     let table = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
-    for (name, row) in [
-        ("boxed-keeps", 0),
-        ("boxed-field", 1),
-        ("boxed-check", 2),
-        ("boxed-button", 3),
+    // The check box is clicked on its text: past it, inside its row as wide
+    // as the cell, it does not act (kde-more.md K1072).
+    for (name, row, on) in [
+        ("boxed-keeps", 0, "boxed-keeps"),
+        ("boxed-field", 1, "boxed-field"),
+        ("boxed-check", 2, "native-checkbox-label"),
+        ("boxed-button", 3, "boxed-button"),
     ] {
-        let at = bounds(cx, name).center();
+        let at = bounds(cx, on).center();
         cx.simulate_click(at, Modifiers::default());
         redraw(cx);
         let current = cx.update(|_, cx| state.read(cx).delegate().current().get());

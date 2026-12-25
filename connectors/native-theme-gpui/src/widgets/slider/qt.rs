@@ -1,6 +1,6 @@
 //! A slider's wheel and presses under `slider.interaction` `QSlider`
 //! (native-theme `SliderInteraction::QSlider`, kde-more.md K919, K920,
-//! K1013 to K1015, K1033): [`pointer`], a layer under the slider's thumbs
+//! K1013 to K1015, K1033): [`pointer()`], a layer under the slider's thumbs
 //! that takes them before gpui-base's track does.
 
 use std::cmp::Ordering;
@@ -93,12 +93,13 @@ pub(super) fn towards(
     rtl: bool,
     at: Point<Pixels>,
 ) -> Option<bool> {
+    let f = f32::from;
     let (along, length) = match axis {
-        Axis::Vertical => (travel.bottom() - at.y, travel.size.height),
-        Axis::Horizontal if rtl => (travel.right() - at.x, travel.size.width),
-        Axis::Horizontal => (at.x - travel.left(), travel.size.width),
+        Axis::Vertical => (f(travel.bottom()) - f(at.y), travel.size.height),
+        Axis::Horizontal if rtl => (f(travel.right()) - f(at.x), travel.size.width),
+        Axis::Horizontal => (f(at.x) - f(travel.left()), travel.size.width),
     };
-    let (along, handle) = (f32::from(along), f32::from(length) * share);
+    let handle = f32::from(length) * share;
     match along.partial_cmp(&handle) {
         Some(Ordering::Greater) => Some(true),
         Some(Ordering::Less) => Some(false),

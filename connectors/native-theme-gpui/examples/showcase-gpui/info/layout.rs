@@ -1331,11 +1331,17 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
     let info = info
         .config(
             "size",
-            format!(
-                "each tab at least tab.tab(NONE).min_size[0], {}px, by tab.tab(NONE).min_size[1], {}px",
-                px_text(look.min_width.as_f32()),
-                px_text(look.min_height.as_f32())
-            ),
+            match look.min_width {
+                Some(width) => format!(
+                    "each tab at least tab.tab(NONE).min_size[0], {}px, by tab.tab(NONE).min_size[1], {}px",
+                    px_text(width.as_f32()),
+                    px_text(look.min_height.as_f32())
+                ),
+                None => format!(
+                    "each tab as wide as its label and padding (the theme states no tab.tab(NONE).min_size[0]), at least tab.tab(NONE).min_size[1], {}px, high",
+                    px_text(look.min_height.as_f32())
+                ),
+            },
         )
         .config(
             "font",

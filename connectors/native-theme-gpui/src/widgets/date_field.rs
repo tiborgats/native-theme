@@ -268,6 +268,9 @@ fn nearest(v: f64) -> f64 {
 /// Everything is cut to the table's device columns, from r(s × x0) to
 /// r(fma(s, W, s × x0)) − 1 (a child widget's span, K409), and to its rows
 /// from r(s × top) to r(fma(s, 7h, s × top)) − 1, r(v) being floor(v + 0.5).
+/// At 0.7, where the far edge's product is a decimal half, the far edge is
+/// not stated (`RasterRule::QtRaster`'s doc: the fused product fits K409's
+/// six such readings and misses K718's), so there this one is not claimed.
 /// Where Qt's description gives no fill or no pen, the fill's columns and
 /// rows as above and the pen at alpha s on floor(l), floor(r), floor(t) and
 /// floor(b), as measured (K389).

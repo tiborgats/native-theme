@@ -825,8 +825,16 @@ fn paints(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla, what: &st
     );
 }
 
-/// A kde-breeze bar of three tabs, the third past the window's edge until
-/// it is selected, the last one activated selected, `first` at first.
+/// The width of [`tabs`]' bar: 4 px less than its three tabs, 80 wide each
+/// under kde-breeze (kde-more.md K257's least width), so the third
+/// overflows the strip and the scroll buttons take their room at its end
+/// (K815, K1000, K1001); once the third is scrolled into view the first
+/// tab's middle still lies in the strip, where the pointer reaches it.
+const TABS_WIDE: f32 = 236.0;
+
+/// A kde-breeze bar of three tabs, the third past the strip's end until it
+/// is selected, the last one activated selected, `first` at first. The bar
+/// is [`TABS_WIDE`] wide.
 fn tabs(cx: &mut TestAppContext, first: usize) -> (&mut VisualTestContext, ResolvedTheme) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let selected = Rc::new(Cell::new(first));
@@ -837,6 +845,7 @@ fn tabs(cx: &mut TestAppContext, first: usize) -> (&mut VisualTestContext, Resol
             let chosen = selected.clone();
             let tabs = ["tab0", "tab1", "tab2"];
             TabBar::new("t")
+                .w(px(TABS_WIDE))
                 .children(tabs.map(|name| Tab::new(name).debug_selector(|| name.into())))
                 .selected_index(selected.get())
                 .on_click(move |ix, _, _| chosen.set(*ix))

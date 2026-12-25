@@ -950,6 +950,14 @@ impl Button {
         let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
             return Err(self.fallback(menu));
         };
+        // `toolbar.text_button_as_push_button`: a toolbar's button showing a
+        // text and no icon is drawn as a push button, `button.body`'s and
+        // `button.label`'s look, padding and least size in every state
+        // (gnome-black-box.md GN-51); it takes the focus as a toolbar's.
+        let toolbar = toolbar
+            && !(r.toolbar.text_button_as_push_button == Some(true)
+                && self.label.is_some()
+                && self.icon.is_none());
         let homes = if toolbar {
             RingHomes::TOOLBAR_BUTTON
         } else {
@@ -1053,7 +1061,10 @@ impl Button {
         };
         let labelled = self.label.is_some();
         // The line under the mark where the mark takes its key.
-        let written = self.written.clone().filter(|_| !toolbar && menu.is_none());
+        let written = self
+            .written
+            .clone()
+            .filter(|_| !self.toolbar && menu.is_none());
         // The button's rect, its margin in it, which cuts the line (K708).
         let rect = written
             .as_ref()
@@ -1248,11 +1259,26 @@ impl Button {
             })
             // A button's margin is its own room, round its frame: a press
             // there presses it, as Qt counts the margin in the widget's size
-            // (kde-more.md K149; a push button's, K180, K262).
+            // (kde-more.md K149; a push button's, K180, K262), but for a
+            // push button's below its frame under `button.interaction`
+            // `QAbstractButton`, which takes neither the pointer nor a press
+            // (K1075: a click 1 px outside the drawn frame on the left,
+            // right and top presses it, below it none).
             .pt(px(margin_top))
             .pr(px(margin_right))
             .pb(px(margin_bottom))
             .pl(px(margin_left))
+            .when(qt && !toolbar && margin_bottom > 0.0, |base| {
+                base.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(margin_bottom))
+                        .occlude(),
+                )
+            })
             .when_some(rest.min_size[1], |base, h| {
                 base.min_h(px(h + margin_top + margin_bottom))
             })

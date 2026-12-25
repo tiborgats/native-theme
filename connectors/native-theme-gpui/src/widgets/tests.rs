@@ -55,6 +55,7 @@ mod segmented;
 mod sliders;
 mod splitter;
 mod status;
+mod tab_indicator;
 mod tab_line;
 mod tab_scroll;
 mod tab_underline;
@@ -922,7 +923,7 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
             radius(&selected, "tab.tab(SELECTED).corners")?
         };
         assert_eq!(look.radius, px(corners), "{preset:?}");
-        assert_eq!(Some(look.min_width), tab.min_size[0].map(px), "{preset:?}");
+        assert_eq!(look.min_width, tab.min_size[0].map(px), "{preset:?}");
         assert_eq!(Some(look.min_height), tab.min_size[1].map(px), "{preset:?}");
         if let Some(gap) = t.item_gap {
             assert_eq!(look.gap, px(gap), "{preset:?}: tab.item_gap");

@@ -1341,3 +1341,52 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
         }
     }
 }
+
+/// kde-more.md K1072: under kde-breeze (`button.interaction`
+/// `QAbstractButton`) a click past a check box's text, inside its row 200
+/// wide, does not toggle it, and a click on the text does; under adwaita,
+/// gpui-component's own, the click past the text toggles it too.
+#[gpui::test]
+fn a_click_past_a_check_boxs_text_toggles_it_only_where_the_theme_says(cx: &mut TestAppContext) {
+    for (preset, past) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let on = Rc::new(Cell::new(false));
+        let held = on.clone();
+        let mut app = cx.clone();
+        let cx = window_with(
+            &mut app,
+            Some((preset, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let on = held.clone();
+                Checkbox::new("c")
+                    .w(px(200.))
+                    .label("Label")
+                    .checked(on.get())
+                    .on_change(move |next, window, _| {
+                        on.set(*next);
+                        window.refresh();
+                    })
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let (row, label) = (
+            bounds(cx, "native-checkbox-row"),
+            bounds(cx, "native-checkbox-label"),
+        );
+        assert!(
+            label.right() + px(20.) < row.right(),
+            "{preset:?}: precondition: room past the text: {label:?} in {row:?}"
+        );
+        cx.simulate_click(
+            point(row.right() - px(5.), row.center().y),
+            Modifiers::default(),
+        );
+        redraw(cx);
+        assert_eq!(on.get(), past, "{preset:?}: a click past the text");
+        on.set(false);
+        redraw(cx);
+        cx.simulate_click(label.center(), Modifiers::default());
+        redraw(cx);
+        assert!(on.get(), "{preset:?}: a click on the text");
+    }
+}

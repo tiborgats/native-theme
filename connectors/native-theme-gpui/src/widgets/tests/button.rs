@@ -1060,6 +1060,55 @@ fn a_loading_button_is_inert_faded_and_a_tab_stop(cx: &mut TestAppContext) {
     );
 }
 
+/// `toolbar.text_button_as_push_button` (adwaita: true, gnome-black-box.md
+/// GN-51): a toolbar's button showing a text and no icon is drawn with
+/// `button.body`'s fill at rest, a push button's; an icon button beside it
+/// keeps `toolbar.button`'s look, which fills nothing at rest; with the
+/// datum unstated the text button keeps the toolbar's look too.
+#[gpui::test]
+fn a_toolbar_text_button_is_drawn_as_a_push_button_where_stated(cx: &mut TestAppContext) {
+    let stated = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(stated.toolbar.text_button_as_push_button, Some(true));
+    let push = match crate::fill(&stated.button.body(ButtonQuery::default()), "button.body") {
+        Ok(fill) => fill,
+        Err(e) => panic!("adwaita states a push button's fill: {e:?}"),
+    };
+    let mut unstated = stated.clone();
+    unstated.toolbar.text_button_as_push_button = None;
+    for (r, want) in [(stated, true), (unstated, false)] {
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .child(Button::new("text").toolbar().label("Save"))
+                    .child(
+                        Button::new("icon")
+                            .toolbar()
+                            .icon(gpui_component::IconName::Close)
+                            .accessibility_label("Close"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        redraw(cx);
+        let filled = |cx: &mut VisualTestContext, name: &'static str| {
+            let b = bounds(cx, name);
+            cx.update(|window, _| {
+                let b = b.scale(window.scale_factor());
+                scene_quads(window).iter().any(|q| {
+                    q.background.as_solid() == Some(push) && b.contains(&q.bounds.center())
+                })
+            })
+        };
+        assert_eq!(filled(cx, "text"), want, "the text button, datum {want}");
+        assert!(!filled(cx, "icon"), "the icon button, datum {want}");
+    }
+}
+
 /// Under kde-breeze, whose toolbar buttons take no focus (K140), a
 /// toolbar's button is no Tab stop and a press leaves the focus where it
 /// is, and the press still acts.
@@ -2174,7 +2223,8 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
 
 /// A press in a kde-breeze push button's margin (1 a side, K180, K262) and
 /// in a tool button's (1 a side, K149) presses it, as KDE's buttons take a
-/// press in their margin (not measured);
+/// press in their margin, but for a push button's below its frame
+/// (K1075);
 /// through `geometry::button` and `geometry::toolbar_button_rest`
 /// gpui-component's Button lays the margin as gpui's, outside the box gpui
 /// tests a press against, and a press there does not reach it (README
@@ -2267,6 +2317,19 @@ fn a_press_in_a_buttons_margin_presses_it(cx: &mut TestAppContext) {
         (clicks.borrow()[1], clicks.borrow()[3]),
         (1, 1),
         "presses in geometry::button's and geometry::toolbar_button_rest's frames"
+    );
+    for selector in ["own-box", "own-tool-box"] {
+        let at = bounds(cx, selector);
+        cx.simulate_click(
+            point(at.center().x, at.bottom() - px(0.5)),
+            Modifiers::default(),
+        );
+        redraw(cx);
+    }
+    assert_eq!(
+        (clicks.borrow()[0], clicks.borrow()[2]),
+        (1, 2),
+        "K1075: none in a push button's margin below its frame; K149: a tool button's"
     );
 }
 

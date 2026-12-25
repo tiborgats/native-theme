@@ -181,6 +181,15 @@ fn kde() -> ResolvedTheme {
     preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
 }
 
+/// kde-breeze light without its `menu.interaction` (`QMenu`): a menu
+/// higher than its room scrolls by gpui-component's scroll bar, not by
+/// scrollers (kde-more.md K1005: a `QMenu` has no scroll bar).
+fn kde_without_qmenu() -> ResolvedTheme {
+    let mut r = kde();
+    r.menu.interaction = None;
+    r
+}
+
 fn near(a: Pixels, b: f32) -> bool {
     (f32::from(a) - b).abs() < 0.01
 }
@@ -1709,7 +1718,7 @@ fn the_row_text_takes_an_edited_menu_font(cx: &mut TestAppContext) {
 }
 
 /// `menu.width_columns`' shortcut advance: the nearest whole pixel, an exact
-/// half rounded up (KDE probe Q47).
+/// half rounded up (kde-more.md K1053).
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -2890,40 +2899,90 @@ fn a_click_opens_a_submenu_without_a_highlight(cx: &mut TestAppContext) {
     }
 }
 
-/// Page Down and Page Up in a menu that scrolls move the highlight to the
-/// farthest row that fits in view with the one it leaves (not measured).
-#[gpui::test]
-fn the_page_keys_move_by_a_view_in_a_scrolling_menu(cx: &mut TestAppContext) {
-    let r = kde();
-    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
-    let menu = open(cx, &stage, |b| {
-        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
-    });
-    let lit = |cx: &mut VisualTestContext| {
+/// kde-more.md K1090's menu of 37 rows popped up at (100, 40) on a window
+/// 800 by 600 device px at `scale`, under kde-breeze: from Home, each key of
+/// `keys` gives the highlighted row and the first row's top from the
+/// menu's outer top edge, in logical px (K1090, K1091: rows 29 high, the
+/// first at 4 at rest, the menu 599 high at 1 and 299 at 2).
+fn page_keys(cx: &mut TestAppContext, scale: f32, keys: &[(&str, usize, f32)]) {
+    let (cx, menu) = popped(cx, &kde(), 37);
+    cx.simulate_resize(gpui::size(px(800. / scale), px(600. / scale)));
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    redraw(cx);
+    let state = |cx: &mut VisualTestContext| {
         redraw(cx);
         redraw(cx);
-        menu.read_with(cx, |m, _| m.highlighted())
+        let Some(panel) = panel(cx, 0) else {
+            panic!("the menu is not open");
+        };
+        let first = f32::from(row(cx, 0, 0).top() - panel.top());
+        (menu.read_with(cx, |m, _| m.highlighted()), first, panel)
     };
-    let height = |b: Bounds<Pixels>| f32::from(b.size.height);
-    let page = {
-        let view = cx
-            .debug_bounds("native-menu-panel-0")
-            .map(height)
-            .expect("the panel was laid out");
-        (view / height(row(cx, 0, 0))) as usize
-    };
-    assert!(page > 2, "the view holds {page} rows");
-    activate_key(cx, "pagedown");
-    assert_eq!(lit(cx), None, "Page Down with none highlighted");
-    activate_key(cx, "home");
-    activate_key(cx, "pagedown");
-    let down = lit(cx);
+    let (none, rest, panel) = state(cx);
     assert!(
-        down == Some(page) || down == Some(page - 1),
-        "Page Down to {down:?}, with {page} rows in view"
+        near(panel.size.height, 600. / scale - 1.0) && near(row(cx, 0, 0).size.height, 29.0),
+        "precondition: K1090's menu at {scale}: {panel:?}, {:?}",
+        row(cx, 0, 0)
     );
-    activate_key(cx, "pageup");
-    assert_eq!(lit(cx), Some(0), "Page Up back");
+    // K1092: with no row highlighted the page keys do nothing.
+    for key in ["pagedown", "pageup"] {
+        activate_key(cx, key);
+        let (lit, first, _) = state(cx);
+        assert_eq!((lit, first), (none, rest), "{scale}: {key} with none");
+    }
+    assert_eq!(none, None, "{scale}: a fresh menu highlights nothing");
+    activate_key(cx, "home");
+    assert_eq!(state(cx).0, Some(0), "{scale}: Home");
+    for &(key, want, at) in keys {
+        activate_key(cx, key);
+        let (lit, first, _) = state(cx);
+        assert!(
+            lit == Some(want) && (first - at).abs() < 0.01,
+            "{scale}: {key} to {lit:?} with the first row at {first}, not {want} at {at}"
+        );
+    }
+}
+
+/// kde-more.md K1090 and K1091, at scale 2: Page Down highlights
+/// the row under the bottom scroller's first pixel row (the menu's row
+/// H - 10) and brings its top to 0 from rest, to 10 once scrolled, clamped
+/// at the end; Page Up mirrors it, its row under the top scroller's last
+/// pixel row brought to H at the end, to H - 10 elsewhere, clamped at the
+/// top.
+#[gpui::test]
+fn the_page_keys_jump_to_the_row_under_the_far_scroller(cx: &mut TestAppContext) {
+    page_keys(
+        cx,
+        2.0,
+        &[
+            ("pagedown", 9, -261.0),
+            ("pagedown", 18, -512.0),
+            ("pagedown", 27, -773.0),
+            ("pagedown", 36, -778.0),
+            ("pageup", 27, -513.0),
+            ("pageup", 18, -262.0),
+            ("pageup", 9, -1.0),
+            ("pageup", 0, 4.0),
+        ],
+    );
+}
+
+/// kde-more.md K1090 and K1091, at scale 1: the first Page Down
+/// reaches the end of the scroll at once, the next highlights the last row
+/// with no scroll; Page Up mirrors it.
+#[gpui::test]
+fn at_scale_one_the_page_keys_reach_the_scrolls_end_at_once(cx: &mut TestAppContext) {
+    page_keys(
+        cx,
+        1.0,
+        &[
+            ("pagedown", 20, -478.0),
+            ("pagedown", 36, -478.0),
+            ("pageup", 16, 4.0),
+            ("pageup", 0, 4.0),
+        ],
+    );
 }
 
 /// A wheel notch over `at`.
@@ -4311,12 +4370,14 @@ fn a_vanishing_menu_does_not_scroll(cx: &mut TestAppContext) {
 }
 
 /// A menu closed while a press holds its scroll bar's handle lets go of it:
-/// the pointer moving on with the button down scrolls nothing.
+/// the pointer moving on with the button down scrolls nothing. Under a
+/// theme without `menu.interaction` `QMenu`, whose menu has gpui-component's
+/// scroll bar (a `QMenu` has none, kde-more.md K1005).
 #[gpui::test]
 fn a_menu_closed_during_a_drag_of_its_scroll_bar_ends_the_drag(cx: &mut TestAppContext) {
     let cx = window_with_preset_resolved(
         cx,
-        &kde(),
+        &kde_without_qmenu(),
         Box::new(|_, _| {
             div()
                 .id("page")
@@ -4332,7 +4393,9 @@ fn a_menu_closed_during_a_drag_of_its_scroll_bar_ends_the_drag(cx: &mut TestAppC
     cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
     faded_in(cx);
     let left = Some(gpui::MouseButton::Left);
-    let on = bounds(cx, "native-scroll-bar-vertical-thumb").center();
+    let thumb = "native-scroll-bar-vertical-thumb";
+    let on = bounds(cx, thumb).center();
+    let first = row(cx, 0, 0);
     cx.simulate_mouse_move(on, None, Modifiers::default());
     cx.simulate_mouse_down(on, gpui::MouseButton::Left, Modifiers::default());
     redraw(cx);
@@ -4342,17 +4405,15 @@ fn a_menu_closed_during_a_drag_of_its_scroll_bar_ends_the_drag(cx: &mut TestAppC
         Modifiers::default(),
     );
     redraw(cx);
+    assert!(
+        row(cx, 0, 0).top() < first.top(),
+        "precondition: the held handle scrolls the open menu"
+    );
     cx.simulate_mouse_move(on, left, Modifiers::default());
     redraw(cx);
-    activate_key(cx, "down");
-    redraw(cx);
-    let (Some(menu), first) = (panel(cx, 0), row(cx, 0, 0)) else {
+    let (Some(menu), held) = (panel(cx, 0), bounds(cx, thumb)) else {
         panic!("the menu is not open");
     };
-    assert!(
-        shown_at(cx, first).is_some(),
-        "precondition: its current row"
-    );
     activate_key(cx, "escape");
     redraw(cx);
     super::overlay::later(cx, 100);
@@ -4363,8 +4424,9 @@ fn a_menu_closed_during_a_drag_of_its_scroll_bar_ends_the_drag(cx: &mut TestAppC
         Modifiers::default(),
     );
     redraw(cx);
-    assert!(
-        shown_at(cx, first).is_some(),
+    assert_eq!(
+        cx.debug_bounds(thumb),
+        Some(held),
         "the held handle scrolled the closed menu"
     );
 }

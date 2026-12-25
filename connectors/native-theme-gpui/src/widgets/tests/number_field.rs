@@ -341,6 +341,18 @@ fn group_separators_are_read_where_the_range_reaches_1000(cx: &mut TestAppContex
     assert_eq!(f.text(cx), "1,", "two in a row");
 }
 
+/// The range's reach is the larger of its ends' distances from zero
+/// (kde-more.md K1082): -5000 to -10 reads the group separator.
+#[gpui::test]
+fn a_range_below_zero_reaches_1000_by_its_lower_end(cx: &mut TestAppContext) {
+    fn below(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(-50.0, -5000.0..=-10.0, window, cx)
+    }
+    let (cx, f) = draw(cx, below, false);
+    f.retyped(cx, "-1,000");
+    assert_eq!((f.text(cx), f.value(cx)), ("-1,000".into(), -1000.0));
+}
+
 #[gpui::test]
 fn a_range_within_1000_reads_no_group_separator(cx: &mut TestAppContext) {
     let (cx, f) = draw(cx, five_of_hundred, false);
@@ -448,8 +460,16 @@ fn a_part_of_a_notch_selects_the_number_and_steps_by_none(cx: &mut TestAppContex
     assert_eq!((f.text(cx), f.value(cx)), ("51".into(), 51.0), "a notch");
     f.wheel(cx, gpui::ScrollDelta::Lines(gpui::point(0., -6.)));
     assert_eq!(f.value(cx), 49.0, "two notches down");
-    f.wheel(cx, gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(10.))));
-    assert_eq!(f.value(cx), 50.0, "ten pixels of a touchpad");
+    for _ in 0..30 {
+        f.wheel(cx, gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(10.))));
+    }
+    assert_eq!(
+        f.value(cx),
+        49.0,
+        "a touchpad's pixels never step (kde-more.md K1081)"
+    );
+    f.wheel(cx, gpui::ScrollDelta::Lines(gpui::point(0., 3.)));
+    assert_eq!(f.value(cx), 50.0, "a notch after them");
     f.wheel(cx, gpui::ScrollDelta::Lines(gpui::point(3., 0.)));
     assert_eq!(f.value(cx), 50.0, "a notch sideways is none");
 }

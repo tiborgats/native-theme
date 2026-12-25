@@ -1,6 +1,7 @@
 //! `Checkbox`, `Radio` and `RadioGroup` (gpui-widgets spec §2.1, §2.2): gpui-base's
 //! headless checkbox and radio, painted from `CheckboxWidget` and `RadioWidget`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
@@ -502,6 +503,9 @@ pub(super) struct Parts {
     /// Its label as written where it marked a character, for the line
     /// under the mark.
     written: Option<SharedString>,
+    /// The part of its row past its text, which answers neither the
+    /// pointer nor a click where it is set ([`beyond_text`]).
+    outside: Outside,
 }
 
 impl Parts {
@@ -523,6 +527,7 @@ impl Parts {
             style: StyleRefinement::default(),
             mnemonics: false,
             written: None,
+            outside: Outside::default(),
         }
     }
 
@@ -714,8 +719,21 @@ impl Parts {
             ))
         });
         let line = line.filter(|_| self.label.is_some());
+        // Under `button.interaction` `QAbstractButton` a check box answers
+        // the pointer over its indicator and its text alone, not past the
+        // text inside a wider row (kde-more.md K1072).
+        let text_at: Option<Rc<Cell<Option<Bounds<Pixels>>>>> =
+            (!round && super::button::qbutton(cx)).then(Rc::default);
+        let text = match &text_at {
+            Some(at) => text.child(recorded_at(at.clone())),
+            None => text,
+        };
         let (indicator, label) =
             indicator_and_label(&self, &look, round, (text, gap), indicator_ring, window, cx);
+        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let beyond = text_at
+            .filter(|_| label.is_some())
+            .map(|at| beyond_text(at, self.outside.clone(), rtl));
         let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
         let [top, right, bottom, left] = around.padding.map(px);
         Ok(space_pressed(id, base(self, &focus_handle), window, cx)
@@ -743,6 +761,7 @@ impl Parts {
             )
             .children(indicator)
             .children(label)
+            .children(beyond)
             .children(line.map(|line| line.painter(label_box, [px(0.); 4])))
             .refine_style(&style)
             // The ring follows the row, for a radio as for a checkbox, as
@@ -750,6 +769,47 @@ impl Parts {
             // and the label, and after the caller's refinement.
             .when_some(row_ring, |row, ring| ring.draw(row, window)))
     }
+}
+
+/// A box over the whole of its parent, a label, that hands `at` the
+/// parent's bounds as it is laid out.
+fn recorded_at(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
+    canvas(move |bounds, _, _| at.set(Some(bounds)), |_, (), _, _| {})
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+}
+
+/// A box over the whole of its parent, a check box's row, that sets
+/// `outside` to the part of the row past the end of its text, the label
+/// `text` was laid at ([`recorded_at`], laid out before it): there the box
+/// is neither hovered nor pressed and a click does not toggle it, and the
+/// press goes on to what lies under the row (kde-more.md K1072: past the
+/// text, inside the widget, the away look and no toggle). The text's end is
+/// its right one, its left one right to left (`rtl`).
+fn beyond_text(
+    text: Rc<Cell<Option<Bounds<Pixels>>>>,
+    outside: Outside,
+    rtl: bool,
+) -> impl IntoElement {
+    canvas(
+        move |row, _, _| {
+            let past = text.get().map(|text| {
+                if rtl {
+                    Bounds::from_corners(row.origin, point(text.left(), row.bottom()))
+                } else {
+                    Bounds::from_corners(point(text.right(), row.top()), row.bottom_right())
+                }
+            });
+            outside.set(past.filter(|past| past.size.width > px(0.)));
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The debug selector of the box laid over a check box's or radio's label
@@ -1088,7 +1148,7 @@ fn space_pressed<E: InteractiveElement>(
     super::button::space_held_row(space_only(row, true), &hold, &focus)
 }
 
-use super::frame::{Crossing, FramePointer, Motion, Passes, pointer_area};
+use super::frame::{Crossing, FramePointer, Motion, Outside, Passes, pointer_area};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
 
@@ -1565,7 +1625,7 @@ fn indicator_and_label(
     window: &mut Window,
     cx: &mut App,
 ) -> (Vec<AnyElement>, Option<AnyElement>) {
-    let pointer = FramePointer::default();
+    let pointer = FramePointer::away(parts.outside.clone());
     let focused = window
         .use_keyed_state(parts.id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
@@ -1780,7 +1840,9 @@ fn indicator_and_label(
 /// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
 /// pressed with the pointer on the box or its label, as Qt's click
 /// rectangle is both (kde-more.md K111): its fill, line and their fades are
-/// the theme's. Where the theme states `marks.check` (`marks.mixed` for an
+/// the theme's. Under `button.interaction` `QAbstractButton` the part of a
+/// wider row past its text answers neither the pointer nor a click, which
+/// goes on to what lies under it (K1072). Where the theme states `marks.check` (`marks.mixed` for an
 /// indeterminate box), that shape is drawn ([`Mark`]) at
 /// `checkbox.checkmark`'s size and stroke, centred on the box, drawn along
 /// its line over the indicator's `transition` and gone at once when
@@ -1961,12 +2023,28 @@ impl Checkbox {
                     |checkbox, name| checkbox.accessibility_label(name),
                 )
                 .when_some(parts.on_change, |checkbox, on_change| {
-                    checkbox.on_change(move |next, _, window, cx| {
+                    let outside = parts.outside;
+                    checkbox.on_change(move |next, event, window, cx| {
+                        if past_text(&outside, event) {
+                            return;
+                        }
                         window.prevent_default();
                         on_change(&(next == gpui_base::CheckboxState::Checked), window, cx);
                     })
                 })
         })
+    }
+}
+
+/// Whether the click `event` was pressed or let go past the text of its
+/// check box, where `outside` holds that part ([`beyond_text`]): a click
+/// there does not toggle it (kde-more.md K1072).
+fn past_text(outside: &Outside, event: &gpui::ClickEvent) -> bool {
+    match (outside.get(), event) {
+        (Some(past), gpui::ClickEvent::Mouse(click)) => {
+            past.contains(&click.down.position) || past.contains(&click.up.position)
+        }
+        _ => false,
     }
 }
 

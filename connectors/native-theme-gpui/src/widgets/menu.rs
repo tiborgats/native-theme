@@ -1747,12 +1747,18 @@ impl Menu {
     /// Page Up or Page Down: the highlight moves to the farthest row that
     /// fits in view with the one it leaves, in a menu that does not scroll
     /// the first or the last enabled row (probe Q15, K574); with none
-    /// highlighted nothing happens, as in `QMenu`.
+    /// highlighted nothing happens, as in `QMenu` (kde-more.md K1092). In a
+    /// menu that scrolls by its scrollers, as
+    /// [`page_by_scrollers`](Self::page_by_scrollers) says.
     fn page(&mut self, forward: bool, cx: &mut Context<Self>) {
         let view = f32::from(self.scroll.bounds().size.height);
         let Some(from) = self.highlighted else {
             return;
         };
+        if let Some(laid) = self.scrollers {
+            self.page_by_scrollers(forward, laid, cx);
+            return;
+        }
         let span = |ix: usize| {
             let row = self.rows_at.borrow().get(ix).copied().flatten()?;
             Some((f32::from(row.top()), f32::from(row.bottom())))
@@ -1777,6 +1783,64 @@ impl Menu {
         if to.is_some() {
             self.highlight(to, cx);
         }
+    }
+
+    /// Page Down in a menu that scrolls by its scrollers (`QMenu`;
+    /// kde-more.md K1090): the row under the first pixel row of the bottom
+    /// scroller, the scroller's height from the menu's outer bottom edge,
+    /// becomes the highlighted one, whichever row was, and the rows scroll
+    /// until its top lies the scroller's height under the menu's outer top
+    /// edge, just under the top scroller, or on that edge where the rows
+    /// were not scrolled yet; clamped at their end. Page Up mirrors it
+    /// (K1091): the row under the last pixel row of the top scroller, its
+    /// bottom brought to the scroller's height over the outer bottom edge,
+    /// or to that edge where the rows were at their end; clamped at their
+    /// start. A row under that pixel row that is disabled or no row
+    /// (a separator, a section) highlights nothing (not measured).
+    fn page_by_scrollers(&mut self, forward: bool, laid: scrollers::Laid, cx: &mut Context<Self>) {
+        let view = self.scroll.bounds();
+        let offset = self.scroll.offset();
+        let end = f32::from(self.scroll.max_offset().y).max(0.0);
+        let scrolled = -f32::from(offset.y);
+        let height = f32::from(view.size.height);
+        let [above, below] = laid.margins;
+        // The middle of the pixel row, from the view's top.
+        let line = if forward {
+            height - laid.reach(false) + 0.5
+        } else {
+            laid.reach(true) - 0.5
+        };
+        let span = |ix: usize| {
+            let row = self.rows_at.borrow().get(ix).copied().flatten()?;
+            let from = f32::from(view.top());
+            Some((f32::from(row.top()) - from, f32::from(row.bottom()) - from))
+        };
+        let Some((to, (top, bottom))) = self.enabled().into_iter().find_map(|ix| {
+            span(ix)
+                .filter(|&(top, bottom)| top <= line && line < bottom)
+                .map(|span| (ix, span))
+        }) else {
+            return;
+        };
+        let by = if forward {
+            let at = if scrollers::shown(scrolled, end, true) {
+                laid.reach(true)
+            } else {
+                -above
+            };
+            at - top
+        } else {
+            let at = if scrollers::shown(scrolled, end, false) {
+                height - laid.reach(false)
+            } else {
+                height + below
+            };
+            at - bottom
+        };
+        let y = (f32::from(offset.y) + by).clamp(-end, 0.0);
+        self.scroll.set_offset(Point::new(offset.x, px(y)));
+        self.highlighted = Some(to);
+        cx.notify();
     }
 
     /// A key pressed in the menu. A popup keeps those of [`keys::LIST`] it
@@ -2254,18 +2318,20 @@ impl Menu {
 /// A text's whole-pixel advance from its advance in 1/64 px, as Qt's integer
 /// `QFontMetrics::horizontalAdvance` gives it for a menu's widest shortcut
 /// (kde-more.md K897; K938: the integer advance rounds, "Open" at 10 pt
-/// 33.48 to 33): the nearest whole pixel, an exact half rounded up (KDE
-/// probe Q47: 89 ties of 89 over 5,519 strings, at scales 1, 1.25, 1.5
-/// and 2), as `QFontMetrics` rounds its `QFixed` advance; the one place to
+/// 33.48 to 33): the nearest whole pixel, an exact half rounded up (K1053:
+/// 89 ties of 89 over 5,519 strings, at scales 1, 1.25, 1.5 and 2), as
+/// `QFontMetrics` rounds its `QFixed` advance; the one place to
 /// change were a face to round otherwise.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 ))]
 pub(super) fn whole_advance(advance: u32) -> u32 {
-    match advance % 64 {
-        rest if rest < 32 => advance / 64,
-        _ => (advance / 64).saturating_add(1),
+    let whole = advance.div_euclid(64);
+    if advance.rem_euclid(64) < 32 {
+        whole
+    } else {
+        whole.saturating_add(1)
     }
 }
 

@@ -193,6 +193,20 @@ pub(crate) struct FramePointer {
     hitbox: Rc<RefCell<Option<Hitbox>>>,
     pressed: Rc<RefCell<Option<Rc<Cell<bool>>>>>,
     through_keys: bool,
+    outside: Outside,
+}
+
+/// A part of a frame's hitbox it does not answer, set by an element laid
+/// out after it ([`FramePointer::outside`]): the pointer there neither
+/// hovers nor presses it, and its press goes on to what lies under it.
+pub(crate) type Outside = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// Whether `hitbox` is hovered at a point `outside` does not hold.
+fn answers(hitbox: &Hitbox, outside: &Outside, window: &Window) -> bool {
+    hitbox.is_hovered(window)
+        && !outside
+            .get()
+            .is_some_and(|away| away.contains(&window.mouse_position()))
 }
 
 impl FramePointer {
@@ -212,6 +226,21 @@ impl FramePointer {
         self.through_keys && window.last_input_was_keyboard()
     }
 
+    /// A pointer whose frame does not answer the part of the hitbox
+    /// `outside` holds, which an element laid out after the frame sets in
+    /// its prepaint.
+    pub(crate) fn away(outside: Outside) -> Self {
+        Self {
+            outside,
+            ..Self::default()
+        }
+    }
+
+    /// The part of the hitbox the frame does not answer ([`Outside`]).
+    fn outside(&self) -> Outside {
+        self.outside.clone()
+    }
+
     /// Which of the three looks the frame that shares this slot shows:
     /// pressed from a press on its hitbox until the button is up, else
     /// hovered (`Hitbox::is_hovered`, [`Self::through_keys`]), else at rest.
@@ -220,7 +249,7 @@ impl FramePointer {
         if pressed {
             FrameLook::Pressed
         } else if self.hitbox.borrow().as_ref().is_some_and(|hitbox| {
-            hitbox.is_hovered(window)
+            answers(hitbox, &self.outside, window)
                 || (self.by_keys(window) && hitbox.should_handle_scroll(window))
         }) {
             FrameLook::Hovered
@@ -234,7 +263,9 @@ impl FramePointer {
     fn flags(&self, picked: FrameLook, window: &Window) -> WidgetState {
         let pointed = || {
             let hitbox = self.hitbox.borrow();
-            hitbox.as_ref().is_some_and(|h| h.is_hovered(window))
+            hitbox
+                .as_ref()
+                .is_some_and(|h| answers(h, &self.outside, window))
         };
         match picked {
             FrameLook::Rest => WidgetState::NONE,
@@ -247,10 +278,11 @@ impl FramePointer {
 
 /// An absolute box over the whole of its parent that lays the hitbox of
 /// `pointer` in its prepaint, so a frame sharing `pointer` and laid out
-/// after it answers the parent's whole region: a check box's indicator
-/// hovered and pressed with the pointer on the box or its label, as KDE's
-/// check box answers the pointer on its label (not measured; a probe is
-/// needed).
+/// after it answers the parent's whole region, less what
+/// [`FramePointer::outside`] takes from it: a check box's indicator hovered
+/// and pressed with the pointer on the box or its label, as KDE's check box
+/// answers the pointer on its label and not past its text (kde-more.md
+/// K111, K1072).
 pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
     let pointer = pointer.clone();
     canvas(
@@ -374,7 +406,15 @@ impl PartFrame {
             hitbox: Rc::new(RefCell::new(self.hitbox.clone())),
             pressed: Rc::new(RefCell::new(self.pressed.clone())),
             through_keys: self.shared.as_ref().is_some_and(|p| p.through_keys),
+            outside: self.outside(),
         }
+    }
+
+    /// The part of its hitbox it does not answer, the shared pointer's.
+    fn outside(&self) -> Outside {
+        self.shared
+            .as_ref()
+            .map_or_else(Outside::default, FramePointer::outside)
     }
 
     /// Follows the pointer through `pointer`, shared with an element round
@@ -833,7 +873,7 @@ impl Element for PartFrame {
             look.paint(bounds, laid.shown, window);
         }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
-            listen(hitbox, pressed, picked, window);
+            listen(hitbox, (pressed, self.outside()), picked, window);
         }
         let lettered = match (&self.tint, &colours.0) {
             (Some(tint), Some((_, clocks))) => {
@@ -854,7 +894,12 @@ impl Element for PartFrame {
 /// hover and active styles (gpui `elements/div.rs`, `Interactivity::paint`):
 /// a press on it holds until the button is up anywhere, and its view is
 /// drawn again only where the look `shown` changes.
-fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mut Window) {
+fn listen(
+    hitbox: Hitbox,
+    (pressed, outside): (Rc<Cell<bool>>, Outside),
+    shown: FrameLook,
+    window: &mut Window,
+) {
     {
         let pressed = pressed.clone();
         window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _| {
@@ -865,12 +910,12 @@ fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mu
         });
     }
     {
-        let hitbox = hitbox.clone();
+        let (hitbox, outside) = (hitbox.clone(), outside.clone());
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
             if phase == DispatchPhase::Bubble
                 && !window.default_prevented()
                 && event.button == MouseButton::Left
-                && hitbox.is_hovered(window)
+                && answers(&hitbox, &outside, window)
             {
                 pressed.set(true);
                 if shown != FrameLook::Pressed {
@@ -884,7 +929,7 @@ fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mu
     window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
         if phase == DispatchPhase::Capture
             && shown != FrameLook::Pressed
-            && hitbox.is_hovered(window) != was_hovered
+            && answers(&hitbox, &outside, window) != was_hovered
         {
             cx.notify(view);
         }

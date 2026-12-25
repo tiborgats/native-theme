@@ -21,14 +21,9 @@ use gpui_component::input::{InputEvent, InputState};
 /// (gpui_platform_windows events.rs, `wheel_scroll_amount`).
 pub(super) const NOTCH_LINES: f32 = 3.0;
 
-/// How many logical pixels of a touchpad's scroll are one notch, 12 of a
-/// notch's 120 parts for each, the figure the iced connector takes (not
-/// measured; kde-more.md K243 measured a high-resolution wheel's parts
-/// adding up to a step).
-const NOTCH_PIXELS: f32 = 10.0;
-
-/// How far from zero a range reaches where Qt's spin boxes read typed text
-/// with group separators in it (not measured).
+/// How far from zero a range reaches, the larger of its two ends' distances,
+/// where Qt's spin boxes read typed text with group separators in it
+/// (kde-more.md K827, K1082: from max(|min|, |max|) 1000 on).
 const GROUPED_FROM: f64 = 1000.0;
 
 /// The steps of Page Up and Page Down, and of a step of an arrow, of Up or
@@ -748,7 +743,11 @@ impl NumberFieldState {
 
     /// Takes the wheel's `event` over the field: its notches step, [`LONG`]
     /// steps each with the step modifier, a part of one adds up with those
-    /// before ([`NOTCH_LINES`], [`NOTCH_PIXELS`]); a notch sideways is none.
+    /// before and the rest kept, the steps the whole notches cut towards
+    /// zero ([`NOTCH_LINES`]); a notch sideways is none, and a touchpad's
+    /// scroll by pixels never steps (kde-more.md K1081: the angle delta
+    /// alone steps, `trunc(r / 120)` of its kept sum; a pixel delta alone
+    /// none).
     pub(crate) fn wheel(
         &mut self,
         event: &ScrollEvent,
@@ -757,7 +756,7 @@ impl NumberFieldState {
     ) {
         let notches = match event.delta {
             ScrollDelta::Lines(delta) => delta.y / NOTCH_LINES,
-            ScrollDelta::Pixels(delta) => f32::from(delta.y) / NOTCH_PIXELS,
+            ScrollDelta::Pixels(_) => 0.0,
             // GPUI Fast's Windows wheel set to a screen at a time sends a
             // notch as one page (gpui-fast-windows `page_wheel.rs`,
             // `scroll_delta`).
@@ -893,10 +892,11 @@ impl Numbers {
         self.fitted(if up { value + by } else { value - by })
     }
 
-    /// Whether the range reaches [`GROUPED_FROM`] from zero.
+    /// Whether the range reaches [`GROUPED_FROM`] from zero: the larger of
+    /// its ends' distances from zero (kde-more.md K1082).
     fn grouped_range(&self) -> bool {
         let (low, high) = self.ends();
-        high >= GROUPED_FROM || low <= -GROUPED_FROM
+        low.abs().max(high.abs()) >= GROUPED_FROM
     }
 
     /// What `text`, typed, is to the range, as Qt's spin box's validator

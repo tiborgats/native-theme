@@ -223,7 +223,7 @@ impl ButtonLook {
 /// The caption looks of `r` the connector's [`TitleBar`] does not draw, by
 /// their homes: of each button `window.caption_layout` names (maximise and
 /// restore both where it names one), a property the button does not draw
-/// ([`ButtonLook::from_states`]). Where one is named the bar draws
+/// (`ButtonLook::from_states`). Where one is named the bar draws
 /// gpui-component's own controls in place of the theme's. Empty where `r`
 /// states no layout, and under every preset.
 #[must_use]

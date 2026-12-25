@@ -63,8 +63,9 @@ pub struct TabLook {
     pub border_sides: Option<[Pixels; 4]>,
     /// `tab.tab(SELECTED).corners`, on the selected tab's top corners.
     pub radius: Pixels,
-    /// `tab.tab(NONE).min_size[0]`.
-    pub min_width: Pixels,
+    /// `tab.tab(NONE).min_size[0]`, `None` where unstated: no least width,
+    /// as gpui-component's tab keeps none.
+    pub min_width: Option<Pixels>,
     /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
     /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated,
@@ -92,6 +93,17 @@ pub struct TabLook {
     /// The line that marks the selected tab, where the theme states its
     /// colour, width and side.
     pub indicator: Option<TabIndicator>,
+    /// The line along an unselected tab at rest, hovered and pressed:
+    /// `tab.indicator` at the tab's own state where it states a fill, as
+    /// thick as it states and along `tab.indicator_side` (native-theme
+    /// `TabWidget`: every tab whose indicator states a fill for its state
+    /// gets the line; adwaita a translucent one on a hovered or pressed
+    /// tab, gnome-black-box.md GN-78).
+    pub idle_indicator: Option<TabIndicator>,
+    /// [`idle_indicator`](Self::idle_indicator) for a hovered tab.
+    pub hover_indicator: Option<TabIndicator>,
+    /// [`idle_indicator`](Self::idle_indicator) for a pressed tab.
+    pub pressed_indicator: Option<TabIndicator>,
     /// `tab.active_outward_corner_radius`: the selected tab's outward bottom
     /// corners, where the theme states a positive one. The selected tab's
     /// outline then has no bottom edge, and at each of its feet a flare
@@ -244,7 +256,8 @@ impl TabLook {
     /// square ones where not) and its label's colour; the selected tab's
     /// indicator, `tab.indicator(SELECTED)`, its fill where stated and its
     /// minimum height, an exact thickness being stated as its minimum and
-    /// maximum; and `tab.item_gap`, `tab.indicator_side` and
+    /// maximum; an unselected tab's, at rest, hovered and pressed, where
+    /// `tab.indicator` states a fill for that state; and `tab.item_gap`, `tab.indicator_side` and
     /// `tab.active_outward_corner_radius`.
     ///
     /// # Errors
@@ -269,6 +282,21 @@ impl TabLook {
         let tab = t.tab(state);
         let selected = t.tab(chosen);
         let line = t.indicator(chosen);
+        let state_line = |at: WidgetState, home: &'static str| {
+            let line = t.indicator(at);
+            line.stated
+                .contains(PartStated::FILL)
+                .then(|| fill(&line, home).map(|colour| (colour, line.min_size[1])))
+                .transpose()
+        };
+        let state_lines = [
+            state_line(state, "tab.indicator(NONE).fill")?,
+            state_line(hovered, "tab.indicator(HOVER).fill")?,
+            state_line(
+                hovered | WidgetState::PRESSED,
+                "tab.indicator(HOVER | PRESSED).fill",
+            )?,
+        ];
         let (border, border_widths) = selected_outline(&selected)?;
         super::finite(
             Self::from_reads(&TabReads {
@@ -286,7 +314,7 @@ impl TabLook {
                 } else {
                     TAB_RADIUS
                 },
-                min_width: stated(tab.min_size[0], "tab.tab(NONE).min_size[0]")?,
+                min_width: tab.min_size[0],
                 min_height: stated(tab.min_size[1], "tab.tab(NONE).min_size[1]")?,
                 padding: crate::padding_of(&tab),
                 item_gap: t.item_gap,
@@ -297,6 +325,7 @@ impl TabLook {
                     .transpose()?,
                 indicator_width: line.min_size[1],
                 indicator_side: t.indicator_side,
+                state_lines,
                 outward_radius: t.active_outward_corner_radius,
                 stroke_inset: selected.stroke_inset,
                 raster_rule: r.layout.raster_rule,
@@ -306,6 +335,20 @@ impl TabLook {
     }
 
     fn from_reads(t: &TabReads) -> Option<Self> {
+        let line_of = |line: Option<(Hsla, Option<f32>)>| -> Option<Option<TabIndicator>> {
+            let Some((color, width)) = line else {
+                return Some(None);
+            };
+            Some(match (side(width).ok()?, t.indicator_side) {
+                (Some(width), Some(on)) => Some(TabIndicator {
+                    color,
+                    width,
+                    side: on,
+                }),
+                _ => None,
+            })
+        };
+        let [idle_line, hover_line, pressed_line] = t.state_lines;
         let [top, right, bottom, left] = t.padding;
         let (border_width, border_sides) = super::line_widths(t.border_widths)?;
         let (left, right) = (side(left).ok()?, side(right).ok()?);
@@ -321,7 +364,7 @@ impl TabLook {
             border_width,
             border_sides,
             radius: length(t.radius)?,
-            min_width: length(t.min_width)?,
+            min_width: side(t.min_width).ok()?,
             min_height: length(t.min_height)?,
             padding_left: left.unwrap_or(px(TAB_PADDING_0_8_2)),
             padding_right: right.unwrap_or(px(TAB_PADDING_0_8_2)),
@@ -338,6 +381,9 @@ impl TabLook {
                 (Some(color), Some(width), Some(side)) => Some(TabIndicator { color, width, side }),
                 _ => None,
             },
+            idle_indicator: line_of(idle_line)?,
+            hover_indicator: line_of(hover_line)?,
+            pressed_indicator: line_of(pressed_line)?,
             outward_radius: side(t.outward_radius).ok()?.filter(|r| *r > px(0.)),
             stroke_inset: side(t.stroke_inset).ok()?,
             raster_rule: t.raster_rule,
@@ -736,13 +782,16 @@ struct TabReads {
     border: Hsla,
     border_widths: [f32; 4],
     radius: f32,
-    min_width: f32,
+    min_width: Option<f32>,
     min_height: f32,
     padding: [Option<f32>; 4],
     item_gap: Option<f32>,
     indicator_color: Option<Hsla>,
     indicator_width: Option<f32>,
     indicator_side: Option<TabIndicatorSide>,
+    /// An unselected tab's line at rest, hovered and pressed: its fill and
+    /// thickness where `tab.indicator` states a fill for that state.
+    state_lines: [Option<(Hsla, Option<f32>)>; 3],
     outward_radius: Option<f32>,
     stroke_inset: Option<f32>,
     raster_rule: Option<native_theme::RasterRule>,
@@ -769,6 +818,40 @@ fn indicator(line: TabIndicator, look: &TabLook, bottom: Pixels) -> gpui::Div {
             .rounded_tr(look.radius),
         TabIndicatorSide::Bottom => strip.bottom(px(-f32::from(bottom))),
     }
+}
+
+/// The group an unselected tab's state lines follow its hover and press by.
+const TAB_GROUP: &str = "native-tab-state";
+
+/// An unselected tab's line at rest, hovered and pressed, where the theme
+/// states one for a state ([`TabLook::idle_indicator`]), laid as the
+/// selected tab's ([`indicator`]): `look.idle_indicator` drawn at rest,
+/// the hovered and pressed ones while the tab, the group [`TAB_GROUP`], is
+/// hovered or pressed; a disabled bar's tabs keep the one at rest.
+fn state_indicator(
+    look: &TabLook,
+    bottom: Pixels,
+    disabled: bool,
+    ix: usize,
+) -> Option<AnyElement> {
+    let (hover, pressed) = if disabled {
+        (None, None)
+    } else {
+        (look.hover_indicator, look.pressed_indicator)
+    };
+    let rest = look.idle_indicator;
+    let base = rest.or(hover).or(pressed)?;
+    let strip = indicator(base, look, bottom)
+        .id(("native-tab-state-line", ix))
+        .debug_selector(move || format!("native-tab-state-indicator-{ix}"))
+        .when(rest.is_none(), |strip| strip.bg(transparent_black()))
+        .when_some(hover, |strip, line| {
+            strip.group_hover(TAB_GROUP, move |style| style.bg(line.color).h(line.width))
+        })
+        .when_some(pressed, |strip, line| {
+            strip.group_active(TAB_GROUP, move |style| style.bg(line.color).h(line.width))
+        });
+    Some(strip.into_any_element())
 }
 
 /// One tab of a [`TabBar`]: its label.
@@ -1353,13 +1436,16 @@ impl RenderOnce for TabBar {
         };
         let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
         let selects = !disabled && focus_stays_on_selected(r);
-        // The line the bar stands on and, over the pages under
-        // `tab.layout` `QTabBar`, its opening under a selected tab whose
-        // stroke has no bottom side (`line::BarLine`, `line::Opening`).
+        // The line the bar stands on and, under `tab.layout` `QTabBar`, its
+        // opening under a selected tab whose stroke has no bottom side
+        // (`line::BarLine`, `line::Opening`), over the pages and in a bar
+        // alone, whose line lies below the tabs gpui lays where the bar's
+        // height times the scale is no whole number (kde-more.md K249: no
+        // line under the selected tab in any kind, row 37 at 1.25).
         let bar_line = line::BarLine::of(r, state, self.pages, cx);
         let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
-        let opening = match (self.pages, look.border_sides) {
-            (Some(_), Some([_, right, bottom, left])) if qt_layout && bottom <= px(0.) => {
+        let opening = match look.border_sides {
+            Some([_, right, bottom, left]) if qt_layout && bottom <= px(0.) => {
                 Some(line::Opening {
                     at: Rc::default(),
                     sides: [f32::from(left), f32::from(right)],
@@ -1543,7 +1629,7 @@ impl RenderOnce for TabBar {
                 .set_position(ix.saturating_add(1), total)
                 .accessibility_label(tab.label.clone())
                 .flex_none()
-                .min_w(look.min_width)
+                .when_some(look.min_width, |tab, least| tab.min_w(least))
                 .min_h(look.min_height)
                 // Every tab keeps the outline's width, so a label sits where
                 // it sits whichever tab is selected; only the selected one's
@@ -1682,6 +1768,12 @@ impl RenderOnce for TabBar {
                 .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
                     tab.relative().child(indicator(line, &look, bottom))
                 })
+                .when_some(
+                    (!is_selected)
+                        .then(|| state_indicator(&look, bottom, disabled, ix))
+                        .flatten(),
+                    |tab, line| tab.group(TAB_GROUP).relative().child(line),
+                )
                 .children(
                     observer
                         .as_ref()
