@@ -305,6 +305,80 @@ fn current_tab_path(
 /// as half the box's shorter side, circular, not cut per axis.
 const PILL: f32 = 255.0;
 
+/// Where a part's line lies on the box its frame is drawn on (audit 152, K215, probe FP): `inset`
+/// inside the box, the part's `stroke_inset`, half its pen where it states none (core's own
+/// default, `PartStyle::stroke_inset`), and the outline's corners `radii` as stated, before egui
+/// rounds them to its `u8` `CornerRadius`; a pill [`PILL`], as [`box_path`] takes it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FramePath {
+    pub(crate) inset: f32,
+    pub(crate) radii: egui::epaint::CornerRadiusF32,
+}
+
+impl FramePath {
+    /// The path of `part`'s frame drawn with a pen `width` wide: its stated inset, else half the
+    /// pen, and its stated corners ([`crate::corners_of`]: top left, top right, bottom right,
+    /// bottom left, egui's `nw`, `ne`, `se`, `sw`). `None` where it states no corners or
+    /// concentric ones, or a value is not finite.
+    pub(crate) fn of(part: &native_theme::PartStyle, width: f32) -> Option<Self> {
+        let half = 0.5 * width;
+        let inset = part.stroke_inset.unwrap_or(half);
+        let pill = |radius: f32| {
+            if radius == f32::INFINITY {
+                PILL
+            } else {
+                radius
+            }
+        };
+        let [nw, ne, se, sw] = crate::corners_of(part)?.map(pill);
+        let finite = [inset, nw, ne, se, sw].iter().all(|v| v.is_finite());
+        finite.then_some(Self {
+            inset,
+            radii: egui::epaint::CornerRadiusF32 { nw, ne, sw, se },
+        })
+    }
+
+    /// The path egui lays its own frame's line on, `StrokeKind::Inside`: half the pen `width`
+    /// inside the box, its corners egui's whole `radius`.
+    pub(crate) fn egui(width: f32, radius: egui::CornerRadius) -> Self {
+        Self {
+            inset: 0.5 * width,
+            radii: radius.into(),
+        }
+    }
+}
+
+/// What names the part of a frame egui's own widget draws: the exact pen width (its bits), the
+/// corners and the colour the atlas wrote into the compiled style for that part's frame.
+pub(crate) type Signature = (u32, egui::CornerRadius, egui::Color32);
+
+/// The [`Signature`] of a line `stroke` round a box of `radius` corners.
+pub(crate) fn signature(stroke: egui::Stroke, radius: egui::CornerRadius) -> Signature {
+    (stroke.width.to_bits(), radius, stroke.color)
+}
+
+/// One compiled theme's frames of egui's own widgets, each by its [`Signature`] with its
+/// part's [`FramePath`] (`style::frame_paths`): empty where the theme states no
+/// `layout.raster_rule` `QtRaster`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FramePaths(pub(crate) Vec<(Signature, FramePath)>);
+
+impl FramePaths {
+    /// The path of the part whose frame `rect` is, by its line's width, its corners and its
+    /// line's colour; `None` where no entry is the rectangle's, or two that are differ (the
+    /// table holds neither then: a guard).
+    pub(crate) fn of(&self, rect: &egui::epaint::RectShape) -> Option<FramePath> {
+        let key = signature(rect.stroke, rect.corner_radius);
+        let mut found = self
+            .0
+            .iter()
+            .filter(|(signature, _)| *signature == key)
+            .map(|(_, path)| *path);
+        let first = found.next()?;
+        found.all(|path| path == first).then_some(first)
+    }
+}
+
 /// `radii` cut as epaint cuts a box's corners, each to half the shorter side of `rect` on both
 /// axes (epaint-0.38.0 `src/rounded_rect.rs`, `RoundedRect::new`): the corners
 /// [`rounded_box`] lays where the theme states no `layout.raster_rule` `QtRaster`, which alone

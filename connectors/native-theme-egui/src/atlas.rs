@@ -11,7 +11,7 @@ use crate::style::base::sanitised_size;
 use crate::style::{SchemeInput, Sources, compile_from, egui_preset};
 use crate::{AccessibilityPreferences, IconSet, Role, RoleVariant, Surface};
 
-/// A non-fatal observation made while compiling a [`ThemeAtlas`]. Seven variants.
+/// A non-fatal observation made while compiling a [`ThemeAtlas`]. Eight variants.
 ///
 /// `#[non_exhaustive]` on the *enum* keeps adding a variant non-breaking; it does **not**
 /// protect a variant's payload, which stays exhaustively patternable downstream (verified with
@@ -100,6 +100,18 @@ pub enum Note {
         /// (`"button.body(NONE).corners"`).
         path: &'static str,
     },
+    /// Two parts whose frames egui's own widgets draw lie on different paths (their stated
+    /// stroke insets or corners differ), but the atlas wrote both frames with one line width,
+    /// one corner radius and one line colour. Below scale 1, where the theme states
+    /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by those three to
+    /// lay its line on the part's stated path; it cannot tell these two apart, so a frame drawn
+    /// with them keeps egui's place, its line half its width inside the box and egui's whole
+    /// radius.
+    #[non_exhaustive]
+    FramePathShared {
+        /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.
+        parts: [&'static str; 2],
+    },
 }
 
 impl Note {
@@ -157,6 +169,11 @@ pub(crate) struct SchemeStyles {
     /// The carrier of every frame and style of the scheme, and what the install plugin draws for
     /// each (`shadow::carrier`, the 0.8.3 spec's E10).
     pub(crate) carriers: crate::shadow::carrier::Carriers,
+    /// The frames egui's own widgets draw from the scheme's styles, each by the width, corners
+    /// and colour the atlas wrote, with its part's stated path, which the install plugin lays
+    /// their thin lines on below scale 1 (`style::frame_paths`, audit 152); empty where the
+    /// theme states no `layout.raster_rule` `QtRaster`.
+    pub(crate) frame_paths: crate::pixels::FramePaths,
 }
 
 impl SchemeStyles {
