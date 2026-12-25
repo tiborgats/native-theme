@@ -246,6 +246,82 @@ fn escape_is_eguis_where_the_theme_states_no_line_edit() -> Res<()> {
     Ok(())
 }
 
+/// K264: a text area (a multi-line field framed by `text_area_frame`) keeps the focus at Escape
+/// by `text_area.interaction`, a field of one line by `input.interaction`: kde-breeze with one of
+/// the two taken away, the field it rules lets the focus go at the first Escape and the other
+/// keeps it.
+#[test]
+fn a_text_area_keeps_the_focus_by_its_own_datum() -> Res<()> {
+    use native_theme::{Preset, Theme, ThemeContext};
+    let contexts = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ];
+    for (line, area) in [(true, false), (false, true)] {
+        let [a, b, c, d] = contexts
+            .each_ref()
+            .map(|ctx| Theme::preset(Preset::KdeBreeze).resolve(ctx));
+        let mut themes = [a, b, c, d];
+        for r in &mut themes {
+            if !line {
+                r.input.interaction = None;
+            }
+            if !area {
+                r.text_area.interaction = None;
+            }
+        }
+        let [a, b, c, d] = &themes;
+        let atlas = crate::ThemeAtlas::builder(a, b, c, d).build()?;
+        for framed in [false, true] {
+            let ctx = bare_context();
+            atlas.install(&ctx);
+            let id = egui::Id::unique("text area");
+            let mut text = MULTI.to_owned();
+            let mut show = |input: egui::RawInput| -> Res<bool> {
+                let mut focused = false;
+                let mut error = None;
+                let _ = pass(&ctx, input, |ui| {
+                    let shown = ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                        let mut edit = egui::TextEdit::multiline(&mut text).id(id);
+                        if framed {
+                            match atlas
+                                .resolved(ui.ctx())
+                                .map(|r| crate::text_area_frame(ui, id, r))
+                            {
+                                Some(Ok((frame, _))) => edit = edit.frame(frame),
+                                Some(Err(e)) => error = Some(format!("{e:?}")),
+                                None => error = Some("no theme".to_owned()),
+                            }
+                        }
+                        ui.add(edit)
+                    });
+                    focused = shown.inner.has_focus();
+                });
+                match error {
+                    Some(e) => Err(e.into()),
+                    None => Ok(focused),
+                }
+            };
+            let _ = show(egui::RawInput::default())?;
+            ctx.memory_mut(|m| m.request_focus(id));
+            let _ = show(egui::RawInput::default())?;
+            let escape = egui::RawInput {
+                events: vec![key_event(egui::Key::Escape, egui::Modifiers::NONE)],
+                ..Default::default()
+            };
+            let kept = show(escape)?;
+            let ruled = if framed { area } else { line };
+            assert_eq!(
+                kept, ruled,
+                "input {line}, text area {area}, framed as a text area {framed}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// What a number being typed in a `DragValue` is after a pass: whether the field has the focus,
 /// and the value.
 #[derive(Debug, PartialEq)]

@@ -47,7 +47,9 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     ///
     /// Where the theme states `input.interaction` `QLineEdit` (else egui's own field lets the
     /// focus go at Escape), in `Role::Input` a focused text field (a `TextEdit`) inside it
-    /// keeps the focus at Escape,
+    /// keeps the focus at Escape, a text area (a field framed by
+    /// [`text_area_frame`](crate::text_area_frame) in the pass) where the theme states
+    /// `text_area.interaction` `QLineEdit` instead,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
     /// lets the focus go. A field in a `ScrollArea` inside the scope counts too, scrolled out of
@@ -197,14 +199,21 @@ impl NativeThemeUiExt for egui::Ui {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
-            let keeps = role == Role::Input
-                && atlas.resolved(child.ctx()).is_some_and(|r| {
-                    r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
+            // Qt's rule for a field of one line and for a text area, each where the theme
+            // states it (K264)
+            let qt = Some(native_theme::InputInteraction::QLineEdit);
+            let keeps = atlas
+                .resolved(child.ctx())
+                .filter(|_| role == Role::Input)
+                .map_or([false; 2], |r| {
+                    [r.input.interaction == qt, r.text_area.interaction == qt]
                 });
-            let first = keeps.then(|| crate::plugin::widgets_laid(child));
+            let first = keeps
+                .contains(&true)
+                .then(|| crate::plugin::widgets_laid(child));
             let inner = add_contents(child);
             if let Some(first) = first {
-                crate::plugin::mark_focused_field(child, first);
+                crate::plugin::mark_focused_field(child, first, keeps);
             }
             inner
         })

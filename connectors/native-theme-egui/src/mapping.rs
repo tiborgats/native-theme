@@ -1865,6 +1865,10 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// by corner or are concentric, which keep the scope's radius
 /// ([`radius_of`]).
 ///
+/// The field `id` is then a text area for the pass: at Escape in its `Role::Input` scope it keeps
+/// the focus where the theme states `text_area.interaction` `QLineEdit`, not `input`'s
+/// (`NativeThemeUiExt::native_scope`, kde-more.md K264).
+///
 /// The `Role::Input` scope lays text at the single-line field's line
 /// (`input.text(NONE).line_height`, where the theme states one); call
 /// [`text_area_line`] in the text area's scope so that its lines are the text
@@ -1885,6 +1889,8 @@ pub fn text_area_frame(
     id: egui::Id,
     r: &ResolvedTheme,
 ) -> Mapped<(egui::Frame, Vec<crate::Note>)> {
+    // the field is a text area: Escape follows `text_area.interaction` (K264)
+    crate::plugin::mark_text_area(ui.ctx(), id);
     let field = r.text_area.field(WidgetState::NONE);
     let strokeless = edge_lines(&field).is_some();
     let lined = field.stated.contains(PartStated::STROKE) && !strokeless;

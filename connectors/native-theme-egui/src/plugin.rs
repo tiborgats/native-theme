@@ -257,6 +257,36 @@ fn field_key_of(viewport: egui::ViewportId) -> Id {
     Id::unique(("native-theme-egui/focused field", viewport))
 }
 
+/// The key under which a pass of `viewport` keeps the text areas it framed
+/// ([`mark_text_area`]).
+fn text_areas_key_of(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native-theme-egui/text areas", viewport))
+}
+
+/// Records the field `id` as a text area for the pass, the field [`crate::text_area_frame`]
+/// gives its frame: egui's `TextEdit` keeps no word of whether it is multi-line where another
+/// crate may read it.
+pub(crate) fn mark_text_area(ctx: &Context, id: Id) {
+    let pass = ctx.cumulative_pass_nr();
+    let key = text_areas_key_of(ctx.viewport_id());
+    ctx.data_mut(|d| {
+        let areas = d.get_temp_mut_or_default::<(u64, Vec<Id>)>(key);
+        if areas.0 != pass {
+            *areas = (pass, Vec::new());
+        }
+        if !areas.1.contains(&id) {
+            areas.1.push(id);
+        }
+    });
+}
+
+/// Whether `id` was framed as a text area in this pass ([`mark_text_area`]).
+fn is_text_area(ctx: &Context, id: Id) -> bool {
+    let key = text_areas_key_of(ctx.viewport_id());
+    ctx.data(|d| d.get_temp::<(u64, Vec<Id>)>(key))
+        .is_some_and(|(pass, areas)| pass == ctx.cumulative_pass_nr() && areas.contains(&id))
+}
+
 /// Records for the next pass the focused widget where it is a text field (a `TextEdit`, which
 /// keeps its state under its id) inside `ui`, a `Role::Input` scope's `Ui` whose contents were
 /// added: at an Escape in that pass's input, which egui takes the focus away on (egui-0.38.0
@@ -266,13 +296,20 @@ fn field_key_of(viewport: egui::ViewportId) -> Id {
 /// and what is around it still sees the key, a dialog closing at it: KDE's `QLineEdit`,
 /// `QPlainTextEdit` and `QTextEdit` ignore Escape and pass it on (kde-more.md K264).
 /// `first` is the count of widgets on `ui`'s layer before the contents were added
-/// ([`widgets_laid`]).
-pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize) {
+/// ([`widgets_laid`]). `keeps` is whether the theme states Qt's rule for a field of one line
+/// (`input.interaction`) and for a text area (`text_area.interaction`): a field whose frame
+/// [`crate::text_area_frame`] gave in this pass is a text area.
+pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize, keeps: [bool; 2]) {
     let ctx = ui.ctx();
     let Some(id) = ctx.memory(|m| m.focused()) else {
         return;
     };
     if egui::TextEdit::load_state(ctx, id).is_none() {
+        return;
+    }
+    let [line, area] = keeps;
+    let ruled = if is_text_area(ctx, id) { area } else { line };
+    if !ruled {
         return;
     }
     // the field as this pass registered it, read without `Context::read_response`, which lets
