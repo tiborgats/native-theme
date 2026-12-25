@@ -5480,29 +5480,47 @@ fn a_dialog_over_the_bar_keeps_its_letters(cx: &mut TestAppContext) {
     );
 }
 
-/// K1005: a scroller's step, from `scrollers::step` alone, rows 29 high in
-/// a view 591 high under scrollers 10 high: down, the row the bottom
-/// scroller hides ends at its edge, 28 the first time, then a row a step,
-/// the last row at the view's end; up, the row the top scroller hides
-/// starts at its edge, the first row at the view's start.
+/// K1005: a scroller's step, from `scrollers::step` alone, on the probe's
+/// geometry: 60 rows 29 high, scrollers 10 high, the panel's margin 4, so
+/// a row's edge stops 6 inside the view's (`Laid::reach`); the menu 599
+/// high at scale 1 (view 591) and 299 at 2 (view 291). Down, the first
+/// step 24 at 1 and 5 at 2, then a row a step, the last row at the view's
+/// end (Qt's End: item 0 at y -1145, scrolled 1149); up from item 0 at y
+/// -1122 (scrolled 1126) a step of 1, then a row, and from item 0 at
+/// -1103 at 2 (scrolled 1107) a step of 11; the first row at the view's
+/// start.
 #[test]
 fn a_scroller_steps_a_row_the_first_step_to_its_edge() {
-    use crate::widgets::menu::scrollers::step;
+    use crate::widgets::menu::scrollers::{Laid, step};
     let spans: Vec<(f32, f32)> = (0..60u8)
         .map(|k| (f32::from(k) * 29.0, f32::from(k) * 29.0 + 29.0))
         .collect();
-    let (view, height) = (591.0, 10.0);
-    let end = 60.0 * 29.0 - view;
-    let down = |from: f32| step(&spans, from, view, end, height, true);
-    let up = |from: f32| step(&spans, from, view, end, height, false);
-    assert_eq!(down(0.0), 28.0, "the first step down");
-    assert_eq!(down(28.0), 57.0, "then a row");
-    assert_eq!(down(1140.0), end, "the last row at the view's end");
-    assert_eq!(down(end), end, "at the end");
-    assert_eq!(up(57.0), 48.0, "up: the row under the top scroller");
-    assert_eq!(up(48.0), 19.0, "then a row");
-    assert_eq!(up(19.0), 0.0, "the first row at the view's start");
-    assert_eq!(up(0.0), 0.0, "at the start");
+    let laid = Laid {
+        height: 10.0,
+        margins: [4.0, 4.0],
+    };
+    assert_eq!(laid.reach(true), 6.0);
+    assert_eq!(laid.reach(false), 6.0);
+    let at = |view: f32| {
+        let end = 60.0 * 29.0 - view;
+        let spans = spans.clone();
+        move |from: f32, down: bool| step(&spans, from, view, end, laid.reach(!down), down)
+    };
+    let one = at(591.0);
+    let end = 60.0 * 29.0 - 591.0;
+    assert_eq!(end, 1149.0);
+    assert_eq!(one(0.0, true), 24.0, "the first step down at 1");
+    assert_eq!(one(24.0, true), 53.0, "then a row");
+    assert_eq!(one(1126.0, true), end, "the last row at the view's end");
+    assert_eq!(one(end, true), end, "at the end");
+    assert_eq!(one(1126.0, false), 1125.0, "the first step up at 1");
+    assert_eq!(one(1125.0, false), 1096.0, "then a row");
+    assert_eq!(one(19.0, false), 0.0, "the first row at the view's start");
+    assert_eq!(one(0.0, false), 0.0, "at the start");
+    let two = at(291.0);
+    assert_eq!(two(0.0, true), 5.0, "the first step down at 2");
+    assert_eq!(two(5.0, true), 34.0, "then a row");
+    assert_eq!(two(1107.0, false), 1096.0, "the first step up at 2");
 }
 
 /// `ms` milliseconds on, the tasks they wake run and the window drawn.
@@ -5521,7 +5539,8 @@ fn laid(cx: &mut VisualTestContext, name: String) -> Option<Bounds<Pixels>> {
 /// K823, K1005: under kde-breeze a menu higher than the window shows a
 /// scroller `menu.scroller`'s height high at the bottom of its rows and
 /// none at the top; a wheel notch down scrolls until the row the bottom
-/// scroller hid ends at its edge, and the top scroller shows; the pointer
+/// scroller hid ends the scroller's height from the menu's bottom edge,
+/// and the top scroller shows; the pointer
 /// resting on the bottom one highlights no row and scrolls a row every
 /// 50 ms, and stops when it leaves.
 #[gpui::test]
@@ -5564,9 +5583,16 @@ fn a_menu_higher_than_the_window_scrolls_by_its_scrollers(cx: &mut TestAppContex
     let Some(bottom) = laid(cx, down_selector(0)) else {
         panic!("no bottom scroller before the end");
     };
+    // K1005: the row ends the scroller's height from the menu's outer
+    // edge, its last px under the scroller as far as the panel's margin.
+    let line = f32::from(panel.bottom()) - height;
     assert!(
-        (0..200).any(|ix| near(row(cx, 0, ix).bottom(), f32::from(bottom.top()))),
-        "no row ends at the bottom scroller's edge"
+        line > f32::from(bottom.top()),
+        "the line {line} not under the scroller {bottom:?}"
+    );
+    assert!(
+        (0..200).any(|ix| near(row(cx, 0, ix).bottom(), line)),
+        "no row ends the scroller's height from the menu's bottom edge"
     );
 
     let pitch = row(cx, 0, 1).top() - row(cx, 0, 0).top();

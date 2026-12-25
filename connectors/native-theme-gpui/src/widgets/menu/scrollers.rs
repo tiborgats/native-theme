@@ -143,34 +143,57 @@ pub(super) fn scroller(look: &ScrollersLook, up: bool, depth: usize) -> gpui::St
         .child(arrow)
 }
 
+/// The scrollers laid at a render: their height, and the panel's margin
+/// above and below the rows' view (its padding and line).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Laid {
+    pub(crate) height: f32,
+    pub(crate) margins: [f32; 2],
+}
+
+impl Laid {
+    /// How far into the rows' view from its top edge (`up`) or its bottom
+    /// one a row's edge stops at a step: the scroller's height from the
+    /// menu's outer edge, so the panel's margin on that side not counted
+    /// (kde-more.md K1005: the menu 599 high, its margin 4 and its
+    /// scrollers 10, a row ends at y 589 and starts at y 10, its last or
+    /// first 4 px under the scroller drawn at 585 to 595 or 4 to 14).
+    pub(crate) fn reach(self, up: bool) -> f32 {
+        let [above, below] = self.margins;
+        self.height - if up { above } else { below }
+    }
+}
+
 /// The rows' scroll after a step from `scrolled`, down (`down`) or up,
 /// in a view `view` high that scrolls `end` at most, the rows lying at
-/// `spans` (top and bottom, from the first row's top), under scrollers
-/// `height` high (kde-more.md K1005): down, the next row the bottom
-/// scroller hides, whole or in part, ends at the scroller's edge, the last
-/// at the view's end; up, the row the top scroller hides starts at its
-/// edge, the first at the view's start. Each step after the first moves a
-/// row, the first only as far as brings a row's edge to the scroller's.
+/// `spans` (top and bottom, from the first row's top), a row's edge
+/// stopping `reach` inside the view's edge the step goes towards
+/// ([`Laid::reach`]; kde-more.md K1005): down, the next row whose bottom
+/// lies past that line, whole or in part, ends at it, the last row at the
+/// view's end; up, the row whose top lies before it starts at it, the
+/// first row at the view's start. Each step after the first moves a row,
+/// the first only as far as brings a row's edge to that line (K1005: 24
+/// at scale 1, 5 at 2 down; 1 at 1, 11 at 2 up).
 pub(crate) fn step(
     spans: &[(f32, f32)],
     scrolled: f32,
     view: f32,
     end: f32,
-    height: f32,
+    reach: f32,
     down: bool,
 ) -> f32 {
     if down {
-        let edge = scrolled + view - height;
+        let edge = scrolled + view - reach;
         let to = match spans.iter().find(|(_, bottom)| *bottom > edge + EDGE) {
-            Some((_, bottom)) => bottom - (view - height),
+            Some((_, bottom)) => bottom - (view - reach),
             None => end,
         };
         to.max(scrolled).min(end)
     } else {
-        let edge = scrolled + height;
-        // The view's start where no row lies under the top scroller.
+        let edge = scrolled + reach;
+        // The view's start where no row lies before the line.
         let to = match spans.iter().rev().find(|(top, _)| *top < edge - EDGE) {
-            Some((top, _)) => top - height,
+            Some((top, _)) => top - reach,
             None => scrolled - edge,
         };
         to.min(scrolled).max(0.0)

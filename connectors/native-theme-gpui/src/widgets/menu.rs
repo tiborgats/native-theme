@@ -1236,10 +1236,10 @@ pub struct Menu {
     hover_task: Option<Task<()>>,
     sloppy_task: Option<Task<()>>,
     scroll: ScrollHandle,
-    /// The height of the scrollers laid at the last render, under `QMenu`
+    /// The scrollers laid at the last render, under `QMenu`
     /// (`MenuLook::scrollers`); the steps the pointer resting on one makes;
     /// the wheel's turn short of a whole notch.
-    scrollers: Option<f32>,
+    scrollers: Option<scrollers::Laid>,
     scroller_task: Option<Task<()>>,
     turned: f32,
     label: Option<SharedString>,
@@ -1694,13 +1694,14 @@ impl Menu {
         let view = self.scroll.bounds();
         let offset = self.scroll.offset();
         let (top, bottom) = (f32::from(row.top()), f32::from(row.bottom()));
-        // Under scrollers, a row ends at the bottom one's edge and starts at
-        // the top one's, or at the view's ends where the scroll reaches
-        // them (kde-more.md K1005).
+        // Under scrollers, a row ends and starts where a scroller's step
+        // leaves it, the scroller's height from the menu's outer edge, or
+        // at the view's ends where the scroll reaches them (kde-more.md
+        // K1005: Down past the last row shown, 24 the first time at 1).
         let (view_top, view_bottom) = match self.scrollers {
-            Some(height) => (
-                f32::from(view.top()) + height,
-                f32::from(view.bottom()) - height,
+            Some(laid) => (
+                f32::from(view.top()) + laid.reach(true),
+                f32::from(view.bottom()) - laid.reach(false),
             ),
             None => (f32::from(view.top()), f32::from(view.bottom())),
         };
@@ -2565,7 +2566,10 @@ impl Render for Menu {
         let room = px(room.max(0.0));
         let cap = self.most.map_or(room, |most| room.min(most));
         let scrollers = skin.look().and_then(|look| look.scrollers.clone());
-        self.scrollers = scrollers.as_ref().map(|look| look.height);
+        self.scrollers = scrollers.as_ref().map(|look| scrollers::Laid {
+            height: look.height,
+            margins: [above, below],
+        });
         let rows = match &scrollers {
             Some(look) => self.scrolled_rows(look, rows, cap, cx),
             None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
@@ -4537,7 +4541,7 @@ impl Menu {
     /// down (`down`) or up ([`scrollers::step`]), by the rows as last
     /// painted; whether they moved.
     fn scroller_step(&mut self, down: bool) -> bool {
-        let Some(height) = self.scrollers else {
+        let Some(laid) = self.scrollers else {
             return false;
         };
         let laid: Vec<Bounds<Pixels>> = self.rows_at.borrow().iter().flatten().copied().collect();
@@ -4560,7 +4564,7 @@ impl Menu {
             scrolled,
             f32::from(self.scroll.bounds().size.height),
             f32::from(self.scroll.max_offset().y),
-            height,
+            laid.reach(!down),
             down,
         );
         if (to - scrolled).abs() <= f32::EPSILON {
@@ -4617,7 +4621,7 @@ impl Menu {
 
     /// Whether `at` lies on a scroller shown at the last render.
     fn on_a_scroller(&self, at: Point<Pixels>) -> bool {
-        let Some(height) = self.scrollers else {
+        let Some(height) = self.scrollers.map(|laid| laid.height) else {
             return false;
         };
         let view = self.scroll.bounds();
