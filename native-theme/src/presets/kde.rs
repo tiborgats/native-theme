@@ -2729,6 +2729,22 @@ const WINDOW_ICON_BOX: f32 = 20.0;
 // box then 4 from the right edge (x 616..635 of 640)
 const WINDOW_ICON_MARGIN: f32 = 4.0;
 
+/// The side of a minimize, maximize or close button's square in the title bar.
+// `window.caption_button(Minimize | Maximize | Close)` least and most size: kde-more.md K1109
+// (measured, probe Q52, KWin 6.8.4's Breeze decoration, default kwinrc and button layout, light,
+// scale 1): each button 2g square, the maximize button's hover area stepped at 20 x 20 under
+// Noto Sans 10 (g 10)
+const CAPTION_BUTTON_SIDE: f32 = 20.0;
+
+/// The room above a minimize, maximize or close button and after it, toward the trailing end.
+// `window.caption_button(Minimize | Maximize | Close)` margin top and trailing: kde-more.md K1109
+// (measured, probe Q52): the top 2s below the bar's top (the maximize button's hover area from
+// y 4 under Noto Sans 10, s 2); the pitch between the three buttons' hover shapes 2g + 2s, 24,
+// both gaps equal, so 4 after the minimize and the maximize button; the maximize button's right
+// edge 2s + 2g + 2s (28) from the frame's right edge, so the close button's right edge 4 from it
+// (derived from the stepped maximize button and the pitch, the close button not stepped itself)
+const CAPTION_BUTTON_MARGIN: f32 = 4.0;
+
 /// The title bar's height, normal and maximized.
 // `window.title_bar` and `window.title_bar(maximized)` least height: kde-more.md K914, K988
 // (measured, the private KWin 6.8.4, default kwinrc, light and dark, active and inactive, scale 1;
@@ -10924,9 +10940,11 @@ fn is_kwin_default_title_font(font: &OsFont) -> bool {
 /// through the hinted height of its "M", which this crate does not compute
 /// (K1106, K1107 to K1111), both laid out in the title bar's direction `direction`
 /// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
-/// locale and not with the application's direction (K972); a monochrome
-/// icon's ink (K970), under a scheme with a Header group alone; no caption
-/// button's look.
+/// locale and not with the application's direction (K972); the minimize,
+/// maximize and close buttons' 20 square and their margin 4 from the top
+/// and toward the trailing end (K1109), under that font and KWin's own
+/// button layout alone; a monochrome icon's ink (K970), under a scheme with
+/// a Header group alone; no caption button's look.
 #[allow(
     clippy::too_many_arguments,
     reason = "the scheme's inputs, the title font and whether it is KWin's default, the window's state and direction, and the system's caption layout with whether it was read"
@@ -11035,6 +11053,41 @@ fn window(
     // the box and its margin under KWin's default title font alone (K1106)
     let window_icon =
         || RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon));
+    // KWin's own caption layout (kde-more.md K915, K952, K972, K986: see `window.caption_layout`)
+    let kwin_layout = CaptionLayout::new(
+        Arc::from([CaptionButtonKind::WindowIcon]),
+        Arc::from([
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Close,
+        ]),
+    );
+    let kwin_buttons = default_title_font
+        && !caption_layout_unread
+        && caption_layout
+            .as_ref()
+            .is_none_or(|layout| *layout == kwin_layout);
+    // `window.caption_button(Minimize | Maximize | Close)`: kde-more.md K1109 (measured, probe
+    // Q52): each 2g square, 2s below the bar's top and 2s before the next button or the frame's
+    // trailing edge, at the trailing end of the title bar's direction (K972); under KWin's default
+    // title font (K1107 to K1111) and its own button layout alone, the two read. The restore
+    // button, a maximized window's, was not read
+    let button_margin = match direction {
+        Direction::Ltr => PartProp::MarginSides(
+            Edges::new(CAPTION_BUTTON_MARGIN, CAPTION_BUTTON_MARGIN, 0.0, 0.0),
+            EdgeFlags::TOP | EdgeFlags::RIGHT,
+        ),
+        Direction::Rtl => PartProp::MarginSides(
+            Edges::new(CAPTION_BUTTON_MARGIN, 0.0, 0.0, CAPTION_BUTTON_MARGIN),
+            EdgeFlags::TOP | EdgeFlags::LEFT,
+        ),
+    };
+    let buttons = [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Close,
+    ]
+    .map(|kind| RuleSelector::on(WidgetState::NONE).matcher(Some(kind)));
     let caption_button = RuleBuilder::new(PartStyle::default())
         .rules(
             default_title_font.then(window_icon),
@@ -11042,6 +11095,14 @@ fn window(
                 PartProp::MinSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
                 PartProp::MaxSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
                 icon_margin,
+            ],
+        )
+        .rules(
+            buttons.into_iter().filter(|_| kwin_buttons),
+            [
+                PartProp::MinSize([Some(CAPTION_BUTTON_SIDE), Some(CAPTION_BUTTON_SIDE)]),
+                PartProp::MaxSize([Some(CAPTION_BUTTON_SIDE), Some(CAPTION_BUTTON_SIDE)]),
+                button_margin,
             ],
         )
         .build();
@@ -11101,18 +11162,8 @@ fn window(
     // reader read one (`reader::kde::caption_layout`); none where the reader found a layout it
     // could not read (`SystemOverrides::caption_layout_unread`), which K986 shows KWin draws as
     // the user wrote it, not as this one
-    chrome.caption_layout = caption_layout.or_else(|| {
-        (!caption_layout_unread).then(|| {
-            CaptionLayout::new(
-                Arc::from([CaptionButtonKind::WindowIcon]),
-                Arc::from([
-                    CaptionButtonKind::Minimize,
-                    CaptionButtonKind::Maximize,
-                    CaptionButtonKind::Close,
-                ]),
-            )
-        })
-    });
+    chrome.caption_layout =
+        caption_layout.or_else(|| (!caption_layout_unread).then_some(kwin_layout));
     chrome
 }
 

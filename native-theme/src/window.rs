@@ -301,7 +301,10 @@ pub enum WindowIconRule {
     ///   (the readings fit no rounding of the unhinted outline), so
     ///   kde-breeze states the bar's height, the box and its margin under
     ///   the default font alone, Noto Sans 10 at the default weight or bold,
-    ///   and none of them under another.
+    ///   and none of them under another; so too the minimize, maximize and
+    ///   close buttons' 20 square, 4 below the bar's top and 4 before the
+    ///   next button or the trailing edge (pitch 24), under KWin's own
+    ///   button layout alone (K1109).
     ///
     /// Not measured: a title font below 6 pt; a user's own font
     /// configuration (hinting); a

@@ -16363,8 +16363,9 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
 /// The title bar's icon (kde-more.md K952, K953 as corrected 2026-12-25): a 20 x 20 box at
 /// (4, 4) of the title bar, the icon drawn at 20, fitted by KWin's decoration, active and
 /// inactive alike; a monochrome one in the Header set's text colour, its Inactive one in an
-/// inactive window (K970 as corrected: #232629 light, #fcfcfc dark); no rule for any other
-/// caption button, none being measured.
+/// inactive window (K970 as corrected: #232629 light, #fcfcfc dark); no other caption button's
+/// look or icon, none being measured (their box and margins K1109's, tested by
+/// `the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction`).
 #[test]
 fn the_title_bar_s_icon_stands_as_k952_read() {
     use crate::window::{CaptionButtonKind, WindowIconRule};
@@ -16418,13 +16419,11 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 CaptionButtonKind::Maximize,
                 CaptionButtonKind::Restore,
             ] {
-                assert!(
-                    window
-                        .caption_button(kind, WidgetState::NONE)
-                        .stated
-                        .is_empty(),
-                    "{kind:?}"
-                );
+                let button = window.caption_button(kind, WidgetState::NONE);
+                let shape = PartStated::from_bits_truncate(u32::MAX)
+                    .difference(PartStated::MIN_SIZE | PartStated::MAX_SIZE)
+                    .difference(PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT);
+                assert!((button.stated & shape).is_empty(), "{kind:?}");
                 assert!(
                     window
                         .caption_icon(kind, WidgetState::NONE)
@@ -17696,6 +17695,93 @@ fn the_title_bar_s_sizes_hold_under_kwin_s_default_title_font_alone_as_k1106_rea
         );
         assert!(icon.stated.contains(IconStated::COLOR), "{title_font:?}");
     }
+}
+
+/// K1109 (probe Q52): under KWin's default title font and button layout, the minimize, maximize
+/// and close buttons are 20 square, 4 below the bar's top and 4 before the next button or the
+/// trailing edge, the pitch 24, laid in the title bar's direction (K972): the trailing side the
+/// right one from left to right, the left one from right to left; none of it under another title
+/// font, another layout read from kwinrc, or a refused one; the restore button not stated.
+#[test]
+fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
+    use crate::window::{CaptionButtonKind, CaptionLayout};
+    let margins = PartStated::MARGIN_TOP
+        | PartStated::MARGIN_RIGHT
+        | PartStated::MARGIN_BOTTOM
+        | PartStated::MARGIN_LEFT;
+    let kinds = [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Close,
+    ];
+    let kwin = CaptionLayout::new(Arc::from([CaptionButtonKind::WindowIcon]), Arc::from(kinds));
+    let swapped = CaptionLayout::new(Arc::from(kinds), Arc::from([CaptionButtonKind::WindowIcon]));
+    let large = OsFont {
+        family: Some(Arc::from(FONT_FAMILY)),
+        size: Some(FontSize::Pt(14.0)),
+        ..OsFont::default()
+    };
+    let cases = [
+        (None, None, false, true),
+        (None, Some(kwin), false, true),
+        (Some(large), None, false, false),
+        (None, Some(swapped), false, false),
+        (None, None, true, false),
+    ];
+    for (title_font, layout, unread, stated) in cases {
+        for scheme in [Scheme::Light, Scheme::Dark] {
+            for (decoration, margin, sides) in [
+                (
+                    Direction::Ltr,
+                    Edges::new(4.0, 4.0, 0.0, 0.0),
+                    PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT,
+                ),
+                (
+                    Direction::Rtl,
+                    Edges::new(4.0, 0.0, 0.0, 4.0),
+                    PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
+                ),
+            ] {
+                let ctx = ThemeContext::default()
+                    .with_scheme(scheme)
+                    .with_decoration_direction(decoration);
+                let theme = Theme::preset(Preset::KdeBreeze)
+                    .with_system_overrides(SystemOverrides {
+                        scheme: Some(scheme),
+                        title_bar_font: title_font.clone(),
+                        caption_layout: layout.clone(),
+                        caption_layout_unread: unread,
+                        ..SystemOverrides::default()
+                    })
+                    .resolve(&ctx);
+                let at = format!("{title_font:?} {layout:?} {unread} {scheme:?} {decoration:?}");
+                for kind in kinds {
+                    for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+                        let button = theme.window.caption_button(kind, state);
+                        let side = stated.then_some(CAPTION_BUTTON_SIDE);
+                        assert_eq!(button.min_size, [side, side], "{at} {kind:?}");
+                        assert_eq!(button.max_size, [side, side], "{at} {kind:?}");
+                        if stated {
+                            assert_eq!(button.margin, margin, "{at} {kind:?}");
+                            assert_eq!(button.stated & margins, sides, "{at} {kind:?}");
+                        } else {
+                            assert!((button.stated & margins).is_empty(), "{at} {kind:?}");
+                        }
+                    }
+                }
+                let restore = theme
+                    .window
+                    .caption_button(CaptionButtonKind::Restore, WidgetState::NONE);
+                assert_eq!(restore.min_size, [None, None], "{at}");
+                assert!((restore.stated & margins).is_empty(), "{at}");
+            }
+        }
+    }
+    assert_eq!(
+        CAPTION_BUTTON_SIDE + CAPTION_BUTTON_MARGIN,
+        24.0,
+        "K1109's pitch"
+    );
 }
 
 /// K1107 to K1111 (probe Q52), its 22 cases as kdeglobals: the fit, bar 2g + 4s, box 2g at
