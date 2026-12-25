@@ -121,6 +121,30 @@ fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
     }
 }
 
+/// The notebook's tab bar is laid as GTK's notebook (GN-46, GN-77, GN-78, GN-80): its line a 1 px
+/// bottom side of the bar's stroke in the window text at 15 %, translucent (#0000061f light,
+/// #ffffff26 dark), which an unselected tab at rest, having no fill, shows; the scroll buttons
+/// square, 32 wide.
+#[test]
+fn the_notebook_s_bar_is_laid_as_gtk_s_notebook() {
+    use crate::widgets::TabLayout;
+    for (theme, line_colour) in both_schemes().into_iter().zip([0x0000_061f, 0xffff_ff26]) {
+        assert_eq!(theme.tab.layout, Some(TabLayout::GtkNotebook));
+        let bar = theme.tab.bar(WidgetState::NONE);
+        let line = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(srgb8(line_colour)),
+        };
+        let none = StrokeSide::default;
+        let sides = Stroke::sides(none(), none(), line, none(), StrokeAlign::Inside);
+        assert_eq!(bar.stroke, sides);
+        let tab = theme.tab.tab(WidgetState::NONE);
+        assert_eq!(tab.fill, Paint::None);
+        assert!(tab.stated.contains(crate::style::PartStated::FILL));
+        assert_ne!(theme.tab.tab(WidgetState::SELECTED).fill, Paint::None);
+    }
+}
+
 /// A text button in a tool bar is a push button (GN-51: its fill kept, 66 x 34 round a label 32 x 24
 /// at 17 from its sides and 5 from its top): the push button's padding 5 / 17 and least height 34,
 /// where the bar's own image buttons are flat at 5.
@@ -149,6 +173,24 @@ fn a_text_button_in_the_tool_bar_is_a_push_button_as_gn_51_reads_it() {
 fn a_table_shows_no_grid_as_gn_49_reads_it() {
     for theme in both_schemes() {
         assert_eq!(theme.list.grid_shown, Some(false));
+    }
+}
+
+/// GN-49, read again from its dumps: no row of a `GtkColumnView` or a `GtkListBox` has a fill
+/// but the selected one's, so an alternate row states no fill, and a selected one shows the
+/// selection over the view alone.
+#[test]
+fn an_alternate_row_has_no_stripe_as_gn_49_reads_it() {
+    for theme in both_schemes() {
+        let row = theme
+            .list
+            .row(ListQuery::new(WidgetState::NONE).alternate(true));
+        assert_eq!(row.fill, Paint::None);
+        assert!(row.stated.contains(crate::style::PartStated::FILL));
+        let selected = theme
+            .list
+            .row(ListQuery::new(WidgetState::SELECTED).alternate(true));
+        assert_eq!(selected.fill, Paint::None);
     }
 }
 

@@ -1531,11 +1531,29 @@
     "item_gap": 8.0,
     "indicator_side": "bottom",
     "active_outward_corner_radius": null,
-    "layout": null,
+    "layout": "gtk_notebook",
     "interaction": null,
     "bar": {
       "base": {
         "fill": "#222226",
+        "stroke": {
+          "top": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "right": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "bottom": {
+            "width": 1.0,
+            "paint": "#ffffff26"
+          },
+          "left": {
+            "width": 0.0,
+            "paint": "none"
+          }
+        },
         "padding": {
           "top": 0.0,
           "right": 8.0,
@@ -1546,7 +1564,7 @@
     },
     "tab": {
       "base": {
-        "fill": "#222226",
+        "fill": "none",
         "stroke": "none",
         "padding": {
           "top": 3.0,
@@ -1957,7 +1975,7 @@
         {
           "alternate": true,
           "row": {
-            "fill": "#2a2a2e"
+            "fill": "none"
           }
         }
       ]

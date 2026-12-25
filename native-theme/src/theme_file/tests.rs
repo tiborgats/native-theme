@@ -2721,11 +2721,25 @@ a_theme_file_states! {
     "widgets.list", "grid_width = 1.0"; "grid_shown = true"
 }
 
-a_theme_file_states! {
-    /// `tab.layout`; the tabs' gap alone states none.
-    a_theme_file_states_the_tab_layout:
-    tab.layout = crate::widgets::TabLayout::QTabBar;
-    "widgets.tab", "layout = \"q_tab_bar\""; "item_gap = 2.0"
+/// `tab.layout` is read from a theme file over a base that states none (windows-11; adwaita
+/// states GTK's notebook, GN-77), both variants by name, and a file stating the tabs' gap alone
+/// states none.
+#[test]
+fn a_theme_file_states_the_tab_layout() -> TestResult {
+    use crate::widgets::TabLayout;
+    let layout = |key: &str| -> Result<Option<TabLayout>, Box<dyn std::error::Error>> {
+        let file = format!("name = \"stated\"\nbase = \"windows-11\"\n\n[widgets.tab]\n{key}\n");
+        Ok(Theme::from_toml(&file)?.resolve_current().tab.layout)
+    };
+    assert_eq!(layout("layout = \"q_tab_bar\"")?, Some(TabLayout::QTabBar));
+    assert_eq!(
+        layout("layout = \"gtk_notebook\"")?,
+        Some(TabLayout::GtkNotebook)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.tab.layout, None);
+    assert_eq!(layout("item_gap = 2.0")?, None);
+    Ok(())
 }
 
 a_theme_file_states! {
