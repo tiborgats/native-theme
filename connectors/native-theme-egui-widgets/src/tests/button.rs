@@ -560,8 +560,10 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
             for _ in 0..3 {
                 let _ = pass(&ctx, idle(), |ui| {
                     let frame = ui.native_frame(Surface::Panel(PanelSide::Top));
+                    let line = ui.native_separator_line(Surface::Panel(PanelSide::Top));
                     let shown = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
-                        egui::Panel::top("bar").frame(frame).show(ui, |ui| {
+                        let bar = egui::Panel::top("bar").frame(frame);
+                        bar.show_separator_line(line).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let mut rects = vec![ui.add(text("Save")).rect];
                                 if with_icon {

@@ -9,6 +9,22 @@
 
 use egui_kittest::Harness;
 use native_theme::AccessibilityPreferences;
+
+/// Runs a test's `body` on a thread given 16 MiB: since core round 71's parts (2026-12-25) the
+/// showcase's passes overflow the 2 MiB stack a test thread gets by default in a debug build
+/// (SIGABRT) in these tests too, as in those that run on such a thread of their own; a
+/// `ResolvedTheme` is 40 KB, the `App` 164 KB.
+fn on_big_stack(body: fn() -> Result<(), String>) -> Result<(), String> {
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(body)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
 use native_theme::icons::{IconSetChoice, default_icon_choice};
 use native_theme_showcase_support::{Kind, capture};
 
@@ -1689,6 +1705,11 @@ fn on_place(drawn: egui::Rect, place: egui::Rect) -> bool {
 /// its Widget Info routes that home to the call that draws it.
 #[test]
 fn the_primary_button_is_outlined_in_its_own_pen() -> Result<(), String> {
+    on_big_stack(primary_button_own_pen)
+}
+
+/// [`the_primary_button_is_outlined_in_its_own_pen`]'s body.
+fn primary_button_own_pen() -> Result<(), String> {
     use native_theme::{
         ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState,
     };
@@ -2054,6 +2075,11 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
 /// crate's `Look::of`).
 #[test]
 fn a_toggle_that_is_on_takes_no_other_states_pen() -> Result<(), String> {
+    on_big_stack(toggle_on_takes_no_other_pen)
+}
+
+/// [`a_toggle_that_is_on_takes_no_other_states_pen`]'s body.
+fn toggle_on_takes_no_other_pen() -> Result<(), String> {
     use native_theme::{
         ButtonRule, Color, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
         WidgetState,
@@ -4444,6 +4470,11 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
 /// in that colour, and its label keeps the unchecked box's colour.
 #[test]
 fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
+    on_big_stack(mixed_box_reads_mixed)
+}
+
+/// [`the_mixed_box_reads_the_mixed_state`]'s body.
+fn mixed_box_reads_mixed() -> Result<(), String> {
     let rule = "[[widgets.checkbox.rules]]\nstates = [\"indeterminate\"]\n\
                 indicator.fill = \"#ff00ff\"\n\
                 indicator.stroke = { width = 3.0, color = \"#00ff00\" }\n\
@@ -5734,6 +5765,11 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
 /// one at the bottom, square corners, its first button `TOOLBAR_PADDING` in from the top line.
 #[test]
 fn an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines() -> Result<(), String> {
+    on_big_stack(unstated_toolbar_padding_inside_lines)
+}
+
+/// [`an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines`]'s body.
+fn unstated_toolbar_padding_inside_lines() -> Result<(), String> {
     use crate::chrome::TOOLBAR_PADDING;
     use native_theme::{
         Color, Corners, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
@@ -5953,6 +5989,11 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// patched padding inside the line and the info names no padding.
 #[test]
 fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Result<(), String> {
+    on_big_stack(dialog_side_left_unstated)
+}
+
+/// [`a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding`]'s body.
+fn dialog_side_left_unstated() -> Result<(), String> {
     use native_theme::{DialogPatch, Edges, PartPatch, ThemePatch, WidgetPatchMap};
     use native_theme_egui::{padding_of, stroke_width_of};
     use native_theme_showcase_support::DIALOG_PADDING_PX;
@@ -6558,6 +6599,12 @@ const ABSENT_ICON_THEME: &str = "native-theme-test-no-such-icon-theme";
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_icons_placeholder_takes_the_08_button_fill() -> Result<(), String> {
+    on_big_stack(icons_placeholder_button_fill)
+}
+
+/// [`the_icons_placeholder_takes_the_08_button_fill`]'s body.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn icons_placeholder_button_fill() -> Result<(), String> {
     use native_theme::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
     let (mut harness, r) = open_patched(Page::Icons, egui::Theme::Light, TEST_PRESET, |r| {
         Some(ThemePatch::new().button(
@@ -6872,6 +6919,11 @@ fn basic_checkbox_and_radio_rows_fit_the_indicator() -> Result<(), String> {
 /// whose radii differ corner by corner.
 #[test]
 fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
+    on_big_stack(records_atlas_note_is_prose)
+}
+
+/// [`a_records_atlas_note_is_prose_naming_the_home`]'s body.
+fn records_atlas_note_is_prose() -> Result<(), String> {
     use native_theme::{CornerCurve, CornerRadius, Corners, InputRule, PartPatch, ThemePatch};
     let corners = Corners {
         radius: CornerRadius::PerCorner {
@@ -6909,6 +6961,11 @@ fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
 /// (`pages::paint_field_edges`, `native_theme_egui::paint_edges`), as wide as stated.
 #[test]
 fn a_fields_line_on_one_side_is_painted_on_that_side_alone() -> Result<(), String> {
+    on_big_stack(fields_line_on_one_side)
+}
+
+/// [`a_fields_line_on_one_side_is_painted_on_that_side_alone`]'s body.
+fn fields_line_on_one_side() -> Result<(), String> {
     use native_theme::{
         Color, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
     };
@@ -7172,6 +7229,11 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
 /// button keeps gpui-component's, each saying so under *Not themeable*.
 #[test]
 fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
+    on_big_stack(palette_pages_per_call_leaves)
+}
+
+/// [`the_palette_pages_apply_the_per_call_leaves`]'s body.
+fn palette_pages_per_call_leaves() -> Result<(), String> {
     fn rects(harness: &Harness<'_, App>, kind: &str) -> Vec<egui::Rect> {
         let rects: Vec<egui::Rect> = harness
             .state()
@@ -7361,6 +7423,11 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
 /// "OK".
 #[test]
 fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), String> {
+    on_big_stack(modal_button_order)
+}
+
+/// [`the_modal_takes_the_08_button_order_or_says_it_is_unstated`]'s body.
+fn modal_button_order() -> Result<(), String> {
     use crate::pages::overlays::modal_message;
     use native_theme::{DialogButtonOrder, DialogPatch, ThemePatch, WidgetPatchMap};
     let message = modal_message(None);
@@ -7417,6 +7484,12 @@ fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), St
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_menu_icons_take_the_08_menu_icon_size() -> Result<(), String> {
+    on_big_stack(menu_icons_menu_icon_size)
+}
+
+/// [`the_menu_icons_take_the_08_menu_icon_size`]'s body.
+#[cfg(feature = "material-icons")]
+fn menu_icons_menu_icon_size() -> Result<(), String> {
     use crate::pages::overlays::menu_icon_size;
     use native_theme::{IconPatch, MenuRule, ThemePatch, WidgetState};
     assert_eq!(menu_icon_size(None), None);
@@ -7897,6 +7970,11 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
 /// patched colour.
 #[test]
 fn the_tables_headers_take_the_patched_08_header_label() -> Result<(), String> {
+    on_big_stack(tables_headers_patched_label)
+}
+
+/// [`the_tables_headers_take_the_patched_08_header_label`]'s body.
+fn tables_headers_patched_label() -> Result<(), String> {
     use native_theme::{ListRule, TextPatch, ThemePatch, WidgetState};
     for (page, kind, title) in [
         (Page::Data, "table header", "Theme"),
@@ -12639,6 +12717,11 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
 /// `egui-0.37.0/src/containers/frame.rs:468-476`), in `menu.panel(NONE)`'s fill and line.
 #[test]
 fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), String> {
+    on_big_stack(open_menu_insets_first_item)
+}
+
+/// [`the_open_menu_insets_its_first_item_by_the_panel_padding`]'s body.
+fn open_menu_insets_first_item() -> Result<(), String> {
     use crate::demo::drawn_fill;
     use native_theme::{
         Color, Edges, MenuRule, PartPatch, ResolvedTheme, Stroke, ThemePatch, WidgetState,
@@ -13010,6 +13093,11 @@ fn header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), St
 /// it, over it; the stripe stays the preset's.
 #[test]
 fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), String> {
+    on_big_stack(list_row_filled_under_its_highlight)
+}
+
+/// [`a_list_row_is_filled_in_its_stated_fill_under_its_highlight`]'s body.
+fn list_row_filled_under_its_highlight() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
     use crate::pages::basic::{LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
     use native_theme::{
@@ -13476,6 +13564,11 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
 /// is not, a shape in the header is filled with it.
 #[test]
 fn the_containers_expander_takes_the_08_arrow_colour() -> Result<(), String> {
+    on_big_stack(containers_expander_arrow_colour)
+}
+
+/// [`the_containers_expander_takes_the_08_arrow_colour`]'s body.
+fn containers_expander_arrow_colour() -> Result<(), String> {
     use native_theme::{ExpanderRule, IconPatch, ThemePatch};
     const KIND: &str = "CollapsingHeader (expander_icon)";
     let (mut harness, r) =
@@ -13774,8 +13867,8 @@ fn a_tabs_focus_line_follows_its_text_box_at_every_size() -> Result<(), String> 
 /// `FocusKind::Underline`): a fill in `tab.tab`'s focus colour, `focus.stroke`'s width thick, its
 /// centre line `focus.offset` below the label's box (the label's advance by its line box, each
 /// edge moved outward to a whole logical pixel), reaching half its width beyond the box's sides,
-/// inside the tab; the same tab focused by the program shows none (keyboard only,
-/// `native_theme_egui::focus_by_key`).
+/// inside the tab; the same tab focused by the program shows it too (K1009: the tab bar's mark is
+/// drawn for every focus, `FocusTrigger::Always`).
 #[test]
 fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
     use native_theme::WidgetState as S;
@@ -13813,7 +13906,7 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
     }
     let line = native_theme_egui::focus_underline_of(&r.tab.tab(visible.union(S::SELECTED)))
         .ok_or("kde-breeze states a focus line on a tab")?;
-    assert!(line.keyboard_only, "K164: keyboard only");
+    assert!(!line.keyboard_only, "K1009: for every focus");
     let shapes = flat_shapes(&harness);
     let label = shapes
         .iter()
@@ -13847,7 +13940,7 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
         .collect();
     assert_eq!(drawn, vec![want], "the line under {label:?} in {tab:?}");
     // the same tab focused by the program after the pointer moved, not by a key (an egui
-    // button takes no focus from a click): no line
+    // button takes no focus from a click, nor does a QTabBar, K1009): the line again
     harness.ctx.memory_mut(|m| m.surrender_focus(focused));
     harness.event(egui::Event::PointerMoved(tab.center()));
     harness.run_steps(SETTLE);
@@ -13878,9 +13971,41 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
         .collect();
     assert_eq!(
         lines,
-        Vec::new(),
-        "a focus not by a key shows no line in {tab:?}"
+        vec![want],
+        "a focus not by a key shows the line in {tab:?}"
     );
+    // a click gives the tab no focus, as a QTabBar takes none from one (K1009): no line
+    harness.ctx.memory_mut(|m| m.surrender_focus(focused));
+    harness.run_steps(SETTLE);
+    harness.event(egui::Event::PointerButton {
+        pos: tab.center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(1);
+    harness.event(egui::Event::PointerButton {
+        pos: tab.center(),
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        harness.ctx.memory(|m| m.focused()),
+        None,
+        "a click gives no focus"
+    );
+    let clicked = flat_shapes(&harness)
+        .iter()
+        .filter(|s| {
+            matches!(s, egui::Shape::Rect(rect)
+                if rect.fill == line.color
+                    && tab.contains_rect(rect.rect)
+                    && rect.rect.height() <= line.width + 1.0)
+        })
+        .count();
+    assert_eq!(clicked, 0, "a click shows no line in {tab:?}");
     Ok(())
 }
 
@@ -14372,6 +14497,11 @@ fn no_widget_changes_size_when_hovered_on(
 /// stored state is cleared for it to open again under the patched theme.
 #[test]
 fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
+    on_big_stack(side_panel_sidebar_width)
+}
+
+/// [`the_side_panel_opens_at_the_themes_sidebar_width`]'s body.
+fn side_panel_sidebar_width() -> Result<(), String> {
     use native_theme::{SidebarPatch, ThemePatch, WidgetPatchMap};
     for width in [300.0, 260.0] {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
@@ -16178,6 +16308,11 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 /// 0.8.0 theme.
 #[test]
 fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
+    on_big_stack(basic_tabs_gap_apart)
+}
+
+/// [`the_basic_tabs_stand_the_tab_scopes_gap_apart`]'s body.
+fn basic_tabs_gap_apart() -> Result<(), String> {
     use native_theme::{PartPatch, Preset, TabRule, ThemePatch};
     let mut unstated = Vec::new();
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
@@ -19985,6 +20120,11 @@ fn other_font_label(
 /// at the body's face, and at the label's face or not, so the faces are the same on every host.
 #[test]
 fn a_widget_font_of_another_family_is_named_by_the_face_egui_draws() -> Result<(), String> {
+    on_big_stack(widget_font_of_another_family)
+}
+
+/// [`a_widget_font_of_another_family_is_named_by_the_face_egui_draws`]'s body.
+fn widget_font_of_another_family() -> Result<(), String> {
     use native_theme::{ButtonRule, TextPatch, ThemePatch, WidgetState};
     use native_theme_egui::fonts::{FontBytes, FontPlan};
     let serif = "Noto Serif";
@@ -21022,6 +21162,11 @@ fn a_checked_tool_icon_takes_a_rule_for_its_state_with_checked() -> Result<(), S
 /// (`a_checked_tool_icon_takes_a_rule_for_its_state_with_checked`).
 #[test]
 fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String> {
+    on_big_stack(checked_look_takes_a_rule)
+}
+
+/// [`a_checked_look_takes_a_rule_for_its_state_with_checked`]'s body.
+fn checked_look_takes_a_rule() -> Result<(), String> {
     use native_theme::ThemePatch;
     let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
     let buttons = [
@@ -22160,6 +22305,11 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
 /// button, hovered and then pressed, is painted in that pen.
 #[test]
 fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
+    on_big_stack(chrome_tool_buttons_outline)
+}
+
+/// [`a_chrome_tool_buttons_outline_is_the_toolbar_scopes`]'s body.
+fn chrome_tool_buttons_outline() -> Result<(), String> {
     use native_theme::{PartPatch, PartStated, Stroke, ThemePatch, ToolbarRule, WidgetState};
     use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     const ID: &str = "chrome.toolbar.command_palette";
@@ -22267,6 +22417,11 @@ fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
 /// taking the `PRESSED` outline alone.
 #[test]
 fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), String> {
+    on_big_stack(flat_buttons_stated_outlines)
+}
+
+/// [`a_flat_buttons_stated_hover_and_focus_outlines_are_drawn`]'s body.
+fn flat_buttons_stated_outlines() -> Result<(), String> {
     use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, Stroke, ThemePatch, WidgetState,
     };
@@ -25030,6 +25185,11 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 /// as well, the label as before.
 #[test]
 fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<(), String> {
+    on_big_stack(checked_fill_egui_cannot_paint)
+}
+
+/// [`a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values`]'s body.
+fn checked_fill_egui_cannot_paint() -> Result<(), String> {
     use crate::pages::basic::{edit_look, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,

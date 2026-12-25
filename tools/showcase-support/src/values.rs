@@ -391,6 +391,8 @@ pub fn ruled_style(
         ("list", "item_icon") => Styled::Icon(theme.list.item_icon(q.list()?)),
         ("list", "header_rest") => Styled::Part(theme.list.header_rest(q.list()?)),
         ("list", "item_focus") => Styled::Part(theme.list.item_focus(q.list()?)),
+        ("list", "item_check") => Styled::Part(theme.list.item_check(q.list()?)),
+        ("list", "drop_indicator") => Styled::Part(theme.list.drop_indicator(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
@@ -417,10 +419,14 @@ pub fn ruled_style(
         ("tab", "indicator") => Styled::Part(theme.tab.indicator(q.tab()?)),
         ("tab", "close_button") => Styled::Part(theme.tab.close_button(q.tab()?)),
         ("tab", "close_icon") => Styled::Icon(theme.tab.close_icon(q.tab()?)),
+        ("tab", "scroll_button") => Styled::Part(theme.tab.scroll_button(q.tab()?)),
+        ("tab", "scroll_arrow") => Styled::Icon(theme.tab.scroll_arrow(q.tab()?)),
         ("menu", "panel") => Styled::Part(theme.menu.panel(q.style()?)),
         ("menu", "item") => Styled::Part(theme.menu.item(q.style()?)),
         ("menu", "item_label") => Styled::Text(theme.menu.item_label(q.style()?)),
         ("menu", "shortcut") => Styled::Text(theme.menu.shortcut(q.style()?)),
+        ("menu", "scroller") => Styled::Part(theme.menu.scroller(q.style()?)),
+        ("menu", "scroller_arrow") => Styled::Icon(theme.menu.scroller_arrow(q.style()?)),
         ("menu", "icon") => Styled::Icon(theme.menu.icon(q.style()?)),
         ("menu", "submenu_arrow") => Styled::Icon(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => Styled::Part(theme.menu.separator(q.style()?)),
@@ -438,6 +444,9 @@ pub fn ruled_style(
         ("toolbar", "button_label") => Styled::Text(theme.toolbar.button_label(q.style()?)),
         ("toolbar", "button_icon") => Styled::Icon(theme.toolbar.button_icon(q.style()?)),
         ("toolbar", "separator") => Styled::Part(theme.toolbar.separator(q.style()?)),
+        ("toolbar", "handle") => Styled::Part(theme.toolbar.handle(q.style()?)),
+        ("toolbar", "extension_button") => Styled::Part(theme.toolbar.extension_button(q.style()?)),
+        ("toolbar", "extension_arrow") => Styled::Icon(theme.toolbar.extension_arrow(q.style()?)),
         ("switch", "track") => Styled::Part(theme.switch.track(q.style()?)),
         ("switch", "thumb") => Styled::Part(theme.switch.thumb(q.style()?)),
         ("switch", "label") => Styled::Text(theme.switch.label(q.style()?)),
@@ -814,8 +823,9 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 78] = [
+const LENGTHS: [&str; 79] = [
     "arrow_room",
+    "menu_arrow_room",
     "step_column",
     "arrow_column",
     "label_inset",
@@ -961,8 +971,8 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("sizes"), _) => Some("px"),
         (
             Some(
-                "padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"
-                | "title_padding" | "highlight_margin" | "field_inset",
+                "padding" | "margin" | "row_padding" | "first_row_padding" | "header_padding"
+                | "footer_padding" | "title_padding" | "highlight_margin" | "field_inset",
             ),
             "top" | "right" | "bottom" | "left",
         ) => Some("px"),

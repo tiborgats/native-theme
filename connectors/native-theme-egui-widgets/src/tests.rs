@@ -4864,6 +4864,41 @@ fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// `part`'s line with the side `side` (top, right, bottom, left: 0 to 3) painted `colour`, its
+/// width kept where the part states a line of sides, else 1 px on that side alone.
+fn side_paint(
+    part: &mut native_theme_egui::native_theme::PartStyle,
+    side: usize,
+    colour: native_theme_egui::native_theme::Color,
+) {
+    use native_theme_egui::native_theme::{Paint, PartStated, Stroke, StrokeAlign, StrokeSide};
+    let (mut sides, align) = match &part.stroke {
+        Stroke::Complex(s) => (
+            [
+                s.top.clone(),
+                s.right.clone(),
+                s.bottom.clone(),
+                s.left.clone(),
+            ],
+            s.align,
+        ),
+        _ => (
+            std::array::from_fn(|_| StrokeSide::default()),
+            StrokeAlign::Inside,
+        ),
+    };
+    if let Some(at) = sides.get_mut(side) {
+        let width = if at.width > 0.0 { at.width } else { 1.0 };
+        *at = StrokeSide {
+            width,
+            paint: Paint::Solid(colour),
+        };
+    }
+    let [top, right, bottom, left] = sides;
+    part.stroke = Stroke::sides(top, right, bottom, left, align);
+    part.stated |= PartStated::STROKE;
+}
+
 /// The two colours a home is spliced with, each as 8-bit sRGB channels.
 const SPLICES: [[u8; 3]; 2] = [[0x13, 0x57, 0x9b], [0x24, 0x57, 0x9b]];
 
@@ -4946,6 +4981,17 @@ fn spliced(
         "rich_text.code_label.color" => text(&mut r.rich_text.code_label),
         "rich_text.number.color" => text(&mut r.rich_text.number),
         "rich_text.quote_label.color" => text(&mut r.rich_text.quote_label),
+        "rich_text.link.color" => text(&mut r.rich_text.link),
+        "rich_text.rule.fill" => fill(&mut r.rich_text.rule),
+        "rich_text.task_box.stroke.color" => stroke(&mut r.rich_text.task_box),
+        "rich_text.table.stroke.bottom.paint" => side_paint(&mut r.rich_text.table, 2, colour),
+        "rich_text.table.stroke.right.paint" => side_paint(&mut r.rich_text.table, 1, colour),
+        "rich_text.table_cell.stroke.bottom.paint" => {
+            side_paint(&mut r.rich_text.table_cell, 2, colour);
+        }
+        "rich_text.table_cell.stroke.right.paint" => {
+            side_paint(&mut r.rich_text.table_cell, 1, colour);
+        }
         "status_bar.bar.fill" => fill(&mut r.status_bar.bar),
         "status_bar.bar.stroke.color" => stroke(&mut r.status_bar.bar),
         "status_bar.bar.stroke.top.paint" => {
