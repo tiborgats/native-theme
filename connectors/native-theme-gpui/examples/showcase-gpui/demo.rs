@@ -3101,17 +3101,7 @@ pub(crate) fn tab_bar(
     let tabs: Vec<(&'static str, &'static str)> = tabs.into_iter().collect();
     #[cfg(feature = "widgets")]
     if let Some(r) = native {
-        return native_tab_bar(
-            ui,
-            cx,
-            r,
-            kind,
-            container_margin,
-            tabs,
-            selected,
-            menu_icon,
-            on_click,
-        );
+        return native_tab_bar(ui, cx, r, kind, tabs, selected, menu_icon, on_click);
     }
     let mut bar_info = info::tab_font(bar_info, native)
         .instance("padding", info::tab_bar_padding(container_margin));
@@ -3190,8 +3180,11 @@ fn native_tab_strip(id: &'static str) -> widgets::TabBar {
     widgets::TabBar::new(id)
 }
 
-/// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`], inset by
-/// `container_margin` as upstream's bar is (its line runs its full width),
+/// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`] standing
+/// where its tab widget stands, with no layout margin, its tabs from
+/// `tab.bar`'s padding, which the bar lays itself, as a `QTabWidget` that is
+/// a window's central widget has them (kde-more.md K813, K814: the first
+/// tab at window x 1 framed, 0 in document mode; gnome-black-box.md GN-80),
 /// the page row's bar over its pages in document mode
 /// (`widgets::TabPages::Document`), its tabs scrolling sideways where they
 /// do not fit, with the
@@ -3204,7 +3197,6 @@ fn native_tab_bar(
     cx: &App,
     r: &native_theme::ResolvedTheme,
     kind: TabBarKind,
-    container_margin: Option<Pixels>,
     tabs: Vec<(&'static str, &'static str)>,
     selected: usize,
     menu_icon: Option<Glyph>,
@@ -3220,11 +3212,8 @@ fn native_tab_bar(
         TabBarKind::Pages => ("page-tabs", "chrome-page-tabs", true, NATIVE_TAB_BAR_MENU),
     };
     let mut bar_info = info::layout::native_tab_row(cx.theme(), r, variant)
-        .instance("padding", info::tab_bar_padding(container_margin))
+        .instance("padding", info::NATIVE_TAB_BAR_PADDING)
         .instance("click", "selects the tab; the showcase keeps the state. A tab the bar clips is scrolled just into view, as is a tab the menu selects, as QTabBar makes its current tab visible (widgets::TabBar, ScrollHandle::scroll_to_item)");
-    if container_margin.is_some() {
-        bar_info = bar_info.geometry("container_margin");
-    }
     let menu_icon = menu_icon.filter(|_| menu).map(|icon| {
         let size = info::native_value(
             cx,
@@ -3280,7 +3269,6 @@ fn native_tab_bar(
         .when(kind == TabBarKind::Pages, |bar| {
             bar.over_pages(widgets::TabPages::Document)
         })
-        .when_some(container_margin, |bar, margin| bar.px(margin))
         .when_some(elements::part_observer(ui, info_id), |bar, observer| {
             bar.on_part_bounds(observer)
         })

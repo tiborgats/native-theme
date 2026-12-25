@@ -1498,6 +1498,9 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
     }
 }
 
+/// A theme-drawn tab row's padding: no layout margin, `tab.bar`'s own.
+pub const NATIVE_TAB_BAR_PADDING: &str = "the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814); its tabs start at tab.bar's padding, which widgets::TabBar lays itself: framed 1, in document mode 0 under kde-breeze (K813, K814), the bar's own sides under adwaita (gnome-black-box.md GN-80), none beside a notebook's scroll button (GN-77)";
+
 /// The content panel's page TabBar (showcase-layout S3), with upstream's menu of every
 /// tab. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.

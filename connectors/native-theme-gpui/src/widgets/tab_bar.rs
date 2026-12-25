@@ -1389,6 +1389,13 @@ impl RenderOnce for TabBar {
         // Right to left, a strip that scrolls is pushed against its right
         // edge until it overflows (below).
         let push_end = rtl && !self.wrap;
+        // A strip's paging and the handle it lays whole tabs under (below),
+        // kept here, before the theme is read.
+        let paging_state = window.use_keyed_state(format!("{}-paging", self.id), cx, |_, _| {
+            scroll::Paging::default()
+        });
+        let paged_handle =
+            window.use_keyed_state(format!("{}-paged", self.id), cx, |_, _| ScrollHandle::new());
         // Read again: the keyed handles took `cx` mutably.
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
@@ -1532,11 +1539,7 @@ impl RenderOnce for TabBar {
         let paging = scroll_buttons
             .as_ref()
             .filter(|buttons| buttons.at_both_ends())
-            .map(|_| {
-                window.use_keyed_state(format!("{}-paging", self.id), cx, |_, _| {
-                    scroll::Paging::default()
-                })
-            });
+            .map(|_| paging_state.clone());
         let paged = paging
             .as_ref()
             .map(|paging| *paging.read(cx))
@@ -1545,10 +1548,7 @@ impl RenderOnce for TabBar {
         // tabs in rows, one of its own, which nothing scrolls: a tab
         // revealed through `scroll` would move the rows.
         let laid = match paged {
-            Some(_) => window
-                .use_keyed_state(format!("{}-paged", self.id), cx, |_, _| ScrollHandle::new())
-                .read(cx)
-                .clone(),
+            Some(_) => paged_handle.read(cx).clone(),
             None => scroll.clone(),
         };
         let selected = self.selected;

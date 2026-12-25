@@ -5654,47 +5654,70 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
     );
 }
 
-/// Upstream's Underline TabBar pads neither itself nor its tabs
-/// (tab/tab.rs:127-128, tab/tab_bar.rs:436-445): it leaves the inset to the
-/// container it is in. So the page TabBar is inset by
-/// `layout.container_margin`, and the inspector's by what pads the side
-/// panel's content: the panel's own padding where the theme states a
-/// padding side of `sidebar.container(NONE)` (adwaita), a side it leaves unstated taking
-/// `layout.container_margin`, else `layout.container_margin` on the content
-/// (kde-breeze) -- read from the theme installed. Its first tab starts that
-/// far from the edge of its panel, not against the resize handle's line or
-/// the window's edge.
+/// The T-1 ruling (kde-more.md K813, K814; gnome-black-box.md GN-77,
+/// GN-80): a theme-drawn tab bar stands where its tab widget stands, with no
+/// layout margin (`layout.container_margin` is not laid round it), its tabs
+/// from `tab.bar`'s padding, which `widgets::TabBar` lays itself where
+/// stated. The page bar, over its pages in document mode, stands at the
+/// content panel's edges; the inspector's at the side panel's own padding
+/// where the theme states one (adwaita). Under kde-breeze's `QTabBar` the
+/// page bar's first tab starts `tab.bar`'s document-mode padding in (K814:
+/// none), and the inspector's bar, a bar alone, which is no `QTabWidget`,
+/// lays none; under adwaita's `GtkNotebook` `tab.bar`'s leading padding
+/// (GN-80), or, where the notebook's scroll buttons stand, the first tab 1
+/// under its back button (GN-77).
 ///
-/// On the right, the page TabBar's menu Button (tab/tab_bar.rs, `menu`)
-/// ends that far from the panel's right edge, and the inspector's last tab
-/// ends no nearer to it. The page row's bar stands on its line, on its
-/// bottom rows; the bar spans the panel, so the line spans the panel's whole
-/// width too.
+/// On the right, the page TabBar's menu Button ends the trailing padding so
+/// laid from the panel's right edge, and the inspector's last tab ends no
+/// nearer to it. The page row's bar stands on its line, on its bottom rows;
+/// the bar spans the panel, so the line spans the panel's whole width too.
 #[gpui::test]
-fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
+fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
+    use native_theme::{TabLayout, TabQuery, TabVariant, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let slack = device_pixel(&mut cx);
     for preset in ["kde-breeze", "adwaita"] {
         use_preset(&mut cx, &showcase, preset);
-        let margin = layout_metric(
-            &mut cx,
-            &showcase,
-            native_theme_gpui::geometry::container_margin,
-        );
-        let Some(margin) = margin else {
-            panic!("{preset} states no layout.container_margin");
-        };
         let pad = side_panel_padding(&mut cx, &showcase);
-        let content = read(&mut cx, &showcase, |_, cx| {
-            crate::demo::side_panel_content_margin(cx, Some(margin))
-        })
-        .unwrap_or_default();
-        for (bar, selector, panel, (left, right), first, last) in [
+        // The leading and trailing padding the bar lays where stated, read
+        // from the theme installed: the page bar's, then the inspector's.
+        let laid = read(&mut cx, &showcase, |_, cx| {
+            let r = cx.native_theme().and_then(|n| n.resolved(cx))?;
+            let sides = |variant: TabVariant| {
+                let [_, right, _, left] = native_theme_gpui::padding_of(
+                    &r.tab.bar(TabQuery::new(WidgetState::NONE).variant(variant)),
+                );
+                (left.map(px), right.map(px))
+            };
+            match r.tab.layout {
+                Some(TabLayout::QTabBar) => {
+                    Some((false, sides(TabVariant::Document), (None, None)))
+                }
+                Some(TabLayout::GtkNotebook) => Some((
+                    true,
+                    sides(TabVariant::Standard),
+                    sides(TabVariant::Standard),
+                )),
+                _ => None,
+            }
+        });
+        assert!(laid.is_some(), "{preset} states no tab.layout");
+        let Some((notebook, page_sides, inspector_sides)) = laid else {
+            return;
+        };
+        if preset == "kde-breeze" {
+            assert!(
+                page_sides.0.is_none_or(|left| left == Pixels::ZERO),
+                "K814: a document-mode bar's first tab at the widget's edge: {page_sides:?}"
+            );
+        }
+        for (bar, selector, panel, base, sides, first, last) in [
             (
                 "page",
                 CHROME_PAGE_TABS,
                 CONTENT_PANEL,
-                (margin, margin),
+                (Pixels::ZERO, Pixels::ZERO),
+                page_sides,
                 Page::ALL[0].tab(),
                 None,
             ),
@@ -5702,22 +5725,35 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                 "inspector",
                 INSPECTOR_TABS,
                 CHROME_SIDE_PANEL,
-                (pad.left + content, pad.right + content),
+                (pad.left, pad.right),
+                inspector_sides,
                 InspectorTab::Widget.tab(),
                 Some(InspectorTab::Theme.tab()),
             ),
         ] {
             let panel = bounds_of(&mut cx, panel);
             let tab = bounds_of(&mut cx, first);
+            let tabs = bounds_of(&mut cx, selector);
+            // A notebook's back button in this bar: its padding is not laid
+            // at the buttons' ends, the first tab 1 under the button (GN-77).
+            let back = cx
+                .debug_bounds("native-tab-scroll-back")
+                .filter(|back| notebook && tabs.contains(&back.center()));
+            let (left, right) = match back {
+                Some(back) => (back.right() - panel.left() - px(1.), base.1),
+                None => (
+                    sides.0.map_or(base.0, |side| base.0 + side),
+                    sides.1.map_or(base.1, |side| base.1 + side),
+                ),
+            };
             assert!(
                 (tab.left() - panel.left() - left).abs() <= slack,
                 "{preset}: the {bar} TabBar's first tab starts at {:?}, {:?} from its panel's \
-                 left edge, not {left:?} (layout.container_margin {margin:?}, the side panel's \
-                 padding {pad:?})",
+                 left edge, not {left:?} (the side panel's padding {pad:?}, the bar's padding \
+                 {sides:?}, the back button {back:?})",
                 tab.left(),
                 tab.left() - panel.left()
             );
-            let tabs = bounds_of(&mut cx, selector);
             // The page row's bar stands on its line (demo::native_tab_bar,
             // the theme-drawn tab row of the `widgets` feature, the line
             // `widgets::TabBar`'s, `Part::TabBarLine`), as
@@ -5781,7 +5817,7 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                             |menu| (panel.right() - menu.right() - right).abs() <= slack
                         ),
                         "{preset}: the {bar} TabBar's menu Button at {menu:?} does not end \
-                         layout.container_margin, {right:?}, from its panel's right edge at {:?}",
+                         the bar's trailing padding, {right:?}, from its panel's right edge at {:?}",
                         panel.right()
                     );
                 }

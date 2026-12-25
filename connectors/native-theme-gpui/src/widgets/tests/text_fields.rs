@@ -1738,11 +1738,12 @@ fn tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
     for (preset, whole) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
         let mut app = cx.clone();
         let (cx, state) = field_window(&mut app, preset, ThemeContext::light(), Some("abc"), false);
-        // The test window binds no Tab: the key is seen, the focus moved
-        // as gpui's Tab moves it.
+        cx.update(|window, _| window.activate_window());
+        // The test window binds no Tab: the key is pressed, and the focus
+        // moved as the key would move it.
         cx.simulate_keystrokes("tab");
         cx.update(|window, cx| window.focus_next(cx));
-        redraw(cx);
+        cx.run_until_parked();
         redraw(cx);
         let (focused, range) = cx.update(|window, cx| {
             (
