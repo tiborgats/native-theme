@@ -276,7 +276,10 @@ pub enum WindowIconRule {
     ///   which kde-breeze states as the Header set's text colour, its
     ///   Inactive group's in an inactive window (K970: #232629 light,
     ///   #fcfcfc dark); a colour icon (`wayland`, an application's pixmap)
-    ///   in its own colours (K953).
+    ///   in its own colours (K953). Under a scheme with no Header group
+    ///   (KWin's title bars then `[WM]`'s or the Window set's) the
+    ///   monochrome icon's colour is not measured, and kde-breeze states
+    ///   none: the colour's bit in the icon's `stated` is clear.
     /// * The box and the place are the same active and inactive (K952).
     /// * **A press** on the icon opens the window manager's window menu at
     ///   its release, nothing at the press, its top left corner at the box's
@@ -284,8 +287,28 @@ pub enum WindowIconRule {
     ///   menu" (K969). The menu is the window manager's own, drawn in the
     ///   Breeze style.
     ///
-    /// Not measured: another title bar height (whether 4 is the margin or
-    /// centring: at 28 the two agree); what in KWin's locale turns the
+    /// * **The title font** (kde-more.md K1106 to K1111): KWin lays its bar
+    ///   by its decoration font, `[WM] activeFont` alone (unset Noto Sans 10;
+    ///   an inactive window takes the active font too). A fit to 22 measured
+    ///   fonts, which reproduces all their readings and is traced in no
+    ///   source: with T the height in pixels of the font's tight box round
+    ///   "M" as Qt measures it, g = 2 · ceil(T / 2) and s = floor(g / 4), the
+    ///   bar is 2g + 4s high, the icon's box and each button 2g square, the
+    ///   box at (2s, 2s), and the buttons 2g + 2s apart (K1107 to K1109).
+    ///   Under the default font (T 9) that is 28, 20 at (4, 4) and 24 (K952,
+    ///   K972, K988, at scale 1); Noto Sans 14 gives 40, 28 at (6, 6) and 34.
+    ///   T is the hinted glyph's height, which this crate does not compute
+    ///   (the readings fit no rounding of the unhinted outline), so
+    ///   kde-breeze states the bar's height, the box and its margin under
+    ///   the default font alone, Noto Sans 10 at the default weight or bold,
+    ///   and none of them under another; so too the minimize, maximize and
+    ///   close buttons' 20 square, 4 below the bar's top and 4 before the
+    ///   next button or the trailing edge (pitch 24), under KWin's own
+    ///   button layout alone (K1109).
+    ///
+    /// Not measured: a title font below 6 pt; a user's own font
+    /// configuration (hinting); a
+    /// title bar at a scale other than 1; what in KWin's locale turns the
     /// direction; a left-aligned caption from right to left.
     KWinDecoration,
 }

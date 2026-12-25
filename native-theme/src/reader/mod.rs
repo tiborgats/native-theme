@@ -295,6 +295,11 @@ pub struct OsColors {
     /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
     /// through no inactive effect.
     pub kde_title_bars_from_wm: bool,
+    /// KDE: whether the scheme has no `[Colors:Header]` group, KConfig
+    /// counting a group with no key in it or its subgroups as none; KWin then
+    /// takes the title bars from `[WM]` or the Window set, and a monochrome
+    /// window icon's colour is not measured there (kde-more.md K970).
+    pub kde_no_header_group: bool,
     /// KDE `[WM] frame`: the window frame's colour KWin's legacy palette
     /// gives the decoration where the title bars are `[WM]`'s.
     pub kde_wm_frame: Option<Color>,
@@ -356,6 +361,7 @@ impl OsColors {
             kde_window_decoration_focus: None,
             kde_window_decoration_hover: None,
             kde_title_bars_from_wm: false,
+            kde_no_header_group: false,
             kde_wm_frame: None,
             kde_wm_inactive_frame: None,
         }
@@ -390,6 +396,7 @@ impl OsColors {
             kde_window_decoration_focus,
             kde_window_decoration_hover,
             kde_title_bars_from_wm: _,
+            kde_no_header_group: _,
             kde_wm_frame,
             kde_wm_inactive_frame,
         } = self;

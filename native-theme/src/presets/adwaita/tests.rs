@@ -123,8 +123,8 @@ fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
 
 /// The notebook's tab bar is laid as GTK's notebook (GN-46, GN-77, GN-78, GN-80): its line a 1 px
 /// bottom side of the bar's stroke in the window text at 15 %, translucent (#0000061f light,
-/// #ffffff26 dark), which an unselected tab at rest, having no fill, shows; the scroll buttons
-/// square, 32 wide.
+/// #ffffff26 dark), which a tab at rest, selected or not, having no fill, shows (GN-46: no fill
+/// node for either); a hovered selected tab takes the hover fill.
 #[test]
 fn the_notebook_s_bar_is_laid_as_gtk_s_notebook() {
     use crate::widgets::TabLayout;
@@ -141,7 +141,47 @@ fn the_notebook_s_bar_is_laid_as_gtk_s_notebook() {
         let tab = theme.tab.tab(WidgetState::NONE);
         assert_eq!(tab.fill, Paint::None);
         assert!(tab.stated.contains(crate::style::PartStated::FILL));
-        assert_ne!(theme.tab.tab(WidgetState::SELECTED).fill, Paint::None);
+        assert_eq!(theme.tab.tab(WidgetState::SELECTED).fill, Paint::None);
+        assert_eq!(
+            theme
+                .tab
+                .tab(WidgetState::SELECTED | WidgetState::HOVER)
+                .fill,
+            theme.tab.tab(WidgetState::HOVER).fill
+        );
+        assert_ne!(theme.tab.tab(WidgetState::HOVER).fill, Paint::None);
+    }
+}
+
+/// Under `Contrast::High` GN-46's dumps draw the notebook's line under its tabs and a hovered
+/// tab's line at 50 % of the window text (rgba(0,0,6,0.4) light, rgba(255,255,255,0.5) dark),
+/// against 15 % at normal contrast, and its frame the same, `layout.border_opacity` 0.5.
+#[test]
+fn under_high_contrast_the_notebook_s_lines_are_the_text_at_half() {
+    for (ctx, high_line) in [
+        (ThemeContext::light(), 0x0000_0666),
+        (ThemeContext::dark(), 0xffff_ff80),
+    ] {
+        let theme = Theme::preset(Preset::Adwaita);
+        let high = theme.resolve(&ctx.clone().with_contrast(Contrast::High));
+        let normal = theme.resolve(&ctx);
+        let line = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(srgb8(high_line)),
+        };
+        let none = StrokeSide::default;
+        let sides = Stroke::sides(none(), none(), line, none(), StrokeAlign::Inside);
+        assert_eq!(high.tab.bar(WidgetState::NONE).stroke, sides);
+        assert_ne!(normal.tab.bar(WidgetState::NONE).stroke, sides);
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(
+                high.tab.indicator(state).fill,
+                Paint::Solid(srgb8(high_line)),
+                "{state:?}"
+            );
+        }
+        assert_eq!(high.layout.border_opacity, 0.5);
+        assert_eq!(normal.layout.border_opacity, 0.15);
     }
 }
 
@@ -177,11 +217,12 @@ fn a_table_shows_no_grid_as_gn_49_reads_it() {
 }
 
 /// GN-49, read again from its dumps: no row of a `GtkColumnView` or a `GtkListBox` has a fill
-/// but the selected one's, so an alternate row states no fill, and a selected one shows the
-/// selection over the view alone.
+/// but the selected one's, so the rows do not alternate, an alternate row states no fill, and a
+/// selected one shows the selection over the view alone.
 #[test]
 fn an_alternate_row_has_no_stripe_as_gn_49_reads_it() {
     for theme in both_schemes() {
+        assert_eq!(theme.list.alternate_rows, Some(false));
         let row = theme
             .list
             .row(ListQuery::new(WidgetState::NONE).alternate(true));
@@ -309,6 +350,10 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         same.switch.track = normal.switch.track.clone();
         same.input = normal.input.clone();
         same.text_area = normal.text_area.clone();
+        // the notebook's lines and the border opacity, which
+        // `under_high_contrast_the_notebook_s_lines_are_the_text_at_half` checks
+        same.tab = normal.tab.clone();
+        same.layout.border_opacity = normal.layout.border_opacity;
         same.context = normal.context.clone();
         assert_eq!(same, normal);
     }
@@ -432,6 +477,9 @@ fn a_hovered_or_pressed_checked_control_lays_libadwaita_s_layer_over_the_accent(
     }
 }
 
+/// The list's row, the sidebar's item and the segment keep their selected look under the
+/// pointer; a tab, which has no selected fill, takes the hover fill there (GN-46,
+/// `the_notebook_s_bar_is_laid_as_gtk_s_notebook`).
 #[test]
 fn a_selected_item_wins_over_the_pointer() {
     for theme in both_schemes() {
@@ -441,7 +489,10 @@ fn a_selected_item_wins_over_the_pointer() {
         assert_ne!(row(WidgetState::HOVER), row(selected));
         assert_eq!(row(hovered), row(selected));
         assert_eq!(theme.sidebar.item(hovered), theme.sidebar.item(selected));
-        assert_eq!(theme.tab.tab(hovered), theme.tab.tab(selected));
+        assert_eq!(
+            theme.tab.tab(hovered).fill,
+            theme.tab.tab(WidgetState::HOVER).fill
+        );
         assert_eq!(
             theme.segmented_control.segment(hovered),
             theme.segmented_control.segment(selected)
