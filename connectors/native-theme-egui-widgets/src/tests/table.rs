@@ -1400,7 +1400,10 @@ fn a_disabled_table_asks_every_part_disabled() -> TestResult {
                 _ => None,
             })
             .collect();
-        let under = between;
+        // the line under the header, the bottom side of the disabled header's stroke (kde.md B22)
+        let [_, _, under, _] = native_theme_egui::edge_strokes_of(&r.list.header(q(off, false)));
+        let under = under.ok_or("the line under the header")?.color;
+        assert!(lines.contains(&under), "{scheme:?}: no line in {under:?}");
         assert!(lines.contains(&grid), "{scheme:?}: no line in {grid:?}");
         let other: Vec<_> = lines
             .iter()
@@ -1609,6 +1612,47 @@ fn a_striped_table_stripes_its_odd_rows_under_the_highlight() -> TestResult {
     Ok(())
 }
 
+/// The sort arrow is `list.sort_arrow`'s size (kde-more.md K817: 10 under kde-breeze), not the
+/// combo box chevron's: patched to 16 the arrow's ink grows by more than 4 against the 10's.
+#[test]
+fn the_sort_arrow_takes_its_own_size() -> TestResult {
+    let mut widths = Vec::new();
+    for patch in [
+        "",
+        "[[widgets.list.rules]]\nstates = []\nsort_arrow.size = 16.0\n",
+    ] {
+        let theme = patched_theme(Preset::KdeBreeze, patch);
+        let r = light(&theme);
+        let arrow = reads::icon(&r.list.sort_arrow(q(S::NONE, false))).ok_or("a stated colour")?;
+        let ctx = installed(&theme);
+        let (out, d) = drawn_at(&ctx, idle(), true, Some(0));
+        let name = d.titles.first().ok_or("a title")?;
+        let ink = flat(&out.shapes)
+            .into_iter()
+            .filter_map(|s| match s {
+                egui::Shape::Mesh(m)
+                    if name.rect.contains_rect(m.calc_bounds())
+                        && m.vertices.iter().any(|v| v.color == arrow) =>
+                {
+                    Some(m.calc_bounds())
+                }
+                _ => None,
+            })
+            .fold(egui::Rect::NOTHING, |a, b| a.union(b));
+        widths.push(ink.width());
+    }
+    let [kde, patched] = widths[..] else {
+        return Err("two widths".into());
+    };
+    // K42's mark spans nine tenths of its square, and the pen and its feathering add to both
+    assert!(kde < 14.0, "K817's 10: {kde}");
+    assert!(
+        patched - kde > 4.0,
+        "the patched 16: {patched} against {kde}"
+    );
+    Ok(())
+}
+
 /// A sorted title of kde-breeze draws `marks.arrow` pointing up for an ascending sort (K47), in
 /// `list.sort_arrow`'s colour, right of its label; its AccessKit node is a column header sorted
 /// ascending, the unsorted one's sorted no way; a row's node is a row, selected or not.
@@ -1649,7 +1693,7 @@ fn a_sorted_title_has_its_arrow_and_both_speak() -> TestResult {
 }
 
 /// A hovered title's section takes `list.header(HOVER)`'s fill, and the line between the two
-/// titles stands on the last `separator.thickness` before the second one's cell, in
+/// titles stands on the last `list.header_separator(NONE).min_size[0]` before the second one's cell, in
 /// `list.header_separator`'s fill; none before the first; egui_extras' column line in that gap
 /// is the rows' alone, so no pixel of the header takes both.
 #[test]
@@ -1680,7 +1724,10 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
         .ok()
         .flatten()
         .ok_or("the separator's fill")?;
-    let width = r.separator.thickness;
+    // K818: the line between two titles is 1 logical px
+    let width =
+        r.list.header_separator(q(S::NONE, false)).min_size[0].ok_or("the separator's width")?;
+    assert_eq!(width, 1.0, "K818");
     let lines: Vec<egui::Rect> = rects(&out)
         .into_iter()
         .filter(|s| s.fill == line && s.rect.height() == size.height())
@@ -1785,7 +1832,8 @@ fn the_header_goes_on_beyond_its_last_section() -> TestResult {
             let [_, _, line, _] = native_theme_egui::edge_strokes_of(&rest);
             let line = line.ok_or("the rest's line")?;
             let between = fill(&r.list.header_separator(q(state, false))).ok_or("a separator")?;
-            let width = r.separator.thickness;
+            let width = r.list.header_separator(q(S::NONE, false)).min_size[0]
+                .ok_or("the separator's width")?;
 
             let all = rects(&out);
             let last = all
@@ -1894,14 +1942,16 @@ fn the_headers_lines_are_qts_where_the_theme_states_their_placement() -> TestRes
 }
 
 /// Review AG, M1 (K252): the grid's thin pen below scale 1 is the theme's `layout.raster_rule`:
-/// adwaita at 0.75, its table's column line a point wide in the list scope, draws it as egui's
+/// adwaita at 0.75, patched with `list.grid_width` 1 (adwaita states none, egui_extras' own
+/// `Stroke::NONE`), its table's column line a point wide in the list scope, draws it as egui's
 /// own line, and as one device column at the scale's share of its colour only where a patch
 /// states `QtRaster`.
 #[test]
 fn the_grids_thin_pen_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
     use native_theme_egui::native_theme::RasterRule;
-    let own = NtTheme::preset(Preset::Adwaita);
-    let qt = NtTheme::preset(Preset::Adwaita)
+    let lined = "[widgets.list]\ngrid_width = 1.0\n";
+    let own = patched_theme(Preset::Adwaita, lined);
+    let qt = patched_theme(Preset::Adwaita, lined)
         .with_transform(|r| r.layout.raster_rule = Some(RasterRule::QtRaster));
     let s = 0.75_f32;
     let drawn = |theme: &NtTheme| {
@@ -3289,10 +3339,14 @@ fn a_hovered_button_keeps_the_callers_colour_and_the_resize_line_the_splitters()
 #[test]
 fn a_resize_line_starts_below_the_header() -> TestResult {
     let kde = NtTheme::preset(Preset::KdeBreeze);
-    // a width that is no length is no line of the header's own
-    let unlined = kde
-        .clone()
-        .with_transform(|r| r.separator.thickness = f32::NAN);
+    // adwaita states no line between two titles, its width or its fill: no line of the
+    // header's own; its grid given kde-breeze's width
+    let unlined = patched_theme(Preset::Adwaita, "[widgets.list]\ngrid_width = 1.0\n");
+    let width = light(&unlined)
+        .list
+        .header_separator(q(S::NONE, false))
+        .min_size[0];
+    assert_eq!(width, None, "adwaita states no width");
     resize_line(&kde, false)?;
     resize_line(&unlined, true)
 }
@@ -3904,6 +3958,33 @@ fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
     Ok(())
 }
 
+/// From right to left a resting handle is the column line where the theme states no grid width
+/// as well (decision §12): under adwaita, whose column line is egui_extras' own `Stroke::NONE`,
+/// it draws no line of egui's resting resize stroke, between two columns or at the table's edge.
+#[test]
+fn from_right_to_left_under_none_a_resting_handle_is_the_column_line() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::themed(&theme, Direction::Rtl, [column, column], None);
+    let (titles, _) = table.pass(idle());
+    let (_, out) = table.pass(idle());
+    for line in [first_handle(titles).x, titles[1].left()] {
+        let drawn = flat(&out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points, stroke }
+                    if points[0].x == points[1].x && (points[0].x - line).abs() < 1.0 =>
+                {
+                    Some(stroke)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(drawn, [], "{line} at rest");
+    }
+}
+
 /// A table of `columns` in `ctx` with `setup`, in a horizontal `ScrollArea` 200 wide at the
 /// window's right edge, scrolled to `offset` in this pass where given: its titles in the
 /// application's order and the scroll area's view.
@@ -4093,6 +4174,37 @@ fn fitting_edge_in(theme: &NtTheme, setup: Setup) -> f32 {
         edge = scrolled_in(&fits, narrow, across, (None, 200.0), idle()).cells[0].right();
     }
     edge
+}
+
+/// Audit row 11: K246's start at the right edge is Qt's item view's: from right to left under
+/// adwaita, which states no `list.interaction`, a table wider than the view of its horizontal
+/// `ScrollArea` stays at egui's own start, offset 0, its first column past the view's right edge,
+/// where under kde-breeze it stands at that edge.
+#[test]
+fn from_right_to_left_only_qts_view_starts_at_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    let across = Setup {
+        across: true,
+        ..Setup::default()
+    };
+    for (preset, starts_there) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let theme = NtTheme::preset(preset);
+        let edge = fitting_edge_in(&theme, Setup::default());
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+        let mut right = f32::NAN;
+        for _ in 0..5 {
+            right = scrolled_in(&ctx, held, across, (None, 200.0), idle()).cells[0].right();
+        }
+        assert_eq!(
+            (right - edge).abs() < 0.5,
+            starts_there,
+            "{preset:?}: the first column's right edge {right}, the view's {edge}"
+        );
+        if !starts_there {
+            assert!(right > edge, "{preset:?}: {right} past {edge}");
+        }
+    }
 }
 
 /// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in
@@ -5025,7 +5137,10 @@ fn window_right(ctx: &egui::Context) -> f32 {
 /// From right to left a column that takes the room the others leave is shared out of the view
 /// in every pass as egui_extras shares it from left to right, its right edge at the view's: after
 /// the view widens from one its least width overflowed, and after another theme, with another
-/// scroll bar, is installed (review E must-fix 1 (b), (c)).
+/// scroll bar, is installed (review E must-fix 1 (b), (c)). kde-breeze states the grid's width;
+/// adwaita does not, so its resize line at rest is egui's own from left to right and the column
+/// line from right to left (decision §12), and the rest differs by the two lines' widths, the
+/// 1 px the README's Limits name.
 #[test]
 fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
     use native_theme_egui::native_theme::Direction;
@@ -5041,13 +5156,27 @@ fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
         let adwaita = NtTheme::preset(Preset::Adwaita);
         atlas_of(&adwaita, |c| c.with_direction(direction)).install(&ctx);
         let other = settled(&ctx, columns, 400.0);
-        (narrow, wide, other, window_right(&ctx))
+        let mut lines = [0.0; 2];
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                let v = ui.visuals();
+                lines = [v.table.column_stroke.width, v.table_resize_stroke().width];
+            });
+        });
+        (narrow, wide, other, window_right(&ctx), lines)
     };
-    let (narrow, wide, other, right) = run(Direction::Rtl);
-    let (ltr_narrow, ltr_wide, ltr_other, ltr_right) = run(Direction::Ltr);
+    let (narrow, wide, other, right, _) = run(Direction::Rtl);
+    let (ltr_narrow, ltr_wide, ltr_other, ltr_right, [column, resize]) = run(Direction::Ltr);
     assert_eq!(narrow.1, ltr_narrow.1, "overflowing");
     assert_eq!(wide.1, ltr_wide.1, "widened");
-    assert_eq!(other.1, ltr_other.1, "in the other theme");
+    assert_eq!((column, resize), (0.0, 1.0), "adwaita's two lines");
+    let rest = |shared: &[f32]| shared.get(1).copied();
+    assert_eq!(
+        rest(&other.1).zip(rest(&ltr_other.1)).map(|(r, l)| r - l),
+        Some(resize - column),
+        "in the other theme, the line set aside"
+    );
+    assert_eq!(other.1.first(), ltr_other.1.first(), "the first column");
     assert_ne!(wide.1.get(1), other.1.get(1), "the themes set aside alike");
     // the first column as far in from the view's right edge as from its left left to right
     for ((titles, _), (ltr, _)) in [(wide, ltr_wide), (other, ltr_other)] {
@@ -5738,12 +5867,16 @@ fn a_tables_rows_and_grid_end_at_its_last_column() {
 /// K256's line at the last column's far edge is drawn where the theme states
 /// `list.grid_line_after_last_column` `Some(true)`, as kde-breeze does: a theme that leaves it
 /// unstated, as the other presets do, or states `false` keeps egui_extras' own, the lines
-/// between two columns alone; adwaita patched to state `true` draws it.
+/// between two columns alone; adwaita patched to state `true` draws it. Each theme states a
+/// grid width, which only kde-breeze does of the presets.
 #[test]
 fn a_line_at_the_last_columns_far_edge_is_the_themes() {
     use native_theme_egui::native_theme::Direction;
+    // every theme with a grid width stated, as kde-breeze's (K818), so that egui_extras draws
+    // the lines between two columns where the others state none
+    let width = "[widgets.list]\ngrid_width = 1.0\n";
     let stated = |preset, line: bool| {
-        let patch = format!("[widgets.list]\ngrid_line_after_last_column = {line}\n");
+        let patch = format!("{width}grid_line_after_last_column = {line}\n");
         (
             format!("{preset:?}, {line}"),
             patched_theme(preset, &patch),
@@ -5757,7 +5890,7 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
         Preset::Material3,
     ]
     .into_iter()
-    .map(|preset| (format!("{preset:?}"), NtTheme::preset(preset), false))
+    .map(|preset| (format!("{preset:?}"), patched_theme(preset, width), false))
     .collect();
     themes.push(stated(Preset::KdeBreeze, false));
     themes.push(stated(Preset::Adwaita, true));
@@ -5817,7 +5950,9 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
 fn a_patched_far_line_is_drawn_or_left_against_the_preset() {
     use native_theme_egui::native_theme::Direction;
     for (preset, drawn) in [(Preset::Adwaita, true), (Preset::KdeBreeze, false)] {
-        let patch = format!("[widgets.list]\ngrid_line_after_last_column = {drawn}\n");
+        // a grid width stated, as kde-breeze's (K818), so that egui_extras draws the lines
+        let patch =
+            format!("[widgets.list]\ngrid_width = 1.0\ngrid_line_after_last_column = {drawn}\n");
         let theme = patched_theme(preset, &patch);
         assert_eq!(light(&theme).list.grid_line_after_last_column, Some(drawn));
         for direction in [Direction::Ltr, Direction::Rtl] {

@@ -829,8 +829,9 @@ fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone() -> TestResult {
     let focused = stage.ctx.memory(|m| m.focused()).ok_or("no focus")?;
     stage.open.set(true);
     let shown = stage.settled();
+    // Kirigami's dialog has the focus itself, on none of its widgets (K234, K377)
     let inside = stage.ctx.memory(|m| m.focused());
-    assert!(inside.is_some_and(|id| id != focused), "the dialog's now");
+    assert_eq!(inside, None, "the dialog's now");
     let yes = shown.button("Yes")?.center();
     stage.open.set(false);
     let start = stage.pass(0.0, vec![]);

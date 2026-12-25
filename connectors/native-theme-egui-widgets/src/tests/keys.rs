@@ -11,6 +11,9 @@ use crate::segmented_control::SegmentedControl;
 use crate::switch::Switch;
 use native_theme_egui::native_theme::WidgetState as S;
 
+/// The `button.interaction` that states Qt's button keys (K177), which kde-breeze states.
+const QT_KEYS: &str = "[widgets.button]\ninteraction = \"q_abstract_button\"\n";
+
 /// A pass in which `key` goes down (`down`) or up, the pointer nowhere.
 fn key(key: egui::Key, down: bool) -> egui::RawInput {
     egui::RawInput {
@@ -115,6 +118,25 @@ fn space_presses_a_button_and_its_release_clicks_it() -> TestResult {
     assert!(up.response.clicked(), "Space up clicks it");
     let after = run(&ctx, idle(), &mut add)?;
     assert!(!after.response.clicked(), "one click");
+    Ok(())
+}
+
+/// Where the theme states no `button.interaction` (adwaita) a button's keys are egui's own: Space
+/// clicks the focused button at its press, and so does Enter, which it uses (egui-0.38.0
+/// `src/context.rs`, `Context::get_response`).
+#[test]
+fn under_none_space_and_enter_click_a_button_at_their_press() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).button.interaction, None);
+    let ctx = installed(&theme);
+    let mut add = |ui: &mut egui::Ui| ui.add(Button::new("OK"));
+    focused(&ctx, &mut add)?;
+    let down = run(&ctx, key(egui::Key::Space, true), &mut add)?;
+    assert!(down.response.clicked(), "Space down clicks it");
+    let up = run(&ctx, key(egui::Key::Space, false), &mut add)?;
+    assert!(!up.response.clicked(), "Space up clicks nothing more");
+    let enter = run(&ctx, key(egui::Key::Enter, true), &mut add)?;
+    assert!(enter.response.clicked(), "Enter clicks it");
     Ok(())
 }
 
@@ -379,9 +401,10 @@ fn a_segment_is_chosen_on_spaces_release_and_not_by_enter() -> TestResult {
 /// control in one frame (kde-breeze's boxes: `tests/segments.rs`).
 #[test]
 fn a_focused_segment_is_drawn_pressed_only_while_held() -> TestResult {
+    // the first preset that states a segment hover, with Qt's button keys stated
     let (theme, hover) = Preset::ALL
         .iter()
-        .map(|preset| NtTheme::preset(*preset))
+        .map(|preset| patched_theme(*preset, QT_KEYS))
         .find_map(|theme| {
             let hover = crate::segmented_control::Look::of(&light(&theme)).hover?;
             Some((theme, hover))

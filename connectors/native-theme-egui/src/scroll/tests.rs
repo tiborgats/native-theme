@@ -829,3 +829,43 @@ fn look_fill(r: &ResolvedTheme, state: S) -> Option<Color32> {
             .thumb(StyleQuery::new(state).orientation(Orientation::Vertical)),
     )
 }
+
+/// A handle's corners longer than half its shorter side are cut per axis where the theme states
+/// `layout.raster_rule` `QtRaster` (kde-breeze, core round 63), its path's left side running
+/// from the corner's 5 down in a box 8 by 40, and to half the shorter side, 4, on both axes as
+/// epaint cuts them ([`crate::pixels::epaint_cut`]) where no theme states it.
+#[test]
+fn a_handles_long_corners_are_cut_per_axis_only_under_qts_raster() -> Result<(), String> {
+    let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(8.0, 40.0));
+    let corners = egui::CornerRadius::same(5);
+    let line = Stroke::new(1.0, Color32::RED);
+    let part = native_theme::PartStyle::default();
+    let side = 0.5 * line.width;
+    let left_top = |ctx: Context| -> Result<f32, String> {
+        let painter = egui::Painter::new(ctx, egui::LayerId::background(), Rect::EVERYTHING);
+        let shape = super::path_shape(&painter, (rect, corners), Color32::WHITE, line, &part)
+            .ok_or("no path")?;
+        let Shape::Vec(shapes) = shape else {
+            return Err(format!("{shape:?}"));
+        };
+        let Some(Shape::Path(path)) = shapes.get(1) else {
+            return Err(format!("{shapes:?}"));
+        };
+        Ok(path
+            .points
+            .iter()
+            .filter(|p| (p.x - side).abs() < 1e-4)
+            .map(|p| p.y)
+            .fold(f32::INFINITY, f32::min))
+    };
+    let r = kde(&ThemeContext::light());
+    assert_eq!(
+        r.layout.raster_rule,
+        Some(native_theme::RasterRule::QtRaster)
+    );
+    let qt = left_top(installed(&r))?;
+    assert!((qt - 5.0).abs() < 1e-4, "kde-breeze: {qt}");
+    let own = left_top(Context::default())?;
+    assert!((own - 4.0).abs() < 1e-4, "no theme: {own}");
+    Ok(())
+}

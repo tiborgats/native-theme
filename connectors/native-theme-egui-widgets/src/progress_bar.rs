@@ -7,8 +7,8 @@ use std::time::Duration;
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, PartStyle, ProgressLabelLayout, ResolvedTheme as NtResolvedTheme, TextStyle,
-    WidgetState,
+    Direction, PartStyle, ProgressLabelLayout, ProgressShortFill, ResolvedTheme as NtResolvedTheme,
+    TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
@@ -34,8 +34,9 @@ const WHOLE: f32 = 100.0;
 /// stroke is stated per side and no one outline holds it, each side's line as
 /// `native_theme_egui::paint_edges` draws it. Layout, fill,
 /// and accessibility (`Role::ProgressIndicator`) remain egui's. A fill shorter than its two
-/// rounded ends, which egui draws as wide as they are, shows only as far as the progress goes,
-/// as Breeze clips it.
+/// rounded ends, which egui draws as wide as they are, shows only as far as the progress goes
+/// where the theme states `progress_bar.short_fill` `BreezeCut` (K924), cut straight at its own
+/// length; elsewhere it is egui's, shown whole.
 ///
 /// As wide as the `Ui`'s available width, at least `progress_bar.track(NONE)`'s
 /// minimum width (egui's own floor where unstated), or [`Self::desired_width`].
@@ -666,10 +667,13 @@ fn determinate(
             let reached = outer.width() * progress.clamp(0.0, 1.0);
             let drawn = reached.max(rounded + rounded);
             let from_start = |width: f32| at_end(outer, 0.0, width, !rtl);
-            let filled = from_start(reached);
+            // Breeze cuts a fill shorter than its ends at its own length (K924), egui shows it
+            // whole
+            let cut = r.progress_bar.short_fill == Some(ProgressShortFill::BreezeCut);
+            let filled = from_start(if cut { reached } else { drawn });
             let place = from_start(drawn);
             let after_track = first.0.saturating_add(1);
-            if ui.is_rect_visible(outer) && (rtl || reached < drawn) {
+            if ui.is_rect_visible(outer) && (rtl || (cut && reached < drawn)) {
                 // the turning arc in the fill's end, which egui draws where no radius is given
                 let arc = rtl && animate && !still && progress < 1.0 && stated.is_none();
                 ui.ctx().graphics_mut(|graphics| {

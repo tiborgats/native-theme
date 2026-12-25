@@ -28,6 +28,15 @@ fn strike(key: egui::Key, released: bool) -> Vec<egui::Event> {
 
 const ENTER: egui::Key = egui::Key::Enter;
 
+/// The `dialog.interaction` that states Qt Widgets' dialog rules (K234, K586, K932 to K934).
+const QDIALOG: &str = "[widgets.dialog]\ninteraction = \"q_dialog\"\n";
+
+/// kde-breeze with Qt Widgets' dialog rules (`dialog.interaction` `QDialog`), which the tests of
+/// those rules run under: kde-breeze itself states Kirigami's (core round 66).
+fn qdialog_breeze() -> NtTheme {
+    patched_theme(Preset::KdeBreeze, QDIALOG)
+}
+
 /// One pass at `ms` milliseconds.
 fn run(
     ctx: &egui::Context,
@@ -182,7 +191,7 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
     // kde-breeze's tool buttons take no focus
     let theme = patched_theme(
         Preset::KdeBreeze,
-        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+        &format!("[widgets.toolbar]\nbutton_takes_focus = true\n{QDIALOG}"),
     );
     // what has the focus, the default button; the choices, clicks on the body's button
     let cases: [(At, Option<Choice>, &[Choice], u32); 14] = [
@@ -237,7 +246,7 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
 #[test]
 fn return_with_shift_or_ctrl_in_a_dialogs_field() -> TestResult {
     use Choice::Accept;
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = qdialog_breeze();
     let (none, shift, ctrl) = (
         egui::Modifiers::NONE,
         egui::Modifiers::SHIFT,
@@ -295,7 +304,7 @@ fn return_with_shift_or_ctrl_in_a_dialogs_field() -> TestResult {
 /// default button, which accepts the dialog once.
 #[test]
 fn enter_on_a_side_bar_goes_on_to_the_default_button() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let choices = RefCell::new(Vec::new());
     let activated = Cell::new(None);
     let bar = Cell::new(None);
@@ -352,7 +361,7 @@ fn enter_on_a_side_bar_goes_on_to_the_default_button() -> TestResult {
 /// (`ButtonKind::Default`), and so does a [`Button`] of that kind in the body Enter's press.
 #[test]
 fn a_default_button_of_the_body_is_one_too() {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let (clicks, on) = (Cell::new(0), Cell::new(true));
     let show = |ctx: &egui::Context| {
         let _ = Dialog::new(egui::Id::unique("one")).show(
@@ -385,7 +394,7 @@ fn a_default_button_of_the_body_is_one_too() {
 /// press does.
 #[test]
 fn an_enter_held_from_before_accepts_nothing() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = qdialog_breeze();
     for focused in [At::Nothing, At::BodyButton, At::Yes] {
         let ctx = installed(&theme);
         let form = Form::default();
@@ -429,7 +438,7 @@ fn an_enter_held_from_before_accepts_nothing() -> TestResult {
 /// field, until it has been let go.
 #[test]
 fn an_enter_held_from_before_is_no_key_of_the_dialogs() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let (open, clicks) = (Cell::new(false), Cell::new(0));
     let (opener, own) = (Cell::new(None), Cell::new(None));
     let lines = RefCell::new(String::new());
@@ -549,7 +558,7 @@ impl Desk {
 /// `test` with the dialogs called before and after the window's button, the second before and
 /// after the first, with motion and without.
 fn each_order(test: impl Fn(&Desk, &str) -> TestResult) -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = qdialog_breeze();
     for still in [false, true] {
         for (dialogs_first, second_first) in
             [(false, false), (false, true), (true, false), (true, true)]
@@ -587,6 +596,25 @@ fn the_focus_comes_back_in_either_order() -> TestResult {
         assert_eq!(desk.focused(), opener, "{case}");
         Ok(())
     })
+}
+
+/// Audit row 3: with no atlas installed the dialog is egui's `Modal`, which moves no focus: it
+/// gives its first widget none at the open and the opener none back at the close.
+#[test]
+fn with_no_atlas_the_dialog_moves_no_focus() -> TestResult {
+    let desk = Desk::new(egui::Context::default(), false, false);
+    desk.pass(0.0);
+    desk.focus(&desk.opener, 10.0)?;
+    let opener = desk.opener.get();
+    desk.open[0].set(true);
+    desk.passes(1000.0);
+    let inside = desk.inside[0].get();
+    assert!(inside.is_some(), "laid out");
+    assert_ne!(desk.focused(), inside, "no first stop");
+    desk.open[0].set(false);
+    desk.passes(2000.0);
+    assert_ne!(desk.focused(), opener, "no focus given back");
+    Ok(())
 }
 
 /// One dialog takes the place of another in one pass: once the second is gone too, the window's
@@ -648,7 +676,7 @@ fn two_dialogs_give_the_focus_back_one_by_one_or_together() -> TestResult {
 /// buttons answer nothing; the window's focus comes back all the same.
 #[test]
 fn a_leaving_dialog_takes_no_keys() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let (open, text) = (Cell::new(true), RefCell::new(String::new()));
     let choice = Cell::new(None);
     let opener = Cell::new(None);
@@ -704,7 +732,7 @@ fn the_first_widget_has_the_focus_on_opening() -> TestResult {
         Field,
         Asks,
     }
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = qdialog_breeze();
     assert_eq!(light(&theme).toolbar.button_takes_focus, Some(false));
     let cases = [
         (Body::Text, true, Some(Choice::Reject), Some("No")),
@@ -784,7 +812,7 @@ fn the_first_widget_has_the_focus_on_opening() -> TestResult {
 /// another stays open there.
 #[test]
 fn each_viewport_keeps_its_own_dialog() {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let other = egui::ViewportId::from_hash_of("other");
     let mut shown = [0, 0];
     for n in 0..8 {
@@ -821,7 +849,7 @@ struct Wide {
 impl Wide {
     fn new() -> Self {
         Self {
-            ctx: installed(&NtTheme::preset(Preset::KdeBreeze)),
+            ctx: installed(&qdialog_breeze()),
             body: Cell::new(egui::vec2(300.0, 60.0)),
             title: Cell::new("Title"),
             ms: Cell::new(0.0),
@@ -910,7 +938,7 @@ fn a_tall_body_has_no_bar_across() -> TestResult {
 /// to, less the footer and its own padding, and the dialog has no bar of its own.
 #[test]
 fn a_body_that_scrolls_itself_has_the_room_to_keep_to() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let window = egui::vec2(400.0, 300.0);
     let mut seen = None;
     for ms in [0.0, 10.0, 20.0, 500.0] {
@@ -949,7 +977,7 @@ fn a_body_that_scrolls_itself_has_the_room_to_keep_to() -> TestResult {
 /// closes the dialog.
 #[test]
 fn a_press_beside_an_open_list_closes_the_list_alone() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let closed = Cell::new(false);
     let field = Cell::new(egui::Rect::NOTHING);
     let show = |ui: &mut egui::Ui| {
@@ -991,7 +1019,7 @@ fn a_press_beside_an_open_list_closes_the_list_alone() -> TestResult {
 /// does.
 #[test]
 fn an_enter_that_opens_a_leaving_dialog_again_accepts_nothing() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let form = Form::default();
     form.default.set(Some(Choice::Accept));
     form.open.set(true);
@@ -1029,12 +1057,12 @@ fn an_enter_that_opens_a_leaving_dialog_again_accepts_nothing() -> TestResult {
 /// list alone; after it the dialog has both keys again.
 #[test]
 fn an_open_list_takes_enter_and_escape_from_the_dialog() -> TestResult {
-    open_list_in_a_dialog(Preset::KdeBreeze, &[Choice::Accept])?;
-    open_list_in_a_dialog(Preset::Adwaita, &[])
+    open_list_in_a_dialog(&qdialog_breeze(), &[Choice::Accept])?;
+    open_list_in_a_dialog(&NtTheme::preset(Preset::Adwaita), &[])
 }
 
-fn open_list_in_a_dialog(preset: Preset, accepted: &[Choice]) -> TestResult {
-    let ctx = installed(&NtTheme::preset(preset));
+fn open_list_in_a_dialog(theme: &NtTheme, accepted: &[Choice]) -> TestResult {
+    let ctx = installed(theme);
     let (closed, picked) = (Cell::new(0), Cell::new(0));
     let choices = RefCell::new(Vec::new());
     let field = Cell::new(egui::Rect::NOTHING);
@@ -1085,7 +1113,7 @@ fn open_list_in_a_dialog(preset: Preset, accepted: &[Choice]) -> TestResult {
     step(strike(ENTER, true));
     settle();
     assert_eq!(picked.get(), 1, "the row is chosen");
-    assert_eq!(*choices.borrow(), accepted, "{preset:?}: the dialog");
+    assert_eq!(*choices.borrow(), accepted, "the dialog");
     assert!(!egui::Popup::is_any_open(&ctx));
 
     open();
@@ -1111,7 +1139,7 @@ fn an_enter_no_row_took_does_not_accept_the_dialog() -> TestResult {
         Arrows,
     }
     for by in [By::Nothing, By::Pointer, By::Arrows] {
-        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let ctx = installed(&qdialog_breeze());
         let choices = RefCell::new(Vec::new());
         let fruit = Cell::new(0);
         let field = Cell::new(egui::Id::NULL);
@@ -1197,7 +1225,7 @@ fn an_enter_no_row_took_does_not_accept_the_dialog() -> TestResult {
 fn an_enter_that_asks_for_a_colour_does_not_accept_the_dialog() -> TestResult {
     let colors = [egui::Color32::RED, egui::Color32::BLUE];
     for (known, custom) in [(true, true), (true, false), (false, true), (false, false)] {
-        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let ctx = installed(&qdialog_breeze());
         let choices = RefCell::new(Vec::new());
         let chosen = Cell::new(1);
         let field = Cell::new(egui::Id::NULL);
@@ -1287,7 +1315,7 @@ fn the_enter_of_a_list_presses_the_default_button_where_stated() {
     ] {
         let theme = patched_theme(
             preset,
-            "[widgets.combo_box]\ninteraction = \"q_combo_box\"\n",
+            &format!("[widgets.combo_box]\ninteraction = \"q_combo_box\"\n{QDIALOG}"),
         );
         let ctx = installed(&theme);
         let choices = RefCell::new(Vec::new());
@@ -1334,7 +1362,7 @@ fn the_enter_of_a_list_presses_the_default_button_where_stated() {
 /// presses nothing.
 #[test]
 fn a_space_is_typed_in_the_search_field_of_an_open_list() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let (text, choices) = (RefCell::new(String::new()), RefCell::new(Vec::new()));
     let (opener, search) = (Cell::new(egui::Id::NULL), Cell::new(None));
     let show = |ui: &mut egui::Ui| {
@@ -1389,7 +1417,7 @@ fn a_space_is_typed_in_the_search_field_of_an_open_list() -> TestResult {
 /// other.
 #[test]
 fn escape_closes_the_upper_of_two_dialogs() {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&qdialog_breeze());
     let open = [Cell::new(true), Cell::new(false)];
     let show = |ui: &mut egui::Ui| {
         for (n, open) in open.iter().enumerate() {
@@ -1422,7 +1450,7 @@ fn escape_closes_the_upper_of_two_dialogs() {
 /// fill, with no way in again.
 #[test]
 fn a_dialog_follows_a_change_to_dark() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = qdialog_breeze();
     let ctx = installed(&theme);
     let panel = |ms: f64| {
         let mut place = None;
@@ -1446,5 +1474,108 @@ fn a_dialog_follows_a_change_to_dark() -> TestResult {
     let _ = panel(520.0);
     let dark = theme.resolve(&ThemeContext::dark());
     assert_eq!(panel(521.0)?, fill(&dark)?);
+    Ok(())
+}
+
+/// A dialog with a default button, its body a text and its footer [`buttons`], shown in `ctx` at
+/// `ms` with `events`: the choice its footer made in that pass, and the pass's output.
+fn kirigami_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+) -> (Option<Choice>, egui::FullOutput) {
+    let choice = Cell::new(None);
+    let out = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("kirigami"))
+            .title("Kirigami")
+            .on_close(|| {})
+            .default_button(Choice::Accept)
+            .show(
+                ui.ctx(),
+                |ui| {
+                    ui.label("Text");
+                },
+                |ui| {
+                    if let Some(made) = buttons(ui, "Yes", "No") {
+                        choice.set(Some(made));
+                    }
+                },
+            );
+    });
+    (choice.get(), out)
+}
+
+/// The choice `events` make in a pass at `ms` or in the pass after it.
+fn kirigami_made(ctx: &egui::Context, ms: f64, events: Vec<egui::Event>) -> Option<Choice> {
+    let (made, _) = kirigami_pass(ctx, ms, events);
+    made.or(kirigami_pass(ctx, ms + 5.0, vec![]).0)
+}
+
+/// Under kde-breeze's `dialog.interaction` `KirigamiDialog` (K234, K377) the focus is on the
+/// dialog itself as it opens, on none of its widgets; Return presses no button, the default one
+/// neither, with the focus on the dialog or on a footer button, whose own push buttons take no
+/// Enter (core round 66's review, S2); Space presses that button at its release (K177).
+#[test]
+fn under_kirigami_return_presses_no_button() -> TestResult {
+    use native_theme_egui::native_theme::DialogInteraction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&theme).dialog.interaction,
+        Some(DialogInteraction::KirigamiDialog)
+    );
+    let ctx = installed(&theme);
+    let mut out = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        out = Some(kirigami_pass(&ctx, ms, vec![]).1);
+    }
+    let out = out.ok_or("no pass")?;
+    assert_eq!(ctx.memory(|m| m.focused()), None, "the dialog itself");
+    assert_eq!(
+        kirigami_made(&ctx, 520.0, strike(ENTER, true)),
+        None,
+        "Return on the dialog"
+    );
+    let no = node(&out, "No").ok_or("no No")?;
+    let mut at = None;
+    for n in 0..4 {
+        let ms = 540.0 + 20.0 * f64::from(n);
+        let _ = kirigami_pass(&ctx, ms, strike(egui::Key::Tab, true));
+        let _ = kirigami_pass(&ctx, ms + 10.0, vec![]);
+        at = ctx.memory(|m| m.focused()).map(|id| id.accesskit_id());
+        if at == Some(no) {
+            break;
+        }
+    }
+    assert_eq!(at, Some(no), "Tab reaches No");
+    assert_eq!(
+        kirigami_made(&ctx, 640.0, strike(ENTER, true)),
+        None,
+        "Return on No"
+    );
+    assert_eq!(
+        kirigami_made(&ctx, 660.0, strike(egui::Key::Space, true)),
+        Some(Choice::Reject),
+        "Space on No"
+    );
+    Ok(())
+}
+
+/// Where the theme states no `dialog.interaction` (adwaita) the dialog's keys and focus are
+/// egui's `Modal`'s: it gives no widget of it the focus as it opens, and an Enter presses no
+/// default button.
+#[test]
+fn under_none_the_dialog_is_egui_modals() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).dialog.interaction, None);
+    let ctx = installed(&theme);
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        let _ = kirigami_pass(&ctx, ms, vec![]);
+    }
+    assert_eq!(ctx.memory(|m| m.focused()), None, "no widget focused");
+    assert_eq!(
+        kirigami_made(&ctx, 520.0, strike(ENTER, true)),
+        None,
+        "Enter presses no default button"
+    );
     Ok(())
 }

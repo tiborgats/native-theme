@@ -256,9 +256,10 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() -> Tes
 
 /// T18 (a): `menu_bar_modifier` is the `Role::Menu` cell with the menu bar's title fields.
 /// kde-breeze states both title fills as Breeze's #3daee9 (docs/platform-facts.md §2.6), so the
-/// open one is set apart by a theme patch; a title draws the cell's resting stroke in every
-/// state, where the cell outlines a hovered item (E1). adwaita states no title field: the
-/// modifier gives the cell as it is.
+/// open one is set apart by a theme patch; a title draws no line in any state where no rule
+/// states its line, egui's own menu bar's (`menu_style`), where the cell outlines a hovered item
+/// (E1), and a line a rule states (audit row 12). adwaita states no title field: the modifier
+/// gives the cell with egui's own menu bar's lines.
 #[test]
 fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestResult {
     use native_theme::WidgetState;
@@ -290,16 +291,56 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
     assert_eq!(w.open.weak_bg_fill, open);
     for e in [&w.hovered, &w.active, &w.open] {
         assert_eq!(e.fg_stroke.color, egui::Color32::WHITE);
-        assert_eq!(e.bg_stroke, w.inactive.bg_stroke);
+        assert_eq!(e.bg_stroke, egui::Stroke::NONE);
     }
     assert_ne!(
         cell.visuals.widgets.hovered.bg_stroke, w.hovered.bg_stroke,
         "the cell outlines a hovered item, or the stroke check proves nothing"
     );
     assert_eq!(bar.spacing.button_padding, egui::vec2(10.0, 6.0));
-    assert_eq!(w.inactive, cell.visuals.widgets.inactive);
+    // a title at rest is the cell's resting widget, its text `menu_bar.item_label(NONE)`'s
+    // where stated
+    let mut rest = cell.visuals.widgets.inactive;
+    if let Some(text) =
+        crate::mapping::build::text_color(&stock.menu_bar.item_label(WidgetState::NONE))
+    {
+        rest.fg_stroke.color = crate::convert::to_color32(text);
+    }
+    assert_eq!(w.inactive, rest);
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
+
+    // a stated line is the title's: under the pointer and pressed the hovered one's
+    let red = rgb(0xff, 0x00, 0x00);
+    let lined = patched(
+        Preset::KdeBreeze,
+        "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\n\
+         item.stroke = { width = 2.0, color = \"#ff0000\" }\n",
+    )?;
+    let mut bar = egui::Style::default();
+    theme_atlas(&lined)?
+        .menu_bar_modifier(egui::Theme::Light)
+        .apply(&mut bar);
+    let w = &bar.visuals.widgets;
+    assert_eq!(w.hovered.bg_stroke, egui::Stroke::new(2.0, red));
+    assert_eq!(w.active.bg_stroke, egui::Stroke::new(2.0, red));
+    assert_eq!(w.open.bg_stroke, egui::Stroke::NONE, "no open line stated");
+
+    // a title's text at rest is `menu_bar.item_label(NONE).color` where a rule states it, not
+    // the menu item's label the cell holds
+    let rest = patched(
+        Preset::Adwaita,
+        "[[widgets.menu_bar.rules]]\nitem_label.color = \"#ff0000\"\n",
+    )?;
+    let atlas = theme_atlas(&rest)?;
+    let mut bar = egui::Style::default();
+    atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
+    let mut cell = egui::Style::default();
+    atlas
+        .role_modifier(egui::Theme::Light, Role::Menu, RoleVariant::Normal)
+        .apply(&mut cell);
+    assert_eq!(bar.visuals.widgets.inactive.fg_stroke.color, red);
+    assert_ne!(cell.visuals.widgets.inactive.fg_stroke.color, red);
 
     let atlas = preset_atlas(Preset::Adwaita)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -309,6 +350,11 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         atlas
             .role_modifier(theme, Role::Menu, RoleVariant::Normal)
             .apply(&mut cell);
+        // the cell with egui's own menu bar's lines, none (`menu_style`)
+        let w = &mut cell.visuals.widgets;
+        for e in [&mut w.hovered, &mut w.active, &mut w.open] {
+            e.bg_stroke = egui::Stroke::NONE;
+        }
         assert_eq!(bar, cell, "{theme:?}");
     }
     Ok(())
@@ -2719,6 +2765,14 @@ mod t18_accessors {
         // `PenWidth::Frame` 1.001 (kde-more.md K215, probe FP: a push button's frame)
         let frame = egui::Stroke::new(1.001, rgb(0x87, 0xc0, 0xdd));
         let highlight = egui::Stroke::new(1.001, rgb(0x3d, 0xae, 0xe9));
+        // pressed, the plain button's pressed fill, kde-breeze's pressed rule coming after its
+        // default one (audit m3)
+        let pressed = crate::state_fill_of(&light.button.body(WidgetState::PRESSED), "pressed")?;
+        let pressed_text = crate::state_text_color_of(
+            &light
+                .button
+                .label(WidgetState::DEFAULT | WidgetState::PRESSED),
+        );
         assert_eq!(
             crate::default_button(&light)?,
             Some(crate::DefaultButton {
@@ -2727,6 +2781,8 @@ mod t18_accessors {
                 stroke: frame,
                 hover_stroke: highlight,
                 focus_stroke: highlight,
+                pressed_fill: pressed,
+                pressed_text,
             })
         );
         let [adwaita, ..] = schemes(&Theme::preset(Preset::Adwaita));
@@ -4017,7 +4073,9 @@ mod t13_accessibility {
     /// room round the label's text line in a tab max(30, F + 8) high and that height
     /// (kde-more.md K252; `style::roles::tab_height`), the `Role::Expander` cells'
     /// `interact_size.y`, which kde-breeze states as the title's line with its padding above and
-    /// below, at least 20 (kde.md D24; kde-more.md K201), the
+    /// below, at least 20 (kde.md D24; kde-more.md K201), the `Role::Checkbox` and `Role::Radio`
+    /// cells' `interact_size.y`, which kde-breeze states as the label's line with the container's
+    /// padding above and below, at least 20 (kde-more.md K824; `style::roles::check_row`), the
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
     /// width of the lines under composed text, which is the field's text's underline
@@ -4042,9 +4100,11 @@ mod t13_accessibility {
                 let is_list_rows = match location {
                     Location::Cell(_, Role::ComboBox, _) => path == "spacing.combo_height",
                     Location::Cell(_, Role::ComboBoxList, _) => path == "spacing.interact_size.y",
-                    Location::Cell(_, Role::Tab | Role::Expander, _) => {
-                        path == "spacing.interact_size.y"
-                    }
+                    Location::Cell(
+                        _,
+                        Role::Tab | Role::Expander | Role::Checkbox | Role::Radio,
+                        _,
+                    ) => path == "spacing.interact_size.y",
                     _ => false,
                 };
                 let allowed = is_list_rows
@@ -7506,6 +7566,88 @@ fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() ->
             !seen.iter().any(|r| r.rect == rect && r.fill.a() > 0),
             "{whose}: no fill left inside the line"
         );
+    }
+    Ok(())
+}
+
+/// Datums-decision §15: where a bar's frame draws its stated stroke (a line all round the
+/// toolbar, patched over adwaita), the panel shows no separator line
+/// (`native_separator_line` false) and the toolbar's scope keeps the base style's
+/// `noninteractive.bg_stroke`, so an application's `Separator` in the bar keeps its line and the
+/// one line segment drawn is that separator's, the bar's outline the frame's alone; kde-breeze's
+/// toolbar, which states no line, shows its separator line, as egui's own does.
+#[test]
+fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
+    fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
+            other => out.push(other.clone()),
+        }
+    }
+    let line = egui::Color32::from_rgb(0xff, 0x00, 0xff);
+    let theme = patched(
+        Preset::Adwaita,
+        "[[widgets.toolbar.rules]]\nstates = []\nbar.stroke = { width = 1.0, color = \"#ff00ff\" }\n",
+    )?;
+    let bar = Surface::Panel(crate::PanelSide::Top);
+    let ctx = bare_context();
+    theme_atlas(&theme)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut shown = None;
+    let mut inside = None;
+    let out = pass(&ctx, egui::RawInput::default(), |ui| {
+        ui.native_set_style(Role::Toolbar, RoleVariant::Normal);
+        let separator = ui.native_separator_line(bar);
+        shown = Some(separator);
+        egui::Panel::top("bar")
+            .frame(ui.native_frame(bar))
+            .show_separator_line(separator)
+            .show(ui, |ui| {
+                inside = Some(ui.visuals().widgets.noninteractive.bg_stroke);
+                ui.separator();
+            });
+    });
+    let mut shapes = Vec::new();
+    out.shapes.iter().for_each(|s| walk(&s.shape, &mut shapes));
+    assert_eq!(shown, Some(false), "the panel's separator line");
+    let base = ctx
+        .style_of(egui::Theme::Light)
+        .visuals
+        .widgets
+        .noninteractive
+        .bg_stroke;
+    assert!(base.width > 0.0, "the base style's line");
+    assert_eq!(
+        inside,
+        Some(base),
+        "the bar's scope keeps the base style's line"
+    );
+    let segments: Vec<egui::Stroke> = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::LineSegment { stroke, .. } => Some(*stroke),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(segments, [base], "the application's separator alone");
+    let outlines = shapes
+        .iter()
+        .filter(
+            |s| matches!(s, egui::Shape::Rect(r) if r.stroke.color == line && r.stroke.width > 0.0),
+        )
+        .count();
+    assert_eq!(outlines, 1, "the bar's outline, the frame's");
+    // kde-breeze's toolbar states no line (core round 68), and with no atlas egui's own
+    for atlas in [Some(preset_atlas(Preset::KdeBreeze)?), None] {
+        let plain = bare_context();
+        if let Some(atlas) = &atlas {
+            atlas.install(&plain);
+        }
+        let mut plain_shown = None;
+        let _ = pass(&plain, egui::RawInput::default(), |ui| {
+            plain_shown = Some(ui.native_separator_line(bar));
+        });
+        assert_eq!(plain_shown, Some(true), "{}", atlas.is_some());
     }
     Ok(())
 }

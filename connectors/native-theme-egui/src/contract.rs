@@ -527,6 +527,26 @@ fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
     if let Some(native) = panel_line(c, home) {
         return Ok(native);
     }
+    if home == "list.header(NONE).stroke.width" || home == "list.header(NONE).stroke.color" {
+        // the line under the table's header, its stroke's bottom side
+        // (`mapping::build::bottom_line_width`, `bottom_line_color`)
+        let header =
+            c.resolved
+                .list
+                .header(native_theme::ListQuery::new(WidgetState::NONE).variant(
+                    native_theme::ListKind {
+                        variant: native_theme::ListVariant::Table,
+                        alternate: false,
+                    },
+                ));
+        if home.ends_with(".color") {
+            return Ok(crate::mapping::build::bottom_line_color(&header)
+                .map_or(Native::Null, |x| Native::Color(convert::to_color32(x))));
+        }
+        return Ok(
+            crate::mapping::build::bottom_line_width(&header).map_or(Native::Null, Native::Number)
+        );
+    }
     if let Some((part, property)) = static_part(c, home) {
         return part_value(part, property)
             .ok_or_else(|| format!("`{home}`: T10 reads no `{property}` of this part"));
@@ -817,6 +837,19 @@ fn number_at(c: &Combination, home: &str) -> Result<Option<f32>, String> {
         Native::Null => Ok(None),
         other => Err(format!("`{home}` holds {other:?}, no number")),
     }
+}
+
+/// A table's column line width as `style::roles::list` writes it: `list.grid_width` where it is
+/// finite, else egui_extras' own column line.
+fn grid_width(c: &Combination) -> f32 {
+    let own = c.scheme.default_style().visuals.table.column_stroke.width;
+    convert::clamp_length(
+        c.resolved
+            .list
+            .grid_width
+            .filter(|w| w.is_finite())
+            .unwrap_or(own),
+    )
 }
 
 /// The outline colour `home` (a part's `stroke.color` under a query) states, as egui is handed
@@ -1298,7 +1331,54 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         _ => r.checkbox.indicator(query),
     };
     let box_at = |flag: S, with: S| indicator(StyleQuery::new(flag | with).asking(flag));
+    // a bar whose frame draws its stated stroke (`mapping::build::bar_frame_draws`): the bar's
+    // part, by its scope or its frame
+    let bar = match (scope, surface) {
+        (Some("toolbar"), None) | (None, Some("panel_top")) => {
+            Some(("toolbar", r.toolbar.bar(S::NONE)))
+        }
+        (Some("status_bar"), None) | (None, Some("panel_bottom")) => {
+            Some(("status_bar", r.status_bar.bar.clone()))
+        }
+        _ => None,
+    };
+    let frame_draws = bar
+        .as_ref()
+        .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
     Ok(Some(match (scope, variant, surface, p) {
+        // ---- a bar's line (`mapping::build::bar_edge`, `bar_surface`): where its frame draws
+        // the stated stroke, the scope's line the base's (the panel shows no separator line,
+        // datums-decision §15), the frame's outline as stated, or none where the plugin draws
+        // its sides; else the separator, the frame stroking none ----
+        (
+            Some(_),
+            _,
+            None,
+            "visuals.widgets.noninteractive.bg_stroke.width"
+            | "visuals.widgets.noninteractive.bg_stroke.color",
+        ) if frame_draws => None,
+        (None, _, Some(_), "stroke.width" | "stroke.color")
+            if frame_draws
+                && bar
+                    .as_ref()
+                    .is_some_and(|(_, part)| crate::shadow::carrier::sided(part)) =>
+        {
+            Some(match p {
+                "stroke.width" => Val::F32(egui::Stroke::NONE.width),
+                _ => c32(egui::Stroke::NONE.color),
+            })
+        }
+        (None, _, Some(_), "stroke.width" | "stroke.color") if bar.is_some() && !frame_draws => {
+            None
+        }
+        (None, _, Some(owner), "stroke.color") if frame_draws => {
+            let home = match bar.as_ref().map(|(panel, _)| *panel) {
+                Some("toolbar") => "toolbar.bar(NONE).stroke.color",
+                _ => "status_bar.bar.stroke.color",
+            };
+            let fill = c.styles().frame(surface_by_key(owner)).fill;
+            outline_at(c, home, Some(fill))?.map(c32)
+        }
         // ---- E1 on the 0.8.0 model (`style::roles::menu`): the hovered item's fill and text,
         // which `active` copies (S6) and `open` takes (S4); its outline the one a rule states
         // for `HOVER`, at the base's window stroke width where it states none, else the resting
@@ -2040,25 +2120,24 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 return Err("a radius sink".to_owned());
             };
             let cell = cell().ok_or("a scoped sink")?;
-            let Some(radius) = number_at(c, "slider.track(NONE).corners")? else {
-                return Ok(Some(Some(Val::Radius(
-                    c.scheme
-                        .default_style()
-                        .visuals
-                        .widgets
-                        .inactive
-                        .corner_radius,
-                ))));
-            };
-            let cap = cell.spacing.slider_rail_height * 0.5;
-            Some(Val::Radius(convert::to_corner_radius(
-                base,
-                if radius.is_finite() {
-                    radius.max(0.0).min(cap)
-                } else {
-                    radius
-                },
-            )))
+            let own = c
+                .scheme
+                .default_style()
+                .visuals
+                .widgets
+                .inactive
+                .corner_radius;
+            match number_at(c, "slider.track(NONE).corners")? {
+                Some(radius) if radius.is_finite() => {
+                    let cap = cell.spacing.slider_rail_height * 0.5;
+                    Some(Val::Radius(convert::to_corner_radius(
+                        base,
+                        radius.max(0.0).min(cap),
+                    )))
+                }
+                // unstated or not finite
+                _ => Some(Val::Radius(own)),
+            }
         }
         // ---- §2 *Unstated sizes*: an unstated row height leaves egui's own `interact_size.y`,
         // never the base style's `button.body(NONE).min_size[1]` (`style::roles::row_height`) ----
@@ -2088,16 +2167,23 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     c.scheme.default_style().spacing.interact_size.y, // egui/src/memory/theme.rs:24-29
                 ))));
             };
-            let frame = c.styles().frame(Surface::Panel(crate::PanelSide::Top));
+            let bar = Surface::Panel(crate::PanelSide::Top);
+            let frame = c.styles().frame(bar);
             let cell = cell().ok_or("a scoped sink")?;
+            // the separator's room, none where the panel shows no separator line
+            let separator = if c.styles().separator_line(bar) {
+                f32::from(convert::i8_from_f32_saturating(
+                    cell.visuals.widgets.noninteractive.bg_stroke.width,
+                ))
+            } else {
+                0.0
+            };
             let total_v = f32::from(frame.inner_margin.top)
                 + f32::from(frame.inner_margin.bottom)
                 + 2.0 * frame.stroke.width
                 + f32::from(frame.outer_margin.top)
                 + f32::from(frame.outer_margin.bottom)
-                + f32::from(convert::i8_from_f32_saturating(
-                    cell.visuals.widgets.noninteractive.bg_stroke.width,
-                ));
+                + separator;
             Some(Val::F32(convert::clamp_length(h - total_v)))
         }
         // ---- §6.11 R-ARROW, and the checkbox's inset in the same field ----
@@ -2117,6 +2203,37 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 }
                 _ => None,
             }
+        }
+        // ---- K824: a check box's and a radio button's row (`style::roles::check_row`): the
+        // container's least height, or its padding round the label's line, the larger; unstated,
+        // egui's own ----
+        (Some(w @ ("checkbox" | "radio")), "normal", None, "spacing.interact_size.y") => {
+            let own = egui::style::Spacing::default().interact_size.y;
+            let sane = |v: f32, or: f32| convert::clamp_length(if v.is_finite() { v } else { or });
+            let least =
+                number_at(c, &format!("{w}.container(NONE).min_size[1]"))?.map(|v| sane(v, own));
+            let top = number_at(c, &format!("{w}.container(NONE).padding.top"))?;
+            let bottom = number_at(c, &format!("{w}.container(NONE).padding.bottom"))?;
+            let cell = cell().ok_or("a scoped sink")?;
+            let size = match &cell.override_font_id {
+                Some(font) => Some(font.size),
+                None => cell
+                    .text_styles
+                    .get(&egui::TextStyle::Body)
+                    .map(|font| font.size),
+            };
+            let around = match (top, bottom, size.and_then(|size| c.row_height_at(size))) {
+                (Some(top), Some(bottom), Some(line)) => Some(
+                    line + cell.spacing.extra_text_line_spacing
+                        + sane(top, 0.0)
+                        + sane(bottom, 0.0),
+                ),
+                _ => None,
+            };
+            Some(Val::F32(match (least, around) {
+                (Some(a), Some(b)) => a.max(b),
+                (a, b) => a.or(b).unwrap_or(own),
+            }))
         }
         (Some("checkbox"), "normal", None, "spacing.icon_width_inner") => {
             let cell = cell().ok_or("a scoped sink")?;
@@ -2514,21 +2631,16 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => None,
             }
         }
-        // ---- the table's line under its header (`style::roles::list`): its own colour where
-        // stated, else the grid's ----
+        // ---- the table's line under its header (`style::roles::list`): the bottom side of the
+        // header's stroke, else egui_extras' own ----
         (Some("list"), _, None, "visuals.table.header_stroke.color") => {
-            match colour_at(c, "list.header_separator(NONE).fill")? {
-                Some(x) => Some(c32(x)),
-                None => colour_at(c, "list.grid_color")?.map(c32),
-            }
+            colour_at(c, "list.header(NONE).stroke.color")?.map(c32)
         }
         // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
         // the column lines; hidden, neither is drawn; unstated, as inherited ----
         (Some("list"), _, None, "visuals.table.striped") => r.list.alternate_rows.map(Val::Bool),
         (Some("list"), _, None, "visuals.table.row_stroke.width") => match r.list.grid_shown {
-            Some(true) => {
-                number_at(c, "separator.thickness")?.map(|w| Val::F32(convert::clamp_length(w)))
-            }
+            Some(true) => Some(Val::F32(grid_width(c))),
             Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
             None => None,
         },
@@ -2537,23 +2649,37 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             None => None,
         },
+        // the lines' widths: `list.grid_width` and the header's bottom line, else egui_extras'
+        // own, which the base style keeps
         (Some("list"), _, None, "visuals.table.column_stroke.width") => match r.list.grid_shown {
             Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
-            _ => number_at(c, "separator.thickness")?.map(|w| Val::F32(convert::clamp_length(w))),
+            _ => r.list.grid_width.map(|_| Val::F32(grid_width(c))),
         },
+        (Some("list"), _, None, "visuals.table.header_stroke.width") => {
+            let own = c.scheme.default_style().visuals.table.header_stroke.width;
+            number_at(c, "list.header(NONE).stroke.width")?
+                .map(|w| Val::F32(convert::clamp_length(if w.is_finite() { w } else { own })))
+        }
         (Some("list"), _, None, "visuals.table.column_stroke.color") => match r.list.grid_shown {
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             _ => colour_at(c, "list.grid_color")?.map(c32),
         },
-        (Some("list"), _, None, "visuals.table.resize_stroke.width") => match r.list.grid_shown {
-            Some(false) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
-            _ => number_at(c, "separator.thickness")?
-                .map(|w| Val::OptF32(Some(convert::clamp_length(w)))),
-        },
-        (Some("list"), _, None, "visuals.table.resize_stroke.color") => match r.list.grid_shown {
-            Some(false) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
-            _ => colour_at(c, "list.grid_color")?.map(|x| Val::OptColor(Some(x))),
-        },
+        // the resize line at rest: the column line where the grid's width is stated, none where
+        // the grid is hidden, else egui's own `None` (review AI, S1)
+        (Some("list"), _, None, "visuals.table.resize_stroke.width") => {
+            match (r.list.grid_shown, r.list.grid_width) {
+                (Some(false), _) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
+                (_, Some(_)) => Some(Val::OptF32(Some(grid_width(c)))),
+                (_, None) => None,
+            }
+        }
+        (Some("list"), _, None, "visuals.table.resize_stroke.color") => {
+            match (r.list.grid_shown, r.list.grid_width) {
+                (Some(false), _) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
+                (_, Some(_)) => colour_at(c, "list.grid_color")?.map(|x| Val::OptColor(Some(x))),
+                (_, None) => None,
+            }
+        }
         // ---- §6.16: the layout gap ----
         (None, _, None, "spacing.item_spacing.x" | "spacing.item_spacing.y") => {
             match r.layout.widget_gap {

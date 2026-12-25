@@ -181,7 +181,8 @@ impl<'a> Table<'a> {
     /// scrolling reaches every column: in the table's first pass that lays its columns at their
     /// own widths (not the pass egui_extras measures `Column::auto` ones in) the area is
     /// scrolled to the table's right edge, as Qt's view starts at its right edge (kde-more.md
-    /// K246), and after it kept as far from that edge as it was, in every pass, where a column
+    /// K246), where the theme states `list.interaction` `QtItemView`, else left at egui's own
+    /// start, offset 0, and after it kept as far from that edge as it was, in every pass, where a column
     /// is resized or the view changes, as far as the area can scroll: where it stands at its
     /// start, the table's right edge moves in its place, and no room opens before the table.
     /// Without it such a table overflows the view at the left, which a scroll area cannot
@@ -1130,7 +1131,7 @@ fn show_themed<R>(
         // states one (`Look::title`), so no pixel takes both: egui_extras draws the header's in
         // its cells from this colour, the gap's width kept; `body` gives the rows theirs back
         let column = table.column_stroke;
-        let lined = scope::length(r.separator.thickness).is_some()
+        let lined = title_line(r).is_some()
             && reads::fill_of(
                 &r.list.header_separator(query(WidgetState::NONE, false)),
                 "list.header_separator(NONE).fill",
@@ -1706,16 +1707,18 @@ fn show_themed<R>(
     if let Some(by) = before_room {
         ui.expand_to_include_x(rect.right() - by);
     }
-    // from right to left a view starts at its right edge (kde-more.md K246): in the first pass
-    // at the columns' own widths the area is scrolled by as much as the area's content ends past
-    // the view's right edge, its clip, the frame's right edge and the room the area keeps beyond
-    // it ([`content_end_room`]), mirrored as that room stands before the frame at the area's
-    // start; and that kept as asked, so that the next pass, which an `animated` area lays at the
-    // offset before, is laid as far further left
+    // from right to left a view starts at its right edge where the theme runs Qt's item view
+    // (kde-more.md K246, `list.interaction` `QtItemView`): in the first pass at the columns' own
+    // widths the area is scrolled by as much as the area's content ends past the view's right
+    // edge, its clip, the frame's right edge and the room the area keeps beyond it
+    // ([`content_end_room`]), mirrored as that room stands before the frame at the area's start;
+    // and that kept as asked, so that the next pass, which an `animated` area lays at the offset
+    // before, is laid as far further left; where it does not, egui's own `ScrollArea` start,
+    // offset 0
     let end = content_end_room(ui).map_or(rect.right(), |room| rect.right() + room);
     let past = end - ui.clip_rect().right();
     if let Some((over, seen)) = first_over {
-        let asked = (past > 0.0).then_some(past);
+        let asked = (past > 0.0 && qt).then_some(past);
         if let Some(by) = asked {
             scroll_across(ui, by);
         }
@@ -2062,7 +2065,7 @@ fn rest_of_header(
         &r.list.header_separator(q),
         "list.header_separator(NONE).fill",
     );
-    if let Some(width) = scope::length(r.separator.thickness)
+    if let Some(width) = title_line(r)
         && let Some(fill) = separator.ok().flatten()
     {
         let x = if edge <= rest.left() {
@@ -2089,22 +2092,20 @@ fn rest_of_header(
 }
 
 /// The colours of a disabled table in the scope's `visuals`, each where stated: the header's fill
-/// and the line under it in `list.header(DISABLED)`'s and `list.header_separator(DISABLED)`'s,
-/// the grid's lines, and that one where no separator is stated, in `list.grid_color_disabled`.
+/// in `list.header(DISABLED)`'s and the line under it in the bottom side of its stroke (kde.md
+/// B22), and the grid's lines in `list.grid_color_disabled`.
 fn disabled(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
     let q = query(WidgetState::DISABLED, false);
     let grid = r.list.grid_color_disabled.map(reads::to_color32);
-    let header = reads::fill_of(&r.list.header(q), "list.header(NONE).fill");
-    let line = reads::fill_of(
-        &r.list.header_separator(q),
-        "list.header_separator(NONE).fill",
-    );
+    let part = r.list.header(q);
+    let header = reads::fill_of(&part, "list.header(NONE).fill");
+    let [_, _, line, _] = native_theme_egui::edge_strokes_of(&part);
     let table = &mut visuals.table;
     if let Some(fill) = header.ok().flatten() {
         table.header_fill = fill;
     }
-    if let Some(color) = line.ok().flatten().or(grid) {
-        table.header_stroke.color = color;
+    if let Some(line) = line {
+        table.header_stroke.color = line.color;
     }
     if let Some(color) = grid.filter(|_| !table.column_stroke.is_empty()) {
         let rows_too = table.row_stroke == table.column_stroke;
@@ -2216,6 +2217,15 @@ fn query(state: WidgetState, alternate: bool) -> ListQuery {
     })
 }
 
+/// The width of the line between two column titles, `list.header_separator(NONE).min_size[0]`
+/// (kde-more.md K818: 1 logical px); `None` where the theme states no length there.
+fn title_line(r: &ResolvedTheme) -> Option<f32> {
+    r.list
+        .header_separator(query(WidgetState::NONE, false))
+        .min_size[0]
+        .and_then(scope::length)
+}
+
 /// The line box of `text` of the theme `r`: its own `line_height` where stated, else its size
 /// times `typography.line_height_multiplier`.
 fn line_box(r: &ResolvedTheme, text: &TextStyle) -> f32 {
@@ -2296,16 +2306,17 @@ struct Themed {
     /// `list.header_label(SELECTED)` (kde-more.md K248: bold), which a title's width is measured
     /// in whatever its state, so that nothing moves when it turns bold.
     selected_font: egui::FontId,
-    /// `separator.thickness`: the line between two titles; `None` where not a length.
+    /// The line between two titles ([`title_line`]); `None` where not a length.
     separator: Option<f32>,
     arrow: marks::Arrow,
-    /// The arrow's box, `combo_box.chevron(NONE)`'s size where stated.
+    /// The arrow's box, `list.sort_arrow(NONE)`'s size where stated (kde-more.md K817: 10).
     arrow_size: Option<f32>,
-    /// The arrow's box where the chevron states no size: egui's own icon, `spacing.icon_width`
-    /// (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's collapsing and combo
-    /// box arrows are drawn in).
+    /// The arrow's box where the sort arrow states no size: egui's own icon,
+    /// `spacing.icon_width` (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's
+    /// collapsing and combo box arrows are drawn in).
     icon_width: f32,
-    /// A line's pen where the chevron states none: the scope's own.
+    /// A line's pen where the sort arrow states none (K42, K817: 1.001 where stated): the
+    /// scope's own.
     pen: f32,
     /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
     /// lays below the titles' cells.
@@ -2314,7 +2325,7 @@ struct Themed {
 
 impl Themed {
     fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
-        let chevron = r.combo_box.chevron(WidgetState::NONE);
+        let sort = r.list.sort_arrow(query(WidgetState::NONE, false));
         let v = ui.visuals();
         let font = atlas
             .list_header_font(ui.ctx().theme())
@@ -2330,12 +2341,12 @@ impl Themed {
             text: v.text_color(),
             font,
             selected_font,
-            separator: scope::length(r.separator.thickness),
-            arrow: marks::Arrow::of(r, &chevron),
-            arrow_size: chevron
+            separator: title_line(r),
+            arrow: marks::Arrow::of(r, &sort),
+            arrow_size: sort
                 .stated
                 .contains(IconStated::SIZE)
-                .then_some(chevron.size)
+                .then_some(sort.size)
                 .and_then(scope::length),
             icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
@@ -2927,11 +2938,11 @@ impl Look {
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
     /// pressed or selected section's `list.header` fill (selected while the table's last pass
     /// showed a selected row); on a title that is not the first, the line between it and the
-    /// title before in `list.header_separator`'s fill, `separator.thickness` wide, ending at its
+    /// title before in `list.header_separator`'s fill, its `min_size[0]` wide, ending at its
     /// cell's leading edge, from the header's top to the line under it; with `sorted`,
     /// `marks.arrow` flush with the trailing padding, `list.sort_arrow_gap` from the title's
-    /// room, in the combo box chevron's size and stroke and `list.sort_arrow`'s colour (the
-    /// title's where unstated): up for an ascending sort where `list.ascending_arrow_up` is
+    /// room, in `list.sort_arrow`'s size, pen and colour (egui's icon size, the scope's pen and
+    /// the title's colour where unstated): up for an ascending sort where `list.ascending_arrow_up` is
     /// `Some(true)`, down where it is `Some(false)`, the descending one the other way, none
     /// where unstated. The cell takes the room its content and padding need. Reported to
     /// AccessKit as a column header with its sort.

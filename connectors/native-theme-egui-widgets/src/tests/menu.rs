@@ -1105,6 +1105,59 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
     Ok(())
 }
 
+/// Review AH, M2: under adwaita, which states no `menu.interaction`, the bar is egui's own in
+/// its focus: a text field focused, a click on File and one on its row leave no widget focused,
+/// where QMenuBar's rule (K568) gives the field its focus back.
+#[test]
+fn under_adwaita_a_chosen_row_gives_the_field_no_focus_back() -> TestResult {
+    use std::rc::Rc;
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let ctx = installed(&theme);
+    let click = |at: egui::Pos2| [button(at, true), button(at, false)];
+    let row = Rc::new(Cell::new(None));
+    let title = Rc::new(Cell::new(egui::Rect::NOTHING));
+    let field = Rc::new(Cell::new(egui::Rect::NOTHING));
+    let text = Rc::new(RefCell::new(String::from("text")));
+    let clock = Rc::new(Cell::new(0.0));
+    let step = |events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let add = |ui: &mut egui::Ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                let file = BarTitle::new("File").show(ui, |ui| {
+                    row.set(Some(ui.add(Item::new("Open")).id));
+                });
+                title.set(file.0.rect);
+            });
+            ui.add_space(100.0);
+            field.set(ui.text_edit_singleline(&mut *text.borrow_mut()).rect);
+        };
+        pass(&ctx, at_with(clock.get(), events), add)
+    };
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    for events in click(field.get().center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    let edit = ctx.memory(|m| m.focused());
+    assert!(edit.is_some(), "the field focused");
+    row.set(None);
+    for events in click(title.get().center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    let open = row.get().ok_or("File's menu open")?;
+    let at = ctx.read_response(open).ok_or("the row laid")?.rect.center();
+    for events in click(at) {
+        let _ = step(events);
+    }
+    for _ in 0..3 {
+        let _ = step(Vec::new());
+    }
+    assert_ne!(ctx.memory(|m| m.focused()), edit, "the field's focus");
+    Ok(())
+}
+
 /// Review AB, minor 3 (K575, K630): the bar of
 /// [`right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries`] holding the keys, Left
 /// from File's open menu goes round the bar's end to Help's menu, then lights View, then opens
@@ -2303,6 +2356,45 @@ fn the_check_column_and_the_arrow_mirror_from_right_to_left() {
     }
 }
 
+/// A menu none of whose items has a shortcut ends its widest item's text
+/// `menu.trailing_padding_without_shortcuts` before its edge (K897, K899: 14), the item's trailing
+/// padding where the theme states none (K874: 27), and that padding where an item has one.
+#[test]
+fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&kde);
+    let [_, right, _, _] = native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
+    let right = right.unwrap();
+    let room = r.menu.trailing_padding_without_shortcuts.unwrap();
+    assert_eq!((room, right), (14.0, 27.0), "K897, K899, K874");
+    let unstated = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.menu.trailing_padding_without_shortcuts = None);
+    for (what, theme, shortcut, want) in [
+        ("no shortcut", &kde, false, room),
+        ("unstated", &unstated, false, right),
+        ("a shortcut", &kde, true, right),
+    ] {
+        let ctx = installed(theme);
+        let first = Cell::new(egui::Rect::NOTHING);
+        // the widest item, its shortcut, where it has one, ending its row
+        let mut content = |ui: &mut egui::Ui| {
+            let item = Item::new("A much longer first item");
+            let item = if shortcut { item.shortcut("X") } else { item };
+            first.set(ui.add(item).rect);
+            ui.add(Item::new("B"));
+        };
+        let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+        let last = if shortcut {
+            "X"
+        } else {
+            "A much longer first item"
+        };
+        let end = text_right(&out, last).unwrap();
+        let gap = first.get().right() - end;
+        assert!((gap - want).abs() < 0.5, "{what}: {gap}, want {want}");
+    }
+}
+
 /// Where the first item is the longest and a checkable one follows it, the menu's sizing pass
 /// already holds the check column's room: the first item's text ends inside its row's trailing
 /// padding.
@@ -2310,8 +2402,8 @@ fn the_check_column_and_the_arrow_mirror_from_right_to_left() {
 fn an_item_before_the_first_checkable_one_keeps_its_room() {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let [_, right, _, _] = native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
-    let right = right.unwrap();
+    // a menu without shortcuts: its trailing room (K873)
+    let right = r.menu.trailing_padding_without_shortcuts.unwrap();
     let ctx = installed(&theme);
     let first = Cell::new(egui::Rect::NOTHING);
     let mut content = |ui: &mut egui::Ui| {

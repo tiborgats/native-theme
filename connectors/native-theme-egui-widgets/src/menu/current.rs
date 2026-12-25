@@ -453,8 +453,12 @@ impl Bar {
                 d.remove::<Id>(id.with("egui_menu_bar_open_menu"));
             }
         });
-        bar.give_focus_back(ui);
-        bar.keep_focus_before(ui);
+        // QMenuBar's focus (K568, K571, K572); under egui's own model a click on a title keeps
+        // the focus egui gives it
+        if super::q_menu_in(ui.ctx()) {
+            bar.give_focus_back(ui);
+            bar.keep_focus_before(ui);
+        }
         bar
     }
 

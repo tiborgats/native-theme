@@ -602,8 +602,9 @@ impl<'a> BarTitle<'a> {
     /// stripped; where the theme states a mode, its marked characters underlined as Breeze's Qt
     /// draws a title's line, antialiased over two rows at scale 1 (K612, K639), the label shaped
     /// in pieces and centred on the width it is drawn in (K637, K638); and Alt with its letter,
-    /// while no menu of the bar is open, opens its menu with the first entry active (K171,
-    /// K590, K599), titles sharing the letter in turn (K605), a disabled title's doing nothing
+    /// while no menu of the bar is open, opens its menu (K590, K599), its first entry active
+    /// where the theme states `menu.interaction` `QMenu` too (K171), else with no entry active
+    /// as egui opens a menu, titles sharing the letter in turn (K605), a disabled title's doing nothing
     /// (K609), by core's `fonts::mnemonic_on_closed_bar`. Alt alone changes nothing but the line
     /// (K171, K593).
     pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
@@ -1263,6 +1264,12 @@ fn menu_has_icon(ui: &egui::Ui, icon: bool) -> bool {
     menu_has(ui, "native_theme_egui_widgets::menu::icon", icon)
 }
 
+/// Whether the menu of `ui` has an item with a shortcut, recording that this item has one where
+/// `shortcut`.
+fn menu_has_shortcut(ui: &egui::Ui, shortcut: bool) -> bool {
+    menu_has(ui, "native_theme_egui_widgets::menu::shortcut", shortcut)
+}
+
 /// Whether the menu of `ui` had an item of the kind `kind` names in its last pass or has one in
 /// this pass so far, recording that this item is one where `this`.
 fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
@@ -1483,6 +1490,20 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             left = inset;
         }
     }
+    // a menu none of whose items has a shortcut ends its items in
+    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it; the
+    // item's trailing padding where unstated
+    if let Some(room) = menu
+        .trailing_padding_without_shortcuts
+        .filter(|_| !menu_has_shortcut(ui, shortcut.is_some()))
+        .and_then(scope::length)
+    {
+        if rtl {
+            left = room;
+        } else {
+            right = room;
+        }
+    }
     if let Some((_, room)) = column {
         if rtl {
             right += room;
@@ -1629,10 +1650,14 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 .min_size(egui::vec2(0.0, height));
             let words = menu.item_label(q);
             // where the theme states `menu.label_centring` `OddPixelBelow`, the line's top on a
-            // whole point, a half the lower one (K181's `centerRect`); elsewhere egui's middle
+            // whole point, a half the lower one (K181's `centerRect`), in the room the item as
+            // laid leaves less its top padding at each end: egui's middle of the paddings moved
+            // down by half the bottom padding's excess over the top one, so `padding.top +
+            // floor((H - 2 * padding.top - L) / 2)`; elsewhere egui's middle
             let whole = menu.label_centring == Some(WholePixelCentring::OddPixelBelow);
+            let excess = 0.5 * (f32::from(margin.bottom) - f32::from(margin.top));
             let middle = |own: f32| match text::line_height(&words).filter(|_| whole) {
-                Some(high) => (own - 0.5 * high + 0.5).floor() + 0.5 * high,
+                Some(high) => (own - 0.5 * high + excess).floor() + 0.5 * high,
                 None => own,
             };
             let first = text::next_shape(ui);

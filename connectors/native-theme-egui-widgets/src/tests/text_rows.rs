@@ -200,6 +200,39 @@ fn a_menu_items_label_takes_k181s_top_where_the_theme_states_it() -> TestResult 
     Ok(())
 }
 
+/// K181's rule as core round 61 states it, with paddings other than kde-breeze's 4 above and 5
+/// below (the rule's extension): with 4 above and 4 below, the line's top stands `padding.top +
+/// floor((H - 2 * padding.top - L) / 2)` below the item's, `H` the item as laid, at every font
+/// size, where rounding egui's middle of the paddings parts from it at some.
+#[test]
+fn a_menu_items_label_takes_k181s_room_with_even_paddings() -> TestResult {
+    let even = "[[widgets.menu.rules]]\nstates = []\n\
+                item.padding = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }\n";
+    let patch = native_theme_egui::native_theme::ThemePatch::from_toml(even)?;
+    let mut apart = 0;
+    for points in [9.0, 10.0, 11.0, 13.5] {
+        let theme = rows::breeze(points).with_patch(patch.clone());
+        let r = light(&theme);
+        let label = r.menu.item_label(REST);
+        let below = label.centre_baseline.ok_or("no baseline stated")?;
+        let high = label.line_height;
+        let (out, response) = rows::settled(&theme, 1.0, |ui| ui.add(menu::Item::new("Open")));
+        let rect = response.rect;
+        let room = ((rect.height() - 8.0 - high) / 2.0).floor();
+        let want = (rect.top() + 4.0 + room + 0.5 * high + below + 0.5).floor();
+        let row = rows::row_of(&painted_text(&out, "Open")?, 1.0);
+        assert!((row - want).abs() < 0.01, "{points} pt: {row}, not {want}");
+        let middle = rect.top() + 4.0 + 0.5 * (rect.height() - 8.0);
+        let rounded = (middle - 0.5 * high + 0.5).floor() + 0.5 * high;
+        apart += usize::from(((rounded + below + 0.5).floor() - want).abs() > 0.01);
+    }
+    assert!(
+        apart > 0,
+        "the room's rule and egui's rounded middle part somewhere"
+    );
+    Ok(())
+}
+
 /// The rows measured in a `QMenu` (K181, `design-run-5/menu_x1.txt`): the baseline below the
 /// item's top, Noto Sans at each size.
 #[test]

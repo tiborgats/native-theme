@@ -71,7 +71,8 @@ impl Part {
 
     /// Whether the plugin draws the sided lines of `surface`'s frame (`style::frames`,
     /// `side_lines`): not a panel's, whose one line egui's panel draws from the side it faces
-    /// (`style::frames::panel_like`), and not the title bar's, which takes the window's fill
+    /// (`style::frames::panel_like`; a bar's where its frame draws its stroke,
+    /// `style::frames::lines_drawn`), and not the title bar's, which takes the window's fill
     /// alone.
     pub(crate) fn lines_drawn(surface: Surface) -> bool {
         matches!(

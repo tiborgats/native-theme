@@ -43,12 +43,13 @@ const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
 /// The rows T2 cannot splice: window chrome homes every bundled preset states alike, which only
 /// a probe could move, and no public route states a window part (`WindowChrome`'s parts are
 /// private, and a patch has no window section, 0.8.0 spec §7). Each must stay unspliced.
-const NO_ROUTE: [&str; 5] = [
+const NO_ROUTE: [&str; 6] = [
     "window.frame(normal).padding.bottom",
     "window.frame(normal).padding.left",
     "window.frame(normal).padding.right",
     "window.frame(normal).padding.top",
     "window.title(normal).style",
+    "window.title_bar(normal).stroke.color",
 ];
 
 /// The globals no patch section states (`native_theme::ThemePatch`), set in place.
@@ -1170,7 +1171,8 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
                 }
             }
         }
-        // the probe, on the first base (by `PAIRS`, light before dark) it states the home alone on
+        // the probe, in each scheme on the first base (by `PAIRS`) it states the home alone on:
+        // a surface's sink is a location of each scheme, which no pair of presets may move in one
         if let Some(probe) = &row.probe {
             let probe = to_json(probe);
             let mut on: Vec<&'static str> = Vec::new();
@@ -1179,24 +1181,24 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
                     on.push(name);
                 }
             }
-            let mut candidates: Vec<&Base> = Vec::new();
             for scheme in 0..SCHEMES.len() {
+                let mut candidates: Vec<&Base> = Vec::new();
                 for name in &on {
                     candidates.push(get(name, scheme)?);
                 }
-            }
-            let tried = candidates.into_iter().find_map(|a| {
-                match splice(&m, home, a, Err(&probe), &near) {
-                    Ok(done) => Some((a, done)),
-                    Err(why) => {
-                        refused.insert(format!("{} <- probe: {why}", a.key));
-                        None
+                let tried = candidates.into_iter().find_map(|a| {
+                    match splice(&m, home, a, Err(&probe), &near) {
+                        Ok(done) => Some((a, done)),
+                        Err(why) => {
+                            refused.insert(format!("{} <- probe: {why}", a.key));
+                            None
+                        }
                     }
+                });
+                if let Some((a, done)) = tried {
+                    run(a, done, format!("{} <- probe [{}]", a.key, a.combo.label()))?;
+                    splices += 1;
                 }
-            });
-            if let Some((a, done)) = tried {
-                run(a, done, format!("{} <- probe [{}]", a.key, a.combo.label()))?;
-                splices += 1;
             }
         }
         if splices == 0 && !no_route {

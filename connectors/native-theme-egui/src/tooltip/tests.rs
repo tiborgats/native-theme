@@ -416,6 +416,39 @@ fn the_wheel_and_a_focus_change_close_the_tooltip() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `tooltip.dismissal` (adwaita, which states `tooltip_show_ms`) a
+/// change of the focus does not close the tooltip: egui's own hides it after a click or a scroll
+/// alone (`Tooltip::should_show_tooltip`), and the wheel closes it still.
+#[test]
+fn under_none_a_focus_change_keeps_the_tooltip() -> TestResult {
+    let adwaita = || -> Result<egui::Context, Box<dyn std::error::Error>> {
+        let ctx = egui::Context::default();
+        crate::install_tests::preset_atlas(Preset::Adwaita)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        Ok(ctx)
+    };
+    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.tooltip.dismissal, None);
+    let show = f64::from(
+        r.timings
+            .tooltip_show_ms
+            .ok_or("adwaita states no show time")?,
+    ) / 1000.0;
+    let ctx = adwaita()?;
+    let first =
+        first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None).ok_or("never shown")?;
+    assert!(pass(&ctx, first + 0.01, None, false, None).shown[0]);
+    let (w, _) = run(&ctx, first + 0.02, vec![key(egui::Key::Tab)], None, true);
+    let focused = ctx.memory(|m| m.focused());
+    assert!(
+        focused.is_some() && focused == w.a_id,
+        "Tab focuses the first"
+    );
+    assert!(w.shown[0], "the focus moved: still shown");
+    assert!(pass(&ctx, first + 0.03, None, false, None).shown[0]);
+    Ok(())
+}
+
 /// A tooltip closed by its time stays closed while the pointer rests on its widget, and opens
 /// again after the pointer has left and come back.
 #[test]

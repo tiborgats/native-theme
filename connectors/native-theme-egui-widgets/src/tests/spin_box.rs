@@ -620,6 +620,129 @@ fn the_keys_step_it() {
     assert_eq!(number.value, 60.0);
 }
 
+/// Review AH, M3: under adwaita, which states no `input.interaction`, K243's keys are not bound:
+/// Up and Down step it by one as egui's `DragValue`, and select nothing; Page Up, Page Down and
+/// Ctrl with Up change nothing; text is read by `f64::from_str`, nothing refused or tidied, and
+/// Enter lets go of the focus.
+#[test]
+fn under_adwaita_the_field_binds_no_qt_key() {
+    use egui::Key;
+    let mut number = Number::of(installed_still(&NtTheme::preset(Preset::Adwaita)), 50.0);
+    number.focus();
+    number.frame(pressed(Key::ArrowUp));
+    assert_eq!((number.value, number.changed), (51.0, true), "Up");
+    number.frame(idle());
+    let mut fails = Vec::new();
+    if !selected(&number).is_none_or(|range| range.is_empty()) {
+        fails.push(format!("Up selects {:?}", selected(&number)));
+    }
+    let mut ctrl_up = pressed(Key::ArrowUp);
+    if let Some(egui::Event::Key { modifiers, .. }) = ctrl_up.events.first_mut() {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    for (what, input) in [
+        ("Page Up", pressed(Key::PageUp)),
+        ("Page Down", pressed(Key::PageDown)),
+        ("Ctrl+Up", ctrl_up),
+    ] {
+        number.frame(input);
+        if number.value != 51.0 {
+            fails.push(format!("{what}: {}", number.value));
+        }
+    }
+    number.type_over(" 7");
+    number.frame(idle());
+    if number.value != 51.0 || number.text() != [" 7"] {
+        fails.push(format!("' 7': {} {:?}", number.value, number.text()));
+    }
+    number.type_over("x");
+    number.frame(idle());
+    if number.text() != ["x"] {
+        fails.push(format!("'x' refused: {:?}", number.text()));
+    }
+    number.type_over("7");
+    if number.value != 7.0 {
+        fails.push(format!("'7': {}", number.value));
+    }
+    number.frame(pressed(Key::Enter));
+    number.frame(idle());
+    if number.ctx.memory(|m| m.has_focus(number.id)) {
+        fails.push("Enter keeps the focus".to_owned());
+    }
+    assert!(fails.is_empty(), "{fails:?}");
+}
+
+/// Audit row 8: under adwaita, which states no `input.interaction`, patched to step by the wheel,
+/// a press on an arrow steps the number and gives the field no focus, as egui gives none at a
+/// click outside a text field, a notch with Ctrl is one step, not K243's ten, and no step selects
+/// the number or takes the focus.
+#[test]
+fn under_adwaita_an_arrow_and_the_wheel_bind_no_qt_rule() -> TestResult {
+    let theme = patched_theme(Preset::Adwaita, "[widgets.input]\nwheel_steps = true\n");
+    assert_eq!(light(&theme).input.interaction, None);
+    let (mut number, at) = over(&theme, "up")?;
+    number.frame(after(0.0, vec![button(at, true)]));
+    number.frame(after(10.0, vec![button(at, false)]));
+    number.frame(after(20.0, vec![]));
+    let focused = number.ctx.memory(|m| m.has_focus(number.id));
+    assert_eq!(
+        (
+            number.value,
+            focused,
+            selected(&number).is_some_and(|r| !r.is_empty())
+        ),
+        (51.0, false, false),
+        "an arrow"
+    );
+    let mut notch = wheel(1.0);
+    if let egui::Event::MouseWheel { modifiers, .. } = &mut notch {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    let text = number.field.left_center() + egui::vec2(20.0, 0.0);
+    number.frame(after(1700.0, vec![egui::Event::PointerMoved(text)]));
+    number.frame(after(3400.0, vec![notch]));
+    number.frame(after(3410.0, vec![]));
+    let focused = number.ctx.memory(|m| m.has_focus(number.id));
+    assert_eq!(
+        (
+            number.value,
+            focused,
+            selected(&number).is_some_and(|r| !r.is_empty())
+        ),
+        (52.0, false, false),
+        "Ctrl and a notch"
+    );
+    Ok(())
+}
+
+/// Review AI, M1: under adwaita, which states no `input.interaction`, the application's decimal
+/// separator is read as well as shown: "2,5" typed with `decimal_separator(',')` is 2.5, which
+/// Rust's `f64::from_str` alone leaves unfinished; a group separator is no part of a number.
+#[test]
+fn under_adwaita_the_applications_decimal_separator_is_read() {
+    let adwaita = installed_still(&NtTheme::preset(Preset::Adwaita));
+    let mut typing = Typing::in_ctx(adwaita, (0.0..=10_000.0, 1, 1.5), Some((',', ' ')));
+    assert_eq!(typing.text(), "1,5", "shown with the separator");
+    typing.type_over("2,5");
+    assert_eq!((typing.value, typing.text()), (2.5, "2,5".to_owned()));
+    typing.type_over("1 000,5");
+    assert_eq!(
+        typing.value, 2.5,
+        "a group separator is no part of a number under None"
+    );
+    let adwaita = installed_still(&NtTheme::preset(Preset::Adwaita));
+    let mut typing = Typing::in_ctx(adwaita, (0.0..=10_000.0, 1, 1.5), Some((',', '.')));
+    typing.type_over("2,5");
+    assert_eq!(typing.value, 2.5, "the application's separator");
+    typing.type_over("1.000");
+    assert_eq!(
+        typing.value, 2.5,
+        "a group of `.` is no decimal point under None"
+    );
+    typing.type_over("1.5");
+    assert_eq!(typing.value, 2.5, "nor is a `.` alone");
+}
+
 #[test]
 fn a_typed_number_counts_where_it_reads_and_lies_in_the_range() {
     let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 50.0);
@@ -895,8 +1018,18 @@ impl Typing {
         value: f64,
         separators: Option<(char, char)>,
     ) -> Self {
+        let kde = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+        Self::in_ctx(kde, (range, decimals, value), separators)
+    }
+
+    /// [`Self::with`] under the theme `ctx` has installed.
+    fn in_ctx(
+        ctx: egui::Context,
+        (range, decimals, value): (std::ops::RangeInclusive<f64>, usize, f64),
+        separators: Option<(char, char)>,
+    ) -> Self {
         let mut typing = Self {
-            ctx: installed_still(&NtTheme::preset(Preset::KdeBreeze)),
+            ctx,
             value,
             range,
             decimals,

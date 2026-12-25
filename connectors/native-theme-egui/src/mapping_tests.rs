@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 386, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 404, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1038,
+        1056,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -532,11 +532,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 51, 19],
-        [8, 73, 47, 61],
-        [15, 134, 46, 84],
-        [3, 79, 47, 58],
+        [8, 75, 52, 61],
+        [15, 140, 46, 84],
+        [3, 81, 47, 60],
         [5, 21, 27, 64],
-        [0, 84, 39, 41],
+        [0, 85, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -548,7 +548,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(225));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(227));
     assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1566,7 +1566,9 @@ const HOMES: &[&str] = &[
 /// enabled and disabled (K267, K275), unmappable widgets-crate, egui having no current item
 /// apart from its focus; and the nine of inline code's box and colour (`rich_text.code`,
 /// `rich_text.code_label.color`), direct, the base style's `visuals.code`; and the slider rail's
-/// radius (`slider.track(NONE).corners`), scoped. Each row has no `leaf` and notes why.
+/// radius (`slider.track(NONE).corners`), scoped; and a table's grid width and its header's
+/// line width (K818), scoped, egui_extras' own where unstated; and the six of a check box's
+/// and a radio button's row (K824), scoped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1844,6 +1846,9 @@ const MODEL_ONLY: &[&str] = &[
     // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
     "typography.body.line_height",
     "window.title(normal).line_height",
+    // K914 (core round 66): the title bar's own line
+    "window.title_bar(normal).stroke.width",
+    "window.title_bar(normal).stroke.color",
     // E7: a table's grid and stripes
     "list.grid_shown",
     "list.grid_color_disabled",
@@ -1982,4 +1987,27 @@ const MODEL_ONLY: &[&str] = &[
     // a tab label's own line box, which with its padding gives the tab's height (kde-more.md
     // K182, K252)
     "tab.label(NONE).line_height",
+    // a table's grid line width, the line between two titles and the line under the header
+    // (kde.md B22, kde-more.md K818)
+    "list.grid_width",
+    "list.header_separator(NONE).min_size[0]",
+    "list.header(NONE).stroke.width",
+    "list.header(NONE).stroke.color",
+    // the space between a status bar's adjacent items (kde-more.md K811)
+    "status_bar.item_gap",
+    // a menu-bar title's text at rest
+    "menu_bar.item_label(NONE).color",
+    // a check box's and a radio button's row: the container's least height and its padding
+    // round the label's line (kde-more.md K824)
+    "checkbox.container(NONE).min_size[1]",
+    "checkbox.container(NONE).padding.top",
+    "checkbox.container(NONE).padding.bottom",
+    "radio.container(NONE).min_size[1]",
+    "radio.container(NONE).padding.top",
+    "radio.container(NONE).padding.bottom",
+    // a menu bar title's line under the pointer and open, where a rule states it (audit row 12)
+    "menu_bar.item(HOVER).stroke.color",
+    "menu_bar.item(HOVER).stroke.width",
+    "menu_bar.item(OPEN).stroke.color",
+    "menu_bar.item(OPEN).stroke.width",
 ];

@@ -1023,7 +1023,6 @@ fn a_drop_down_without_rows_opens_nothing() {
     }
 }
 
-/// Under a theme that states less than KDE's the keys and the rows work alike.
 /// Under adwaita, with `QComboBox`'s model stated by a patch, both forms take a row by the keys
 /// and by a press on it, as under kde-breeze.
 #[test]

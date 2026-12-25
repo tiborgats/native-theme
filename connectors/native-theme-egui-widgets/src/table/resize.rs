@@ -664,10 +664,11 @@ impl Sizes {
 /// column's at `first`, the table's left edge, where the grid has a line of its own or not
 /// (`far`), each across `rows` (the header's top to the body's bottom, or the view's), grown by
 /// egui's `resize_grab_radius_side`; a hovered or held one in egui_extras' cursor
-/// (`CursorIcon::ResizeColumn`) and drawn by egui's `Ui::resize_line_stroke` from the table's
-/// resize stroke, as egui_extras draws its own, but at rest where that stroke is the column line
-/// drawn there already; a double-clicked one sizes its column by its contents. Whether a column
-/// waits for the next pass.
+/// (`CursorIcon::ResizeColumn`) and drawn by egui's `Ui::resize_line_stroke` as egui_extras
+/// draws its own, at rest the column line, under every theme (egui has no right-to-left table
+/// whose resize line at rest it could keep), drawn there already but at the first laid column's
+/// edge where the grid has no line of its own; a double-clicked one sizes its column by its
+/// contents. Whether a column waits for the next pass.
 pub(super) fn handles(
     ui: &egui::Ui,
     id: egui::Id,
@@ -683,7 +684,7 @@ pub(super) fn handles(
     }
     let grab = ui.style().interaction.resize_grab_radius_side;
     let busy = ui.input(|i| i.pointer.any_down() || i.pointer.any_pressed());
-    let idle = ui.visuals().table_resize_stroke();
+    let idle = column;
     let mut waits = false;
     let mut start = laid.left;
     for (k, width) in laid.widths.iter().enumerate() {
@@ -715,7 +716,7 @@ pub(super) fn handles(
             // resizable to it (`StripLayout::add`), where the resize line takes its place from
             // left to right, and the table one at the far edge where the grid has one there: at
             // rest that line is the handle's where they are alike
-            let drawn = (k > 0 || far) && stroke == idle && idle == column;
+            let drawn = (k > 0 || far) && stroke == idle;
             if !stroke.is_empty() && !drawn {
                 let ends = [egui::pos2(line, rows.min), egui::pos2(line, rows.max)];
                 ui.painter().line_segment(ends, stroke);

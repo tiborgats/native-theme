@@ -4,10 +4,10 @@
 //! drawn"; `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K178, K179, K211).
 
 use native_theme_egui::native_theme::{
-    IndicatorFill, IndicatorPass, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeAlign,
-    WidgetState,
+    IndicatorFill, IndicatorPass, PartStated, PartStyle, RasterRule, ResolvedTheme, Stroke,
+    StrokeAlign, WidgetState,
 };
-use native_theme_egui::{FlagFades, egui};
+use native_theme_egui::{FlagFades, ThemeAtlas, egui};
 
 use crate::motion::way;
 use crate::{fade, reads};
@@ -193,6 +193,17 @@ impl Indicator {
     }
 }
 
+/// How an [`Outline`] is laid on Qt's path ([`Outline::path`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OnPath {
+    /// epaint's tolerance for flattening the path's curves.
+    tolerance: f32,
+    /// Whether an over-long corner is cut per axis, as Qt's `drawRoundedRect` cuts it, where the
+    /// theme states `layout.raster_rule` `QtRaster`; else to half the shorter side, as epaint
+    /// cuts it ([`native_theme_egui::pixels::epaint_cut`]).
+    per_axis: bool,
+}
+
 /// The edge of a part this crate paints itself: an indicator, a switch's track or thumb, a
 /// slider's handle, a busy bar, a table's frame or the highlight of its row.
 #[derive(Clone, Copy, Debug)]
@@ -271,9 +282,10 @@ impl Outline {
     /// the line's width where it is `None`), the fill ending as far from the line's centre as
     /// `under_line` ends it at that width ([`fill_end`]): a box's path then built as Qt's
     /// `drawRoundedRect` builds it (`native_theme_egui::pixels::rounded_box`), its corners less
-    /// the inset cut to half the path's side on each axis alone, as they are too where that cut
-    /// is not epaint's circular one (a corner longer than half the shorter side of a box that is
-    /// no square, `native_theme::CornerRadius`).
+    /// the inset cut to half the path's side on each axis alone where the theme states
+    /// `layout.raster_rule` `QtRaster`, as they are too where that cut is not epaint's circular
+    /// one (a corner longer than half the shorter side of a box that is no square,
+    /// `native_theme::CornerRadius`); else cut as epaint cuts them.
     pub(crate) fn shapes_at(
         self,
         painter: &egui::Painter,
@@ -299,12 +311,20 @@ impl Outline {
         fill.into_iter().chain(line).collect()
     }
 
-    /// epaint's tolerance for laying this box on Qt's path ([`Self::shapes_at`]), where its
-    /// line's centre `at` inside its edge is `moved` from half the line's width, where egui lays
-    /// it, or its corners are cut per axis ([`Self::cut_per_axis`]); `None`: as egui lays a box.
-    pub(crate) fn path(self, painter: &egui::Painter, at: f32, moved: bool) -> Option<f32> {
-        (moved || self.cut_per_axis(at))
-            .then(|| painter.ctx().tessellation_options(|o| o.bezier_tolerance))
+    /// How this box is laid on Qt's path ([`Self::shapes_at`]), where its line's centre `at`
+    /// inside its edge is `moved` from half the line's width, where egui lays it, or, where the
+    /// theme states `layout.raster_rule` `QtRaster`, its corners are cut per axis
+    /// ([`Self::cut_per_axis`]); `None`: as egui lays a box.
+    pub(crate) fn path(self, painter: &egui::Painter, at: f32, moved: bool) -> Option<OnPath> {
+        let ctx = painter.ctx();
+        let per_axis = ThemeAtlas::from_ctx(ctx)
+            .as_ref()
+            .and_then(|atlas| atlas.resolved(ctx))
+            .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster));
+        (moved || (per_axis && self.cut_per_axis(at))).then(|| OnPath {
+            tolerance: ctx.tessellation_options(|o| o.bezier_tolerance),
+            per_axis,
+        })
     }
 
     /// A box and its corners' radii.
@@ -340,13 +360,13 @@ impl Outline {
         self,
         inset: f32,
         fill: egui::Color32,
-        path: Option<f32>,
+        path: Option<OnPath>,
     ) -> egui::Shape {
         let laid = path
-            .filter(|_| self.cut_per_axis(inset))
+            .filter(|path| path.per_axis && self.cut_per_axis(inset))
             .zip(self.radii())
-            .and_then(|(tolerance, (rect, radii))| {
-                native_theme_egui::pixels::rounded_box(rect, radii, inset, tolerance)
+            .and_then(|(path, (rect, radii))| {
+                native_theme_egui::pixels::rounded_box(rect, radii, inset, path.tolerance)
             });
         match laid {
             Some(points) => egui::Shape::convex_polygon(points, fill, egui::Stroke::NONE),
@@ -356,8 +376,12 @@ impl Outline {
 
     /// [`Self::lined`], the line's centre `at` inside the edge where `path` (epaint's tolerance)
     /// is given: a box's on Qt's path, a circle's at that radius.
-    fn lined_at(self, line: egui::Stroke, at: f32, path: Option<f32>) -> egui::Shape {
-        let Some(tolerance) = path else {
+    fn lined_at(self, line: egui::Stroke, at: f32, path: Option<OnPath>) -> egui::Shape {
+        let Some(OnPath {
+            tolerance,
+            per_axis,
+        }) = path
+        else {
             return self.lined(line);
         };
         match self {
@@ -367,6 +391,11 @@ impl Outline {
             }
             Self::Circle(centre, radius) => egui::Shape::circle_filled(centre, radius, line.color),
             _ => match self.radii().and_then(|(rect, radii)| {
+                let radii = if per_axis {
+                    radii
+                } else {
+                    native_theme_egui::pixels::epaint_cut(rect, radii)
+                };
                 native_theme_egui::pixels::rounded_box(rect, radii, at, tolerance)
             }) {
                 Some(points) => egui::Shape::closed_line(points, line),

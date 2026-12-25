@@ -581,7 +581,9 @@ fn box_shape(
 /// centred on the path `part`'s stroke inset inside `rect` (half the line's width where none is
 /// stated), the fill ending where [`fill_insets_of`] ends it, moved by as much as that inset
 /// differs from half the line's width, every corner `part` states (else `corners`) cut to half
-/// the path's side on each axis. `None` where `part` states its corners in a way this does not
+/// the path's side on each axis where the theme states `layout.raster_rule` `QtRaster`, else to
+/// half its shorter side as epaint cuts ([`crate::pixels::epaint_cut`]). `None` where `part`
+/// states its corners in a way this does not
 /// read (concentric), or the path cannot be laid.
 fn path_shape(
     painter: &egui::Painter,
@@ -590,8 +592,12 @@ fn path_shape(
     line: Stroke,
     part: &PartStyle,
 ) -> Option<Shape> {
-    use crate::pixels::rounded_box;
+    use crate::pixels::{epaint_cut, rounded_box};
     let radii = radii_of(part, corners)?;
+    // an over-long radius is cut per axis only where the theme states Qt's raster
+    let qt =
+        crate::mapping::installed_raster(painter.ctx()) == Some(native_theme::RasterRule::QtRaster);
+    let radii = if qt { radii } else { epaint_cut(rect, radii) };
     let tolerance = painter.ctx().tessellation_options(|o| o.bezier_tolerance);
     let half = 0.5 * line.width;
     let inset = part.stroke_inset.filter(|v| v.is_finite()).unwrap_or(half);

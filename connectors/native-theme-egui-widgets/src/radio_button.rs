@@ -1,7 +1,9 @@
 //! [`RadioButton`]: egui's radio button, painted and faded as the theme states.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    Direction, DotReveal, ResolvedTheme as NtResolvedTheme, WidgetState,
+};
 use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::contained::{self, Room};
@@ -28,8 +30,10 @@ const EGUI_DOT_DIVISOR: f32 = 3.0;
 /// Where the theme states how the circle changes between its states
 /// (`radio.indicator`'s transition or fades, `checked_fill_alpha`,
 /// `hover_line_over`), egui's circle and dot are made transparent and painted
-/// here, in the passes [`FlagFades::indicator_passes`] gives: the dot grows and
-/// fades in as the radio is chosen, and leaves the same way back. Where
+/// here, in the passes [`FlagFades::indicator_passes`] gives: where the theme
+/// states `radio.dot_reveal` `BreezeGrow` (K179), the dot grows and fades in as
+/// the radio is chosen, and leaves the same way back; else it is there at once,
+/// as egui draws it. Where
 /// `radio.container` states a padding or a least size, the circle and the label
 /// stand in it, as high as the label's stated line and the padding at least; else
 /// they are laid out by egui's `RadioButton`, which has no such room. A focus line
@@ -204,8 +208,9 @@ fn add_circle(
     let look = |state| indicator::look_of(ui, &radio.indicator(state), &own, ground);
     let outline = Outline::Circle(circle.center(), radius);
     drawn.paint(ui.painter(), outline, look);
-    // both ways the dot grows and fades together, `c` of its radius at opacity `c` (kde-more.md
-    // K179)
+    // where the theme states `radio.dot_reveal` `BreezeGrow`, both ways the dot grows and fades
+    // together, `c` of its radius at opacity `c` (kde-more.md K179); unstated, it is there at
+    // once, whole, as egui draws it
     let whole = 0.5 * dot.width();
     let dot_at = |radius: f32, opacity: Option<f32>| {
         let part = radio.dot(state | WidgetState::CHECKED);
@@ -217,7 +222,8 @@ fn add_circle(
         let fill = opacity.map_or(fill, |c| fill.gamma_multiply(c));
         ui.painter().circle_filled(dot.center(), radius, fill);
     };
-    match drawn.check {
+    let grows = radio.dot_reveal == Some(DotReveal::BreezeGrow);
+    match drawn.check.filter(|_| grows) {
         Some(c) if c > 0.0 => dot_at(whole * c, Some(c)),
         None if checked => dot_at(whole, None),
         _ => {}

@@ -46,6 +46,12 @@ pub struct DefaultButton {
     /// The frame while it has the keyboard focus: `button.body(FOCUS_VISIBLE)`'s stroke
     /// colour and width, each by rule 0 where the theme states none.
     pub focus_stroke: egui::Stroke,
+    /// The fill while pressed: `button.body(DEFAULT | PRESSED).fill` where a rule states it;
+    /// `None`: hand `Button` no fill, so that egui draws the scope's pressed button.
+    pub pressed_fill: Option<egui::Color32>,
+    /// The label's colour while pressed: `button.label(DEFAULT | PRESSED).color` where a rule
+    /// states it; `None`: the scope's pressed button's.
+    pub pressed_text: Option<egui::Color32>,
 }
 
 /// What [`crate::default_button`] hands [`default_button_from`]: the default button's
@@ -60,6 +66,8 @@ pub(crate) struct DefaultButtonSource {
     pub focus: Option<egui::Color32>,
     pub hover_width: Option<f32>,
     pub focus_width: Option<f32>,
+    pub pressed_fill: Option<egui::Color32>,
+    pub pressed_text: Option<egui::Color32>,
 }
 
 /// [`DefaultButton`] from its source: a hovered or focused frame colour or width the theme
@@ -88,6 +96,8 @@ pub(crate) fn default_button_from(
         stroke: line(src.width, src.frame),
         hover_stroke: line(hover_width, hover),
         focus_stroke: line(focus_width, focus),
+        pressed_fill: src.pressed_fill,
+        pressed_text: src.pressed_text,
     }
 }
 

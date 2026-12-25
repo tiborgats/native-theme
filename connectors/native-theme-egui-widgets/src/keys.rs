@@ -8,11 +8,15 @@
 //! pass on to the widgets around it (a dialog's default button), except on a push button in a
 //! dialog, which they click on their press (K177, K234: an `autoDefault` push button).
 //! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
-//! (egui-0.38.0 `src/context.rs`, `Context::create_widget`), so the widget is added with those
+//! (egui-0.38.0 `src/context.rs`, `Context::get_response`), so the widget is added with those
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
 //! release.
+//!
+//! All of it only where the theme states `button.interaction` `QAbstractButton` (kde-breeze);
+//! where it states none, and with no atlas, a widget's keys are egui's own.
 
-use native_theme_egui::egui;
+use native_theme_egui::native_theme::ButtonInteraction;
+use native_theme_egui::{ThemeAtlas, egui};
 
 /// What Space did to a widget in this pass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -175,6 +179,11 @@ pub(crate) fn add<R>(
 ) -> R {
     let held_id = id.with("native_theme_space_held");
     let ctx = ui.ctx().clone();
+    if !qt_keys(&ctx) {
+        // egui's own keys where the theme states no `button.interaction`
+        ctx.data_mut(|d| d.remove::<bool>(held_id));
+        return add(ui, Press::default());
+    }
     let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
     if was_held && ui.is_enabled() && escaped(&ctx) {
         // Escape cancels the press and the widget keeps the focus, which egui took away at the
@@ -228,6 +237,17 @@ pub(crate) fn add<R>(
     out
 }
 
+/// Whether the theme installed in `ctx` states Qt's button keys (`button.interaction`
+/// `QAbstractButton`, K177), which the module's rules are; with none stated, or no atlas, a
+/// button-like widget's keys are egui's own.
+fn qt_keys(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+        atlas
+            .resolved(ctx)
+            .is_some_and(|r| r.button.interaction == Some(ButtonInteraction::QAbstractButton))
+    })
+}
+
 /// A press of Escape with no modifier.
 fn is_escape(event: &egui::Event) -> bool {
     matches!(
@@ -269,7 +289,7 @@ fn window_left(ctx: &egui::Context) -> bool {
 
 /// Runs `add` with this pass's presses of Enter out of the input of `ctx`, put back after it
 /// where they stood: the focused widget `add` adds, which egui would click on Enter
-/// (`Context::create_widget`), is not clicked, and the widgets after it still see the key.
+/// (`Context::get_response`), is not clicked, and the widgets after it still see the key.
 pub(crate) fn passing_enter<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
     let kept = ctx.input_mut(|i| {
         let mut kept = Vec::new();

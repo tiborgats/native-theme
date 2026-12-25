@@ -1198,6 +1198,32 @@ fn a_focus_indicator_that_is_not_a_ring_is_unmapped() -> Result<(), super::Unmap
     Ok(())
 }
 
+/// Audit m3: a pressed default button takes what the theme states for `button.body(DEFAULT |
+/// PRESSED)`: under kde-breeze, whose pressed rule comes after its default one, the plain
+/// button's pressed fill, as Breeze draws it; a patch stating a pressed default fill of its own
+/// gives that one.
+#[test]
+fn a_pressed_default_button_takes_its_stated_look() -> Result<(), Box<dyn std::error::Error>> {
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let button = super::default_button(&r)?.ok_or("kde-breeze's default button")?;
+    let pressed = super::state_fill_of(&r.button.body(WidgetState::PRESSED), "pressed")?;
+    assert!(pressed.is_some());
+    assert_eq!(button.pressed_fill, pressed, "the plain pressed fill");
+    assert_ne!(Some(button.fill), pressed, "the default fill differs");
+    let patch = ThemePatch::from_toml(
+        "[[widgets.button.rules]]\nstates = [\"default\", \"pressed\"]\nbody.fill = \"#ff00ff\"\n",
+    )?;
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let button = super::default_button(&r)?.ok_or("kde-breeze's default button")?;
+    assert_eq!(
+        button.pressed_fill,
+        Some(egui::Color32::from_rgb(0xff, 0, 0xff))
+    );
+    Ok(())
+}
+
 /// A default button whose fill a rule states is mapped on every preset: each property the
 /// theme states is its own, each it leaves unstated egui's own resting button's, a hovered or
 /// focused frame colour egui's own hovered or `active` one's (0.8.0 spec §10, rule 0), never an
@@ -1305,6 +1331,8 @@ fn each_unstated_default_button_value_is_eguis_own() {
             focus: None,
             hover_width: None,
             focus_width: None,
+            pressed_fill: None,
+            pressed_text: None,
         };
         let button = super::default_button_of(&reads, &stock);
         assert_eq!(button.fill, egui::Color32::BLUE);

@@ -132,16 +132,21 @@ impl Press {
 ///
 /// The rule has two levels, as Qt's: a press pairs with the press just before it, anywhere, on
 /// an item or not, an enabled one or not ([`Presses::take`]), and a press that pairs makes a
-/// double click where both went down on one item ([`Presses::double_on`]). Kept from pass to
-/// pass in the application's state, one for each view, taken once a pass before its rows:
+/// double click where both went down on one item ([`Presses::double_on`]). This is Qt's rule
+/// whatever the theme: whether a view pairs presses so is the caller's to decide, by the theme's
+/// `list.interaction` (`QtItemView`, which kde-breeze alone states); egui's own rule is
+/// `PointerState`'s click count, which counts clicks, a third too, each timed from the click
+/// before (egui-0.38.0 `src/input_state/mod.rs`, `click_count`; `Response::double_clicked`).
+/// Kept from pass to pass in the application's
+/// state, one for each view, taken once a pass before its rows:
 ///
 /// ```rust,no_run
 /// use native_theme_egui_widgets::connector::egui;
 /// use native_theme_egui_widgets::connector::native_theme::UiTimings;
 /// use native_theme_egui_widgets::views::Presses;
 ///
-/// /// The rows of a view, `timings` the theme's (`UiTimings::default()` for egui's own rule);
-/// /// the row a double click went down on, and its button.
+/// /// The rows of a view that runs Qt's item view, `timings` the theme's; the row a double
+/// /// click went down on, and its button.
 /// fn rows(
 ///     ui: &mut egui::Ui,
 ///     presses: &mut Presses,

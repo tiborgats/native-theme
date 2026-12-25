@@ -12,7 +12,7 @@ use egui::widget_style::{ButtonStyle, CheckboxStyle, StyleArgs, TextEditStyle, W
 use native_theme::WidgetState as NtState;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
-use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
+use native_theme::{ListInteraction, ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
@@ -1282,7 +1282,7 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             tab_kind: "Tab · Basic",
             tabs: &tabs,
             current: state.basic_tab,
-            margin: None,
+            padding: [None; 4],
             scroll: false,
             full_width: false,
             element: "basic.tabs.bar",
@@ -2224,12 +2224,17 @@ impl RowLook {
 /// tall and inset, in its `RowLook` (0.8.0 spec §5, the list's `row` and `highlight`: the row's
 /// fill where stated, then its highlight inset by its margin), a property the theme leaves unstated
 /// egui's own selectable
-/// row's, which the row's Widget Info names. Its current item (kde-more.md K271) is kept
-/// whatever the selection: a press on a row makes it current, the list taking the focus
+/// row's, which the row's Widget Info names. Where the theme states `list.interaction`
+/// `QtItemView` (kde-breeze), it runs Qt's item view: its current item (kde-more.md K271) is
+/// kept whatever the selection: a press on a row makes it current, the list taking the focus
 /// otherwise with none current makes the first row current, and the keys move it
-/// ([`list_keys`]), choosing the row they move to.
+/// ([`list_keys`]), choosing the row they move to. Where it states none, the list is
+/// press-only, as egui-widgets' table: a left press on a row chooses it, no key acts on the
+/// rows, a press gives no focus, no press starts a wait and none pairs with another, and each
+/// row is one stop of egui's Tab.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
+    let qt = r.is_some_and(|r| r.list.interaction == Some(ListInteraction::QtItemView));
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
     let mut second_clicked = false;
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
@@ -2249,7 +2254,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     let now = ui.input(|i| i.modifiers);
     ui.data_mut(|d| d.insert_temp(modifiers_id, now));
     let mut held = before.unwrap_or_default();
-    let key_down = state.basic_list_focused
+    let key_down = qt
+        && state.basic_list_focused
         && ui.input(|i| {
             i.events.iter().any(|event| match event {
                 egui::Event::Key {
@@ -2270,7 +2276,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                 _ => false,
             })
         });
-    let keyed = if state.basic_list_focused {
+    let keyed = if qt && state.basic_list_focused {
         let page = state.basic_list_page;
         list_keys(ui, &mut state.basic_list_current, page, LIST_DISABLED)
     } else {
@@ -2295,7 +2301,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // Shift+Tab from a row goes on from the list's last enabled row or its first, as the last
     // pass laid them, past the other rows, each of which egui counts as a stop
     let stops_id = egui::Id::unique("basic/list/stops");
-    if state.basic_list_focused {
+    if qt && state.basic_list_focused {
         let tab = ui.input(|i| {
             i.events.iter().find_map(|event| match event {
                 egui::Event::Key {
@@ -2332,7 +2338,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // views do (kde-more.md K303, K348); none where the theme states no interval
     let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
     let timings = r.map(|r| r.timings).unwrap_or_default();
-    let reveal = timings.row_reveal_wait_ms().map(seconds);
+    let reveal = timings.row_reveal_wait_ms().map(seconds).filter(|_| qt);
     let (now, went_down, press_time) = ui.input(|i| {
         let pointer = &i.pointer;
         (
@@ -2345,7 +2351,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // and distance (egui's own rule where it states them not: its delay, and its click distance
     // as a straight line), as the table's
     // (`views::Presses`)
-    state.basic_list_presses.take(ui.ctx(), &timings);
+    if qt {
+        state.basic_list_presses.take(ui.ctx(), &timings);
+    }
     // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
     // handle dragged or its groove pressed, the application's scroll; not a press on the
     // handle that moves nothing), below; the focus leaving the list does not
@@ -2359,7 +2367,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     let running = state.basic_list_wait.is_some();
     let wait_before = state.basic_list_wait;
     let window = ui.input(|i| i.focused);
-    let ctrl = ui.input(|i| i.modifiers.ctrl);
+    let ctrl = qt && ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
         reg,
         ui,
@@ -2424,7 +2432,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 let focused = state.basic_list_focused;
                                 // ringed while the list holds the focus in an active window
                                 let current =
-                                    focused && window && state.basic_list_current == Some(i);
+                                    qt && focused && window && state.basic_list_current == Some(i);
                                 let mut note = None;
                                 let row = rows.add(reg, ui, "List row", |ui| {
                                     let shown = ui.add_enabled_ui(!dead, |ui| {
@@ -2456,11 +2464,24 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // a Ctrl+middle click on the selected row deselects it as a
                                 // Ctrl+click (not measured)
                                 let clicked = row.clicked()
-                                    || row.secondary_clicked()
-                                    || row.middle_clicked();
+                                    || qt && (row.secondary_clicked() || row.middle_clicked());
+                                // press-only: a left press chooses the row, the others nothing
+                                // (egui-widgets' `table::Look::chosen_by_press`)
+                                let left = ui.input(|i| {
+                                    i.pointer.button_pressed(egui::PointerButton::Primary)
+                                });
+                                if !qt
+                                    && went_down
+                                    && left
+                                    && (row.is_pointer_button_down_on() || clicked)
+                                {
+                                    state.basic_list = Some(i);
+                                    state.basic_list_current = Some(i);
+                                }
                                 // a press and its release in one pass (a tap, a slow frame)
                                 // leave no button held on the row, egui telling a click of it
-                                if row.is_pointer_button_down_on() || (went_down && clicked) {
+                                if qt && (row.is_pointer_button_down_on() || (went_down && clicked))
+                                {
                                     // a double click's second press: of the same button on
                                     // the same row, less than the interval after the first
                                     // and within the distance of it on each axis (K500, K502,
@@ -2499,8 +2520,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     || row.secondary_clicked()
                                     || row.middle_clicked();
                                 let pressed = row.is_pointer_button_down_on();
-                                let second = state.basic_list_second && (pressed || by_pointer);
-                                if (pressed || clicked) && !row.has_focus() && !second {
+                                let second =
+                                    qt && state.basic_list_second && (pressed || by_pointer);
+                                if qt && (pressed || clicked) && !row.has_focus() && !second {
                                     row.request_focus();
                                 }
                                 second_clicked |= second && by_pointer;
@@ -2527,7 +2549,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // of any button changes nothing more, a Ctrl double click
                                 // deselecting once (K447; probe Q13), the second press timed as
                                 // above
-                                if clicked && !second && chosen != Some(i) {
+                                if qt && clicked && !second && chosen != Some(i) {
                                     state.basic_list = if ctrl && state.basic_list == Some(i) {
                                         None
                                     } else {
@@ -2558,7 +2580,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         .filter(|r| r.enabled());
                     let first = || rows_drawn.iter().find(|row| row.enabled());
                     let any_pressed = ui.input(|i| i.pointer.any_pressed());
-                    if let Some(row) = held.or(at_rest).or_else(first) {
+                    if let Some(row) = held.or(at_rest).or_else(first).filter(|_| qt) {
                         native_theme_egui::scroll_bar_focuses_view(ui, area.id, row.id);
                         let dead_pressed = any_pressed
                             && dead_row.is_some_and(|dead| {
@@ -2577,7 +2599,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     // Escape leaves the list the focus, the current item and the selection, as
                     // KDE's list in a window (K381), where egui would take the focus away; the
                     // key is not consumed, so a dialog around the list would close (K445)
-                    if let Some(row) = held {
+                    if let Some(row) = held.filter(|_| qt) {
                         let escape = egui::EventFilter {
                             escape: true,
                             ..Default::default()
@@ -2592,7 +2614,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     // to the current row, where the keys act (kde-more.md K271)
                     let pressed = any_pressed && ui.rect_contains_pointer(edges);
                     let pressed_before = std::mem::replace(&mut state.basic_list_pressed, pressed);
-                    if focused && !state.basic_list_focused && !pressed && !pressed_before {
+                    if qt && focused && !state.basic_list_focused && !pressed && !pressed_before {
                         let first = (0..LIST_ROWS).find(|&row| row != LIST_DISABLED);
                         if state.basic_list_current.is_none() {
                             state.basic_list_current = first;

@@ -303,7 +303,9 @@ reaches is then shown a frame later where the passes run out.
   at the theme's `timings.tooltip_*` times: the next tooltip within
   `tooltip_reshow_ms` after its short delay, closing after `tooltip_hide_ms`,
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
-  on a click, the wheel or a change of focus. `response.on_native_hover_text(text)`
+  on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
+  (kde-breeze, K98) at a change of focus or of the active window too.
+  `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
 - **Menus** — a menu given `role_modifier(ui, Role::Menu, ..)` takes the
@@ -810,10 +812,18 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   width and solid colours, at least three of them one colour, is drawn as that
   uniform stroke (`Stroke::prevailing`). A line on one side of a panel, on the
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
-  bar's right or left), is drawn as the panel's separator line. On a window's,
-  dialog's, popover's, tooltip's or card's frame whose corners between two
-  differing sides are square, the install plugin draws each side's line, held
-  in the frame's inner margin. Any other
+  bar's right or left), is drawn as the panel's separator line. Any other
+  stroke a toolbar or a status bar states is drawn by the bar's frame, which
+  cuts none of its sides: a line on every side as the frame's outline, and
+  sided lines as on the frames below. An application's own `Panel` with such a
+  bar's frame must turn the panel's line off, with
+  `.show_separator_line(ui.native_separator_line(surface))`, so the line is
+  drawn once; the bar's scope keeps the base style's
+  `noninteractive.bg_stroke`, so a `Separator` or a group in the bar keeps its
+  line. On a window's, dialog's,
+  popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
+  whose corners between two differing sides are square, the install plugin
+  draws each side's line, held in the frame's inner margin. Any other
   per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
   the application paints itself, a text field in the frame of `input_frame`
   or `text_area_frame`, and the progress bar of `native-theme-egui-widgets`, draw it side by side
@@ -834,9 +844,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   scale 1 and one tone where Breeze draws two at scale 2, about half those
   differences (computed, not measured).
   A line thinner than a device pixel, below scale 1 or a hairline stated
-  under a point, is drawn as Breeze's Qt draws a thin pen, the lines of egui's
-  own widgets and the application's own painting included: while an atlas is
-  installed this crate hands epaint a straight line segment (an aliased line in
+  under a point, is drawn as Breeze's Qt draws a thin pen where the theme
+  states `layout.raster_rule` `qt_raster`, the lines of egui's
+  own widgets and the application's own painting included: while such an atlas
+  is installed this crate hands epaint a straight line segment (an aliased line in
   Qt, rule PEN, K416) one device pixel wide at the share of its colour Qt lays
   where its pen wholly covers a pixel, and lays a rectangle's, a circle's and a
   path's line, which Qt draws antialiased, as Qt's thin line drawer lays it: its
@@ -846,7 +857,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   a `Separator` sits on the device pixels egui rounds its place to from an
   `f32` product, which at 0.7 rounds some ties the other way, and not on
   Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
-  themselves follow Breeze's rule (`pixels::ThinPen`, `pixels::DeviceBox`).
+  themselves follow Breeze's rule under that datum too (`pixels::ThinPen`,
+  `pixels::DeviceBox`); where it is unstated every line is epaint's own.
   A path's line is laid along the points egui flattened its curves to, not
   Qt's own cut of them, and an ellipse's and a Bézier curve's line stay one
   device pixel at the share. Below scale 1 the showcase's selected tab is
@@ -864,7 +876,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   end is reported as a `Note::Unmapped`.
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
-  rect's shorter side. Radii that differ per corner, or are concentric with a
+  rect's shorter side. The scroll bar's handle and the boxes
+  `native-theme-egui-widgets` paints on Qt's path cut an over-long radius to
+  half each side alone, a quarter ellipse, only where the theme states
+  `layout.raster_rule` `qt_raster`, else as epaint clamps it. Radii that differ per corner, or are concentric with a
   container, keep egui's own and are reported as a `Note::Unmapped`; the
   segments of `native-theme-egui-widgets`' `SegmentedControl` that are boxes of
   their own draw radii that differ per corner.

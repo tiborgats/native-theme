@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{Direction, InputInteraction, ResolvedTheme, WidgetState};
 use native_theme_egui::{Note, ThemeAtlas};
 
 use crate::field::{self, Field};
@@ -37,13 +37,17 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then
 /// each time after the other, until the pointer leaves the arrow; over the other arrow it steps
 /// the other way. Where the theme states `input.wheel_steps` true, the wheel over the field steps
-/// it by each whole notch, without the focus too, and scrolls nothing else; each turn, a part of
-/// a notch too, selects the number. With the focus in the field Up and Down step it, and Page Up
-/// and Page Down ten steps; with Ctrl a step is ten. A step, but a screen reader's, gives the
-/// field the focus and selects the number.
+/// it by each whole notch, without the focus too, and scrolls nothing else. With the focus in the
+/// field Up and Down step it. Where the theme states `input.interaction` `QLineEdit` (K243),
+/// Page Up and Page Down go ten steps, with Ctrl a step of a key, an arrow or a notch is ten, a
+/// press on an arrow gives the field the focus, and every step selects the number, the wheel's
+/// at each turn, a part of a notch too; where it states none, Up and Down alone step it, with no
+/// modifier, as egui's `DragValue` (egui 0.38.0 `src/widgets/drag_value.rs`,
+/// `count_and_consume_key(Modifiers::NONE, Key::ArrowUp)`), an arrow takes no focus, as egui
+/// gives none at a click outside a text field, and no step selects anything.
 ///
-/// Typing is checked as KDE's Qt checks it (`QSpinBox` without [`Self::decimals`], else
-/// `QDoubleSpinBox`): white space typed at either end is dropped, and the decimal separator typed
+/// Where the theme states `input.interaction` `QLineEdit`, typing is checked as KDE's Qt checks
+/// it (`QSpinBox` without [`Self::decimals`], else `QDoubleSpinBox`): white space typed at either end is dropped, and the decimal separator typed
 /// on the separator steps over it. Text that no further typing makes a number of the range (a
 /// letter, an unfinished exponent such as `1e`, a `-` where the range has no number below zero,
 /// with decimals none at or below zero, a `+` where it has none at or above zero, a number beyond
@@ -55,9 +59,16 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// number of the range counts as soon as it is typed. Text that further typing can still make one
 /// stays in the field and changes nothing; Enter, the focus leaving and a step bring the last
 /// number back for it, and that step does not step. Enter keeps the focus, selects the number and
-/// passes on; Escape passes on and leaves the focus and the text. With [`Self::parse`] the text
-/// is the application's: a number where that reads one of the range, else unfinished. The
-/// response is `changed()` where the number changed.
+/// passes on; Escape passes on and leaves the focus and the text. Where the theme states no
+/// `input.interaction`, the field binds no platform's rule: it holds the range and step the
+/// application gives, text counts as a number where Rust's `f64::from_str` reads one of the
+/// range, the application's [`Self::decimal_separator`] read as `.` first, and is unfinished
+/// otherwise, a group separator is no part of a number, a `.` the decimal separator is not
+/// leaves the text unfinished as a group separator does, nothing typed is refused or tidied, and
+/// Enter and Escape
+/// are egui's `TextEdit`'s, which let go of the focus. With [`Self::parse`] the text is the
+/// application's: a number where that reads one of the range, else unfinished. The response is
+/// `changed()` where the number changed.
 ///
 /// Where the theme states no `step_column`, the column is an icon wide, inside the field's
 /// padding. With no atlas installed, it is egui's own `DragValue`.
@@ -84,6 +95,8 @@ pub struct SpinBox<'a> {
     separator: char,
     group: char,
     refused: Option<Fault>,
+    /// Whether the theme states `input.interaction` `QLineEdit`, set where it is shown.
+    qt: bool,
 }
 
 /// What a [`SpinBox`] was given that it cannot take, which [`SpinBox::fault`] reports.
@@ -130,6 +143,7 @@ impl<'a> SpinBox<'a> {
             separator: '.',
             group: ',',
             refused: None,
+            qt: false,
         }
     }
 
@@ -148,7 +162,9 @@ impl<'a> SpinBox<'a> {
 
     /// The character between a number's whole part and its decimals, shown and read: the
     /// application's locale's, such as `,` for Hungarian, which the theme does not carry (KDE's
-    /// Qt writes a number in the widget's `QLocale`). Unset, `.`, as Rust writes and reads a
+    /// Qt writes a number in the widget's `QLocale`); where the theme states no
+    /// `input.interaction`, typed text is read with it as `.` by Rust's `f64::from_str`. Unset,
+    /// `.`, as Rust writes and reads a
     /// number. A digit, a sign, `e`, `E` or white space is refused: the separator stays as it
     /// was, and [`Self::fault`] reports it.
     pub fn decimal_separator(mut self, separator: char) -> Self {
@@ -161,9 +177,11 @@ impl<'a> SpinBox<'a> {
     }
 
     /// The character between groups of a number's digits that typed text may hold, read where
-    /// the range reaches 1000 from zero, as Qt's spin boxes read it: the application's locale's,
-    /// which the theme does not carry (KDE's Qt reads it from the widget's `QLocale`). It is never
-    /// shown, and the same character as [`Self::decimal_separator`] is no group separator.
+    /// the theme states `input.interaction` `QLineEdit` and the range reaches 1000 from zero, as
+    /// Qt's spin boxes read it: the application's locale's, which the theme does not carry (KDE's
+    /// Qt reads it from the widget's `QLocale`). Where the theme states no `input.interaction` it
+    /// is not read: Rust's `f64::from_str` reads no group, so text holding one is unfinished. It
+    /// is never shown, and the same character as [`Self::decimal_separator`] is no group separator.
     /// Unset, `,`, the C locale's, as `.` is its decimal one. White space is taken, such as the
     /// no-break space U+00A0 or the narrow one U+202F; a digit, a sign, `e` or `E` is refused: the
     /// separator stays as it was, and [`Self::fault`] reports it.
@@ -236,14 +254,30 @@ impl<'a> SpinBox<'a> {
         }
     }
 
-    /// What `text` is to the range, a number as [`Self::fit`] has it; with [`Self::parse`], a
-    /// number where that reads one of the range, else unfinished.
+    /// What `text` is to the range, a number as [`Self::fit`] has it; with [`Self::parse`], or
+    /// `f64::from_str` where the theme states no Qt field (the application's decimal separator
+    /// read as `.` first), a number where that reads one of the range, else unfinished.
     fn reading(&self, text: &str) -> Reading {
-        let read = match &self.parse {
-            Some(parse) => parse(text)
+        let of_range = |value: Option<f64>| {
+            value
                 .filter(|value| value.is_finite() && self.range.contains(value))
-                .map_or(Reading::Unfinished, Reading::Number),
-            None => self.numbers().read(text),
+                .map_or(Reading::Unfinished, Reading::Number)
+        };
+        let read = match &self.parse {
+            Some(parse) => of_range(parse(text)),
+            None if self.qt => self.numbers().read(text),
+            // only the application's decimal separator is the point: a `.` it is not, or its
+            // group separator, leaves the text unfinished
+            None if (self.separator != '.' && text.contains('.'))
+                || (self.group != self.separator && text.contains(self.group)) =>
+            {
+                Reading::Unfinished
+            }
+            None if self.separator == '.' => of_range(text.parse::<f64>().ok()),
+            None => {
+                let text = text.replace(self.separator, ".");
+                of_range(text.parse::<f64>().ok())
+            }
         };
         match read {
             Reading::Number(value) => Reading::Number(self.fit(value)),
@@ -331,6 +365,7 @@ impl SpinBox<'_> {
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
             return self.stock(ui);
         };
+        self.qt = r.input.interaction == Some(InputInteraction::QLineEdit);
         let id = match self.id_salt {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id().with("SpinBox"),
@@ -339,9 +374,9 @@ impl SpinBox<'_> {
         let mut typed: Option<String> = ui.ctx().data(|d| d.get_temp(key));
         let before = *self.value;
         if self.enabled && ui.is_enabled() {
-            let keys = keys_asked(ui.ctx(), id);
+            let keys = keys_asked(ui.ctx(), id, self.qt);
             let wheel = (r.input.wheel_steps == Some(true))
-                .then(|| wheel_asked(ui, id))
+                .then(|| wheel_asked(ui, id, self.qt))
                 .flatten();
             let steps = [keys, wheel, actions_asked(ui.ctx(), id)]
                 .into_iter()
@@ -356,6 +391,8 @@ impl SpinBox<'_> {
             }
             if keys.is_some() || wheel.is_some() {
                 typed = None;
+            }
+            if (keys.is_some() || wheel.is_some()) && self.qt {
                 field::select_all(ui.ctx(), id, &self.words(*self.value));
             }
         }
@@ -390,7 +427,7 @@ impl SpinBox<'_> {
         );
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {
             let column = column.place(response.rect, r);
-            asked = arrows(ui, r, id, column, at);
+            asked = arrows(ui, r, id, column, at, self.qt);
             let mut parts = Parts::default();
             parts.push("text", words);
             parts.push("arrows", column);
@@ -400,7 +437,7 @@ impl SpinBox<'_> {
             self.judge(ui.ctx(), id, &mut text, (kept, edited));
         }
         let mut typed = (text != shown).then_some(text);
-        if asked.touched {
+        if asked.touched && self.qt {
             ui.memory_mut(|m| m.request_focus(id));
         }
         if asked.steps != 0.0 {
@@ -409,7 +446,7 @@ impl SpinBox<'_> {
             }
             typed = None;
         }
-        if asked.steps != 0.0 || asked.stepped {
+        if (asked.steps != 0.0 || asked.stepped) && self.qt {
             field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         if typed.is_some() && !response.has_focus() {
@@ -417,7 +454,7 @@ impl SpinBox<'_> {
             typed = None;
             ui.ctx().request_repaint();
         }
-        if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if self.qt && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         ui.ctx().data_mut(|d| match typed {
@@ -442,8 +479,8 @@ impl SpinBox<'_> {
     /// Judges the `text` an edit of this pass left in the field `id`, which held `kept` with the
     /// state `edited` before it: refused, the text and the caret go back to those; else its white
     /// space at both ends dropped and the separator typed on the separator stepped over, the caret
-    /// with it ([`Numbers::tidied`]), and a number of the range taken. With [`Self::parse`], the
-    /// text is the application's, taken where it reads.
+    /// with it ([`Numbers::tidied`]), and a number of the range taken. With [`Self::parse`], or
+    /// where the theme states no Qt field, the text is taken where it reads, as it is.
     fn judge(
         &mut self,
         ctx: &egui::Context,
@@ -451,7 +488,7 @@ impl SpinBox<'_> {
         text: &mut String,
         (kept, edited): (String, Option<egui::text_edit::TextEditState>),
     ) {
-        if self.parse.is_some() {
+        if self.parse.is_some() || !self.qt {
             if let Reading::Number(value) = self.reading(text) {
                 *self.value = value;
             }
@@ -519,8 +556,9 @@ impl SpinBox<'_> {
 }
 
 /// The steps the keys of this pass ask of the focused field `id`, which are used; `None` where
-/// none of them was pressed.
-fn keys_asked(ctx: &egui::Context, id: egui::Id) -> Option<f64> {
+/// none of them was pressed. `qt`: K243's keys; else Up and Down with no modifier alone, as
+/// egui's `DragValue` takes them.
+fn keys_asked(ctx: &egui::Context, id: egui::Id, qt: bool) -> Option<f64> {
     let mut steps = None;
     if ctx.memory(|m| m.has_focus(id)) {
         ctx.input_mut(|i| {
@@ -534,12 +572,15 @@ fn keys_asked(ctx: &egui::Context, id: egui::Id) -> Option<f64> {
                 else {
                     return true;
                 };
-                let one = if modifiers.ctrl { PAGE } else { 1.0 };
+                if !qt && !modifiers.matches_logically(egui::Modifiers::NONE) {
+                    return true;
+                }
+                let one = if qt && modifiers.ctrl { PAGE } else { 1.0 };
                 let step = match key {
                     egui::Key::ArrowUp => one,
                     egui::Key::ArrowDown => -one,
-                    egui::Key::PageUp => PAGE,
-                    egui::Key::PageDown => -PAGE,
+                    egui::Key::PageUp if qt => PAGE,
+                    egui::Key::PageDown if qt => -PAGE,
                     _ => return true,
                 };
                 *steps.get_or_insert(0.0) += step;
@@ -632,10 +673,11 @@ struct Wheel {
 }
 
 /// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
-/// of one added up; `None` where it was not turned over the field. The page round the field does
-/// not scroll by it. It is asked only while the field is enabled: a pass in which the field is
-/// disabled, as one without the field, drops the part of a notch turned before it.
-fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
+/// of one added up, a notch with Ctrl ten steps where `qt` (K243); `None` where it was not turned
+/// over the field. The page round the field does not scroll by it. It is asked only while the
+/// field is enabled: a pass in which the field is disabled, as one without the field, drops the
+/// part of a notch turned before it.
+fn wheel_asked(ui: &egui::Ui, id: egui::Id, qt: bool) -> Option<f64> {
     let ctx = ui.ctx();
     let key = id.with("native_theme_egui_widgets::spin_box::wheel");
     let kept: Option<Wheel> = ctx.data(|d| d.get_temp(key));
@@ -677,7 +719,7 @@ fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
             // thirds of a notch make a whole one
             let whole = f64::from((wheel.part as f32).trunc());
             wheel.part -= whole;
-            let one = if modifiers.ctrl { PAGE } else { 1.0 };
+            let one = if qt && modifiers.ctrl { PAGE } else { 1.0 };
             *steps.get_or_insert(0.0) += whole * one;
         }
     });
@@ -755,13 +797,15 @@ fn times(r: &ResolvedTheme) -> Option<(f64, f64)> {
 }
 
 /// The two arrows of the field `id` in `column`, the one up first, each with whether the number
-/// stands at its end of the range, and what a press in this pass or the held one asks for.
+/// stands at its end of the range, and what a press in this pass or the held one asks for; with
+/// Ctrl ten steps where `qt` (K243).
 fn arrows(
     ui: &egui::Ui,
     r: &ResolvedTheme,
     field: egui::Id,
     column: egui::Rect,
     (highest, lowest): (bool, bool),
+    qt: bool,
 ) -> Asked {
     let middle = column.center().y;
     let halves = [
@@ -874,7 +918,7 @@ fn arrows(
         let stroke = egui::Stroke::new(own.width, color);
         ui.painter().add(arrow.shape(ui.ctx(), half, turn, stroke));
     }
-    if ctrl {
+    if ctrl && qt {
         asked.steps *= PAGE;
     }
     asked

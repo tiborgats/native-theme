@@ -518,6 +518,14 @@ not look for one.
       selection (the three agree, so no parity row shows it). The scroll bars already ask
       `UNFOCUSED_VIEW` (0.8.0 M5 P2). Ask the rows by the view's own focus where the
       toolkit reports it.
+- [ ] [error 0.8.4] A macOS list datum: an AppKit table view takes the keyboard focus at a
+      click, so its selection then draws focused. egui 0.38 gives no focus at a click (only
+      `TextEdit` and `DragValue` ask for it), so under every macOS preset, whose list states no
+      interaction, a clicked egui table holds no focus and draws its selection in the
+      `UNFOCUSED_VIEW` grey: egui's own, kept (datums-decision §12, 2026-12-24). The model
+      needs a datum that says the view takes the focus at a press (a `list.interaction`
+      variant, or a field of its own), measured on macOS, stated by the macOS presets, and
+      read by the three connectors.
 
 ### The tab gap, the check mark's line, the expander's structure, the text area (2026-09-28)
 
@@ -2133,6 +2141,19 @@ datum that names it, as the header lines were (above). The rules gated by a datu
 - [ ] [measure 0.8.5] (KDE K251) iOS's and Material's measure of a text's width for a control's size, as the 0.8.4
       entry above for the desktops; `ios-13`'s and `material`'s `typography.text_metrics` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K251; release in the sorting: 0.8.5.
+- [ ] [error 0.8.3] (KDE K251) egui-widgets sizes text by Qt's `QFontMetrics` rules without a datum that names
+      them (core round 55's review, M1): `tab.rs` `label` and `least_width` take K257's natural width
+      (`native_theme_egui::fonts::natural_width`, which refuses only a face it cannot read) whenever any theme is
+      installed, so an Adwaita theme drawn in egui's own fonts gets Qt's tab widths; `combo_box.rs` `EndRoom::of` and
+      `bounding_width` take K251's bounding width wherever `combo_box.text_end_room` is stated, and `rows_width` and
+      `EMPTY_TEXT` an empty box's width by K762's rule (W3); `button.rs` `spaced_width` takes K257 and K258 wherever
+      `toolbar.button_label_spaces` is stated. Gate them on `typography.text_metrics` being
+      `TextMetrics::QtFontMetrics`, which kde-breeze alone states (core round 56), the toolkit's own measure where it
+      is `None`. Every site is in egui-widgets; the egui crate's `fonts::natural_width`, `bounding_width` and
+      `space_advance` are the measures those sites call and gate nothing themselves (checked in core round 58: no
+      other caller in `connectors/native-theme-egui/src` on `origin/v0.8.3-egui`), so the egui crate has no entry.
+      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui`; release in the
+      sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K667) The other desktops' mnemonic line on device pixels, where their toolkits draw
       one (`typography.mnemonic_line`, `MnemonicLinePlacement`). KDE's is built: Qt's band from the face's
       underline position and thickness under the unrounded baseline, antialiased on a menu bar's title and solid
@@ -2205,13 +2226,6 @@ data's shape, or under every preset, on the datum.
       the 0.8.4 entry above for the desktops: UIKit's `UITableView` and Compose's lazy lists, where they have a
       current item; `ios-13`'s and `material`'s `list.interaction` follows, `None` until then. Crate: native-theme;
       size S; checked: kde-more.md K267; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K267) The egui showcase's Basic list (`examples/showcase-egui/pages/basic.rs`, the list and
-      `list_keys`) runs Qt's item view under every preset: its keys, `views::Presses`' pairing, the reveal wait, a
-      right or a middle press choosing, a Ctrl+click deselecting and a press giving the focus. Gate it on
-      `list.interaction`, which kde-breeze alone states (core round 57); under `None` the list is press-only, as
-      egui-widgets' table is (a left press chooses, egui's own double click, no key, no focus at a press). Found in
-      egui round AH gating the table. Crate: egui (showcase); size S; checked: `pages/basic.rs`, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
       `SidebarInteraction::KPageView`, KPageView's list: Enter and Return activate and leave it unselected, Space
       selects again (core round 57). Left: how GTK's sidebars (`AdwNavigationSplitView`), WinUI's `NavigationView` and
@@ -2256,14 +2270,6 @@ data's shape, or under every preset, on the datum.
       for the desktops: UIKit's `UITextField` and Compose's `TextField`; `ios-13`'s and `material`'s
       `input.interaction` and `text_area.interaction` follow, `None` until then. Crate: native-theme; size S;
       checked: kde-more.md K264; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K243) egui-widgets' spin box answers the keys and checks typing by Qt's rules under every
-      preset (`spin_box.rs`: Page Up and Page Down ten steps, Ctrl a step of ten, Enter keeping the focus and
-      selecting the number, K243; `spin_box::numbers`, `QSpinBox`'s and `QDoubleSpinBox`'s check by the clean-room
-      description); the sweep did not list it, egui round AH found it gating the field module (its Escape, K270, is
-      gated there). Gate it on `input.interaction`, which kde-breeze alone states (core round 57); where it is `None`
-      the number field holds the range and step the application gives and reads text by Rust's documented
-      `f64::from_str`, binding no platform key (`prep/datums-decision.md` §3.3 2). Crate: egui-widgets; size S;
-      checked: `spin_box.rs` and its module doc, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K264) egui-widgets' field answers Escape and lays its text side by Qt's rules (K246) under
       every preset (`field.rs`, which holds the Escape handling). Gate it on `input.interaction`, a text area's on
       `text_area.interaction`, which kde-breeze alone states (core rounds 57 and 58), the toolkit's own where it is
@@ -2278,12 +2284,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K503) iOS's and Material's, as the 0.8.4 entry above; `ios-13`'s and `material`'s
       `timings.row_reveal_extra_ms` follows. Crate: native-theme; size S; checked: kde-more.md K503; release in the
       sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K503) egui-widgets' reader of `row_reveal_wait_ms` (`views.rs` `reveal_wait`) gets `None`
-      there too; check it as the gpui entry above (core round 57, N6; split per crate in core round 58). Crate:
-      egui-widgets; size S; checked: core round 57's method; release in the sorting: 0.8.3.
-      *egui, 2026-12-24 (egui round AG, written on the entry before core round 58 split it; moved here by the
-      merge into v0.8.3-merge):* egui-widgets checked: `views::reveal_wait` passes the method's `None` on, and its
-      two callers, the side bar and the table, keep no wait of their own; its doc updated.
 - [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
       release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
       GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
@@ -2358,6 +2358,78 @@ data's shape, or under every preset, on the datum.
       UIKit's and Compose's check marks; `ios-13`'s and `material`'s `checkbox.check_reveal` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K178; release in the sorting: 0.8.5.
 
+### Model: the egui-widgets values the unsourced-values sweep found (2026-12-24)
+
+The sweep `reviews/sweep-unsourced-egui-widgets.md` (egui-widgets at `b8919b5a4`) found thirteen values with no
+source. Egui round AH fixed three in the crate (the drop-down rows' text read from `combo_box.item_label`, an
+unstated menu heading handed to egui's own label and separator, the spinner arc's sweep egui's `240° × sin(t)`; its
+fourth, the date picker's step icons, was undone in round AI and is filed below); each entry below needs a datum core does not have or a KDE
+measurement (probe Q37 measures them). No connector draws a stand-in for them beyond what it draws now.
+
+- [ ] [error 0.8.3] (sweep 3) egui-widgets' open drop-down fades a row's image by `list.item_icon` (`combo_box.rs`,
+      `list_row`), which no `combo_box` field names. Datum: a `combo_box` item icon field, or a documented fallback
+      on one to `list.item_icon`. (The rows' text reads `combo_box.item_label` since egui round AH.) Crate:
+      native-theme, then egui-widgets; size S; checked: `widgets/combo_box.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 4) egui-widgets' date table takes its colours and row from other parts
+      (`date_picker/grid.rs`, `Look::of`): today `link.label(VISITED)`'s colour, the names' ground and text
+      `colors.window`, the line under them `colors.view.foreground`, the days' ground `colors.view.background`, a
+      day `list.item_label`'s face and colour, the chosen day's text `list.item_label(SELECTED)`, another month's
+      `list.item_label(DISABLED)`, and the row, where `calendar.cell_min_height` is unstated, `list.row`'s padding;
+      K187's values are carried by Breeze's palette roles alone. Datums: the calendar's today text, names' ground,
+      text and line, days' ground and text, another month's text (K187), or `calendar` field docs naming these
+      fallbacks. Crate: native-theme, then egui-widgets; size M; checked: `widgets/calendar.rs`, spec E19's table;
+      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 5) egui-widgets' date picker draws a step whose icon the set lacks as
+      `combo_box.chevron`'s arrow in an `interact_size.y` square with an `icon_width` box and egui's `fg_stroke`
+      (`date_picker.rs`, `step`), under icon sets without the arrow names. Datum: the step arrow's size and pen
+      (`marks.arrow` with a stated size, or a calendar field). Crate: native-theme, then egui-widgets; size S;
+      checked: `date_picker.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 6) egui-widgets' dialog sets its title `item_spacing.x` (`layout.widget_gap`) from the
+      close button (`dialog.rs`, `header`, `title_line`, `close_button`), which decides where a long title is cut
+      and the width the header asks for. Measurement: the title's end to the close button's box on a Kirigami
+      `Dialog` header (the K255, K269 set-up), then a `dialog` datum. Crate: native-theme, then egui-widgets; size
+      S; checked: `dialog.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 7) egui-widgets' dialog stacks a button row too narrow for its buttons with
+      `dialog.button_gap` between them (`dialog.rs`, `buttons`), the gap of a row. Measurement: whether KDE stacks
+      a dialog's buttons and their gap there; then a datum for the stacked gap, or no stacking where the theme
+      states none. Crate: native-theme, then egui-widgets; size S; checked: `dialog.rs`; release in the sorting:
+      0.8.3.
+- [ ] [error 0.8.3] (sweep 8) egui-widgets' segmented control lays wrapped rows `item_spacing.y` apart
+      (`segmented_control/boxes.rs`, `show`, `row_gap`), `layout.widget_gap` used inside one control. Datum: a
+      `segmented_control` row gap, or no wrapping. Crate: native-theme, then egui-widgets; size S; checked:
+      `segmented_control/boxes.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 9) egui-widgets ends five fallback chains in egui `Spacing` that egui uses for other
+      widgets, drawn where the primary datum is unstated (kde-breeze states each): the side bar's padding, icon
+      size, icon gap and item gap (`sidebar.rs`, `Metrics::of`: `button_padding`, `icon_width`, `icon_spacing`,
+      `item_spacing.y`); the spin box's step column (`spin_box.rs`, `Column::of`: `button_padding.x`,
+      `icon_width`); the editable drop-down's arrow inset and area (`combo_box/edit.rs`: `button_padding.x`,
+      `icon_width`); the switch's label gap (`switch.rs`: `icon_spacing`); the group box's title padding
+      (`group_box.rs`, `titled`: the frame's margins and `item_spacing.y`). Datums: the presets state
+      `sidebar` padding and metrics, `input.step_column`, `combo_box.edit_arrow_inset` and `arrow_area_width`,
+      `switch.label_gap` and `group_box.title_padding` from a measurement per platform. (The menu heading, the
+      sixth, takes egui's own label and separator since egui round AH.) Crate: native-theme (presets), then
+      egui-widgets; size M; checked: the sweep's table; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 10) egui-widgets' slider draws a tick 1 point wide where the theme states no width
+      (`slider.rs`, `TickGeometry::of`); kde-breeze's `slider.tick` states no `MinSize`, though K130 reads a line 1
+      px wide. Datum: kde-breeze states the tick's width from K130; the other presets from a measurement each.
+      Crate: native-theme, then egui-widgets; size S; checked: `presets/kde.rs`'s tick rules; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 11) egui-widgets waits 8 passes for a menu a key opened to show
+      (`menu/current.rs`, `PATIENCE`), a number with no source; it bounds how long the key's wish for the first
+      row is kept. Derive it from egui's area passes (an opened popup's sizing pass and the pass after it, egui
+      0.38.0 `containers/area.rs`, measured in a test), or keep the wish until the menu shows or closes, with no
+      count. Crate: egui-widgets; size S; checked: `menu/current.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (sweep 12) egui-widgets' switch stops its thumb's centre `0.5 · max(track height, diameter)`
+      from each end (`switch.rs`, the paint after the diameter's `lerp`), a formula no `switch` field states.
+      Measurement: the Kirigami `SwitchIndicator` thumb's x at both ends (a qqc2-desktop-style `Switch`, light,
+      scale 1, checked and unchecked, the thumb's ink columns), then a `switch` datum. Crate: native-theme, then
+      egui-widgets; size S; checked: `widgets/switch.rs`; release in the sorting: 0.8.3.
+
+The same sweep of native-theme-egui (`reviews/sweep-unsourced-egui.md`): egui round AH reads the slider rail's radius
+from `slider.track(NONE).corners` (egui's own where unstated, never the base's button corners), gives egui's `active`
+entry a button's `PRESSED` outline alone (a keyboard focus is the install plugin's ring). Two need a datum:
+
+
 ### Model: the sweeps' datums and probe Q37's chrome (2026-12-24)
 
 Built in core round 62 from probe Q37 (kde-more.md K809 to K848) for the unsourced-value sweeps (the work folder's
@@ -2379,13 +2451,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       window's, `window.tools_area`, since core round 68, the entry `[error 0.8.3] (KDE K950)` for gpui). Crate:
       gpui; size M; checked:
       the sweeps' findings, the datums' docs (core round 62); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K818) The egui connector's table lines take `separator.thickness` (the egui sweep's 2): read
-      `list.grid_width` for the grid's rows and columns and `list.header_separator(NONE).min_size[0]` for the header's
-      lines (K818: 1 logical px), egui_extras' own where `None`. A check box's and a radio button's least row (3) is
-      `checkbox.container`'s and `radio.container`'s padding round the text line and their least size (K824: 22 = 2 +
-      18 + 2, at least 20), not the indicator's width; a pressed button's line (4) is `button.body(PRESSED)`'s (K825:
-      #3daee9 by the mouse, no ring), not the focused one's. Crate: egui; size S; checked: the egui sweep's findings 2
-      to 4, K818, K824, K825; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K817) egui-widgets borrows values probe Q37 states (core round 62): the line between column
       titles from `list.header_separator(NONE).min_size[0]` (the egui-widgets sweep's 1; K818); the sort arrow's size
       and pen from `list.sort_arrow` (2; K817: 10; K42: pen 1.001), not the combo box chevron's; the date table's colours as
@@ -2395,6 +2460,8 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       is stated); no wrapping where `segmented_control.wraps` is false (8; K829); the switch thumb's place from
       `switch.thumb_inset` (12; K830: flush). egui's own where a datum is `None`. Crate: egui-widgets; size M;
       checked: the egui-widgets sweep's findings 1, 2, 4, 6 to 8 and 12; release in the sorting: 0.8.3.
+      *Progress 2026-12-24 (egui round AI):* 1 and 2 built (the entries `(sweep 1)` and `(sweep 2)`, closed);
+      4, 6, 7, 8 and 12 open.
 - [ ] [error 0.8.3] (KDE K809) The iced connector borrows values probe Q37 states (core round 62): the bar title's
       corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
       (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
@@ -2483,6 +2550,11 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
       so `window.window_icon_rule` is not drawn there. Crate: egui; size M; checked: the work folder's
       `prep/datums-decision.md` §14.4 and §14.7, K950, K951; test: as gpui's; release in the sorting: 0.8.3.
+      *2026-12-25 (egui round AK):* the showcase draws it (`demo::tools_area_shapes`, called by
+      `chrome::chrome_bar`: the block in a shape reserved before the menu bar, the line after the tool bar,
+      rule R's device rows; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and
+      the menu bar alone at 2, adwaita nothing). Left: the `mapping.md` line on `window_icon_rule`, and the
+      menu-bar-alone case in the showcase itself, which always shows its tool bar.
 - [ ] [error 0.8.3] (KDE K950) The iced connector draws the window's tools area (core round 68): as the gpui entry
       `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
       M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
@@ -2595,105 +2667,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       plain box's. Crate: native-theme; size S; checked: K909, K132. Run: the next probe, an editable `QComboBox`
       near the window's bottom, its popup's place against the widget, light, at 1 and 2; release in the sorting:
       0.8.3.
-
-### Model: the egui-widgets values the unsourced-values sweep found (2026-12-24)
-
-The sweep `reviews/sweep-unsourced-egui-widgets.md` (egui-widgets at `b8919b5a4`) found thirteen values with no
-source. Egui round AH fixed four in the crate (the drop-down rows' text read from `combo_box.item_label`, the date
-picker's step icons sized by `toolbar.button_icon`, an unstated menu heading handed to egui's own label and separator,
-the spinner arc's sweep egui's `240° × sin(t)`); each entry below needs a datum core does not have or a KDE
-measurement (probe Q37 measures them). No connector draws a stand-in for them beyond what it draws now.
-
-- [ ] [error 0.8.3] (sweep 1) egui-widgets' table draws the line between two column titles `separator.thickness`
-      wide (`table.rs`, `Themed::of` and the header's rest), the separator widget's line, where
-      `list.header_separator` states no width. Datum: the header separator's width on `list.header_separator` (its
-      stroke or `min_size`), measured on a `QHeaderView` section line (K152, K721 place it); the connectors read it.
-      gpui's `table_parts.rs` borrows the same. Crate: native-theme, then egui-widgets and gpui; size S; checked:
-      the sweep's site list, `widgets/list.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 2) egui-widgets' sort arrow takes `combo_box.chevron`'s size, shape and pen (`table.rs`,
-      `Themed::of`, `Look::title`, `arrow_room`), with `icon_width` and `fg_stroke` at the end, where
-      `list.sort_arrow` (an `IconStyle`) has its own `size` and `stroke_width` and only its colour is stated (K163,
-      K222). Datum: kde-breeze states `list.sort_arrow`'s size and pen from K163's measurement; the connector reads
-      them. Crate: native-theme, then egui-widgets; size S; checked: the sweep, `presets/kde.rs`'s sort arrow;
-      release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 3) egui-widgets' open drop-down fades a row's image by `list.item_icon` (`combo_box.rs`,
-      `list_row`), which no `combo_box` field names. Datum: a `combo_box` item icon field, or a documented fallback
-      on one to `list.item_icon`. (The rows' text reads `combo_box.item_label` since egui round AH.) Crate:
-      native-theme, then egui-widgets; size S; checked: `widgets/combo_box.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 4) egui-widgets' date table takes its colours and row from other parts
-      (`date_picker/grid.rs`, `Look::of`): today `link.label(VISITED)`'s colour, the names' ground and text
-      `colors.window`, the line under them `colors.view.foreground`, the days' ground `colors.view.background`, a
-      day `list.item_label`'s face and colour, the chosen day's text `list.item_label(SELECTED)`, another month's
-      `list.item_label(DISABLED)`, and the row, where `calendar.cell_min_height` is unstated, `list.row`'s padding;
-      K187's values are carried by Breeze's palette roles alone. Datums: the calendar's today text, names' ground,
-      text and line, days' ground and text, another month's text (K187), or `calendar` field docs naming these
-      fallbacks. Crate: native-theme, then egui-widgets; size M; checked: `widgets/calendar.rs`, spec E19's table;
-      release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 5) egui-widgets' date picker draws a step whose icon the set lacks as
-      `combo_box.chevron`'s arrow in an `interact_size.y` square with an `icon_width` box and egui's `fg_stroke`
-      (`date_picker.rs`, `step`), under icon sets without the arrow names. Datum: the step arrow's size and pen
-      (`marks.arrow` with a stated size, or a calendar field). Crate: native-theme, then egui-widgets; size S;
-      checked: `date_picker.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 6) egui-widgets' dialog sets its title `item_spacing.x` (`layout.widget_gap`) from the
-      close button (`dialog.rs`, `header`, `title_line`, `close_button`), which decides where a long title is cut
-      and the width the header asks for. Measurement: the title's end to the close button's box on a Kirigami
-      `Dialog` header (the K255, K269 set-up), then a `dialog` datum. Crate: native-theme, then egui-widgets; size
-      S; checked: `dialog.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 7) egui-widgets' dialog stacks a button row too narrow for its buttons with
-      `dialog.button_gap` between them (`dialog.rs`, `buttons`), the gap of a row. Measurement: whether KDE stacks
-      a dialog's buttons and their gap there; then a datum for the stacked gap, or no stacking where the theme
-      states none. Crate: native-theme, then egui-widgets; size S; checked: `dialog.rs`; release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (sweep 8) egui-widgets' segmented control lays wrapped rows `item_spacing.y` apart
-      (`segmented_control/boxes.rs`, `show`, `row_gap`), `layout.widget_gap` used inside one control. Datum: a
-      `segmented_control` row gap, or no wrapping. Crate: native-theme, then egui-widgets; size S; checked:
-      `segmented_control/boxes.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 9) egui-widgets ends five fallback chains in egui `Spacing` that egui uses for other
-      widgets, drawn where the primary datum is unstated (kde-breeze states each): the side bar's padding, icon
-      size, icon gap and item gap (`sidebar.rs`, `Metrics::of`: `button_padding`, `icon_width`, `icon_spacing`,
-      `item_spacing.y`); the spin box's step column (`spin_box.rs`, `Column::of`: `button_padding.x`,
-      `icon_width`); the editable drop-down's arrow inset and area (`combo_box/edit.rs`: `button_padding.x`,
-      `icon_width`); the switch's label gap (`switch.rs`: `icon_spacing`); the group box's title padding
-      (`group_box.rs`, `titled`: the frame's margins and `item_spacing.y`). Datums: the presets state
-      `sidebar` padding and metrics, `input.step_column`, `combo_box.edit_arrow_inset` and `arrow_area_width`,
-      `switch.label_gap` and `group_box.title_padding` from a measurement per platform. (The menu heading, the
-      sixth, takes egui's own label and separator since egui round AH.) Crate: native-theme (presets), then
-      egui-widgets; size M; checked: the sweep's table; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 10) egui-widgets' slider draws a tick 1 point wide where the theme states no width
-      (`slider.rs`, `TickGeometry::of`); kde-breeze's `slider.tick` states no `MinSize`, though K130 reads a line 1
-      px wide. Datum: kde-breeze states the tick's width from K130; the other presets from a measurement each.
-      Crate: native-theme, then egui-widgets; size S; checked: `presets/kde.rs`'s tick rules; release in the
-      sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 11) egui-widgets waits 8 passes for a menu a key opened to show
-      (`menu/current.rs`, `PATIENCE`), a number with no source; it bounds how long the key's wish for the first
-      row is kept. Derive it from egui's area passes (an opened popup's sizing pass and the pass after it, egui
-      0.38.0 `containers/area.rs`, measured in a test), or keep the wish until the menu shows or closes, with no
-      count. Crate: egui-widgets; size S; checked: `menu/current.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 12) egui-widgets' switch stops its thumb's centre `0.5 · max(track height, diameter)`
-      from each end (`switch.rs`, the paint after the diameter's `lerp`), a formula no `switch` field states.
-      Measurement: the Kirigami `SwitchIndicator` thumb's x at both ends (a qqc2-desktop-style `Switch`, light,
-      scale 1, checked and unchecked, the thumb's ink columns), then a `switch` datum. Crate: native-theme, then
-      egui-widgets; size S; checked: `widgets/switch.rs`; release in the sorting: 0.8.3.
-
-The same sweep of native-theme-egui (`reviews/sweep-unsourced-egui.md`): egui round AH reads the slider rail's radius
-from `slider.track(NONE).corners` (egui's own where unstated, never the base's button corners), gives egui's `active`
-entry a button's `PRESSED` outline alone (a keyboard focus is the install plugin's ring). Two need a datum:
-
-- [ ] [error 0.8.3] (egui sweep 2) native-theme-egui draws a table's header, column, row and resize lines
-      `separator.thickness` wide (`style::roles::list`), the separator widget's width, as no datum states a grid
-      line's width. egui_extras' own lines are `Stroke::NONE` (egui-0.38.0 `src/style/table_style.rs`,
-      `TableStyle::default`), so its own width draws no grid and no header line at all, which K152 and K721 show
-      KDE drawing; the borrowed width stays until the datum lands. Datum: `list.grid_width` (probe Q37 measures it
-      on a `QTableView` grid and a `QHeaderView` section line); the connector reads it into
-      `visuals.table.{header,column,row,resize}_stroke.width`, and egui-widgets' table with it. Crate:
-      native-theme, then egui (and gpui's `table_parts.rs`); size S; checked: `style::roles::list`,
-      `mapping.toml`'s `separator.thickness` row; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (egui sweep 3) native-theme-egui sets a check box's least row, `spacing.interact_size.y`, to
-      the indicator's width `checkbox.indicator(NONE).min_size[0]` where stated (`style::roles::checkbox`), a
-      width taken for a height; with none stated it keeps the base style's (`button.body(NONE).min_size[1]`).
-      Datum: a check box row's least height (probe Q37 measures a `QCheckBox`'s row), read into
-      `interact_size.y` in the check box scope, the base style's where unstated. Crate: native-theme, then egui;
-      size S; checked: `style::roles::checkbox`; release in the sorting: 0.8.3.
 
 ### Model: a press outside an open context menu (2026-12-24)
 
@@ -3016,6 +2989,45 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       test `a_navigation_buttons_hover_line_comes_at_once_and_fades_out`). Left: the year button is
       `.selected(state.year.is_some())` in date_picker.rs, which no test asserts, and the today button's three
       looks, not compared.
+
+### egui: the platform rules the audit of ungated rules found waiting for a datum (2026-12-24)
+
+- [ ] [error 0.8.3] (audit egui rows 2 and 3) egui-widgets' dialog runs Qt's and Kirigami's keys and focus under
+      every theme once an atlas is installed: an Enter nothing took presses the default button (K234), Ctrl+Enter
+      accepts and Shift+Enter keeps a line field's focus (K585, K586), an Enter held since the open is dropped,
+      Enter clicks the focused push button (K177), the first stop or the default button takes the focus at the
+      open and the opener's focus comes back at the close (K189), and one unseen layout at the close (K270)
+      (`dialog.rs` `Dialog::show`, `takes_enter`; `keys.rs` `take_enter`, `field_at_shift_enter`,
+      `keep_field_at_shift_enter`, `drop_held_enter`; `dialog/stack.rs` `opened`, `give_back`). With no atlas each
+      is egui's `Modal`'s since egui round AI. Gate them on a datum core adds (a `dialog.interaction` stating
+      `QDialog`'s or Kirigami's); under `None`, egui's `Modal`, which binds Escape alone
+      (`containers/modal.rs`) and moves no focus. Crate: egui-widgets; size M; checked:
+      `reviews/audit-none-egui.md` rows 2 and 3; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AK, from core round 66's `dialog.interaction`):* built: Enter, Return, Ctrl+Enter,
+      Shift+Enter, the held Enter and the first stop only under `QDialog` (`Within.keys`, `qdialog` in
+      `Dialog::show`), under `KirigamiDialog` (kde-breeze) Return and Enter press no button and the focus is on the
+      dialog itself at the open, under either the focus given back at the close and the unseen layout (K270),
+      under `None` egui's `Modal`'s (tests `under_kirigami_return_presses_no_button`,
+      `under_none_the_dialog_is_egui_modals`; the `QDialog` tests run on a patched kde-breeze). Left: Kirigami's
+      Tab order (the footer's buttons left to right, then the close button, then the content, going round, K234),
+      which egui's own order (the widgets' order in the pass) does not give.
+- [ ] [error 0.8.3] (audit egui row 4) egui-widgets' date picker runs `KDateTable`'s keys and focus under every
+      theme: the arrows (K235), Minus, Plus, N and Enter (not measured), the day table taking the focus after
+      each step (K330), the month menu opened over its button with the current month focused (`date_picker/grid.rs`
+      `keys` and the arrows' focus lock; `date_picker.rs` `Parts::show`, the month menu). `calendar.table_placement`
+      covers the rows and the names' line only. Gate them on a datum core adds (a `calendar.interaction` stating
+      `KDatePicker`'s); under `None`, egui_extras' date picker's own: no key and no focus move, closed by Escape
+      or a click elsewhere (egui_extras-0.38.0 `src/datepicker/button.rs`). Crate: egui-widgets; size S; checked:
+      `reviews/audit-none-egui.md` row 4; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (audit egui row 10) egui-widgets' date picker lays `KDateTable`'s month under every theme:
+      always six week rows, a month starting on the first column starting in the second row (not measured), the
+      week box's entries, the 6 px gap between the groups (K187), the days' names and today in bold and a 1 px
+      pen under the names (K242) (`date_picker/grid.rs` `dates`, `WEEKS`, `BOLD`, `PEN`, `bold`;
+      `date_picker.rs` `weeks_of`, `GROUP_GAP`). Gate them on datums core adds (a `calendar.group_gap`, the row
+      layout in `DateTablePlacement::KDateTable`, the names' and today's weight); under `None`, egui_extras' own:
+      the weeks the month spans from the week of the 1st, spacing 2.0 and rows 20.0
+      (egui_extras-0.38.0 `src/datepicker/mod.rs`, `month_data`; `src/datepicker/popup.rs`). Crate: egui-widgets;
+      size M; checked: `reviews/audit-none-egui.md` row 10; release in the sorting: 0.8.3.
 
 ### native-theme-gpui connector
 

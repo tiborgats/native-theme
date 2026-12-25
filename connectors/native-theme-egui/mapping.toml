@@ -515,6 +515,8 @@ sinks   = [
   { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding)" },
   { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
+  { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
+  { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
 ]
 note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text in a scope, so the body's line is every text's but a field's (input.text(NONE).line_height)"
 
@@ -534,6 +536,8 @@ sinks   = [
   { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
   { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
+  { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
+  { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
 ]
 
 ["typography.body.style"]
@@ -620,6 +624,8 @@ sinks   = [
   { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
   { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
+  { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
+  { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
 ]
 
 ["typography.monospace.color"]
@@ -1599,11 +1605,40 @@ verdict   = "derived"
 tested_by = "T18(a)"
 note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows"
 
+["menu_bar.item(HOVER).stroke.color"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's hovered and active bg_stroke.color where a rule states the line; unstated, egui's own menu bar's, none (egui-0.38.0 src/containers/menu.rs, menu_style), never the menu item's outline (E1)"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["menu_bar.item(HOVER).stroke.width"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's hovered and active bg_stroke.width where a rule states the line, egui's own hovered widget's width where it states a colour alone; unstated, none"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["menu_bar.item(OPEN).stroke.color"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's open bg_stroke.color where a rule states the line; unstated, egui's own menu bar's, none (egui-0.38.0 src/containers/menu.rs, menu_style)"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["menu_bar.item(OPEN).stroke.width"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's open bg_stroke.width where a rule states the line, egui's own hovered widget's width where it states a colour alone; unstated, none"
+probe     = { width = 2.0, color = "#ff000080" }
+
 ["menu_bar.item_label(HOVER).color"]
 leaf    = "menu.bar_hover_text_color"
 verdict   = "derived"
 tested_by = "T18(a)"
 note      = "per call: menu_bar_modifier, a menu-bar title's hovered, active and open fg_stroke.color"
+
+["menu_bar.item_label(NONE).color"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2 had no menu-bar title colour at rest, which took the menu item's; per call, menu_bar_modifier, a menu-bar title's inactive fg_stroke.color where a rule states it, else the Role::Menu cell's, the menu item's label (menu.item_label(NONE).color)"
 
 ["menu_bar.item_label(OPEN).color"]
 leaf    = "menu.bar_hover_text_color"
@@ -1926,6 +1961,16 @@ sinks   = [
   { path = "fill", surface = "window_title_bar", leaf = "window.inactive_title_bar_background" },
 ]
 note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's"
+
+["window.title_bar(normal).stroke.width"]
+verdict = "scoped"
+sinks   = [{ path = "stroke.width", surface = "window_title_bar" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no title bar line; egui strokes the title frame round the title bar (egui-0.38.0/src/containers/window.rs, title_ui's header_frame); unstated, the window frame's, as egui's title frame is (Window::title_frame unwrap_or the window frame)"
+
+["window.title_bar(normal).stroke.color"]
+verdict = "scoped"
+sinks   = [{ path = "stroke.color", surface = "window_title_bar" }]
+note    = "a home of the 0.8.0 model alone: as window.title_bar(normal).stroke.width, drawn over the title frame's fill"
 
 # ---- §5.3 Buttons and selection controls — button, link, switch, checkbox, radio, segmented control
 
@@ -2393,6 +2438,24 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" }]
 
+["checkbox.container(NONE).min_size[1]"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.interact_size.y", scope = "checkbox", when = "the row's least height" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+probe   = 30.0
+
+["checkbox.container(NONE).padding.top"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.interact_size.y", scope = "checkbox", when = "with padding.bottom, round the label's line" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+probe   = 6.0
+
+["checkbox.container(NONE).padding.bottom"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.interact_size.y", scope = "checkbox", when = "with padding.top, round the label's line" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+probe   = 6.0
+
 ["checkbox.disabled_opacity"]
 leaf    = "checkbox.disabled_opacity"
 verdict = "scoped"
@@ -2639,7 +2702,6 @@ note    = "spacing.icon_width is read by the submenu arrow too (egui-0.37.0/src/
 sinks   = [
   { path = "spacing.icon_width" },
   { path = "spacing.icon_width", scope = "checkbox" },
-  { path = "spacing.interact_size.y", scope = "checkbox" },
   { path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" },
 ]
 
@@ -2727,7 +2789,10 @@ tested_by = "T6(f)"
 ["checkbox.label(NONE).size_px"]
 leaf    = "checkbox.font.size"
 verdict = "scoped"
-sinks   = [{ path = "override_font_id.size", scope = "checkbox" }]
+sinks   = [
+  { path = "override_font_id.size", scope = "checkbox" },
+  { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below: the label's line with it (K824)" },
+]
 
 ["checkbox.label(NONE).style"]
 leaf    = "checkbox.font.style"
@@ -2879,6 +2944,24 @@ tested_by = "T18(a)"
 leaf    = "link.visited_text_color"
 verdict   = "derived"
 tested_by = "T18(a)"
+
+["radio.container(NONE).min_size[1]"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.interact_size.y", scope = "radio", when = "the row's least height" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+probe   = 30.0
+
+["radio.container(NONE).padding.top"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.interact_size.y", scope = "radio", when = "with padding.bottom, round the label's line" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+probe   = 6.0
+
+["radio.container(NONE).padding.bottom"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.interact_size.y", scope = "radio", when = "with padding.top, round the label's line" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+probe   = 6.0
 
 ["radio.disabled_opacity"]
 leaf    = "checkbox.disabled_opacity"
@@ -3105,7 +3188,6 @@ leaf    = "checkbox.radio_indicator_width"
 verdict = "scoped"
 sinks   = [
   { path = "spacing.icon_width", scope = "radio" },
-  { path = "spacing.interact_size.y", scope = "radio" },
 ]
 
 ["radio.indicator(NONE).min_size[1]"]
@@ -3252,7 +3334,10 @@ tested_by = "T6(f)"
 ["radio.label(NONE).size_px"]
 leaf    = "checkbox.font.size"
 verdict = "scoped"
-sinks   = [{ path = "override_font_id.size", scope = "radio" }]
+sinks   = [
+  { path = "override_font_id.size", scope = "radio" },
+  { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below: the label's line with it (K824)" },
+]
 
 ["radio.label(NONE).style"]
 leaf    = "checkbox.font.style"
@@ -4583,8 +4668,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" },
   { path = "visuals.table.column_stroke.color", scope = "list" },
-  { path = "visuals.table.resize_stroke.color", scope = "list" },
-  { path = "visuals.table.header_stroke.color", scope = "list", when = "the theme states no list.header_separator(NONE).fill" },
+  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_width is stated and list.grid_shown is not Some(false): the column line's" },
   { path = "visuals.table.row_stroke.color", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
 
@@ -4603,15 +4687,26 @@ upstream = "native-theme-egui-widgets: table::Table draws the line where it is S
 ["list.grid_shown"]
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.table.row_stroke.width", scope = "list", when = "Some(true): the column line's width, separator.thickness (0.8.3, E7)" },
+  { path = "visuals.table.row_stroke.width", scope = "list", when = "Some(true): the column line's width, list.grid_width (0.8.3, E7)" },
   { path = "visuals.table.row_stroke.color", scope = "list", when = "Some(true): list.grid_color" },
   { path = "visuals.table.column_stroke.width", scope = "list", when = "Some(false): none, and so the resize line at rest" },
   { path = "visuals.table.column_stroke.color", scope = "list", when = "Some(false)" },
   { path = "visuals.table.resize_stroke.width", scope = "list", when = "Some(false)" },
   { path = "visuals.table.resize_stroke.color", scope = "list", when = "Some(false)" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui's own row line and the column line as list.grid_color and separator.thickness write it"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui_extras' own row line, the column line as list.grid_color and list.grid_width write it, and the resize line at rest the column line where list.grid_width is stated, else egui's own"
 probe   = false
+
+["list.grid_width"]
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.table.column_stroke.width", scope = "list", when = "list.grid_shown is not Some(false)" },
+  { path = "visuals.table.row_stroke.width", scope = "list", when = "list.grid_shown is Some(true): the row lines are the column lines" },
+  { path = "visuals.table.resize_stroke.width", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
+  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
+]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid width (core round 62, kde-more.md K818); unstated, egui_extras' own width, Stroke::NONE (egui-0.38.0 src/style/table_style.rs, TableStyle::default), never the separator widget's, and the resize line at rest egui's own None, which Visuals::table_resize_stroke draws as the noninteractive line (egui-0.38.0 src/style/visuals.rs)"
+probe   = 2.0
 
 ["list.alternate_rows"]
 verdict = "scoped"
@@ -4629,6 +4724,18 @@ note      = "hovered and pressed: egui_extras' header row has no such state (egu
 leaf    = "list.header_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_fill", scope = "list" }]
+
+["list.header(NONE).stroke.color"]
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line of the header's own; the colour of the line under the header, the bottom side of the header's stroke (kde.md B22; mapping::build::bottom_line_color), egui_extras' header_stroke, its line between the header and the body (egui-0.38.0 src/style/table_style.rs, TableStyle::header_stroke); unstated, egui_extras' own"
+probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
+
+["list.header(NONE).stroke.width"]
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_stroke.width", scope = "list" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (kde.md B22, kde-more.md K818: 1 logical px); the width of the line under the header, the bottom side of the header's stroke (mapping::build::bottom_line_width), whose colour is that side's (list.header(NONE).stroke.color); unstated, egui_extras' own, Stroke::NONE, never the line between two titles (list.header_separator(NONE).min_size[0])"
+probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
 
 ["list.header(NONE).min_size[1]"]
 leaf    = "list.header_height"
@@ -4675,16 +4782,23 @@ tested_by = "T18(a)"
 probe     = 700
 
 ["list.header_separator(NONE).fill"]
-leaf    = "list.header_separator_color"
-verdict = "scoped"
-sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
-note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so native-theme-egui-widgets' table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
+leaf     = "list.header_separator_color"
+verdict  = "unmappable"
+note     = "the colour of the line between two column titles, never the line under the header, which is list.header(NONE)'s bottom stroke (kde.md B22); the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
 
 ["list.rows_end_at_last_column"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of where the rows end; whether a table's rows, their fills and the lines between them end at the last column's far edge or run across the view (kde-more.md K256)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated"
+
+["list.header_separator(NONE).min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 had no width of the line between two column titles (core round 62, kde-more.md K818: 1 logical px); never the line under the header, which is list.header(NONE)'s bottom stroke (kde.md B22)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Look::title draws the line between two titles per call this wide; egui_extras has no such line"
 
 ["list.header_rest(NONE).fill"]
 verdict  = "unmappable"
@@ -5476,10 +5590,6 @@ leaf    = "separator.line_width"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "separator" },
-  { path = "visuals.table.header_stroke.width", scope = "list" },
-  { path = "visuals.table.column_stroke.width", scope = "list" },
-  { path = "visuals.table.resize_stroke.width", scope = "list" },
-  { path = "visuals.table.row_stroke.width", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
 
 ["slider.active_track(DISABLED).fill"]
@@ -6296,6 +6406,7 @@ verdict = "scoped"
 sinks   = [
   { path = "fill", surface = "panel_bottom" },
   { path = "visuals.panel_fill", scope = "status_bar" },
+  { path = "stroke.color", surface = "panel_bottom", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["status_bar.bar.padding.bottom"]
@@ -6332,14 +6443,25 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["status_bar.bar.stroke.color"]
 leaf    = "status_bar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "status_bar" }]
+note    = "a line stated on the top side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "status_bar", when = "the line lies on the top side alone" },
+  { path = "stroke.color", surface = "panel_bottom", when = "the bar's frame draws the stroke on every side" },
+]
 
 ["status_bar.bar.stroke.width"]
 leaf    = "status_bar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar" }]
+note    = "a line stated on the top side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar", when = "the line lies on the top side alone, or on no side; 0 where the bar's frame draws the stroke" },
+  { path = "stroke.width", surface = "panel_bottom", when = "the bar's frame draws the stroke on every side" },
+]
+
+["status_bar.item_gap"]
+verdict = "scoped"
+sinks   = [{ path = "spacing.item_spacing.x", scope = "status_bar" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no status bar item gap (kde-more.md K811: 6); the space between the bar's adjacent items, egui's own item_spacing.x where unstated"
 
 ["status_bar.label.color"]
 leaf    = "status_bar.font.color"
@@ -6638,6 +6760,7 @@ probe   = 2.0
 leaf    = "toolbar.border.corner_radius"
 verdict = "scoped"
 sinks   = [{ path = "corner_radius", surface = "panel_top" }]
+probe   = 4.0
 
 ["toolbar.bar(NONE).fill"]
 leaf    = "toolbar.background_color"
@@ -6645,6 +6768,7 @@ verdict = "scoped"
 sinks   = [
   { path = "fill", surface = "panel_top" },
   { path = "visuals.panel_fill", scope = "toolbar" },
+  { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["toolbar.bar(NONE).min_size[1]"]
@@ -6692,15 +6816,19 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["toolbar.bar(NONE).stroke.color"]
 leaf    = "toolbar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar" }]
+note    = "a line stated on the bottom side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar", when = "the line lies on the bottom side alone" },
+  { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
+]
 
 ["toolbar.bar(NONE).stroke.width"]
 leaf    = "toolbar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "a line stated on the bottom side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
 sinks   = [
-  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the line lies on the bottom side alone, or on no side; 0 where the bar's frame draws the stroke" },
+  { path = "stroke.width", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
@@ -7014,12 +7142,10 @@ upstream = "native-theme-egui has no cell for it: egui's Separator takes the sco
 "window.shadow.blur"   = "as window.shadow.offset"
 "window.shadow.spread" = "as window.shadow.offset"
 "window.shadow.color"  = "as window.shadow.offset"
-"window_title_bar.inner_margin.left"   = "Frame::window's, as the window frame's; the title bar states only its fill (§5.2)"
+"window_title_bar.inner_margin.left"   = "Frame::window's, as the window frame's; the title bar states only its fill and its line (§5.2)"
 "window_title_bar.inner_margin.right"  = "as window_title_bar.inner_margin.left"
 "window_title_bar.inner_margin.top"    = "as window_title_bar.inner_margin.left"
 "window_title_bar.inner_margin.bottom" = "as window_title_bar.inner_margin.left"
-"window_title_bar.stroke.width"        = "as window_title_bar.inner_margin.left"
-"window_title_bar.stroke.color"        = "as window_title_bar.inner_margin.left"
 "window_title_bar.corner_radius"       = "as window_title_bar.inner_margin.left"
 "window_title_bar.outer_margin.left"   = "as window.outer_margin.left"
 "window_title_bar.outer_margin.right"  = "as window.outer_margin.left"
@@ -7061,14 +7187,10 @@ upstream = "native-theme-egui has no cell for it: egui's Separator takes the sco
 "panel_right.outer_margin.right"  = "as window.outer_margin.left"
 "panel_right.outer_margin.top"    = "as window.outer_margin.left"
 "panel_right.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_top.stroke.width" = "as panel_left.stroke.width"
-"panel_top.stroke.color" = "as panel_left.stroke.width"
 "panel_top.outer_margin.left"   = "as window.outer_margin.left"
 "panel_top.outer_margin.right"  = "as window.outer_margin.left"
 "panel_top.outer_margin.top"    = "as window.outer_margin.left"
 "panel_top.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_bottom.stroke.width" = "as panel_left.stroke.width"
-"panel_bottom.stroke.color" = "as panel_left.stroke.width"
 "panel_bottom.outer_margin.left"   = "as window.outer_margin.left"
 "panel_bottom.outer_margin.right"  = "as window.outer_margin.left"
 "panel_bottom.outer_margin.top"    = "as window.outer_margin.left"

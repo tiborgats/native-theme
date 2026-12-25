@@ -130,6 +130,14 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     #[must_use = "this returns the frame recipe; hand it to a container's `.frame(..)`"]
     fn native_frame(&self, surface: Surface) -> egui::Frame;
 
+    /// Whether a `Panel` framed by [`native_frame`](Self::native_frame)`(surface)` shows egui's
+    /// separator line, for its `.show_separator_line(..)`: `false` where that frame draws the
+    /// bar's stated stroke itself (a toolbar's or a status bar's outline or sided lines), so the
+    /// line is drawn once, the bar's scope keeping the base style's `noninteractive.bg_stroke`
+    /// for a `Separator` or a group in the bar; `true` otherwise, and when nothing is installed.
+    #[must_use = "hand it to the panel's `.show_separator_line(..)`"]
+    fn native_separator_line(&self, surface: Surface) -> bool;
+
     /// Bring the `Window` this `Ui` is the body of in as the theme's dialogs enter
     /// (`dialog.entrance` over `dialog.entrance_transition`): it fades in, and from
     /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`).
@@ -227,6 +235,11 @@ impl NativeThemeUiExt for egui::Ui {
             Some(atlas) => atlas.styles(self.ctx()).frame(surface),
             None => egui_preset(surface, self.style()),
         }
+    }
+
+    fn native_separator_line(&self, surface: Surface) -> bool {
+        ThemeAtlas::from_ctx(self.ctx())
+            .is_none_or(|atlas| atlas.styles(self.ctx()).separator_line(surface))
     }
 
     fn native_entrance(&mut self) {

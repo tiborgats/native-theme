@@ -359,14 +359,20 @@ fn the_first_focus_stop_is_the_right_most_from_right_to_left() -> TestResult {
         let _ = response(&ctx, tab(), &mut add);
         let _ = response(&ctx, idle(), &mut add);
         let mut down = pressed(egui::Key::Space);
-        let _ = response(&ctx, down.clone(), &mut add);
+        let (_, at_press) = response(&ctx, down.clone(), &mut add);
         for event in &mut down.events {
             if let egui::Event::Key { pressed, .. } = event {
                 *pressed = false;
             }
         }
         let (_, control) = response(&ctx, down, &mut add);
-        assert!(control.changed(), "{preset:?}");
+        // at the release under kde-breeze's `button.interaction`, at the press under egui's own
+        let qt = light(&theme).button.interaction.is_some();
+        assert_eq!(
+            [at_press.changed(), control.changed()],
+            [!qt, qt],
+            "{preset:?}"
+        );
         let focused = focused.ok_or(format!("{preset:?}: no focus"))?;
         let parts = Parts::of(&control).ok_or("no parts")?;
         assert_eq!(parts.get("segment_0"), Some(focused.rect), "{preset:?}");

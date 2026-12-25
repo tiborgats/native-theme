@@ -164,7 +164,10 @@ pub(crate) fn compile_from(
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
         let mut frame =
             frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
-        let part = (Part::of_surface(*surface), Part::lines_drawn(*surface));
+        let part = (
+            Part::of_surface(*surface),
+            frames::lines_drawn(*surface, &src.frames),
+        );
         frame.shadow = carriers.carry(
             &src.carriers,
             part,
@@ -173,12 +176,17 @@ pub(crate) fn compile_from(
         );
         *slot = frame;
     }
+    let mut bar_lines = [false; 12];
+    for (slot, surface) in bar_lines.iter_mut().zip(Surface::all()) {
+        *slot = frames::draws_bar_line(*surface, &src.frames);
+    }
     let mut finished_base = egui::Style::clone(&base);
     finish(&mut finished_base, input);
     SchemeStyles {
         base: Arc::new(finished_base),
         cells,
         frames,
+        bar_lines,
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
         part_rings: src.part_rings.each_ref().map(|row| {
             row.each_ref()

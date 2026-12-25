@@ -12,7 +12,7 @@ use crate::convert::{
 };
 use crate::style::base::{BaseSource, Read, Sides};
 use crate::style::cells::{
-    CellSource, ExpanderCell, MarkRoom, SpinnerCell, SplitterCell, ToolbarCell,
+    CellSource, ExpanderCell, FrameLine, MarkRoom, SpinnerCell, SplitterCell, ToolbarCell,
 };
 use crate::style::states::Unstated;
 use crate::style::{note_transparent_fill, push_note};
@@ -324,8 +324,9 @@ fn slider_rail_radius(
 
 /// `Panel::show` sizes a top panel as `interact_size.y + frame.total_margin().sum().y`
 /// (`egui/src/containers/panel.rs:1068-1073`), the frame being the one `resolve_frame` builds
-/// from this scope (`:947-965`): egui's `side_top_panel` preset with the toolbar's padding — the
-/// same frame `frames::surface_frame` builds for `Surface::Panel(PanelSide::Top)` — plus the
+/// from this scope (`:947-965`): egui's `side_top_panel` preset with the toolbar's padding and
+/// the line its frame draws where it draws the bar's stated stroke — the same frame
+/// `frames::surface_frame` builds for `Surface::Panel(PanelSide::Top)` — plus the
 /// separator room it reserves in the outer margin, `noninteractive.bg_stroke.width.round() as
 /// i8` (`:961-965`). So the stated height, less all of that, is what the scope's
 /// `interact_size.y` must hold.
@@ -337,12 +338,30 @@ fn toolbar_bar_height(style: &mut egui::Style, tb: &ToolbarCell, notes: &mut Vec
         sanitised(path, notes);
         return; // egui's own value: what the style carries
     }
-    let frame = egui::Frame::side_top_panel(style);
+    let mut frame = egui::Frame::side_top_panel(style);
     // A non-finite padding side keeps the preset's; `frames::surface_frame` reports it.
-    let inner = to_margin(frame.inner_margin, tb.padding.values);
-    let separator = f32::from(i8_from_f32_saturating(
-        style.visuals.widgets.noninteractive.bg_stroke.width,
-    ));
+    let mut inner = to_margin(frame.inner_margin, tb.padding.values);
+    // The line the bar's frame draws where it draws its stated stroke (`frames::bar_like`): its
+    // outline, or its sided lines in the inner margin beside the padding, each sum a whole point.
+    match tb.frame_line {
+        Some(FrameLine::Outline(width)) => frame.stroke.width = clamp_length(finite_or(width, 0.0)),
+        Some(FrameLine::Sides([top, bottom])) => {
+            for (side, line) in [(&mut inner.top, top), (&mut inner.bottom, bottom)] {
+                if let Some(width) = line {
+                    *side = i8_from_f32_saturating(f32::from(*side) + width);
+                }
+            }
+        }
+        None => {}
+    }
+    // the panel reserves no separator room where its frame draws the line and it shows no
+    // separator line (`NativeThemeUiExt::native_separator_line`)
+    let separator = match tb.frame_line {
+        Some(_) => 0.0,
+        None => f32::from(i8_from_f32_saturating(
+            style.visuals.widgets.noninteractive.bg_stroke.width,
+        )),
+    };
     let total_v = f32::from(inner.top)
         + f32::from(inner.bottom)
         + 2.0 * frame.stroke.width // a stroke has two sides: `Frame::total_margin`, `egui/src/containers/frame.rs:327-331` (§6.17)

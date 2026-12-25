@@ -437,6 +437,103 @@ pub(crate) fn unstated_sides(padding: [Option<f32>; 4]) -> Option<String> {
     (!sides.is_empty()).then(|| sides.join(", "))
 }
 
+/// The window's tools area (datums-decision §14.4) of the top of `window`, under the menu bar
+/// and the top tool bars `menu_bar` and `tool_bars` high (`None` where the window shows none),
+/// at `pixels_per_point`: the block, `window.tools_area`'s fill on the logical rows 0 to F, and
+/// the line, its stroke's bottom side on row F as K721's rule R lays it on device rows, F
+/// `ToolsAreaPlacement::foot_row`'s (with neither bar no block and the line on row 0, K951).
+/// `None` where the theme states no `tools_area_placement` `QtMainWindow`: nothing is drawn, the
+/// toolkit's own window background (kde-breeze states it alone, K950).
+pub(crate) fn tools_area_shapes(
+    r: &native_theme::ResolvedTheme,
+    window: egui::Rect,
+    (menu_bar, tool_bars): (Option<f32>, Option<f32>),
+    pixels_per_point: f32,
+) -> Option<(Option<egui::Shape>, Option<egui::Shape>)> {
+    use native_theme::{ToolsAreaPlacement, WindowState};
+    let placement = r
+        .window
+        .tools_area_placement
+        .filter(|p| *p == ToolsAreaPlacement::QtMainWindow)?;
+    let part = r.window.tools_area(WindowState::default());
+    let foot = placement.foot_row(menu_bar, tool_bars);
+    let across = window.x_range();
+    let fill = native_theme_egui::fill_of(&part, "window.tools_area(normal).fill")
+        .ok()
+        .flatten();
+    let block = foot.zip(fill).map(|(foot, fill)| {
+        let rows = egui::Rangef::new(window.top(), window.top() + foot + 1.0);
+        egui::Shape::rect_filled(egui::Rect::from_x_y_ranges(across, rows), 0.0, fill)
+    });
+    // with neither bar, the window's first row (K951)
+    let row = match foot {
+        Some(foot) => window.top() + foot,
+        None => window.top(),
+    };
+    let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&part);
+    let line = bottom.map(|line| {
+        // K721's rule R: the device rows whose centre lies in (s (y0 − 1/2), s (y1 − 1/2)], the
+        // line from logical y0 to y1, y0 and its width
+        let y0 = f64::from(row);
+        let y1 = y0 + f64::from(line.width);
+        let s = native_theme_egui::pixels::device_scale(pixels_per_point);
+        let first = (s * (y0 - 0.5) - 0.5).floor() + 1.0;
+        let past = (s * (y1 - 0.5) - 0.5).floor() + 1.0;
+        let logical = |device: f64| (device / s) as f32;
+        let rows = egui::Rangef::new(logical(first), logical(past));
+        egui::Shape::rect_filled(egui::Rect::from_x_y_ranges(across, rows), 0.0, line.color)
+    });
+    Some((block, line))
+}
+
+/// The widths of the lines a bar's frame draws side by side inside its margin, top, right,
+/// bottom and left, as the connector lays a toolbar's or a status bar's (its frame's margin
+/// grown by each, the install plugin drawing them): a stroke stated per side that
+/// `Stroke::prevailing` does not reduce, every corner between two sides whose lines differ
+/// square, and not a line on the `facing` side alone (top 0, right 1, bottom 2, left 3), which
+/// the panel's separator draws. `None` on a side with no such line, and on every side where
+/// the frame draws none.
+pub(crate) fn bar_side_lines(part: &native_theme::PartStyle, facing: usize) -> [Option<f32>; 4] {
+    let none = [None; 4];
+    let stated = part.stated.contains(native_theme::PartStated::STROKE);
+    if !stated || !matches!(part.stroke.prevailing(), native_theme::Stroke::Complex(_)) {
+        return none;
+    }
+    let sides = native_theme_egui::edge_strokes_of(part);
+    let drawn: Vec<usize> = (0..4)
+        .zip(sides)
+        .filter_map(|(at, side)| side.map(|_| at))
+        .collect();
+    if drawn.is_empty() || drawn == [facing] {
+        return none;
+    }
+    let Some([tl, tr, br, bl]) = native_theme_egui::corners_of(part) else {
+        return none;
+    };
+    let [top, right, bottom, left] = sides;
+    let square = |a: Option<egui::Stroke>, b: Option<egui::Stroke>, r: f32| a == b || r == 0.0;
+    let squares = square(top, left, tl)
+        && square(top, right, tr)
+        && square(bottom, right, br)
+        && square(bottom, left, bl);
+    if !squares {
+        return none;
+    }
+    sides.map(|side| side.map(|s| s.width))
+}
+
+/// `fill` with each side's line of `lines` added, where it has one: a fallback padding inside
+/// the lines a bar's frame draws ([`bar_side_lines`]).
+pub(crate) fn inside_lines(fill: [f32; 4], lines: [Option<f32>; 4]) -> [f32; 4] {
+    let mut out = fill;
+    for (side, line) in out.iter_mut().zip(lines) {
+        if let Some(line) = line {
+            *side += line;
+        }
+    }
+    out
+}
+
 /// `margin` with each side `padding` (top, right, bottom, left) leaves unstated set to that
 /// side of `fill`, as `convert::to_margin` sets a frame's margin, and each stated side as it
 /// is: a frame whose stated sides its surface already pads by takes a fallback on the others.
@@ -902,12 +999,16 @@ pub(crate) fn menu_bar(
         // the connector narrows where a stated `menu.item(NONE).max_size[1]` is shorter than a
         // label and that
         // padding at a text scale of 1 or less (`roles::fit_row_padding`; none under
-        // macos-monterey). The theme states no gap between two titles and no bar height, and a
-        // title is no button `interact_size.y` would make taller.
+        // macos-monterey). Two titles are `menu_bar.item_gap` apart where the theme states it
+        // (kde-breeze: 0, kde-more.md K809), else edge to edge; the theme states no bar height,
+        // and a title is no button `interact_size.y` would make taller.
         let titles = modifier.clone();
+        let gap = value(ui, |r| r.menu_bar.item_gap)
+            .flatten()
+            .filter(|gap| gap.is_finite());
         let bar_style = egui::style::StyleModifier::new(move |style: &mut egui::Style| {
             titles.apply(style);
-            style.spacing.item_spacing.x = 0.0;
+            style.spacing.item_spacing.x = gap.unwrap_or_default();
             style.spacing.interact_size.y = 0.0;
         });
         bar = bar.style(bar_style);
@@ -2508,6 +2609,12 @@ pub(crate) fn role_text(
         .line_height(Some(line_height))
 }
 
+/// Where [`tab_bar`] keeps the shown part of the selected tab of the row `element` for what is
+/// drawn after the row in the same pass (the page tabs' rule, open under it).
+pub(crate) fn selected_tab_id(element: &str) -> egui::Id {
+    egui::Id::unique(("selected tab", element))
+}
+
 /// A row of tabs, as `tab_bar` draws it.
 pub(crate) struct TabBar<'a, T> {
     /// The row's kind, recorded as a container.
@@ -2516,9 +2623,10 @@ pub(crate) struct TabBar<'a, T> {
     pub tab_kind: &'static str,
     pub tabs: &'a [(T, &'static str)],
     pub current: T,
-    /// `layout.container_margin`: the row's padding on its left and right, where the theme
-    /// states one.
-    pub margin: Option<f32>,
+    /// The row's padding on its top, right, bottom and left side, where the caller has one
+    /// (the page tabs' `tab.bar(NONE).padding`, `layout.container_margin` across); none on a
+    /// side left `None`.
+    pub padding: [Option<f32>; 4],
     /// Whether the tabs scroll sideways where the row is too narrow for them, as the page
     /// tabs do; the trailing widgets stay at the row's right end.
     pub scroll: bool,
@@ -3293,10 +3401,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
         RoleVariant::Normal,
         bar.kind,
         |ui, tab, reg| {
-            let padding = egui::Vec2 {
-                x: bar.margin.unwrap_or_default(),
-                ..egui::Vec2::ZERO
-            };
+            let padding = native_theme_egui::convert::to_margin(egui::Margin::ZERO, bar.padding);
             let off = !ui.is_enabled();
             let mut line = look.line;
             // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
@@ -3334,6 +3439,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     if let Some(r) = flare {
                         ui.add_space(r);
                     }
+                    // a pass that shows no selected tab keeps none of an earlier pass's
+                    ui.ctx().data_mut(|d| {
+                        d.remove::<egui::Rect>(selected_tab_id(bar.element));
+                    });
                     let mut selected_tab = None;
                     // of the bar's tabs only the one left last fades out
                     let among = ui.scope_id().with(bar.kind);
@@ -3454,6 +3563,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if selected {
                             tab_indicator(ui, r.rect, top, line);
                             selected_tab = Some(r.rect);
+                            let shown = r.rect.intersect(ui.clip_rect());
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(selected_tab_id(bar.element), shown);
+                            });
                             stop = Some((index, r.clone()));
                             if bar.scroll {
                                 reveal_selected_tab(ui, bar.kind, index, r.rect, flare);

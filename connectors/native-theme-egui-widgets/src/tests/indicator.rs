@@ -652,6 +652,43 @@ fn the_radio_dot_shrinks_and_fades_together() {
     }
 }
 
+/// Where the theme states no `radio.dot_reveal`, the dot is there at once, whole, as egui draws
+/// it, while the circle fades: adwaita, patched to a 100 ms indicator transition so this crate
+/// paints the circle, states none.
+#[test]
+fn under_none_the_radio_dot_is_there_at_once() {
+    let way = "{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }";
+    let theme = patched_theme(
+        Preset::Adwaita,
+        &format!("[[widgets.radio.rules]]\nstates = []\nindicator.transition = {way}\n"),
+    );
+    let r = light(&theme);
+    assert_eq!(r.radio.dot_reveal, None, "adwaita states no dot reveal");
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, radio(&shown));
+    let _ = shot(&mut scene, &r, 0.0, vec![]);
+    shown.set(Check::On);
+    let mut radii = Vec::new();
+    for ms in [10.0, 40.0, 80.0, 150.0] {
+        let drawn = shot(&mut scene, &r, ms, vec![]);
+        let dot = drawn
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Circle(c) if c.fill.a() > 0 => Some(c.radius),
+                _ => None,
+            })
+            .fold(f32::INFINITY, f32::min);
+        radii.push(dot);
+    }
+    let settled = radii.last().copied().unwrap_or(f32::NAN);
+    assert!(settled.is_finite(), "a dot at rest: {radii:?}");
+    assert!(
+        radii.iter().all(|r| (r - settled).abs() < 1e-3),
+        "the dot grows: {radii:?}"
+    );
+}
+
 /// kde-more.md K319 (1), M41: a disabled box fades as an enabled one: checked, its fill is the
 /// unchecked one's in the first frame, half-way 50 ms on and the checked one's at 100 ms, from
 /// `DISABLED` to `DISABLED | CHECKED`; unchecked, it fades back the same way, the check box's
@@ -932,10 +969,18 @@ fn reduced_motion_shows_the_end_first() {
 /// CornerRadius`, Qt's `drawRoundedRect`): a box 8 by 40 with corners of 5 and a line 1 wide
 /// half its width in runs its left side from 5 down, the corner 3.5 across and 4.5 along, not
 /// from egui's circle's 4; the same line on an inset of 0.75 lies on that path, its corners cut
-/// alike; a square box whose corners fit keeps egui's own rectangle.
+/// alike; a square box whose corners fit keeps egui's own rectangle. That is where the theme
+/// states `layout.raster_rule` `QtRaster`, as kde-breeze does (core round 63); with no theme
+/// the box is egui's own, and its line on the inset of 0.75 lies on a path whose corners epaint
+/// cuts to half the shorter side, 4, on both axes.
 #[test]
 fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> TestResult {
-    let ctx = egui::Context::default();
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&theme).layout.raster_rule,
+        Some(native_theme_egui::native_theme::RasterRule::QtRaster)
+    );
+    let ctx = installed(&theme);
     let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::EVERYTHING);
     let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(8.0, 40.0));
     let line = egui::Stroke::new(1.0, egui::Color32::RED);
@@ -966,5 +1011,23 @@ fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> Tes
     let square = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(16.0, 16.0));
     let own = Outline::Box(square, corners).shapes_at(&painter, None, line, (0.0, None));
     assert!(matches!(own.as_slice(), [egui::Shape::Rect(_)]), "{own:?}");
+    // no theme: egui's own box, and on the inset epaint's cut
+    let ctx = egui::Context::default();
+    let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::EVERYTHING);
+    let own = Outline::Box(rect, corners).shapes_at(&painter, None, line, (0.0, None));
+    assert!(matches!(own.as_slice(), [egui::Shape::Rect(_)]), "{own:?}");
+    let side = 0.75;
+    let points =
+        path_of(Outline::Box(rect, corners).shapes_at(&painter, None, line, (0.0, Some(side))))?;
+    let top = points
+        .iter()
+        .filter(|p| (p.x - side).abs() < 1e-4)
+        .map(|p| p.y)
+        .fold(f32::INFINITY, f32::min);
+    let along = 0.5 * rect.width() - side;
+    assert!(
+        (top - (side + along)).abs() < 1e-4,
+        "unstated: {top}, {points:?}"
+    );
     Ok(())
 }

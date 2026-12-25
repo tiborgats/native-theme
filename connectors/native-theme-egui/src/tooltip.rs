@@ -2,6 +2,8 @@
 //! [`NativeThemeResponseExt::on_native_hover_text`]), opened and closed at the theme's times
 //! (`timings.tooltip_*`).
 
+use native_theme::TooltipDismissal;
+
 use crate::plugin::window_active;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -84,11 +86,15 @@ fn describe(response: &egui::Response, text: &str) {
 ///   showed: the base style writes `tooltip_reshow_ms` there, so that its window holds this one.
 ///   Which of the two it is stands from that movement on.
 /// - *It stays* `timings.tooltip_hide_ms` (K82), then closes until the pointer has left the
-///   widget; a click, the wheel or a change of focus closes it at once. When the pointer leaves
-///   the widget it stays `timings.tooltip_linger_ms` (K98) longer, until the next widget's
-///   tooltip is due, which then opens in the pass after.
-/// - *The window* no longer being the active one closes it at once and ends a wait (K98); in a
-///   window that is the active one again the pointer's first movement starts the next wait.
+///   widget; a click or the wheel closes it at once. When the pointer leaves the widget it stays
+///   `timings.tooltip_linger_ms` (K98) longer, until the next widget's tooltip is due, which
+///   then opens in the pass after.
+/// - *Where `tooltip.dismissal` is `QToolTip`* (kde-breeze; K98, K930, K931), a change of focus
+///   closes it at once too; the window no longer being the active one closes it at once and
+///   ends a wait, and in a window that is the active one again the pointer's first movement
+///   starts the next wait; a click, a key, the wheel or a change of focus ends the time the next
+///   one comes sooner in. With no dismissal stated, none of these: egui's own hides a tooltip
+///   after a click or a scroll alone.
 /// - *Of nested widgets* with tooltips the innermost under the pointer has its own, and its
 ///   container's does not stand in for it once its time is over.
 ///
@@ -132,6 +138,10 @@ struct Times {
     linger: Option<f64>,
     /// `tooltip_hide_per_char`: milliseconds a character, and the characters that add none.
     per_char: Option<(u32, u32)>,
+    /// Whether `tooltip.dismissal` states `QToolTip`'s (K98, K930, K931): the window going
+    /// inactive and a change of the focus close it, and a key, a click, the wheel or a change of
+    /// the focus end the time the next one comes sooner in.
+    qt_dismissal: bool,
 }
 
 impl Times {
@@ -153,8 +163,10 @@ fn seconds(ms: u32) -> f64 {
 /// The installed theme's tooltip times, in the scheme egui draws; `None` without an atlas.
 fn timings(ctx: &egui::Context) -> Option<Times> {
     let atlas = ThemeAtlas::from_ctx(ctx)?;
-    let t = &atlas.resolved(ctx)?.timings;
+    let r = atlas.resolved(ctx)?;
+    let t = &r.timings;
     Some(Times {
+        qt_dismissal: r.tooltip.dismissal == Some(TooltipDismissal::QToolTip),
         show: t.tooltip_show_ms.map(seconds),
         reshow: t.tooltip_reshow_ms.map(seconds),
         reshow_delay: t.tooltip_reshow_delay_ms.map(seconds),
@@ -244,11 +256,15 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
             i.focused,
         )
     });
-    let left_window = !focused || any(|e| matches!(e, egui::Event::WindowFocused(false)));
+    // the window going inactive and the focus are `QToolTip`'s alone; a click and the wheel hide
+    // egui's own tooltip too (`Tooltip::should_show_tooltip`)
+    let qt = times.qt_dismissal;
+    let left_window = qt && (!focused || any(|e| matches!(e, egui::Event::WindowFocused(false))));
     let interrupted =
         pressed || left_window || any(|e| matches!(e, egui::Event::MouseWheel { .. }));
     let typed = any(|e| matches!(e, egui::Event::Key { pressed: true, .. }));
     let focus = ctx.memory(|m| m.focused());
+    let refocused = |s: &Shown| qt && focus != s.focus;
     let hovered = response.enabled() && response.hovered();
     // a container is not hovered while the pointer is on a widget in it
     let inside = hovered || (response.enabled() && response.container_contains_pointer());
@@ -273,7 +289,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     }
     // a click, a key, the wheel or a change of focus or window ends the time the next tooltip
     // comes sooner in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98)
-    if interrupted || typed || (s.widget.is_some() && focus != s.focus) {
+    if qt && (interrupted || typed || (s.widget.is_some() && refocused(&s))) {
         s.last_shown_at = None;
     }
     let moved_at = match s.moved_at {
@@ -293,7 +309,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     };
     let open = if s.widget == Some(id) {
         let open_for = now - s.shown_at;
-        if interrupted || focus != s.focus {
+        if interrupted || refocused(&s) {
             close(&mut s, inside);
             false
         } else if hovered || (inside && shown_by_egui && s.asking.is_none()) {

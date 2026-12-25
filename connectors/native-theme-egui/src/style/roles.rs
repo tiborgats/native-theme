@@ -540,8 +540,12 @@ fn popup_frame(
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
-/// A title draws no line under the pointer or open (Breeze draws none; E1's item outline would
-/// show), so `hovered`, `active` and `open` take `inactive`'s stroke. `hovered` and `active`
+/// A title's line under the pointer and open is `menu_bar.item(HOVER)`'s and
+/// `menu_bar.item(OPEN)`'s stroke where a rule states it (`hovered` and `active` the hovered
+/// one's), else egui's own menu bar's, none (egui-0.38.0 `src/containers/menu.rs`, `menu_style`),
+/// never the menu item's outline (E1) the cell holds. A title at rest, `inactive`, takes
+/// `menu_bar.item_label(NONE).color`, else the menu item's label the cell holds. `hovered` and
+/// `active`
 /// (also egui's keyboard-focused state, which stays on a closed title, S6) take
 /// `menu_bar.item(HOVER).fill` and `menu_bar.item_label(HOVER).color`, `open`
 /// `menu_bar.item(OPEN).fill`, else the hover fill, and `menu_bar.item_label(OPEN).color`; the
@@ -552,9 +556,16 @@ fn popup_frame(
 /// [`ThemeAtlas::menu_bar_modifier`]: crate::ThemeAtlas::menu_bar_modifier
 pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
     let w = &mut s.visuals.widgets;
-    let rest = w.inactive.bg_stroke;
-    for e in [&mut w.hovered, &mut w.active, &mut w.open] {
-        e.bg_stroke = rest;
+    let [hover_line, open_line] = m.line;
+    for (e, line) in [
+        (&mut w.hovered, hover_line),
+        (&mut w.active, hover_line),
+        (&mut w.open, open_line),
+    ] {
+        e.bg_stroke = line.unwrap_or(egui::Stroke::NONE);
+    }
+    if let Some(text) = m.rest_text {
+        w.inactive.fg_stroke.color = to_color32(text);
     }
     let [hover_fill, open_fill] = m.fill.map(|c| c.map(to_color32));
     let [hover_text, open_text] = m.text.map(|c| c.map(to_color32));
@@ -581,20 +592,38 @@ pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
 }
 
 /// What [`menu_bar_titles`] writes, kept with a scheme's compiled styles: the titles' fill and
-/// text under the pointer and open, and their horizontal and vertical padding.
+/// text under the pointer and open, their text at rest, and their horizontal and vertical
+/// padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MenuBarTitles {
     pub fill: [Option<Rgba>; 2],
     pub text: [Option<Rgba>; 2],
+    pub rest_text: Option<Rgba>,
+    pub line: [Option<egui::Stroke>; 2],
     pub padding: [Option<f32>; 2],
 }
 
 impl MenuBarTitles {
-    /// The titles of a menu cell's reads.
+    /// The titles of a menu cell's reads: a stated line's colour, transparent for one stated as
+    /// none, at its stated width, a finite one through [`clamp_length`], else egui's own hovered
+    /// widget's line width (`Visuals::default`).
     pub(crate) fn of(m: &super::cells::MenuCell) -> Self {
+        let own = egui::Visuals::default().widgets.hovered.bg_stroke.width;
+        let line = |line: Option<super::states::StateLine>| {
+            let line = line?;
+            let color = line.color?;
+            let width = line
+                .width
+                .map(|(w, _)| w)
+                .filter(|w| w.is_finite())
+                .map_or(own, clamp_length);
+            Some(egui::Stroke::new(width, to_color32(color)))
+        };
         Self {
             fill: m.bar_fill,
             text: m.bar_text,
+            rest_text: m.bar_rest_text,
+            line: m.bar_line.map(line),
             padding: m.bar_padding.map(|side| side.map(|(v, _)| v)),
         }
     }
@@ -720,13 +749,17 @@ fn checkbox(
     override_font(s, k.label.size, cx, notes);
     if let Some((v, path)) = k.indicator {
         s.spacing.icon_width = length(path, v, own.spacing.icon_width, notes);
-        // The row: `Checkbox` and `RadioButton` take their minimum size from
-        // `Vec2::splat(interact_size.y)` (`widgets/checkbox.rs:85`, `widgets/radio_button.rs:54`),
-        // which the base style fills from `button.body(NONE).min_size[1]`. The model states no
-        // row height for either, so the floor is the indicator the theme states, and the row grows round a
-        // taller label as egui lays it out.
-        s.spacing.interact_size.y = s.spacing.icon_width;
     }
+    // The row: `Checkbox` and `RadioButton` take their minimum size from
+    // `Vec2::splat(interact_size.y)` (`widgets/checkbox.rs:85`, `widgets/radio_button.rs:54`),
+    // which the base style fills from `button.body(NONE).min_size[1]`, and lay the label with no
+    // margin of their own. The container states the row (K824): its least height, and its
+    // padding above and below round the label's line, so `interact_size.y` is the larger of the
+    // two and the row grows round a taller label as egui lays it out. Unstated, egui's own,
+    // `Spacing::default().interact_size.y` (egui-0.38.0 `src/style/spacing.rs`), never the
+    // indicator's width nor a button's height.
+    s.spacing.interact_size.y =
+        check_row(s, k, cx, notes).unwrap_or(egui::style::Spacing::default().interact_size.y);
     set_length(
         &mut s.spacing.icon_spacing,
         k.label_gap,
@@ -734,6 +767,34 @@ fn checkbox(
         notes,
     );
     set_opacity(s, k.disabled_opacity, own, notes);
+}
+
+/// A check box's or radio button's row as its container states it: the least height, and the
+/// label's line (epaint's row in the cell's label font, the Body slot where the theme states no
+/// size, and `extra_text_line_spacing`, as [`fit_row_padding`] measures it) with the padding
+/// above and below; the larger of what is stated, `None` where neither is.
+fn check_row(s: &egui::Style, k: &CheckboxCell, cx: &Cx<'_>, notes: &mut Vec<Note>) -> Option<f32> {
+    let own = egui::style::Spacing::default().interact_size.y;
+    let least = k.row.map(|(v, path)| length(path, v, own, notes));
+    let around = match (k.row_padding, cx.defs) {
+        ([Some((top, top_path)), Some((bottom, bottom_path))], Some(defs)) => {
+            let font = s
+                .override_font_id
+                .clone()
+                .or_else(|| s.text_styles.get(&TextStyle::Body).cloned());
+            font.and_then(|font| FontFamilies::row_height(cx.families, defs, &font))
+                .map(|line| {
+                    line + s.spacing.extra_text_line_spacing
+                        + length(top_path, top, 0.0, notes)
+                        + length(bottom_path, bottom, 0.0, notes)
+                })
+        }
+        _ => None,
+    };
+    match (least, around) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 /// A surface role's text (§6.1): `noninteractive`'s colour and the Body size.
@@ -838,8 +899,9 @@ fn slider(
         cx.unstated,
         notes,
     );
-    if sl.radius.is_none() {
-        // the rail's radius unstated: egui's own, not the base style's button corners (§6.8)
+    if sl.radius.is_none_or(|(r, _)| !r.is_finite()) {
+        // the rail's radius unstated, or not finite (`derived::slider_rail_radius` then keeps
+        // the sink's value): egui's own, not the base style's button corners (§6.8)
         s.visuals.widgets.inactive.corner_radius = cx
             .scheme
             .default_style()
@@ -1121,6 +1183,13 @@ fn status_bar(
     cx: &Cx<'_>,
     notes: &mut Vec<Note>,
 ) {
+    // the space between the bar's items where stated (kde-more.md K811), egui's own where not
+    set_length(
+        &mut s.spacing.item_spacing.x,
+        src.status_bar_gap,
+        own.spacing.item_spacing.x,
+        notes,
+    );
     panel(s, own, &src.status_bar, None, [None; 2], cx, notes);
 }
 
@@ -1175,16 +1244,27 @@ fn list(
     let own_table = &own.visuals.table;
     let table = &mut s.visuals.table;
     set_color(&mut table.header_fill, l.table_header);
-    for (line, own_line, color) in [
+    // the lines: the grid's, `list.grid_width` wide, and the header's, the bottom side of
+    // `list.header(NONE)`'s stroke, its colour and width (kde.md B22, K818); unstated,
+    // egui_extras' own, `Stroke::NONE`
+    // (egui-0.38.0 `src/style/table_style.rs`, `TableStyle::default`), never another widget's
+    for (line, own_line, color, width) in [
         (
             &mut table.header_stroke,
             own_table.header_stroke,
-            l.table_header_line.or(l.grid),
+            l.table_header_line,
+            l.header_line_width,
         ),
-        (&mut table.column_stroke, own_table.column_stroke, l.grid),
+        (
+            &mut table.column_stroke,
+            own_table.column_stroke,
+            l.grid,
+            l.grid_width,
+        ),
     ] {
         set_color(&mut line.color, color);
-        set_length(&mut line.width, src.separator.width, own_line.width, notes);
+        line.width = own_line.width;
+        set_length(&mut line.width, width, own_line.width, notes);
     }
     // the grid (0.8.3, E7): shown, the row lines are the column lines; hidden, neither is drawn;
     // unstated, egui's own row line and the column line as written above
@@ -1199,7 +1279,15 @@ fn list(
     if let Some(striped) = l.alternate_rows {
         table.striped = striped;
     }
-    table.resize_stroke = Some(table.column_stroke);
+    // the resize line at rest is the column line where the grid's width is stated, so a resizable
+    // column sets aside the gap a fixed one does, none where the grid is hidden; unstated,
+    // egui's own, `None`, which `Visuals::table_resize_stroke` draws as the noninteractive line
+    // (egui-0.38.0 `src/style/visuals.rs`)
+    table.resize_stroke = match (l.grid_shown, l.grid_width) {
+        (Some(false), _) => Some(egui::Stroke::NONE),
+        (_, Some(_)) => Some(table.column_stroke),
+        (_, None) => own_table.resize_stroke,
+    };
     // a row's fill is written as given (§6.1)
     let [hovered, selected] = l.table_row;
     table.hovered_row_fill = hovered.map(to_color32);
@@ -2470,6 +2558,36 @@ mod tests {
         Ok(())
     }
 
+    /// Review AH, S2: a non-finite slider rail radius, as an unstated one, leaves the rail egui's
+    /// own `inactive.corner_radius`, not the base style's button corners.
+    #[test]
+    fn a_non_finite_rail_radius_is_eguis_own() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let own = egui::Theme::Light
+            .default_style()
+            .visuals
+            .widgets
+            .inactive
+            .corner_radius;
+        let base = compiled(
+            &r,
+            Role::Window,
+            &crate::mapping::build::sources(&r, &r, &mut Vec::new())?,
+        );
+        assert_ne!(base.visuals.widgets.inactive.corner_radius, own);
+        for v in [None, Some(f32::NAN), Some(f32::INFINITY)] {
+            let mut src = crate::mapping::build::sources(&r, &r, &mut Vec::new())?;
+            src.cells.slider.radius = v.map(|v| (v, "slider.track(NONE).corners"));
+            let rail = compiled(&r, Role::Slider, &src)
+                .visuals
+                .widgets
+                .inactive
+                .corner_radius;
+            assert_eq!(rail, own, "{v:?}");
+        }
+        Ok(())
+    }
+
     /// The `Normal` cell of `role` an atlas compiles of `src` for the light scheme, on egui's
     /// own fonts, as `ThemeAtlas::builder` builds without a font plan.
     fn compiled(r: &ResolvedTheme, role: Role, src: &crate::style::Sources) -> egui::Style {
@@ -2689,7 +2807,8 @@ mod tests {
                 "{at}"
             );
             assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
-            // the row's floor is the indicator, not the base's button height
+            // the row is the container's least height with no fonts to lay the label's line
+            // on, else egui's own; never the indicator's width nor the base's button height
             let indicator = rest.min_size[0].map(clamp_length);
             assert_eq!(
                 c.spacing.icon_width,
@@ -2698,7 +2817,9 @@ mod tests {
             );
             assert_eq!(
                 c.spacing.interact_size.y,
-                indicator.unwrap_or(base.spacing.interact_size.y),
+                k.container(S::NONE).min_size[1]
+                    .map(clamp_length)
+                    .unwrap_or(egui::style::Spacing::default().interact_size.y),
                 "{at}"
             );
             assert_eq!(
@@ -3144,20 +3265,27 @@ mod tests {
                     _ => "status_bar",
                 };
                 let facing = crate::mapping::build::panel_facing_line(&panel, key);
+                // a bar whose frame draws its stated stroke keeps the base's line, the panel
+                // showing none (datums-decision §15, `mapping::build::bar_frame_draws`)
+                let framed = crate::mapping::build::bar_frame_draws_stroke(&panel, key);
+                let (line_color, line_width) = if framed {
+                    (None, None)
+                } else {
+                    (
+                        facing
+                            .map(|(_, c)| crate::convert::to_color32(c))
+                            .or_else(|| stroke_color_of(&panel)),
+                        facing.map(|(w, _)| w).or_else(|| stroke_width_of(&panel)),
+                    )
+                };
                 assert_eq!(
                     w.noninteractive.bg_stroke.color,
-                    facing
-                        .map(|(_, c)| crate::convert::to_color32(c))
-                        .or_else(|| stroke_color_of(&panel))
-                        .unwrap_or(bw.noninteractive.bg_stroke.color),
+                    line_color.unwrap_or(bw.noninteractive.bg_stroke.color),
                     "{at}"
                 );
                 assert_eq!(
                     w.noninteractive.bg_stroke.width,
-                    length_or(
-                        facing.map(|(w, _)| w).or_else(|| stroke_width_of(&panel)),
-                        bw.noninteractive.bg_stroke.width
-                    ),
+                    length_or(line_width, bw.noninteractive.bg_stroke.width),
                     "{at}"
                 );
                 assert_eq!(
@@ -3454,6 +3582,35 @@ mod tests {
         Ok(())
     }
 
+    /// A status bar's items are `status_bar.item_gap` apart where stated, the scope's
+    /// `item_spacing.x` (kde-breeze's 6, kde-more.md K811, is the base's gap too, so a patch
+    /// states another), egui's own under adwaita, which states none. Test data, no platform's
+    /// value.
+    #[test]
+    fn a_status_bars_items_are_its_stated_gap_apart() -> Result<(), String> {
+        let patch = ThemePatch::from_toml("[widgets.status_bar]\nitem_gap = 11.0\n")
+            .map_err(|e| e.to_string())?;
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut r = resolved(Preset::KdeBreeze, scheme);
+            assert_eq!(r.status_bar.item_gap, Some(6.0), "kde-more.md K811");
+            r.apply_patch(&patch);
+            let (c, base, _) = cell(&r, scheme, Role::StatusBar);
+            assert_eq!(c.spacing.item_spacing.x, 11.0, "{scheme:?}");
+            assert_ne!(
+                base.spacing.item_spacing.x, 11.0,
+                "{scheme:?}: the test proves nothing"
+            );
+            let r = resolved(Preset::Adwaita, scheme);
+            assert_eq!(r.status_bar.item_gap, None);
+            let (c, base, _) = cell(&r, scheme, Role::StatusBar);
+            assert_eq!(
+                c.spacing.item_spacing.x, base.spacing.item_spacing.x,
+                "egui's own"
+            );
+        }
+        Ok(())
+    }
+
     /// A tool button's padding stated by a rule is the toolbar cell's `button_padding`, its
     /// resting line's width inside each side (§5 intro), not the push button's: kde-breeze with
     /// a padding and a line laid over its tool button. Test data, no platform's value.
@@ -3557,13 +3714,15 @@ mod tests {
             for (part, other) in parts.iter().zip(patched) {
                 assert_ne!(color(part)?, color(other)?, "{scheme:?}: the rule changes");
             }
-            let [
-                table_header,
-                table_line,
-                table_hovered,
-                table_selected,
-                table_stripe,
-            ] = patched.map(|part| PartPatch::new().fill(part.fill.clone()));
+            let [table_header, _, table_hovered, table_selected, table_stripe] =
+                patched.map(|part| PartPatch::new().fill(part.fill.clone()));
+            // the line under the header is the bottom side of the header's own stroke, not the
+            // separator's fill, which the table's rules leave as the plain list's
+            let line_color = hovered
+                .fill
+                .fallback_color()
+                .ok_or("kde-breeze states the hovered row's fill")?;
+            let table_header = table_header.stroke(Stroke::uniform(1.0, line_color));
             let row = l.row(S::NONE).padding;
             let padding = Edges::new(row.left, row.right, row.right, row.left);
             assert!(
@@ -3575,7 +3734,6 @@ mod tests {
                 .list(
                     rule(S::NONE)
                         .header(table_header)
-                        .header_separator(table_line)
                         .row(PartPatch::new().padding(padding)),
                 )
                 .list(rule(S::HOVER).highlight(table_hovered))
@@ -4096,25 +4254,34 @@ mod tests {
         let mut notes = Vec::new();
         let base = base_of(scheme, &r, &mut notes);
         let own = scheme.default_style().visuals.table;
-        let mut table = |grid: Option<bool>, stripes: Option<bool>| {
+        let mut lines = |grid: Option<bool>, stripes: Option<bool>, widths: bool| {
             let mut src = cell_source(&r, &mut notes);
             src.list.grid_shown = grid;
             src.list.alternate_rows = stripes;
+            if !widths {
+                src.list.grid_width = None;
+                src.list.header_line_width = None;
+            }
             cell_from(scheme, Role::List, &base, &src, None, &mut notes)
                 .visuals
                 .table
         };
+        let mut table = |grid, stripes| lines(grid, stripes, true);
         let unstated = table(None, None);
         assert_eq!(unstated.row_stroke, own.row_stroke, "no grid stated");
         assert_eq!(unstated.striped, own.striped, "no stripes stated");
-        let grid = r.list.grid_color;
-        assert_eq!(
-            unstated.column_stroke.color,
-            crate::mapping::to_color32(grid)
-        );
+        let grid = crate::mapping::to_color32(r.list.grid_color);
+        assert_eq!(unstated.column_stroke.color, grid);
+        assert_eq!(unstated.resize_stroke, Some(unstated.column_stroke));
+        // K818: kde-breeze's grid and header lines are 1 wide
         let shown = table(Some(true), Some(true));
-        assert_eq!(shown.row_stroke, unstated.column_stroke, "a shown grid");
-        assert_eq!(shown.column_stroke, unstated.column_stroke);
+        assert_eq!(
+            shown.column_stroke,
+            egui::Stroke::new(1.0, grid),
+            "a shown grid"
+        );
+        assert_eq!(shown.row_stroke, shown.column_stroke, "a shown grid");
+        assert_eq!(shown.header_stroke.width, 1.0);
         assert_eq!(shown.resize_stroke, Some(shown.column_stroke));
         assert!(shown.striped);
         let hidden = table(Some(false), Some(false));
@@ -4122,15 +4289,60 @@ mod tests {
         assert_eq!(hidden.column_stroke, egui::Stroke::NONE);
         assert!(!hidden.striped);
         // kde-breeze states a shown grid and no stripes (K75, K76)
+        let mut more = Vec::new();
         let kde = cell_from(
             scheme,
             Role::List,
             &base,
-            &cell_source(&r, &mut notes),
+            &cell_source(&r, &mut more),
             None,
-            &mut notes,
+            &mut more,
         );
         assert_eq!(kde.visuals.table.row_stroke, shown.row_stroke);
         assert!(!kde.visuals.table.striped);
+        // no width stated: egui_extras' own, never the separator widget's
+        let bare = lines(Some(true), None, false);
+        assert_eq!(bare.column_stroke.width, own.column_stroke.width);
+        assert_eq!(bare.row_stroke.width, own.column_stroke.width);
+        assert_eq!(bare.header_stroke.width, own.header_stroke.width);
+    }
+
+    /// K824: kde-breeze's check box and radio button rows are the container's padding, 2 above
+    /// and 2 below, round the label's line, and at least its least height, 20; where the theme
+    /// states neither, egui's own row, never the indicator's width.
+    #[test]
+    fn a_check_rows_height_is_its_containers() {
+        let scheme = egui::Theme::Light;
+        let defs = egui::FontDefinitions::default();
+        let r = resolved(Preset::KdeBreeze, scheme);
+        let mut notes = Vec::new();
+        let base = base_of(scheme, &r, &mut notes);
+        for role in [Role::Checkbox, Role::Radio] {
+            let src = cell_source(&r, &mut notes);
+            let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
+            let font = c
+                .override_font_id
+                .clone()
+                .or_else(|| c.text_styles.get(&TextStyle::Body).cloned())
+                .expect("a label font");
+            let line = FontFamilies::row_height(None, &defs, &font).expect("a line")
+                + c.spacing.extra_text_line_spacing;
+            assert_eq!(
+                c.spacing.interact_size.y,
+                (line + 2.0 + 2.0).max(20.0),
+                "{role:?}"
+            );
+            let mut src = cell_source(&r, &mut notes);
+            for k in [&mut src.checkbox, &mut src.radio] {
+                k.row = None;
+                k.row_padding = [None, None];
+            }
+            let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
+            assert_eq!(
+                c.spacing.interact_size.y,
+                egui::style::Spacing::default().interact_size.y,
+                "{role:?}"
+            );
+        }
     }
 }

@@ -164,7 +164,8 @@ pub struct SidebarResponse {
 ///   an assistive technology's click too; egui's Tab reaches the side bar as one stop, which no
 ///   press takes the focus for; no key acts on its items; its double click is egui's, of any of
 ///   the three buttons, told at the second click's release
-///   ([`SidebarResponse::double_clicked`]); nothing is deselected and no press starts a wait.
+///   ([`SidebarResponse::double_clicked`]); nothing is deselected, no press starts a wait, and
+///   no item is kept current from pass to pass: the current item is the selected one.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen; Space chooses the current item where it is not shown
 ///   selected and changes nothing where it is; Enter and Return answer the current item as
@@ -252,11 +253,12 @@ impl<'a> Sidebar<'a> {
             .collect();
         // the current item, the one the keys act on: the selected item, as a page list's
         // current item is (kde-more.md K278), else the one current before, which an application
-        // that takes the selection away leaves current
+        // that takes the selection away leaves current; press-only, the selected item alone
         let current_id = id.with("current");
         let kept = ui
             .data(|d| d.get_temp::<Option<usize>>(current_id))
-            .flatten();
+            .flatten()
+            .filter(|_| qt);
         let chosen = selected.iter().position(|s| *s);
         let current = chosen.or(kept).filter(|&at| at < selected.len());
         // the selected item the user deselected (Ctrl+Space, a Ctrl+click on it), kept current

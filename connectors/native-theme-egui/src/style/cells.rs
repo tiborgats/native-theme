@@ -23,6 +23,17 @@ pub(crate) struct PanelEdge {
     pub width: Read<f32>,
 }
 
+/// The line a bar's frame draws where it draws its stated stroke
+/// (`mapping::build::bar_frame_draws`), in logical pixels as stated.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FrameLine {
+    /// The frame's outline, on every side, this wide.
+    Outline(f32),
+    /// The sided lines the install plugin draws, above and below: each side's width, `None`
+    /// where it has none.
+    Sides([Option<f32>; 2]),
+}
+
 /// A text colour and its size, scaled by the text scale.
 pub(crate) struct Text {
     pub color: Option<Rgba>,
@@ -56,6 +67,10 @@ pub(crate) struct MenuCell {
     pub bar_fill: [Option<Rgba>; 2],
     /// The menu bar title's text under the pointer and open.
     pub bar_text: [Option<Rgba>; 2],
+    /// The menu bar title's text at rest.
+    pub bar_rest_text: Option<Rgba>,
+    /// The menu bar title's line under the pointer and open, where a rule states it.
+    pub bar_line: [Option<StateLine>; 2],
     pub separator: Option<Rgba>,
     pub padding: Sides,
     pub row_height: Read<f32>,
@@ -125,6 +140,10 @@ pub(crate) struct CheckboxCell {
     pub mark_width: [Read<f32>; 3],
     pub label: Text,
     pub indicator: Read<f32>,
+    /// The row's least height, `container(NONE).min_size[1]`.
+    pub row: Read<f32>,
+    /// The container's padding above and below the label's line.
+    pub row_padding: [Read<f32>; 2],
     pub label_gap: Read<f32>,
     pub disabled_opacity: Read<f32>,
     /// The room between the mark and the box.
@@ -233,6 +252,9 @@ pub(crate) struct Capsule {
 pub(crate) struct ToolbarCell {
     pub panel: PanelCell,
     pub bar_height: Read<f32>,
+    /// The line the bar's frame draws, which a stated height holds; `None` where the panel's
+    /// separator draws it.
+    pub frame_line: Option<FrameLine>,
     pub item_gap: Read<f32>,
     /// A tool button at rest: its fill and its corner radius.
     pub rest: Capsule,
@@ -259,8 +281,10 @@ pub(crate) struct ListCell {
     pub highlight: [Read<Rgba>; 2],
     pub item: Text,
     pub header_text: Option<Rgba>,
-    /// The table's header and its line under the header, at rest.
+    /// The table's header at rest.
     pub table_header: Option<Rgba>,
+    /// The colour of the line under the header, the bottom side of `list.header(NONE)`'s stroke
+    /// (`mapping::build::bottom_line_color`).
     pub table_header_line: Option<Rgba>,
     /// The table's hovered and selected row.
     pub table_row: [Option<Rgba>; 2],
@@ -270,6 +294,11 @@ pub(crate) struct ListCell {
     pub table_padding: Sides,
     /// `list.grid_shown`: whether a table draws its row and column lines.
     pub grid_shown: Option<bool>,
+    /// `list.grid_width`: the width of a table's row and column lines.
+    pub grid_width: Read<f32>,
+    /// The width of the line under the header, the bottom side of `list.header(NONE)`'s stroke
+    /// (`mapping::build::bottom_line_width`).
+    pub header_line_width: Read<f32>,
     /// `list.alternate_rows`: whether a table stripes its rows.
     pub alternate_rows: Option<bool>,
 }
@@ -380,6 +409,8 @@ pub(crate) struct CellSource {
     pub sidebar: SidebarCell,
     pub toolbar: ToolbarCell,
     pub status_bar: PanelCell,
+    /// The space between a status bar's adjacent items, `status_bar.item_gap`.
+    pub status_bar_gap: Read<f32>,
     pub list: ListCell,
     pub separator: SeparatorCell,
     pub switch: SwitchCell,
