@@ -1437,6 +1437,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
   (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
   width.
+- **A password field's mask:** gpui-base draws each character of a masked
+  `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.0.0 `input/mod.rs`,
+  crate-private), so `input.password_mask` (kde-breeze's "●" U+25CF, K823)
+  cannot be honoured; nor can an `input.password_reveal_ms` above 0, as
+  gpui-base's `Input` has no setting for how long a typed character shows.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
