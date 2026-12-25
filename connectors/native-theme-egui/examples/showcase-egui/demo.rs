@@ -440,8 +440,10 @@ pub(crate) fn unstated_sides(padding: [Option<f32>; 4]) -> Option<String> {
 /// The window's tools area (datums-decision §14.4) of the top of `window`, under the menu bar
 /// and the top tool bars `menu_bar` and `tool_bars` high (`None` where the window shows none),
 /// at `pixels_per_point`: the block, `window.tools_area`'s fill on the logical rows 0 to F, and
-/// the line, its stroke's bottom side on row F as K721's rule R lays it on device rows, F
-/// `ToolsAreaPlacement::foot_row`'s (with neither bar no block and the line on row 0, K951).
+/// the line, its stroke's bottom side on row F on the device rows
+/// `ToolsAreaPlacement::line_device_rows` states, K721's rule R at a scale it leaves unstated, F
+/// `ToolsAreaPlacement::foot_row`'s (with neither bar no block and the line on row 0, K951, two
+/// device rows at 2, K950).
 /// `None` where the theme states no `tools_area_placement` `QtMainWindow`: nothing is drawn, the
 /// toolkit's own window background (kde-breeze states it alone, K950).
 pub(crate) fn tools_area_shapes(
@@ -472,13 +474,21 @@ pub(crate) fn tools_area_shapes(
     };
     let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&part);
     let line = bottom.map(|line| {
-        // K721's rule R: the device rows whose centre lies in (s (y0 − 1/2), s (y1 − 1/2)], the
-        // line from logical y0 to y1, y0 and its width
-        let y0 = f64::from(row);
-        let y1 = y0 + f64::from(line.width);
         let s = native_theme_egui::pixels::device_scale(pixels_per_point);
-        let first = (s * (y0 - 0.5) - 0.5).floor() + 1.0;
-        let past = (s * (y1 - 0.5) - 0.5).floor() + 1.0;
+        // the device rows the model states at the scales measured (K950, K951, K1016: on row 0
+        // rows 0 and 1 at 2); elsewhere K721's rule R: the device rows whose centre lies in
+        // (s (y0 − 1/2), s (y1 − 1/2)], the line from logical y0 to y1, y0 and its width
+        let (first, past) = match placement.line_device_rows(foot, pixels_per_point) {
+            Some([first, last]) => (f64::from(first), f64::from(last) + 1.0),
+            None => {
+                let y0 = f64::from(row);
+                let y1 = y0 + f64::from(line.width);
+                (
+                    (s * (y0 - 0.5) - 0.5).floor() + 1.0,
+                    (s * (y1 - 0.5) - 0.5).floor() + 1.0,
+                )
+            }
+        };
         let logical = |device: f64| (device / s) as f32;
         let rows = egui::Rangef::new(logical(first), logical(past));
         egui::Shape::rect_filled(egui::Rect::from_x_y_ranges(across, rows), 0.0, line.color)

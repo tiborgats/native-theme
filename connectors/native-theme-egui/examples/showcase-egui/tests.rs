@@ -15408,8 +15408,9 @@ fn near_rect(a: egui::Rect, b: egui::Rect) -> bool {
 /// The window's tools area (datums-decision §14.4, K950, K951) under kde-breeze: at scale 1 the
 /// line on row 30 with the menu bar alone (30 high), on 41 with a tool bar alone (42), on 71 with
 /// both, on 0 with neither, the block rows 0 to F; at 2 with the menu bar alone the line on
-/// device rows 59 and 60 and the block to device row 61; under adwaita, which states no
-/// placement, nothing.
+/// device rows 59 and 60 and the block to device row 61; with neither bar the line on device row
+/// 0 at 1.25 and 1.5 and on rows 0 and 1 at 2 (K1016); under adwaita, which states no placement,
+/// nothing.
 #[test]
 fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
     use native_theme::{Preset, Theme, WindowState};
@@ -15453,6 +15454,18 @@ fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
         Some((egui::Rangef::new(29.5, 30.5), line.color))
     );
     assert_eq!(rect_of(block), Some((egui::Rangef::new(0.0, 31.0), fill)));
+    // with neither bar the line on the window's first row: device row 0 at 1.25 and 1.5, rows
+    // 0 and 1 at 2 (K950 as amended, K1016), no block
+    for (scale, rows) in [(1.25, 1.0), (1.5, 1.0), (2.0, 2.0)] {
+        let (block, drawn) = crate::demo::tools_area_shapes(&r, window, (None, None), scale)
+            .ok_or("kde-breeze states no placement")?;
+        assert_eq!(
+            rect_of(drawn),
+            Some((egui::Rangef::new(0.0, rows / scale), line.color)),
+            "at {scale}: the first row's line"
+        );
+        assert_eq!(rect_of(block), None, "at {scale}: no block");
+    }
     let adwaita = Theme::preset(Preset::Adwaita).resolve(&native_theme::ThemeContext::light());
     assert!(crate::demo::tools_area_shapes(&adwaita, window, (Some(30.0), None), 1.0).is_none());
     // the showcase draws the line on the tool bar's last row, over the bars' fills
