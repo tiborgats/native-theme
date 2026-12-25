@@ -14,7 +14,7 @@ use crate::menu::{BarTitle, Item, SubMenu};
 
 /// A key press typing `ch`, with Alt and Shift as told: its key where egui names one and its
 /// text, the modifiers held, as egui-winit hands them on.
-fn typed(ch: char, alt: bool, shift: bool) -> (egui::Modifiers, Vec<egui::Event>) {
+pub(super) fn typed(ch: char, alt: bool, shift: bool) -> (egui::Modifiers, Vec<egui::Event>) {
     let modifiers = egui::Modifiers {
         alt,
         shift,
@@ -221,7 +221,7 @@ fn breeze() -> Window {
 }
 
 /// The text of every text shape in a pass.
-fn texts(out: &egui::FullOutput) -> Vec<String> {
+pub(super) fn texts(out: &egui::FullOutput) -> Vec<String> {
     flat(&out.shapes)
         .into_iter()
         .filter_map(|s| match s {
@@ -232,7 +232,7 @@ fn texts(out: &egui::FullOutput) -> Vec<String> {
 }
 
 /// The text shape showing `text` in a pass.
-fn text_shape(out: &egui::FullOutput, text: &str) -> Option<egui::epaint::TextShape> {
+pub(super) fn text_shape(out: &egui::FullOutput, text: &str) -> Option<egui::epaint::TextShape> {
     flat(&out.shapes).into_iter().find_map(|s| match s {
         egui::Shape::Text(t) if t.galley.text() == text => Some(t),
         _ => None,
@@ -241,7 +241,7 @@ fn text_shape(out: &egui::FullOutput, text: &str) -> Option<egui::epaint::TextSh
 
 /// The rectangles filled in a pass that lie inside `rect` and are at most two pixels tall: the
 /// mnemonics' lines.
-fn lines_in(out: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::epaint::RectShape> {
+pub(super) fn lines_in(out: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::epaint::RectShape> {
     rects(out)
         .into_iter()
         .filter(|s| s.fill != egui::Color32::TRANSPARENT)
@@ -739,7 +739,7 @@ fn a_titles_line_from_right_to_left_lies_under_its_letter() -> TestResult {
 /// and size it is drawn in, Qt's baseline the face's ascent below the top of the row the galley
 /// is laid at (K672, K673), the pen from the row's start and leading space (K638) to its first
 /// advance.
-fn qt_line(
+pub(super) fn qt_line(
     ctx: &egui::Context,
     text: &egui::epaint::TextShape,
     host: MnemonicLineHost,

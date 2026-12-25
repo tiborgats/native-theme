@@ -34,6 +34,7 @@ mod combo_color;
 mod combo_items;
 mod combo_list;
 mod context_menu;
+mod control_mnemonics;
 #[cfg(feature = "datepicker")]
 mod date_in_dialog;
 #[cfg(feature = "datepicker")]

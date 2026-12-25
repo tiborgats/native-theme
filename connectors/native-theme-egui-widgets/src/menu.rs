@@ -26,7 +26,7 @@ use crate::indicator::{Outline, line_inset, under_line};
 use crate::{look, marks, reads, scope, text};
 
 mod current;
-mod mnemonic;
+pub(crate) mod mnemonic;
 
 use current::Bar;
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
