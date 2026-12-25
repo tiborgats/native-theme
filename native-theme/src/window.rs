@@ -253,7 +253,7 @@ pub enum WindowIconRule {
     /// [`ThemeContext::title_bar_direction`](crate::ThemeContext::title_bar_direction).
     ///
     /// * **Right to left** (kde-more.md K972): KWin's own locale mirrors the
-    ///   whole bar. The box is 6 from the right edge; close is at the left
+    ///   whole bar. The box is 4 from the right edge; close is at the left
     ///   end, then maximise and minimise (the layout read right to left); the
     ///   caption stays centred; the icon itself is not mirrored. The
     ///   application's direction mirrors nothing, so a preset lays the chrome
@@ -262,9 +262,9 @@ pub enum WindowIconRule {
     /// * An icon at least as large as the box is drawn scaled to it, at
     ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).size`.
     ///   A smaller one is drawn at its own size, centred in the box, not
-    ///   scaled up (kde-more.md K952: 64 px at 24 on (6, 6) to (29, 29);
-    ///   16 px on (10, 10) to (25, 25); K953: a theme icon's 22 px pixmap at
-    ///   (7, 7)).
+    ///   scaled up (kde-more.md K952: 64 px at 20 on (4, 4) to (23, 23);
+    ///   16 px on (6, 6) to (21, 21); K953: a theme icon's 20 px pixmap at
+    ///   (4, 4)).
     /// * A window with no icon gets the freedesktop icon `wayland` at the
     ///   box's size (K953: kwin_wayland 6.8.4, no icon set; whether a
     ///   desktop file's icon comes first is not measured). It is loaded only
@@ -272,18 +272,20 @@ pub enum WindowIconRule {
     ///   another set's).
     /// * **A monochrome theme icon** (one ink colour, as Breeze's action icons
     ///   such as `document-edit`) is drawn in
-    ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).color`
-    ///   in every scheme, the scheme's colours not taken (K970: #232629,
-    ///   light and dark, the light Breeze icon's own colour); a colour icon
-    ///   (`wayland`, an application's pixmap) in its own colours (K953).
-    /// * Active and inactive alike (K952).
+    ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).color`,
+    ///   which kde-breeze states as the Header set's text colour, its
+    ///   Inactive group's in an inactive window (K970: #232629 light,
+    ///   #fcfcfc dark); a colour icon (`wayland`, an application's pixmap)
+    ///   in its own colours (K953).
+    /// * The box and the place are the same active and inactive (K952).
     /// * **A press** on the icon opens the window manager's window menu at
     ///   its release, nothing at the press, its top left corner at the box's
     ///   left edge and its last row; hovering it shows the tooltip "Window
-    ///   menu" (K969). The menu is the window manager's own.
+    ///   menu" (K969). The menu is the window manager's own, drawn in the
+    ///   Breeze style.
     ///
-    /// Not measured: a taller title bar (whether 6 is the margin or
-    /// centring: at 36 the two agree); what in KWin's locale turns the
+    /// Not measured: another title bar height (whether 4 is the margin or
+    /// centring: at 28 the two agree); what in KWin's locale turns the
     /// direction; a left-aligned caption from right to left.
     KWinDecoration,
 }

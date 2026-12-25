@@ -12144,6 +12144,47 @@ fn an_inactive_window_s_tools_area_takes_the_header_set_s_inactive_background() 
     Ok(())
 }
 
+/// kde-more.md K970 (as corrected 2026-12-25, `cfg-lightmark`): a monochrome window icon's ink is
+/// the Header set's ForegroundNormal, #2828fa marked, in an active window, and its Inactive
+/// group's, #fafa28 marked, in an inactive one.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_monochrome_window_icon_takes_the_header_set_s_text_colour_as_k970_read() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::CaptionButtonKind;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    let mut marked = file.clone();
+    for (group, mark) in [
+        ("[Colors:Header]\n", "40,40,250"),
+        ("[Colors:Header][Inactive]\n", "250,250,40"),
+    ] {
+        let start = marked.find(group).ok_or("no Header group")?;
+        let key = "ForegroundNormal=35,38,41";
+        let at = marked
+            .get(start..)
+            .and_then(|rest| rest.find(key))
+            .map(|offset| start + offset)
+            .ok_or("no Header ForegroundNormal")?;
+        marked.replace_range(at..at + key.len(), &format!("ForegroundNormal={mark}"));
+    }
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &marked);
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for (active, ink) in [(true, 0x2828fa), (false, 0xfafa28)] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let icon = theme
+            .window
+            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        assert_eq!(icon.color, hex(ink), "{active}");
+    }
+    Ok(())
+}
+
 /// kde.md D39: the switch's hovered and focused lines are the Button set's DecorationHover, not
 /// the View set's.
 #[test]
@@ -14045,7 +14086,9 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
 /// kde-more.md K408, K410 (`out_p21f_popups.txt`): a popup asked `L` is laid `r(s L)` device
 /// pixels and `r(r(s L) / s)` logical: a combo box's list asked 150 x 151 and a `KColorCombo`'s
 /// asked 150 x 312 at 1, 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, as measured; the tie at 0.8 (312.5)
-/// up; no size at a scale that is not a positive finite number.
+/// up; K1096, K1097: a half-pixel product rounded half up as `f64` holds it, so 0.7 × 165 gives
+/// 115 and 0.75 × 42 gives 32; no size at a scale that is not a positive finite number, nor above
+/// 1, where none was measured.
 #[test]
 fn a_popup_s_size_takes_the_device_grid_s_rounding() -> TestResult {
     let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -14064,7 +14107,26 @@ fn a_popup_s_size_takes_the_device_grid_s_rounding() -> TestResult {
     }
     assert_eq!(placement.device_size(0.75, 150.0), Some(113.0));
     assert_eq!(placement.device_size(0.8, 312.0), Some(250.0));
-    for scale in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+    // K1096: at 0.7 the half-pixel products whose f64 product falls below the half round down,
+    // the others up; K1097: at 0.75 a half in f64 too, up
+    for (asked, device) in [
+        (45.0, 31.0),
+        (85.0, 59.0),
+        (165.0, 115.0),
+        (175.0, 122.0),
+        (325.0, 227.0),
+        (335.0, 234.0),
+        (345.0, 241.0),
+        (355.0, 248.0),
+        (365.0, 255.0),
+        (55.0, 39.0),
+        (115.0, 81.0),
+        (515.0, 361.0),
+    ] {
+        assert_eq!(placement.device_size(0.7, asked), Some(device), "{asked}");
+    }
+    assert_eq!(placement.device_size(0.75, 42.0), Some(32.0));
+    for scale in [0.0, -1.0, f32::NAN, f32::INFINITY, 1.000_001, 1.25, 2.0] {
         assert_eq!(placement.laid_size(scale, 150.0), None, "{scale}");
         assert_eq!(placement.device_size(scale, 150.0), None, "{scale}");
     }
@@ -16255,13 +16317,18 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
     }
 }
 
-/// The title bar's icon (kde-more.md K952, K953): a 24 x 24 box at (6, 6) of the title bar, the
-/// icon drawn at 24, fitted by KWin's decoration, active and inactive alike, a monochrome one in
-/// #232629 in both schemes (K970); no rule for any other caption button, none being measured.
+/// The title bar's icon (kde-more.md K952, K953 as corrected 2026-12-25): a 20 x 20 box at
+/// (4, 4) of the title bar, the icon drawn at 20, fitted by KWin's decoration, active and
+/// inactive alike; a monochrome one in the Header set's text colour, its Inactive one in an
+/// inactive window (K970 as corrected: #232629 light, #fcfcfc dark); no rule for any other
+/// caption button, none being measured.
 #[test]
 fn the_title_bar_s_icon_stands_as_k952_read() {
     use crate::window::{CaptionButtonKind, WindowIconRule};
-    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+    for (ctx, ink) in [
+        (ThemeContext::light(), 0x232629),
+        (ThemeContext::dark(), 0xfcfcfc),
+    ] {
         for on in [true, false] {
             let theme =
                 Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
@@ -16275,17 +16342,17 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 let icon_box = window.caption_button(CaptionButtonKind::WindowIcon, state);
                 assert_eq!(
                     icon_box.min_size,
-                    [Some(24.0), Some(24.0)],
+                    [Some(20.0), Some(20.0)],
                     "{on} {state:?}"
                 );
                 assert_eq!(
                     icon_box.max_size,
-                    [Some(24.0), Some(24.0)],
+                    [Some(20.0), Some(20.0)],
                     "{on} {state:?}"
                 );
                 assert_eq!(
                     (icon_box.margin.top, icon_box.margin.left),
-                    (6.0, 6.0),
+                    (4.0, 4.0),
                     "{on} {state:?}"
                 );
                 let margin = PartStated::MARGIN_TOP
@@ -16298,9 +16365,9 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                     "{on} {state:?}"
                 );
                 let icon = window.caption_icon(CaptionButtonKind::WindowIcon, state);
-                assert_eq!(icon.size, 24.0, "{on} {state:?}");
+                assert_eq!(icon.size, 20.0, "{on} {state:?}");
                 assert!(icon.stated.contains(IconStated::COLOR), "{on} {state:?}");
-                assert_eq!(icon.color, hex(0x232629), "{on} {state:?}");
+                assert_eq!(icon.color, hex(ink), "{on} {state:?}");
             }
             for kind in [
                 CaptionButtonKind::Close,
@@ -16327,10 +16394,10 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
     }
 }
 
-/// The title bar lies in its own direction (kde-more.md K952, K972): where the title bar's
-/// direction is left to right, the icon's box 6 from the top and the left, those two sides
-/// stated; where it is right to left, 6 from the top and the right (K972: x 610..633 of 640),
-/// those two stated; the caption layout the same in every case, read in that direction. The
+/// The title bar lies in its own direction (kde-more.md K952, K972 as corrected 2026-12-25):
+/// where the title bar's direction is left to right, the icon's box 4 from the top and the left,
+/// those two sides stated; where it is right to left, 4 from the top and the right (K972: x
+/// 616..635 of 640), those two stated; the caption layout the same in every case, read in that direction. The
 /// title bar's direction is `decoration_direction` where told, else the application's.
 #[test]
 fn the_title_bar_lies_in_its_own_direction_as_k972_read() {
@@ -16340,11 +16407,11 @@ fn the_title_bar_lies_in_its_own_direction_as_k972_read() {
         | PartStated::MARGIN_BOTTOM
         | PartStated::MARGIN_LEFT;
     let ltr = (
-        Edges::new(6.0, 0.0, 0.0, 6.0),
+        Edges::new(4.0, 0.0, 0.0, 4.0),
         PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
     );
     let rtl = (
-        Edges::new(6.0, 6.0, 0.0, 0.0),
+        Edges::new(4.0, 4.0, 0.0, 0.0),
         PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT,
     );
     let plain = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -17467,8 +17534,9 @@ fn a_refused_kwinrc_layout_states_no_caption_layout() {
     }
 }
 
-/// K988 (probe Q44): a maximized window's title bar square in the normal one's fill, its frame
-/// without line, corners or shadow.
+/// K988 (probe Q44, as corrected 2026-12-25): a maximized window's title bar square in the normal
+/// one's fill, 28 high as the normal one's (K914 as corrected, K1036, K1050), its frame without
+/// line, corners or shadow.
 #[test]
 fn a_maximized_window_is_k988_s() {
     use crate::window::WindowState;
@@ -17486,6 +17554,14 @@ fn a_maximized_window_is_k988_s() {
             let bar = theme.window.title_bar(maximized);
             assert_eq!(bar.fill, Paint::Solid(hex(fill)), "{on}");
             assert_eq!(bar.corners, Corners::NONE, "{on}");
+            for state in [WindowState::default(), maximized] {
+                assert_eq!(
+                    theme.window.title_bar_height(state),
+                    Some(28.0),
+                    "{on} {state:?}"
+                );
+                assert_eq!(theme.window.title_bar(state).max_size, [None, None]);
+            }
             let frame = theme.window.frame(maximized);
             assert_eq!(frame.stroke, Stroke::None, "{on}");
             assert_eq!(frame.corners, Corners::NONE, "{on}");

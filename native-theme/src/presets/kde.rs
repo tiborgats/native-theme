@@ -2710,23 +2710,24 @@ const WINDOW_INACTIVE_SHADOW: [ShadowLayer; 2] = [
 /// icon's size in it.
 // `window.caption_button(WindowIcon)` least and most size, `window.caption_icon(WindowIcon)` size:
 // kde-more.md K952 (measured, probe Q42, the private KWin 6.8.4's Breeze decoration, default
-// kwinrc, light and dark, active and inactive, scale 1): a 64 px pixmap drawn scaled to 24 x 24 at
-// dev (6, 6) to (29, 29) of the 36-high title bar
-const WINDOW_ICON_BOX: f32 = 24.0;
+// kwinrc, light and dark, active and inactive, scale 1; as corrected 2026-12-25, KWin under
+// Noto Sans 10, gridUnit 10): a 64 px pixmap drawn scaled to 20 x 20 at dev (4, 4) to (23, 23)
+// of the 28-high title bar
+const WINDOW_ICON_BOX: f32 = 20.0;
 
 /// The room above and before the window's icon in the title bar.
-// `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured): the box
-// from dev (6, 6), left to right; K972 (measured, probe Q43): the application's direction mirrors
-// nothing, KWin's own locale the whole bar, the box then 6 from the right edge (x 610..633 of 640)
-const WINDOW_ICON_MARGIN: f32 = 6.0;
+// `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured, as
+// corrected 2026-12-25): the box from dev (4, 4), left to right; K972 (measured, probe Q43, as
+// corrected): the application's direction mirrors nothing, KWin's own locale the whole bar, the
+// box then 4 from the right edge (x 616..635 of 640)
+const WINDOW_ICON_MARGIN: f32 = 4.0;
 
-/// The ink of a monochrome theme icon in the title bar, in every scheme.
-// `window.caption_icon(WindowIcon)` colour: kde-more.md K970 (measured, probe Q43, the private KWin
-// 6.8.4, `document-edit`, light, dark and both marked schemes, active and inactive): #232629 in all
-// four, none of the schemes' text or WM colours; the colour the light Breeze icon file carries
-// (KWin drawing it from that theme unrecoloured is the prober's inference); K953: a colour icon in
-// its own colours
-const WINDOW_ICON_MONOCHROME_INK: Color = srgb8(0x2326_29ff);
+/// The title bar's height, normal and maximized.
+// `window.title_bar` and `window.title_bar(maximized)` least height: kde-more.md K914, K988
+// (measured, the private KWin 6.8.4, default kwinrc, light and dark, active and inactive, scale 1;
+// as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10): client top − frame top 28;
+// K1036, K1050 (measured, the desktop pass on a real Plasma session): 28, normal and maximized
+const TITLE_BAR_HEIGHT: f32 = 28.0;
 
 /// The line under a segment.
 // `segmented_control.segment` shadows: kde-more.md K31: a filled rectangle of the segment's size
@@ -10885,9 +10886,9 @@ fn tooltip(
 /// no line at its foot (kde-more.md K914). The main window's tools area, a
 /// block in the Header colour ([`bar_background`]), which the bars show, with
 /// the tools area's line at its foot, is the window's own paint (K950, K951).
-/// The caption layout
+/// The title bar is 28 high (K914, K1036). The caption layout
 /// is a default kwinrc's, the window's icon leading (K915, K952): its box
-/// and size are stated, and its margin 6 from the top and the leading side,
+/// and size are stated, and its margin 4 from the top and the leading side,
 /// both laid out in the title bar's direction `direction`
 /// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
 /// locale and not with the application's direction (K972); a monochrome
@@ -10951,15 +10952,17 @@ fn window(
     // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row, the tools
     // area's line below
     title_bar.apply(&PartProp::Stroke(Stroke::None));
+    // `window.title_bar` least height: [`TITLE_BAR_HEIGHT`]
+    title_bar.apply(&PartProp::MinSize([None, Some(TITLE_BAR_HEIGHT)]));
     let mut title_bar_maximized = title_bar.clone();
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4); K988 (measured, probe Q44, a
-    // window maximized under KWin, light and dark, active and inactive): the title bar 36 high and
-    // square, its fill the normal window's, #dee0e2 / #292c30 active, #eff0f1 / #202326 inactive;
-    // the frame the screen's, no border and no shadow, the window's own fill to its last row;
-    // K1050, K1051 (measured, the desktop pass on a real session): the same look, the frame what
-    // the output leaves free (less a panel's rows at its foot), the title bar there 28 high, its
-    // cause not read (K1036)
+    // window maximized under KWin, light and dark, active and inactive; as corrected 2026-12-25):
+    // the title bar 28 high and square, its fill the normal window's, #dee0e2 / #292c30 active,
+    // #eff0f1 / #202326 inactive; the frame the screen's, no border and no shadow, the client from
+    // row 28, the window's own fill to its last row; K1050, K1051 (measured, the desktop pass on a
+    // real session): the same look, the frame what the output leaves free (less a panel's rows at
+    // its foot), the title bar 28 high
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
     // `window.tools_area`: kde-more.md K950 (measured, probe Q42, light and dark, 1 and 2): the
     // `QMainWindow`'s own paint, a Header-coloured block under its top bars and a 1 px line at its
@@ -10976,10 +10979,11 @@ fn window(
     ] {
         tools_area.apply(&prop);
     }
-    // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured): the icon's 24 x 24 box at
-    // (6, 6) of a left-to-right title bar; K972 (measured, probe Q43): with KWin in C.UTF-8 the
-    // same whatever the application's direction, with KWin in he_IL or ar_EG the box at x 610..633
-    // of 640, 6 from the right edge, rows 6..29; both laid out in the title bar's direction
+    // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured, as corrected 2026-12-25):
+    // the icon's 20 x 20 box at (4, 4) of a left-to-right title bar; K972 (measured, probe Q43, as
+    // corrected): with KWin in C.UTF-8 the same whatever the application's direction, with KWin in
+    // he_IL or ar_EG the box at x 616..635 of 640, 4 from the right edge, rows 4..23; both laid out
+    // in the title bar's direction
     let icon_margin = match direction {
         Direction::Ltr => PartProp::MarginSides(
             Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
@@ -11000,15 +11004,21 @@ fn window(
             ],
         )
         .build();
-    // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured): an icon at least as
-    // large drawn at 24; colour: K970 (measured, probe Q43): a monochrome theme icon's ink
+    // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured, as corrected 2026-12-25):
+    // an icon at least as large drawn at 20; colour: K970 (measured, probe Q43, as corrected): a
+    // monochrome theme icon's ink the Header set's ForegroundNormal, its Inactive group's in an
+    // inactive window (#232629 light, #fcfcfc dark; `cfg-lightmark` #2828fa active, #fafa28
+    // inactive), the inactive one being the inactive title's colour (kde.md D35); measured only
+    // under schemes with a Header group; K953: a colour icon in its own colours
+    let icon_ink = if active {
+        c.header_foreground
+    } else {
+        c.title_bar_inactive_foreground
+    };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
-            [
-                IconProp::Size(WINDOW_ICON_BOX),
-                IconProp::Color(WINDOW_ICON_MONOCHROME_INK),
-            ],
+            [IconProp::Size(WINDOW_ICON_BOX), IconProp::Color(icon_ink)],
         )
         .build();
     let mut chrome = WindowChrome::new(

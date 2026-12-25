@@ -128,9 +128,15 @@ pub enum RasterRule {
     /// * **Below scale 1, inside the widget.** Every part's fill and pen are
     ///   drawn only inside its widget's device span, `r(s × x)` to
     ///   `r(s × (x + w)) − 1` for a widget at `x`, `w` wide, `r(v)` being
-    ///   `floor(v + 0.5)` (K409: 894 of 896, exact halves up in 252 of 254, the misses a
-    ///   tie at 0.7 not settled; K413: every drawn row of a combo box inside
-    ///   it), so a line on a device row outside it is not drawn (K416, K417).
+    ///   `floor(v + 0.5)` (K409: 894 of 896, exact halves up in 252 of 254;
+    ///   K413: every drawn row of a combo box inside it), so a line on a
+    ///   device row outside it is not drawn (K416, K417, K718). At 0.7, where
+    ///   `0.7 × (x + w)` is a decimal half, the far edge is not stated: of
+    ///   seven such readings K409's x 12, w 13 ends a row short, while its
+    ///   five others (x 13, w 12, the same sum, among them) and K718's
+    ///   y 53, h 22 do not, so no rule of `x + w` fits, and the fused
+    ///   `fma(0.7, w, 0.7 × x)` in `f64`, which fits K409's six, misses
+    ///   K718's.
     /// * **At scale 1 and above**, an aliased pen of one logical pixel on the
     ///   logical row `Y`, from column `x0` to column `x1`, covers the device
     ///   pixels whose centre lies inside the half-open box `(s (x0 − 1/2),
@@ -274,11 +280,12 @@ pub enum HeaderLinePlacement {
     ///   left the outer line always and the inner one only where the
     ///   fraction of `s × c` is below 1/2, the column left of the clip
     ///   otherwise (K454, 14 of 14 at 1 to 0.5, with the header at window
-    ///   x 10 and 13). The bottom line covers the device row `floor(s × y)`,
-    ///   `y` the header's last logical row, at alpha about `s` (K152-cont:
-    ///   rows 21 and 14 of a header 30 high at 0.75 and 0.5). K1086 confirms
-    ///   it at 0.9, 0.8 and 0.75 (72 of 72 left to right at each), right to
-    ///   left `x` being the section's left column + 1.
+    ///   x 10 and 13); K1086 confirms this separator rule at 0.9, 0.8 and
+    ///   0.75 (72 of 72 left to right at each), right to left `x` being the
+    ///   section's left column + 1. The bottom line covers the device row
+    ///   `floor(s × y)`, `y` the header's last logical row, at alpha about
+    ///   `s` (K152-cont: rows 21 and 14 of a header 30 high at 0.75 and
+    ///   0.5).
     /// * **The sections' places** (K1085, probe Q48, at 1, 0.9, 0.8 and
     ///   0.75, both directions): every section on whole logical pixels, the
     ///   same at every scale; a section sized to its contents takes its
@@ -391,9 +398,13 @@ impl PopupPlacement {
     /// pixels at the scale `scale`: `r(r(scale × size) / scale)` under
     /// [`GlobalRounded`](Self::GlobalRounded) (K408, K410). The scale is
     /// taken as the decimal number it is written as (0.8, not the 0.800000012
-    /// an `f32` holds), as Qt holds it, so a tie rounds as Qt's does (312 at
-    /// 0.8: 250 device pixels, 312.5, laid 313). `None` where `scale` is not
-    /// a positive finite number or `size` is not finite.
+    /// an `f32` holds), which K410's one tie needs: 312 at 0.8, 250 device
+    /// pixels, 312.5, laid 313. The device size is
+    /// [`device_size`](Self::device_size)'s, the product in `f64` rounded
+    /// half up, as Qt rounds it (kde-more.md K1096: 0.7 × 165 gives 115);
+    /// Qt's logical read-back is this size (K1098). `None` where `scale`
+    /// is not a positive finite number of at most 1 (above 1 nothing was
+    /// measured), or `size` is not finite.
     #[must_use]
     pub fn laid_size(self, scale: f32, size: f32) -> Option<f32> {
         let device = self.device_size(scale, size)?;
@@ -406,11 +417,18 @@ impl PopupPlacement {
     /// The device size, on one axis, of a popup asked `size` logical pixels
     /// at the scale `scale`: `r(scale × size)` under
     /// [`GlobalRounded`](Self::GlobalRounded) (K408, K410), the scale taken
-    /// as [`laid_size`](Self::laid_size) takes it. `None` where `scale` is
-    /// not a positive finite number or `size` is not finite.
+    /// as [`laid_size`](Self::laid_size) takes it, the product taken in
+    /// `f64` (the scale the `f64` nearest its decimal) and rounded half up,
+    /// as Qt does (kde-more.md K1096, K1097: 3588 of 3588 half-pixel
+    /// products at 0.7 to 0.95). So a decimal product of a half pixel whose
+    /// `f64` product falls just below it rounds down (0.7 × 165 = 115.5,
+    /// 115.4999… in `f64`: 115), one that is a half in `f64` too rounds up
+    /// (0.75 × 42 = 31.5: 32). `None` where `scale` is not a positive finite
+    /// number of at most 1 (above 1 nothing was measured), or `size` is not
+    /// finite.
     #[must_use]
     pub fn device_size(self, scale: f32, size: f32) -> Option<f32> {
-        if !size.is_finite() {
+        if !size.is_finite() || scale > 1.0 {
             return None;
         }
         let scale = decimal_scale(scale)?;

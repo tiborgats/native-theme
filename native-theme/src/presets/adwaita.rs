@@ -183,7 +183,7 @@ use crate::widgets::{
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SwitchWidget, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
 use crate::window::WindowChrome;
 
@@ -225,7 +225,6 @@ struct SchemeColors {
     hover_layer: Color,
     frame: Color,
     row_hover: Color,
-    list_alternate_row: Color,
     placeholder: Color,
     menu_hover: Color,
     popover_background: Color,
@@ -366,8 +365,6 @@ const LIGHT: SchemeColors = SchemeColors {
     frame: srgb8(0xd5d5_d5ff),
     // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
     row_hover: srgb8(0xebeb_edff),
-    // `list.alternate_row_background`: 0.7.2 adwaita.toml (uncited)
-    list_alternate_row: srgb8(0xf5f5_f5ff),
     // `input.placeholder_color`: 0.7.2 adwaita.toml (uncited)
     placeholder: srgb8(0x9295_95ff),
     // `menu.hover_background`: 0.7.2 adwaita.toml (uncited)
@@ -520,8 +517,6 @@ const DARK: SchemeColors = SchemeColors {
     frame: srgb8(0x4a4a_4eff),
     // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
     row_hover: srgb8(0x3030_34ff),
-    // `list.alternate_row_background`: 0.7.2 adwaita.toml (uncited)
-    list_alternate_row: srgb8(0x2a2a_2eff),
     // `input.placeholder_color`: 0.7.2 adwaita.toml (uncited)
     placeholder: srgb8(0x8b8b_8bff),
     // `menu.hover_background`: 0.7.2 adwaita.toml (uncited)
@@ -1153,7 +1148,12 @@ const TAB_MIN_HEIGHT: f32 = 37.0;
 // `tab.bar` padding left and right: gnome-black-box.md GN-80: the first tab's box 8 from the bar's
 // leading edge and, the tabs expanded, the last one's 8 from its trailing edge, both directions,
 // light and dark: 4 of the bar's own and 4 of the tab's margin, which the model states as the
-// bar's room (its `item_gap` is the space between the tabs' boxes, two margins)
+// bar's room (its `item_gap` is the space between the tabs' boxes, two margins). The 8 gives the
+// pixels of 4 + 4 in every case GN-46, GN-77 and GN-80 read: the first tab's box 8 from the
+// leading edge, the last one's end 8 from the trailing edge, the tabs 8 apart; nothing is drawn in
+// a tab's margin (GN-46: the hover fill, the selected line and the hovered line each the tab's
+// box's width); and with the scroll buttons no padding is laid at an end (GN-77's dumps: the first
+// and the last tab shown 1 under the buttons, `TabLayout::GtkNotebook`)
 const TAB_BAR_PADDING_HORIZONTAL: f32 = 8.0;
 
 /// The hovered or pressed unselected tab's line along its bottom, as a part of the window text.
@@ -1161,6 +1161,16 @@ const TAB_BAR_PADDING_HORIZONTAL: f32 = 8.0;
 // text at 15 % (#0000061f / #ffffff26, translucent), over the hover fill; the pixels need the
 // translucency (GN-78: #cfcfd1 over the hover fill where the same line is #dcdcdd over the window)
 const TAB_HOVER_LINE_ALPHA: f32 = 0.15;
+
+/// The tab bar's line under its tabs, as a part of the window text.
+// `tab.bar` stroke, bottom side: gnome-black-box.md GN-46 and GN-78: the notebook's header draws a
+// 1 px bottom border, #0000061f light, #ffffff26 dark (the window text at 15 %, translucent), on
+// its last row, before the tabs
+const TAB_BAR_LINE_ALPHA: f32 = 0.15;
+
+/// The tab bar's line's width.
+// `tab.bar` stroke, bottom side width: gnome-black-box.md GN-46 and GN-78: a 1 px border
+const TAB_BAR_LINE_WIDTH: f32 = 1.0;
 
 /// A scroll button's width at an end of an overflowing tab bar.
 // `tab.scroll_button` width: gnome-black-box.md GN-77: one 32 x 37 arrow at each end, the bar's
@@ -2537,7 +2547,7 @@ fn radio(
 /// The list or table view: the window's background (0.7.2's
 /// `list.background_color` where unstated, `resolve_safety_nets`) in the
 /// default frame and corners (`resolve_border_inheritance`); rows padded
-/// (spec §5, `L4`) with the alternate row's fill; the highlight's hovered and
+/// (spec §5, `L4`), an alternate row with no fill of its own (GN-49); the highlight's hovered and
 /// selected fills (0.7.2: `list.selection_background` and
 /// `selection_text_color` are the selection's where unstated); the window's
 /// text, which a hovered row keeps (`list.hover_text_color`), the selection's
@@ -2567,7 +2577,11 @@ fn list(
             LIST_ROW_PADDING_VERTICAL,
             LIST_ROW_PADDING_HORIZONTAL,
         ))])
-        .rule(alternate, [fill(c.list_alternate_row)])
+        // `list.alternate_row_background`: gnome-black-box.md GN-49, read again from its dumps
+        // (`columnview__rest` and `listbox_plain__rest`, light and dark, both runs): no row of a
+        // `GtkColumnView` or a `GtkListBox` has a fill but the selected one's, the accent at 25 %
+        // over the view; no stripe (0.7.2's #f5f5f5 / #2a2a2e had no source)
+        .rule(alternate, [PartProp::Fill(Paint::None)])
         .build();
     let highlight = RuleBuilder::new(PartStyle::default())
         .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
@@ -3082,9 +3096,10 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
     )
 }
 
-/// The tab bar: the bar and the tabs in the window's background (0.7.2:
-/// `tab.bar_background` and `tab.background_color` are
-/// `defaults.background_color` where unstated), a tab of a least height and
+/// The tab bar: the bar in the window's background (0.7.2:
+/// `tab.bar_background` is `defaults.background_color` where unstated), its
+/// line under the tabs, laid as GTK's notebook (GN-46, GN-77, GN-78), a tab
+/// with no fill at rest, a tab of a least height and
 /// no least width (GTK's tab has none, platform-facts.md §2.11), padded, no
 /// outline, selected or not, its hover fill, the selected tab's own fill
 /// (`tab.active_background`); the window's text, which a hovered and a
@@ -3097,14 +3112,20 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         .base(roles.window.background.map(fill))
         // `tab.bar` padding above and below: gnome-black-box.md, "Read again from the dumps"
         // (GN-46): the tabs from the bar's top to its bottom
-        .base([PartProp::Padding(Edges::symmetric(
-            0.0,
-            TAB_BAR_PADDING_HORIZONTAL,
-        ))])
+        .base([
+            PartProp::Padding(Edges::symmetric(0.0, TAB_BAR_PADDING_HORIZONTAL)),
+            bottom_line(
+                TAB_BAR_LINE_WIDTH,
+                layer_of(c.row_foreground, TAB_BAR_LINE_ALPHA),
+            ),
+        ])
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.background.map(fill))
         .base([
+            // `tab.background_color`: gnome-black-box.md GN-46 and GN-78: no fill node for a tab
+            // at rest, the bar's line showing under it (#dcdcdd light on the tab's last row);
+            // 0.7.2's `defaults.background_color` had no source
+            PartProp::Fill(Paint::None),
             // `tab.min_width` unstated: platform-facts.md (§2.11): Adwaita CSS states none;
             // gnome-black-box.md, "Read again from the dumps" (GN-46): a tab with a 31 px label
             // 55 wide, its label and padding (0.7.2's 64 had no source)
@@ -3188,10 +3209,13 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         Some(TAB_INDICATOR_SIDE),
         None,
     );
+    // `tab.layout`: gnome-black-box.md GN-46, GN-77 to GN-80: GTK's notebook, its line under the
+    // tabs, one scroll button at each end, no menu button
+    tabs.layout = Some(TabLayout::GtkNotebook);
     // `tab.scroll_button`: gnome-black-box.md GN-77 (a scrollable GtkNotebook of 12 tabs, light and
     // dark, both directions): 32 wide, the bar's full height; no fill at rest or at the strip's end
     // (insensitive); hovered a fill over its whole box, square, the window text at 7 %, pressed at
-    // 16 %. Where the two stand (one at each end, `layout`) is not stated: no `TabLayout` says it
+    // 16 %; one at each end (`layout`)
     let hovered = RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED);
     let pressed = RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED);
     tabs.scroll_button = RuleBuilder::new(PartStyle::default())

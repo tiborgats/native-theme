@@ -953,7 +953,9 @@ pub struct ListWidget {
     /// entry for each
     /// display scale, edge of the row ([`RowEdge`]) and share of the device
     /// row the selected row covers that a source states, each entry the
-    /// colour read there, with no blend between two shares. The same entry
+    /// colour read there or, under a palette other than the read ones, the
+    /// colour computed from the share read there (kde-more.md K1069), with
+    /// no blend between two shares. The same entry
     /// holds whether the neighbour is selected or not and whether it is
     /// hovered. At a scale, edge or share no entry names, and for a selected
     /// row that is not an alternate one, a connector draws that device row

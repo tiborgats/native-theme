@@ -124,10 +124,16 @@ pub enum InputInteraction {
     ///   connector's number field takes the separator from the application,
     ///   and where none is given it accepts none (the documented Rust parse,
     ///   as under `None`).
+    /// * **Tab into the field selects all its text** (K957: a `QLineEdit`
+    ///   "abc" in a `QDialog`, reached by Tab; the Space typed next replaced
+    ///   the whole text, light, scale 1, both directions, offscreen and
+    ///   Xvfb).
     ///
     /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
     /// Not measured: a text field's or a text area's Escape at other scales
-    /// than 1.
+    /// than 1; the selection at other ways into the field (Shift+Tab, a
+    /// click, the dialog's first focus, a mnemonic), in a text area or a
+    /// spin box, and outside a dialog.
     QLineEdit,
 }
 
