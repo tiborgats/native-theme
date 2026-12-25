@@ -361,6 +361,58 @@ fn under_qslider_a_held_rail_leaves_the_knob_unpressed() {
     assert!(held != released, "a held knob is drawn pressed");
 }
 
+/// K920, K1014, K1033: a left press held on the rail moves one page step at the press, the next
+/// 500 ms after it and then one every 50 ms, one a pass, to the end of the range, not stopping
+/// at the pointer, the pointer moved off the slider too; the release stops it.
+#[test]
+fn under_qslider_a_held_rail_repeats_its_page_step_to_the_end() {
+    use egui::PointerButton as B;
+    let at_time = |time: f64, events: Vec<egui::Event>| egui::RawInput {
+        events,
+        time: Some(time),
+        focused: true,
+        ..Default::default()
+    };
+    let button = |at: egui::Pos2, down: bool| {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: B::Primary,
+                pressed: down,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    };
+    let mut rig = Rig::new(breeze(), plain);
+    let rect = rig.run(at_time(1.0, vec![])).rect;
+    // a quarter of the way: the pointer stands at 25, below the value 50
+    let quarter = egui::pos2(rect.left() + 0.25 * rect.width(), rect.center().y);
+    rig.run(at_time(2.0, button(quarter, true)));
+    assert_eq!(rig.value, 40.0, "one page step at the press");
+    rig.run(at_time(2.49, vec![]));
+    assert_eq!(rig.value, 40.0, "nothing before 500 ms");
+    rig.run(at_time(2.501, vec![]));
+    assert_eq!(rig.value, 30.0, "the first repeat at 500 ms");
+    rig.run(at_time(2.54, vec![]));
+    assert_eq!(rig.value, 30.0, "nothing before 50 ms more");
+    rig.run(at_time(2.552, vec![]));
+    assert_eq!(rig.value, 20.0, "past the pointer");
+    let away = egui::pos2(rect.right() + 40.0, rect.bottom() + 40.0);
+    rig.run(at_time(2.603, vec![egui::Event::PointerMoved(away)]));
+    assert_eq!(rig.value, 10.0, "the pointer off the slider");
+    rig.run(at_time(3.0, vec![]));
+    assert_eq!(rig.value, 0.0, "one a pass, however late");
+    rig.run(at_time(3.1, vec![]));
+    assert_eq!(rig.value, 0.0, "kept at the range's end");
+    rig.run(at_time(3.2, button(away, false)));
+    rig.run(at_time(3.2, button(quarter, true)));
+    assert_eq!(rig.value, 10.0, "a press at 25 from 0 steps up");
+    rig.run(at_time(3.3, button(quarter, false)));
+    rig.run(at_time(4.0, vec![]));
+    assert_eq!(rig.value, 10.0, "the release stopped the repeat");
+}
+
 /// K920: a left press on the rail moves one page step towards the pointer and gives the focus;
 /// a left press on the knob moves nothing and drags it from where it was taken; a middle press
 /// puts the knob under the pointer.
@@ -391,7 +443,7 @@ fn under_qslider_a_press_on_the_rail_moves_one_page_step() {
         "the press gives the focus"
     );
     rig.run(idle());
-    assert_eq!(rig.value, 60.0, "the repeat is not drawn");
+    assert_eq!(rig.value, 60.0, "no repeat a pass later");
     rig.run(press(near_end, B::Primary, false));
     // the knob at 60: a press 2 points right of its centre moves nothing, and a drag 10 points
     // on moves its centre 10 points, not under the pointer
