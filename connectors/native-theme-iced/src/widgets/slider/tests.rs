@@ -1193,6 +1193,43 @@ fn a_disabled_slider_answers_nothing_and_is_no_tab_stop() -> TestResult {
     Ok(())
 }
 
+/// A mark's thickness is its `min_size` on the slider's axis, width and
+/// height on screen (`SliderWidget::tick`): kde-breeze's 1 (K130) is the
+/// first for a horizontal slider and the second for a vertical one; with
+/// both stated, 3 wide and 2 high, a horizontal mark is 3 thick and a
+/// vertical one 2.
+#[test]
+fn a_mark_s_thickness_is_its_size_on_the_slider_s_axis() -> TestResult {
+    use native_theme::Orientation as Axis;
+    let r = kde();
+    for (axis, at) in [(Axis::Horizontal, 0), (Axis::Vertical, 1)] {
+        let size = r
+            .slider
+            .tick(StyleQuery::new(WidgetState::NONE).orientation(axis))
+            .min_size;
+        assert_eq!(size.get(at).copied().flatten(), Some(1.0), "{axis:?}");
+        assert_eq!(size.get(1 - at).copied().flatten(), None, "{axis:?}");
+        assert_eq!(slider_look(&r, axis)?.tick_thickness, 1.0, "{axis:?}");
+    }
+    let patch =
+        [Axis::Horizontal, Axis::Vertical]
+            .into_iter()
+            .fold(ThemePatch::new(), |patch, axis| {
+                patch.slider(
+                    SliderRule::new()
+                        .orientation(axis)
+                        .tick(PartPatch::new().min_size([Some(3.0), Some(2.0)])),
+                )
+            });
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (axis, want) in [(Axis::Horizontal, 3.0), (Axis::Vertical, 2.0)] {
+        assert_eq!(slider_look(&r, axis)?.tick_thickness, want, "{axis:?}");
+    }
+    Ok(())
+}
+
 /// Where `slider.disabled_opacity` is below 1, a disabled slider is faded
 /// as one over the window's colour, or over the backdrop it is given; its
 /// handle's fill mixed towards it by the opacity.
