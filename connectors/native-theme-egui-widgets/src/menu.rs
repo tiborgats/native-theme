@@ -254,7 +254,9 @@ impl egui::Widget for Item<'_> {
 /// The submenu stands `menu.submenu_offset[0]` from its menu's edge (`MenuConfig::submenu_gap`,
 /// which egui counts from the menu's frame) and its panel `menu.submenu_offset[1]` below the
 /// item's top: egui lifts it by half its frame's margins, so the response handed over is moved
-/// by the difference. Unstated, egui's own: its 2-point gap, no waits.
+/// by the difference. From right to left it opens on the menu's left, its right edge
+/// `menu.submenu_offset[0]` from the menu's left edge (K775, K913), where egui opens every
+/// submenu on the right. Unstated, egui's own: its 2-point gap on the right, no waits.
 #[must_use = "You should show this submenu with `SubMenu::show`"]
 pub struct SubMenu<'a> {
     row: Row<'a>,
@@ -303,8 +305,15 @@ impl<'a> SubMenu<'a> {
         let mut handed = response.clone();
         if let Some([gap, down]) = r.menu.submenu_offset {
             config = config.submenu_gap(gap);
-            let lift = 0.5 * egui::Frame::menu(ui.style()).total_margin().sum().y;
+            let margin = egui::Frame::menu(ui.style()).total_margin().sum();
+            let lift = 0.5 * margin.y;
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
+            let leftwards = (r.context.direction == Direction::Rtl)
+                .then(|| leftwards(ui, handed.interact_rect, sub, margin.x, gap))
+                .flatten();
+            if let Some(across) = leftwards {
+                handed.interact_rect = handed.interact_rect.translate(egui::vec2(across, 0.0));
+            }
         }
         let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
         // a click and a key that opens a submenu (Right, Left from right to left, and Return)
@@ -367,6 +376,22 @@ impl<'a> SubMenu<'a> {
         }
         (response, inner)
     }
+}
+
+/// How far across the row `row` (its `interact_rect`) handed to egui's `SubMenu` is moved for the
+/// submenu `sub` to open on the menu's left, from right to left: egui lays a submenu only on the
+/// right, its left edge half the menu frame's `margin` across and `gap` right of the row
+/// (`RectAlign::RIGHT_START`, `egui-0.38.0/src/containers/menu.rs`); moved by the row's width,
+/// the margin, twice the gap and the submenu's width as egui laid it in the last pass, its right
+/// edge stands `gap` left of the menu's left edge, as a `QMenu`'s submenu stands over its menu's
+/// left edge from right to left (kde-more.md K775 on X11, K913 under KWin Wayland). `None`, the
+/// row left where it is, before egui has laid the submenu (its first pass, which egui sizes
+/// unseen) and where that place would leave the window, as egui then puts the submenu where it
+/// fits (a menu at the screen's edge, not measured).
+fn leftwards(ui: &egui::Ui, row: egui::Rect, sub: egui::Id, margin: f32, gap: f32) -> Option<f32> {
+    let width = ui.ctx().memory(|m| m.area_rect(sub))?.width();
+    let left = row.left() - 0.5 * margin - gap - width;
+    (left >= ui.ctx().content_rect().left()).then(|| -(row.width() + margin + 2.0 * gap + width))
 }
 
 /// The place egui lays the submenu `sub` of the row `handed` at, before it rounds it, read before
