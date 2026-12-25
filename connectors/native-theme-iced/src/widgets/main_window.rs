@@ -157,10 +157,21 @@ where
     }
 }
 
+/// The tools area's line `r` states, its width and colour, where
+/// `window.tools_area_placement` states one: the line a Qt `QDialog`
+/// also draws on its row 0 (K950).
+///
+/// # Errors
+///
+/// [`Unmapped`] as [`MainWindow::new`].
+pub(super) fn tools_line(r: &ResolvedTheme) -> Mapped<Option<(f32, Color)>> {
+    Ok(tools_look(r)?.and_then(|look| look.line))
+}
+
 /// The line `width` wide on the logical row `row` of a window at `bounds`:
 /// above scale 1 on the device rows of rule R ([`rule_r`]), else on the row
 /// as it is.
-fn line_at(bounds: Rectangle, row: f32, width: f32) -> Option<Rectangle> {
+pub(super) fn line_at(bounds: Rectangle, row: f32, width: f32) -> Option<Rectangle> {
     let scale = crate::scale::current();
     let y = bounds.y + row;
     let (y, height) = if scale > 1.0 {

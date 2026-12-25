@@ -755,7 +755,11 @@ let controls: Column<'_, Message> = column![
   content covers), or row 0 with neither; above scale 1 on rule R's device
   rows (at 2, under a menu bar 30 high, rows 59 and 60). kde-breeze's tool
   bar and menu bar draw no line of their own, so a tool bar outside the
-  window's top shows none. Elsewhere it is a column of its parts.
+  window's top shows none. Elsewhere it is a column of its parts. Under
+  that placement a `widgets::Dialog` whose theme states
+  `dialog.interaction` `QDialog` draws the same line on its panel's row 0,
+  as Qt's `QDialog` does (K950); kde-breeze's dialog is Kirigami's and draws
+  none.
 - `widgets::TextLine` — one line of text in a text style of the theme: the
   label of a button, a tab, a segment, a row or a table's header, in the
   text colour round it unless `color` sets one, ending in "…" where it lacks

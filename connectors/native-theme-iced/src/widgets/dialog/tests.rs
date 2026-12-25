@@ -1780,6 +1780,30 @@ fn kirigamis_arrows_go_by_the_footers_sides() -> TestResult {
     Ok(())
 }
 
+/// Under `QDialog`, with the tools area's line stated
+/// (`window.tools_area_placement` `QtMainWindow`), the panel's row 0 is
+/// that line, #b9bbbd light (K950), and its row 1 is not; under
+/// kde-breeze's Kirigami dialog, and under `QDialog` with no placement,
+/// row 0 is the panel's own.
+#[test]
+fn a_qdialog_draws_the_tools_areas_line_on_its_row_0() -> TestResult {
+    let mut unplaced = qdialog();
+    unplaced.window.tools_area_placement = None;
+    for (what, r, drawn) in [
+        ("QDialog", qdialog(), true),
+        ("Kirigami", kde(), false),
+        ("no placement", unplaced, false),
+    ] {
+        let line = [0xb9, 0xbb, 0xbd];
+        let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 80.0)))?;
+        let at = panel(&mut stage)?;
+        let x = at.x + at.width / 2.0;
+        assert_eq!(stage.px(x, at.y) == line, drawn, "{what}: row 0");
+        assert_ne!(stage.px(x, at.y + 1.0), line, "{what}: row 1");
+    }
+    Ok(())
+}
+
 /// From right to left under `QDialog` the footer is mirrored, the accepting
 /// button at the right, and Tab still goes from it to the rejecting one
 /// (K959).

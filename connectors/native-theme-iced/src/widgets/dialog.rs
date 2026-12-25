@@ -80,6 +80,11 @@ pub(crate) struct DialogLook {
     title_half_up: bool,
     /// The keys and the focus the theme states (`dialog.interaction`).
     rule: Option<DialogInteraction>,
+    /// The line a Qt Widgets `QDialog` draws on its row 0, as a
+    /// `QMainWindow` its tools area's (kde-more.md K950): its width and
+    /// colour, where the theme states `QDialog` and the tools area's line
+    /// (`window.tools_area_placement` `QtMainWindow`).
+    top_line: Option<(f32, Color)>,
 }
 
 impl DialogLook {
@@ -288,6 +293,11 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         ),
         title_half_up: title_half_up(r),
         rule: d.interaction,
+        top_line: if d.interaction == Some(DialogInteraction::QDialog) {
+            super::main_window::tools_line(r)?
+        } else {
+            None
+        },
     })
 }
 
@@ -334,7 +344,12 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// the close button stands half the header's room left below its top;
 /// where the theme states Kirigami's title placement
 /// (`dialog.title_placement`), on a whole pixel, the odd one above it, as
-/// Kirigami's (K269 (4)).
+/// Kirigami's (K269 (4)). Where the theme states `dialog.interaction`
+/// `QDialog` and the tools area's line (`window.tools_area_placement`
+/// `QtMainWindow`), the panel draws that line on its row 0 under its parts,
+/// as Qt's `QDialog` does (kde-more.md K950), on the device rows a
+/// [`super::MainWindow`] with no bars draws it on, which K950 did not
+/// measure above scale 1.
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
@@ -1556,6 +1571,14 @@ where
                         });
                     } else {
                         paint_part(renderer, bounds, &self.look.panel);
+                    }
+                    // A `QDialog`'s own paint: the line on its row 0, under
+                    // its children (K950).
+                    if let Some((width, color)) = self.look.top_line
+                        && let Some(line) = super::main_window::line_at(bounds, 0.0, width)
+                        && let Some(line) = line.intersection(&bounds)
+                    {
+                        fill(renderer, line, color);
                     }
                     let style = renderer::Style {
                         text_color: ink(self.look.panel.text.unwrap_or(style.text_color)),
