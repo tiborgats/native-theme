@@ -69,6 +69,12 @@ impl<T> Skip for Option<T> {
     }
 }
 
+impl<T: Skip, const N: usize> Skip for [T; N] {
+    fn skip(&self) -> bool {
+        self.iter().all(Skip::skip)
+    }
+}
+
 impl<T> Skip for Vec<T> {
     fn skip(&self) -> bool {
         self.is_empty()
@@ -1367,7 +1373,7 @@ ruled_widget! {
     }
     InputWidget {
         origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction,
-        caret_typing;
+        caret_typing, password_mask, password_reveal_ms;
         field, text, placeholder, helper_text, step_arrow
     }
     CheckboxWidget {
@@ -1397,15 +1403,14 @@ ruled_widget! {
         track, thumb
     }
     TabWidget {
-        origin, item_gap, indicator_side, active_outward_corner_radius,
-        document_line_one_device_pixel, interaction;
-        bar, tab, label, indicator, close_button, close_icon
+        origin, item_gap, indicator_side, active_outward_corner_radius, layout, interaction;
+        bar, tab, label, indicator, close_button, close_icon, scroll_button, scroll_arrow
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
         arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
         trailing_padding_without_shortcuts, width_columns;
-        panel, item, item_label, shortcut, icon, submenu_arrow, separator
+        panel, item, item_label, shortcut, icon, submenu_arrow, separator, scroller
     }
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
@@ -1414,15 +1419,17 @@ ruled_widget! {
         grid_line_after_last_column, rows_end_at_last_column, selected_edge_fills,
         header_line_placement, interaction;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
-        item_icon, header_rest, item_focus
+        item_icon, header_rest, item_focus, item_check, drop_indicator
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction;
         container, item, item_label, item_icon, section_header, item_focus
     }
     ToolbarWidget {
-        origin, item_gap, button_takes_focus, button_label_spaces, item_centring;
-        bar, button, button_label, button_icon, separator
+        origin, item_gap, button_takes_focus, button_label_spaces, item_centring, layout,
+        menu_arrow_room;
+        bar, button, button_label, button_icon, separator, handle, extension_button,
+        extension_arrow
     }
     ComboBoxWidget {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,

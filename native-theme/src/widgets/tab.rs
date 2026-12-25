@@ -53,6 +53,60 @@ pub enum TabInteraction {
     QTabBar,
 }
 
+/// How a tab bar lays its line and the tabs that do not fit
+/// ([`TabWidget::layout`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TabLayout {
+    /// Qt's `QTabBar`, alone or in the `QTabWidget` that holds it over its
+    /// pages, as KDE runs it (Qt 6.12.1, Breeze 6.8.4). The line is the
+    /// bottom side of the `bar`'s stroke; the connector says whether its bar
+    /// stands over its pages.
+    ///
+    /// * **Over its pages** (a `QTabWidget`): the line lies in the row under
+    ///   the tabs, and the bar is as high as its tabs and the line (kde-more.md
+    ///   K249).
+    ///   * **Framed** ([`TabVariant::Standard`]): the line is as thick as the
+    ///     bar's stroke states, in logical pixels (K813), and the first tab
+    ///     stands 1 in, the bar's padding (K814).
+    ///   * **Document mode** ([`TabVariant::Document`]): the line is one
+    ///     device pixel at every scale, from the bar's leading edge to its
+    ///     end (K813, K814).
+    /// * **Alone** (a `QTabBar` with no pages under it): the bar is as high as
+    ///   its tabs, and its first tab stands at its leading edge, the bar's
+    ///   padding not laid (the framed inset is the tab widget's, K814; K249:
+    ///   0 at 1, 1.25 and 2). The line lies on the bar's last device row, one
+    ///   device pixel at every scale in one colour, drawn before the tabs, so
+    ///   an unselected tab's fill covers it, a translucent hover fill shows it
+    ///   through, and the selected tab covers it; it shows beside the tabs
+    ///   (K249: rows 29 at 1, 37 at 1.25, 59 at 2). Below scale 1 it is
+    ///   aliased and clipped to the bar's device rows, the unselected tabs'
+    ///   antialiased fills ending a thousandth of a pixel above the bar's
+    ///   bottom (K440).
+    /// * **The overflow**: tabs that do not fit are not elided. Two scroll
+    ///   buttons ([`scroll_button`](TabWidget::scroll_button)) stand at the
+    ///   bar's trailing end, the left end from right to left, the bar's full
+    ///   height, the second overlapping the first by 1, opaque over the tabs
+    ///   under them; the button at an end of the strip is disabled. The line's
+    ///   row stays drawn under them, at 1.25 its second blended row alone
+    ///   (K815, read on a framed tab widget's bar). Each button's
+    ///   [`scroll_arrow`](TabWidget::scroll_arrow) points the way it scrolls,
+    ///   its apex 11 from the button's left edge pointing right and 5 from it
+    ///   pointing left, on the tabs' middle row, mirrored from right to left
+    ///   (K815: an open chevron, a pixel-exact fit at 1.25 and 2).
+    ///
+    /// Not measured: a bar alone's line in the dark scheme above scale 1, a
+    /// tab widget's bar below scale 1, a bar alone's overflow, the scroll
+    /// buttons' hover and press, and what a press on one scrolls.
+    QTabBar,
+}
+
 /// A tab bar and its tabs. The current tab is queried with `SELECTED`; its
 /// indicator is `indicator(SELECTED)`, whose thickness is an exact height
 /// (`min_size[1]` equal to `max_size[1]`). At rest the indicator is unstated,
@@ -89,15 +143,9 @@ pub struct TabWidget {
     /// which spread its fill into the bar's edge; `None` where the
     /// platform's selected tab does not curve out.
     pub active_outward_corner_radius: Option<f32>,
-    /// Whether the line a document bar ([`TabVariant::Document`]) stands on,
-    /// the bottom side of its `bar`'s stroke, is one device pixel thick at
-    /// every display scale whatever its stated width (`true`), or is as
-    /// thick as stated, in logical pixels (`false`); `None` where no source
-    /// states it (the toolkit's own line). Where it is stated, the line, the
-    /// framed bar's too, lies under the tabs, in the bar's last row below
-    /// their height, not across the tabs' own last row: the bar is as high as
-    /// its tabs and the line, the tabs standing on it.
-    pub document_line_one_device_pixel: Option<bool>,
+    /// How the bar lays its line, over its pages or alone, and the tabs that
+    /// do not fit; `None` where no source states it (the toolkit's own).
+    pub layout: Option<TabLayout>,
     /// How the bar answers the keyboard and the pointer: which keys and
     /// which turns of the wheel choose a tab, and where the focus stands;
     /// `None` where no source states it (the
@@ -116,6 +164,8 @@ pub struct TabWidget {
     pub(crate) indicator: PartRules<TabMatcher>,
     pub(crate) close_button: PartRules<TabMatcher>,
     pub(crate) close_icon: IconRules<TabMatcher>,
+    pub(crate) scroll_button: PartRules<TabMatcher>,
+    pub(crate) scroll_arrow: IconRules<TabMatcher>,
     /// Where the preset derives a tab's padding above and below its label
     /// from the tab's height, which comes from the label's face (its font
     /// height), and the label's text line: that height and the width the
@@ -145,6 +195,10 @@ pub struct TabParts {
     pub close_button: PartStyle,
     /// The close button's icon.
     pub close_icon: IconStyle,
+    /// A button that scrolls a strip of tabs that do not fit.
+    pub scroll_button: PartStyle,
+    /// The arrow in a scroll button.
+    pub scroll_arrow: IconStyle,
 }
 
 impl TabWidget {
@@ -170,7 +224,7 @@ impl TabWidget {
             item_gap,
             indicator_side,
             active_outward_corner_radius,
-            document_line_one_device_pixel: None,
+            layout: None,
             interaction: None,
             bar,
             tab,
@@ -178,6 +232,8 @@ impl TabWidget {
             indicator,
             close_button,
             close_icon,
+            scroll_button: unstated_part(),
+            scroll_arrow: unstated_icon(),
             padding_from_height: None,
         }
     }
@@ -241,6 +297,23 @@ impl TabWidget {
         self.close_icon.eval(&query.into())
     }
 
+    /// The style for `query` of a scroll button, one of the two at the end of
+    /// a strip of tabs that do not fit ([`TabLayout`]'s overflow): its box
+    /// (`min_size[0]` and `max_size[0]` its width) and its fill; its height
+    /// is the bar's. The button at an end of the strip is asked with
+    /// `DISABLED`.
+    #[must_use]
+    pub fn scroll_button(&self, query: impl Into<TabQuery>) -> PartStyle {
+        self.scroll_button.eval(&query.into())
+    }
+
+    /// The style for `query` of the arrow in a scroll button, asked with the
+    /// button's flags.
+    #[must_use]
+    pub fn scroll_arrow(&self, query: impl Into<TabQuery>) -> IconStyle {
+        self.scroll_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<TabQuery>) -> TabParts {
@@ -252,6 +325,8 @@ impl TabWidget {
             indicator: self.indicator.eval(&query),
             close_button: self.close_button.eval(&query),
             close_icon: self.close_icon.eval(&query),
+            scroll_button: self.scroll_button.eval(&query),
+            scroll_arrow: self.scroll_arrow.eval(&query),
         }
     }
 
@@ -265,6 +340,8 @@ impl TabWidget {
             ("tab.indicator", self.indicator.dead_rules()),
             ("tab.close_button", self.close_button.dead_rules()),
             ("tab.close_icon", self.close_icon.dead_rules()),
+            ("tab.scroll_button", self.scroll_button.dead_rules()),
+            ("tab.scroll_arrow", self.scroll_arrow.dead_rules()),
         ]
     }
 }

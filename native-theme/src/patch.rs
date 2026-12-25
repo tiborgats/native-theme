@@ -51,7 +51,7 @@ use super::widgets::{
 };
 use super::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
-    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
+    SlideFill, SliderInteraction, TabInteraction, TabLayout, ToolbarLayout, TooltipDismissal,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -412,6 +412,7 @@ macro_rules! widget_patch {
     (
         static $widget:ident : $Widget:ident, $Patch:ident {
             parts { $( $part:ident : $PartPatch:ident ),* $(,)? }
+            $( levels { $( $level:ident : [$LevelPatch:ident; $count:literal] ),* $(,)? } )?
             set { $( $set:ident : $set_ty:ty => $set_check:ident ),* $(,)? }
             opt { $( $opt:ident : $opt_ty:ty => $opt_check:ident ),* $(,)? }
         }
@@ -434,6 +435,12 @@ macro_rules! widget_patch {
                     #[doc = concat!("The properties of `", stringify!($part), "`.")]
                     $part: all $PartPatch,
                 )*
+                $($(
+                    #[doc = concat!(
+                        "The properties of each of `", stringify!($level), "`, in order."
+                    )]
+                    $level: all [$LevelPatch; $count],
+                )*)?
             }
         }
 
@@ -451,6 +458,11 @@ macro_rules! widget_patch {
                     }
                 )*
                 $( self.$part.check(&format!("{path}.{}", stringify!($part)))?; )*
+                $($(
+                    for (index, level) in self.$level.iter().enumerate() {
+                        level.check(&format!("{path}.{}[{index}]", stringify!($level)))?;
+                    }
+                )*)?
                 Ok(())
             }
 
@@ -469,12 +481,20 @@ macro_rules! widget_patch {
                         widget.$part.apply(&prop);
                     }
                 )*
+                $($(
+                    for (style, level) in widget.$level.iter_mut().zip(&self.$level) {
+                        for prop in level.to_props().filter(Finite::all_finite) {
+                            style.apply(&prop);
+                        }
+                    }
+                )*)?
             }
         }
 
         impl RescaledWidget for $Widget {
             fn rescale(&mut self, _rescale: &Rescale) {
                 $( _rescale.style(&mut self.$part); )*
+                $($( for style in &mut self.$level { _rescale.style(style); } )*)?
             }
         }
     };
@@ -1214,6 +1234,8 @@ widget_patch! {
             wheel_steps: bool => none,
             interaction: InputInteraction => none,
             caret_typing: CaretTyping => none,
+            password_mask: char => none,
+            password_reveal_ms: u32 => none,
         }
     }
 }
@@ -1306,13 +1328,15 @@ widget_patch! {
             indicator: PartPatch,
             close_button: PartPatch,
             close_icon: IconPatch,
+            scroll_button: PartPatch,
+            scroll_arrow: IconPatch,
         }
         set {}
         opt {
             item_gap: f32 => size,
             indicator_side: TabIndicatorSide => none,
             active_outward_corner_radius: f32 => size,
-            document_line_one_device_pixel: bool => none,
+            layout: TabLayout => none,
             interaction: TabInteraction => none,
         }
     }
@@ -1328,6 +1352,7 @@ widget_patch! {
             icon: IconPatch,
             submenu_arrow: IconPatch,
             separator: PartPatch,
+            scroller: PartPatch,
         }
         fixed { section_label: TextPatch }
         set { icon_text_gap: f32 => size }
@@ -1370,6 +1395,8 @@ widget_patch! {
             item_icon: IconPatch,
             header_rest: PartPatch,
             item_focus: PartPatch,
+            item_check: PartPatch,
+            drop_indicator: PartPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1423,6 +1450,9 @@ widget_patch! {
             button_label: TextPatch,
             button_icon: IconPatch,
             separator: PartPatch,
+            handle: PartPatch,
+            extension_button: PartPatch,
+            extension_arrow: IconPatch,
         }
         set {}
         opt {
@@ -1430,6 +1460,8 @@ widget_patch! {
             button_takes_focus: bool => none,
             button_label_spaces: f32 => size,
             item_centring: WholePixelCentring => none,
+            layout: ToolbarLayout => none,
+            menu_arrow_room: f32 => size,
         }
     }
 }
@@ -1589,7 +1621,14 @@ widget_patch! {
             number: TextPatch,
             quote: PartPatch,
             quote_label: TextPatch,
+            rule: PartPatch,
+            table: PartPatch,
+            table_cell: PartPatch,
+            table_header: TextPatch,
+            link: TextPatch,
+            task_box: PartPatch,
         }
+        levels { headings: [TextPatch; 6] }
         set {}
         opt {
             number_align: TitleAlign => none,
@@ -1893,6 +1932,9 @@ macro_rules! finite_without_numbers {
 finite_without_numbers!(
     bool,
     u32,
+    char,
+    TabLayout,
+    ToolbarLayout,
     TooltipCharTime,
     TabIndicatorSide,
     ArrowSide,

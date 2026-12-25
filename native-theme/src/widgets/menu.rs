@@ -69,6 +69,10 @@ pub enum MenuInteraction {
     /// and
     /// [`LayoutMetrics::context_menu_dismissal`](crate::LayoutMetrics::context_menu_dismissal)'s.
     ///
+    /// A menu taller than the screen is cut to the screen and scrolls by its
+    /// [`scroller`](MenuWidget::scroller)s (K823, probe Q37: Qt's
+    /// `SH_Menu_Scrollable`). Their place, look and step are not measured.
+    ///
     /// Not measured: a native menu bar.
     QMenu,
 }
@@ -206,6 +210,7 @@ pub struct MenuWidget {
     pub(crate) icon: IconRules,
     pub(crate) submenu_arrow: IconRules,
     pub(crate) separator: PartRules,
+    pub(crate) scroller: PartRules,
 }
 
 /// The parts of a menu for one query.
@@ -226,6 +231,8 @@ pub struct MenuParts {
     pub submenu_arrow: IconStyle,
     /// The line between groups of items.
     pub separator: PartStyle,
+    /// A scroller of a menu taller than the screen.
+    pub scroller: PartStyle,
 }
 
 impl MenuWidget {
@@ -268,6 +275,7 @@ impl MenuWidget {
             icon,
             submenu_arrow,
             separator,
+            scroller: unstated_part(),
         }
     }
 
@@ -335,6 +343,15 @@ impl MenuWidget {
         self.separator.eval(&query.into())
     }
 
+    /// The style for `query` of a scroller: a menu taller than the screen is
+    /// cut to it and scrolled by scrollers at its two ends. Its box
+    /// (`min_size[1]` and `max_size[1]` its height) and, where stated, its
+    /// look.
+    #[must_use]
+    pub fn scroller(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.scroller.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> MenuParts {
@@ -347,6 +364,7 @@ impl MenuWidget {
             icon: self.icon.eval(&query),
             submenu_arrow: self.submenu_arrow.eval(&query),
             separator: self.separator.eval(&query),
+            scroller: self.scroller.eval(&query),
         }
     }
 
@@ -361,6 +379,7 @@ impl MenuWidget {
             ("menu.icon", self.icon.dead_rules()),
             ("menu.submenu_arrow", self.submenu_arrow.dead_rules()),
             ("menu.separator", self.separator.dead_rules()),
+            ("menu.scroller", self.scroller.dead_rules()),
         ]
     }
 }

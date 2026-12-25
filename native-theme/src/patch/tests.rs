@@ -1861,11 +1861,47 @@ a_patch_states! {
 }
 
 a_patch_states! {
-    /// `tab.document_line_one_device_pixel` (K813): the tabs' gap alone states no line.
-    a_patch_states_the_tab_document_line:
-    tab.document_line_one_device_pixel = true;
+    /// `tab.layout` (K249, K813, K815): the tabs' gap alone states no layout.
+    a_patch_states_the_tab_layout:
+    tab.layout = crate::widgets::TabLayout::QTabBar;
     widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().document_line_one_device_pixel(true)))
+    widgets(WidgetPatchMap::new().tab(TabPatch::new().layout(crate::widgets::TabLayout::QTabBar)))
+}
+
+a_patch_states! {
+    /// `toolbar.layout` (K821): the items' gap alone states no layout.
+    a_patch_states_the_toolbar_layout:
+    toolbar.layout = crate::widgets::ToolbarLayout::QToolBar;
+    widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().toolbar(
+        ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
+    ))
+}
+
+a_patch_states! {
+    /// `toolbar.menu_arrow_room` (K821): the layout alone states no room.
+    a_patch_states_the_toolbar_menu_arrow_room:
+    toolbar.menu_arrow_room = 20.0;
+    widgets(WidgetPatchMap::new().toolbar(
+        ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
+    ));
+    widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
+}
+
+a_patch_states! {
+    /// `input.password_mask` (K823): the reveal time alone states no mask.
+    a_patch_states_the_input_password_mask:
+    input.password_mask = '\u{25cf}';
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_reveal_ms(0)));
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_mask('\u{25cf}')))
+}
+
+a_patch_states! {
+    /// `input.password_reveal_ms` (K823): the mask alone states no reveal time.
+    a_patch_states_the_input_password_reveal_ms:
+    input.password_reveal_ms = 0;
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_mask('\u{25cf}')));
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_reveal_ms(0)))
 }
 
 a_patch_states! {

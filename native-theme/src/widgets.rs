@@ -105,9 +105,9 @@ pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
-pub use tab::{TabInteraction, TabParts, TabWidget};
+pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarLayout, ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -627,6 +627,12 @@ pub enum ScrollbarInteraction {
     ///   sideways (K206, K922). At a release off the bar it fades at once to
     ///   the look without the pointer (K238): the focused view's, as the
     ///   press gave the view the focus (K212, K922).
+    /// * **The wheel** (K77, K823): a notch scrolls three lines, 20 logical
+    ///   pixels each in a scroll area (60), three rows in a list or a table,
+    ///   at most one page, one page with Ctrl or Shift, at once, with no
+    ///   gliding. As in [`SliderInteraction`]'s doc, three is measured where
+    ///   the system's wheel lines (`wheelScrollLines`) are 3, the only
+    ///   setting run.
     ///
     /// Not measured, and so left to the toolkit's own under this rule: the
     /// context menu's entries.
@@ -972,6 +978,8 @@ pub struct ListWidget {
     pub(crate) item_icon: IconRules<ListMatcher>,
     pub(crate) header_rest: PartRules<ListMatcher>,
     pub(crate) item_focus: PartRules<ListMatcher>,
+    pub(crate) item_check: PartRules<ListMatcher>,
+    pub(crate) drop_indicator: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -1000,6 +1008,10 @@ pub struct ListParts {
     pub header_rest: PartStyle,
     /// The frame round the current item of a focused view.
     pub item_focus: PartStyle,
+    /// A checkable row's box.
+    pub item_check: PartStyle,
+    /// The mark of where a dragged item would drop.
+    pub drop_indicator: PartStyle,
 }
 
 impl ListWidget {
@@ -1049,6 +1061,8 @@ impl ListWidget {
             item_icon: unstated_icon(),
             header_rest: unstated_part(),
             item_focus: unstated_part(),
+            item_check: unstated_part(),
+            drop_indicator: unstated_part(),
         }
     }
 
@@ -1231,6 +1245,25 @@ impl ListWidget {
         self.item_focus.eval(&query.into())
     }
 
+    /// The style for `query` of a checkable row's box: its size (`min_size`
+    /// and `max_size`) and its place, its `margin` from the row's leading
+    /// edge, above and below it, and before the row's text. Its look is
+    /// [`CheckboxWidget::indicator`]'s at the row's check state; a row that
+    /// holds one is at least its outer height. It is asked with the row's
+    /// flags.
+    #[must_use]
+    pub fn item_check(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.item_check.eval(&query.into())
+    }
+
+    /// The style for `query` of the mark where a dragged item would drop: on
+    /// an item, its `stroke` round the item's box; between two items, one
+    /// line of the stroke's width along their boundary, the items' width.
+    #[must_use]
+    pub fn drop_indicator(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.drop_indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -1247,6 +1280,8 @@ impl ListWidget {
             item_icon: self.item_icon.eval(&query),
             header_rest: self.header_rest.eval(&query),
             item_focus: self.item_focus.eval(&query),
+            item_check: self.item_check.eval(&query),
+            drop_indicator: self.drop_indicator.eval(&query),
         }
     }
 }
@@ -1501,6 +1536,8 @@ impl ResolvedTheme {
             ("list.item_icon", self.list.item_icon.dead_rules()),
             ("list.header_rest", self.list.header_rest.dead_rules()),
             ("list.item_focus", self.list.item_focus.dead_rules()),
+            ("list.item_check", self.list.item_check.dead_rules()),
+            ("list.drop_indicator", self.list.drop_indicator.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),

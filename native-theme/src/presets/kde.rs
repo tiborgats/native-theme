@@ -304,7 +304,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
-    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
+    SlideFill, SliderInteraction, TabInteraction, TabLayout, ToolbarLayout, TooltipDismissal,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -2986,6 +2986,33 @@ const LIST_SORT_ARROW_SIZE: f32 = 10.0;
 // light and dark: 1 device px at 1, 2 at 2, 1 or 2 by place at 1.25), K75 (the grid's colour)
 const LIST_GRID_WIDTH: f32 = 1.0;
 
+/// The width and the height of a checkable row's box.
+// `list.item_check`: kde-more.md K822 (measured, probe Q37): the box's ink 16 x 16
+const LIST_ITEM_CHECK_SIZE: f32 = 16.0;
+
+/// The room between a checkable row's leading edge and its box.
+// `list.item_check` margin: kde-more.md K822 (measured): the box's ink at x 7
+const LIST_ITEM_CHECK_MARGIN_LEADING: f32 = 7.0;
+
+/// The room above and below a checkable row's box.
+// `list.item_check` margin: kde-more.md K822 (measured): rows 26 high with a box of 16
+const LIST_ITEM_CHECK_MARGIN_VERTICAL: f32 = 5.0;
+
+/// The room between a checkable row's box and its text.
+// `list.item_check` margin: kde-more.md K822 (amended 2026-12-25, ink columns, light and dark):
+// the box's ink 7..22 and the text's first ink at 33 at 1, dev 14..45 and 66 at 2, 10 clear
+// logical px at both; a box moves the text's ink 26 (16 + 10). At 1.25 the text moves 25.6, 9.6
+// clear, which a whole 10 does not give
+const LIST_ITEM_CHECK_MARGIN_TEXT: f32 = 10.0;
+
+/// The width of the drop indicator's line.
+// `list.drop_indicator`: kde-more.md K822 (measured): a 1 px rectangle
+const LIST_DROP_INDICATOR_WIDTH: f32 = 1.0;
+
+/// The drop indicator's colour, the same in both schemes.
+// `list.drop_indicator`: kde-more.md K822 (measured): #000000 light and dark
+const LIST_DROP_INDICATOR_COLOR: Color = srgb8(0x0000_00ff);
+
 /// The width of the line between two column headers.
 // `list.header_separator` width: kde-more.md K818 (measured, probe Q37: a 1 px line at the
 // section's end, 1 logical px at 1, 1.25 and 2)
@@ -3512,6 +3539,14 @@ const TOOLTIP_MAX_WIDTH: f32 = 264.0;
 // measured: 32 at 10 pt, from the 18 px line)
 const INPUT_MIN_HEIGHT: f32 = 28.0;
 
+/// The character a password field shows for each of its characters.
+// `input.password_mask`: kde-more.md K823 (measured, probe Q37): ● U+25CF
+const PASSWORD_MASK: char = '\u{25cf}';
+
+/// How long a character typed into a password field shows, in milliseconds.
+// `input.password_reveal_ms`: kde-more.md K823 (measured, probe Q37): the mask's delay 0
+const PASSWORD_REVEAL_MS: u32 = 0;
+
 /// A single-line text field's padding left and right.
 // `input.border.padding.left`: platform-facts.md (§2.4): inside the frame line,
 // LineEdit_FrameWidth 6 + QLineEdit's margins 2 / 1 − the 1px line (measured 2026-09-28: 8 / 7
@@ -3544,8 +3579,9 @@ const TEXT_AREA_PADDING_VERTICAL: f32 = 5.0;
 const LINK_BACKGROUND: Color = srgb8(0x0000_0000);
 
 /// The line a link's text is drawn with while it is enabled.
-// `link.underline_enabled`: kde.md U48, B18: `font.underline: enabled`, no line on a disabled link
-// (controls/LinkButton.qml:12 at kirigami v6.31.0); Qt's rich text underlines too (measured)
+// `link.underline_enabled`: kde.md U48, B18, the link widget alone: `font.underline: enabled`, no
+// line on a disabled link (controls/LinkButton.qml:12 at kirigami v6.31.0). A link in a Markdown
+// document draws no line (kde-more.md K837): `rich_text.link`
 const LINK_DECORATION: DecorationKind = DecorationKind::Underline;
 
 /// The thickness of a slider's groove across it.
@@ -3864,6 +3900,10 @@ const MENU_PANEL_RADIUS: f32 = FRAME_RADIUS;
 // (breezestyle.cpp `drawMenuItemControl` at breeze v6.8.4)
 const MENU_SUBMENU_ARROW_SIZE: f32 = 10.0;
 
+/// The height of a scroller of a menu taller than the screen.
+// `menu.scroller`: kde-more.md K823 (measured, probe Q37): `PM_MenuScrollerHeight` 10
+const MENU_SCROLLER_HEIGHT: f32 = 10.0;
+
 /// The pen of every Breeze arrow.
 // `menu.submenu_arrow`, `combo_box.chevron`, `expander.arrow` stroke width: kde-more.md K42: pen 1
 // (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at breeze v6.8.4)
@@ -4069,8 +4109,18 @@ const TAB_BORDER_WIDTH: f32 = 1.001;
 /// The width of the line a tab bar stands on.
 // `tab.bar` stroke: kde-more.md K813 (measured, probe Q37): 1 logical px under a framed bar (1
 // device px at 1, 2 at 2, two blended rows at 1.25); a document bar's one device px is
-// `tab.document_line_one_device_pixel`
+// `TabLayout::QTabBar`'s
 const TAB_BAR_LINE_WIDTH: f32 = 1.0;
+
+/// The width of a tab bar's scroll button.
+// `tab.scroll_button`: kde-more.md K815 (measured, probe Q37): 16 wide, `PM_TabBarScrollButtonWidth`
+const TAB_SCROLL_BUTTON_WIDTH: f32 = 16.0;
+
+/// The size of a tab bar's scroll arrow.
+// `tab.scroll_arrow` size: kde-more.md K42: Breeze's arrow in its square of `ArrowSize` 10; K815
+// (amended 2026-12-25: the pixel-exact fit at 1.25 and 2, the chevron of K817 turned, 9 high and
+// 4.5 deep between the pen's middle lines)
+const TAB_SCROLL_ARROW_SIZE: f32 = 10.0;
 
 /// How far a framed tab bar's first tab stands in from the tab widget's
 /// leading edge.
@@ -4164,6 +4214,35 @@ const TOOLBAR_SEPARATOR_MARGIN: Edges = Edges::new(0.0, 3.0, 0.0, 4.0);
 // `toolbar.separator` least width: kde-more.md K239: a pen of 1 without antialiasing (measured)
 // (breezehelper.cpp `Helper::renderSeparator` at breeze v6.8.4)
 const TOOLBAR_SEPARATOR_LINE_WIDTH: f32 = 1.0;
+
+/// The width a menu-button popup adds to a tool button for its arrow.
+// `toolbar.menu_arrow_room`: kde-more.md K821 (measured): 48 wide for a 28 button
+const TOOLBAR_MENU_ARROW_ROOM: f32 = 20.0;
+
+/// The width of a movable tool bar's handle box, between its two lines'
+/// outer edges.
+// `toolbar.handle`: kde-more.md K821 (measured): the lines at x 9 and 13
+const TOOLBAR_HANDLE_WIDTH: f32 = 5.0;
+
+/// The width of each of the handle's two lines.
+// `toolbar.handle` stroke: kde-more.md K821 (measured): two 1 px lines
+const TOOLBAR_HANDLE_LINE_WIDTH: f32 = 1.0;
+
+/// The room left of a movable tool bar's handle, in both directions.
+// `toolbar.handle` margin: kde-more.md K821 (measured): left to right the first line at x 9 after
+// the padding 6; right to left (amended 2026-12-25) the first line at x 247, the first button
+// ending at 244
+const TOOLBAR_HANDLE_MARGIN_LEFT: f32 = 3.0;
+
+/// The room right of a movable tool bar's handle, in both directions.
+// `toolbar.handle` margin: kde-more.md K821 (measured): left to right the last line at x 13, the
+// first button at x 16; right to left (amended 2026-12-25) the last line at x 251, the padding's
+// edge at 254 of 260; the handle's extent 3 + 5 + 2 = 10, `PM_ToolBarHandleExtent`
+const TOOLBAR_HANDLE_MARGIN_RIGHT: f32 = 2.0;
+
+/// The width of a tool bar's extension button.
+// `toolbar.extension_button`: kde-more.md K821 (measured): 28 x 34, `PM_ToolBarExtensionExtent`
+const TOOLBAR_EXTENSION_WIDTH: f32 = 28.0;
 
 /// The width of the tools area's line, the window's, at the foot of its
 /// top bars.
@@ -4869,6 +4948,64 @@ const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 // font height (`QFontMetrics::height`, K173) 18, and floor(h / 3) of the font height at other
 // fonts, which `rich_text.layout` states
 const RICH_TEXT_BULLET_SIZE: f32 = 6.0;
+
+/// The body font's size in points the rich-text headings were read at.
+// `rich_text.headings`: kde-more.md K834 (measured, probe Q37): the body font Noto Sans 10
+const RICH_TEXT_HEADINGS_BODY_POINTS: f32 = 10.0;
+
+/// The sizes of the rich-text headings of levels 1 to 6, in points, at the
+/// body font of [`RICH_TEXT_HEADINGS_BODY_POINTS`].
+// `rich_text.headings` sizes: kde-more.md K834 (measured, probe Q37, `QTextBrowser.setMarkdown`
+// "# …" to "###### …"): h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt (`fontSizeAdjustment` 3 to −2)
+const RICH_TEXT_HEADING_POINTS: [f32; 6] = [20.0, 15.0, 12.0, 10.0, 8.0, 7.0];
+
+/// The weight of every rich-text heading.
+// `rich_text.headings` weight: kde-more.md K834 (measured): all weight 700
+const RICH_TEXT_HEADING_WEIGHT: u16 = 700;
+
+/// The thickness of a rich-text rule's line.
+// `rich_text.rule`: kde-more.md K835 (measured, probe Q37): a 1 logical px line (2 device px at 2)
+const RICH_TEXT_RULE_WIDTH: f32 = 1.0;
+
+/// The width of a rich-text table's lines, its own and its cells'.
+// `rich_text.table`, `rich_text.table_cell`: kde-more.md K836 (measured, probe Q37): border 1
+const RICH_TEXT_TABLE_LINE_WIDTH: f32 = 1.0;
+
+/// A rich-text table's outer lines, the same in both schemes.
+// `rich_text.table`: kde-more.md K836 (measured): the bottom and right outer lines #808080, the
+// table's borderBrush, in light and dark
+const RICH_TEXT_TABLE_LINE: Color = srgb8(0x8080_80ff);
+
+/// The lines between a rich-text table's rows and columns, the same in both
+/// schemes.
+// `rich_text.table_cell`: kde-more.md K836 (measured): the lines between rows and columns
+// #c0c0c0, in light and dark
+const RICH_TEXT_TABLE_CELL_LINE: Color = srgb8(0xc0c0_c0ff);
+
+/// The padding of a rich-text table's cell.
+// `rich_text.table_cell` padding: kde-more.md K836 (measured): cellPadding 4, cellSpacing 0
+const RICH_TEXT_TABLE_CELL_PADDING: f32 = 4.0;
+
+/// The weight of a rich-text table's header cells.
+// `rich_text.table_header`: kde-more.md K836 (measured): header cells bold, K837's bold 700
+const RICH_TEXT_TABLE_HEADER_WEIGHT: u16 = 700;
+
+/// The side of a rich-text task's box, between its lines' centres.
+// `rich_text.task_box`: kde-more.md K838 (measured, probe Q37; amended 2026-12-25, a redraw
+// exact at 1 and 2, light and dark): four lines centred on x 29 and 41 and y 31 and 43, 12
+// apart; the ink 14 x 14 at 1 is that box and the half-pixel spread of its lines
+const RICH_TEXT_TASK_BOX_SIZE: f32 = 12.0;
+
+/// The room between a rich-text task's box and its text.
+// `rich_text.task_box` margin: kde-more.md K838 (amended 2026-12-25): the box centred 9 left of
+// the text's x 44, so its right line's centre 3 before it; the row's "2 px" is the ink at 1 alone
+// (6 dev, 3 logical, at 2)
+const RICH_TEXT_TASK_BOX_GAP: f32 = 3.0;
+
+/// The width of a rich-text task box's lines.
+// `rich_text.task_box` stroke: kde-more.md K838 (amended 2026-12-25): a cosmetic pen, 1 device px
+// at every scale, which `RichTextLayout::QTextDocument` states; 1 at scale 1
+const RICH_TEXT_TASK_BOX_LINE_WIDTH: f32 = 1.0;
 
 /// How far each level of a rich-text list indents its items' text.
 // `rich_text.list_indent`: kde-more.md K743, K744 (measured): the item text's cursor at logical 44,
@@ -7381,6 +7518,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             icon_size(|s| s.small, ICON_SMALL),
             motion,
+            ctx.direction,
         ),
         tab: tab(
             c,
@@ -7531,7 +7669,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             inputs.requested_contrast != Contrast::Normal && palette.is_none(),
             motion,
         ),
-        rich_text: rich_text(c, &typography),
+        rich_text: rich_text(c, &typography, &ui_bold_face, units),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -9648,6 +9786,7 @@ fn list(
     layout: &LayoutMetrics,
     icon_size: f32,
     motion: KdeMotion,
+    direction: Direction,
 ) -> ListWidget {
     // `list.background_color`: platform-facts.md (§2.15), `[Colors:View]` BackgroundNormal;
     // `list.container` stroke: kde.md D12, U27: the frame's 1 px line in the window's border colour
@@ -10083,6 +10222,50 @@ fn list(
     // K554, K569 (measured): the current item, its keys and the pairing of presses of a Qt item
     // view that selects one item
     list.interaction = Some(ListInteraction::QtItemView);
+    // `list.item_check`: kde-more.md K822 (measured, probe Q37, a `QListView` with checkable
+    // items, light and dark): the box's ink 16 x 16 at x 7, in rows 26 high where a row without
+    // one is 24, so 5 above and below it; as amended 2026-12-25, the text's ink 10 after the box's
+    // at 1 and 2. Its sides are stated left to right alone: right to left the probe read no ink of
+    // the rows
+    let mut item_check = vec![
+        PartProp::MinSize([Some(LIST_ITEM_CHECK_SIZE), Some(LIST_ITEM_CHECK_SIZE)]),
+        PartProp::MaxSize([Some(LIST_ITEM_CHECK_SIZE), Some(LIST_ITEM_CHECK_SIZE)]),
+        PartProp::MarginSides(
+            Edges::new(
+                LIST_ITEM_CHECK_MARGIN_VERTICAL,
+                0.0,
+                LIST_ITEM_CHECK_MARGIN_VERTICAL,
+                0.0,
+            ),
+            EdgeFlags::TOP | EdgeFlags::BOTTOM,
+        ),
+    ];
+    if direction == Direction::Ltr {
+        item_check.push(PartProp::MarginSides(
+            Edges::new(
+                0.0,
+                LIST_ITEM_CHECK_MARGIN_TEXT,
+                0.0,
+                LIST_ITEM_CHECK_MARGIN_LEADING,
+            ),
+            EdgeFlags::LEFT | EdgeFlags::RIGHT,
+        ));
+    }
+    list.item_check = RuleBuilder::new(PartStyle::default())
+        .base(item_check)
+        .build();
+    // `list.drop_indicator`: kde-more.md K822 (measured, probe Q37, `PE_IndicatorItemViewItemDrop`
+    // asked directly, light and dark): a 1 px #000000 rectangle on an item, a line between two,
+    // the same black in both schemes; as amended 2026-12-25, on `QRect(10, 10, 120, 24)` the ink
+    // x 10..130 and y 10..34 at 1 and dev 19..260, 19..68 at 2, the pen centred on the box's
+    // edges; between two items, rows 39-40 at 2 round the boundary at 20
+    list.drop_indicator = RuleBuilder::new(PartStyle::default())
+        .base([PartProp::Stroke(Stroke::uniform_aligned(
+            LIST_DROP_INDICATOR_WIDTH,
+            LIST_DROP_INDICATOR_COLOR,
+            StrokeAlign::Center,
+        ))])
+        .build();
     list
 }
 
@@ -10698,6 +10881,10 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
     input.wheel_steps = Some(true);
+    // `input.password_mask`, `input.password_reveal_ms`: kde-more.md K823 (measured, probe Q37,
+    // the style hints): the mask U+25CF, its delay 0, a typed character masked at once
+    input.password_mask = Some(PASSWORD_MASK);
+    input.password_reveal_ms = Some(PASSWORD_REVEAL_MS);
     input
 }
 
@@ -11494,6 +11681,14 @@ fn menu(
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
     menu.interaction = Some(MenuInteraction::QMenu);
+    // `menu.scroller`: kde-more.md K823 (measured, probe Q37, the style hints): `SH_Menu_Scrollable`
+    // 1, `PM_MenuScrollerHeight` 10. Its look waits on probe Q45 (datums §17.4)
+    menu.scroller = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([None, Some(MENU_SCROLLER_HEIGHT)]),
+            PartProp::MaxSize([None, Some(MENU_SCROLLER_HEIGHT)]),
+        ])
+        .build();
     // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
     // 4 + floor((max(L, 20) + 1 − L) / 2) below the item's, the odd pixel under it, which the
     // field's rule gives with `menu.item`'s padding 4 above and 5 below: the room the item as laid
@@ -11682,7 +11877,7 @@ fn tab(
         // #4c4e51), open under the selected tab (K249), 1 logical px framed; the first tab 1 in
         // from the widget's leading edge framed, 0 in document mode. K249: in a `QTabWidget` the
         // line stands in the row under the tabs, framed and in document mode, the tabs on it
-        // (`tab.document_line_one_device_pixel`'s doc). The inset of 1 is not the frame's line:
+        // (`TabLayout::QTabBar`'s doc). The inset of 1 is not the frame's line:
         // the pane's left line stands at x 1 too, beside the first tab's start (K814), so the 1
         // is room outside the line and scales as padding
         .base([
@@ -11874,10 +12069,40 @@ fn tab(
         None,
     );
     tabs.padding_from_height = Some([height, TAB_BORDER_WIDTH]);
-    // `tab.document_line_one_device_pixel`: kde-more.md K813 (measured, probe Q37): a document
-    // bar's line one device px at every scale (rows 30 at 1, 38 at 1.25, 61 at 2), a framed
-    // bar's 1 logical px (2 device px at 2)
-    tabs.document_line_one_device_pixel = Some(true);
+    // `tab.layout`: kde-more.md K813 (measured, probe Q37): a document bar's line one device px at
+    // every scale (rows 30 at 1, 38 at 1.25, 61 at 2), a framed bar's 1 logical px (2 device px at
+    // 2); K814: tab 0 at x 1 framed, x 0 in document mode; K249, K440: a bar alone's line on the
+    // tabs' last row, under their fills; K815: the overflow's two scroll buttons, no elision
+    tabs.layout = Some(TabLayout::QTabBar);
+    // `tab.scroll_button`: kde-more.md K815 (measured, probe Q37, a `QTabWidget`'s bar of 15 tabs
+    // in 300, light and dark): two `QToolButton`s 16 wide (`PM_TabBarScrollButtonWidth`), the
+    // bar's full height, at x 269 and 284; their ground, enabled and disabled, the Window colour
+    // #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs under them (K815
+    // as amended 2026-12-25)
+    tabs.scroll_button = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.window_background),
+            PartProp::MinSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+            PartProp::MaxSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+        ])
+        .build();
+    // `tab.scroll_arrow`: kde-more.md K815 (measured): the enabled arrow #424447 / #dbdbdc, the
+    // one at an end of the strip #aaacad / #5d5f61, the Window group's arrowColor() (K43, K44),
+    // enabled and from the Disabled group; as amended 2026-12-25 (`an_arrowfit2.py`, exact at 1.25
+    // and 2, light and dark, both directions): an open chevron 9 high and 4.5 deep, a pen of 1,
+    // square caps, mitred, K817's arrow turned, in K42's square of 10, and K42's pen of 1.001,
+    // which the fit does not tell from 1
+    tabs.scroll_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Color(c.arrow),
+            IconProp::Size(TAB_SCROLL_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.arrow_disabled)],
+        )
+        .build();
     // `tab.interaction`: kde-more.md K231 (Left and Right alone choose the next enabled tab, at
     // once, swapped from right to left, stopping at the ends; qtabbar.cpp `keyPressEvent`,
     // `setCurrentNextEnabledIndex` at qtbase v6.12.1), K164 (measured: the Right key, the focus
@@ -12100,6 +12325,63 @@ fn toolbar(
     // in its row, the odd spare pixel below it (29 at y 8 in the row of 34 from y 6; 33 at y 6;
     // the icon button at y 7 in the row of 37)
     toolbar.item_centring = Some(WholePixelCentring::OddPixelBelow);
+    // `toolbar.layout`: kde-more.md K821 (measured, probe Q37, a `QToolBar` movable and fixed, 6
+    // buttons in 260, light and dark): the handle before the items of a movable bar, the extension
+    // button at the trailing end, the popup modes' arrows
+    toolbar.layout = Some(ToolbarLayout::QToolBar);
+    // `toolbar.menu_arrow_room`: kde-more.md K821 (measured): a `MenuButtonPopup` button 48 wide
+    // where the others are 28
+    toolbar.menu_arrow_room = Some(TOOLBAR_MENU_ARROW_ROOM);
+    // `toolbar.handle`: kde-more.md K821 (measured): two 1 px lines in the Header set's
+    // separatorColor() (#b9bbbd / #535659, `toolbar_border`) at x 9 and 13, y 6..40, the items'
+    // rows, in a bar whose padding is 6 and whose first button starts at 16 (6 in a fixed bar):
+    // a box 5 wide, 3 after the padding and 2 before the items, its extent 10
+    // (`PM_ToolBarHandleExtent`). As amended 2026-12-25, right to left the handle stands at the
+    // bar's right end, its lines at x 247 and 251 (dev 494-495 and 501-502 at 2) in a bar 260 wide,
+    // the first button ending at 244: 2 from the padding's edge on the right and 3 before the items
+    // on the left, the same left and right sides as left to right, not mirrored
+    let handle = [
+        PartProp::MinSize([Some(TOOLBAR_HANDLE_WIDTH), None]),
+        PartProp::MaxSize([Some(TOOLBAR_HANDLE_WIDTH), None]),
+        PartProp::Stroke(Stroke::sides(
+            StrokeSide::default(),
+            StrokeSide {
+                width: TOOLBAR_HANDLE_LINE_WIDTH,
+                paint: Paint::Solid(c.toolbar_border),
+            },
+            StrokeSide::default(),
+            StrokeSide {
+                width: TOOLBAR_HANDLE_LINE_WIDTH,
+                paint: Paint::Solid(c.toolbar_border),
+            },
+            StrokeAlign::Inside,
+        )),
+        PartProp::MarginSides(
+            Edges::new(
+                0.0,
+                TOOLBAR_HANDLE_MARGIN_RIGHT,
+                0.0,
+                TOOLBAR_HANDLE_MARGIN_LEFT,
+            ),
+            EdgeFlags::LEFT | EdgeFlags::RIGHT,
+        ),
+    ];
+    toolbar.handle = RuleBuilder::new(PartStyle::default()).base(handle).build();
+    // `toolbar.extension_button`: kde-more.md K821 (measured): 28 x 34 at the trailing end, the
+    // items' height (`PM_ToolBarExtensionExtent` 28); as amended 2026-12-25, at rest its ground
+    // #dee0e2 / #292c30 is the bar's own (`autoRaise`), no box and no fill drawn, at 1, 1.25 and 2
+    // in both directions. Its arrow (the button's icon) and its hover and press wait on probe Q45
+    toolbar.extension_button = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(TOOLBAR_EXTENSION_WIDTH), None]),
+            PartProp::MaxSize([Some(TOOLBAR_EXTENSION_WIDTH), None]),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::NONE)
+                .except(WidgetState::HOVER | WidgetState::PRESSED | WidgetState::DISABLED),
+            [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
+        )
+        .build();
     toolbar
 }
 
@@ -13534,7 +13816,12 @@ fn calendar(
 /// frame; a bullet a filled disc in the view's text colour; a number in the body font, its column
 /// aligned at its end; a block quote indented 40 from both sides, no line and no fill, its text
 /// the view's, regular and upright. Right to left, nested lists and quotes are not measured.
-fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
+fn rich_text(
+    c: &SchemeColors,
+    typography: &Typography,
+    bold_face: &Face,
+    units: FontUnits,
+) -> RichTextWidget {
     let mut code = PartStyle::default();
     let mut bullet = PartStyle::default();
     let mut quote = PartStyle::default();
@@ -13598,6 +13885,101 @@ fn rich_text(c: &SchemeColors, typography: &Typography) -> RichTextWidget {
     // boxes, floor(pixel size / 2) at 7 of 7 sizes, so the body font's (6 at Noto Sans 10)
     rich_text.block_spacing =
         Some(RichTextLayout::QTextDocument.block_spacing(typography.body.size_px));
+    // `rich_text.headings`: kde-more.md K834 (measured, probe Q37, the body font Noto Sans 10 pt):
+    // h1 to h6 at 20, 15, 12, 10, 8 and 7 pt, all weight 700, their lines 37, 28, 22, 18, 15 and
+    // 13, the bold face's text line at each size (K173). Read at a body font of 10 pt alone, so
+    // stated only there: at another body size the levels' sizes were not measured
+    if typography.body.defined_size == Some(FontSize::Pt(RICH_TEXT_HEADINGS_BODY_POINTS)) {
+        rich_text.headings = RICH_TEXT_HEADING_POINTS.map(|points| {
+            text_scale_entry(
+                FontSize::Pt(points),
+                RICH_TEXT_HEADING_WEIGHT,
+                bold_face,
+                units,
+            )
+        });
+    }
+    // `rich_text.rule`: kde-more.md K835 (measured, probe Q37, light and dark, scales 1 and 2): a
+    // block one line high with no margins, its 1 logical px line in Text (#232629 / #fcfcfc)
+    // across the text's width on the block's middle row
+    for prop in [
+        fill(c.view_foreground),
+        PartProp::MinSize([None, Some(RICH_TEXT_RULE_WIDTH)]),
+        PartProp::MaxSize([None, Some(RICH_TEXT_RULE_WIDTH)]),
+        PartProp::Margin(Edges::ZERO),
+    ] {
+        rich_text.rule.apply(&prop);
+    }
+    // `rich_text.table`, `rich_text.table_cell`, `rich_text.table_header`: kde-more.md K836
+    // (measured, probe Q37, a Markdown table of two columns and a header row, light and dark):
+    // `QTextTable` border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer
+    // lines #808080, no top or left outer line; the lines between rows and columns #c0c0c0; the
+    // same fixed greys in dark; the header cells bold
+    rich_text.table.apply(&PartProp::Stroke(Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide {
+            width: RICH_TEXT_TABLE_LINE_WIDTH,
+            paint: Paint::Solid(RICH_TEXT_TABLE_LINE),
+        },
+        StrokeSide {
+            width: RICH_TEXT_TABLE_LINE_WIDTH,
+            paint: Paint::Solid(RICH_TEXT_TABLE_LINE),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    )));
+    for prop in [
+        PartProp::Padding(Edges::all(RICH_TEXT_TABLE_CELL_PADDING)),
+        PartProp::Stroke(Stroke::sides(
+            StrokeSide::default(),
+            StrokeSide {
+                width: RICH_TEXT_TABLE_LINE_WIDTH,
+                paint: Paint::Solid(RICH_TEXT_TABLE_CELL_LINE),
+            },
+            StrokeSide {
+                width: RICH_TEXT_TABLE_LINE_WIDTH,
+                paint: Paint::Solid(RICH_TEXT_TABLE_CELL_LINE),
+            },
+            StrokeSide::default(),
+            StrokeAlign::Inside,
+        )),
+    ] {
+        rich_text.table_cell.apply(&prop);
+    }
+    rich_text
+        .table_header
+        .apply(&TextProp::Weight(RICH_TEXT_TABLE_HEADER_WEIGHT));
+    // `rich_text.link`: kde-more.md K837 (measured, probe Q37, scales 1 and 2, light and dark): a
+    // link in the palette's Link (#2980b9 light), not underlined, no line drawn
+    for prop in [
+        TextProp::Color(c.link),
+        TextProp::Decoration(TextDecoration {
+            kind: DecorationKind::None,
+            color: None,
+            thickness: None,
+        }),
+    ] {
+        rich_text.link.apply(&prop);
+    }
+    // `rich_text.task_box`: kde-more.md K838 (measured, probe Q37; amended 2026-12-25): four lines
+    // in Text (#232629 / #fcfcfc), not joined, one device px each, centred on the edges of a box
+    // 12 x 12 whose right line's centre is 3 before the text; the ring's #919394 / #88898a is that
+    // line spread over two pixels at half strength
+    for prop in [
+        PartProp::Stroke(Stroke::uniform_aligned(
+            RICH_TEXT_TASK_BOX_LINE_WIDTH,
+            c.view_foreground,
+            StrokeAlign::Center,
+        )),
+        PartProp::MinSize([Some(RICH_TEXT_TASK_BOX_SIZE), Some(RICH_TEXT_TASK_BOX_SIZE)]),
+        PartProp::MaxSize([Some(RICH_TEXT_TASK_BOX_SIZE), Some(RICH_TEXT_TASK_BOX_SIZE)]),
+        PartProp::MarginSides(
+            Edges::new(0.0, RICH_TEXT_TASK_BOX_GAP, 0.0, 0.0),
+            EdgeFlags::RIGHT,
+        ),
+    ] {
+        rich_text.task_box.apply(&prop);
+    }
     rich_text
 }
 

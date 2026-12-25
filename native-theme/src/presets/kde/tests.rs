@@ -5375,7 +5375,10 @@ fn right_to_left_is_left_to_right_mirrored() {
             );
         }
         assert_ne!(rtl.window, ltr.window, "{scheme:?}");
+        // kde-more.md K822: a checkable row's box states its sides left to right alone.
+        assert_ne!(rtl.list.item_check, ltr.list.item_check, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.list.item_check = rtl.list.item_check.clone();
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
         rest.expander = rtl.expander.clone();
@@ -16494,7 +16497,7 @@ fn probe_q37_s_chrome_is_stated() {
             Edges::new(0.0, 0.0, 0.0, 1.0)
         );
         assert_eq!(theme.tab.bar(TabVariant::Document).padding, Edges::ZERO);
-        assert_eq!(theme.tab.document_line_one_device_pixel, Some(true));
+        assert_eq!(theme.tab.layout, Some(TabLayout::QTabBar));
         assert_eq!(theme.list.grid_width, Some(1.0));
         assert_eq!(
             theme.list.header_separator(WidgetState::NONE).min_size[0],
@@ -16742,5 +16745,317 @@ fn probe_q39_s_chrome_is_stated() {
             hex(placeholder),
             "{scheme:?}"
         );
+    }
+}
+
+/// K249, K440, K813 to K815 (probe Q37): the tab bar lays its line and its overflow as Qt's
+/// `QTabBar`, over its pages or alone.
+#[test]
+fn a_tab_bar_is_k815_s_q_tab_bar() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(theme.tab.layout, Some(TabLayout::QTabBar), "{scheme:?}");
+    }
+}
+
+/// K815 (probe Q37, amended): a tab bar's scroll buttons are 16 wide on the Window colour
+/// #eff0f1 / #202326, the bar's height left to the bar.
+#[test]
+fn a_tab_bar_s_scroll_buttons_are_k815_s() {
+    for (theme, ground) in both_schemes().into_iter().zip([0xeff0f1, 0x202326]) {
+        let scheme = theme.context.scheme;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let button = theme.tab.scroll_button(state);
+            assert_eq!(button.min_size, [Some(16.0), None], "{scheme:?} {state:?}");
+            assert_eq!(button.max_size, [Some(16.0), None], "{scheme:?} {state:?}");
+            assert_eq!(
+                button.fill,
+                Paint::Solid(hex(ground)),
+                "{scheme:?} {state:?}"
+            );
+        }
+    }
+}
+
+/// K815 (probe Q37): a scroll button's arrow #424447 / #dbdbdc, at an end of the strip #aaacad /
+/// #5d5f61, the Window group's arrowColor() (K44).
+#[test]
+fn a_tab_bar_s_scroll_arrows_are_k815_s() {
+    for (theme, [enabled, disabled]) in both_schemes()
+        .into_iter()
+        .zip([[0x424447, 0xaaacad], [0xdbdbdc, 0x5d5f61]])
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.tab.scroll_arrow(WidgetState::NONE).color,
+            hex(enabled),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.tab.scroll_arrow(WidgetState::DISABLED).color,
+            hex(disabled),
+            "{scheme:?}"
+        );
+        // K815 amended: K817's chevron turned, in K42's square of 10 with its pen
+        let arrow = theme.tab.scroll_arrow(WidgetState::NONE);
+        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.001)));
+    }
+}
+
+/// K821 (probe Q37): the tool bar lays its handle, its overflow and a button's menu arrow as Qt's
+/// `QToolBar`; a menu-button popup adds 20.
+#[test]
+fn a_tool_bar_is_k821_s_q_tool_bar() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.toolbar.layout,
+            Some(ToolbarLayout::QToolBar),
+            "{scheme:?}"
+        );
+        assert_eq!(theme.toolbar.menu_arrow_room, Some(20.0), "{scheme:?}");
+    }
+}
+
+/// K821 (probe Q37): a movable tool bar's handle, its lines at x 9 and 13 after the padding 6 and
+/// before the first button at 16, in separatorColor() #b9bbbd / #535659.
+#[test]
+fn a_tool_bar_s_handle_is_k821_s() {
+    for (theme, line) in both_schemes().into_iter().zip([0xb9bbbd, 0x535659]) {
+        let scheme = theme.context.scheme;
+        let handle = theme.toolbar.handle(WidgetState::NONE);
+        assert_eq!(handle.min_size, [Some(5.0), None], "{scheme:?}");
+        assert_eq!(handle.max_size, [Some(5.0), None], "{scheme:?}");
+        let side = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(line)),
+        };
+        assert_eq!(
+            handle.stroke,
+            Stroke::sides(
+                StrokeSide::default(),
+                side.clone(),
+                StrokeSide::default(),
+                side,
+                StrokeAlign::Inside,
+            ),
+            "{scheme:?}"
+        );
+        assert_eq!((handle.margin.left, handle.margin.right), (3.0, 2.0));
+        let padding = theme.toolbar.bar(WidgetState::NONE).padding.left;
+        assert_eq!(padding + handle.margin.left, 9.0, "{scheme:?}");
+        assert_eq!(
+            padding + handle.margin.left + 5.0 + handle.margin.right,
+            16.0,
+            "{scheme:?}"
+        );
+    }
+    // K821 amended: right to left the lines at 247 and 251 of 260, the first button ending at
+    // 244, the padding's edge at 254: the same sides
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let handle = rtl.toolbar.handle(WidgetState::NONE);
+    let padding = rtl.toolbar.bar(WidgetState::NONE).padding.right;
+    assert_eq!(260.0 - padding - handle.margin.right - 5.0, 247.0);
+    assert_eq!(247.0 - handle.margin.left, 244.0);
+}
+
+/// K821 (probe Q37, amended): the extension button 28 wide, at rest no box and no fill, the bar's
+/// ground showing.
+#[test]
+fn a_tool_bar_s_extension_button_is_k821_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let button = theme.toolbar.extension_button(WidgetState::NONE);
+        assert_eq!(button.min_size, [Some(28.0), None], "{scheme:?}");
+        assert_eq!(button.max_size, [Some(28.0), None], "{scheme:?}");
+        assert_eq!(
+            (&button.fill, &button.stroke),
+            (&Paint::None, &Stroke::None),
+            "{scheme:?}"
+        );
+        assert!(
+            button
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE),
+            "{scheme:?}"
+        );
+        let hovered = theme.toolbar.extension_button(WidgetState::HOVER);
+        assert!(!hovered.stated.contains(PartStated::FILL), "{scheme:?}");
+    }
+}
+
+/// K822 (probe Q37): a checkable row's box 16 x 16 at x 7, 5 above and below in a row of 26.
+#[test]
+fn a_list_s_check_box_is_k822_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let check = theme.list.item_check(WidgetState::NONE);
+        assert_eq!(check.min_size, [Some(16.0), Some(16.0)], "{scheme:?}");
+        assert_eq!(check.max_size, [Some(16.0), Some(16.0)], "{scheme:?}");
+        assert_eq!(
+            (check.margin.left, check.margin.top, check.margin.bottom),
+            (7.0, 5.0, 5.0),
+            "{scheme:?}"
+        );
+        // K822 amended: the box's ink 7..22, the text's from 33, 26 past the plain row's 7
+        assert_eq!(check.margin.right, 10.0, "{scheme:?}");
+        assert_eq!(7.0 + 16.0 + check.margin.right, 33.0, "{scheme:?}");
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let check = rtl.list.item_check(WidgetState::NONE);
+    assert!(
+        !check
+            .stated
+            .intersects(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
+    );
+}
+
+/// K822 (probe Q37, amended): the drop indicator a 1 px #000000 line in both schemes, centred on
+/// the item's edges.
+#[test]
+fn a_list_s_drop_indicator_is_k822_s_black_line() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.list.drop_indicator(WidgetState::NONE).stroke,
+            Stroke::uniform_aligned(1.0, hex(0x000000), StrokeAlign::Center),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K823 (probe Q37): a password field masks with U+25CF at once.
+#[test]
+fn a_password_field_masks_as_k823_says() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(theme.input.password_mask, Some('\u{25cf}'), "{scheme:?}");
+        assert_eq!(theme.input.password_reveal_ms, Some(0), "{scheme:?}");
+        assert_eq!(theme.text_area.password_mask, None, "{scheme:?}");
+    }
+}
+
+/// K823 (probe Q37): a menu's scrollers 10 high.
+#[test]
+fn a_menu_s_scrollers_are_k823_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let scroller = theme.menu.scroller(WidgetState::NONE);
+        assert_eq!(scroller.min_size, [None, Some(10.0)], "{scheme:?}");
+        assert_eq!(scroller.max_size, [None, Some(10.0)], "{scheme:?}");
+    }
+}
+
+/// K834 (probe Q37): the headings at 20, 15, 12, 10, 8 and 7 pt, bold, on lines 37, 28, 22, 18,
+/// 15 and 13, at the body font of 10 pt.
+#[test]
+fn a_rich_text_s_headings_are_k834_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let headings = &theme.rich_text.headings;
+        for ((heading, points), line) in headings
+            .iter()
+            .zip([20.0, 15.0, 12.0, 10.0, 8.0, 7.0])
+            .zip([37.0, 28.0, 22.0, 18.0, 15.0, 13.0])
+        {
+            assert_eq!(
+                heading.defined_size,
+                Some(FontSize::Pt(points)),
+                "{scheme:?}"
+            );
+            // Qt's whole pixel size of the points at 96 dpi, as the body's (`font_px`)
+            assert_eq!(
+                heading.size_px,
+                qt_whole_px(points * 96.0 / 72.0),
+                "{scheme:?}"
+            );
+            assert_eq!(heading.weight, 700, "{scheme:?} {points}");
+            assert_eq!(heading.line_height, line, "{scheme:?} {points}");
+            assert!(
+                heading
+                    .stated
+                    .contains(TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT),
+                "{scheme:?} {points}"
+            );
+        }
+    }
+}
+
+/// K835 (probe Q37): a rule's 1 px line in Text, #232629 / #fcfcfc, no margins.
+#[test]
+fn a_rich_text_rule_is_k835_s() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        let rule = &theme.rich_text.rule;
+        assert_eq!(rule.fill, Paint::Solid(hex(text)), "{scheme:?}");
+        assert_eq!(rule.min_size, [None, Some(1.0)], "{scheme:?}");
+        assert_eq!(rule.max_size, [None, Some(1.0)], "{scheme:?}");
+        assert_eq!(rule.margin, Edges::ZERO, "{scheme:?}");
+    }
+}
+
+/// K836 (probe Q37): a table's fixed greys, #808080 right and bottom, #c0c0c0 between the cells,
+/// padding 4, the header bold.
+#[test]
+fn a_rich_text_table_has_k836_s_fixed_greys() {
+    let lines = |color: u32| {
+        let side = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(color)),
+        };
+        Stroke::sides(
+            StrokeSide::default(),
+            side.clone(),
+            side,
+            StrokeSide::default(),
+            StrokeAlign::Inside,
+        )
+    };
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let rich = &theme.rich_text;
+        assert_eq!(rich.table.stroke, lines(0x808080), "{scheme:?}");
+        assert_eq!(rich.table_cell.stroke, lines(0xc0c0c0), "{scheme:?}");
+        assert_eq!(rich.table_cell.padding, Edges::all(4.0), "{scheme:?}");
+        assert_eq!(rich.table_header.weight, 700, "{scheme:?}");
+        assert!(rich.table_header.stated.contains(TextStated::WEIGHT));
+    }
+}
+
+/// K837 (probe Q37): a link in a document in the palette's Link, not underlined.
+#[test]
+fn a_rich_text_link_is_k837_s() {
+    for (theme, link) in both_schemes().into_iter().zip([0x2980b9, 0x1d99f3]) {
+        let scheme = theme.context.scheme;
+        let label = &theme.rich_text.link;
+        assert_eq!(label.color, hex(link), "{scheme:?}");
+        assert_eq!(label.decoration.kind, DecorationKind::None, "{scheme:?}");
+        assert!(
+            label
+                .stated
+                .contains(TextStated::COLOR | TextStated::DECORATION),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K838 (probe Q37, amended): a task's box, lines in Text centred on x 29 and 41 before the text
+/// at 44: 12 between the centres, the right one 3 before the text.
+#[test]
+fn a_rich_text_task_box_is_k838_s() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        let task = &theme.rich_text.task_box;
+        assert_eq!(task.min_size, [Some(12.0), Some(12.0)], "{scheme:?}");
+        assert_eq!(task.max_size, [Some(12.0), Some(12.0)], "{scheme:?}");
+        assert_eq!(
+            task.stroke,
+            Stroke::uniform_aligned(1.0, hex(text), StrokeAlign::Center),
+            "{scheme:?}"
+        );
+        assert_eq!(44.0 - task.margin.right - 12.0, 29.0, "{scheme:?}");
+        assert!(task.stated.contains(PartStated::MARGIN_RIGHT), "{scheme:?}");
     }
 }

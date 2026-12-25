@@ -2662,10 +2662,38 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
-    /// `tab.document_line_one_device_pixel`; the tabs' gap alone states none.
-    a_theme_file_states_the_tab_document_line:
-    tab.document_line_one_device_pixel = true;
-    "widgets.tab", "document_line_one_device_pixel = true"; "item_gap = 2.0"
+    /// `tab.layout`; the tabs' gap alone states none.
+    a_theme_file_states_the_tab_layout:
+    tab.layout = crate::widgets::TabLayout::QTabBar;
+    "widgets.tab", "layout = \"q_tab_bar\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `toolbar.layout`; the items' gap alone states none.
+    a_theme_file_states_the_toolbar_layout:
+    toolbar.layout = crate::widgets::ToolbarLayout::QToolBar;
+    "widgets.toolbar", "layout = \"q_tool_bar\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `toolbar.menu_arrow_room`; the layout alone states none.
+    a_theme_file_states_the_toolbar_menu_arrow_room:
+    toolbar.menu_arrow_room = 20.0;
+    "widgets.toolbar", "menu_arrow_room = 20.0"; "layout = \"q_tool_bar\""
+}
+
+a_theme_file_states! {
+    /// `input.password_mask`; the reveal time alone states none.
+    a_theme_file_states_the_input_password_mask:
+    input.password_mask = '\u{25cf}';
+    "widgets.input", "password_mask = \"\u{25cf}\""; "password_reveal_ms = 0"
+}
+
+a_theme_file_states! {
+    /// `input.password_reveal_ms`; the mask alone states none.
+    a_theme_file_states_the_input_password_reveal_ms:
+    input.password_reveal_ms = 0;
+    "widgets.input", "password_reveal_ms = 0"; "password_mask = \"\u{25cf}\""
 }
 
 a_theme_file_states! {
