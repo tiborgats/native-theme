@@ -7040,7 +7040,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *The merge, 2026-12-25:* after the close-out capture: the showcase's `widgets::TextField` draws the stated
       colour (gpui round 26), so the key goes or gets the capture's reason; gpui-component's own `Input` without
       `widgets` still halves it, which no limits.md row records.
-- [ ] [error 0.8.3] (exceptions 775) `rest@adwaita:basic.text_inputs.focused.border` and 1 more: gpui draws
+- [ ] [error 0.8.4] (exceptions 775) `rest@adwaita:basic.text_inputs.focused.border` and 1 more: gpui draws
       its own border and 3 px ring round a focused field, not the theme's inset ring. Upstream, workaround
       possible: `Input::focus_bordered(false)` and our own ring, as our other widgets draw it (not tried).
       Size M; checked: gpui-component 0.13.0 input/input.rs:458 `pub fn focus_bordered`; release in the
@@ -7050,6 +7050,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `the_field_ring_after_a_click_and_a_key`, 72ec4abd0, `widgets/tests/text_fields.rs`). Left: adwaita's
       inset ring (the exception's key, 0.8.4's preset), and gpui-component's own `Input` without `widgets`,
       which keeps its border and 3 px ring.
+      *The merge, 2026-12-25:* moved to 0.8.4: both keys are adwaita's, and adwaita is 0.8.4's preset.
 - [ ] [error 0.8.4] (exceptions 782) `adwaita:basic.text_inputs.focused.text.text` and 2 more: the check is
       blind here: since a blinking caret may be caught on or off, the focused field's text colour is compared
       under no preset. A caret held still for a capture would end it. Size S; checked: reason and keys read;
