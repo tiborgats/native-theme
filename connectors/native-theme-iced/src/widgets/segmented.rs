@@ -735,6 +735,7 @@ where
         viewport: &Rectangle,
     ) {
         let enabled = self.enabled;
+        let qt = self.look.qt;
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -748,7 +749,9 @@ where
                 Event::Window(window::Event::Unfocused) => focus.window = false,
                 _ => {}
             }
-            if !enabled {
+            // A theme switched to one that states no interaction leaves no
+            // focus, as the segments take none there.
+            if !enabled || !qt {
                 focus.unfocus();
             }
         }

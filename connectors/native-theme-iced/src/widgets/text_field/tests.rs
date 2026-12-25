@@ -27,6 +27,26 @@ pub(crate) fn kde() -> ResolvedTheme {
     native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
 }
 
+/// The control `make` builds, focused by Tab under kde-breeze, then built
+/// under adwaita, which states no interaction, for one event, and under
+/// kde-breeze again: it holds no focus, as a theme that gives it none
+/// clears it (as [`crate::widgets::Button`] does).
+pub(crate) fn assert_no_interaction_clears_the_focus(
+    what: &str,
+    size: Size,
+    make: impl Fn(&ResolvedTheme) -> Mapped<El<'static>>,
+) -> TestResult {
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut window = Window::new(make(&kde())?, size)?;
+    window.operate_chained(focusable::focus_next());
+    assert!(window.holds_focus(), "{what}: precondition, Tab focuses it");
+    window.rebuild(make(&adwaita)?);
+    let _ = window.redraw_at(Instant::now());
+    window.rebuild(make(&kde())?);
+    assert!(!window.holds_focus(), "{what}: the focus kept");
+    Ok(())
+}
+
 /// kde-breeze's line edit is ringed as `input.field`'s focus states (K948,
 /// K949): the `QFocusFrame`'s band 2 wide from 1 inside the field, its inner
 /// edge's corners 5, for a key's focus alone; a click's focus shows none.
@@ -171,6 +191,28 @@ impl<'a> Window<'a> {
             };
             current = next;
         }
+    }
+
+    /// Whether a widget that reports itself focusable holds the focus, with
+    /// an id or without.
+    pub(crate) fn holds_focus(&mut self) -> bool {
+        struct Any(bool);
+        impl Operation for Any {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+                operate(self);
+            }
+            fn focusable(
+                &mut self,
+                _id: Option<&widget::Id>,
+                _bounds: Rectangle,
+                state: &mut dyn widget::operation::Focusable,
+            ) {
+                self.0 |= state.is_focused();
+            }
+        }
+        let mut any = Any(false);
+        self.operate(&mut any);
+        any.0
     }
 
     /// The id of the focused widget, where one with an id is focused.

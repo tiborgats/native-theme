@@ -1458,3 +1458,15 @@ fn every_preset_maps_its_slider() -> TestResult {
     }
     Ok(())
 }
+
+/// A slider focused under kde-breeze keeps no focus through a theme that
+/// states no `slider.interaction`.
+#[test]
+fn a_theme_without_an_interaction_clears_the_sliders_focus() -> TestResult {
+    let seen = Rc::new(Cell::new(5.0));
+    crate::widgets::text_field::tests::assert_no_interaction_clears_the_focus(
+        "the slider",
+        WIDE,
+        |r| Ok(framed(slider(r, 5.0, &seen)?)),
+    )
+}

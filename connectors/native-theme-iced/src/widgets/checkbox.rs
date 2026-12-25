@@ -1103,6 +1103,11 @@ where
             state.pressed = false;
             state.key_held = false;
         }
+        // A theme switched to one that states no interaction leaves no
+        // focus, as the box takes none there.
+        if !self.look.qt {
+            state.focus.unfocus();
+        }
         if let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1)) {
             self.label.as_widget_mut().update(
                 child, event, label, cursor, renderer, clipboard, shell, viewport,

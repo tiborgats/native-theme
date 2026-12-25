@@ -1565,10 +1565,26 @@ fn reopened(stage: &mut Stage, ms: u64) -> Result<Vec<widget::Id>, Box<dyn std::
 /// to the accepting one, OK; none to none; in a dialog whose footer is
 /// one Close button, a footer button to the footer itself, which Tab
 /// leaves for that button. Opened the first time, and as a dialog of
-/// another id, on none.
+/// another id, on none. The same under less motion, where the dialog goes
+/// in the frame that closes it.
 #[test]
 fn a_kirigami_dialog_opened_again_gives_the_focus_back() -> TestResult {
-    let mut app = App::new(kde(), Content::Form);
+    reopens_where_the_focus_was(kde())?;
+    let still = {
+        let context = ThemeContext::light().with_motion(MotionPreference::None);
+        Model::preset(Preset::KdeBreeze).resolve(&context)
+    };
+    assert!(
+        crate::widgets::appear::Comings::dialog(&still)
+            .exit
+            .is_none(),
+        "precondition: no exit motion"
+    );
+    reopens_where_the_focus_was(still)
+}
+
+fn reopens_where_the_focus_was(r: ResolvedTheme) -> TestResult {
+    let mut app = App::new(r.clone(), Content::Form);
     app.stays = true;
     let mut stage = Stage::settled(app)?;
     assert_eq!(stage.focused()?, [], "the first time");
@@ -1600,7 +1616,7 @@ fn a_kirigami_dialog_opened_again_gives_the_focus_back() -> TestResult {
     assert_eq!(stage.focused()?, [], "another dialog");
     ms += 4000;
 
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(r, Content::Form);
     app.stays = true;
     app.lone_close = true;
     let mut stage = Stage::settled(app)?;

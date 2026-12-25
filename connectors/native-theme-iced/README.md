@@ -855,9 +855,12 @@ let controls: Column<'_, Message> = column![
   measured on an idle machine), one on the handle holds the handle where it
   was taken, a middle press puts the handle under the pointer and holds it,
   and a notch of the wheel over it moves it three single steps, a page step
-  with Ctrl or Shift, its parts adding up in single steps. The steps are
+  with Ctrl or Shift, its parts adding up in single steps (K919 measured a
+  page step of 10 single ones; one that is no whole number of single steps
+  counts as its share of them, not measured). The steps are
   `single_step` and `page_step`, Qt's documented defaults 1 and 10 where
-  the application sets none. The wheel's sideways turns move nothing: K919
+  the application sets none; a drag and a middle press round the value to
+  `step`. The wheel's sideways turns move nothing: K919
   measured that one lowers the value, but not the sign winit gives it.
   Elsewhere it is iced's own `slider`: no Tab stop, a left press puts the
   value at the pointer and holds it, giving no focus (with Ctrl it changes
@@ -952,12 +955,15 @@ let controls: Column<'_, Message> = column![
   `KirigamiDialog` (kde-breeze; K189, K234, K377, K939, K940) it opens with
   the focus on none of its controls; opened again it gives the focus back
   to the control that had it as it closed, but one that was on a footer
-  button to the footer's first accepting button (`ButtonKind::Default` or
-  the `Accept` role), and in a footer with none, as one Close button, to
-  the footer itself, which draws no ring; none where none had it. Tab
+  button to the footer's default button (`ButtonKind::Default`), else its
+  first of the `Accept` role, and in a footer with none, as one Close
+  button, to the footer itself, which draws no ring; none where none had
+  it (K939 measured an OK and Cancel footer and a lone Close one; another
+  footer's place is not measured). Tab
   stays in it, the buttons, the close button and then the content; Return
   and the keypad's Enter, Ctrl with either too, press no button, a focused
-  one neither; Escape and a press and release
+  one neither (Shift or Alt with Return on a focused button is not
+  measured, and presses it); Escape and a press and release
   outside the panel send `Dialog::on_dismiss`'s message; Left and Right on
   a footer's button go to the button on that side on the screen, stopping
   at the row's end (K958). Under both, where the theme states
@@ -1775,6 +1781,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
+  A field's and a combo box's keyboard-only ring is gone once the window
+  is made inactive and active again (K949); a button's, a check box's, a
+  radio button's, a switch's, a slider's, a segment's, a tab's and a row's
+  stays, as their behaviour after the window's reactivation is not
+  measured.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
   `widgets::Table`, the side bar and `widgets::NumberField`, run KDE's
@@ -1999,7 +2010,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   - takes its keys as `iced_aw` binds them, unless wrapped in
     `widgets::date_picker`, which adds the day table's keys
     `calendar.interaction` states (K925); the day table has the focus only
-    where `iced_aw` gives it (a press on it, the pointer over it, Tab).
+    where `iced_aw` gives it (a press on it, the pointer over it, Tab), and
+    a press on an arrow keeps it there and its release gives it there
+    (K330), but where the focus was elsewhere or on nothing, `iced_aw` puts
+    it on the arrow's month or year row while the press is held, which KDE
+    leaves where it was: `iced_aw` keeps its focus to itself and moves it
+    only by its own events.
 
   Nor does it draw a holiday's colour (`calendar.holiday`), bold weekday
   names on their own row with the line under them, a name or a day where

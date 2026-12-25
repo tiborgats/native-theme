@@ -633,3 +633,18 @@ fn todays_track_keeps_its_shadows_spread() -> TestResult {
     assert_eq!(drawn.first().map(|layer| layer.spread), Some(3.0));
     Ok(())
 }
+
+/// A segment focused under kde-breeze keeps no focus through a theme that
+/// states no `button.interaction`.
+#[test]
+fn a_theme_without_an_interaction_clears_the_segments_focus() -> TestResult {
+    crate::widgets::text_field::tests::assert_no_interaction_clears_the_focus(
+        "the segments",
+        SIZE,
+        |r| {
+            let control = Segmented::new(r, LABELS.iter().map(|t| whole(t)).collect(), 0, |_| ())?
+                .id(widget::Id::new(ID));
+            Ok(framed(control, None))
+        },
+    )
+}

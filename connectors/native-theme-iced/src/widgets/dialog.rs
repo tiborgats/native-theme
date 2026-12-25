@@ -368,11 +368,12 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   dialog opens with the focus on none of its controls. Opened again, it
 ///   gives the focus back to the control that had it as it closed, the
 ///   close button and the content's controls too; where that was a footer
-///   button, to the footer's first accepting one (the default button or
-///   one of [`native_theme::DialogButtonRole::Accept`]), and where the
-///   footer has none, as one Close button, to the footer itself, which
-///   draws no ring and from which Tab goes on to the footer's first
-///   button; where none had the focus, to none. A dialog of another id
+///   button, to the footer's default button, else its first one of
+///   [`native_theme::DialogButtonRole::Accept`], and where the footer has
+///   none, as one Close button, to the footer itself, which draws no ring
+///   and from which Tab goes on to the footer's first button; where none
+///   had the focus, to none. K939 measured an OK and Cancel footer and a
+///   lone Close one; another footer's place is not measured. A dialog of another id
 ///   ([`Self::id`]) opens as for the first time. Tab stays in the dialog:
 ///   the buttons, the close button, the content and round again. Return
 ///   and the keypad's Enter, Ctrl with either too, press no button, also
@@ -853,6 +854,24 @@ where
     /// The close button of a dialog that is there, made at its first layout
     /// after the view: its icons are read from files in each view. `tree` is
     /// its own.
+    /// Where a Kirigami dialog closing now gives the focus back as it opens
+    /// again ([`Reopen::of`]), read from its panel laid at `at` in `trees`.
+    fn reopen_of(
+        &mut self,
+        trees: &mut [Tree],
+        at: Layout<'_>,
+        renderer: &Renderer,
+    ) -> Option<Reopen> {
+        let order = self.look.tab_order();
+        let [_, parts @ ..] = &mut self.parts;
+        let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
+        let footer = focus::stops(|op| {
+            visit_in([FOOTER], parts, trees, at, renderer, op);
+        })
+        .len();
+        Reopen::of(&stops, footer)
+    }
+
     fn make_close(&mut self, tree: &mut Tree) {
         let [_, _, _, _, slot] = &mut self.parts;
         if let (Some(message), Some(r)) = (&self.on_dismiss, self.close.take())
@@ -1137,13 +1156,12 @@ where
         let [base, ..] = &mut self.parts;
         let base = base.as_widget_mut();
         let base_node = base.layout(base_tree, renderer, limits);
-        let size = if shown {
+        let whole_room = {
             let (own, room) = (base_node.size(), limits.max());
             let whole = |own: f32, room: f32| if room.is_finite() { room } else { own };
             Size::new(whole(own.width, room.width), whole(own.height, room.height))
-        } else {
-            base_node.size()
         };
+        let size = if shown { whole_room } else { base_node.size() };
         let covers = std::mem::replace(&mut state.covers, shown);
         if covers || shown {
             let at = Layout::new(&base_node);
@@ -1171,6 +1189,16 @@ where
             state.taken.set(false);
         }
         if !shown {
+            // A dialog gone at once, with no exit motion to lay its panel
+            // through, still keeps where the focus goes back to (K939).
+            if was_open && !self.open && self.look.is_kirigami() {
+                if let Some(tree) = trees.last_mut() {
+                    self.make_close(tree);
+                }
+                let panel = self.panel(trees, renderer, whole_room);
+                state.held = None;
+                state.reopen = self.reopen_of(trees, Layout::new(&panel), renderer);
+            }
             for (tree, part) in trees.iter_mut().zip(self.parts.iter().skip(1)) {
                 *tree = Tree::new(part);
             }
@@ -1222,13 +1250,9 @@ where
         } else if was_open {
             state.held = None;
             if self.look.is_kirigami() {
-                let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
-                let footer = focus::stops(|op| {
-                    visit_in([FOOTER], parts, trees, at, renderer, op);
-                })
-                .len();
-                state.reopen = Reopen::of(&stops, footer);
+                state.reopen = self.reopen_of(trees, at, renderer);
             }
+            let [_, parts @ ..] = &mut self.parts;
             focus::focus(None, |op| visit_in(order, parts, trees, at, renderer, op));
         }
         layout::Node::with_children(size, vec![base_node, panel])

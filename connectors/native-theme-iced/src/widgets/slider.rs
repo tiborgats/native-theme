@@ -307,7 +307,9 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// taken, a middle press puts the handle under the pointer and holds it,
 /// and a notch of the wheel over it moves it three single steps, a page
 /// step with Ctrl or Shift, a part of a notch its part of those single
-/// steps, the whole ones moved. The steps are
+/// steps, the whole ones moved (K919 measured a page step of 10 single
+/// ones; a page step that is no whole number of single steps counts as its
+/// share of them, which is not measured). The steps are
 /// [`Slider::single_step`]'s and [`Slider::page_step`]'s, Qt's 1 and 10
 /// where unset. Elsewhere it is iced's own slider: a left press puts the
 /// value at the pointer and holds it, Up and Down with the pointer over it
@@ -411,7 +413,8 @@ where
 
     /// The single step where the theme states `slider.interaction`
     /// `QSlider`: the arrows' and a wheel line's, Qt's `singleStep`; 1 where
-    /// unset, Qt's default. Elsewhere [`Self::step`] is the step.
+    /// unset, Qt's default. A drag and a middle press still round the value
+    /// to [`Self::step`]; elsewhere [`Self::step`] is the step of all.
     #[must_use]
     pub fn single_step(mut self, step: impl Into<T>) -> Self {
         let [single, _] = &mut self.qt_steps;
@@ -1104,11 +1107,17 @@ where
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             state.modifiers = *modifiers;
         }
+        let qt = self.look().is_some_and(|look| look.qt);
+        // A theme switched to one that states no interaction leaves no
+        // focus, as the slider takes none there ([`Self::operate`]).
+        if !qt {
+            state.focus.unfocus();
+        }
         if !self.enabled {
             state.focus.unfocus();
             state.dragging = false;
         } else if !shell.is_event_captured() {
-            if self.look().is_some_and(|look| look.qt) {
+            if qt {
                 self.qt_update(state, &geometry, event, cursor, shell);
             } else {
                 self.iced_update(state, &geometry, event, cursor, shell);

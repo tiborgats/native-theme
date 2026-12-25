@@ -557,7 +557,9 @@ where
         );
         // A press elsewhere takes the focus even where a widget before this
         // one captured it: iced's `Column` hands every child each event.
-        if self.on_toggle.is_none() || (pressed && !cursor.is_over(bounds)) {
+        // A theme switched to one that states no interaction leaves no
+        // focus, as the switch takes none there.
+        if self.on_toggle.is_none() || !self.slide.qt || (pressed && !cursor.is_over(bounds)) {
             state.focus.unfocus();
         }
         if self.on_toggle.is_none() {

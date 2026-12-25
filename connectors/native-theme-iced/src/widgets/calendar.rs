@@ -380,9 +380,10 @@ fn table_key(key: &keyboard::Key, modified_key: &keyboard::Key) -> Option<TableK
 /// A date picker's calendar under `KDatePicker` ([`date_picker`]): the
 /// keys of [`TableKey`] with the focus on the day table, sent on to
 /// `iced_aw` as its own (an arrow for a day, a click of the OK button for
-/// Return) or kept for the next calendar (today), and the focus back on the
-/// day table at the release of a press on an arrow, by the pointer's way
-/// over the weekdays' names, which gives it there.
+/// Return) or kept for the next calendar (today), and the focus kept on the
+/// day table at a press on an arrow where it was there, and back on it at
+/// the press's release, by the pointer's way over the weekdays' names,
+/// which gives it there ([`Keyed::focus_table`]).
 struct Keyed<'b, Message> {
     inner: overlay::Element<'b, Message, Theme, Renderer>,
     keys: &'b mut Keys,
@@ -401,6 +402,27 @@ impl<Message> Keyed<'_, Message> {
         self.inner
             .as_overlay_mut()
             .update(event, layout, cursor, renderer, clipboard, shell);
+    }
+
+    /// Gives `iced_aw`'s day table the focus by the pointer's way over the
+    /// weekdays' names, which gives it there, then back where `cursor`
+    /// stands, so that the day under it is the hovered one again.
+    fn focus_table(
+        &mut self,
+        parts: &Parts,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let names = parts.names.center();
+        for position in std::iter::once(names).chain(cursor.position()) {
+            let over = Event::Mouse(mouse::Event::CursorMoved { position });
+            let at = mouse::Cursor::Available(position);
+            self.keys.follow(&over, at, parts);
+            self.send(&over, layout, at, renderer, clipboard, shell);
+        }
     }
 }
 
@@ -476,6 +498,11 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Keyed<'_, Message> 
                 }
                 TableKey::Today => {
                     self.keys.today = true;
+                    // The window makes the calendar again before the next
+                    // event only where the layout is invalid (iced_runtime
+                    // 0.14.0 `UserInterface::update`), so that a key in the
+                    // same batch acts on today.
+                    shell.invalidate_layout();
                     shell.request_redraw();
                 }
                 TableKey::Choose => {
@@ -493,19 +520,28 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Keyed<'_, Message> 
             shell.capture_event();
             return;
         }
+        let before = self.keys.focus;
         self.keys.follow(event, cursor, &parts);
         self.send(event, layout, cursor, renderer, clipboard, shell);
-        if matches!(
+        let pressed = matches!(
             event,
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerLifted { .. })
-        ) && std::mem::take(&mut self.keys.on_arrow)
-        {
-            let position = parts.names.center();
-            let over = Event::Mouse(mouse::Event::CursorMoved { position });
-            let at = mouse::Cursor::Available(position);
-            self.keys.follow(&over, at, &parts);
-            self.send(&over, layout, at, renderer, clipboard, shell);
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        // A press on an arrow gives no part the focus, which stays on the
+        // day table where it was there (K330); its release gives it the day
+        // table (K272, K330).
+        let to_table = if pressed {
+            self.keys.on_arrow && before == AwFocus::Day && self.keys.focus != AwFocus::Day
+        } else {
+            matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(touch::Event::FingerLifted { .. })
+            ) && std::mem::take(&mut self.keys.on_arrow)
+        };
+        if to_table {
+            self.focus_table(&parts, layout, cursor, renderer, clipboard, shell);
         }
     }
 

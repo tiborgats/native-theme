@@ -2000,3 +2000,17 @@ fn less_motion_moves_the_thumb_at_once() -> TestResult {
     }
     Ok(())
 }
+
+/// A check box, a radio button and a switch focused under kde-breeze keep
+/// no focus through a theme that states no `button.interaction`.
+#[test]
+fn a_theme_without_an_interaction_clears_the_toggles_focus() -> TestResult {
+    use crate::widgets::text_field::tests::assert_no_interaction_clears_the_focus;
+    assert_no_interaction_clears_the_focus("the check box", SIZE, |r| {
+        control(r, Control::Checkbox, false, 1.0)
+    })?;
+    assert_no_interaction_clears_the_focus("the radio button", SIZE, |r| {
+        control(r, Control::Radio, false, 1.0)
+    })?;
+    assert_no_interaction_clears_the_focus("the switch", SIZE, |r| switch(r, false))
+}

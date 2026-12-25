@@ -41,13 +41,19 @@ impl Reopen {
     /// Where the focus of `stops`, the dialog's controls in Tab order as it
     /// closes, the first `footer` of them the footer's, goes as it opens
     /// again: back to the control that has it, but where that is the
-    /// footer's, a button or the footer itself, to its first accepting
-    /// button, or where it has none (one Close button, K939), to the footer
-    /// itself. None where no control has it.
+    /// footer's, a button or the footer itself, to its default button, else
+    /// its first button of the accepting role, or where it has none (one
+    /// Close button, K939), to the footer itself. None where no control has
+    /// it. K939 measured an OK and Cancel footer and a lone Close one; other
+    /// footers (Cancel alone, an Apply, an accepting button of the
+    /// application's before OK) are not measured.
     pub(super) fn of(stops: &[Stop], footer: usize) -> Option<Self> {
         let at = stops.iter().position(|stop| stop.focused)?;
         let at = if at < footer {
-            let accepting = stops.iter().take(footer).position(|stop| stop.accepting);
+            let buttons = || stops.iter().take(footer);
+            let accepting = buttons()
+                .position(|stop| stop.button == Some(true))
+                .or_else(|| buttons().position(|stop| stop.accepting));
             match accepting {
                 Some(at) => at,
                 None => return Some(Self::Footer),

@@ -110,11 +110,14 @@ impl Open {
         )
     }
 
-    /// `events` with the pointer at `at`, the calendar made anew for each,
-    /// as a window makes it, and what the calendar published.
+    /// `events` with the pointer at `at`, in one batch as a window sends
+    /// them: the calendar made once, and made again after an event that
+    /// leaves the layout invalid, the window laid again first (iced_runtime
+    /// 0.14.0 `UserInterface::update`); and what the calendar published.
     fn send(&mut self, events: &[Event], at: Point) -> Result<Vec<Option<Date>>, String> {
         let mut messages = Vec::new();
-        for event in events {
+        let mut events = events.iter();
+        loop {
             let laid = self.calendar()?;
             let Self {
                 element,
@@ -122,27 +125,43 @@ impl Open {
                 node,
                 renderer,
             } = self;
-            let mut overlay = element
-                .as_widget_mut()
-                .overlay(
-                    tree,
-                    Layout::new(node),
-                    renderer,
-                    &Rectangle::with_size(SIZE),
-                    Vector::ZERO,
-                )
-                .ok_or("no overlay")?;
-            let mut shell = Shell::new(&mut messages);
-            overlay.as_overlay_mut().update(
-                event,
-                Layout::new(&laid),
-                mouse::Cursor::Available(at),
+            let mut invalid = false;
+            {
+                let mut overlay = element
+                    .as_widget_mut()
+                    .overlay(
+                        tree,
+                        Layout::new(node),
+                        renderer,
+                        &Rectangle::with_size(SIZE),
+                        Vector::ZERO,
+                    )
+                    .ok_or("no overlay")?;
+                for event in events.by_ref() {
+                    let mut shell = Shell::new(&mut messages);
+                    overlay.as_overlay_mut().update(
+                        event,
+                        Layout::new(&laid),
+                        mouse::Cursor::Available(at),
+                        renderer,
+                        &mut clipboard::Null,
+                        &mut shell,
+                    );
+                    if shell.is_layout_invalid() {
+                        invalid = true;
+                        break;
+                    }
+                }
+            }
+            if !invalid {
+                return Ok(messages);
+            }
+            *node = element.as_widget_mut().layout(
+                tree,
                 renderer,
-                &mut clipboard::Null,
-                &mut shell,
+                &layout::Limits::new(Size::ZERO, SIZE),
             );
         }
-        Ok(messages)
     }
 }
 
@@ -338,6 +357,27 @@ fn kdes_day_table_takes_its_keys() -> TestResult {
         Some((today.year, today.month, today.day)),
         "N: today"
     );
+    // N and a key after it in one batch: the key acts on today, as it
+    // does in the next batch.
+    let mut after_n = Vec::new();
+    for batches in [
+        vec![vec![typed("n"), typed("+"), named(Named::Enter)]],
+        vec![vec![typed("n")], vec![typed("+"), named(Named::Enter)]],
+    ] {
+        let mut open = Open::new(Direction::Ltr, 1.0)?;
+        open.send(std::slice::from_ref(&over), parts.names.center())?;
+        let mut published = Vec::new();
+        for batch in batches {
+            published.extend(open.send(&batch, away)?);
+        }
+        after_n.push(ymd(&published));
+    }
+    assert!(after_n.iter().all(Option::is_some), "{after_n:?}");
+    assert_eq!(
+        after_n.first(),
+        after_n.get(1),
+        "N, then + in the same batch"
+    );
 
     let mut open = Open::new(Direction::Rtl, 1.0)?;
     let (rtl, _) = parts_of(&mut open)?;
@@ -360,6 +400,17 @@ fn kdes_day_table_takes_its_keys() -> TestResult {
         ymd(&open.send(&keys, away)?),
         Some((2027, 1, 16)),
         "the month's ▶: the focus on the table"
+    );
+    // The press alone, the focus on the table before it: still there
+    // (K330), not on the month's row.
+    let mut open = Open::new(Direction::Ltr, 1.0)?;
+    open.send(std::slice::from_ref(&over), parts.names.center())?;
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    open.send(&[press], next.center())?;
+    assert_eq!(
+        ymd(&open.send(&keys, next.center())?),
+        Some((2027, 1, 16)),
+        "the month's ▶ held: the focus on the table"
     );
 
     let adwaita = theme(Preset::Adwaita, Direction::Ltr);
