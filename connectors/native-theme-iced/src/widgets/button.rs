@@ -85,6 +85,23 @@ pub(crate) const KINDS: [ButtonKind; 9] = [
     ButtonKind::Toolbar,
 ];
 
+/// The push button's form a toolbar's text button takes where the theme
+/// states `toolbar.text_button_as_push_button` true: [`ButtonKind::Plain`]'s
+/// style functions, look, padding and least size, `button.body`'s and
+/// `button.label`'s in every state (gnome-black-box.md GN-51: GTK keeps a
+/// text button's fill and a push button's padding in a tool bar).
+struct PushForm<'a> {
+    style: StyleFn<'a>,
+    checked_style: StyleFn<'a>,
+    look: ButtonLook,
+    padding: Padding,
+    /// `button.body(NONE).min_size`, the width too, as it shows text.
+    min: [Option<f32>; 2],
+    /// Whether its label takes the push button's even box
+    /// (`button.even_label_box`).
+    even: bool,
+}
+
 /// The status iced's button is drawn in, as an index into a look's states.
 fn status_index(status: Status) -> usize {
     match status {
@@ -850,7 +867,13 @@ where
 /// it ([`button_kind_content_min_size`]). A toolbar button that shows its
 /// label alone keeps `toolbar.button_label_spaces` advances of its font's
 /// space beside it, its label's text as wide as Qt's natural width where
-/// the label is a [`super::TextLine`] or iced's `text` (K258, K257).
+/// the label is a [`super::TextLine`] or iced's `text` (K258, K257). Where
+/// the theme states `toolbar.text_button_as_push_button` true, a toolbar
+/// button that shows its label and no icon is drawn as a push button
+/// ([`ButtonKind::Plain`]: `button.body` and `button.label` in every state,
+/// their padding and least size, no spaces beside the label), keeping the
+/// tool button's margin and Tab stop (adwaita, gnome-black-box.md GN-51);
+/// false or unstated, as the bar's own button.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs and images (iced's `svg` and `image` features).
@@ -871,6 +894,11 @@ pub struct Button<'a, Message, Renderer> {
     checked_style: StyleFn<'a>,
     /// On the heap, as the module `sizes` holds every widget's look.
     look: Box<ButtonLook>,
+    /// A toolbar's text button where the theme draws one as a push button
+    /// (`toolbar.text_button_as_push_button` true): the push button's
+    /// form, which it takes while it shows no icon ([`Self::icon`] keeps
+    /// the bar's own).
+    pushed: Option<Box<PushForm<'a>>>,
     padding: Padding,
     /// The room round the box it draws, inside its own: the body's margin
     /// at rest (kde-breeze's push button 1, K262; a tool button's
@@ -1010,6 +1038,28 @@ where
             }
             _ => None,
         };
+        let look = button_look(r, kind)?;
+        // A text button in a bar that draws one as a push button
+        // (`toolbar.text_button_as_push_button`; adwaita, GN-51): the push
+        // button's form, taken while it shows no icon, a Tab stop as the
+        // bar's buttons are.
+        let pushed = match (kind, &label, &icon, r.toolbar.text_button_as_push_button) {
+            (ButtonKind::Toolbar, Some(_), None, Some(true)) => {
+                let push = Self::of_kind(r, ButtonKind::Plain, None, None)?;
+                let (_, body) = button_kind_body(r, ButtonKind::Plain);
+                let mut push_look = *push.look;
+                push_look.takes_focus = look.takes_focus;
+                Some(Box::new(PushForm {
+                    style: push.style,
+                    checked_style: push.checked_style,
+                    look: push_look,
+                    padding: push.padding,
+                    min: body.min_size,
+                    even: r.button.even_label_box == Some(true),
+                }))
+            }
+            _ => None,
+        };
         Ok(Self {
             kind,
             label,
@@ -1021,7 +1071,8 @@ where
             id: None,
             style,
             checked_style,
-            look: Box::new(button_look(r, kind)?),
+            look: Box::new(look),
+            pushed,
             padding,
             margin,
             min,
@@ -1079,6 +1130,7 @@ where
             style: Box::new(style.clone()),
             checked_style: Box::new(style),
             look: Box::new(ButtonLook::bare()),
+            pushed: None,
             padding,
             margin: Padding::ZERO,
             min: [None, None],
@@ -1199,6 +1251,9 @@ where
     #[must_use]
     pub(super) fn tab_stop(mut self) -> Self {
         self.look.takes_focus = true;
+        if let Some(form) = &mut self.pushed {
+            form.look.takes_focus = true;
+        }
         self
     }
 
@@ -1242,6 +1297,9 @@ where
     #[must_use]
     pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
         self.padding = padding.into();
+        if let Some(form) = &mut self.pushed {
+            form.padding = self.padding;
+        }
         self
     }
 }
@@ -1877,7 +1935,30 @@ where
     /// `QtFontMetrics`, left to right, the icon and a one-line label lie
     /// where KDE's Qt lays a push button's, a toolbar button's as a tool
     /// button's with its text beside its icon (K325, K350).
-    fn from(button: Button<'a, Message, Renderer>) -> Self {
+    fn from(mut button: Button<'a, Message, Renderer>) -> Self {
+        if button.icon.is_none()
+            && button.arrow.is_none()
+            && let Some(form) = button.pushed.take()
+        {
+            let PushForm {
+                style,
+                checked_style,
+                look,
+                padding,
+                min,
+                even,
+            } = *form;
+            button.kind = ButtonKind::Plain;
+            button.style = style;
+            button.checked_style = checked_style;
+            button.look = Box::new(look);
+            button.padding = padding;
+            button.min = min;
+            button.label_spaces = None;
+            if even {
+                button.label = button.label.map(|label| Element::new(EvenBox(label)));
+            }
+        }
         let paint = Rc::new(Cell::new(ButtonPaint::default()));
         let at_rest = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
         let own_colors = [
