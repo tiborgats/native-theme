@@ -2148,12 +2148,11 @@ fn notebook(
 /// each end, `tab.scroll_button(NONE).min_size[0]` wide and the bar's full
 /// height, the bar's padding not laid at either; between them only whole
 /// tabs, widened to fill the room, the first and the last running 1 under
-/// the buttons; a press on the button forward moves the strip a tab, one
-/// on the button back at the strip's start moves nothing. kde-breeze, whose
-/// bar is Qt's, lays none.
+/// the buttons. What a press does is pending the probe GN-81. kde-breeze,
+/// whose bar is Qt's, lays none.
 #[test]
-fn the_notebook_scrolls_between_a_button_at_each_end() -> TestResult {
-    let (r, mut window) = notebook(false, 12, 300.0)?;
+fn the_notebook_lays_a_scroll_button_at_each_end() -> TestResult {
+    let (r, window) = notebook(false, 12, 300.0)?;
     let button = r.tab.scroll_button(WidgetState::NONE).min_size[0].ok_or("no button width")?;
     let (bar, tabs) = nodes(&window);
     let [back, forward] = bar_state(&window)
@@ -2193,21 +2192,6 @@ fn the_notebook_scrolls_between_a_button_at_each_end() -> TestResult {
     );
     let hidden = *tabs.get(shown.len()).ok_or("no tab past the strip")?;
     assert!(hidden.x >= end, "a tab past the strip shows in part");
-    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
-    let back_at = Point::new(bar.x + back.center_x(), bar.y + back.center_y());
-    let forward_at = Point::new(bar.x + forward.center_x(), bar.y + forward.center_y());
-    assert!(window.event(press.clone(), at(back_at)).captured);
-    let _ = window.event(release.clone(), at(back_at));
-    window.relayout();
-    assert_eq!(bar_state(&window).map(|state| state.start), Some(0));
-    assert!(window.event(press, at(forward_at)).captured);
-    let _ = window.event(release, at(forward_at));
-    window.relayout();
-    assert_eq!(bar_state(&window).map(|state| state.start), Some(1));
-    let (_, tabs) = nodes(&window);
-    let second = *tabs.get(1).ok_or("no tab 1")?;
-    assert_eq!(second.x, bar.x + button - 1.0, "tab 1 first after a press");
     assert!(tab_bar_look(&kde(), true)?.notebook.is_none());
     Ok(())
 }

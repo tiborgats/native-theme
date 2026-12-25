@@ -632,9 +632,9 @@ fn reveal_start(
 /// where stated; between them only whole tabs show, as many as fit from
 /// the first shown, widened to share the room left, the first and the last
 /// running 1 under the buttons, the bar's padding not laid at an end with a
-/// button (GN-77). A press on the button back or forward moves the strip a
-/// tab that way (the scrolling's motion not measured). Not measured: a
-/// hover on a disabled button.
+/// button (GN-77). A press on a button shows it pressed and moves nothing:
+/// what it does in GTK is pending the probe GN-81. Not measured: a hover on
+/// a disabled button.
 ///
 /// The wheel over the strip chooses tabs (as read of KDE's tab bar, not
 /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6, holds the
@@ -1451,18 +1451,11 @@ where
                         }
                         shell.capture_event();
                     } else if let Some(forward) = at_button {
-                        // A scroll button moves the strip a tab towards its
-                        // end, none at the end it has reached (the scrolling's
-                        // motion not measured, GN-77).
+                        // A press on a scroll button shows it pressed and
+                        // moves nothing: what GTK's press does (a page, the
+                        // strip's motion, a repeat while held) is pending the
+                        // probe GN-81, GN-77 having read the look alone.
                         state.scrolling = Some(forward);
-                        if !Self::at_the_end(state, forward) {
-                            state.start = if forward {
-                                state.start.saturating_add(1).min(state.last_start)
-                            } else {
-                                state.start.saturating_sub(1)
-                            };
-                            shell.invalidate_layout();
-                        }
                         shell.request_redraw();
                         shell.capture_event();
                     }
