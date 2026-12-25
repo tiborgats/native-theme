@@ -1289,6 +1289,13 @@ fn show_themed<R>(
             bar: Cell::new(0.0),
             shift: Cell::new(egui::Vec2::ZERO),
             rise: Cell::new(Rise::default()),
+            // as `Given::builder` hands it to egui_extras, which keys it by `IdSalt::new` of
+            // it, else egui_extras' own (egui_extras-0.38.0 `src/table.rs`, `TableBuilder::new`)
+            extras_salt: Some(
+                given
+                    .id_salt
+                    .map_or_else(|| egui::IdSalt::new("__table_state"), egui::IdSalt::new),
+            ),
             column,
             rtl,
             shifted,
@@ -1425,7 +1432,7 @@ fn show_themed<R>(
                 if far_line {
                     let rows = egui::Rangef::new(laid.top, bottom);
                     let at = (ppp, qt_raster(r));
-                    let line = grid_line((far, 0.0), rows, look.column, true, at);
+                    let line = grid_line((far, Rise::default()), rows, look.column, true, at);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
@@ -1911,10 +1918,13 @@ fn bottom_colour(part: &PartStyle) -> Option<native_theme_egui::native_theme::Co
 /// origin stands that much above the body's top at rest. No shift in egui's own look, or where
 /// no scroll area holds `ui`, the table `Ui` then `ui`'s own rectangle.
 ///
-/// Last, the shift down in its two parts ([`Rise`]).
+/// Last, the shift down in its two parts ([`Rise`]), with the area's scroll offset as egui holds
+/// it, unrounded, where it is read ([`scroll_offset`]); `salt` is the salt egui_extras keys the
+/// table by.
 fn body_shift(
     ui: &egui::Ui,
     header: Option<Option<(egui::Rect, f32)>>,
+    salt: Option<egui::IdSalt>,
 ) -> (egui::Vec2, egui::Rect, Rise) {
     let mut stack = ui.stack().iter();
     let area = stack.find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
@@ -1933,9 +1943,15 @@ fn body_shift(
     let m = f64::from((content.top() * s).round());
     let origin = f64::from(rest) - (k - m) / f64::from(s);
     let down = f64::from(content.top()) - origin;
+    let scrolled = area
+        .and_then(|area| Some((area.parent.as_ref()?.scope_id, salt?)))
+        .map(|(scope, salt)| scroll_offset(ui.ctx(), scope, salt))
+        .filter(|v| f64::from(((rest - v) * s).round()) == m)
+        .map(f64::from);
     let rise = Rise {
         off: content.top() - rest,
         whole: k - m,
+        scrolled,
     };
     (
         egui::vec2(content.left() - table.left(), down as f32),
@@ -1944,16 +1960,35 @@ fn body_shift(
     )
 }
 
+/// The offset down that egui's scroll area of a table keyed by `salt` in a `Ui` of `scope` lays
+/// its content at this pass, unrounded: the one its state holds as the pass begins, which the
+/// area loads, its own default state before it has stored one, and lays the content at before
+/// it takes the pass's input (egui-0.38.0 `src/containers/scroll_area.rs`, `ScrollArea::begin`,
+/// `State::unclamped_offset`). The area's id is egui_extras' (egui_extras-0.38.0
+/// `src/table.rs`, `Table::body`: its salt `state_id.with("__scroll_area")`, `state_id` the
+/// table `Ui`'s scope id with the builder's salt). An offset the builder is handed
+/// (`TableBuilder::vertical_scroll_offset`) the area lays at before it stores it: the caller
+/// checks the offset against the place egui rounded the content to.
+fn scroll_offset(ctx: &egui::Context, scope: egui::Id, salt: egui::IdSalt) -> f32 {
+    let state_id = scope.with(salt);
+    let id = scope.with(egui::IdSalt::new(state_id.with("__scroll_area")));
+    let state = egui::scroll_area::State::load(ctx, id).unwrap_or_default();
+    state.unclamped_offset().y
+}
+
 /// The body's content against the table's frame, down ([`body_shift`]), in two parts: `off`, the
 /// content's top less the body's top at rest, in points, and `whole`, the device pixels egui
 /// scrolled the content up by. A place in the body less `off` is its place in the frame at rest,
 /// and its device row in the frame is that place's less `whole`: so the scale's product of a
 /// place that is whole at rest stays whole when scrolled, where one shift in points, a third or
 /// a fifth of a point at 0.75 and 0.6, would move it off by the `f32` error of its subtraction.
+/// `scrolled`, where read, is the area's scroll offset v as egui holds it, unrounded, which a
+/// line between two rows is laid by ([`grid_line`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Rise {
     off: f32,
     whole: f64,
+    scrolled: Option<f64>,
 }
 
 /// A line of the body's grid in the table's frame, its middle at `c`, `stroke` wide, along
@@ -1962,16 +1997,20 @@ struct Rise {
 /// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
 /// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
 /// the colour, where `qt` (the theme states `layout.raster_rule` `QtRaster`, [`qt_raster`]);
-/// else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the frame. `up`
-/// whole device pixels above that: a line between two rows of a scrolled body ([`Rise`]), `c`
-/// its place at rest.
+/// else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the frame. A line
+/// between two rows of a scrolled body, `c` its place at rest, is moved by `rise` ([`Rise`]):
+/// the thin pen's at `floor(s × (c − v))`, v the scroll offset unrounded, where it is read, as
+/// Qt lays every line of a scrolled view on the window's device grid (kde-more.md K720: not
+/// the body moved as one); egui's line, and the thin pen's where v is not read, the whole
+/// device pixels egui moved the content by above that.
 fn grid_line(
-    (c, up): (f32, f64),
+    (c, rise): (f32, Rise),
     along: egui::Rangef,
     stroke: egui::Stroke,
     upright: bool,
     (pixels_per_point, qt): (f32, bool),
 ) -> egui::Shape {
+    let up = rise.whole;
     let plain = || {
         let c = (f64::from(c) - up / f64::from(pixels_per_point)) as f32;
         if upright {
@@ -1984,7 +2023,13 @@ fn grid_line(
     let Some(mut pen) = pen.filter(|_| qt && pixels_per_point < 1.0) else {
         return plain();
     };
-    pen.device -= up;
+    pen.device = match rise.scrolled {
+        Some(v) => {
+            let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+            (scale * (f64::from(c) - v)).floor()
+        }
+        None => pen.device - up,
+    };
     let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
     let device = span.and_then(|span| {
         let (x, y) = if upright {
@@ -2515,6 +2560,9 @@ pub struct Look {
     shift: Cell<egui::Vec2>,
     /// The shift down in its two parts, for the lines between the rows ([`Rise`]).
     rise: Cell<Rise>,
+    /// The salt egui_extras keys the table by, which its scroll area's id is made from
+    /// ([`scroll_offset`]); none in egui's own look.
+    extras_salt: Option<egui::IdSalt>,
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
@@ -2785,6 +2833,7 @@ impl Look {
             bar: Cell::new(0.0),
             shift: Cell::new(egui::Vec2::ZERO),
             rise: Cell::new(Rise::default()),
+            extras_salt: None,
             column: v.table.column_stroke,
             rtl: false,
             shifted: false,
@@ -3557,7 +3606,7 @@ impl Look {
             .themed
             .as_ref()
             .map(|themed| self.header.get().map(|h| (h, themed.header_line)));
-        let (shift, table, rise) = body_shift(ui, header);
+        let (shift, table, rise) = body_shift(ui, header, self.extras_salt);
         self.shift.set(shift);
         self.rise.set(rise);
         let mut stack = ui.stack().iter();
@@ -3695,7 +3744,7 @@ impl Look {
                         let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
                         if from.x == to.x && stroke == self.column && across_row {
                             let rows = row.rect.y_range();
-                            let x = (from.x - shift.x, 0.0);
+                            let x = (from.x - shift.x, Rise::default());
                             drawn.shape = grid_line(x, rows, stroke, true, ppp);
                         }
                     });
@@ -3720,7 +3769,7 @@ impl Look {
                             let across = view.unwrap_or_else(|| {
                                 egui::Rangef::new(from.x - shift.x, to.x - shift.x)
                             });
-                            let y = (y - rise.off, rise.whole);
+                            let y = (y - rise.off, rise);
                             drawn.shape = grid_line(y, across, stroke, false, ppp);
                             if let Some(view) = view {
                                 widen(&mut drawn.clip_rect, view);

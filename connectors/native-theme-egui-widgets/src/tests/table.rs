@@ -874,17 +874,20 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
     Ok(())
 }
 
-/// The ruling on the body against the header (3a), its scrolled case (review X, should 5): at
-/// scales 0.8 and 0.75 (where a row is 22.5 device pixels, so that the frame's row and egui's
-/// part where the body's top at rest is off a device pixel), the table
+/// The ruling on the body against the header (3a), its scrolled case (review X, should 5), and
+/// kde-more.md K720: at scales 0.8 and 0.75 (where a row is 22.5 device pixels, so that the
+/// frame's row and egui's part where the body's top at rest is off a device pixel), the table
 /// laid at ten places a tenth of a point apart (so that the body's top at rest, `rest`, stands off
-/// a whole device pixel at some), with the body scrolled by 7.3, 13 and 20.6 points (egui rounds
-/// the content's place to a device pixel), the grid's upright lines keep their device columns,
-/// and a selected row's fill and every line between the rows move up by n = round(s × rest) −
-/// round(s × (rest − o)) device pixels, the whole pixels egui's rounding moved the content by,
-/// from the frame's places at rest.
+/// a whole device pixel at some), with the body scrolled by v = 2, 3, 7.3, 13 and 20.6 points
+/// (egui rounds the content's place to a device pixel), the grid's upright lines keep their
+/// device columns, and every line between two rows lies at floor(s × (c − v)), c its middle at
+/// rest in the frame (Y + 0.5 for a line one wide at Y), as Qt lays the lines of a scrolled view
+/// on the window's device grid (K720): at 0.75 and v = 2 they do not all move by one whole
+/// number of device pixels. A selected row's fill still moves up by n = round(s × rest) −
+/// round(s × (rest − v)) device pixels, the whole pixels egui's rounding moved the content by,
+/// from the frame's places at rest: KDE's fills under a scroll are not read yet.
 #[test]
-fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResult {
+fn below_one_a_scrolled_bodys_lines_lie_where_the_unrounded_offset_puts_them() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let unfocused = S::SELECTED.union(S::UNFOCUSED_VIEW);
@@ -894,13 +897,14 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
         let scale = native_theme_egui::pixels::device_scale(s);
         let ctx = installed_still(&theme);
         ctx.set_pixels_per_point(s);
-        let mut rule = None;
+        let mut rules = None;
         let _ = pass(&ctx, idle(), |ui| {
             ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
-                rule = Some(ui.visuals().table.header_stroke.width);
+                let table = ui.visuals().table;
+                rules = Some((table.header_stroke.width, table.row_stroke.width));
             });
         });
-        let rule = rule.ok_or("the list scope")?;
+        let (rule, row_line) = rules.ok_or("the list scope")?;
         // the device columns of the upright lines, the fill's device top, the device rows of the
         // lines across, each one device pixel thick, and the body's top, the header's bottom and
         // its line
@@ -975,6 +979,21 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
         };
         // egui's `round_to_pixels`, in `f32`, halves away from zero
         let row_of = |y: f32| f64::from((y * s).round());
+        // the device rows K720 puts the lines above rows 1 to 11 at, scrolled by v: c, the
+        // middle of the line above row i at rest in the frame, is the body's top at rest plus i
+        // rows less half the line (`stride` is three rows); both rows where s × (c − v) lies
+        // within the `f32` error of a whole one
+        let lines_at = |rest: f32, stride: f32, v: f32| -> Vec<f64> {
+            let row = f64::from(stride) / 3.0;
+            let mut rows = Vec::new();
+            for i in 1..12_u8 {
+                let c = f64::from(rest) + f64::from(i) * row - 0.5 * f64::from(row_line);
+                let x = scale * (c - f64::from(v));
+                rows.push((x - 1e-4).floor());
+                rows.push((x + 1e-4).floor());
+            }
+            rows
+        };
         let mut off_pixel = 0;
         for tenths in 0..10_u8 {
             let by = f32::from(tenths) / 10.0;
@@ -990,20 +1009,39 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
                 fill, frame,
                 "{s}: {tenths} tenths: the fill at rest in the frame"
             );
-            for offset in [7.3_f32, 13.0, 20.6] {
+            let at_rest = lines_at(rest, stride, 0.0);
+            for row in &across {
+                assert!(
+                    at_rest.contains(row),
+                    "{s}: {tenths} tenths: the line at device row {row} at rest: {at_rest:?}"
+                );
+            }
+            for offset in [2.0_f32, 3.0, 7.3, 13.0, 20.6] {
                 let case = format!("{s}: {tenths} tenths, {offset}");
                 let (moved_upright, moved_fill, moved_across, _) =
                     drawn(by, offset).ok_or("the scrolled table")?;
                 assert_eq!(moved_upright, upright, "{case}: the columns kept");
                 let n = row_of(rest) - row_of(rest - offset);
                 assert_eq!(moved_fill, frame - n, "{case}: the fill moved up by {n}");
-                // every line between the body's rows that the scrolled pass draws is one of the
-                // rest's, moved by n
+                // every line between the body's rows that the scrolled pass draws lies where
+                // K720 puts it
                 assert!(!moved_across.is_empty(), "{case}: lines across drawn");
+                let want = lines_at(rest, stride, offset);
                 for row in &moved_across {
                     assert!(
-                        across.contains(&(row + n)),
-                        "{case}: the line at device row {row}, moved by {n}: {across:?}"
+                        want.contains(row),
+                        "{case}: the line at device row {row}: {want:?}"
+                    );
+                }
+                // K720 at 0.75: at v = 2 the lines move by 1 and 2 device rows, not as one
+                if s == 0.75 && offset == 2.0 {
+                    let as_one = (0..=3_u8).any(|n| {
+                        let n = f64::from(n);
+                        moved_across.iter().all(|row| across.contains(&(row + n)))
+                    });
+                    assert!(
+                        !as_one,
+                        "{case}: the lines moved as one: {moved_across:?} from {across:?}"
                     );
                 }
             }
