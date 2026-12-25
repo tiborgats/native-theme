@@ -1258,12 +1258,6 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             Some(f32::from(look.border_width)),
             "native-theme-gpui/widgets/tab_bar.rs:426",
         ))
-        .color(claim(
-            "rule under the bar",
-            "separator.color",
-            super::stated(r.separator.color),
-            "showcase",
-        ))
         .colors(stated_claim(
             "hovered unselected tab, in place of its fill, over the bar",
             "tab.tab(HOVER).fill",
@@ -1385,8 +1379,18 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
         .config("gap", match r.tab.item_gap {
             Some(_) => format!("{}px between neighbouring tabs, tab.item_gap", px_text(look.gap.as_f32())),
             None => "none: tab.item_gap is unstated, and widgets::TabBar lays its tabs with none, as gpui-component lays its default variant's (tab/tab_bar.rs, TabBar::render)".to_string(),
-        })
-        .not_themeable("rule under the bar", "separator.*, the line the theme states for parting content: the model states no tab-bar rule of its own");
+        });
+    let info = if r.tab.layout == Some(native_theme::TabLayout::QTabBar) {
+        info.config("line under the bar", "tab.bar(NONE).stroke at its bottom, tab.layout QTabBar: drawn before the tabs on the bar's last device row (kde-more.md K249, below 1 aliased, K440); where the bar stands over its pages in document mode, as the page row's does, on the row under the tabs, the bar as high as its tabs and the line, open under the selected tab, its fill and side lines running down to the line's bottom (K813, K1008); framed, tab.bar(NONE).stroke's width in logical px from the bar's leading padding on (K813, K814) (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of, rows)")
+    } else {
+        info.color(claim(
+            "line under the bar",
+            "border",
+            t.border,
+            "gpui-component/tab/tab_bar.rs:751",
+        ))
+        .not_themeable("line under the bar", "gpui-component's, 1px in border on the bar's bottom, drawn before the tabs, as widgets::TabBar draws it where the theme states no tab.layout (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of): tab.bar(NONE).stroke is not applied")
+    };
     tab_bar_ring(info, r)
 }
 
@@ -1457,14 +1461,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:519",
+            "native-theme-gpui/widgets/mod.rs:521",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:520",
+                "native-theme-gpui/widgets/mod.rs:522",
             )
         }))
     } else {

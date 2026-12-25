@@ -5661,8 +5661,9 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
 ///
 /// On the right, the page TabBar's menu Button (tab/tab_bar.rs, `menu`)
 /// ends that far from the panel's right edge, and the inspector's last tab
-/// ends no nearer to it. The page row's rule is drawn under the bar, which
-/// spans the panel, so it spans the panel's whole width too.
+/// ends no nearer to it. The page row's bar stands on its line, on its
+/// bottom rows; the bar spans the panel, so the line spans the panel's whole
+/// width too.
 #[gpui::test]
 fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -5711,12 +5712,13 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                 tab.left() - panel.left()
             );
             let tabs = bounds_of(&mut cx, selector);
-            // The page row alone has a rule under it (demo::native_tab_bar,
-            // the theme-drawn tab row of the `widgets` feature), as
+            // The page row's bar stands on its line (demo::native_tab_bar,
+            // the theme-drawn tab row of the `widgets` feature, the line
+            // `widgets::TabBar`'s, `Part::TabBarLine`), as
             // docs/showcase-elements.toml's `chrome.page_tabs.rule`.
             if cfg!(feature = "widgets") && bar == "page" {
-                // Under the strip itself, the bar's first child, which the
-                // dump records as `chrome.page_tabs`.
+                // On the bar's last rows, the bar the dump records as
+                // `chrome.page_tabs`.
                 let (rule, strip) = read(&mut cx, &showcase, |this, cx| {
                     let drawn = this.info_ui.read(cx).layout_drawn();
                     (
@@ -5728,9 +5730,9 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                 assert!(
                     rule.is_some_and(|rule| (rule.left() - panel.left()).abs() <= slack
                         && (rule.right() - panel.right()).abs() <= slack
-                        && (rule.top() - under).abs() <= slack),
-                    "{preset}: the {bar} TabBar's rule at {rule:?} does not span its panel \
-                     at {panel:?} under the bar at {tabs:?}"
+                        && (rule.bottom() - under).abs() <= slack),
+                    "{preset}: the {bar} TabBar's line at {rule:?} does not span its panel \
+                     at {panel:?} on the bar's bottom, under the tabs at {tabs:?}"
                 );
             }
             match last {
@@ -24273,7 +24275,7 @@ fn a_theme_error_is_an_alert(cx: &mut TestAppContext) {
         tabs, tabs_before,
         "the page TabBar moved when the Alert appeared"
     );
-    // Under the rule that parts the page TabBar from the page.
+    // Under the page TabBar's line, on the bar's bottom rows.
     let under = read(&mut cx, &showcase, |this, cx| {
         this.info_ui
             .read(cx)
@@ -26872,15 +26874,19 @@ fn the_line_height_and_status_gap_routes_name_what_applies_them() {
     );
 }
 
-/// The page row's rule is drawn by demo::native_tab_bar, a box under the
-/// strip in `separator.color`, `separator.thickness` tall; the strip itself,
+/// The page row's line is the line `widgets::TabBar` stands on, the bar
+/// over its pages in document mode as demo::native_tab_bar lays it, so the
+/// `separator.*` homes the element lists are not applied; the strip itself,
 /// demo::native_tab_strip, is a bare widgets::TabBar.
 #[test]
 fn the_page_rows_rule_routes_name_what_draws_it() {
     for home in ["separator.color", "separator.thickness"] {
         let how = crate::info::leaves::how("chrome.page_tabs.rule", home).unwrap_or_default();
         assert!(
-            how.contains("demo::native_tab_bar") && !how.contains("native_tab_strip"),
+            how.starts_with("gpui: not applied")
+                && how.contains("demo::native_tab_bar")
+                && how.contains("Part::TabBarLine")
+                && !how.contains("native_tab_strip"),
             "chrome.page_tabs.rule's {home} route: {how:?}"
         );
     }
@@ -28983,7 +28989,7 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:504); a ring of the part's own (0.8.0 spec
+/// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -29014,7 +29020,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:519",
+                "native-theme-gpui/widgets/mod.rs:521",
             )
         });
     let mut wrong = Vec::new();
@@ -34174,15 +34180,13 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     }
 }
 
-/// Part A's review, item 13(c): the page row's rule is laid out under the
-/// tab strip, so it covers none of the strip's pixels: under macos-tahoe at
-/// scale 1, where the rule is one device pixel thick for its 0.5 px
-/// `separator.thickness`, its top is the strip's bottom, where a margin of
-/// the stated 0.5 and an offset of -0.5 rounded to nothing and laid the rule
-/// over the strip's last row.
+/// The page row's bar stands on its line, `widgets::TabBar`'s
+/// (`Part::TabBarLine`): under macos-tahoe, which states no `tab.layout`,
+/// gpui-component's, 1 px on the bar's bottom, so at scale 1 the bar's last
+/// device row, the tabs laid over it.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn the_page_row_rule_lies_under_the_tab_strip_at_scale_one(cx: &mut TestAppContext) {
+fn the_page_row_line_lies_on_the_bars_last_row_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
     cx.simulate_window_scale_factor_change(root, 1.0);
@@ -34197,8 +34201,11 @@ fn the_page_row_rule_lies_under_the_tab_strip_at_scale_one(cx: &mut TestAppConte
     });
     assert!(
         rule.zip(strip)
-            .is_some_and(|(rule, strip)| rule.top() >= strip.bottom() && rule.size.height >= px(1.)),
-        "the rule at {rule:?} is not laid out under the tab strip at {strip:?}"
+            .is_some_and(|(rule, strip)| rule.bottom() == strip.bottom()
+                && rule.size.height == px(1.)
+                && rule.left() == strip.left()
+                && rule.right() == strip.right()),
+        "the line at {rule:?} is not the last row of the bar at {strip:?}"
     );
 }
 
@@ -34473,9 +34480,10 @@ fn the_window_frame_takes_the_installed_themes_mode(cx: &mut TestAppContext) {
 }
 
 /// Under macos-tahoe, whose `separator.thickness` is 0.5, on a 1x display
-/// -- the macOS runners' -- the Basic page's Separator and the page row's
-/// rule are one device pixel thick, as gpui draws the preset's 0.5 px
-/// frames, where they took no room and painted nothing (M9-165).
+/// -- the macOS runners' -- the Basic page's Separator is one device pixel
+/// thick, as gpui draws the preset's 0.5 px frames, where it took no room
+/// and painted nothing (M9-165); the page row's line, gpui-component's
+/// under a theme that states no `tab.layout`, is 1 px.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
@@ -34503,10 +34511,28 @@ fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
     }
 }
 
-/// K249: under kde-breeze the page row's rule is open under the selected
-/// tab between its side lines, the tab's fill running on into the page, as
-/// a document-mode `QTabWidget`'s line under its tabs is; beside the tab the
-/// rule is drawn in `separator.color`.
+/// The colour of the line a document-mode tab bar stands on under the
+/// installed theme: `tab.bar`'s stroke at its bottom, for
+/// `TabVariant::Document`.
+#[cfg(feature = "widgets")]
+fn document_bar_line(cx: &App) -> Option<gpui::Hsla> {
+    use native_theme::{TabQuery, TabVariant, WidgetState};
+    crate::support::value(cx, |r| {
+        let bar = r
+            .tab
+            .bar(TabQuery::new(WidgetState::NONE).variant(TabVariant::Document));
+        let [_, _, bottom, _] =
+            native_theme_gpui::widgets::stroke_sides_of(&bar, "tab.bar").ok()?;
+        bottom.map(|(colour, _)| colour)
+    })
+    .flatten()
+}
+
+/// K249: under kde-breeze the page row's bar stands over its pages in
+/// document mode, and its line is open under the selected tab between its
+/// side lines, the tab's fill running on into the page, as a document-mode
+/// `QTabWidget`'s line under its tabs is; beside the tab the line is drawn
+/// in `tab.bar`'s stroke colour.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
@@ -34517,13 +34543,13 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
     draw(&mut cx);
     let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
         (
-            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            document_bar_line(cx),
             crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
         )
     });
     assert!(
         line.is_some() && fill.is_some(),
-        "kde-breeze states the separator's colour and the selected tab's fill"
+        "kde-breeze states the tab bar's line and the selected tab's fill"
     );
     let (Some(line), Some(fill)) = (line, fill) else {
         return;
@@ -34569,9 +34595,9 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
     );
 }
 
-/// K249 with the tabs overflowing: the page rule is open under the part of
-/// the selected tab the strip shows, and drawn whole under the part scrolled
-/// out of sight, under the page row's menu.
+/// K249 with the tabs overflowing: the page row's line is open under the
+/// part of the selected tab the strip shows, and drawn whole under the part
+/// scrolled out of sight, under the page row's menu.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppContext) {
@@ -34582,13 +34608,13 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
     draw(&mut cx);
     let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
         (
-            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            document_bar_line(cx),
             crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
         )
     });
     assert!(
         line.is_some() && fill.is_some(),
-        "kde-breeze states the separator's colour and the selected tab's fill"
+        "kde-breeze states the tab bar's line and the selected tab's fill"
     );
     let (Some(line), Some(fill)) = (line, fill) else {
         return;
@@ -34650,7 +34676,9 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 }
 
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
-/// Basic page's Separator, the page row's rule and the Basic table's two grid
+/// Basic page's Separator, the page row's line (gpui-component's, in its
+/// `border` token, under a theme that states no `tab.layout`) and the Basic
+/// table's two grid
 /// lines are painted as filled quads at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
 /// `separator.thickness` 0.5 thick that took no room and the two lines a
@@ -34665,10 +34693,11 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
     draw(&mut cx);
-    let (grid, line) = read(&mut cx, &showcase, |_this, cx| {
+    let (grid, line, border) = read(&mut cx, &showcase, |_this, cx| {
         (
             crate::support::value(cx, |r| crate::info::stated(r.list.grid_color)),
             crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            Theme::global(cx).border,
         )
     });
     let drawn = read(&mut cx, &showcase, |this, cx| {
@@ -34697,9 +34726,16 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
         grid_lines >= 2,
         "the table's grid lines: {grid_lines} filled quads"
     );
-    for id in ["basic.separator.line", "chrome.page_tabs.rule"] {
-        let n = filled(line, drawn.get(id).copied());
-        assert!(n >= 1, "{id}: no filled quad of separator.color");
+    for (id, colour, named) in [
+        ("basic.separator.line", line, "separator.color"),
+        (
+            "chrome.page_tabs.rule",
+            Some(border),
+            "gpui-component's border",
+        ),
+    ] {
+        let n = filled(colour, drawn.get(id).copied());
+        assert!(n >= 1, "{id}: no filled quad of {named}");
     }
     // The in-window menu's separators, `widgets::Separator`s in
     // menu.separator(NONE).fill (part B's review, item 14(c)).

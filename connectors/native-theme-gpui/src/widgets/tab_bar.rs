@@ -897,9 +897,20 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
 /// state with `DISABLED`, a tab under the pointer with `HOVER` too.
 ///
-/// The bar's own style (`Styled`) is the caller's: a rule under it, its
-/// inset. Without a native theme, or with a length that is not finite, it
-/// renders gpui-component's `TabBar`.
+/// The bar stands on a line, laid before its tabs. Under `tab.layout`
+/// `QTabBar` (kde-breeze) it is the bottom side of `tab.bar`'s stroke: on
+/// a bar alone its last device row, which the tabs' fills cover, shown
+/// beside them and through a translucent hover fill (kde-more.md K249;
+/// below 1 aliased and clipped to the bar's device rows, K440); over its
+/// pages ([`over_pages`](Self::over_pages)) in the row under the tabs
+/// (K813, K814, K1008; `line::Rows`). Under no stated layout it is
+/// gpui-component's, 1 px in its `border` token at the bar's bottom.
+/// [`on_part_bounds`](Self::on_part_bounds) is told its bounds as
+/// [`Part::TabBarLine`].
+///
+/// The bar's own style (`Styled`) is the caller's: its inset. Without a
+/// native theme, or with a length that is not finite, it renders
+/// gpui-component's `TabBar`.
 pub struct TabBar {
     id: ElementId,
     tabs: Vec<Tab>,
@@ -914,6 +925,9 @@ pub struct TabBar {
     /// Whether it reads its tabs' labels with mnemonics
     /// ([`TabBar::mnemonics`]).
     mnemonics: bool,
+    /// Where it stands over its pages ([`TabBar::over_pages`]); alone
+    /// where `None`.
+    pages: Option<TabPages>,
 }
 
 impl TabBar {
@@ -932,7 +946,23 @@ impl TabBar {
             scroll: None,
             disabled: false,
             mnemonics: false,
+            pages: None,
         }
+    }
+
+    /// Stands over its pages, framed or in document mode, as a
+    /// `QTabWidget` holds its bar, where it stands alone without this.
+    /// Under `tab.layout` `QTabBar` (kde-breeze) the bar is then as high as
+    /// its tabs and its line, which lies in the row under the tabs, open
+    /// under the selected tab where that tab's stroke has no bottom side,
+    /// the tab's fill and side lines running on down to the line's bottom,
+    /// and the bar lays its stated padding (kde-more.md K249, K813, K814,
+    /// K1008; [`TabPages`]). Under no stated layout it changes nothing:
+    /// gpui-component's bar has no such mode.
+    #[must_use]
+    pub fn over_pages(mut self, pages: TabPages) -> Self {
+        self.pages = Some(pages);
+        self
     }
 
     /// Reads its tabs' labels as KDE's Qt reads them: `&x` marks x as the
@@ -996,7 +1026,8 @@ impl TabBar {
 
     /// Hands `observer` the bounds of each tab, as [`Part::Tab`] with its
     /// index, as a frame lays them out ([`PartBounds`]), and the part of it
-    /// the strip shows, as [`Part::TabSeen`].
+    /// the strip shows, as [`Part::TabSeen`]; and the line the bar stands
+    /// on, as [`Part::TabBarLine`].
     #[must_use]
     pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
         self.observer = Some(observer);
@@ -1322,6 +1353,36 @@ impl RenderOnce for TabBar {
         };
         let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
         let selects = !disabled && focus_stays_on_selected(r);
+        // The line the bar stands on and, over the pages under
+        // `tab.layout` `QTabBar`, its opening under a selected tab whose
+        // stroke has no bottom side (`line::BarLine`, `line::Opening`).
+        let bar_line = line::BarLine::of(r, state, self.pages, cx);
+        let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
+        let opening = match (self.pages, look.border_sides) {
+            (Some(_), Some([_, right, bottom, left])) if qt_layout && bottom <= px(0.) => {
+                Some(line::Opening {
+                    at: Rc::default(),
+                    sides: [f32::from(left), f32::from(right)],
+                    edge: look.border,
+                    fill: look.active,
+                })
+            }
+            _ => None,
+        };
+        let opening_at = opening.as_ref().map(|opening| opening.at.clone());
+        // The tabs' height as stated, before gpui lays the bar on a device
+        // pixel, as each tab's `stated_height` below: the line's rows follow
+        // it (`line::painter`). A bar that wraps has rows of them.
+        let stated_tabs = {
+            let [top, _, edge, _] = look.border_sides.unwrap_or([look.border_width; 4]);
+            match (look.padding_top, look.padding_bottom, font.line()) {
+                (Some(above), Some(below), Some(line)) if !self.wrap => Some(
+                    (f32::from(above) + f32::from(top) + line + f32::from(below) + f32::from(edge))
+                        .max(f32::from(look.min_height)),
+                ),
+                _ => None,
+            }
+        };
         // Under `tab.layout` `QTabBar`, the scroll buttons of a strip whose
         // tabs do not fit (kde-more.md K815, K1000, K1001).
         let scroll_buttons = (!self.wrap)
@@ -1639,6 +1700,18 @@ impl RenderOnce for TabBar {
                         recorded.set(Some(b));
                     }))
                 })
+                // Where the line opens under the selected tab, where it lies
+                // and the part of it the strip shows.
+                .when_some(opening_at.clone().filter(|_| is_selected), |tab, at| {
+                    tab.child(outer_edge(
+                        look.border_width,
+                        bottom,
+                        move |b, window, _| {
+                            let seen = b.intersect(&window.content_mask().bounds);
+                            at.set(Some((b, seen)));
+                        },
+                    ))
+                })
                 .when_some(on_click, |tab, on_click| {
                     tab.on_click(move |_, window, cx| {
                         scroll.scroll_to_item(ix);
@@ -1848,6 +1921,8 @@ impl RenderOnce for TabBar {
             None => row.into_any_element(),
         };
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
+        let line_painter =
+            bar_line.map(|bar_line| line::painter(bar_line, stated_tabs, opening, observer));
         div()
             .id(self.id)
             .relative()
@@ -1856,8 +1931,10 @@ impl RenderOnce for TabBar {
             .children(wheel)
             .items_end()
             .bg(look.bar)
+            .when_some(bar_line, |bar, bar_line| bar_line.lay(bar))
             .refine_style(&self.style)
             .debug_selector(|| "native-tab-bar".into())
+            .children(line_painter)
             .child(strip)
             .children(
                 self.suffix
@@ -1880,6 +1957,11 @@ pub(crate) const TAB_STRIP_SELECTOR: &str = "native-tab-strip";
 
 // The scroll buttons under `tab.layout` `QTabBar`.
 pub(super) mod scroll;
+
+// The line the bar stands on.
+pub(super) mod line;
+
+pub use line::TabPages;
 
 /// What the keys do while a tab of the bar has the focus, before gpui-base's
 /// `Tabs` takes them, under a theme whose focus stays on the selected tab
