@@ -60,6 +60,12 @@ struct Controls {
     press: Cell<Option<ShortcutPress>>,
     /// The text of the last pass's typing the window left in the input.
     left: RefCell<Vec<String>>,
+    /// A text field's text, the field laid before the controls where it is given.
+    field: RefCell<Option<String>>,
+    /// Whether the field asks for the focus in the next pass.
+    focus_field: Cell<bool>,
+    /// The field's id as it was last laid.
+    field_id: Cell<Option<egui::Id>>,
 }
 
 impl Controls {
@@ -86,6 +92,9 @@ impl Controls {
             menu: Cell::new(false),
             press: Cell::new(None),
             left: RefCell::new(Vec::new()),
+            field: RefCell::new(None),
+            focus_field: Cell::new(false),
+            field_id: Cell::new(None),
         };
         window.quiet();
         window
@@ -126,6 +135,13 @@ impl Controls {
                             });
                         }
                     });
+            }
+            if let Some(text) = self.field.borrow_mut().as_mut() {
+                let response = ui.text_edit_singleline(text);
+                if self.focus_field.take() {
+                    response.request_focus();
+                }
+                self.field_id.set(Some(response.id));
             }
             for control in &self.controls {
                 self.lay(ui, *control);
@@ -286,6 +302,39 @@ fn alt_and_a_buttons_letter_clicks_it_and_the_focus_stays() -> TestResult {
     let (left, _) = window.step(typed('a', false, false));
     assert!(window.clicked().is_empty(), "A alone clicks nothing");
     assert_eq!(left, ["a"], "A alone goes on");
+    Ok(())
+}
+
+/// K616, K626: with a text field laid before the controls and focused, Alt and a button's
+/// letter clicks the button and types nothing into the field, the focus staying in it; Alt and a
+/// letter no control marks goes on and is typed into the field.
+#[test]
+fn a_focused_field_laid_first_gets_no_letter_a_mnemonic_takes() -> TestResult {
+    let window = breeze(vec![Control::Button("&Apply")]);
+    window.field.replace(Some(String::new()));
+    window.focus_field.set(true);
+    window.quiet();
+    let field = window.field_id.get().ok_or("no field")?;
+    assert_eq!(window.ctx.memory(|m| m.focused()), Some(field), "focused");
+    let (left, _) = window.step(typed('a', true, false));
+    assert_eq!(window.clicked(), ["&Apply"], "Alt+A clicks Apply");
+    assert!(left.is_empty(), "Alt+A is taken");
+    assert_eq!(
+        window.field.borrow().as_deref(),
+        Some(""),
+        "the field got no letter"
+    );
+    let focus = window.ctx.memory(|m| m.focused());
+    assert_eq!(focus, Some(field), "the focus stays in the field (K616)");
+    let (left, _) = window.step(typed('z', true, false));
+    assert_eq!(left, ["z"], "Alt+Z goes on");
+    assert!(window.clicked().is_empty(), "Alt+Z clicks nothing");
+    let text = window.field.borrow().clone();
+    assert_eq!(
+        text.as_deref(),
+        Some("z"),
+        "Alt+Z is typed into the field (K626)"
+    );
     Ok(())
 }
 

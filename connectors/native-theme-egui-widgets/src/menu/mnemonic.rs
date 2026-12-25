@@ -4,7 +4,9 @@
 //! they show, the line under the characters they mark, and the keys that reach them, by core's
 //! shared rules (`native_theme::fonts`, kde-more.md K171, K580, K588 to K646, K707 to K709).
 //! One answer a pass for the whole window ([`window_key`]): its controls, its bar's titles and
-//! the shortcuts handed in, as core's `fonts::mnemonic_in_window` takes them.
+//! the shortcuts handed in, as core's `fonts::mnemonic_in_window` takes them, worked out before
+//! the pass by a plugin ([`MnemonicKeys`]) that takes the key it answers from the input, so no
+//! widget sees it.
 //!
 //! [`Item::mnemonic`]: super::Item::mnemonic
 //! [`SubMenu::mnemonic`]: super::SubMenu::mnemonic
@@ -16,6 +18,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::layers::ShapeIdx;
 use native_theme_egui::egui::{self, Id};
 use native_theme_egui::native_theme::fonts::{
@@ -507,11 +510,8 @@ struct Pass {
 
 /// Where [`Laid`] is kept: one per viewport, as egui counts passes per viewport
 /// (`Context::cumulative_pass_nr`).
-fn laid_key(ctx: &egui::Context) -> Id {
-    Id::unique((
-        "native_theme_egui_widgets::menu::mnemonic::laid",
-        ctx.viewport_id(),
-    ))
+fn laid_key(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native_theme_egui_widgets::menu::mnemonic::laid", viewport))
 }
 
 /// Records that the menu `holder` lays the item `id` in this pass, marking `mark` where its
@@ -555,8 +555,11 @@ fn lay_in(
     mark: Option<Option<char>>,
     (enabled, entries): (bool, bool),
 ) {
+    if mark.is_some() {
+        hook(ctx);
+    }
     let pass = ctx.cumulative_pass_nr();
-    let key = laid_key(ctx);
+    let key = laid_key(ctx.viewport_id());
     ctx.data_mut(|d| {
         let laid = d.get_temp_mut_or_default::<Laid>(key);
         if laid.pass != pass {
@@ -585,7 +588,7 @@ fn lay_in(
 
 /// What every menu and bar of the viewport laid in the last pass before this one that laid any.
 fn before(ctx: &egui::Context) -> Pass {
-    let (pass, key) = (ctx.cumulative_pass_nr(), laid_key(ctx));
+    let (pass, key) = (ctx.cumulative_pass_nr(), laid_key(ctx.viewport_id()));
     let laid = ctx.data(|d| d.get_temp::<Laid>(key)).unwrap_or_default();
     let mut before = if laid.pass == pass {
         laid.last
@@ -606,12 +609,15 @@ fn laid_before(ctx: &egui::Context, holder: Id) -> Option<Vec<Kept>> {
     items.iter().any(|kept| kept.opted).then_some(items)
 }
 
-/// The window's bar as it laid its titles in the pass just before this one, and the titles, each
-/// by its id ([`Kept::id`]): the first bar laid there one of whose titles opted in. None where no
-/// bar was laid in that pass, a hidden one, or only bars disabled whole (K688 to K690), whose
-/// titles take no letter.
-fn window_titles(ctx: &egui::Context) -> Option<(Id, Vec<(Id, MnemonicItem)>)> {
-    let (pass, key) = (ctx.cumulative_pass_nr(), laid_key(ctx));
+/// The bar of the window `viewport` as it laid its titles in the pass just before its pass
+/// `pass`, and the titles, each by its id ([`Kept::id`]): the first bar laid there one of whose
+/// titles opted in. None where no bar was laid in that pass, a hidden one, or only bars disabled
+/// whole (K688 to K690), whose titles take no letter.
+fn window_titles(
+    ctx: &egui::Context,
+    (viewport, pass): (egui::ViewportId, u64),
+) -> Option<(Id, Vec<(Id, MnemonicItem)>)> {
+    let key = laid_key(viewport);
     let laid = ctx.data(|d| d.get_temp::<Laid>(key)).unwrap_or_default();
     let (at, mut before) = if laid.pass == pass {
         (laid.last_pass, laid.last)
@@ -685,23 +691,53 @@ fn typed(ui: &egui::Ui) -> Option<(MnemonicKey, char)> {
     })
 }
 
+/// [`typed`] for the events of a window's input before its pass, `modifiers` held before them:
+/// the modifiers as egui's pass will hold them once it has read the events
+/// (`InputState::begin_pass`: a change of the modifiers, a window losing the focus clearing
+/// them).
+fn typed_in(modifiers: egui::Modifiers, events: &[egui::Event]) -> Option<(MnemonicKey, char)> {
+    let m = events.iter().fold(modifiers, |held, event| match event {
+        egui::Event::ModifiersChanged(now) => *now,
+        egui::Event::WindowFocused(false) => egui::Modifiers::default(),
+        _ => held,
+    });
+    if m.ctrl || m.command || m.mac_cmd {
+        return None;
+    }
+    let ch = events.iter().find_map(|event| match event {
+        egui::Event::Text(text) => text.chars().next(),
+        _ => None,
+    })?;
+    Some((
+        MnemonicKey::Char {
+            ch,
+            alt: m.alt,
+            shift: m.shift,
+        },
+        ch,
+    ))
+}
+
 /// Takes the key that typed `ch` from the pass's input: its text and its key press.
 fn take(ui: &egui::Ui, ch: char) {
+    ui.input_mut(|i| take_from(&mut i.events, ch));
+}
+
+/// Takes the key that typed `ch` from `events`: its text and its key press.
+fn take_from(events: &mut Vec<egui::Event>, ch: char) {
     let key = egui::Key::from_name(&ch.to_uppercase().to_string());
-    ui.input_mut(|i| {
-        let mut text_taken = false;
-        i.events.retain(|event| match event {
-            egui::Event::Text(text) if !text_taken && text.starts_with(ch) => {
-                text_taken = true;
-                false
-            }
-            egui::Event::Key {
-                key: pressed,
-                pressed: true,
-                ..
-            } => Some(*pressed) != key,
-            _ => true,
-        });
+    let mut text_taken = false;
+    events.retain(|event| match event {
+        egui::Event::Text(text) if !text_taken && text.starts_with(ch) => {
+            text_taken = true;
+            false
+        }
+        egui::Event::Key {
+            key: pressed,
+            pressed: true,
+            ..
+        } => Some(*pressed) != key,
+        _ => true,
     });
 }
 
@@ -767,17 +803,19 @@ fn pressed_key(viewport: egui::ViewportId) -> Id {
 }
 
 /// Hands the window's own Alt and letter shortcuts, `shortcuts`, to its menu bar and its controls
-/// read with mnemonics (`Button::mnemonic` and its kin) for this pass: call it each pass before
-/// any of the bar's titles or those controls is shown, and test the shortcuts after them as the
-/// application tests a key. Where the installed theme gives labels their letters and every menu
-/// is closed, a shortcut whose letter a control, a title of the bar or another shortcut marks
-/// takes its turn among them, the shortcuts' turns after the controls' and before the titles',
-/// and a shortcut alone on its letter is activated: the window takes the key from the pass's
-/// input, so the application's own test does not see it, and says what it did
-/// ([`alt_shortcut_press`]) (kde-more.md K688, K690, K691, K696 to K700). A press the window
-/// does not take, where the theme gives no letters, no title or control read with mnemonics is
-/// shown, a modal dialog stands over the window (K622, K625) or a menu is open (whose own keys
-/// take the letter, K694), is left in the input for the application's test.
+/// read with mnemonics (`Button::mnemonic` and its kin): call it each pass, and test the
+/// shortcuts after the bar's titles and those controls as the application tests a key. The list
+/// handed in a pass is the one the next pass's key reaches, as the bar's titles and the controls
+/// laid in a pass are, and [`alt_shortcut_press`]'s index is into it. Where the installed theme
+/// gives labels their letters and every menu is closed, a shortcut whose letter a control, a
+/// title of the bar or another shortcut marks takes its turn among them, the shortcuts' turns
+/// after the controls' and before the titles', and a shortcut alone on its letter is activated:
+/// the window takes the key from the pass's input before any widget sees it, so the
+/// application's own test does not see it, and says what it did ([`alt_shortcut_press`])
+/// (kde-more.md K688, K690, K691, K696 to K700). A press the window does not take, where the
+/// theme gives no letters, no title or control read with mnemonics is shown, a modal dialog
+/// stands over the window (K622, K625) or a menu is open (whose own keys take the letter, K694),
+/// is left in the input for the application's test.
 pub fn alt_shortcuts(ctx: &egui::Context, shortcuts: &[AltShortcut]) {
     let key = handed_key(ctx.viewport_id());
     let pass = ctx.cumulative_pass_nr();
@@ -800,12 +838,12 @@ pub fn alt_shortcut_press(ctx: &egui::Context) -> Option<ShortcutPress> {
         .map(|pressed| pressed.press)
 }
 
-/// The shortcuts handed in for this pass of `ctx`'s window ([`alt_shortcuts`]).
-fn handed(ctx: &egui::Context) -> Vec<AltShortcut> {
-    let key = handed_key(ctx.viewport_id());
-    let pass = ctx.cumulative_pass_nr();
+/// The shortcuts handed in for the window `viewport` in the pass just before its pass `pass`
+/// ([`alt_shortcuts`]).
+fn handed(ctx: &egui::Context, (viewport, pass): (egui::ViewportId, u64)) -> Vec<AltShortcut> {
+    let key = handed_key(viewport);
     ctx.data(|d| d.get_temp::<Handed>(key))
-        .filter(|handed| handed.pass == pass)
+        .filter(|handed| handed.pass.saturating_add(1) == pass)
         .map(|handed| handed.shortcuts)
         .unwrap_or_default()
 }
@@ -848,10 +886,10 @@ struct Offers {
 }
 
 /// Where [`Offers`] is kept: one per viewport, as egui counts passes per viewport.
-fn offers_key(ctx: &egui::Context) -> Id {
+fn offers_key(viewport: egui::ViewportId) -> Id {
     Id::unique((
         "native_theme_egui_widgets::menu::mnemonic::offers",
-        ctx.viewport_id(),
+        viewport,
     ))
 }
 
@@ -867,7 +905,8 @@ pub(crate) fn offer(
     kind: MnemonicControlKind,
 ) {
     let ctx = ui.ctx();
-    let (pass, key) = (ctx.cumulative_pass_nr(), offers_key(ctx));
+    hook(ctx);
+    let (pass, key) = (ctx.cumulative_pass_nr(), offers_key(ctx.viewport_id()));
     let offer = Offer {
         id,
         layer: ui.layer_id(),
@@ -886,11 +925,11 @@ pub(crate) fn offer(
     });
 }
 
-/// The controls laid with mnemonics in the pass just before this one, in the order they were
-/// laid, which a tie takes its turns in (K621: Qt's order of making, the layout's in every probe,
-/// K660); none where that pass laid none.
-fn offered_before(ctx: &egui::Context) -> Vec<Offer> {
-    let (pass, key) = (ctx.cumulative_pass_nr(), offers_key(ctx));
+/// The controls the window `viewport` laid with mnemonics in the pass just before its pass
+/// `pass`, in the order they were laid, which a tie takes its turns in (K621: Qt's order of
+/// making, the layout's in every probe, K660); none where that pass laid none.
+fn offered_before(ctx: &egui::Context, (viewport, pass): (egui::ViewportId, u64)) -> Vec<Offer> {
+    let key = offers_key(viewport);
     let offers = ctx.data(|d| d.get_temp::<Offers>(key)).unwrap_or_default();
     let (at, before) = if offers.pass == pass {
         (offers.last_pass, offers.last)
@@ -921,7 +960,7 @@ pub(crate) enum Went {
     Nothing,
 }
 
-/// The window's answer to a pass's key, worked out once for the pass ([`window_key`]), and
+/// The window's answer to a pass's key, worked out before the pass ([`MnemonicKeys`]), and
 /// whether a title of the bar it went to applied it ([`claim`]).
 #[derive(Clone, Copy, Debug, Default)]
 struct Answered {
@@ -931,18 +970,77 @@ struct Answered {
 }
 
 /// Where [`Answered`] is kept: one per viewport.
-fn answered_key(ctx: &egui::Context) -> Id {
+fn answered_key(viewport: egui::ViewportId) -> Id {
     Id::unique((
         "native_theme_egui_widgets::menu::mnemonic::answered",
-        ctx.viewport_id(),
+        viewport,
     ))
 }
 
-/// What the key of this pass does to the window whose menus are all closed, under the theme `r`
-/// (core's `fonts::mnemonic_in_window`, K616 to K626, K644, K647 to K700), worked out by the first
-/// title or control read with mnemonics that is laid in the pass and kept for the others: the
-/// controls as they were laid in the pass before ([`offer`]), the bar's titles
-/// ([`window_titles`]) and the shortcuts handed in for the pass ([`alt_shortcuts`]).
+/// The plugin that answers a window's Alt and letter before its pass begins, so that no widget
+/// sees a key a mnemonic takes, a focused text field laid before the control included (K616,
+/// K626: Qt's field gets no letter a mnemonic took, and gets one none took). Registered by the
+/// first title, entry or control read with mnemonics that is laid ([`hook`]); it reads what the
+/// window laid in the pass before, as the keys always have.
+#[derive(Debug, Default)]
+pub(crate) struct MnemonicKeys {
+    /// The window whose pass ended last: egui's memory outside a pass is that window's.
+    ended_last: Option<egui::ViewportId>,
+    /// Whether a popup was open and the modal layer, at the end of each window's last pass.
+    ended: HashMap<egui::ViewportId, (bool, Option<egui::LayerId>)>,
+}
+
+impl egui::Plugin for MnemonicKeys {
+    fn debug_name(&self) -> &'static str {
+        "native-theme-egui-widgets::mnemonics"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
+        let viewport = ctx.viewport_id();
+        let open = egui::Popup::is_any_open(ctx);
+        let modal = ctx.memory(|m| m.top_modal_layer());
+        self.ended_last = Some(viewport);
+        self.ended.insert(viewport, (open, modal));
+    }
+
+    /// The window's answer to the pass's key ([`answer`]), kept for the pass, the key taken from
+    /// the pass's input where it reached something. Whether a popup is open and the modal layer
+    /// are egui's memory's where the pass that ended last was this window's (egui's own
+    /// `Memory::top_modal_layer`, the pass before's); else as this window's last pass ended.
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let viewport = input.viewport_id;
+        // no pass ended since the plugin was registered: egui's memory is still the window's
+        // whose pass registered it
+        let around = if self.ended_last.is_none_or(|last| last == viewport) {
+            let open = egui::Popup::is_any_open(ctx);
+            (open, ctx.memory(|m| m.top_modal_layer()))
+        } else {
+            self.ended.get(&viewport).copied().unwrap_or((false, None))
+        };
+        let pass = ctx.cumulative_pass_nr_for(viewport);
+        let went = answer(ctx, input, (viewport, pass), around);
+        let answered = Answered {
+            pass,
+            went,
+            applied: false,
+        };
+        ctx.data_mut(|d| d.insert_temp(answered_key(viewport), answered));
+    }
+}
+
+/// Registers [`MnemonicKeys`] on `ctx`, where it is not yet: it answers from the next pass on.
+fn hook(ctx: &egui::Context) {
+    if ctx.plugin_opt::<MnemonicKeys>().is_none() {
+        ctx.add_plugin(MnemonicKeys::default());
+    }
+}
+
+/// What the key of this pass does to the window whose menus are all closed (core's
+/// `fonts::mnemonic_in_window`, K616 to K626, K644, K647 to K700), worked out before the pass
+/// ([`MnemonicKeys`]) and kept for it: the controls as they were laid in the pass before
+/// ([`offer`]), the bar's titles ([`window_titles`]) and the shortcuts handed in then
+/// ([`alt_shortcuts`]).
 ///
 /// Alt and a letter one enabled, shown control marks gives it its effect alone: a button clicked,
 /// the focus kept (K616), a check box toggled and focused (K617), a radio button checked and
@@ -955,33 +1053,22 @@ fn answered_key(ctx: &egui::Context) -> Id {
 /// K654); a press one owner took alone moves no turn, so the presses made while a bar was hidden
 /// or disabled are no tie's turns (K692, K693) and a turn taken before them survives (K733).
 ///
-/// The key is taken from the pass's input where it reached something. `None`, the key going on,
-/// where the theme gives no keys, the key is no Alt and letter (K616, K625: nor Alt and Shift
-/// with one), a menu or a popup is open (its own keys, K605, K643), or nothing marks the letter;
-/// under a modal dialog only the dialog's own controls take a letter, and no title (K622,
-/// K625). A letter a widget laid before the first of these in the pass took (a focused field's
-/// text) is not taken back from it.
-pub(crate) fn window_key(ui: &egui::Ui, r: &ResolvedTheme) -> Option<Went> {
-    let ctx = ui.ctx();
-    let (pass, key) = (ctx.cumulative_pass_nr(), answered_key(ctx));
-    let answered = ctx.data(|d| d.get_temp::<Answered>(key));
-    if let Some(answered) = answered.filter(|answered| answered.pass == pass) {
-        return answered.went;
-    }
-    let went = answer(ui, r);
-    let answered = Answered {
-        pass,
-        went,
-        applied: false,
-    };
-    ctx.data_mut(|d| d.insert_temp(key, answered));
-    went
+/// The key is taken from the pass's input, before any widget sees it, where it reached
+/// something. `None`, the key going on, where the theme gives no keys, the key is no Alt and
+/// letter (K616, K625: nor Alt and Shift with one), a menu or a popup is open (its own keys,
+/// K605, K643), or nothing marks the letter; under a modal dialog only the dialog's own controls
+/// take a letter, and no title (K622, K625).
+pub(crate) fn window_key(ctx: &egui::Context) -> Option<Went> {
+    let (pass, key) = (ctx.cumulative_pass_nr(), answered_key(ctx.viewport_id()));
+    ctx.data(|d| d.get_temp::<Answered>(key))
+        .filter(|answered| answered.pass == pass)
+        .and_then(|answered| answered.went)
 }
 
 /// Whether this pass's answer ([`window_key`]) is still to be applied by a title of its bar:
 /// `true` once, for the first title that asks.
 fn claim(ctx: &egui::Context) -> bool {
-    let (pass, key) = (ctx.cumulative_pass_nr(), answered_key(ctx));
+    let (pass, key) = (ctx.cumulative_pass_nr(), answered_key(ctx.viewport_id()));
     ctx.data_mut(|d| {
         let answered = d.get_temp_mut_or_default::<Answered>(key);
         let unapplied = answered.pass == pass && !answered.applied;
@@ -993,20 +1080,30 @@ fn claim(ctx: &egui::Context) -> bool {
 }
 
 /// The effect the window's key of this pass ([`window_key`]) has on the control `id`, laid with
-/// a mnemonic in `ui` under the theme `r`; `None` where it reaches another or none.
-pub(crate) fn control_key(ui: &egui::Ui, r: &ResolvedTheme, id: Id) -> Option<MnemonicEffect> {
-    match window_key(ui, r)? {
+/// a mnemonic in `ui`; `None` where it reaches another or none.
+pub(crate) fn control_key(ui: &egui::Ui, id: Id) -> Option<MnemonicEffect> {
+    match window_key(ui.ctx())? {
         Went::Control(to, effect) if to == id => Some(effect),
         _ => None,
     }
 }
 
-/// [`window_key`]'s answer, worked out.
-fn answer(ui: &egui::Ui, r: &ResolvedTheme) -> Option<Went> {
-    if !keys(r) {
+/// [`window_key`]'s answer for the pass `pass` of the window `viewport`, worked out from its
+/// `input` before the pass, a popup open or not and the modal layer as `around` holds them, the
+/// key taken from `input` where it reached something.
+fn answer(
+    ctx: &egui::Context,
+    input: &mut egui::RawInput,
+    (viewport, pass): (egui::ViewportId, u64),
+    (popup_open, modal): (bool, Option<egui::LayerId>),
+) -> Option<Went> {
+    let held = ctx.input_for(viewport, |i| i.modifiers);
+    let (key, ch) = typed_in(held, &input.events)?;
+    let atlas = ThemeAtlas::from_ctx(ctx)?;
+    // the mode is the theme's, whichever scheme and window state it is drawn in
+    if !keys(atlas.resolved_for(ctx.theme())?) {
         return None;
     }
-    let (key, ch) = typed(ui)?;
     if !matches!(
         key,
         MnemonicKey::Char {
@@ -1019,18 +1116,16 @@ fn answer(ui: &egui::Ui, r: &ResolvedTheme) -> Option<Went> {
         // K625, K626)
         return None;
     }
-    let ctx = ui.ctx();
-    if egui::Popup::is_any_open(ctx) {
+    if popup_open {
         // a menu is open, the bar's or a context menu: its own keys (K605: Alt and a title's
         // letter does nothing there; K643)
         return None;
     }
     // a dialog over the window has no bar, and the window's bar under it takes no letter (K622,
     // K625): the dialog's own controls alone take one
-    let modal = ctx.memory(|m| m.top_modal_layer());
-    let mut offers = offered_before(ctx);
+    let mut offers = offered_before(ctx, (viewport, pass));
     offers.retain(|offer| modal.is_none_or(|modal| offer.layer == modal));
-    let bar = window_titles(ctx).filter(|_| modal.is_none());
+    let bar = window_titles(ctx, (viewport, pass)).filter(|_| modal.is_none());
     if offers.is_empty() && bar.is_none() {
         return None;
     }
@@ -1039,7 +1134,7 @@ fn answer(ui: &egui::Ui, r: &ResolvedTheme) -> Option<Went> {
         .map(|(_, titles)| titles.clone())
         .unwrap_or_default();
     let shortcuts = if modal.is_none() {
-        handed(ctx)
+        handed(ctx, (viewport, pass))
     } else {
         Vec::new()
     };
@@ -1120,11 +1215,8 @@ fn answer(ui: &egui::Ui, r: &ResolvedTheme) -> Option<Went> {
                     _ => return None,
                 };
                 keep(Last::Shortcut(nth));
-                let pressed = Pressed {
-                    pass: ctx.cumulative_pass_nr(),
-                    press,
-                };
-                let key = pressed_key(ctx.viewport_id());
+                let pressed = Pressed { pass, press };
+                let key = pressed_key(viewport);
                 ctx.data_mut(|d| d.insert_temp(key, pressed));
                 Went::Nothing
             }
@@ -1135,18 +1227,18 @@ fn answer(ui: &egui::Ui, r: &ResolvedTheme) -> Option<Went> {
         MnemonicAction::Nothing => Went::Nothing,
         _ => return None,
     };
-    take(ui, ch);
+    take_from(&mut input.events, ch);
     Some(went)
 }
 
-/// The key of this pass on the bar `on` whose menus are all closed, under the theme `r`, as the
-/// window answers it ([`window_key`]): where it went to one of this bar's titles, the first of
-/// them laid in the pass opens that title's menu the bar's own way ([`Bar::open`]), or lights it
-/// where its menu holds no entries, the focus where it was and the bar taking no key (K653), or,
-/// for a disabled title, does nothing (K609, K680, K681); a lit title with no entries leaves the
-/// bar closed, so the keys act so then too (K610).
-pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
-    let Some(Went::Title { bar, title, opens }) = window_key(ui, r) else {
+/// The key of this pass on the bar `on` whose menus are all closed, as the window answers it
+/// ([`window_key`]): where it went to one of this bar's titles, the first of them laid in the
+/// pass opens that title's menu the bar's own way ([`Bar::open`]), or lights it where its menu
+/// holds no entries, the focus where it was and the bar taking no key (K653), or, for a disabled
+/// title, does nothing (K609, K680, K681); a lit title with no entries leaves the bar closed, so
+/// the keys act so then too (K610).
+pub(super) fn bar_keys(ui: &egui::Ui, on: Bar) {
+    let Some(Went::Title { bar, title, opens }) = window_key(ui.ctx()) else {
         return;
     };
     if bar != on.id() || !claim(ui.ctx()) {

@@ -365,9 +365,7 @@ impl egui::Widget for RadioButton {
             keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                 // Alt and its letter of this pass, before the circle is laid: checked and
                 // focused, or focused (K618, K621)
-                let effect = marked
-                    .as_ref()
-                    .and_then(|_| mnemonic::control_key(ui, r, id));
+                let effect = marked.as_ref().and_then(|_| mnemonic::control_key(ui, id));
                 if matches!(
                     effect,
                     Some(MnemonicEffect::CheckAndFocus | MnemonicEffect::Focus)

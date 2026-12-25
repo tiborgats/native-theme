@@ -476,9 +476,10 @@ egui_extras' own `TableBuilder::striped`.
   the controls first in the order they are laid, each only focused (K621,
   K622); a disabled control or one not laid takes no letter (K623, K624). One
   answer a pass for the whole window, by core's `fonts::mnemonic_in_window`,
-  over the controls laid with mnemonics in the pass before: a widget laid
-  earlier in the pass than the first mnemonic title or control (a focused
-  text field) has already seen the letter. A push button's label is centred
+  over the controls laid with mnemonics in the pass before, worked out before
+  the pass begins: a key it takes reaches no widget, a focused text field
+  included (K616), and a key it does not take is left in the input (K626).
+  A push button's label is centred
   on the width its pieces are drawn in while the line shows (K707), its line
   cut 2 points inside the button's rect (K708); a check box's or a radio
   button's label keeps its start, its glyphs cut with its line where the mark

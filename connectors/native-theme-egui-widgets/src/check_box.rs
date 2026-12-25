@@ -176,9 +176,7 @@ impl egui::Widget for CheckBox<'_> {
             keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                 // Alt and its letter of this pass, before the box is laid: toggled and focused
                 // alone (K617), focused alone in a tie (K621)
-                let effect = marked
-                    .as_ref()
-                    .and_then(|_| mnemonic::control_key(ui, r, id));
+                let effect = marked.as_ref().and_then(|_| mnemonic::control_key(ui, id));
                 let toggled = effect == Some(MnemonicEffect::ToggleAndFocus) && ui.is_enabled();
                 if toggled {
                     *checked = !*checked;

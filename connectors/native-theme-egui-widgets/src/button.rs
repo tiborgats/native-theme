@@ -488,9 +488,7 @@ impl egui::Widget for Button<'_> {
                 keys::add(ui, id, enter, |ui, press| {
                     // Alt and its letter of this pass (K616, K621): clicked below, or focused
                     // now, before it is laid
-                    let effect = marked
-                        .as_ref()
-                        .and_then(|_| mnemonic::control_key(ui, r, id));
+                    let effect = marked.as_ref().and_then(|_| mnemonic::control_key(ui, id));
                     if effect == Some(MnemonicEffect::Focus) {
                         ui.memory_mut(|m| m.request_focus(id));
                     }
