@@ -228,7 +228,18 @@ fn add_box(
     let first = text::next_shape(ui);
     let rest = checkbox.indicator(WidgetState::NONE);
     let stated = (checkbox.checked_fill_alpha, checkbox.hover_line_over);
-    let own_box = indicator::stated(&rest, stated) || indicator::fractional_radius(&rest).is_some();
+    // egui lays its box's line half its width inside the edge: a line the theme lays on another
+    // inset is the crate's to draw (K215, probe FP)
+    let width = match rest.stroke {
+        native_theme_egui::native_theme::Stroke::Uniform { width, .. } => Some(width),
+        _ => None,
+    };
+    let inset_off = indicator::line_inset(&rest)
+        .zip(width)
+        .is_some_and(|(at, width)| width > 0.0 && indicator::off_half(at, width));
+    let own_box = indicator::stated(&rest, stated)
+        || indicator::fractional_radius(&rest).is_some()
+        || inset_off;
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
     let label = style.atom_layout.text_style.color;

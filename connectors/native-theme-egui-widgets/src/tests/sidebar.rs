@@ -1924,7 +1924,8 @@ fn a_key_shows_a_side_bar_item_in_its_own_frame() -> TestResult {
 /// scrolls nothing; the double-click interval and 100 ms after the press (kde-breeze's
 /// `timings.double_click_ms`, 400: 500 ms) the view scrolls the least that shows it whole, as
 /// KDE's page list does; a double click, its second press 5 points from the first, ends the
-/// wait with no scroll (K465, K505), and so does a key; a second press 6 points off is no
+/// wait with no scroll (K465, K505), and so does a key, a lone Shift too, Tab out of the side
+/// bar not (K779); a second press 6 points off is no
 /// double click and starts the wait anew from itself; a move of the rows by the layout above
 /// them and above their scroll area, no scroll, ends no wait (review V, minor 2), also one by
 /// part of a device pixel, 6.3 points at scale 1 and 6 at 1.25, which egui's rounding of the
@@ -1935,6 +1936,8 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         ("none", true, (0.0, 1.0)),
         ("double", false, (0.0, 1.0)),
         ("key", false, (0.0, 1.0)),
+        ("shift", false, (0.0, 1.0)),
+        ("tab", true, (0.0, 1.0)),
         ("far", true, (0.0, 1.0)),
         ("slant", false, (0.0, 1.0)),
         ("up", true, (0.0, 1.0)),
@@ -1999,6 +2002,13 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
             }
             "key" => {
                 let _ = run(pressed(egui::Key::Space));
+            }
+            // K779: a lone Shift ends the wait, Tab out of the side bar not
+            "shift" => {
+                let _ = run(pressed(egui::Key::ShiftLeft));
+            }
+            "tab" => {
+                let _ = run(pressed(egui::Key::Tab));
             }
             "moved" => above.set(shift),
             _ => {}

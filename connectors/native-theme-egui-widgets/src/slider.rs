@@ -1868,7 +1868,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     // the knob's own layers in its state (the 0.8.3 spec, E10): the outer ones under it, the
     // inner ones over it, nothing lying over a knob; faded as the knob is
     let drawn = layers::Drawn::round(place, thumb, outline)
-        .filled_to(end)
+        .filled_to(end, part.as_ref().and_then(crate::indicator::line_inset))
         .faded(fade.map(|f| f.alpha));
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);

@@ -307,7 +307,7 @@ impl Outline {
         }
         let end = fill_end(line.width, under_line, at);
         let fill = fill.map(|fill| outline.filled_at(end, fill, path));
-        let line = (!line.is_empty()).then(|| outline.lined_at(line, at, path));
+        let line = (!line.is_empty()).then(|| outline.lined_at(painter, line, at, path));
         fill.into_iter().chain(line).collect()
     }
 
@@ -375,8 +375,16 @@ impl Outline {
     }
 
     /// [`Self::lined`], the line's centre `at` inside the edge where `path` (epaint's tolerance)
-    /// is given: a box's on Qt's path, a circle's at that radius.
-    fn lined_at(self, line: egui::Stroke, at: f32, path: Option<OnPath>) -> egui::Shape {
+    /// is given: a box's on Qt's path, a circle's at that radius. A thin line on a box's path
+    /// laid on `painter` along the path's own cubics where the theme states Qt's raster
+    /// (`native_theme_egui::pixels::qt_box_line`).
+    fn lined_at(
+        self,
+        painter: &egui::Painter,
+        line: egui::Stroke,
+        at: f32,
+        path: Option<OnPath>,
+    ) -> egui::Shape {
         let Some(OnPath {
             tolerance,
             per_axis,
@@ -390,17 +398,27 @@ impl Outline {
                 egui::Shape::circle_stroke(centre, radius - at - 0.5 * line.width, line)
             }
             Self::Circle(centre, radius) => egui::Shape::circle_filled(centre, radius, line.color),
-            _ => match self.radii().and_then(|(rect, radii)| {
-                let radii = if per_axis {
-                    radii
-                } else {
-                    native_theme_egui::pixels::epaint_cut(rect, radii)
-                };
-                native_theme_egui::pixels::rounded_box(rect, radii, at, tolerance)
-            }) {
-                Some(points) => egui::Shape::closed_line(points, line),
-                None => self.lined(line),
-            },
+            _ => {
+                let laid = self.radii().map(|(rect, radii)| {
+                    let radii = if per_axis {
+                        radii
+                    } else {
+                        native_theme_egui::pixels::epaint_cut(rect, radii)
+                    };
+                    (rect, radii)
+                });
+                if let Some(mesh) = laid.and_then(|laid| {
+                    native_theme_egui::pixels::qt_box_line(painter, laid, at, line)
+                }) {
+                    return mesh;
+                }
+                match laid.and_then(|(rect, radii)| {
+                    native_theme_egui::pixels::rounded_box(rect, radii, at, tolerance)
+                }) {
+                    Some(points) => egui::Shape::closed_line(points, line),
+                    None => self.lined(line),
+                }
+            }
         }
     }
 

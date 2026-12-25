@@ -492,7 +492,7 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         .stroke(segment.line)
         .corner_radius(segment.corners);
     let drawn = layers::Drawn::framed(segment.rect, &frame)
-        .filled_to(under)
+        .filled_to(under, crate::indicator::line_inset(&segment.part))
         .faded(alpha);
     layers::paint_outer(ui, &segment.part, drawn);
     Outline::Box(segment.rect, segment.corners).paint(

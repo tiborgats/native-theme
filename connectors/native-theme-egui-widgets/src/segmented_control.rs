@@ -95,7 +95,8 @@ impl<'a> SegmentedControl<'a> {
     }
 
     /// Wraps the segments onto a further line, inside the one outline, where the `Ui` is too
-    /// narrow for them (`Ui::horizontal_wrapped`), instead of running past its edge.
+    /// narrow for them (`Ui::horizontal_wrapped`), instead of running past its edge. Where the
+    /// theme states `segmented_control.wraps`, that decides instead (kde-breeze: never, K829).
     ///
     /// Segments that are boxes of their own wrap into rows egui's `item_spacing.y` apart, and
     /// each keeps the corners of its place in the whole control: the last one of a row that goes
@@ -309,6 +310,10 @@ impl egui::Widget for SegmentedControl<'_> {
         // Without an atlas, egui's own row.
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        // the theme's rule where it states one (K829: KDE's never wraps), else the application's
+        let wrap = resolved
+            .and_then(|r| r.segmented_control.wraps)
+            .unwrap_or(wrap);
         if let Some(r) = resolved {
             let look = Look::of(r);
             let boxes = boxes::Boxes::of(r, segments.len());

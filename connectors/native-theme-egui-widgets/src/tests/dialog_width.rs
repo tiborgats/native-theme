@@ -197,13 +197,18 @@ fn measuring_again_keeps_the_focus_and_the_keys() -> TestResult {
 /// Where the window has no room for the buttons beside each other they stand in a row each, every
 /// label whole in the window, at the footer's end, the buttons' gap between the rows' boxes, each
 /// frame inside its box by `button.body`'s margin (K261), and both answer; with room they share a
-/// row again.
+/// row again. kde-breeze, whose buttons never stack (K833), is patched to stack them
+/// (`dialog.button_row_stacks` true), as is a theme that states it so; one stated `false`
+/// keeps them in one row (`buttons_never_stack_where_the_theme_says_so`).
 #[test]
 fn buttons_without_room_stand_in_a_row_each() -> TestResult {
     use crate::dialog::Choice;
     use native_theme_egui::native_theme::{Direction, WidgetState};
     const NAMES: [&str; 2] = ["Keep every change", "Throw them all away"];
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\nbutton_row_stacks = true\n",
+    );
     let r = light(&theme);
     let margin = r.button.body(WidgetState::NONE).margin;
     let gap = r.dialog.button_gap + margin.bottom + margin.top;
@@ -339,6 +344,62 @@ fn a_label_wider_than_the_window_keeps_the_buttons_stacked() -> TestResult {
             let steady = seen.iter().all(|b| *b == seen[0]);
             assert!(steady, "{preset:?}, {width}: {seen:?}");
         }
+    }
+    Ok(())
+}
+
+/// kde-breeze's dialog buttons never stack (K833, `dialog.button_row_stacks` false): in a
+/// window without room for them beside each other they still share one row, pass after pass.
+#[test]
+fn buttons_never_stack_where_the_theme_says_so() -> TestResult {
+    const NAMES: [&str; 2] = ["Keep every change", "Throw them all away"];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&theme).dialog.button_row_stacks,
+        Some(false),
+        "the premise"
+    );
+    let ctx = installed(&theme);
+    let time = Cell::new(0.0);
+    let frame = |width: f32| {
+        time.set(time.get() + 0.5);
+        let input = egui::RawInput {
+            time: Some(time.get()),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 600.0),
+            )),
+            focused: true,
+            ..Default::default()
+        };
+        pass(&ctx, input, |ui| {
+            let _ = Dialog::new(egui::Id::unique("never")).title("T").show(
+                ui.ctx(),
+                |ui| ui.label("x"),
+                |ui| buttons(ui, NAMES[0], NAMES[1]),
+            );
+        })
+    };
+    for width in [800.0, 200.0] {
+        for _ in 0..4 {
+            let _ = frame(width);
+        }
+        let out = frame(width);
+        let nodes = &out.platform_output.accesskit_update;
+        let nodes = &nodes.as_ref().ok_or("no nodes")?.nodes;
+        let [a, b] = NAMES.map(|name| {
+            nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(name))
+                .and_then(|(_, node)| node.bounds())
+                .map(|bounds| (bounds.y0, bounds.y1))
+                .ok_or(format!("no button {name:?} at {width}"))
+        });
+        let (a, b) = (a?, b?);
+        assert!(
+            a.0 < b.1 && b.0 < a.1,
+            "{width}: {a:?} and {b:?} in a row each"
+        );
     }
     Ok(())
 }

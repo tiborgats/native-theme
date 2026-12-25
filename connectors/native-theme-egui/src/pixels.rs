@@ -417,7 +417,8 @@ fn box_path(
 /// (`Stroke::is_empty`) keeps its width, the one its widget is laid out by. A galley's own underlines
 /// and strike-throughs, inside its shared `Galley`, are drawn as they are.
 ///
-/// A rectangle's line, a circle's and a solid line along a path, which Qt draws antialiased,
+/// A rectangle's line, a circle's, an unrotated ellipse's and a solid line along a path or a
+/// Bézier curve, which Qt draws antialiased,
 /// are laid instead as Qt's thin line drawer lays them ([`qt_line`]): its passes on the line's
 /// logical path in `window` (in points from its origin), each device pixel the line's colour at
 /// the passes' coverage folded, over a ground the plugin does not know
@@ -494,9 +495,11 @@ fn thin_shape(shape: &mut egui::Shape, on: &Surface) {
 /// A thin line of `shape` as Qt's thin line drawer lays it, one mesh of device pixels
 /// ([`thin_strokes`]): a rectangle's line on its centre line (half the width inside the
 /// rectangle, on its edge or half the width outside it, by its stroke kind), its corners per
-/// axis as Qt cuts them ([`box_path`]); a circle's half the width outside its radius, where
-/// epaint lays it; a solid line in the middle of a path's points, closed where the path is.
-/// `None` for every other shape, a line not thinner than a device pixel at the scale or empty,
+/// axis as Qt cuts them ([`box_path`]); a circle's and an unrotated ellipse's half the width
+/// outside its radius, where epaint lays it, on Qt's ellipse (`QtPath::ellipse`); a solid line
+/// in the middle of a path's points, closed where the path is; a solid line in the middle of a
+/// Bézier curve, on the curve itself as Qt cuts a cubic (`QtPath::cubic_to`, `quad_to`), not on
+/// epaint's flattening of it. `None` for every other shape, a rotated ellipse, a line not thinner than a device pixel at the scale or empty,
 /// a rotated or blurred rectangle, a path's line whose colour is a function or which lies off
 /// its middle, a clip outside the window, and where the core lays nothing.
 fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
@@ -533,31 +536,104 @@ fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
                 circle.stroke,
             )
         }
-        egui::Shape::Path(laid) => {
-            let egui::epaint::ColorMode::Solid(color) = laid.stroke.color else {
-                return None;
-            };
-            if laid.stroke.is_empty()
-                || laid.stroke.kind != egui::StrokeKind::Middle
-                || !thin(laid.stroke.width, on)
+        egui::Shape::Ellipse(ellipse) => {
+            if ellipse.angle != 0.0 || ellipse.stroke.is_empty() || !thin(ellipse.stroke.width, on)
             {
                 return None;
             }
-            let point = |p: &egui::Pos2| [f64::from(p.x), f64::from(p.y)];
+            // epaint strokes an ellipse outside its radii (`tessellate_ellipse`)
+            let half = 0.5 * f64::from(ellipse.stroke.width);
+            let (a, b) = (
+                f64::from(ellipse.radius.x) + half,
+                f64::from(ellipse.radius.y) + half,
+            );
+            let [x, y] = xy(ellipse.center);
+            (
+                QtPath::ellipse([x - a, y - b, 2.0 * a, 2.0 * b])?,
+                ellipse.stroke,
+            )
+        }
+        egui::Shape::Path(laid) => {
+            let stroke = solid_middle(&laid.stroke, on)?;
             let (first, rest) = laid.points.split_first()?;
             let mut path = QtPath::new();
-            path.move_to(point(first));
+            path.move_to(xy(*first));
             for at in rest {
-                path.line_to(point(at));
+                path.line_to(xy(*at));
             }
             if laid.closed {
-                path.line_to(point(first));
+                path.line_to(xy(*first));
             }
-            (path, egui::Stroke::new(laid.stroke.width, color))
+            (path, stroke)
+        }
+        egui::Shape::CubicBezier(curve) => {
+            let stroke = solid_middle(&curve.stroke, on)?;
+            let [start, c1, c2, end] = curve.points;
+            let mut path = QtPath::new();
+            path.move_to(xy(start));
+            path.cubic_to(xy(c1), xy(c2), xy(end));
+            if curve.closed {
+                path.line_to(xy(start));
+            }
+            (path, stroke)
+        }
+        egui::Shape::QuadraticBezier(curve) => {
+            let stroke = solid_middle(&curve.stroke, on)?;
+            let [start, control, end] = curve.points;
+            let mut path = QtPath::new();
+            path.move_to(xy(start));
+            path.quad_to(xy(control), xy(end));
+            if curve.closed {
+                path.line_to(xy(start));
+            }
+            (path, stroke)
         }
         _ => return None,
     };
     qt_thin_mesh(&path, stroke, on)
+}
+
+/// `p` as the core's point.
+fn xy(p: egui::Pos2) -> [f64; 2] {
+    [f64::from(p.x), f64::from(p.y)]
+}
+
+/// A path's line as a plain stroke where [`qt_line`] lays it: of one colour, in the middle of
+/// the path's points, thinner than a device pixel on `on` and drawing something.
+fn solid_middle(stroke: &egui::epaint::PathStroke, on: &Surface) -> Option<egui::Stroke> {
+    let egui::epaint::ColorMode::Solid(color) = stroke.color else {
+        return None;
+    };
+    (!stroke.is_empty() && stroke.kind == egui::StrokeKind::Middle && thin(stroke.width, on))
+        .then(|| egui::Stroke::new(stroke.width, color))
+}
+
+/// The line of a frame on Qt's path ([`rounded_box`]'s, `inset` inside `rect`, its corners
+/// `radii`), `line`, laid on `painter` as Qt's thin line drawer lays it along the path's own
+/// cubics, where the theme states `layout.raster_rule` `QtRaster` and the line is thinner than
+/// a device pixel ([`thin_strokes`]); `None` otherwise, where the producer strokes
+/// [`rounded_box`]'s points, whose curves egui has flattened.
+#[must_use]
+pub fn qt_box_line(
+    painter: &egui::Painter,
+    (rect, radii): (Rect, egui::epaint::CornerRadiusF32),
+    inset: f32,
+    line: egui::Stroke,
+) -> Option<egui::Shape> {
+    let ctx = painter.ctx();
+    if crate::mapping::installed_raster(ctx) != Some(native_theme::RasterRule::QtRaster) {
+        return None;
+    }
+    let on = Surface {
+        pixels_per_point: ctx.pixels_per_point(),
+        window: ctx.viewport_rect(),
+        clip: painter.clip_rect(),
+        round_rects: ctx.tessellation_options(|o| o.round_rects_to_pixels),
+    };
+    if line.is_empty() || !thin(line.width, &on) {
+        return None;
+    }
+    qt_thin_mesh(&box_path(rect, radii, inset)?, line, &on)
 }
 
 /// The thin pen `stroke` along `path` (logical pixels from the window's origin) laid as one mesh
@@ -620,7 +696,8 @@ fn device_pixels(b: DeviceBox) -> native_theme::DevicePixels {
 }
 
 /// The line of a shape [`qt_line`] lays taken out, the fill left where epaint lays it under the
-/// line. A circle's and a path's line is made transparent, its width kept, which epaint takes
+/// line. A circle's, an ellipse's, a path's and a curve's line is made transparent, its width
+/// kept, which epaint takes
 /// out of the fill as the line takes it (epaint 0.38.0 `stroke_and_fill_path`: a transparent
 /// line's width subtracted from the path; a circle's line lies outside its radius). A rectangle
 /// becomes [`rect_fill`]: epaint turns a rectangle's transparent line into none and fills it to
@@ -629,8 +706,15 @@ fn hide_line(shape: &mut egui::Shape, on: &Surface) {
     match shape {
         egui::Shape::Rect(rect) => *shape = rect_fill(rect, on),
         egui::Shape::Circle(circle) => circle.stroke.color = egui::Color32::TRANSPARENT,
+        egui::Shape::Ellipse(ellipse) => ellipse.stroke.color = egui::Color32::TRANSPARENT,
         egui::Shape::Path(path) => {
             path.stroke.color = egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT);
+        }
+        egui::Shape::CubicBezier(curve) => {
+            curve.stroke.color = egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT);
+        }
+        egui::Shape::QuadraticBezier(curve) => {
+            curve.stroke.color = egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT);
         }
         _ => {}
     }
@@ -1107,6 +1191,86 @@ mod tests {
                     assert!(off < 1e-3, "{at}: {after:?}, before {before:?}");
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// An ellipse's and a Bézier curve's thin line, below 1, are the thin line drawer's passes
+    /// on Qt's own path, the ellipse's half the width outside its radii as epaint lays it, the
+    /// curve's on its cubic, not one device pixel at the whole pass nor egui's flattening; the
+    /// shape's own line is made transparent (limits, 2026-12-23: a thin line along a path).
+    #[test]
+    fn an_ellipse_s_and_a_curve_s_thin_lines_are_qt_s_passes() -> Result<(), String> {
+        use native_theme::QtPath;
+        let white = egui::Color32::WHITE;
+        let window = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(60.0, 40.0));
+        let stroke = egui::Stroke::new(1.0, white);
+        let ellipse = egui::Shape::Ellipse(egui::epaint::EllipseShape::stroke(
+            egui::pos2(20.0, 15.0),
+            egui::vec2(10.0, 6.0),
+            stroke,
+        ));
+        let ellipse_path = QtPath::ellipse([9.5, 8.5, 21.0, 13.0]).ok_or("ellipse")?;
+        let points = [
+            egui::pos2(5.0, 30.0),
+            egui::pos2(15.0, 5.0),
+            egui::pos2(35.0, 5.0),
+            egui::pos2(45.0, 30.0),
+        ];
+        let curve = egui::Shape::CubicBezier(egui::epaint::CubicBezierShape::from_points_stroke(
+            points,
+            false,
+            egui::Color32::TRANSPARENT,
+            stroke,
+        ));
+        let mut curve_path = QtPath::new();
+        curve_path.move_to([5.0, 30.0]);
+        curve_path.cubic_to([15.0, 5.0], [35.0, 5.0], [45.0, 30.0]);
+        let device = device_pixels(DeviceBox::of_widget(window, 0.8).ok_or("window")?);
+        for (name, shape, path) in [
+            ("ellipse", ellipse, &ellipse_path),
+            ("curve", curve, &curve_path),
+        ] {
+            let mut shapes = vec![egui::epaint::ClippedShape {
+                clip_rect: window,
+                shape,
+                transform_after_tessellation: Default::default(),
+            }];
+            thin_strokes(&mut shapes, 0.8, (window, true));
+            let [kept, line] = &shapes[..] else {
+                return Err(format!("{name}: the shape and its line"));
+            };
+            let hidden = match &kept.shape {
+                egui::Shape::Ellipse(e) => e.stroke.color == egui::Color32::TRANSPARENT,
+                egui::Shape::CubicBezier(c) => {
+                    c.stroke.color == egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT)
+                }
+                _ => false,
+            };
+            assert!(hidden, "{name}: its own line made transparent");
+            let egui::Shape::Mesh(mesh) = &line.shape else {
+                return Err(format!("{name}: the line's mesh"));
+            };
+            let pen = native_theme::qt_thin_pen_path(
+                path,
+                device_scale(0.8),
+                [0.0; 2],
+                1.0,
+                native_theme::QtPenCap::Square,
+                device,
+                device,
+            )
+            .ok_or("the core's passes")?;
+            let want = pen
+                .pixels()
+                .filter(|&(x, y, _)| pen.coverage(x, y) > 0)
+                .count();
+            assert!(want > 0, "{name}: the core lays pixels");
+            assert_eq!(
+                mesh.vertices.len(),
+                4 * want,
+                "{name}: one rectangle a pixel"
+            );
         }
         Ok(())
     }

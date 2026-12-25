@@ -45,7 +45,9 @@ use width::{Needs, Width};
 /// K255), else from the line's inner edge,
 /// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
-/// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
+/// ellipsis `dialog.title_close_gap` before the close button where the theme states it (K833),
+/// else egui's item spacing before it; after it stands the close button, a tool button in
+/// `toolbar.button(NONE).margin`,
 /// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]; a title
 /// beside it is centred in the button's box, where the theme states `dialog.title_placement`
 /// `RoundedHalfUp` on whole points with the odd point above, as Kirigami's (K269), elsewhere by
@@ -1380,7 +1382,27 @@ fn title_line(
         (label, height)
     });
     ui.allocate_ui_with_layout(row, from_end, |ui| {
-        let close = close.map(|(hot, name)| close_button(ui, hot, name));
+        // the room between the title's end and the close button's box where the theme states
+        // it (K833: 4, the title cut there), else egui's item spacing: egui spaces the title
+        // from the button by this line's spacing, the button laid inside at its own
+        let stated_gap = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
+            atlas
+                .resolved(ui.ctx())
+                .and_then(|r| r.dialog.title_close_gap)
+                .and_then(scope::length)
+        });
+        let close = close.map(|(hot, name)| match stated_gap {
+            Some(gap) => {
+                let own_spacing = ui.spacing().item_spacing;
+                ui.spacing_mut().item_spacing.x = gap;
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing = own_spacing;
+                    close_button(ui, hot, name)
+                })
+                .inner
+            }
+            None => close_button(ui, hot, name),
+        });
         // the line as high as the close button's box makes it
         let high = ui.min_rect().height().max(row.y);
         let title = title.map(|(title, height)| {
@@ -1535,7 +1557,8 @@ pub enum Choice {
 /// the right end of `ui` in `dialog.button_order`, `dialog.button_gap` between them, at the left
 /// end and mirrored right to left; the one pressed in this pass. Where the theme states no order,
 /// `accept` stands left of `reject`. Without room for both beside each other they stand in a row
-/// each, the same gap between the rows.
+/// each, the same gap between the rows, but where the theme states `dialog.button_row_stacks`
+/// `false` (kde-breeze, K833), which keeps them in one row.
 ///
 /// With `dialog.button_icons` `Some(true)` they carry the freedesktop icons `dialog-ok` and
 /// `dialog-cancel` (K67) in `button.icon`'s size and its colour of the button's state: an icon
@@ -1585,7 +1608,9 @@ pub fn buttons(
     let gap = gap.unwrap_or(ui.spacing().item_spacing.x);
     let pixel = 1.0 / ui.pixels_per_point();
     let room = ui.available_width() + 0.5 * pixel;
-    let stacked = !sizing && before.is_some_and(|width| width > room);
+    // a theme whose dialogs never stack their buttons keeps them in one row (K833)
+    let may_stack = r.and_then(|r| r.dialog.button_row_stacks) != Some(false);
+    let stacked = may_stack && !sizing && before.is_some_and(|width| width > room);
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
     let layout = match (stacked, rtl) {

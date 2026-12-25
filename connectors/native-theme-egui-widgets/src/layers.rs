@@ -85,12 +85,24 @@ impl Drawn {
     }
 
     /// The box with its fill ending `under_line` of its line's width in from its edge
-    /// ([`crate::indicator::under_line`]), where this crate paints the two.
-    pub(crate) fn filled_to(self, under_line: f32) -> Self {
+    /// ([`crate::indicator::under_line`]), moved by as much as the line's centre, `inset` in
+    /// where the part states it ([`crate::indicator::line_inset`]; `None`: half the width, as
+    /// egui lays a line inside its box), lies from half the width (K215, probe FP:
+    /// [`crate::indicator::fill_end`]), where this crate paints the two.
+    pub(crate) fn filled_to(self, under_line: f32, inset: Option<f32>) -> Self {
+        let width = self.stroke.width;
+        let half = 0.5 * width;
+        let at = inset.unwrap_or(half);
         Self {
-            fill_end: under_line * self.stroke.width,
+            fill_end: crate::indicator::fill_end(width, under_line, at),
             ..self
         }
+    }
+
+    /// How far in from the edge the fill ends, in points.
+    #[cfg(test)]
+    pub(crate) fn fill_end(&self) -> f32 {
+        self.fill_end
     }
 
     /// The box faded to `opacity` by its own colours, where it is: its layers take that fade.

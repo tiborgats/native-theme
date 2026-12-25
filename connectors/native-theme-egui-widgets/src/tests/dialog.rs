@@ -666,6 +666,48 @@ fn a_long_title_and_the_close_button_fit() -> TestResult {
     Ok(())
 }
 
+/// The title ends `dialog.title_close_gap` before the close button's box (kde-breeze, K833: 4;
+/// 30 by a patch), whole in a dialog as wide as its title, and cut off there in a window too
+/// narrow for it; the box is the frame's with its margin of 1 (K149, K255).
+#[test]
+fn the_title_ends_the_stated_gap_before_the_close_button() -> TestResult {
+    const TITLE: &str = "A title that is wider than the body and the two buttons";
+    let mut wrong = Vec::new();
+    for (patch, gap) in [
+        ("", 4.0),
+        ("[widgets.dialog]\ntitle_close_gap = 30.0\n", 30.0),
+    ] {
+        let theme = patched_theme(Preset::KdeBreeze, patch);
+        assert_eq!(
+            light(&theme).dialog.title_close_gap,
+            Some(gap),
+            "the premise"
+        );
+        for window in [800.0, 360.0] {
+            let mut stage = Stage::of(&theme);
+            stage.title = Some(TITLE);
+            stage.body = egui::vec2(40.0, 20.0);
+            stage.window = egui::vec2(window, 600.0);
+            let shown = stage.settled();
+            let title = shown.text(TITLE).ok_or("no title")?;
+            let close = shown.button("Close")?;
+            let room = close.left() - 1.0 - gap;
+            let cut = shown.elided(TITLE).ok_or("no title")?;
+            let case = format!("{gap} in {window}: {title:?} {close:?}, cut {cut}");
+            let ends = if cut {
+                title.right() <= room + 0.01
+            } else {
+                (title.right() - room).abs() <= 1.0
+            };
+            if !ends || cut != (window < 500.0) {
+                wrong.push(case);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// A footer that adds nothing takes no room, and the body has its own padding below it.
 #[test]
 fn a_dialog_without_buttons_has_no_footer() -> TestResult {

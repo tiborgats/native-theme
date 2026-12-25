@@ -1359,6 +1359,21 @@ fn a_submenu_lies_where_each_session_places_kdes() {
     }
 }
 
+/// Where the theme states no `menu.submenu_offset` (adwaita), the submenu stands where egui lays
+/// its own: its frame 2 points right of its menu's (`MenuConfig::submenu_gap`'s default,
+/// egui-0.38.0 `src/containers/menu.rs`), K775's overlap not borrowed.
+#[test]
+fn an_unstated_submenu_offset_is_eguis_gap() {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).menu.submenu_offset, None, "the premise");
+    let (_, menu_rect, sub_rect, _, _) = submenu_shown(&theme);
+    let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
+    assert!(
+        (sub_rect.left() - menu_rect.right() - gap).abs() < 0.5,
+        "{menu_rect:?} {sub_rect:?}"
+    );
+}
+
 /// Under kde-breeze, which states `layout.popup_placement` `GlobalRounded`, on X11 (the
 /// submenu's place `[-5, -4]`, `MENU_SUBMENU_OFFSET_X11`), a bar title's menu and a submenu land
 /// where KDE's Qt puts them (K558): the menu below its title, the submenu from its row's place in
