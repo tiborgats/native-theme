@@ -1,9 +1,11 @@
 //! The line a [`TabBar`](super::TabBar) stands on: under `tab.layout`
 //! `QTabBar` (native-theme `TabLayout::QTabBar`), the bottom side of
 //! `tab.bar`'s stroke, the bar alone or over its pages, framed or in
-//! document mode (kde-more.md K249, K440, K813, K814, K1008); under no
-//! stated layout gpui-component's own: [`TabPages`], [`BarLine`],
-//! [`rows`] and [`painter`].
+//! document mode (kde-more.md K249, K440, K813, K814, K1008); under
+//! `GtkNotebook` (native-theme `TabLayout::GtkNotebook`) the same stroke's
+//! bottom side across the whole bar, taking no room (gnome-black-box.md
+//! GN-46, GN-78); under no stated layout gpui-component's own:
+//! [`TabPages`], [`BarLine`], [`rows`] and [`painter`].
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -129,6 +131,10 @@ pub(super) struct BarLine {
     /// Whether its rows follow the bar's height as stated, as Qt's do
     /// ([`painter`]); gpui-component's follow the bar as gpui lays it.
     qt: bool,
+    /// Whether it runs from the bar's leading padding to its trailing one,
+    /// as Qt's does (K814), or across the whole bar, as GTK's notebook's
+    /// does, beside the tabs too (GN-46).
+    inset: bool,
 }
 
 impl BarLine {
@@ -137,22 +143,28 @@ impl BarLine {
     /// bottom, read for the pages' variant (`TabVariant::Document` in
     /// document mode, else `Standard`), laid as [`TabPages`] says, alone on
     /// the bar's last device row; `None` where `tab.bar` draws no line at
-    /// its bottom. Under no stated layout, gpui-component's own
-    /// ([`KIT_LINE`]), alone or not.
+    /// its bottom. Under `GtkNotebook`, alone or not, [`Self::notebook`].
+    /// Under no stated layout, gpui-component's own ([`KIT_LINE`]), alone or
+    /// not.
     pub(super) fn of(
         r: &ResolvedTheme,
         state: WidgetState,
         pages: Option<TabPages>,
         cx: &App,
     ) -> Option<Self> {
-        if r.tab.layout != Some(TabLayout::QTabBar) {
-            return Some(Self {
-                color: cx.theme().border,
-                rows: Rows::Kit,
-                below: 0.0,
-                padding: [None; 4],
-                qt: false,
-            });
+        match r.tab.layout {
+            Some(TabLayout::QTabBar) => {}
+            Some(TabLayout::GtkNotebook) => return Some(Self::notebook(r, state)),
+            _ => {
+                return Some(Self {
+                    color: cx.theme().border,
+                    rows: Rows::Kit,
+                    below: 0.0,
+                    padding: [None; 4],
+                    qt: false,
+                    inset: true,
+                });
+            }
         }
         let variant = match pages {
             Some(TabPages::Document) => TabVariant::Document,
@@ -170,6 +182,7 @@ impl BarLine {
                 below: 0.0,
                 padding: [None; 4],
                 qt: true,
+                inset: true,
             },
             Some(TabPages::Document) => Self {
                 color,
@@ -177,6 +190,7 @@ impl BarLine {
                 below: width,
                 padding: crate::padding_of(&bar),
                 qt: true,
+                inset: true,
             },
             Some(TabPages::Framed) => Self {
                 color,
@@ -184,8 +198,57 @@ impl BarLine {
                 below: width,
                 padding: crate::padding_of(&bar),
                 qt: true,
+                inset: true,
             },
         })
+    }
+
+    /// The line of a bar at `state` under `tab.layout` `GtkNotebook`
+    /// (native-theme `TabLayout::GtkNotebook`): the bottom side of
+    /// `tab.bar`'s stroke, a band as thick as it states on the bar's last
+    /// rows, across the whole bar, under the tabs, which stand over it and
+    /// cover it where they are filled, so it takes no room; the bar's
+    /// padding laid where stated, the tabs from it (gnome-black-box.md
+    /// GN-46, GN-78, GN-80). Where `tab.bar` states no line at its bottom
+    /// none is drawn, and the padding is still laid. Over its pages as
+    /// alone: the scroll buttons' reach 1 past a framed bar's end has no
+    /// part here.
+    fn notebook(r: &ResolvedTheme, state: WidgetState) -> Self {
+        let bar = r.tab.bar(TabQuery::new(state));
+        let bottom = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")
+            .ok()
+            .flatten()
+            .and_then(|[_, _, bottom, _]| bottom)
+            .filter(|(_, width)| width.is_finite() && *width > 0.0);
+        let (color, width) = match bottom {
+            Some((color, width)) => (color, width),
+            None => (gpui::transparent_black(), 0.0),
+        };
+        Self {
+            color,
+            rows: Rows::Band(width),
+            below: 0.0,
+            padding: crate::padding_of(&bar),
+            qt: false,
+            inset: false,
+        }
+    }
+
+    /// The line with no padding laid at the bar's sides: under
+    /// `GtkNotebook` an end that has a scroll button lays none
+    /// (gnome-black-box.md GN-77).
+    pub(super) fn without_sides(self) -> Self {
+        let [top, _, bottom, _] = self.padding;
+        Self {
+            padding: [top, None, bottom, None],
+            ..self
+        }
+    }
+
+    /// The padding laid at the bar's two sides together.
+    pub(super) fn sides(&self) -> f32 {
+        let [_, right, _, left] = self.padding;
+        [right, left].into_iter().flatten().sum()
     }
 
     /// `bar` with the room the line keeps: the bar's padding where laid,
@@ -272,7 +335,8 @@ impl Opening {
 /// The line `line` over a bar's box, laid before the bar's tabs so that
 /// they cover it, on its rows ([`rows`]), from the bar's leading padding to
 /// its trailing one where the bar lays them (K814: the framed line from
-/// x 1), the opening under the selected tab cut into it where `opening`
+/// x 1), across the whole bar under `GtkNotebook` (GN-46), the opening
+/// under the selected tab cut into it where `opening`
 /// says; `observer` is told its bounds as [`Part::TabBarLine`], of no height
 /// at the bar's bottom where none is drawn.
 ///
@@ -304,11 +368,11 @@ pub(super) fn painter(
                 Some(stated) if scale > 0.0 && (stated - laid).abs() * scale < 1.0 => stated,
                 _ => laid,
             };
-            let from = match left {
+            let from = match left.filter(|_| line.inset) {
                 Some(left) => f32::from(bounds.left()) + left,
                 None => f32::from(bounds.left()),
             };
-            let to = match right {
+            let to = match right.filter(|_| line.inset) {
                 Some(right) => f32::from(bounds.right()) - right,
                 None => f32::from(bounds.right()),
             };
