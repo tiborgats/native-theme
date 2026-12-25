@@ -1393,4 +1393,93 @@ mod tests {
         assert_eq!(rounded_box(handle, Radii::same(4.0), f32::NAN, 0.1), None);
         Ok(())
     }
+
+    /// Audit 152 (kde-more.md K215, probe FP): whether, below scale 1, Qt's thin line of a
+    /// rounded box lays the same device pixels with the same passes when its path stands at the
+    /// stroke inset kde-breeze states as at half the pen, where [`qt_line`] lays egui's own
+    /// frames (an `Inside` line half its width in: egui's shapes name no part). For each part
+    /// whose frame egui draws itself under kde-breeze, with its stated pen and inset and the
+    /// whole radius egui takes for it ([`crate::convert::to_corner_radius`]), at 0.75 and 0.5,
+    /// the box's corner at every 1/32 of a point (egui's `GUI_ROUNDING`) through a whole period
+    /// of the device grid on both axes (4 points at 0.75, 2 at 0.5). A pixel that differs is
+    /// listed. Run by hand (`--run-ignored only`), its result the evidence that closes audit 152
+    /// or the case it reports.
+    #[test]
+    #[ignore = "audit 152's comparison, run by hand"]
+    fn below_one_the_stated_inset_and_half_the_pen_lay_the_same_pixels() {
+        use native_theme::{Preset, Theme, ThemeContext, WidgetState};
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let none = WidgetState::NONE;
+        let parts = [
+            ("button.body", r.button.body(none)),
+            ("toolbar.button", r.toolbar.button(none)),
+            ("combo_box.field", r.combo_box.field(none)),
+            ("combo_box.list", r.combo_box.list(none)),
+            ("input.field", r.input.field(none)),
+            ("text_area.field", r.text_area.field(none)),
+            ("list.container", r.list.container(none)),
+            ("group_box.container", r.group_box.container(none)),
+            ("menu.panel", r.menu.panel(none)),
+        ];
+        let mut kinds: Vec<(f32, f32, u8)> = Vec::new();
+        for (name, part) in &parts {
+            let width = crate::stroke_width_of(part).unwrap_or_else(|| panic!("{name}: a pen"));
+            let stated = part
+                .stroke_inset
+                .unwrap_or_else(|| panic!("{name}: an inset"));
+            let radius = crate::radius_of(part).unwrap_or_else(|| panic!("{name}: a radius"));
+            let radius = crate::convert::to_corner_radius(egui::CornerRadius::ZERO, radius).nw;
+            if !kinds.contains(&(width, stated, radius)) {
+                kinds.push((width, stated, radius));
+            }
+        }
+        let device = native_theme::DevicePixels::new(0, 0, 63, 63);
+        let laid = |rect: Rect, radius: u8, inset: f32, width: f32, ppp: f32| {
+            let radii: egui::epaint::CornerRadiusF32 = egui::CornerRadius::same(radius).into();
+            let path = box_path(rect, radii, inset).expect("a path");
+            let pen = native_theme::qt_thin_pen_path(
+                &path,
+                device_scale(ppp),
+                [0.0; 2],
+                f64::from(width),
+                native_theme::QtPenCap::Square,
+                device,
+                device,
+            )
+            .expect("a thin pen");
+            pen.pixels()
+                .map(|(x, y, passes)| (x, y, passes.to_vec()))
+                .collect::<Vec<(i64, i64, Vec<u8>)>>()
+        };
+        let mut differ = Vec::new();
+        let mut compared = 0_u32;
+        for &(width, stated, radius) in &kinds {
+            let half = 0.5 * width;
+            for (ppp, steps) in [(0.75_f32, 128_u8), (0.5, 64)] {
+                for i in 0..steps {
+                    for j in 0..steps {
+                        let corner =
+                            egui::pos2(8.0 + f32::from(i) / 32.0, 8.0 + f32::from(j) / 32.0);
+                        let rect = Rect::from_min_size(corner, egui::vec2(20.0, 16.0));
+                        compared += 1;
+                        if laid(rect, radius, stated, width, ppp)
+                            != laid(rect, radius, half, width, ppp)
+                        {
+                            differ.push((width, stated, radius, ppp, corner));
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "audit 152: {kinds:?}, {compared} boxes, {} differ",
+            differ.len()
+        );
+        assert!(
+            differ.is_empty(),
+            "{} of {compared} boxes differ (pen, inset, radius, scale, corner); the first 20: {:?}",
+            differ.len(),
+            differ.iter().take(20).collect::<Vec<_>>()
+        );
+    }
 }
