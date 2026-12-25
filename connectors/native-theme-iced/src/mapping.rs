@@ -1609,45 +1609,24 @@ pub(crate) fn tab_indicator_look(
     r: &ResolvedTheme,
     enabled: bool,
 ) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
-    if enabled {
-        tab_indicator_look_in(
-            r,
-            WidgetState::SELECTED,
-            [
-                "tab.indicator(SELECTED).fill",
-                "tab.indicator(SELECTED).corners",
-            ],
-        )
-    } else {
-        tab_indicator_look_in(
-            r,
-            WidgetState::SELECTED | WidgetState::DISABLED,
-            [
-                "tab.indicator(SELECTED|DISABLED).fill",
-                "tab.indicator(SELECTED|DISABLED).corners",
-            ],
-        )
-    }
-}
-
-/// The line a tab in `state` carries, as [`tab_indicator_look`] reads the
-/// selected tab's, from `tab.indicator(state)`: every tab whose indicator
-/// states a fill for its own state gets one (`native_theme`'s `TabWidget`;
-/// adwaita a translucent one on a hovered or pressed unselected tab,
-/// gnome-black-box.md GN-78), none where it states no fill. `homes` names
-/// the fill's and the corners' homes for an error.
-#[cfg(feature = "widgets")]
-pub(crate) fn tab_indicator_look_in(
-    r: &ResolvedTheme,
-    state: WidgetState,
-    homes: [&'static str; 2],
-) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
     use crate::tab_indicator::{IndicatorLook, top_corners};
     use iced_core::alignment::Vertical;
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let [fill_home, corner_home] = homes;
+    let (state, fill_home, corner_home) = if enabled {
+        (
+            WidgetState::SELECTED,
+            "tab.indicator(SELECTED).fill",
+            "tab.indicator(SELECTED).corners",
+        )
+    } else {
+        (
+            WidgetState::SELECTED | WidgetState::DISABLED,
+            "tab.indicator(SELECTED|DISABLED).fill",
+            "tab.indicator(SELECTED|DISABLED).corners",
+        )
+    };
     let indicator = t.indicator(state);
     let [_, width] = indicator.min_size;
     let (Some(width), Some(side)) = (width, t.indicator_side) else {

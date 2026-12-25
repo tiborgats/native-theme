@@ -292,41 +292,6 @@ fn grid_off_draws_no_line() -> TestResult {
     Ok(())
 }
 
-/// I-5: adwaita states `list.grid_shown` false (gnome-black-box.md GN-49:
-/// no line between a column view's rows at rest), so its table, with no
-/// [`Table::grid`] call, draws no grid: its rows as high as with
-/// `grid(false)`, a cell's last pixel row the frame's fill, where
-/// `grid(true)` draws the line there.
-#[test]
-fn adwaitas_table_draws_no_grid_between_rows() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.list.grid_shown, Some(false));
-    assert!(!table_look(&r, true)?.grid_shown);
-    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
-    let mut drawn = Vec::new();
-    for grid in [None, Some(false), Some(true)] {
-        let spec = Spec {
-            grid,
-            ..Spec::default()
-        };
-        let (mut window, _) = table_of(&r, spec)?;
-        let (_, _, rows) = nodes(&window);
-        let cell = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
-        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
-        let foot = px(&window, &shot, cell.center_x(), cell.y + cell.height - 1.0);
-        drawn.push((cell.height, near(foot, inside, 2.0)));
-    }
-    let [unset, off, on] = drawn.as_slice() else {
-        return Err("three tables".into());
-    };
-    assert_eq!(*unset, (off.0, true), "the theme's table: {unset:?}");
-    assert!(
-        !on.1,
-        "grid(true) draws no line either: the check reads nothing"
-    );
-    Ok(())
-}
-
 /// kde-breeze stripes no rows (K76); `stripes(true)` fills the second row
 /// in `list.row`'s alternate fill, the first not.
 #[test]

@@ -127,8 +127,7 @@ pub(crate) struct TabBarLook {
     /// on each side `tab.bar(NONE)`'s stated padding, none where unstated,
     /// plus its line there, the model's padding counting from the stroke's
     /// inner edge (kde-breeze: the line under the tabs, 1, K813, and 1 at
-    /// the leading end, K814); GTK's notebook's line along the bottom takes
-    /// none (`TabLayout::GtkNotebook`, GN-46).
+    /// the leading end, K814).
     pub(crate) inset: Padding,
     /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
     /// selected tab rounded on its top corners alone.
@@ -148,9 +147,8 @@ pub(crate) struct TabBarLook {
     /// The selected tab has a line and none at its bottom: it is open to
     /// its page.
     pub(crate) open: bool,
-    /// Each tab state of [`tab_states`]: the indicator line a tab in it
-    /// carries, where `tab.indicator` states a fill for that state.
-    pub(crate) indicators: Vec<Option<IndicatorLook>>,
+    /// The selected tab's indicator line, where the theme states one.
+    pub(crate) indicator: Option<IndicatorLook>,
     /// The focus's look.
     pub(crate) focus: TabFocus,
     /// The context's direction is right to left: the first tab stands
@@ -303,16 +301,6 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
-    let indicators = tab_states()
-        .into_iter()
-        .map(|(flags, _)| {
-            crate::tab_indicator_look_in(
-                r,
-                flags | always,
-                ["tab.indicator(..).fill", "tab.indicator(..).corners"],
-            )
-        })
-        .collect::<Mapped<Vec<_>>>()?;
     let selected = tab(WidgetState::SELECTED)?;
     let [_, _, foot, _] = selected.line_sides();
     let room = t
@@ -350,10 +338,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let bar = t.bar(always);
     let padding = crate::padding_with(&bar, 0.0, Padding::ZERO);
     let [top, right, bottom, left] = stroke_sides(&bar, "tab.bar(NONE).stroke.width")?;
-    // GTK's notebook lays its line on the bar's last row, under the tabs:
-    // it takes no room (`TabLayout::GtkNotebook`, GN-46).
     let notebook_layout = t.layout == Some(native_theme::TabLayout::GtkNotebook);
-    let bottom = if notebook_layout { 0.0 } else { bottom };
     let notebook = match t.scroll_button(always).min_size[0] {
         Some(width) if notebook_layout && width.is_finite() && width > 0.0 => {
             let states = SCROLL_STATES
@@ -412,7 +397,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         room,
         flares: crate::tab_flares_look(r, enabled)?,
         open: selected.line_width() > 0.0 && foot == 0.0,
-        indicators,
+        indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
@@ -620,9 +605,7 @@ fn reveal_start(
 /// `tab.label`'s colour; the selected tab is rounded on its top corners
 /// alone, carries the indicator line where the theme states one
 /// (`tab.indicator(SELECTED)` along `tab.indicator_side`, along the top the
-/// tab's rounded outline cut off at the line's thickness; any other tab
-/// carries the line `tab.indicator` states a fill for in its own state,
-/// adwaita's hovered and pressed ones, gnome-black-box.md GN-78), has no line at a
+/// tab's rounded outline cut off at the line's thickness), has no line at a
 /// bottom the theme states none for ([`Self::page_line`]), and curves out
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
@@ -640,12 +623,9 @@ fn reveal_start(
 /// stroke. Choosing a tab moves nothing (K57).
 ///
 /// Where the theme states `tab.layout` `GtkNotebook` (adwaita), the bar
-/// lays its line as GTK's notebook: the bottom side of `tab.bar(NONE)`'s
-/// stroke on the bar's last row, drawn before the tabs and taking no room,
-/// so the bar is as high as its tabs (GN-46, GN-78). Tabs that do not fit
-/// are not elided and no menu button is shown: where the theme states a
-/// scroll button's width (`tab.scroll_button(NONE).min_size[0]`), one
-/// scroll button stands at each end, the bar's full height, in
+/// lays its tabs as GTK's notebook: tabs that do not fit are not elided
+/// and no menu button is shown; where the theme states a scroll button's
+/// width (`tab.scroll_button(NONE).min_size[0]`), one scroll button stands at each end, the bar's full height, in
 /// `tab.scroll_button` at rest, hovered, pressed, and disabled at the end
 /// the strip has reached, its arrow iced's own glyph pointing to its own end
 /// in both directions, in `tab.scroll_arrow`'s colour, opacity and size
@@ -1061,23 +1041,6 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         self.look()
             .tabs
             .get(index_of(i == self.selected, pointer, focus)?)
-    }
-
-    /// The indicator line tab `i` carries in `state`, with the pointer over
-    /// tab `hovered`: the one `tab.indicator` states for its state, none
-    /// where it states no fill.
-    fn indicator_look(
-        &self,
-        state: &State,
-        i: usize,
-        hovered: Option<usize>,
-    ) -> Option<IndicatorLook> {
-        let (pointer, focus) = self.tab_indices(state, i, hovered);
-        self.look()
-            .indicators
-            .get(index_of(i == self.selected, pointer, focus)?)
-            .copied()
-            .flatten()
     }
 
     /// The flags of tab `i` in `state`, with the pointer over tab `hovered`.
@@ -1705,7 +1668,9 @@ where
                             );
                         });
                     }
-                    if let Some(line) = self.indicator_look(state, i, hovered) {
+                    if i == self.selected
+                        && let Some(line) = look.indicator
+                    {
                         line.draw(renderer, bounds, &clip);
                     }
                 };

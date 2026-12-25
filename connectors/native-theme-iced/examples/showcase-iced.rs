@@ -6698,22 +6698,6 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                 )
             }
         }
-        None if spec.toolbar && r.toolbar.text_button_as_push_button == Some(true) => {
-            // A text button in the bar drawn as a push button, as a
-            // `widgets::Button` of `ButtonKind::Toolbar` draws one where
-            // the theme says so (adwaita, GN-51): the plain button's look,
-            // padding and least size.
-            let push = native_theme_iced::widgets::ButtonKind::Plain;
-            button(at_least_axes(
-                TextLine::new(r, &spec.font, spec.label),
-                button_floor(r, push),
-            ))
-            .padding(native_theme_iced::widgets::button_kind_padding(r, push))
-            .themed_style(
-                native_theme_iced::styles::button_toggle(r, spec.selected),
-                |b, s| b.style(s),
-            )
-        }
         None => {
             let button = button(TextLine::new(r, &spec.font, spec.label)).padding(padding);
             if spec.toolbar {

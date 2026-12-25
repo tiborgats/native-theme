@@ -2125,69 +2125,6 @@ fn a_tab_half_chosen_while_the_bar_fades_covers_nothing_beside_it() -> TestResul
     Ok(())
 }
 
-/// GN-78: every tab whose `tab.indicator` states a fill for its own state
-/// carries that line, not the selected one alone: adwaita's hovered and
-/// pressed unselected tab a line in the window text at 15 % along its
-/// bottom, as thick as the indicator states, over the tab's own fill; a
-/// resting unselected tab, whose indicator states none, carries no line.
-#[test]
-fn a_hovered_or_pressed_tab_carries_the_line_its_state_states() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert!(
-        !r.tab
-            .indicator(WidgetState::NONE)
-            .stated
-            .contains(PartStated::FILL),
-        "adwaita states a line on a resting tab"
-    );
-    let (mut window, _) = three(&r, 1)?;
-    let (_, tabs) = nodes(&window);
-    let tab = *tabs.first().ok_or("no tab")?;
-    // In the tab's side padding, clear of its label.
-    let x = tab.x + 4.0;
-    let bottom = tab.y + tab.height;
-    let rest = window.shot(1.0);
-    let inside = Point::new(x, tab.center_y());
-    let thick = r.tab.indicator(WidgetState::HOVER).min_size[1].ok_or("no thickness stated")?;
-    // A row inside the line, clear of its first and its last, and one
-    // above it.
-    let (on, above) = (bottom - thick + 1.0, bottom - thick - 2.0);
-    assert_eq!(
-        px(&window, &rest, x, on),
-        px(&window, &rest, x, above),
-        "a resting tab carries a line"
-    );
-    for (state, flags) in [
-        ("hovered", WidgetState::HOVER),
-        ("pressed", WidgetState::PRESSED | WidgetState::HOVER),
-    ] {
-        let line = crate::fill_of(&r.tab.indicator(flags), "fill")?.ok_or("no line stated")?;
-        if flags.contains(WidgetState::PRESSED) {
-            let _ = send(
-                &mut window,
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-                at(inside),
-            );
-        }
-        let shot = shot_at(&mut window, at(inside));
-        let ground = px(&window, &shot, x, above).ok_or("no pixel above the line")?;
-        let [red, green, blue] = ground;
-        let want = over(Color::from_rgb8(red, green, blue), line);
-        let got = px(&window, &shot, x, on);
-        assert!(
-            near(got, want, 2.0),
-            "{state}: {got:?} at row {on}, not the line {want:?} over {ground:?}"
-        );
-        assert_ne!(got, Some(ground), "{state}: no line along the tab");
-        assert_ne!(
-            px(&window, &rest, x, on),
-            got,
-            "{state}: the resting tab shows the same"
-        );
-    }
-    Ok(())
-}
-
 /// adwaita's bar states `tab.layout` `GtkNotebook`, under which a bar of
 /// `count` tabs labelled "Tab", `width` wide, the first open.
 fn notebook(
@@ -2205,40 +2142,6 @@ fn notebook(
     let labels = (0..count).map(|_| label("Tab")).collect();
     let (window, _) = bar_of(&r, labels, 0, Length::Fixed(width), None)?;
     Ok((r, window))
-}
-
-/// GN-46: GTK's notebook draws its line on the bar's last row, before the
-/// tabs, taking no room: the bar is as high as its tabs, which stand over
-/// the line's row, and the line shows under a resting tab with no fill and
-/// beside the tabs.
-#[test]
-fn the_notebooks_line_takes_no_room() -> TestResult {
-    let (r, mut window) = notebook(false, 3, 400.0)?;
-    let (bar, tabs) = nodes(&window);
-    // Tab 0 is open; tab 1 rests.
-    let resting = *tabs.get(1).ok_or("no tab")?;
-    assert_eq!(resting.height, bar.height, "the bar higher than its tabs");
-    assert_eq!(resting.y + resting.height, bar.y + bar.height);
-    let bar_part = r.tab.bar(WidgetState::NONE);
-    let Stroke::Complex(sides) = &bar_part.stroke else {
-        return Err("not a line per side".into());
-    };
-    let native_theme::Paint::Solid(line) = sides.bottom.paint else {
-        return Err("no line".into());
-    };
-    let ground = crate::fill_of(&bar_part, "fill")?.ok_or("no bar fill")?;
-    let want = over(over(Color::WHITE, ground), crate::to_color(line));
-    let shot = window.shot(1.0);
-    let row = bar.y + bar.height - 1.0;
-    let last = *tabs.get(2).ok_or("no tab")?;
-    for (what, x) in [
-        ("under a resting tab", resting.x + 4.0),
-        ("beside the tabs", last.x + last.width + 20.0),
-    ] {
-        let got = px(&window, &shot, x, row);
-        assert!(near(got, want, 2.0), "{what}: {got:?}, not {want:?}");
-    }
-    Ok(())
 }
 
 /// GN-77: tabs that do not fit GTK's notebook take one scroll button at

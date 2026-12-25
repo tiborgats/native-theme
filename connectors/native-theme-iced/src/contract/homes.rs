@@ -1033,7 +1033,7 @@ impl Reading {
         );
         x.accessor(
             "crate::widgets::TabBar (indicator)",
-            tabs.as_ref().map(|look| look.indicators.clone()),
+            tabs.as_ref().map(|look| look.indicator),
         );
         x.accessor(
             "crate::widgets::TabBar (flares)",
