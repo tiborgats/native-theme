@@ -4971,6 +4971,11 @@ iced's parts of those rows is built.
       and Return on a button Tab reached does nothing, where `Dialog` opens on its first control and a push
       button takes Return (K234, K584 to K586, Qt Widgets' dialog); which of the two kde-breeze's dialog follows
       wants a datum or a ruling.
+      *iced, 2026-12-25 (iced round 51):* K377's focus is built under `dialog.interaction` `KirigamiDialog`
+      (K939, K940): the first opening's focus on the dialog itself, Return and the keypad's Enter, with Ctrl or
+      without, pressing no button, a dialog opened again giving the focus back to the control that held it, the
+      footer itself focusable (tests `a_kirigami_dialog_opened_again_gives_the_focus_back` and the Kirigami
+      Enter test of `widgets::dialog`). Left: the showcase's demo, with egui's and gpui's.
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (K350): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
