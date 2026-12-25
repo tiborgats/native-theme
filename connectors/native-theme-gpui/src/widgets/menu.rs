@@ -992,8 +992,8 @@ impl MenuLook {
             separator,
             section: m.section,
             section_font: LabelFont::of(&m.section_label, line, "menu.section_label").ok(),
-            section_text: crate::text_color_of(&m.section_label)
-                .or_else(|| r.colors.window.foreground.map(crate::hsla)),
+            // gpui-component's heading colour where it states none (`section`).
+            section_text: crate::text_color_of(&m.section_label),
             submenu_offset: m.submenu_offset,
             hover_open: r
                 .timings
@@ -2630,10 +2630,10 @@ fn separator(look: Option<&MenuLook>, cx: &App) -> AnyElement {
     }
 }
 
-/// A heading: its text in `menu.section_label` (where it states nothing,
-/// the item's font and the window's text) at its padding's leading side,
-/// centred in the box below the top padding, then the separator's line from
-/// the text's end and `gap` to the trailing padding (S §2.6).
+/// A heading: its text in `menu.section_label` (where it states nothing, the item's font, and
+/// gpui-component's heading's `muted_foreground`, `PopupMenuItem::Label` drawn disabled) at its
+/// padding's leading side, centred in the box below the top padding, then the separator's line
+/// from the text's end and `gap` to the trailing padding (S §2.6).
 fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) -> AnyElement {
     let Some(look) = look else {
         return div()
@@ -2649,7 +2649,7 @@ fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) ->
     }
     .flex_none()
     .debug_selector(|| "native-menu-section-text".into())
-    .when_some(look.section_text, |text, colour| text.text_color(colour))
+    .text_color(look.section_text.unwrap_or(cx.theme().muted_foreground))
     .child(label);
     let thick = match look.separator.min_size[1] {
         Some(thick) => px(thick),

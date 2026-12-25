@@ -1703,6 +1703,50 @@ fn the_row_text_takes_an_edited_menu_font(cx: &mut TestAppContext) {
     );
 }
 
+/// The gpui sweep's F4: where `menu.section_label` states no colour
+/// (adwaita), a heading's text takes gpui-component's heading colour,
+/// `muted_foreground`, not the window's text. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
+    use gpui_component::ActiveTheme as _;
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        crate::text_color_of(&r.menu.section_label),
+        None,
+        "precondition"
+    );
+    assert!(
+        MenuLook::of(&r).is_ok(),
+        "precondition: adwaita's menu is drawn"
+    );
+    let (cx, stage) = stage(&mut app, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.section("Recent")
+            .item(MenuItem::new("Open").action(Box::new(Ping)))
+    });
+    let text = bounds(cx, "native-menu-section-text");
+    let (glyphs, want) = cx.update(|window, cx| {
+        let b = text.scale(window.scale_factor());
+        let glyphs: Vec<Hsla> = scene_read::scene_glyphs(window)
+            .into_iter()
+            .filter(|(g, _)| b.contains(&g.center()))
+            .map(|(_, c)| c)
+            .collect();
+        (glyphs, cx.theme().muted_foreground)
+    });
+    assert!(!glyphs.is_empty(), "the heading is painted");
+    assert!(
+        glyphs.iter().all(|c| *c == want),
+        "{glyphs:?} against {want:?}"
+    );
+}
+
 /// G9 review, should 8: a row's text and its shortcut are lettered in
 /// `menu.item_label(q)` and `menu.shortcut(q)` at the row's state: at
 /// rest, highlighted and disabled. GPUI Fast only.
