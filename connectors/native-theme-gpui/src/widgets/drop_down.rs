@@ -32,8 +32,8 @@ use native_theme::{
 use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
 use super::popup::{Inert, QtPlaced};
 use super::{
-    FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
-    ThemeSource, focus_seen, keys,
+    FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
+    ScrollBars, ThemeSource, focus_seen, keys,
 };
 use crate::{Mapped, Unmapped};
 
@@ -1576,6 +1576,7 @@ pub struct DropDown<D: SearchableListDelegate> {
     /// ([`ColorField`]).
     swatch: Option<AnyElement>,
     takes: Option<TakesRow<D>>,
+    observer: Option<PartBounds>,
 }
 
 impl<D: SearchableListDelegate> DropDown<D> {
@@ -1596,6 +1597,7 @@ impl<D: SearchableListDelegate> DropDown<D> {
             id: None,
             swatch: None,
             takes: None,
+            observer: None,
         }
     }
 
@@ -1672,6 +1674,14 @@ impl<D: SearchableListDelegate> DropDown<D> {
     #[must_use]
     pub fn on_change(mut self, f: impl Fn(&[Value<D>], &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    /// Hands `observer` the bounds of the field, [`Part::Frame`], as a frame
+    /// lays it out under a theme that draws it ([`PartBounds`]).
+    #[must_use]
+    pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
+        self.observer = Some(observer);
         self
     }
 }
@@ -1815,6 +1825,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             id,
             swatch,
             takes,
+            observer,
         } = self;
         let colours = swatch.is_some();
         keys::claim(cx);
@@ -1925,6 +1936,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 seen,
                 focused,
                 titled: title.is_some(),
+                observer,
             },
             window,
             cx,
@@ -2752,6 +2764,8 @@ pub(super) struct Trigger {
     pub(super) focused: bool,
     /// Its label is a value, not the placeholder.
     pub(super) titled: bool,
+    /// What the field's bounds are handed to, as [`Part::Frame`].
+    pub(super) observer: Option<PartBounds>,
 }
 
 impl Trigger {
@@ -2918,7 +2932,12 @@ fn themed(
         .when(look.column.is_some(), |f| {
             f.child(div().flex_none().w(px(trail)))
         })
-        .child(arrow);
+        .child(arrow)
+        .children(
+            is.observer
+                .as_ref()
+                .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
+        );
     let ring = seen.and_then(|by_key| {
         ThemeSource::of(cx)?.ring(
             by_key,

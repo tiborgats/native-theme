@@ -147,6 +147,10 @@ pub enum Part {
     ExpanderArrow(usize),
     /// The title of an [`Expander`]'s item at this index.
     ExpanderTitle(usize),
+    /// A [`Button`]'s frame or a [`DropDown`]'s field: the control's box
+    /// less the margin it keeps round it (`button.body(NONE).margin`,
+    /// `toolbar.button(NONE).margin`, `combo_box.field(NONE).margin`).
+    Frame,
 }
 
 /// Where a theme-drawn control reports the bounds each of its parts was

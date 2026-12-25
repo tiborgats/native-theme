@@ -8076,6 +8076,73 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
     );
 }
 
+/// The layout dump records a control that keeps a margin round its frame
+/// as its frame, the list's rule ("a control's rect is its frame",
+/// docs/showcase-elements.toml): under kde-breeze, which states a margin of 1
+/// a side round a push button's frame (`button.body(NONE).margin`,
+/// kde-more.md K262), a tool button's (`toolbar.button(NONE).margin`, K149)
+/// and a combo box's field (`combo_box.field(NONE).margin`, K261), the
+/// Basic page's push button, Copy tool button and drop-down are recorded at
+/// their boxes less that margin.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_layout_dump_records_a_controls_frame_inside_its_margin(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    draw(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let none = WidgetState::NONE;
+    let margins = [
+        (
+            "basic-button",
+            "basic.buttons.default",
+            r.button.body(none).margin,
+        ),
+        (
+            "basic-icon-copy",
+            "basic.icons.copy",
+            r.toolbar.button(none).margin,
+        ),
+        (
+            "basic-select",
+            "basic.drop_down.trigger",
+            r.combo_box.field(none).margin,
+        ),
+    ];
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let mut faults = Vec::new();
+    for (selector, element, margin) in margins {
+        if [margin.top, margin.right, margin.bottom, margin.left] != [1.0; 4] {
+            faults.push(format!(
+                "{element}: kde-breeze's margin is {margin:?}, not 1 a side, so the test proves \
+                 nothing"
+            ));
+            continue;
+        }
+        let boxed = bounds_of(&mut cx, selector);
+        let frame = Bounds::from_corners(
+            point(boxed.left() + px(margin.left), boxed.top() + px(margin.top)),
+            point(
+                boxed.right() - px(margin.right),
+                boxed.bottom() - px(margin.bottom),
+            ),
+        );
+        match drawn.get(element).copied() {
+            Some(dumped) if dumped == frame => {}
+            other => faults.push(format!(
+                "{element} is dumped at {other:?}; its box is {boxed:?}, its frame {frame:?}"
+            )),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// The Basic page's dialog default button takes the installed 0.8.0
 /// theme's default look: under kde-breeze light, which a rule of states
 /// `button.body(DEFAULT).fill`, the theme-drawn Button (G3, Q8) is filled

@@ -1746,7 +1746,11 @@ pub(crate) fn preset_combobox(
             .placeholder("Pick a preset…")
             .search_placeholder("Filter by name or key…")
             .searchable(true)
-            .w_full(),
+            .w_full()
+            .when_some(
+                elements::frame_observer(ui, "chrome-settings-preset"),
+                |d, observer| d.on_part_bounds(observer),
+            ),
     );
     #[cfg(not(feature = "widgets"))]
     let combobox = {
@@ -1767,10 +1771,22 @@ pub(crate) fn preset_combobox(
 }
 
 /// The connector's drop-down over `state`, as wide as its room, standing in
-/// for gpui-component's Select where the theme-drawn widgets are built.
+/// for gpui-component's Select where the theme-drawn widgets are built; its
+/// field recorded as the element of the list `info_id` is
+/// ([`elements::frame_observer`]).
 #[cfg(feature = "widgets")]
-fn drop_down(state: &Entity<ChoiceState<SearchableVec<SharedString>>>) -> Div {
-    div().child(native_theme_gpui::widgets::DropDown::new(state).w_full())
+fn drop_down(
+    ui: &Entity<InfoRegistry>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    info_id: &str,
+) -> Div {
+    div().child(
+        native_theme_gpui::widgets::DropDown::new(state)
+            .w_full()
+            .when_some(elements::frame_observer(ui, info_id), |d, observer| {
+                d.on_part_bounds(observer)
+            }),
+    )
 }
 
 /// gpui-component's Select over `state`, refined by
@@ -1803,7 +1819,7 @@ pub(crate) fn color_mode_select(
     #[cfg_attr(feature = "widgets", allow(unused_mut))]
     let mut select_info = info::color_mode_select(cx.theme(), resolved(cx));
     #[cfg(feature = "widgets")]
-    let select = drop_down(state);
+    let select = drop_down(ui, state, "chrome-settings-color-mode");
     #[cfg(not(feature = "widgets"))]
     let select = drop_down_refined(cx, state, &mut select_info);
     select
@@ -1829,7 +1845,7 @@ pub(crate) fn icon_set_select(
         select_info = select_info.instance("system", reason.clone());
     }
     #[cfg(feature = "widgets")]
-    let select = drop_down(state);
+    let select = drop_down(ui, state, "chrome-settings-icon-theme");
     #[cfg(not(feature = "widgets"))]
     let select = drop_down_refined(cx, state, &mut select_info);
     let select = select
@@ -1887,7 +1903,7 @@ pub(crate) fn palette_select(
             select_info.instance("set aside", crate::support::palette_set_aside_text(palette));
     }
     #[cfg(feature = "widgets")]
-    let select = drop_down(state);
+    let select = drop_down(ui, state, "chrome-settings-palette");
     #[cfg(not(feature = "widgets"))]
     let select = drop_down_refined(cx, state, &mut select_info);
     let select = select
@@ -1968,9 +1984,10 @@ pub(crate) fn toolbar_button(
                 Some(glyph) => button.icon(glyph).accessibility_label(tooltip),
                 None => button.label(tooltip),
             })
-            .when_some(elements::label_observer(ui, id), |button, observer| {
-                button.on_part_bounds(observer)
-            });
+            .when_some(
+                elements::button_observer(ui, id, &format!("chrome-button-{id}")),
+                |button, observer| button.on_part_bounds(observer),
+            );
         let mut button_info = info::action_tooltip(
             theme_drawn_button_info(r, drawn_as),
             cx.theme(),
@@ -2356,9 +2373,10 @@ pub(crate) fn panel_toggle(
                 Some(glyph) => button.icon(glyph).accessibility_label(tooltip),
                 None => button.label(tooltip),
             })
-            .when_some(elements::label_observer(ui, id), |button, observer| {
-                button.on_part_bounds(observer)
-            });
+            .when_some(
+                elements::button_observer(ui, id, &format!("chrome-button-{id}")),
+                |button, observer| button.on_part_bounds(observer),
+            );
         let mut button_info = info::action_tooltip(
             theme_drawn_button_info(r, drawn_as),
             cx.theme(),
@@ -5093,7 +5111,7 @@ pub(crate) fn theme_drawn_button(
 ) -> Stateful<Div> {
     let button_info = theme_drawn_button_info(r, drawn_as);
     button
-        .when_some(elements::label_observer(ui, id), |button, observer| {
+        .when_some(elements::button_observer(ui, id, id), |button, observer| {
             button.on_part_bounds(observer)
         })
         .info(ui, id, notes(button_info))
@@ -6685,7 +6703,10 @@ fn select_drawn(
                 .placeholder(placeholder)
                 .searchable(highlight)
                 .highlight_matches(highlight)
-                .w(width),
+                .w(width)
+                .when_some(elements::frame_observer(ui, id), |d, observer| {
+                    d.on_part_bounds(observer)
+                }),
         ),
     );
     #[cfg(not(feature = "widgets"))]
@@ -9783,7 +9804,7 @@ fn theme_drawn_trigger(
     Some(
         widgets::Button::new(id)
             .label(label)
-            .when_some(elements::label_observer(ui, id), |button, observer| {
+            .when_some(elements::button_observer(ui, id, id), |button, observer| {
                 button.on_part_bounds(observer)
             })
             .into_any_element(),

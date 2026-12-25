@@ -324,17 +324,46 @@ pub fn label_of(button_id: &str) -> Option<&'static str> {
         .map(|(_, element)| *element)
 }
 
-/// What records the label of the theme-drawn Button `button_id` as its
-/// element of the list ([`LABELS`]), or `None` where its label is none.
+/// What records the parts of the theme-drawn Button `button_id`, reporting
+/// itself as `info_id`, that are elements of the list: its label as its
+/// element ([`LABELS`]), and its frame as the element the Button is
+/// ([`frame_observer`]); `None` where neither is one.
 #[cfg(feature = "widgets")]
-pub fn label_observer(ui: &Entity<InfoRegistry>, button_id: &str) -> Option<PartBounds> {
-    let id = label_of(button_id)?;
+pub fn button_observer(
+    ui: &Entity<InfoRegistry>,
+    button_id: &str,
+    info_id: &str,
+) -> Option<PartBounds> {
+    let label = label_of(button_id);
+    let frame = listed_for(info_id);
+    if label.is_none() && frame.is_none() {
+        return None;
+    }
     let ui = ui.clone();
     Some(std::rc::Rc::new(
-        move |part, bounds, window: &mut Window, cx: &mut App| {
-            if part == Part::Label {
+        move |part, bounds, window: &mut Window, cx: &mut App| match (part, label, frame) {
+            (Part::Label, Some(id), _) => {
                 let presence = begin_record(&ui, id.into(), window, cx);
                 ui.update(cx, |r, _| r.record_layout(id, bounds, presence));
+            }
+            (Part::Frame, _, Some(id)) => ui.update(cx, |r, _| r.record_frame(id, bounds)),
+            _ => {}
+        },
+    ))
+}
+
+/// What hands the frame of the theme-drawn control reporting itself as
+/// `info_id` to the registry, for its `InfoExt::info` wrapper to record as
+/// its element of the list in place of its box, which holds the control's
+/// margin round the frame; `None` where it is no element of the list.
+#[cfg(feature = "widgets")]
+pub fn frame_observer(ui: &Entity<InfoRegistry>, info_id: &str) -> Option<PartBounds> {
+    let id = listed_for(info_id)?;
+    let ui = ui.clone();
+    Some(std::rc::Rc::new(
+        move |part, bounds, _: &mut Window, cx: &mut App| {
+            if part == Part::Frame {
+                ui.update(cx, |r, _| r.record_frame(id, bounds));
             }
         },
     ))

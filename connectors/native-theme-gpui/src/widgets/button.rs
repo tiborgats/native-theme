@@ -742,8 +742,8 @@ impl Button {
         self
     }
 
-    /// Hands `observer` the bounds of the label as a frame lays it out
-    /// ([`PartBounds`]).
+    /// Hands `observer` the bounds of the label and of the frame as a frame
+    /// lays them out ([`PartBounds`]).
     #[must_use]
     pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
         self.observer = Some(observer);
@@ -1220,7 +1220,12 @@ impl Button {
                 } else {
                     frame.children(icon).children(label)
                 }
-            });
+            })
+            .children(
+                observer
+                    .as_ref()
+                    .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
+            );
         let frame = match ring {
             Some(ring) => ring.draw(frame, window),
             None => frame,
