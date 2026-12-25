@@ -112,10 +112,12 @@ impl DialogButton {
 ///
 /// * `KirigamiDialog` (kde-breeze's; K377, K234, K189): Enter presses no
 ///   button, the focused one's neither; Enter and Space open a focused
-///   link, a Tab stop, the dialog neither accepting nor closing (KQ-44.17,
-///   KQ-44.18); the focus stays on the dialog as it
-///   opens the first time, and goes to the first Tab stop when it opens
-///   again ([`open_dialog`] says which dialog opens again); Tab goes
+///   link, a Tab stop, the dialog neither accepting nor closing
+///   (kde-more.md K989); the focus stays on the dialog as it
+///   opens the first time; where it goes when the dialog opens again is
+///   open (kde-more.md K939: the control that had it at the close, not
+///   built), and it goes to the first Tab stop meanwhile ([`open_dialog`]
+///   says which dialog opens again); Tab goes
 ///   through the buttons, the close button, then the body; the pointer
 ///   pressed and released outside the panel, by the left, the right or the
 ///   middle button, rejects it
@@ -833,7 +835,8 @@ impl DialogRules {
 /// `QDialog` does (kde-more.md K234, K932); with no control but the title's
 /// close button it stays on the dialog. Under Kirigami's rules it stays on
 /// the dialog the first time it opens (K377), and goes to the first Tab stop
-/// when it opens `again` (K234). Where the theme states neither ([`DialogRules::Kit`]),
+/// when it opens `again`, which is open (K939: the control that had it at
+/// the close, not built). Where the theme states neither ([`DialogRules::Kit`]),
 /// to the first Tab stop, the close button too, as gpui-component's dialog
 /// does.
 fn enter(dialog: &FocusHandle, again: bool, window: &mut Window, cx: &mut App) {
@@ -973,7 +976,8 @@ fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Optio
 /// `dialog.interaction` `QDialog`, on the accepting button where that
 /// control is a push button; where it states `KirigamiDialog`, on the dialog
 /// itself the first time it opens, and on the first control when it opens
-/// again (K234). A dialog opens again where a closure of the same type, one
+/// again, which is open (kde-more.md K939: the control that had it at the
+/// close, not built). A dialog opens again where a closure of the same type, one
 /// written at the same place in the code, opened one in the window before:
 /// two dialogs built by one closure, as by one that branches on a value,
 /// count as one dialog, and two closures written apart count as two, though
@@ -1319,7 +1323,11 @@ impl DialogLayer {
                     })
                     .on_any_mouse_down(move |event, window, cx| {
                         let here = !popup.get();
-                        if kirigami {
+                        let closing = matches!(
+                            event.button,
+                            MouseButton::Left | MouseButton::Right | MouseButton::Middle
+                        );
+                        if kirigami && closing {
                             down.set(here);
                         } else if here && event.button == MouseButton::Left {
                             at_press(window, cx);

@@ -71,8 +71,8 @@ pub(super) const DIALOG: &str = "NativeDialog";
 /// button, the focused one's neither (kde-more.md K377, K234): a button in it
 /// leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]). A
 /// focused link there is a Tab stop that Enter, Return and Space open, the
-/// dialog neither accepting nor closing (KQ-44.17, KQ-44.18,
-/// `kde-measure/batch/q44-rows.md`): the link keeps its keyboard click.
+/// dialog neither accepting nor closing (kde-more.md K989): the link keeps
+/// its keyboard click.
 pub(super) const KIRIGAMI_DIALOG: &str = "NativeKirigamiDialog";
 
 /// Whether `event` is a click by Enter on a control inside a dialog of

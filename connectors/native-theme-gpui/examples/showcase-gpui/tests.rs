@@ -18655,6 +18655,61 @@ fn a_bottom_tool_bar_shows_the_windows_fill_as_k971_read(cx: &mut TestAppContext
     }
 }
 
+/// `chrome::tools_area` over a menu bar 30 high, in a window that is not
+/// active.
+struct InactiveToolsSample;
+
+impl gpui::Render for InactiveToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let menu = gpui::div().w_full().h(px(30.)).into_any_element();
+        gpui::div()
+            .size_full()
+            .child(crate::chrome::tools_area(Some(menu), None, false, cx))
+    }
+}
+
+/// Review 30 M1 (K968): in a window that is not active the tools area's
+/// block is the fill of the theme resolved for an inactive window
+/// (`support::inactive`), kde-breeze's #eff0f1 light, not the active
+/// window's.
+#[gpui::test]
+fn an_inactive_windows_tools_area_takes_the_inactive_theme(cx: &mut TestAppContext) {
+    let resolve = |active: bool| {
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .resolve(&native_theme::ThemeContext::light().with_window_active(active))
+    };
+    let (active, inactive) = (resolve(true), resolve(false));
+    let fills = (tools_area_colours(&active), tools_area_colours(&inactive));
+    assert!(
+        fills.0.is_some() && fills.1.is_some(),
+        "kde-breeze states both blocks"
+    );
+    let (Some((active_block, _)), Some((inactive_block, _))) = fills else {
+        return;
+    };
+    assert_ne!(active_block, inactive_block, "precondition");
+    assert_eq!(
+        inactive_block,
+        gpui::Hsla::from(gpui::rgb(0x00ef_f0f1)),
+        "precondition"
+    );
+    let mut app = cx.clone();
+    app.update(gpui_kit::init);
+    let (_, cx) = app.add_window_view(|_, _| InactiveToolsSample);
+    cx.simulate_scale_factor_change(1.);
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(inactive.clone())));
+    install_next(cx, &active);
+    let quads = cx.update(|window, _| scene_quads(window));
+    let blocks = |colour: gpui::Hsla| {
+        quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.top().0 == 0.)
+            .count()
+    };
+    assert_eq!(blocks(inactive_block), 1, "the inactive theme's block");
+    assert_eq!(blocks(active_block), 0, "not the active one's");
+}
+
 /// Install `r` as the 0.8.0 theme, as an application that changed the
 /// resolved theme would (`native_theme_gpui::apply`), and draw the
 /// frame it produced. A theme that does not install fails the test.

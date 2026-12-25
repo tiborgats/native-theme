@@ -1664,16 +1664,22 @@ pub(crate) fn window_icon_leads(r: &native_theme::ResolvedTheme) -> bool {
 /// (kde-more.md K952); otherwise nothing, the bar's own padding kept. From
 /// right to left in the title bar's direction
 /// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction))
-/// nothing either: the leading end is the right one, where gpui-component's
-/// bar has no padding (`title_bar.rs`, `pl` alone on Linux), and the box
-/// stands at its margin from the right corner (K972).
+/// the right padding is none and the left one the bar's own: the leading
+/// end is the right one, where gpui-component's bar has no padding on Linux
+/// (`title_bar.rs`, `pl` alone) and, off Linux and macOS, its start padding
+/// under a right-to-left layout direction (`ps`), and the box stands at its
+/// margin from the right corner (K972).
 pub(crate) fn title_bar_lead(r: &native_theme::ResolvedTheme) -> gpui::StyleRefinement {
     let mut bar = gpui::StyleRefinement::default();
-    let ltr = r.context.title_bar_direction() == native_theme::Direction::Ltr;
-    if ltr && matches!(window_icon_place(r), Ok(Some(_))) {
-        bar.padding.left = Some(gpui::DefiniteLength::Absolute(
-            gpui::AbsoluteLength::Pixels(gpui::Pixels::ZERO),
-        ));
+    if !matches!(window_icon_place(r), Ok(Some(_))) {
+        return bar;
+    }
+    let none = Some(gpui::DefiniteLength::Absolute(
+        gpui::AbsoluteLength::Pixels(gpui::Pixels::ZERO),
+    ));
+    match r.context.title_bar_direction() {
+        native_theme::Direction::Rtl => bar.padding.right = none,
+        _ => bar.padding.left = none,
     }
     bar
 }
@@ -1759,21 +1765,35 @@ fn window_icon_place(r: &native_theme::ResolvedTheme) -> crate::Mapped<Option<Wi
     let icon = r
         .window
         .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
-    window_icon_place_of(&part, &icon).map(Some)
+    let rtl = r.context.title_bar_direction() == native_theme::Direction::Rtl;
+    window_icon_place_of(&part, &icon, rtl).map(Some)
 }
 
-/// [`WindowIconPlace`] of the icon's box `part` and the icon `icon`;
-/// [`Unmapped`](crate::Unmapped) where the box's size or the icon's is
-/// unstated.
+/// [`WindowIconPlace`] of the icon's box `part` and the icon `icon`, laid
+/// from the right where `rtl`; [`Unmapped`](crate::Unmapped) where the
+/// box's size or the icon's is unstated, or the box's margin on the top or
+/// on the side it is laid from.
 fn window_icon_place_of(
     part: &native_theme::PartStyle,
     icon: &native_theme::IconStyle,
+    rtl: bool,
 ) -> crate::Mapped<WindowIconPlace> {
+    use native_theme::PartStated;
     let [Some(width), Some(height)] = part.min_size else {
         return Err(crate::Unmapped(
             "window.caption_button(WindowIcon, NONE).min_size",
         ));
     };
+    let side = if rtl {
+        PartStated::MARGIN_RIGHT
+    } else {
+        PartStated::MARGIN_LEFT
+    };
+    if !part.stated.contains(PartStated::MARGIN_TOP | side) {
+        return Err(crate::Unmapped(
+            "window.caption_button(WindowIcon, NONE).margin",
+        ));
+    }
     if !icon.stated.contains(native_theme::IconStated::SIZE) {
         return Err(crate::Unmapped(
             "window.caption_icon(WindowIcon, NONE).size",
@@ -1799,10 +1819,11 @@ fn window_icon_place_of(
 /// ([`geometry::title_bar`](crate::geometry::title_bar)); from right to
 /// left at its margin's top and right from the top right corner of the
 /// bar's children, pushed to their end, the icon itself not mirrored.
-/// gpui-component lays its window controls out by the platform's button
-/// layout (`title_bar.rs`, `window_button_layout`), which the connector
-/// cannot set, so they stay on the side that layout gives them, the right
-/// one by default, and the box then stands before them. `icon` is the
+/// The connector's `widgets::TitleBar` lays the caption buttons out as the
+/// theme's `caption_layout` states them, close the leftmost from right to
+/// left; gpui-component's own `TitleBar` lays its window controls out by the
+/// platform's button layout (`title_bar.rs`, `window_button_layout`), which
+/// the connector cannot set. `icon` is the
 /// application's ([`WindowIcon::new`]), or the rule's for a window with
 /// none ([`WindowIcon::fallback`]). An icon of pixels smaller than the box
 /// on a side is drawn at its own size, centred, not scaled up; any other is
@@ -3803,6 +3824,91 @@ mod tests {
             }
         }
     }
+
+    /// The window icon's place (review 29 S1, review 30 minor 4): a box or
+    /// an icon size the theme leaves unstated, or the box's margin on the
+    /// top or the leading side, is reported at its home, never a box or an
+    /// icon of no size, nor a margin of 0.
+    #[test]
+    fn an_unstated_window_icon_size_is_reported() {
+        use native_theme::{
+            CaptionButtonKind, PartStated, Preset, Theme, ThemeContext, WidgetState,
+        };
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let part = r
+            .window
+            .caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let icon = r
+            .window
+            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let place = window_icon_place_of(&part, &icon, false).expect("kde-breeze states both");
+        assert_eq!((place.box_size, place.size), ([24.0, 24.0], 24.0));
+        let mut sizeless = icon.clone();
+        sizeless.stated = native_theme::IconStated::default();
+        let home = |placed: crate::Mapped<WindowIconPlace>| placed.err().map(|u| u.home());
+        assert_eq!(
+            home(window_icon_place_of(&part, &sizeless, false)),
+            Some("window.caption_icon(WindowIcon, NONE).size")
+        );
+        let mut boxless = part.clone();
+        boxless.min_size = [None, None];
+        assert_eq!(
+            home(window_icon_place_of(&boxless, &icon, false)),
+            Some("window.caption_button(WindowIcon, NONE).min_size")
+        );
+        let margin = "window.caption_button(WindowIcon, NONE).margin";
+        for (unstated, rtl) in [
+            (PartStated::MARGIN_TOP, false),
+            (PartStated::MARGIN_LEFT, false),
+            (PartStated::MARGIN_TOP, true),
+            (PartStated::MARGIN_RIGHT, true),
+        ] {
+            let mut sideless = part.clone();
+            sideless.stated = part
+                .stated
+                .union(PartStated::MARGIN_RIGHT)
+                .difference(unstated);
+            assert_eq!(
+                home(window_icon_place_of(&sideless, &icon, rtl)),
+                Some(margin),
+                "{unstated:?} {rtl}"
+            );
+        }
+    }
+
+    /// Review 29 S2, review 30 M1 and S1: under kde-breeze's rule the bar's
+    /// leading padding is none and the box is laid with no icon too, empty:
+    /// left to right the left padding, right to left the right one, the
+    /// left kept; where the theme places no icon (adwaita) the padding is
+    /// kept and nothing is laid.
+    #[test]
+    fn the_window_icons_box_stands_without_an_icon() {
+        use native_theme::{Direction, Preset, Theme, ThemeContext};
+        let kde = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let lead = title_bar_lead(&kde);
+        assert!(lead.padding.left.is_some(), "kde: none");
+        assert!(lead.padding.right.is_none(), "kde: the bar's own");
+        assert!(matches!(window_icon(&kde, None), Ok(Some(_))), "kde: a box");
+        let rtl = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+        let lead = title_bar_lead(&rtl);
+        assert!(
+            lead.padding.left.is_none(),
+            "kde, right to left: the bar's own"
+        );
+        assert!(lead.padding.right.is_some(), "kde, right to left: none");
+        assert!(
+            matches!(window_icon(&rtl, None), Ok(Some(_))),
+            "kde rtl: a box"
+        );
+        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let lead = title_bar_lead(&adwaita);
+        assert!(
+            lead.padding.left.is_none() && lead.padding.right.is_none(),
+            "adwaita"
+        );
+        assert!(matches!(window_icon(&adwaita, None), Ok(None)), "adwaita");
+    }
 }
 
 #[cfg(test)]
@@ -4536,50 +4642,6 @@ mod freedesktop_mapping_tests {
             std::fs::write(theme.join("scalable/go-down.svg"), SHEET)
         })?;
         Ok(())
-    }
-
-    /// The window icon's place (review 29 S1): a box or an icon size the
-    /// theme leaves unstated is reported at its home, never a box or an
-    /// icon of no size.
-    #[test]
-    fn an_unstated_window_icon_size_is_reported() {
-        use native_theme::{CaptionButtonKind, Preset, Theme, ThemeContext, WidgetState};
-        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-        let part = r
-            .window
-            .caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
-        let icon = r
-            .window
-            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
-        let place = window_icon_place_of(&part, &icon).expect("kde-breeze states both");
-        assert_eq!((place.box_size, place.size), ([24.0, 24.0], 24.0));
-        let mut sizeless = icon.clone();
-        sizeless.stated = native_theme::IconStated::default();
-        let home = |placed: crate::Mapped<WindowIconPlace>| placed.err().map(|u| u.home());
-        assert_eq!(
-            home(window_icon_place_of(&part, &sizeless)),
-            Some("window.caption_icon(WindowIcon, NONE).size")
-        );
-        let mut boxless = part.clone();
-        boxless.min_size = [None, None];
-        assert_eq!(
-            home(window_icon_place_of(&boxless, &icon)),
-            Some("window.caption_button(WindowIcon, NONE).min_size")
-        );
-    }
-
-    /// Review 29 S2: under kde-breeze's rule the bar's leading padding is
-    /// none and the box is laid with no icon too, empty; where the theme
-    /// places no icon (adwaita) the padding is kept and nothing is laid.
-    #[test]
-    fn the_window_icons_box_stands_without_an_icon() {
-        use native_theme::{Preset, Theme, ThemeContext};
-        let kde = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-        assert!(title_bar_lead(&kde).padding.left.is_some(), "kde: none");
-        assert!(matches!(window_icon(&kde, None), Ok(Some(_))), "kde: a box");
-        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-        assert!(title_bar_lead(&adwaita).padding.left.is_none(), "adwaita");
-        assert!(matches!(window_icon(&adwaita, None), Ok(None)), "adwaita");
     }
 
     /// Review 29 M2, `window_icon_fallback`'s gate: a window with no icon

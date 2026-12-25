@@ -291,7 +291,7 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 Where the theme places the window's icon in the title bar (kde-breeze's
 `window.window_icon_rule`, KWin's Breeze decoration), `icons::window_icon`
-gives the element to put first in `TitleBar` (last from right to left in the
+gives the element to put first in `widgets::TitleBar` (last from right to left in the
 title bar's direction, `ThemeContext::title_bar_direction`), from the application's icon
 converted once with `icons::WindowIcon::new`, or the rule's own for a window
 with none, `WindowIcon::fallback` (`wayland`, under the freedesktop set
@@ -433,6 +433,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
 | `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), whose Left and Right, with Control too, do nothing and go nowhere else (K468), and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); a right or a middle press chooses the item at the press as a list's, the handler told a click of that button (K467), each press of any button starting the wait anew and pairing into a double click only with the press just before it, the press after a pair a first press (probe Q10, K537; probe Q11, K549); a double click chooses nothing again, so Control and a double click on the current item turn it over once (K446, K554), and of the right or the middle button leaves the wait the first press started (K552); a press on no item gives the side bar the focus and changes nothing else (K538, K539); `disabled` as a whole |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
+| `TitleBar`, `CaptionLabels` | gpui-component's `TitleBar` with the window's caption buttons as `window.caption_layout` lays them, in the title bar's direction (`ThemeContext::title_bar_direction`; from right to left close the leftmost, kde-more.md K915, K972): on Linux in a window that draws its own decoration, gpui-component's controls off and the bar's own drawn, each where the window supports it, calling gpui's minimise, zoom or close, at `window.caption_button` and `window.caption_icon` where stated and gpui-component's look where not; under a theme with no layout, gpui-component's bar and controls |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
@@ -991,14 +992,6 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and after a resize by its left or top edge, that place is stale and they
   may lie a device pixel off. Under Wayland they lie where gpui lays them,
   the compositor telling the window neither place.
-- **A title bar from right to left:** under the title bar's direction
-  (`ThemeContext::title_bar_direction`) right to left, `icons::window_icon`
-  stands at the margin's top and right sides at the end of `TitleBar`'s
-  children, but gpui-component lays the window controls out by the
-  platform's button layout (`title_bar.rs`, `window_button_layout`, from
-  `App::button_layout`, which no API sets), so they stay where that layout
-  puts them, on the right by default, where KWin from right to left puts
-  close, maximise and minimise at the left end (kde-more.md K972).
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.

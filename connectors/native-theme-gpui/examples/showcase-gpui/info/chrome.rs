@@ -55,6 +55,10 @@ pub fn title_bar(
             "the OS hit-tests these buttons and upstream discards the close handler (title_bar.rs, TitleBar::on_close_window), so the X closes the window itself instead of dispatching Quit. TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         } else if cfg!(target_os = "macos") {
             "none of upstream's: the system draws the traffic lights, which the bar leaves room for (title_bar.rs, TITLE_BAR_LEFT_PADDING)"
+        } else if cfg!(feature = "widgets")
+            && native.is_some_and(|r| r.window.caption_layout.is_some())
+        {
+            "the connector's widgets::TitleBar draws them, upstream's turned off (TitleBar::window_controls(false)): the theme's window.caption_layout, each end's buttons in its list's order from that end in the title bar's direction, close the leftmost from right to left (kde-more.md K915, K972), each where the window supports it (Window::window_controls), sized and coloured as upstream's where window.caption_button and window.caption_icon state nothing; the close button dispatches Quit. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own"
         } else {
             "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls). Upstream reads the desktop's button layout with cx.button_layout(), else WindowButtonLayout::linux_default() -- Minimize, Maximize and Close at the right --, follows its changes, and renders the controls at the start of the bar (window-controls-start), at its end (window-controls) or both (gpui-component/title_bar.rs, window_button_layout). TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         },

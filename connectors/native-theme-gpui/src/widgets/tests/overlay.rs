@@ -687,7 +687,7 @@ fn without_qabstractbutton_enter_on_a_link_accepts_the_dialog(cx: &mut TestAppCo
     assert_eq!(*log.borrow(), ["ok"]);
 }
 
-/// KQ-44.17, .18 (`kde-measure/batch/q44-rows.md`): in kde-breeze's
+/// kde-more.md K989: in kde-breeze's
 /// Kirigami dialog a focused link is a Tab stop, Enter and Space open it,
 /// and the dialog neither accepts nor closes; Enter on the dialog's own
 /// buttons presses none of them (K377). The dialog's datum gates it, so
@@ -2468,6 +2468,30 @@ fn any_button_outside_closes_kirigamis_dialog_the_left_alone_elsewhere(cx: &mut 
             }
         }
     }
+}
+
+/// Review 30 minor 1 (K942): under kde-breeze a back press outside does not
+/// prime the close, so a later left press on the panel released outside
+/// still leaves the dialog open.
+#[gpui::test]
+fn a_back_press_outside_primes_no_close(cx: &mut TestAppContext) {
+    let none = Modifiers::default();
+    let (mut cx, _) = themed(cx, &kde());
+    open(&mut cx, |dialog| sample(dialog, 40.));
+    settle(&mut cx);
+    let back = MouseButton::Navigate(gpui::NavigationDirection::Back);
+    cx.simulate_mouse_down(OUTSIDE, back, none);
+    cx.simulate_mouse_up(OUTSIDE, back, none);
+    settle(&mut cx);
+    assert!(shown(&mut cx, "native-dialog-0"), "the back button");
+    let within = centre(bounds(&mut cx, "body"));
+    cx.simulate_mouse_down(within, MouseButton::Left, none);
+    cx.simulate_mouse_up(OUTSIDE, MouseButton::Left, none);
+    settle(&mut cx);
+    assert!(
+        shown(&mut cx, "native-dialog-0"),
+        "the press was on the panel"
+    );
 }
 
 #[cfg(all(target_os = "linux", feature = "system-icons"))]

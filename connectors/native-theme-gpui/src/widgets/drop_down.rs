@@ -2212,7 +2212,11 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         // The list counts from the editable field, the whole box, unless the
         // theme states that it stands as a plain box's does
         // (`combo_box.edit_list_as_plain`): from where a plain box's field
-        // would stand, the box less `combo_box.field`'s margin.
+        // would stand, the box less `combo_box.field`'s margin. A side the
+        // theme states as no length gpui can take leaves the list where the
+        // datum is unstated, from the whole box, and is reported where the
+        // box is refined: `geometry::combobox` answers `Unmapped` at that
+        // side's home (`builders::combo_field_stated_margin`).
         let from = match theme.filter(|r| r.combo_box.edit_list_as_plain == Some(true)) {
             Some(r) => match field_margin(r) {
                 Ok([top, right, bottom, left]) => {

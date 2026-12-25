@@ -297,7 +297,9 @@ fn the_value_stands_beside_the_groove_in_room_for_100_percent(cx: &mut TestAppCo
 /// as long as the groove is thick from the bar's start, its corners the
 /// fill's, cut straight at 4; one of 20 is its own length, both ends
 /// rounded; mirrored from right to left, the cut at the left. Without the
-/// datum the fill of 4 is its own length.
+/// datum the fill of 4 is its own length, nothing of it laid past it, and
+/// the fill of 20 is laid and shown from its line's room to 20 less it
+/// (review 30 M2).
 #[gpui::test]
 fn a_short_fill_is_cut_as_breeze_cuts_it(cx: &mut TestAppContext) {
     let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -317,13 +319,17 @@ fn a_short_fill_is_cut_as_breeze_cuts_it(cx: &mut TestAppContext) {
     for (r, cut) in [(kde, true), (plain, false)] {
         for rtl in [false, true] {
             for (value, length) in [(2_f32, 4_f32), (10., 20.)] {
+                cx.update(|cx| {
+                    if rtl {
+                        gpui_base::LayoutDirection::Rtl.set_global(cx);
+                    } else {
+                        gpui_base::LayoutDirection::Ltr.set_global(cx);
+                    }
+                });
                 let cx = window_with_preset_resolved(
                     cx,
                     &r,
-                    Box::new(move |_, cx| {
-                        if rtl {
-                            gpui_base::LayoutDirection::Rtl.set_global(cx);
-                        }
+                    Box::new(move |_, _| {
                         let bar = ProgressBar::new("p").value(value);
                         div().w(px(200.)).child(bar).into_any_element()
                     }),
@@ -352,11 +358,27 @@ fn a_short_fill_is_cut_as_breeze_cuts_it(cx: &mut TestAppContext) {
                     px(length),
                     "cut {cut}, rtl {rtl}: the value's box"
                 );
-                if !cut {
-                    // The fill's frame is the value's box (above).
+                if !cut && length < thick {
+                    // Without the datum the fill's frame is the value's box
+                    // (above): nothing of it is laid past the value, where
+                    // the cut lays it as long as the groove is thick.
+                    let within = |[from, to]: [f32; 2]| from >= start && to <= start + length;
+                    let within = |span: [f32; 2]| {
+                        if rtl {
+                            span[0] >= end - length && span[1] <= end
+                        } else {
+                            within(span)
+                        }
+                    };
+                    assert!(
+                        fill.iter().all(|(laid, _)| within(*laid)),
+                        "rtl {rtl}, a fill of {length} without the datum: {fill:?}"
+                    );
                     continue;
                 }
-                let laid = length.max(thick);
+                // Without the datum the fill's frame is the value's box
+                // (above), laid and shown whole.
+                let laid = if cut { length.max(thick) } else { length };
                 // The fill's own line's room at each end, as the fill's
                 // frame lays its fill under its line: the same in every case.
                 let inset = fill.first().map(

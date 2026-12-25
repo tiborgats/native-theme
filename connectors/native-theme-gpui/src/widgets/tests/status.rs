@@ -2479,3 +2479,96 @@ fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
         assert_eq!(image, frame, "{context:?}: the 64 px pixmap fills the box");
     }
 }
+
+/// K972 (§16.7): in a window that draws its own decoration, the connector's
+/// `TitleBar` under kde-breeze draws the caption buttons as its
+/// `caption_layout` lays them, gpui-component's controls off, so each is
+/// there once: left to right minimise, maximise and close at the right
+/// end, close at the bar's edge; right to left at the left end, close the
+/// leftmost, after gpui-component's left padding. Close calls the bar's
+/// `on_close_window`. Under adwaita, which states no layout, the bar is
+/// gpui-component's with its own controls.
+#[gpui::test]
+fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let cases = [
+        (Preset::KdeBreeze, ThemeContext::light(), Some(false)),
+        (
+            Preset::KdeBreeze,
+            ThemeContext::light().with_direction(Direction::Rtl),
+            Some(true),
+        ),
+        (Preset::Adwaita, ThemeContext::light(), None),
+    ];
+    for (preset, context, rtl) in cases {
+        let r = preset_resolved(preset, &context);
+        let closed = Rc::new(Cell::new(0));
+        let count = closed.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let count = count.clone();
+                div()
+                    .w(px(640.))
+                    .debug_selector(|| "title-bar".into())
+                    .child(
+                        crate::widgets::TitleBar::new()
+                            .on_close_window(move |_, _, _| count.set(count.get() + 1))
+                            .child(div().child("Title")),
+                    )
+                    .into_any_element()
+            }),
+        );
+        let handle = cx.update(|window, _| window.window_handle());
+        let tiling = gpui::Tiling::default();
+        cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        let nodes = a11y_tree(cx);
+        let told = |key: &str, value: &str, n: &serde_json::Value| {
+            n.get(key).and_then(|v| v.as_str()) == Some(value)
+        };
+        for label in ["Minimize", "Maximize", "Close"] {
+            let drawn = nodes
+                .iter()
+                .filter(|n| told("label", label, n) && told("role", "Button", n))
+                .count();
+            assert_eq!(drawn, 1, "{preset:?} {context:?}: {label}: {nodes:?}");
+        }
+        let Some(rtl) = rtl else {
+            assert!(
+                cx.debug_bounds("native-caption-close").is_none(),
+                "{preset:?}: gpui-component's own controls"
+            );
+            continue;
+        };
+        let bar = bounds(cx, "title-bar");
+        let [min, max, close] = [
+            "native-caption-minimize",
+            "native-caption-maximize",
+            "native-caption-close",
+        ]
+        .map(|name| bounds(cx, name));
+        if rtl {
+            assert!(
+                close.right() <= max.left() && max.right() <= min.left(),
+                "close, maximise, minimise from the left: {close:?} {max:?} {min:?}"
+            );
+            assert_eq!(
+                close.left(),
+                bar.left() + px(12.),
+                "after the bar's padding"
+            );
+        } else {
+            assert!(
+                min.right() <= max.left() && max.right() <= close.left(),
+                "minimise, maximise, close from the left: {min:?} {max:?} {close:?}"
+            );
+            assert_eq!(close.right(), bar.right(), "close at the right edge");
+        }
+        cx.simulate_click(close.center(), Modifiers::default());
+        settle(cx);
+        assert_eq!(closed.get(), 1, "{context:?}: close calls on_close_window");
+    }
+}

@@ -341,7 +341,7 @@ fn window_icon_lead(
     match resolved(cx).map(|r| (r, native_theme_gpui::icons::window_icon(r, icon))) {
         Some((r, Ok(Some(lead)))) => {
             let line = format!(
-                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase leaves decoration_direction None, as its direction stands for the session's (kde-more.md K972)",
+                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase lays itself out left to right (app.rs, context) and leaves decoration_direction None, so its title bars are laid out left to right (kde-more.md K972)",
                 r.context.title_bar_direction()
             );
             (Some(lead), info.config("window icon", line))
@@ -394,7 +394,7 @@ pub(crate) fn title_bar(
         inactive_theme.filter(|_| applied.is_some()),
     );
     let bar = native_info(
-        TitleBar::new(),
+        WindowTitleBar::new(),
         cx,
         native_theme_gpui::geometry::title_bar,
         "title_bar",
@@ -406,21 +406,43 @@ pub(crate) fn title_bar(
         None => bar_info,
     };
     let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
+    let (first, last) = if title_bar_rtl(cx) {
+        (None, lead)
+    } else {
+        (lead, None)
+    };
     let bar = refined(bar, applied)
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
-        // The window's icon first, where the theme places one there.
-        .children(lead)
+        // The window's icon first, where the theme places one there; last
+        // from right to left in the title bar's direction.
+        .children(first)
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
         // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` just gave the bar.
         .child(label)
         .when(cfg!(not(target_os = "macos")), |bar| {
             bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
-        });
+        })
+        .children(last);
     bar.info(ui, "chrome-title-bar", bar_info)
+}
+
+/// The window's title bar: the connector's, which lays the caption buttons
+/// out as the theme's `window.caption_layout` states them, where its widgets
+/// are built; gpui-component's otherwise.
+#[cfg(feature = "widgets")]
+type WindowTitleBar = widgets::TitleBar;
+#[cfg(not(feature = "widgets"))]
+type WindowTitleBar = TitleBar;
+
+/// Whether the installed theme lays the title bar out from right to left
+/// (`ThemeContext::title_bar_direction`); the showcase's context is always
+/// left to right (`app.rs`, `context`).
+fn title_bar_rtl(cx: &App) -> bool {
+    resolved(cx).is_some_and(|r| r.context.title_bar_direction() == native_theme::Direction::Rtl)
 }
 
 /// A menu title's side and top/bottom padding where neither
@@ -1500,11 +1522,18 @@ pub(crate) fn title_bar_sample(
         &mut bar_info,
     );
     let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
-    // The window's icon first, as in the window's own title bar.
+    // The window's icon first, as in the window's own title bar; last from
+    // right to left in the title bar's direction.
+    let (first, last) = if title_bar_rtl(cx) {
+        (None, lead)
+    } else {
+        (lead, None)
+    };
     let bar = bar
-        .children(lead)
+        .children(first)
         // Plain text, as in the window's own title bar.
-        .child(label);
+        .child(label)
+        .children(last);
     div().relative().child(bar).child(
         div()
             .info(ui, id, bar_info)
