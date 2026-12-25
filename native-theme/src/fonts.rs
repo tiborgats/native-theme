@@ -54,6 +54,14 @@ mod mnemonics;
     )
 ))]
 pub(crate) mod qt_line_pair;
+#[cfg(all(
+    any(feature = "system-fonts", feature = "text-width"),
+    any(
+        test,
+        all(feature = "system-fonts", target_os = "linux", feature = "kde")
+    )
+))]
+pub(crate) mod qt_tight_m;
 #[cfg(feature = "text-width")]
 mod shaping_language;
 #[cfg(feature = "text-width")]
