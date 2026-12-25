@@ -795,6 +795,143 @@ fn a_title_with_no_entries_takes_the_keys_only_from_an_open_menu() -> TestResult
     Ok(())
 }
 
+/// Probes Q18 and QW (K631, K633 to K635), a bar of File, Edit, View (no entries) and Help over a
+/// window with the focus on no widget: after Escape from Edit's menu, which Right reached from
+/// File's click-opened menu, the bar holds the focus: a further Escape stops at it (QW), Right
+/// opens nothing (K634), and View lit by a click takes the keys, Right opening Help's menu
+/// (K635). After Escape from File's click-opened menu with no key between, it does not (K633): a
+/// further Escape goes on to the window, and View lit by a click takes no key (K631).
+#[test]
+fn after_escape_from_a_menu_a_key_reached_the_bar_holds_the_focus() -> TestResult {
+    use egui::Key::{ArrowRight, Escape};
+    use std::rc::Rc;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")?
+        .ok_or("no open fill")?;
+    let key = |key: egui::Key| {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let click = |at: egui::Pos2| [button(at, true), button(at, false)];
+    // a fresh window: a pass of its bar, the menus shown in the last pass, the titles' places,
+    // and whether an Escape of the pass reached what the window lays after the bar
+    let window = || {
+        let ctx = installed(&theme);
+        let shown = Rc::new(RefCell::new(Vec::new()));
+        let titles = Rc::new(RefCell::new(Vec::new()));
+        let escape = Rc::new(Cell::new(false));
+        let clock = Rc::new(Cell::new(0.0));
+        let (s, t, e) = (Rc::clone(&shown), Rc::clone(&titles), Rc::clone(&escape));
+        let step = move |events: Vec<egui::Event>| {
+            clock.set(clock.get() + 0.25);
+            let add = |ui: &mut egui::Ui| {
+                s.borrow_mut().clear();
+                let style =
+                    native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+                let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+                bar.ui(ui, |ui| {
+                    let file = BarTitle::new("File").show(ui, |ui| {
+                        s.borrow_mut().push("File");
+                        ui.add(Item::new("Open"));
+                    });
+                    let edit = BarTitle::new("Edit").show(ui, |ui| {
+                        s.borrow_mut().push("Edit");
+                        ui.add(Item::new("Undo"));
+                    });
+                    let view = BarTitle::new("View").empty(ui);
+                    let help = BarTitle::new("Help").show(ui, |ui| {
+                        s.borrow_mut().push("Help");
+                        ui.add(Item::new("About"));
+                    });
+                    *t.borrow_mut() = vec![file.0.rect, edit.0.rect, view.rect, help.0.rect];
+                });
+                e.set(ui.input(|i| i.key_pressed(egui::Key::Escape)));
+                ui.add_space(100.0);
+            };
+            pass(&ctx, at_with(clock.get(), events), add)
+        };
+        (step, shown, titles, escape)
+    };
+    let (step, shown, titles, escape) = window();
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    let [file, _, view, _] =
+        <[egui::Rect; 4]>::try_from(titles.borrow().clone()).map_err(|_| "four titles")?;
+    let body = egui::pos2(view.center().x, view.bottom() + 60.0);
+    let lit = |out: &egui::FullOutput| fill_over(out, view).is_some_and(|s| s.fill == open);
+    let menus = |shown: &RefCell<Vec<&'static str>>| shown.borrow().clone();
+    // K634: Right from File's menu to Edit's, Escape
+    for events in click(file.center()) {
+        let _ = step(events);
+    }
+    let _ = step(moved(body));
+    let _ = step(Vec::new());
+    assert_eq!(menus(&shown), vec!["File"], "File's menu open");
+    let _ = step(key(ArrowRight));
+    let _ = step(Vec::new());
+    assert_eq!(menus(&shown), vec!["Edit"], "Right: Edit's menu");
+    let _ = step(key(Escape));
+    let out = step(Vec::new());
+    assert!(
+        menus(&shown).is_empty() && !lit(&out),
+        "Escape: nothing open or lit"
+    );
+    let _ = step(key(Escape));
+    assert!(!escape.get(), "a further Escape stops at the bar (QW)");
+    let _ = step(key(ArrowRight));
+    let out = step(Vec::new());
+    assert!(
+        menus(&shown).is_empty() && !lit(&out),
+        "Right opens nothing (K634)"
+    );
+    // K635: View lit by a click takes the keys
+    for events in click(view.center()) {
+        let _ = step(events);
+    }
+    let _ = step(moved(body));
+    let out = step(Vec::new());
+    assert!(lit(&out), "View lit by the click");
+    let _ = step(key(ArrowRight));
+    let out = step(Vec::new());
+    assert_eq!(
+        menus(&shown),
+        vec!["Help"],
+        "Right from View: Help's menu (K635)"
+    );
+    assert!(!lit(&out), "View put out");
+    // K633: Escape from File's click-opened menu, no key between
+    let (step, shown, _, escape) = window();
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    for events in click(file.center()) {
+        let _ = step(events);
+    }
+    let _ = step(moved(body));
+    let _ = step(key(Escape));
+    let _ = step(Vec::new());
+    assert!(menus(&shown).is_empty(), "K633: Escape closes File's menu");
+    let _ = step(key(Escape));
+    assert!(escape.get(), "K633: a further Escape goes on to the window");
+    for events in click(view.center()) {
+        let _ = step(events);
+    }
+    let _ = step(moved(body));
+    let _ = step(Vec::new());
+    let _ = step(key(ArrowRight));
+    let out = step(Vec::new());
+    assert!(
+        menus(&shown).is_empty() && lit(&out),
+        "K633, K631: View lit by a click takes no key"
+    );
+    Ok(())
+}
+
 /// Review Z, S3 and minor 4, the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]
 /// over a text field (K568): (b) with File's first row focused by Down, the pointer onto View
 /// lights it and the bar takes the keys, Left opening File's menu; Left and Right open the next

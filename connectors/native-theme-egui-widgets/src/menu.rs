@@ -729,7 +729,9 @@ impl<'a> BarTitle<'a> {
     /// (probe Q13): a click opens nothing and lights the title in the open look
     /// (`menu_bar.item(OPEN)`), which a second click, a press elsewhere, Escape and the pointer
     /// leaving leave lit; the pointer on another title of the bar then opens that one's menu.
-    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (K567).
+    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (K567); but where
+    /// the bar holds the focus, as after Escape from a menu a key reached from another title's
+    /// (K634), it takes them as a title the pointer lit from an open menu does (K635).
     /// The pointer moved onto it while another title's menu is open closes that menu and lights
     /// it, the bar taking the keys where the focus is on no widget, on a title or on a row of a
     /// menu, and was so before the menu opened, as a `QMenuBar` that holds the focus (K568: a
@@ -789,7 +791,8 @@ impl<'a> BarTitle<'a> {
                 ui.ctx()
                     .request_discard("a menu closed by the pointer onto a title with no entries");
             } else if response.clicked() {
-                let keys = this(lit).is_some_and(|(_, keys)| keys);
+                // a bar that holds the focus gives the keys to the title a click lights (K635)
+                let keys = this(lit).is_some_and(|(_, keys)| keys) || bar.holds_focus(ui);
                 lit = Some((response.id, keys));
             } else if this(lit).is_some()
                 && !response.contains_pointer()

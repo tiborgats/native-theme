@@ -458,8 +458,70 @@ impl Bar {
         if super::q_menu_in(ui.ctx()) {
             bar.give_focus_back(ui);
             bar.keep_focus_before(ui);
+            bar.hold_focus(ui);
         }
         bar
+    }
+
+    /// Where it is kept that a key has gone from a menu or a lit title of the bar to the next
+    /// since the last press of a pointer button.
+    fn walked_key(self) -> Id {
+        self.id.with("native_theme_egui_widgets::menu::walked")
+    }
+
+    /// Where it is kept that the bar holds the focus with no menu open ([`Bar::holds_focus`]).
+    fn focused_key(self) -> Id {
+        self.id.with("native_theme_egui_widgets::menu::focused")
+    }
+
+    /// Whether the bar holds the focus as a `QMenuBar` does after Escape has closed a menu that a
+    /// key reached from another title of it (K634): it holds it, no title lit and no menu open,
+    /// until a widget that is no title of a bar and no row of a menu takes the focus.
+    pub(super) fn holds_focus(self, ui: &egui::Ui) -> bool {
+        ui.data(|d| d.get_temp::<bool>(self.focused_key()))
+            .unwrap_or(false)
+    }
+
+    /// Keeps whether the bar holds the focus ([`Bar::holds_focus`]): from the Escape that closes
+    /// a menu of it, no submenu of that menu open, which a key reached from another title's menu
+    /// or a lit title since the last press of a pointer button, where the bar takes the keys
+    /// ([`Bar::takes_keys`]: the focus on no widget before), as a `QMenuBar` keeps the focus then
+    /// (K634; after Escape from a menu a click opened, no key between, it does not, K633); until
+    /// another widget takes the focus. While it holds it with no menu open and no title lit, a
+    /// further Escape stops at the bar, taken from the pass's input, and changes nothing (K634,
+    /// probe QW); Left, Right, Return, Enter and Down open nothing and go on (K634), as Alt alone
+    /// (K171).
+    fn hold_focus(self, ui: &egui::Ui) {
+        let drawn = Drawn::of(ui.ctx());
+        let ours = |id: Id| drawn.title(id) || drawn.row(id).is_some();
+        if ui.memory(|m| m.focused()).is_some_and(|id| !ours(id)) {
+            ui.data_mut(|d| {
+                d.remove::<bool>(self.focused_key());
+                d.remove::<bool>(self.walked_key());
+            });
+            return;
+        }
+        if ui.input(|i| i.pointer.any_pressed()) {
+            ui.data_mut(|d| d.remove::<bool>(self.walked_key()));
+        }
+        if !ui.input(|i| i.key_pressed(Key::Escape)) {
+            return;
+        }
+        match self.open_menu(ui) {
+            Some(popup) => {
+                let walked = ui
+                    .data(|d| d.get_temp::<bool>(self.walked_key()))
+                    .unwrap_or(false);
+                let submenu = MenuState::from_id(ui.ctx(), popup, |state| state.open_item);
+                if walked && submenu.is_none() && self.takes_keys(ui) {
+                    ui.data_mut(|d| d.insert_temp(self.focused_key(), true));
+                }
+            }
+            None if self.lit(ui).is_none() && self.holds_focus(ui) => {
+                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+            }
+            None => {}
+        }
     }
 
     /// Where it is kept that a key has opened a menu.
@@ -578,6 +640,7 @@ impl Bar {
             Way::Right => Key::ArrowRight,
         };
         ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        ui.data_mut(|d| d.insert_temp(self.walked_key(), true));
         let titles = self.titles(ui, way);
         let after = titles.iter().skip_while(|(id, ..)| *id != popup).nth(1);
         let Some(&next) = after.or(titles.first()).filter(|(id, ..)| *id != popup) else {
@@ -608,6 +671,7 @@ impl Bar {
     ///
     /// [`BarTitle::empty`]: super::BarTitle::empty
     pub(super) fn go_from(self, ui: &egui::Ui, at: f32, way: Way) -> Option<(Id, bool)> {
+        ui.data_mut(|d| d.insert_temp(self.walked_key(), true));
         let titles = self.titles(ui, way);
         let beyond = |x: f32| if way == Way::Right { x > at } else { x < at };
         let next = titles
