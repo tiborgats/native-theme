@@ -3,8 +3,10 @@
 //! edge fixed. egui_extras widens only the column left of a line, from its left edge, so from
 //! right to left the table keeps each resizable column's width itself, hands egui_extras that
 //! width, and senses and draws the handles as egui_extras does its own
-//! (egui_extras-0.38.0 `src/table.rs`, `Table::body`). From left to right it reads the widths
-//! egui_extras laid, so that they go on in the other direction.
+//! (egui_extras-0.38.0 `src/table.rs`, `Table::body`). From left to right it does the same where
+//! the theme states Qt's header sections (kde-more.md K1085, K1087), whose widths egui_extras
+//! cannot lay; else it reads the widths egui_extras laid, so that they go on in the other
+//! direction.
 
 use native_theme_egui::egui;
 
@@ -56,6 +58,14 @@ struct Drag {
     column: usize,
     width: f32,
     from: f32,
+}
+
+/// The width the drag `drag` gives its column with the pointer at `x`: as wide as at the drag's
+/// start and as much wider as the pointer went toward the column's far side since the press,
+/// from right to left (`rtl`) left of where it was pressed, from left to right right of it.
+fn dragged(drag: Drag, x: f32, rtl: bool) -> f32 {
+    let moved = if rtl { drag.from - x } else { x - drag.from };
+    drag.width + moved
 }
 
 /// What a table keeps of its columns from pass to pass, in the application's order: with the
@@ -119,6 +129,12 @@ pub(super) struct Sizes {
     /// Whether the application reset the widths in this pass ([`super::Look::reset`]).
     reset: bool,
     drag: Option<Drag>,
+    /// Whether the theme lays the columns as Qt's `QHeaderView` lays its sections
+    /// (`list.header_line_placement` `AliasedClipped`, kde-more.md K1085), as this pass takes
+    /// it ([`Sizes::qt_sections`]): the table then keeps the widths from left to right too
+    /// ([`Sizes::owns`]), and the room the others leave is shared out in whole logical pixels
+    /// ([`stretched`]).
+    qt: bool,
 }
 
 /// What a table's [`Sizes`] saves with the `serde` feature: the direction it was laid in, each
@@ -185,6 +201,9 @@ pub(super) struct Laid {
     /// How far the edge cells' margins stick out of the table's room together, with
     /// `TableBuilder::edge_margin` off (egui_extras' `outside`).
     pub(super) out: f32,
+    /// How far the last laid cell's margin sticks out of the table's room at the right, with
+    /// `TableBuilder::edge_margin` off: `out`'s right part.
+    pub(super) end_out: f32,
     /// The room the vertical bar takes beside the body.
     pub(super) bar: f32,
     /// The vertical scroll bar's allowance, which egui_extras sets aside where the table
@@ -235,6 +254,24 @@ fn fills(given: &Column, column: usize, count: usize) -> bool {
     given.initial == Initial::Remainder && !resizes(given, column, count)
 }
 
+/// The widths `count` columns get of `left`, the room the others leave them, as Qt's
+/// `QHeaderView` shares that room among its stretching sections (kde-more.md K1085): each the
+/// same whole number of logical pixels, the remainder `r` one more pixel each to the first `r` in
+/// the application's order, from right to left alike (three in 301: 101, 100, 100); of `left`'s
+/// whole pixels, none below 0.
+fn stretched(left: f32, count: usize) -> Vec<f32> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let whole = left.max(0.0).floor();
+    let sharers = count as f32;
+    let each = (whole / sharers).floor();
+    let over = whole - each * sharers;
+    (0..count)
+        .map(|i| if (i as f32) < over { each + 1.0 } else { each })
+        .collect()
+}
+
 impl Sizes {
     fn key(id: egui::Id) -> egui::Id {
         id.with("native_theme_sizes")
@@ -265,6 +302,20 @@ impl Sizes {
         } else {
             Some(column)
         }
+    }
+
+    /// Takes whether the theme lays the columns as Qt's sections ([`Sizes::qt`]), before the
+    /// table is laid.
+    pub(super) fn qt_sections(&mut self, qt: bool) {
+        self.qt = qt;
+    }
+
+    /// Whether the table keeps the widths of the resizable columns and of those that take the
+    /// room the others leave itself, hands egui_extras each one's width, and senses their
+    /// handles itself ([`handles`]): from right to left, and from left to right where the theme
+    /// states Qt's sections ([`Sizes::qt`]).
+    pub(super) fn owns(&self) -> bool {
+        self.rtl == Some(true) || self.qt
     }
 
     /// Asks for the widths to be reset after this pass, as `TableBuilder::reset` resets
@@ -304,12 +355,11 @@ impl Sizes {
 
     /// Sizes the table `id`'s resizable columns for this pass, before it is laid, as egui_extras
     /// sizes its own (egui_extras-0.38.0 `src/table.rs`, `Table::body`): the column a held
-    /// handle resizes as wide as at the drag's start and as much wider as the pointer went left
-    /// of where it was pressed, without `clip` at least as wide as its cells used in the last pass
-    /// less [`MAX_SHRINKAGE_PER_FRAME`]; every other one without `clip` at least as wide as its
-    /// cells used; each within its range. The columns that take the room the others leave share
-    /// `room`, the view's width ([`Sizes::fill`]). How much wider the columns are than in the
-    /// last pass.
+    /// handle resizes as the drag gives it ([`dragged`]), without `clip` at least as wide as its
+    /// cells used in the last pass less [`MAX_SHRINKAGE_PER_FRAME`]; every other one without
+    /// `clip` at least as wide as its cells used; each within its range. The columns that take
+    /// the room the others leave share `room`, the view's width ([`Sizes::fill`]). How much wider
+    /// the columns are than in the last pass.
     pub(super) fn follow(&mut self, ctx: &egui::Context, id: egui::Id, room: f32) -> f32 {
         let held = ctx
             .dragged_id()
@@ -317,6 +367,7 @@ impl Sizes {
         if held.is_none() {
             self.drag = None;
         }
+        let rtl = self.rtl == Some(true);
         let pointer = ctx.pointer_latest_pos();
         let count = self.given.len();
         let mut grown = std::mem::take(&mut self.pending);
@@ -341,7 +392,7 @@ impl Sizes {
                         },
                     };
                     self.drag = Some(drag);
-                    let wider = drag.width + drag.from - pointer.x;
+                    let wider = dragged(drag, pointer.x, rtl);
                     used.map_or(wider, |used| wider.max(used - MAX_SHRINKAGE_PER_FRAME))
                 }
                 (true, None) => width,
@@ -361,11 +412,12 @@ impl Sizes {
     /// share each of what the other columns, their margins, the lines between them and the
     /// scroll bar leave, never below 0; a column whose least width (its range's, and without
     /// `clip` what its cells used) is more than that share rounded down takes its least, and the
-    /// rest share what is left; each within its range. A column of a given width that does not
-    /// resize counts that width, as egui_extras counts it, the others as kept or laid. From right
-    /// to left the table is laid in a room as much wider as it overflows the view at the left,
-    /// which egui_extras would share out too, so it gets these widths as they are. How much wider
-    /// they are than in the last pass.
+    /// rest share what is left, where the theme states Qt's sections ([`Sizes::qt`]) in whole
+    /// logical pixels as Qt shares it ([`stretched`]); each within its range. A column of a given
+    /// width that does not resize counts that width, as egui_extras counts it, the others as kept
+    /// or laid. From right to left the table is laid in a room as much wider as it overflows the
+    /// view at the left, which egui_extras would share out too, so it gets these widths as they
+    /// are. How much wider they are than in the last pass.
     fn fill(&mut self, room: f32) -> f32 {
         let count = self.given.len();
         let Some(besides) = self.besides().filter(|_| self.laid.len() == count) else {
@@ -407,8 +459,19 @@ impl Sizes {
         } else {
             (left / sharers as f32).max(0.0)
         };
+        let mut shares = if self.qt {
+            stretched(left, sharers)
+        } else {
+            Vec::new()
+        }
+        .into_iter();
         let mut grown = 0.0;
-        for (j, _, used) in sharing {
+        for (j, least, used) in sharing {
+            let share = if first < least {
+                share
+            } else {
+                shares.next().unwrap_or(share)
+            };
             let (Some(given), Some(laid), Some(own)) = (
                 self.given.get(j),
                 self.laid.get(j).copied(),
@@ -460,10 +523,14 @@ impl Sizes {
     /// egui_extras draws its resize line at the table's far edge (`Table::body`, `line_x`): as
     /// the application gave it, the last one taking the remainder not ([`resizes`]); where the
     /// columns were not given through `Look::columns`, as the table says
-    /// ([`super::Table::resizable`]).
+    /// ([`super::Table::resizable`]); none where the table keeps the widths itself
+    /// ([`Sizes::owns`]), which hands egui_extras no column resizable.
     pub(super) fn last_resizes(&self, count: usize) -> bool {
         if self.given.len() != count {
             return self.resizable;
+        }
+        if self.owns() {
+            return false;
         }
         let last = count.checked_sub(1);
         last.and_then(|j| self.given.get(j).map(|given| resizes(given, j, count)))
@@ -498,12 +565,13 @@ impl Sizes {
     }
 
     /// The columns egui_extras takes for `columns`, the application's, in its order, a column
-    /// that does not say resizable as [`Sizes::resizable`] says. From right to left each as
-    /// given and not resizable to egui_extras, a resizable one and one that takes the room the
-    /// others leave, once laid, at the width kept; from left to right each as given, but in the
-    /// pass the direction turned in ([`Sizes::turn`]) a resizable one at the width kept.
+    /// that does not say resizable as [`Sizes::resizable`] says. Where the table keeps the
+    /// widths itself ([`Sizes::owns`]) each as given and not resizable to egui_extras, a
+    /// resizable one and one that takes the room the others leave, once laid, at the width kept;
+    /// else each as given, but in the pass the direction turned in ([`Sizes::turn`]) a resizable
+    /// one at the width kept.
     pub(super) fn hand(&mut self, columns: Vec<Column>) -> Vec<egui_extras::Column> {
-        let rtl = self.rtl == Some(true);
+        let owns = self.owns();
         let turned = self.turned;
         if columns.len() != self.own.len() {
             self.own = vec![Own::Unknown; columns.len()];
@@ -524,7 +592,7 @@ impl Sizes {
         // shared out again beside the columns given this pass, as egui_extras lays them: `follow`
         // knew the last pass's only; the shift it settled holds, where the shares take up what a
         // column given another width changed
-        if rtl {
+        if owns {
             let _ = self.fill(self.room);
         }
         let mut handed = Vec::with_capacity(count);
@@ -536,7 +604,7 @@ impl Sizes {
             .enumerate()
         {
             let resizes = resizes(given, j, count);
-            if !rtl {
+            if !owns {
                 let column = match *own {
                     Own::Laid(width) if turned && resizes => Column {
                         initial: Initial::Width(width),
@@ -588,14 +656,15 @@ impl Sizes {
     /// them (from right to left each column is fixed to egui_extras, its line `gap` wide), less
     /// what the edge cells' margins stick out, and whether it sets the scroll bar's allowance
     /// aside ([`Sizes::scrolls`]), but not from the pass egui_extras lays its saved widths in as
-    /// they are ([`Sizes::restored`]). From left to right only the resizable columns' widths, which
-    /// go on where the direction turns. Whether a column waits for the next pass.
+    /// they are ([`Sizes::restored`]). Where the table does not keep the widths itself
+    /// ([`Sizes::owns`]) only the resizable columns' widths, which go on where the direction
+    /// turns. Whether a column waits for the next pass.
     pub(super) fn read(&mut self, laid: &Laid, (width, gap): (f32, f32)) -> bool {
         let count = self.given.len();
         if laid.widths.len() != count {
             return false;
         }
-        let rtl = self.rtl == Some(true);
+        let owns = self.owns();
         self.used = std::mem::take(&mut self.using);
         // the pass egui_extras laid its saved widths in, as they are
         let held = !laid.sizing && std::mem::take(&mut self.restored);
@@ -614,7 +683,7 @@ impl Sizes {
             let shared = (0..count).any(fill);
             let kept = (0..count).any(|j| fill(j) && self.own.get(j) != Some(&Own::Unknown));
             let told = self.told.is_some();
-            if rtl && shared && !kept && !told && !held && laid.allocated > 0.5 {
+            if owns && shared && !kept && !told && !held && laid.allocated > 0.5 {
                 let aside = width - laid.widths.iter().sum::<f32>() - spacing;
                 if (aside - laid.allocated).abs() < 0.5 {
                     self.scrolls = Some(true);
@@ -632,7 +701,7 @@ impl Sizes {
                 continue;
             };
             let resizes = resizes(given, j, count);
-            let sized = resizes || rtl && fills(given, j, count);
+            let sized = resizes || owns && fills(given, j, count);
             let (true, Some(width)) = (sized, width) else {
                 continue;
             };
@@ -659,22 +728,25 @@ impl Sizes {
 }
 
 /// Senses and draws the handles of the table `id` in its `ui` (the splitter's strokes in it), at
-/// each resizable column's left edge as egui_extras `laid` the body: between two columns in the
-/// middle of the gap between them, which the `column` line is as wide as, the first laid
-/// column's at `first`, the table's left edge, where the grid has a line of its own or not
+/// each resizable column's far edge as egui_extras `laid` the body, from right to left its left
+/// edge, from left to right its right one: between two columns in the middle of the gap between
+/// them, which the `column` line is as wide as, the outermost column's at `edge`, the table's
+/// far edge (from right to left its left one), where the grid has a line of its own there or not
 /// (`far`), each across `rows` (the header's top to the body's bottom, or the view's), grown by
 /// egui's `resize_grab_radius_side`; a hovered or held one in egui_extras' cursor
 /// (`CursorIcon::ResizeColumn`) and drawn by egui's `Ui::resize_line_stroke` as egui_extras
 /// draws its own, at rest the column line, under every theme (egui has no right-to-left table
-/// whose resize line at rest it could keep), drawn there already but at the first laid column's
-/// edge where the grid has no line of its own; a double-clicked one sizes its column by its
-/// contents. Whether a column waits for the next pass.
+/// whose resize line at rest it could keep; from left to right the table keeps the widths
+/// itself only where the theme states Qt's sections, whose resize line at rest is the column
+/// line), drawn there already but at the table's far edge where the grid has no line of its
+/// own; a double-clicked one sizes its column by its contents. Whether a column waits for the
+/// next pass.
 pub(super) fn handles(
     ui: &egui::Ui,
     id: egui::Id,
     sizes: &mut Sizes,
     laid: &Laid,
-    (first, far, column): (f32, bool, egui::Stroke),
+    (edge, far, column): (f32, bool, egui::Stroke),
     rows: egui::Rangef,
 ) -> bool {
     let gap = column.width;
@@ -682,6 +754,7 @@ pub(super) fn handles(
     if laid.widths.len() != count {
         return false;
     }
+    let rtl = sizes.rtl == Some(true);
     let grab = ui.style().interaction.resize_grab_radius_side;
     let busy = ui.input(|i| i.pointer.any_down() || i.pointer.any_pressed());
     let idle = column;
@@ -691,11 +764,19 @@ pub(super) fn handles(
         if k > 0 {
             start += gap;
         }
-        let given = mirrored(count, k).and_then(|j| sizes.given.get(j).map(|given| (j, given)));
+        let end = start + width + laid.margin;
+        let j = if rtl { mirrored(count, k) } else { Some(k) };
+        let given = j.and_then(|j| sizes.given.get(j).map(|given| (j, given)));
+        // the column at the table's far edge: from right to left the first laid, else the last
+        let outer = if rtl { k == 0 } else { k + 1 == count };
         if let Some((j, given)) = given
             && resizes(given, j, count)
         {
-            let line = if k == 0 { first } else { start - 0.5 * gap };
+            let line = match (outer, rtl) {
+                (true, _) => edge,
+                (false, true) => start - 0.5 * gap,
+                (false, false) => end + 0.5 * gap,
+            };
             let rect = egui::Rect::from_x_y_ranges(line..=line, rows).expand(grab);
             let response = ui.interact(rect, handle_id(id, j), egui::Sense::click_and_drag());
             let measured = sizes.used.get(j).copied().flatten().is_some();
@@ -716,13 +797,13 @@ pub(super) fn handles(
             // resizable to it (`StripLayout::add`), where the resize line takes its place from
             // left to right, and the table one at the far edge where the grid has one there: at
             // rest that line is the handle's where they are alike
-            let drawn = (k > 0 || far) && stroke == idle;
+            let drawn = (!outer || far) && stroke == idle;
             if !stroke.is_empty() && !drawn {
                 let ends = [egui::pos2(line, rows.min), egui::pos2(line, rows.max)];
                 ui.painter().line_segment(ends, stroke);
             }
         }
-        start += width + laid.margin;
+        start = end;
     }
     waits
 }
@@ -832,6 +913,7 @@ mod tests {
             clip: egui::Rect::EVERYTHING,
             margin: 8.0,
             out: 0.0,
+            end_out: 0.0,
             bar: 0.0,
             allocated: 10.0,
             sizing: false,
@@ -846,5 +928,50 @@ mod tests {
         let _ = sizes.fill(300.0);
         assert_eq!(sizes.own.get(1), Some(&Own::Laid(300.0 - 60.0 - 17.0)));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sections {
+    use super::{Column, Own, Sizes, stretched};
+
+    /// Qt's `QHeaderView` shares the room the other sections leave among its stretching ones in
+    /// whole logical pixels, the remainder one more pixel each to the first in logical order
+    /// (kde-more.md K1085: three at 301, 101, 100, 100).
+    #[test]
+    fn qt_shares_the_rest_in_whole_pixels_the_remainder_to_the_first() {
+        assert_eq!(stretched(301.0, 3), vec![101.0, 100.0, 100.0]);
+        assert_eq!(stretched(300.0, 3), vec![100.0, 100.0, 100.0]);
+        assert_eq!(stretched(302.0, 3), vec![101.0, 101.0, 100.0]);
+        // the room's whole pixels, none below 0, nothing for no column
+        assert_eq!(stretched(301.6, 3), vec![101.0, 100.0, 100.0]);
+        assert_eq!(stretched(-4.0, 2), vec![0.0, 0.0]);
+        assert_eq!(stretched(301.0, 0), Vec::<f32>::new());
+    }
+
+    /// Three columns that take the room the others leave, in a room 301 wide with nothing
+    /// beside them, where the theme states Qt's sections (`qt`) or not.
+    fn shared(qt: bool) -> Vec<Own> {
+        let mut sizes = Sizes {
+            own: vec![Own::Unknown; 3],
+            rtl: Some(false),
+            given: vec![Column::remainder(); 3],
+            laid: vec![100.0; 3],
+            spacing: Some(0.0),
+            scrolls: Some(false),
+            qt,
+            ..Sizes::default()
+        };
+        let _ = sizes.fill(301.0);
+        sizes.own
+    }
+
+    /// Where the theme states Qt's sections the table shares the rest as Qt does (K1085); where
+    /// it does not, as egui_extras does, an equal share each.
+    #[test]
+    fn the_rest_is_qts_only_where_the_theme_states_its_sections() {
+        let qt = vec![Own::Laid(101.0), Own::Laid(100.0), Own::Laid(100.0)];
+        assert_eq!(shared(true), qt);
+        assert_eq!(shared(false), vec![Own::Laid(301.0 / 3.0); 3]);
     }
 }

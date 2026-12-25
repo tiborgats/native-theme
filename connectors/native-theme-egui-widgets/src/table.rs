@@ -1,11 +1,11 @@
 //! [`Table`]: egui_extras' table in the theme's frame, header and rows (the 0.8.3 spec, E7).
 //!
 //! A layer over [`egui_extras::TableBuilder`], which keeps the widths, resizing, scrolling and
-//! virtual rows, but from right to left, where the table resizes its columns itself
-//! ([`Look::columns`]): the frame round table and scroll bar is `list.container`'s, a title
-//! ([`Look::title`]) is `list.header`'s section with its label, its line to the title before it
-//! and the sort arrow, and a body row ([`Rows::row`]) is filled as `list.row` and
-//! `list.highlight` state it.
+//! virtual rows, but from right to left, and where the theme states Qt's header sections, where
+//! the table resizes its columns itself ([`Look::columns`]): the frame round table and scroll
+//! bar is `list.container`'s, a title ([`Look::title`]) is `list.header`'s section with its
+//! label, its line to the title before it and the sort arrow, and a body row ([`Rows::row`]) is
+//! filled as `list.row` and `list.highlight` state it.
 
 pub use egui_extras;
 
@@ -1171,13 +1171,19 @@ fn show_themed<R>(
                 .iter()
                 .any(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
         // from right to left the table resizes its columns itself, a drag of a handle before
-        // the table is laid
+        // the table is laid; from left to right too where the theme states Qt's header sections
+        // (`list.header_line_placement` `AliasedClipped`, kde-more.md K1085), whose widths
+        // egui_extras does not lay
         let room = ui.available_rect_before_wrap();
         let mut sizes = resize::Sizes::load(&ctx, keep);
         let turned = sizes.turn(rtl);
         sizes.resizable(given.resizable.unwrap_or_default());
         sizes.vscroll(given.vscroll);
-        let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
+        sizes.qt_sections(aliased_clipped(r));
+        let owns = sizes.owns();
+        let grown = owns
+            .then(|| sizes.follow(&ctx, id, room.width()))
+            .filter(|_| rtl);
         // from right to left the columns end at the view's right edge: they are laid that much
         // further right as the last pass left room beyond them, or further left as it lacked
         // room (none known, none lacked), more what the view widened by and less what the
@@ -1423,7 +1429,8 @@ fn show_themed<R>(
                 };
                 // from left to right egui_extras draws a last resizable column's resize line at
                 // the far edge in its place, as it draws one between two columns in place of the
-                // column line; from right to left the table's own handle stands on it
+                // column line; where the table keeps the widths itself its own handle stands on
+                // it
                 let far_line = r.list.grid_line_after_last_column == Some(true)
                     && !laid.widths.is_empty()
                     && bottom > laid.top
@@ -1435,15 +1442,19 @@ fn show_themed<R>(
                     let line = grid_line((far, Rise::default()), rows, look.column, true, at);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
-                // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
-                let first = if far_line {
+                // the table's far edge, where the outermost column's handle stands: with
+                // `TableBuilder::edge_margin` off the edge cells' margins stick out of it; from
+                // left to right egui_extras' own (`Table::body`, `table_rect`)
+                let edge = if far_line {
                     far
-                } else {
+                } else if rtl {
                     laid.left.max(inside.left())
+                } else {
+                    laid.left + laid.span(column.width) - laid.end_out
                 };
                 let mut waits = sizes.read(&laid, (inside.width(), column.width));
-                if rtl {
-                    let lines = (first, far_line, column);
+                if owns {
+                    let lines = (edge, far_line, column);
                     waits |= resize::handles(ui, id, &mut sizes, &laid, lines, rows);
                 }
                 if waits {
@@ -2902,8 +2913,11 @@ impl Look {
     /// first, so that the first stands at the right (kde-more.md K246), a resizable column
     /// (`Column::resizable`, [`Table::resizable`]) resized by a handle at its left edge, its logical end, with
     /// its right edge fixed, within its range, double-clicked to size it by its contents, its
-    /// width kept by the table. Lay each row's cells by [`Look::each_col`], so that each gets
-    /// its column's width; `TableBody::widths` are in the laid order.
+    /// width kept by the table; so too from left to right where the theme states Qt's header
+    /// sections (`list.header_line_placement` `AliasedClipped`), the handle at the column's right
+    /// edge and the room the others leave shared out in whole logical pixels, the remainder to
+    /// the first columns (kde-more.md K1085). Lay each row's cells by [`Look::each_col`], so
+    /// that each gets its column's width; `TableBody::widths` are in the laid order.
     #[must_use]
     pub fn columns<'b>(
         &self,
@@ -2940,12 +2954,18 @@ impl Look {
         self.current.set(None);
     }
 
-    /// Runs `lay`, which lays the cell of the application's column `column`, and from right to
-    /// left keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`,
-    /// its used rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the
-    /// table's layer, together. A cell that holds none adds nothing to what its column used.
+    /// Runs `lay`, which lays the cell of the application's column `column`, and where the table
+    /// keeps the widths itself (from right to left, and where the theme states Qt's sections)
+    /// keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`, its used
+    /// rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the table's
+    /// layer, together. A cell that holds none adds nothing to what its column used.
     fn measured(&self, column: usize, lay: impl FnOnce()) {
-        if !self.rtl || self.sizes.borrow().is_none() {
+        let owns = self
+            .sizes
+            .borrow()
+            .as_ref()
+            .is_some_and(resize::Sizes::owns);
+        if !owns {
             lay();
             return;
         }
@@ -3624,7 +3644,8 @@ impl Look {
         let bar = (self.measure.clip_rect().right() - ui.clip_rect().right()).max(0.0);
         self.bar.set(bar);
         if let Some((widths, left)) = laid {
-            let margin = ui.visuals().table.cell_margin.sum().x;
+            let cell_margin = ui.visuals().table.cell_margin;
+            let margin = cell_margin.sum().x;
             self.laid.replace(Some(resize::Laid {
                 widths,
                 left: left - shift.x,
@@ -3632,6 +3653,11 @@ impl Look {
                 clip: ui.clip_rect(),
                 margin,
                 out: if sticks_out { margin } else { 0.0 },
+                end_out: if sticks_out {
+                    cell_margin.rightf()
+                } else {
+                    0.0
+                },
                 bar,
                 allocated: ui.spacing().scroll.allocated_width(),
                 sizing: ui.is_sizing_pass(),

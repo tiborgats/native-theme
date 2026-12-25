@@ -5257,6 +5257,113 @@ fn from_right_to_left_the_rest_follows_the_scrolling_turned_off() {
     );
 }
 
+/// The columns' inner widths, in the application's order, of a table of `theme` read in
+/// `direction` with `columns` in a view `view` wide at the window's right edge, after four
+/// passes.
+fn stretched_in(
+    theme: &NtTheme,
+    direction: native_theme_egui::native_theme::Direction,
+    columns: &[tables::Column],
+    view: f32,
+) -> Vec<f32> {
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
+    let count = columns.len();
+    let mut widths = Vec::new();
+    for _ in 0..4 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    look.columns(builder.auto_shrink(false), columns.iter().copied())
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, count, |row, _| {
+                                let _ = look.title(row, "Name", None);
+                            });
+                        })
+                        .body(|mut body| {
+                            widths = body.widths().to_vec();
+                            if look.right_to_left() {
+                                widths.reverse();
+                            }
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, count, |row, _| {
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                });
+            });
+        });
+    }
+    widths
+}
+
+/// kde-more.md K1085: where the theme states Qt's header sections (`list.header_line_placement`
+/// `AliasedClipped`), the columns that take the room the others leave share it as Qt's
+/// stretching sections: each a whole number of logical pixels, the remainder one more pixel each
+/// to the first in the application's order, from right to left alike, beside columns sized to
+/// their contents too (R S R S); the views 300 to 307 wide, as the row's, give every remainder.
+/// Where the theme does not (adwaita), egui_extras' own equal share, not whole.
+#[test]
+fn where_the_theme_states_qts_sections_the_rest_is_shared_in_whole_pixels() {
+    use native_theme_egui::native_theme::Direction;
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let stretch = tables::Column::remainder();
+    let fitted = tables::Column::auto();
+    let shapes: [&[tables::Column]; 2] = [&[stretch; 3], &[fitted, stretch, fitted, stretch]];
+    for columns in shapes {
+        let sharing: Vec<usize> = (0..columns.len())
+            .filter(|&j| columns.get(j) == Some(&stretch))
+            .collect();
+        let mut remainders = Vec::new();
+        let mut total = None;
+        for view in 300..=307_u16 {
+            let view = f32::from(view);
+            let ltr = stretched_in(&kde, Direction::Ltr, columns, view);
+            let shares: Vec<f32> = sharing
+                .iter()
+                .filter_map(|&j| ltr.get(j).copied())
+                .collect();
+            let case = format!("{} columns, view {view}: {ltr:?}", columns.len());
+            assert_eq!(shares.len(), sharing.len(), "{case}");
+            assert!(shares.iter().all(|w| w.fract() == 0.0), "{case}: whole");
+            assert!(
+                shares
+                    .windows(2)
+                    .all(|p| p[0] - p[1] == 0.0 || p[0] - p[1] == 1.0),
+                "{case}: the remainder to the first"
+            );
+            let sum: f32 = shares.iter().sum();
+            if let Some(before) = total {
+                assert_eq!(sum, before + 1.0, "{case}: every whole pixel shared");
+            }
+            total = Some(sum);
+            let least = shares.last().copied().unwrap_or_default();
+            remainders.push(shares.iter().filter(|&&w| w > least).count());
+            let rtl = stretched_in(&kde, Direction::Rtl, columns, view);
+            assert_eq!(rtl, ltr, "{case}: right to left alike");
+        }
+        for r in 0..sharing.len() {
+            assert!(remainders.contains(&r), "remainder {r}: {remainders:?}");
+        }
+    }
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let own: Vec<f32> = (300..=307_u16)
+        .flat_map(|view| stretched_in(&adwaita, Direction::Ltr, &[stretch; 3], f32::from(view)))
+        .collect();
+    assert!(
+        own.iter().any(|w| w.fract() != 0.0),
+        "egui_extras' own share: {own:?}"
+    );
+}
+
 /// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four
 /// passes: its titles and the columns' inner widths, in the application's order.
 fn settled(
