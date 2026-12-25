@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSApplication, NSApplicationActivationPolicy,
     NSBitmapImageRep, NSBox, NSBoxType, NSColor, NSEventMask, NSScreen, NSTitlePosition, NSWindow,
@@ -40,7 +40,7 @@ pub(super) const SHADOW_MARGIN: f64 = 40.0;
 
 /// How long a backdrop's new fill may take to reach the window server
 /// before the capture over it is given up.
-const BACKDROP_LIMIT: Duration = Duration::from_secs(2);
+pub(super) const BACKDROP_LIMIT: Duration = Duration::from_secs(2);
 
 /// The step of the fine pump.
 pub(super) const FINE_STEP: Duration = Duration::from_millis(5);
@@ -618,6 +618,126 @@ impl Backdrop {
     pub(super) fn number(&self) -> isize {
         self.window.windowNumber()
     }
+
+    /// Make the backdrop a child window of `parent` (addChildWindow:ordered:
+    /// NSWindowAbove), so it is ordered among `parent`'s own group of
+    /// windows.
+    pub(super) fn attach(&self, parent: &NSWindow) {
+        ffi::add_child_window(parent, &self.window);
+    }
+
+    /// Take the backdrop off `parent`'s child windows and off the screen.
+    pub(super) fn detach(&self, parent: &NSWindow) {
+        parent.removeChildWindow(&self.window);
+        self.window.orderOut(None);
+    }
+}
+
+/// A fill over the whole of a window's content view, in front of its other
+/// subviews: the ground a pair of captures is taken over for a window
+/// AppKit keeps in front of that one (a sheet, a popover), where a backdrop
+/// window ordered just below it would also be ordered below its parent.
+pub(super) struct Paint {
+    window: Retained<NSWindow>,
+    fill: Retained<NSBox>,
+}
+
+impl Paint {
+    /// The fill, hidden, added last to `window`'s content view.
+    pub(super) fn new(mtm: MainThreadMarker, window: &NSWindow) -> Result<Self, String> {
+        let content = window
+            .contentView()
+            .ok_or_else(|| "the window has no content view".to_owned())?;
+        let fill = NSBox::initWithFrame(NSBox::alloc(mtm), content.bounds());
+        fill.setBoxType(NSBoxType::Custom);
+        fill.setTitlePosition(NSTitlePosition::NoTitle);
+        fill.setBorderWidth(0.0);
+        fill.setHidden(true);
+        content.addSubview(&fill);
+        Ok(Self {
+            window: window.retain(),
+            fill,
+        })
+    }
+
+    /// Show the fill as the sRGB byte `byte` in each channel, then run the
+    /// run loop a step at a time (`run_step`) until the window's own image
+    /// (`CGWindowListCreateImage` of it alone) at Quartz point `at` reads,
+    /// at two steps in a row, one colour that differs in every channel from
+    /// what it read there before the fill was set (a dimming AppKit lays
+    /// over the window under a sheet keeps it from reading `byte` itself):
+    /// how long that took, or, after `BACKDROP_LIMIT`, what it read instead.
+    pub(super) fn show(&self, byte: u8, at: NSPoint) -> Result<Duration, String> {
+        let number = u32::try_from(self.window.windowNumber()).map_err(|_| {
+            format!(
+                "the window number {} is no CGWindowID",
+                self.window.windowNumber()
+            )
+        })?;
+        let before = window_pixel(number, at)?;
+        let c = f64::from(byte) / 255.0;
+        self.fill
+            .setFillColor(&NSColor::colorWithSRGBRed_green_blue_alpha(c, c, c, 1.0));
+        self.fill.setHidden(false);
+        self.window.display();
+        let start = Instant::now();
+        let mut last: Option<[u8; 4]> = None;
+        loop {
+            run_step();
+            let read = window_pixel(number, at);
+            if let Ok(p) = read {
+                let changed = p.iter().zip(before.iter()).take(3).all(|(a, b)| a != b);
+                if changed && last == Some(p) {
+                    run_step();
+                    return Ok(start.elapsed());
+                }
+                last = changed.then_some(p);
+            }
+            if start.elapsed() >= BACKDROP_LIMIT {
+                return Err(format!(
+                    "window {number} reads {} at ({:.0}, {:.0}), not a colour other in every channel than {} at two steps in a row, after {} ms",
+                    read.map_or_else(|e| e, hex),
+                    at.x,
+                    at.y,
+                    hex(before),
+                    start.elapsed().as_millis()
+                ));
+            }
+        }
+    }
+
+    /// Hide the fill.
+    pub(super) fn hide(&self) {
+        self.fill.setHidden(true);
+        self.window.display();
+    }
+
+    /// Whether the region a pair of captures of the window at `frame` (in
+    /// AppKit's screen points) is taken of lies inside the content view.
+    pub(super) fn covers(&self, frame: NSRect) -> bool {
+        let Some(content) = self.window.contentView() else {
+            return false;
+        };
+        let c = screen_frame(&content);
+        let r = grown(frame, SHADOW_MARGIN);
+        r.origin.x >= c.origin.x
+            && r.origin.y >= c.origin.y
+            && r.origin.x + r.size.width <= c.origin.x + c.size.width
+            && r.origin.y + r.size.height <= c.origin.y + c.size.height
+    }
+}
+
+impl Drop for Paint {
+    fn drop(&mut self) {
+        self.fill.removeFromSuperview();
+    }
+}
+
+/// The Quartz point of the top-left corner of the region a pair of
+/// captures of the window at `frame` (AppKit's screen points) is taken of:
+/// the pixel each capture's `backdrop_raw` is read at.
+pub(super) fn region_corner(primary_height: f64, frame: NSRect) -> NSPoint {
+    whole_rect(quartz_rect(primary_height, grown(frame, SHADOW_MARGIN))).origin
 }
 
 impl Drop for Backdrop {
@@ -648,6 +768,25 @@ pub(super) struct PairAt<'a> {
 /// measured inside the window's frame and the region (`layer.measures`: the
 /// fill, the corner radii, the edge's ink and the shadow outside the frame).
 pub(super) fn pair(primary_height: f64, backdrop: &Backdrop, at: &PairAt<'_>) -> Table {
+    let region = grown(at.frame, SHADOW_MARGIN);
+    pair_over(
+        primary_height,
+        at,
+        |byte| backdrop.show(byte, grown(region, 1.0), at.below, at.level, primary_height),
+        || backdrop.hide(),
+    )
+}
+
+/// The pair of captures [`pair`] takes, over the ground `show` lays down
+/// for each byte (how long its fill took to be drawn, or why it was not),
+/// `hide` called after the second; `at.below` and `at.level` are for
+/// `show` to use.
+pub(super) fn pair_over(
+    primary_height: f64,
+    at: &PairAt<'_>,
+    mut show: impl FnMut(u8) -> Result<Duration, String>,
+    hide: impl FnOnce(),
+) -> Table {
     let mut t = Table::new();
     let region = grown(at.frame, SHADOW_MARGIN);
     let quartz = whole_rect(quartz_rect(primary_height, region));
@@ -667,8 +806,7 @@ pub(super) fn pair(primary_height: f64, backdrop: &Backdrop, at: &PairAt<'_>) ->
     );
     let mut shots: Vec<Option<(Rgba, [u8; 4])>> = Vec::new();
     for (key, suffix, byte) in PAIR {
-        let drawn = backdrop.show(byte, grown(region, 1.0), at.below, at.level, primary_height);
-        let (mut s, rgba) = match drawn {
+        let (mut s, rgba) = match show(byte) {
             Ok(after) => {
                 let (mut s, rgba) =
                     capture_region(quartz, at.dir, at.rel, &format!("{}{suffix}.png", at.stem));
@@ -699,7 +837,7 @@ pub(super) fn pair(primary_height: f64, backdrop: &Backdrop, at: &PairAt<'_>) ->
         out::put_table(&mut t, key, s);
         shots.push(rgba.zip(raw));
     }
-    backdrop.hide();
+    hide();
     let (Some(Some((black, black_bg))), Some(Some((white, white_bg)))) =
         (shots.first(), shots.get(1))
     else {

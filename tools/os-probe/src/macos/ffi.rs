@@ -1723,3 +1723,67 @@ pub(super) fn set_drop_table(table: &NSTableView, source: Option<&DropTable>) {
         table.setDelegate(delegate);
     }
 }
+
+/// `-[NSWindow addChildWindow:ordered:]` with `NSWindowAbove`: `child`
+/// ordered in front of `parent` and moved with it.
+pub(super) fn add_child_window(parent: &NSWindow, child: &NSWindow) {
+    // SAFETY: the caller keeps both windows alive and takes `child` off
+    // `parent` (removeChildWindow:) before it closes either.
+    unsafe { parent.addChildWindow_ordered(child, objc2_app_kit::NSWindowOrderingMode::Above) };
+}
+
+thread_local! {
+    /// The character index of each link a link label was clicked on, in
+    /// order.
+    static LINK_CLICKS: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+define_class!(
+    // SAFETY: NSTextField has no subclassing requirements; `LinkLabel` has
+    // no ivars and does not implement `Drop`, so NSTextField's inherited
+    // initializers (labelWithString:'s) need no override.
+    #[unsafe(super(NSTextField, objc2_app_kit::NSControl, NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "NativeThemeOsProbeLinkLabel"]
+    pub(super) struct LinkLabel;
+
+    // SAFETY: NSObjectProtocol has no requirements beyond NSObject's.
+    unsafe impl NSObjectProtocol for LinkLabel {}
+
+    impl LinkLabel {
+        // A text field is the delegate of the field editor that edits it,
+        // and NSTextView's clickedOnLink:atIndex: asks its delegate first,
+        // following the link (NSWorkspace) only where the delegate answers
+        // NO: the click is recorded and the link not followed.
+        // SAFETY: the selector, argument and return types are
+        // NSTextViewDelegate's textView:clickedOnLink:atIndex:
+        // (objc2-app-kit's `NSTextViewDelegate`).
+        #[unsafe(method(textView:clickedOnLink:atIndex:))]
+        fn clicked_on_link(
+            &self,
+            _view: &objc2_app_kit::NSTextView,
+            _link: &AnyObject,
+            index: objc2_foundation::NSUInteger,
+        ) -> bool {
+            LINK_CLICKS.with(|clicks| clicks.borrow_mut().push(index));
+            true
+        }
+    }
+);
+
+/// `+[NSTextField labelWithString:]` sent to the link label class: a label
+/// whose links, clicked, are recorded ([`link_clicks`]) and never followed.
+pub(super) fn link_label(text: &NSString, mtm: MainThreadMarker) -> Retained<NSTextField> {
+    let _ = mtm;
+    let class = <LinkLabel as objc2::ClassType>::class();
+    // SAFETY: labelWithString: is NSTextField's class factory (NSTextField.h),
+    // inherited by LinkLabel, which adds no ivars; it returns an instance of
+    // the receiving class, made on the main thread `mtm` proves this is.
+    let label: Retained<LinkLabel> = unsafe { msg_send![class, labelWithString: text] };
+    Retained::into_super(label)
+}
+
+/// The character index of each link click a link label recorded so far.
+pub(super) fn link_clicks() -> Vec<usize> {
+    LINK_CLICKS.with(|clicks| clicks.borrow().clone())
+}
