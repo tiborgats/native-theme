@@ -984,7 +984,12 @@ fn same_week(a: Date, b: Date) -> bool {
 /// ISO 8601, from the week holding 1 January to the one holding 31 December, each the day of
 /// that week on `date`'s weekday, so the first and the last may fall in a year next to it.
 pub(crate) fn weeks_of(date: Date) -> Vec<Date> {
-    let monday = |day: Date| days_on(day, -i64::from(day.weekday().to_monday_zero_offset()));
+    let monday = |day: Date| {
+        days_on(
+            day,
+            i64::from(day.weekday().to_monday_zero_offset()).saturating_neg(),
+        )
+    };
     let (Some(first), Some(last)) = (monday(date.first_of_year()), monday(date.last_of_year()))
     else {
         return Vec::new();

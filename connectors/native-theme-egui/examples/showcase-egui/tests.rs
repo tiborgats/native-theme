@@ -21629,9 +21629,8 @@ fn press_at(harness: &mut Harness<'_, App>, at: egui::Pos2) {
 /// them are GTK's notebook's: no menu button; a scroll button at each end of the bar, its full
 /// height and `tab.scroll_button(NONE).min_size[0]` wide; no bar padding at those ends, the
 /// first and the last tab shown 1 under the buttons; between them only whole tabs, `item_gap`
-/// apart, widened to fill the room. The back button is disabled at the strip's start (a press
-/// moves nothing); a press on the forward button shows the tabs from the next one, the Basic
-/// tab no longer shown, and a press on the back button the Basic tab first again.
+/// apart, widened to fill the room. A press on a button changes no page; what it moves is not
+/// stated (the GNOME probe GN-81 is measuring it), so it is not tested.
 #[test]
 fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -21703,42 +21702,12 @@ fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String>
         .ok_or("the Basic tab, the open page's, is shown")?;
     assert!(near(basic.left(), first.left()), "{basic:?} first");
 
-    // the back button at the strip's start is disabled: a press moves nothing
-    press_at(&mut harness, back.center());
-    let (_, _, again, _) = notebook_page_row(&harness)?;
-    assert_eq!(again, tabs, "a press on the disabled back button");
-
+    // what a press moves is not stated (GN-81 is measuring it): only that it changes no page
     press_at(&mut harness, forward.center());
-    let (_, _, on, _) = notebook_page_row(&harness)?;
-    let places = harness.state().registry.places();
-    assert!(
-        !places.contains_key("chrome.page_tabs.basic"),
-        "after a press forward the Basic tab is not shown: {on:?}"
-    );
-    let buttons = places
-        .get("chrome.page_tabs.buttons")
-        .copied()
-        .ok_or("after a press forward the Buttons tab is shown")?;
-    let first = on.first().copied().ok_or("no tab shown")?;
-    assert!(
-        near(buttons.left(), back.right() - under) && near(first.left(), buttons.left()),
-        "after a press forward the Buttons tab {buttons:?} first"
-    );
     assert_eq!(
         harness.state().settings.page,
         Page::Basic,
         "a scroll button changes no page"
-    );
-
-    press_at(&mut harness, back.center());
-    assert!(
-        harness
-            .state()
-            .registry
-            .places()
-            .get("chrome.page_tabs.basic")
-            .is_some_and(|basic| near(basic.left(), back.right() - under)),
-        "after a press back the Basic tab first again"
     );
     Ok(())
 }

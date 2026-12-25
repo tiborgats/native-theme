@@ -631,8 +631,9 @@ impl Scrolled {
     /// view, moves `clipped` alone, and a move of what is laid before it in its `Ui` moves `laid`
     /// alone.
     fn scrolled_to(self, now: Self, pixel: f32) -> bool {
-        let clipped = (self.clipped - now.clipped).abs();
-        let laid = (self.laid - now.laid).abs();
+        let moved = |a: egui::Vec2, b: egui::Vec2| egui::vec2((a.x - b.x).abs(), (a.y - b.y).abs());
+        let clipped = moved(self.clipped, now.clipped);
+        let laid = moved(self.laid, now.laid);
         (clipped.x >= pixel && laid.x >= pixel) || (clipped.y >= pixel && laid.y >= pixel)
     }
 }
@@ -646,11 +647,12 @@ fn scroll_offset(ui: &egui::Ui) -> Option<Scrolled> {
     let area = stack
         .iter()
         .find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea))?;
-    let clipped = ui.clip_rect().min - area.max_rect.min;
+    let less = |a: egui::Pos2, b: egui::Pos2| egui::vec2(a.x - b.x, a.y - b.y);
+    let clipped = less(ui.clip_rect().min, area.max_rect.min);
     let laid = area
         .parent
         .as_ref()
-        .map_or(clipped, |round| round.max_rect.min - area.max_rect.min);
+        .map_or(clipped, |round| less(round.max_rect.min, area.max_rect.min));
     Some(Scrolled { clipped, laid })
 }
 

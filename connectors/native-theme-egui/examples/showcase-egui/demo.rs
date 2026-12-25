@@ -3548,9 +3548,14 @@ fn notebook_shown(
     }
 }
 
+/// How many tabs a press on a notebook row's scroll button moves the strip by: not measured
+/// (GN-77 read no motion; the GNOME probe GN-81 is measuring the click, the held repeat, the
+/// wheel and the keys), so `None`, and a press moves nothing, until a datum states it.
+const NOTEBOOK_PRESS_STEP: Option<usize> = None;
+
 /// Keeps `first` as the first tab the notebook row under `key` shows from the next pass, after a
-/// press on one of its scroll buttons, with the selected tab and the room it was kept with, so
-/// that no reveal undoes the press ([`notebook_shown`]).
+/// press on one of its scroll buttons ([`NOTEBOOK_PRESS_STEP`]), with the selected tab and the
+/// room it was kept with, so that no reveal undoes the press ([`notebook_shown`]).
 fn notebook_step(ui: &egui::Ui, key: egui::Id, first: usize) {
     ui.data_mut(|d| {
         if let Some((_, selected, grid)) = d.get_temp::<NotebookKept>(key) {
@@ -3580,7 +3585,7 @@ fn notebook_button(
     use native_theme::{IconStated, WidgetState as S};
     let response = ui.interact(
         rect,
-        ui.id().with(("notebook scroll button", end)),
+        ui.scope_id().with(("notebook scroll button", end)),
         egui::Sense::click(),
     );
     let state = if !enabled {
@@ -3847,11 +3852,13 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             };
             let overflow = gtk_row.as_ref().is_some_and(|row| row.overflow);
             let padding = if overflow {
-                let [top, _, bottom, _] = bar.padding;
-                native_theme_egui::convert::to_margin(
-                    egui::Margin::ZERO,
-                    [top, Some(0.0), bottom, Some(0.0)],
-                )
+                // none at the two ends, where the buttons stand
+                let none = egui::Margin::ZERO;
+                egui::Margin {
+                    left: none.left,
+                    right: none.right,
+                    ..padding
+                }
             } else {
                 padding
             };
@@ -4198,10 +4205,13 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     );
                     let response = notebook_button(ui, rect, end, enabled, bar.icons);
                     tab.record(reg, &response, NOTEBOOK_BUTTON_KIND);
-                    if enabled && response.clicked() {
+                    if enabled
+                        && response.clicked()
+                        && let Some(step) = NOTEBOOK_PRESS_STEP
+                    {
                         let first = match end {
-                            NotebookEnd::Back => shown.range.start.saturating_sub(1),
-                            NotebookEnd::Forward => shown.range.start.saturating_add(1),
+                            NotebookEnd::Back => shown.range.start.saturating_sub(step),
+                            NotebookEnd::Forward => shown.range.start.saturating_add(step),
                         };
                         notebook_step(ui, shown.key, first);
                         ui.ctx().request_repaint();

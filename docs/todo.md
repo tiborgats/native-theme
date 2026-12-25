@@ -6619,8 +6619,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
-- [ ] [toolkit] (limits, 2026-12-25: In a Kirigami dialog a field of many lines keeps Tab only with
-      `lock_focus`) egui-widgets, `Dialog` under `KirigamiDialog`: a field of many lines keeps Tab (K943) only
+- [ ] [toolkit] (limits, 2026-12-25: In a Kirigami dialog a field of many lines keeps Tab only where the
+      application gives it `TextEdit::lock_focus(true)`) egui-widgets, `Dialog` under `KirigamiDialog`: a field of many lines keeps Tab (K943) only
       where the application gives it `TextEdit::lock_focus(true)`; one without gives Tab to the dialog's order,
       and a locked field at its `char_limit` types no tab, so the dialog moves the focus (Kirigami's
       `TextArea` has no such limit: no KDE case meets it). egui tells no one outside the field whether it has

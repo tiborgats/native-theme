@@ -687,7 +687,7 @@ What probe Q35 (kde-more.md K766 to K796) read but no datum states, and what it 
 | native-theme src/presets/kde.rs, the empty `[Icons] Theme` | Under an empty icon theme two colour icons differ from `Theme=breeze`'s | M | Under an empty `Theme=` Qt draws dialog-information and dialog-warning in other pixels than `Theme=breeze` (#31a1f1 against #4ab3ea, #f29038 against #f7831c; K726, K782), in both schemes; kde-breeze lays `breeze` there, so a connector draws breeze's two. The empty theme's pixels are breeze's as Qt's own loader draws them (K844); which loader draws `Theme=breeze`'s was not read | native-theme | S | NEW | K726, K782, K844 | 0.8.3 |
 | native-theme src/widgets/rich_text.rs, `RichTextLayout::QTextDocument` | Rich text's right-to-left bullet has no place stated | M | K794 read its ink at 354 to 360 beside a text ending at 352, K841 its first column moving by one device pixel with the text's width, but no rule was fitted; five levels, a quote holding lists, Arabic and a left-to-right bullet's height were read (K839, K840, K842, K843) | native-theme | S | NEW | K792 to K796, K839 to K843; the test `rich_text_s_markers_follow_q35_s_rules` | 0.8.3 |
 
-## egui-widgets: a field of many lines in a Kirigami dialog (writer 8's limit, ruled 2026-12-25)
+## egui-widgets: a field of many lines in a Kirigami dialog (writer 8's limit, round AN, 2026-12-25)
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
