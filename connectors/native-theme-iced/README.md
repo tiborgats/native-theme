@@ -864,8 +864,12 @@ let controls: Column<'_, Message> = column![
   counts as its share of them, not measured). The steps are
   `single_step` and `page_step`, Qt's documented defaults 1 and 10 where
   the application sets none; a drag and a middle press round the value to
-  `step`. The wheel's sideways turns move nothing: K919
-  measured that one lowers the value, but not the sign winit gives it.
+  `step`. A sideways notch to the left (winit's positive x, X11's button
+  6) moves it three single steps down, one to the right three up, a page
+  step with Shift, on either orientation (K919, K1013); a touchpad's
+  pixels alone move nothing (K1013); a turn on both axes at once, not
+  measured, moves it by its vertical part, and Ctrl with a sideways turn,
+  not measured, by a page step as Shift.
   Elsewhere it is iced's own `slider`: no Tab stop, a left press puts the
   value at the pointer and holds it, giving no focus (with Ctrl it changes
   nothing, as iced's sets a default value), Up and Down with the pointer
@@ -962,13 +966,13 @@ let controls: Column<'_, Message> = column![
   button to the footer's default button (`ButtonKind::Default`), else its
   first of the `Accept` role, and in a footer with none, as one Close
   button, to the footer itself, which draws no ring; none where none had
-  it (K939 measured an OK and Cancel footer and a lone Close one, KQ-45.12
+  it (K939 measured an OK and Cancel footer and a lone Close one, K1011
   Cancel alone, Cancel with Apply, OK with Save and Cancel and an
   accepting button of the application's before OK; a footer with a default
   button is not measured). Tab
   stays in it, the buttons, the close button and then the content; Return
   and the keypad's Enter, Ctrl, Shift or Alt with either too, press no
-  button, a focused one neither (KQ-45.13); Escape and a press and release
+  button, a focused one neither (K1012); Escape and a press and release
   outside the panel send `Dialog::on_dismiss`'s message; Left and Right on
   a footer's button go to the button on that side on the screen, stopping
   at the row's end (K958). Under both, where the theme states
@@ -1788,9 +1792,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   painted side's width and colour, which `focus_ring_width` gives too.
   A field's, a combo box's, a check box's, a switch's and a segment's
   keyboard-only ring or focus line is gone once the window is made
-  inactive and active again (K949; KQ-45.10, KQ-45.11); a tab's and a
+  inactive and active again (K949; K1009, K1010); a tab's and a
   row's focus mark stays, as KDE's tab bar and list draw theirs for every
-  focus, the window's own included (KQ-45.10); a button's, a radio
+  focus, the window's own included (K1009); a button's, a radio
   button's and a slider's stays, as their behaviour after the window's
   reactivation is not measured.
 - **Keys and timers under a theme that states no interaction model:**

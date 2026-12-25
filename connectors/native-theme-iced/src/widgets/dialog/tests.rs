@@ -1498,7 +1498,7 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
 /// window's field gets the focus back; opened again, the dialog gives the
 /// focus that was on Cancel to OK (K939). Return, the keypad's Enter and
 /// Ctrl, Shift or Alt with either press neither OK, Cancel, the title's
-/// close button nor a button of the content (K940, KQ-45.13).
+/// close button nor a button of the content (K940, K1012).
 #[test]
 fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     let r = kde();
@@ -1526,7 +1526,7 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     ];
     // OK, Cancel, the title's close button and a button of the content:
     // Return, the keypad's Enter and Ctrl, Shift or Alt with either (K940,
-    // KQ-45.13).
+    // K1012).
     let keys: Vec<(bool, keyboard::Modifiers)> = [false, true]
         .into_iter()
         .flat_map(|keypad| {

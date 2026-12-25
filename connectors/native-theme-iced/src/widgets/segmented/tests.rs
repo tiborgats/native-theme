@@ -500,7 +500,7 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
 
 /// Under kde-breeze a segment focused by Tab shows the focus's line, and
 /// once the window is made inactive and active again no longer, the focus
-/// kept (K949; KQ-45.10, a `QToolButton` of a `QButtonGroup`).
+/// kept (K949; K1009, a `QToolButton` of a `QButtonGroup`).
 #[test]
 fn the_window_s_focus_regained_takes_a_segment_s_focus_line() -> TestResult {
     let r = kde();

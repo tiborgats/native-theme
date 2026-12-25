@@ -845,7 +845,7 @@ fn switch_takes_focus_and_ring() -> TestResult {
 
 /// Under kde-breeze a check box and a switch ringed for a focus by Tab
 /// draw no ring once the window is made inactive and active again, the
-/// focus kept (K949; KQ-45.10 a `QCheckBox`, KQ-45.11 Kirigami's
+/// focus kept (K949; K1009 a `QCheckBox`, K1010 Kirigami's
 /// `Switch`); a radio button keeps its ring, as its behaviour is not
 /// measured.
 #[test]

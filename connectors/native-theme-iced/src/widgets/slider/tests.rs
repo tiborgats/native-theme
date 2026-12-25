@@ -1031,6 +1031,37 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
     assert!(!elsewhere.captured);
     assert_eq!(seen.get(), 4.0);
 
+    // K1013: a sideways notch to the left (winit's x 1, X11's button 6)
+    // three single steps down, to the right three up, with Shift a page
+    // step; a touchpad's pixels alone move nothing and are not taken.
+    let sideways = |x: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x, y: 0.0 },
+        })
+    };
+    for vertical in [false, true] {
+        let orientation = if vertical { "vertical" } else { "horizontal" };
+        let mut ours = slider(&r, 5.0, &seen)?.page_step(2.0_f32);
+        if vertical {
+            ours = ours.vertical();
+        }
+        let mut window = Window::new(framed(ours), if vertical { TALL } else { WIDE })?;
+        let over = mouse::Cursor::Available(bounds(&window).ok_or("no slider")?.center());
+        assert!(window.event(sideways(1.0), over).captured);
+        assert_eq!(seen.get(), 2.0, "{orientation:?}: to the left");
+        let _ = window.event(sideways(-1.0), over);
+        assert_eq!(seen.get(), 5.0, "{orientation:?}: to the right");
+        let _ = window.event(modifiers(keyboard::Modifiers::SHIFT), over);
+        let _ = window.event(sideways(1.0), over);
+        assert_eq!(seen.get(), 3.0, "{orientation:?}: Shift, a page step");
+        let _ = window.event(modifiers(keyboard::Modifiers::empty()), over);
+        let pixels = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: 15.0 },
+        });
+        assert!(!window.event(pixels, over).captured, "{orientation:?}");
+        assert_eq!(seen.get(), 3.0, "{orientation:?}: pixels alone");
+    }
+
     // K919 with Qt's page of 10: with Ctrl an angle of 60 moves 5, one of
     // 15 moves 1, a quarter step left over.
     let ours = slider(&r, 1.0, &seen)?;

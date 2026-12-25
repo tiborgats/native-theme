@@ -546,7 +546,7 @@ where
             state.focus.key_last = key;
         }
         // Its focus back with the window's is no keyboard focus: no ring
-        // until the next (K949, KQ-45.11: Kirigami's `Switch` takes it by
+        // until the next (K949, K1010: Kirigami's `Switch` takes it by
         // `ActiveWindowFocusReason`, `visualFocus` false).
         if let Event::Window(window_event) = event {
             state.focus.window_event(window_event);

@@ -878,8 +878,13 @@ where
                 }
             }
             Event::Mouse(mouse::Event::WheelScrolled {
-                delta: mouse::ScrollDelta::Lines { y, .. },
+                delta: mouse::ScrollDelta::Lines { x, y },
             }) if cursor.is_over(geometry.bounds) => {
+                // A sideways turn to the left, winit's positive x (its X11
+                // button 6), lowers the value, to the right raises it, on
+                // either orientation (K1013); a turn on both axes at
+                // once, not measured, by its vertical part.
+                let turn = if *y == 0.0 { -*x } else { *y };
                 let pages = state.modifiers.control() || state.modifiers.shift();
                 let (step, page) = self.qt_steps();
                 let (sum, were_pages) = state.wheel;
@@ -889,7 +894,7 @@ where
                 } else {
                     WHEEL_LINES
                 };
-                let sum = sum + *y * per_notch;
+                let sum = sum + turn * per_notch;
                 let (whole, rest) = if sum.is_finite() {
                     (sum.trunc(), sum - sum.trunc())
                 } else {

@@ -45,7 +45,7 @@ impl Reopen {
     /// its first button of the accepting role, or where it has none (one
     /// Close button, K939), to the footer itself. None where no control has
     /// it. K939 measured an OK and Cancel footer and a lone Close one,
-    /// KQ-45.12 Cancel alone, Cancel with Apply, OK with Save and Cancel and
+    /// K1011 Cancel alone, Cancel with Apply, OK with Save and Cancel and
     /// an accepting button of the application's before OK; a footer with a
     /// default button is not measured.
     pub(super) fn of(stops: &[Stop], footer: usize) -> Option<Self> {
@@ -582,7 +582,7 @@ mod tests {
         let stops = [button("close", false, false, true)];
         assert_eq!(reopened(&stops, 1), Some(None), "neither: the footer");
 
-        // KQ-45.12's footers under kde-breeze, which states no default
+        // K1011's footers under kde-breeze, which states no default
         // button: Cancel alone and Cancel with Apply give the footer, OK
         // with Save and Cancel gives OK from Save, and an accepting button
         // of the application's before OK that one; the title's close button
