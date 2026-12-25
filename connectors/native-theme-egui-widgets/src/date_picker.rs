@@ -104,7 +104,10 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   `KDatePicker` (kde-more.md K235, K925): Up, Down a week; Left, Right, Minus, Plus a day,
 ///   from right to left too; N today; Enter takes the day; each with any modifier. The days then
 ///   take the focus at the open and after a step (K330), and the month's menu opens over its
-///   button with the current month focused (K927, K945). Under no such rule no key moves the
+///   button with the current month focused (K927, K945). In the open menu Up, Down and Tab move
+///   one month, going round, Home and Page Up to January, End and Page Down to December, Left,
+///   Right, letters, digits and Space do nothing, Return chooses the month and Escape closes the
+///   menu, either giving the days the focus (K947). Under no such rule no key moves the
 ///   day, no focus is moved and the menu opens at egui's place, as egui_extras' picker. Escape
 ///   closes the calendar.
 ///
@@ -479,6 +482,36 @@ impl DatePickerButton<'_> {
     }
 }
 
+/// The keys of the open month menu under `KDatePicker` that egui's menu takes otherwise (K947):
+/// Tab moves one row down, as Down, going round, where egui's leaves the menu; Left and Right do
+/// nothing, where egui's Left goes back to the menu's button. egui moves the focus by the last of
+/// a pass's arrows and Tabs (`Focus::begin_pass`), and so is this.
+fn month_menu_keys(ctx: &egui::Context) {
+    use egui::Key as K;
+    let last = ctx.input(|i| {
+        i.events.iter().rev().find_map(|event| match event {
+            egui::Event::Key {
+                key: key @ (K::Tab | K::ArrowUp | K::ArrowDown | K::ArrowLeft | K::ArrowRight),
+                pressed: true,
+                modifiers,
+                ..
+            } if !modifiers.any() => Some(*key),
+            _ => None,
+        })
+    });
+    let to = match last {
+        Some(K::Tab) => egui::FocusDirection::Down,
+        Some(K::ArrowLeft | K::ArrowRight) => egui::FocusDirection::None,
+        _ => return,
+    };
+    ctx.input_mut(|i| {
+        for key in [K::Tab, K::ArrowLeft, K::ArrowRight] {
+            i.consume_key(egui::Modifiers::NONE, key);
+        }
+    });
+    ctx.memory_mut(|m| m.move_focus(to));
+}
+
 /// A popup in a menu's panel under `opener`.
 fn menu_popup<'a>(ui: &egui::Ui, opener: &egui::Response, id: egui::Id) -> egui::Popup<'a> {
     let popup = egui::Popup::from_response(opener).id(id).gap(0.0);
@@ -750,6 +783,9 @@ impl Parts<'_, '_> {
         let popup = popup
             .open_bool(&mut open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        if self.kdate_picker() && !fresh {
+            month_menu_keys(ui.ctx());
+        }
         let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);

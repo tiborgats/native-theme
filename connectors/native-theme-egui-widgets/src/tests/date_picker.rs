@@ -405,6 +405,113 @@ fn the_month_menu_stands_over_its_button_only_under_kdes_rule() -> TestResult {
     Ok(())
 }
 
+/// The label of the node with the focus, and whether it is the day table.
+fn focused(picker: &Picker) -> Result<(Option<String>, bool), String> {
+    let update = picker
+        .out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .ok_or("no AccessKit tree")?;
+    let node = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == update.focus)
+        .map(|(_, node)| node);
+    Ok((
+        node.and_then(|node| node.label().map(str::to_owned)),
+        node.is_some_and(|node| node.role() == egui::accesskit::Role::Grid),
+    ))
+}
+
+/// K947: under `KDatePicker` (kde-breeze) the open month menu's keys: Down and Up one row, going
+/// round; Home and PageUp January, End and PageDown December; Tab one row down; Left, Right, a
+/// letter, a digit and Space nothing, the menu open; Return and keypad Enter choose the active
+/// month, the day kept, and close it; Escape closes it, the date as it was; after a close the
+/// focus on the day table.
+#[test]
+fn the_open_month_menus_keys_are_kdes() -> TestResult {
+    use egui::Key as K;
+    let open = |date: Date| -> Result<Picker, Box<dyn std::error::Error>> {
+        let mut picker = Picker::open(&breeze(), egui::Theme::Light, date);
+        let name = picker.named(&month_name(date))?;
+        picker.click(name.center(), |picker| picker);
+        picker.rest(|picker| picker);
+        Ok(picker)
+    };
+    let mut picker = open(date(2026, 11, 12))?;
+    assert_eq!(focused(&picker)?.0.as_deref(), Some("November"));
+    for (key, then) in [
+        (K::ArrowDown, "December"),
+        (K::ArrowDown, "January"),
+        (K::ArrowUp, "December"),
+        (K::Home, "January"),
+        (K::End, "December"),
+        (K::PageUp, "January"),
+        (K::PageDown, "December"),
+        (K::Tab, "January"),
+        (K::ArrowLeft, "January"),
+        (K::ArrowRight, "January"),
+        (K::M, "January"),
+        (K::Num5, "January"),
+        (K::Space, "January"),
+    ] {
+        picker.press(key);
+        assert_eq!(focused(&picker)?.0.as_deref(), Some(then), "{key:?}");
+    }
+    picker.type_text("5");
+    picker.rest(|picker| picker);
+    assert_eq!(focused(&picker)?.0.as_deref(), Some("January"), "typed");
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-11-12"),
+        "nothing yet"
+    );
+    picker.press(K::Enter);
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-01-12"),
+        "Return chooses, the day kept"
+    );
+    assert!(focused(&picker)?.1, "the day table focused after Return");
+    assert!(picker.named("February").is_err(), "the menu closed");
+
+    let mut picker = open(date(2026, 11, 12))?;
+    picker.press(K::ArrowDown);
+    picker.press(K::Escape);
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-11-12"),
+        "Escape chooses nothing"
+    );
+    assert!(picker.is_open(), "the calendar stays");
+    assert!(picker.named("February").is_err(), "the menu closed");
+    assert!(focused(&picker)?.1, "the day table focused after Escape");
+    Ok(())
+}
+
+/// The month's name the picker shows for `date`, in English.
+fn month_name(date: Date) -> String {
+    const NAMES: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let at = usize::try_from(date.month().saturating_sub(1)).unwrap_or_default();
+    NAMES
+        .get(at)
+        .map_or_else(String::new, |name| (*name).to_owned())
+}
+
 /// The arrows are the day table's under `KDatePicker` alone: with the focus on the days
 /// (reached by Tab) Down keeps it there under kde-breeze, where under adwaita egui moves the
 /// focus on, as it does from any widget.
