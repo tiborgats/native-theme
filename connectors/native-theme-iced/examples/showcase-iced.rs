@@ -8114,9 +8114,10 @@ impl LabelWidths {
 
 /// The content panel's tab row (showcase-layout S3): a tab per page, the shown one
 /// open, and at its right end a flat button opening a menu of every page
-/// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has; its sides
-/// the installed 0.8.0 theme's `layout.container_margin`, none where
-/// unstated.
+/// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has; the bar
+/// from the tab widget's own place, the panel's edge, with no container
+/// margin, its first tab in by `tab.bar`'s padding alone (kde-breeze's
+/// framed tab 0 at x 1, kde-more.md K814; the T-1 ruling).
 fn page_tabs(state: &State) -> Element<'_, Message> {
     let shown = state.active_tab;
     let labels: Vec<&'static str> = Tab::ALL.iter().map(|&tab| tab.label()).collect();
@@ -8129,7 +8130,7 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
             .position(|&tab| tab == shown)
             .unwrap_or(Tab::ALL.len()),
         move |i| Message::TabSelected(Tab::ALL.get(i).copied().unwrap_or(shown)),
-        state.shown().layout.container_margin.unwrap_or_default(),
+        0.0,
         Some(page_menu(state)),
     )
     // The list names the two pages the three showcases open first.
@@ -11861,7 +11862,8 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
              padding insets it (side_panel_content_margin)"
         }
         "layout.container_margin" if id == "chrome.page_tabs" => {
-            "the tab row's left and right padding (none where that is unstated)"
+            "not drawn: the tab row keeps no container margin; it stands at the tab widget's \
+             own place, its first tab in by tab.bar(NONE)'s padding alone (K814)"
         }
         _ => return None,
     };
@@ -48452,7 +48454,17 @@ mod tests {
             );
             let strip = rect("chrome.page_tabs");
             let first = rect("chrome.page_tabs.basic");
-            let inset = next_margin.unwrap_or_default() + flares + lead;
+            // From the tab widget's own place, no container margin: K814's
+            // framed tab 0 at x 1 under kde-breeze, its bar's padding.
+            // Under GTK's notebook the page tabs overflow the window: a scroll
+            // button at the leading end, no bar padding there, the first tab
+            // 1 under it (GN-77).
+            let inset = match next.tab.layout {
+                Some(native_theme::TabLayout::GtkNotebook) => {
+                    next.tab.scroll_button(WidgetState::NONE).min_size[0].unwrap_or_default() - 1.0
+                }
+                _ => flares + lead,
+            };
             assert!(
                 near(first.x - strip.x, inset),
                 "{case}: the first page tab is {}px in, expected {inset}px",
