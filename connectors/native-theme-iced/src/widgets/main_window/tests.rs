@@ -59,7 +59,9 @@ fn bytes(color: Color) -> [u8; 3] {
 /// high, 71 under both, 0 under neither; the block over the rows above it
 /// and none below it (the ground, white, on row F + 1); with neither, no
 /// block. At 2 under the menu bar alone, the line on device rows 59 and 60
-/// and the block on 61 (rule R, K950). Under no placement nothing is drawn.
+/// and the block on 61 (rule R, K950); under none, the line on device rows
+/// 0 and 1 at 2 and on row 0 alone at 1.25 and 1.5 (K950, K1016). Under no
+/// placement nothing is drawn.
 #[test]
 fn the_tools_area_stands_where_k950_reads_it() -> TestResult {
     let r = kde();
@@ -99,12 +101,21 @@ fn the_tools_area_stands_where_k950_reads_it() -> TestResult {
     assert_eq!(at(61), Some(fill), "at 2, row 61");
     assert_eq!(at(62), Some(ground), "at 2, row 62");
     // A menu bar laid out 0 high is none (K950): no block, the line on
-    // device row 0 alone.
-    let mut window = laid(&r, Some(0.0), None, 2.0)?;
-    let shot = window.shot(2.0);
-    let at = |y: u32| window.pixel(&shot, 2.0, 100, y);
-    assert_eq!(at(0), Some(line), "a hidden menu bar: row 0");
-    assert_eq!(at(1), Some(ground), "a hidden menu bar: no block");
+    // device rows 0 and 1 at 2 (K950 as amended), on row 0 alone at 1.25
+    // and 1.5 (K1016).
+    for (scale, last) in [(2.0, 1), (1.25, 0), (1.5, 0)] {
+        let mut window = laid(&r, Some(0.0), None, scale)?;
+        let shot = window.shot(scale);
+        let at = |y: u32| window.pixel(&shot, scale, 100, y);
+        for y in 0..=last {
+            assert_eq!(at(y), Some(line), "a hidden menu bar at {scale}: row {y}");
+        }
+        assert_eq!(
+            at(last + 1),
+            Some(ground),
+            "a hidden menu bar at {scale}: no block"
+        );
+    }
 
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(adwaita.window.tools_area_placement, None);
@@ -206,4 +217,29 @@ fn a_bottom_tool_bar_shows_the_window_s_fill_as_k971_read() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// The line on row 0, a `QDialog`'s and a window's with no bars, at 2 on
+/// device rows 0 and 1, at 1.25 and 1.5 on row 0 alone (K950 as amended,
+/// K1016); a line of another width, not measured, as [`line_at`] lays it.
+#[test]
+fn the_line_on_row_0_covers_the_device_rows_k950_reads() {
+    let bounds = Rectangle::new(iced_core::Point::ORIGIN, Size::new(200.0, 150.0));
+    let placement = ToolsAreaPlacement::QtMainWindow;
+    for (scale, rows) in [(1.0, 1.0), (1.25, 1.0), (1.5, 1.0), (2.0, 2.0)] {
+        let line =
+            crate::scale::with_scale(Some(scale), || tools_line_at(bounds, placement, None, 1.0));
+        let want = Rectangle {
+            height: rows / scale,
+            ..Rectangle::new(iced_core::Point::ORIGIN, Size::new(200.0, 0.0))
+        };
+        assert_eq!(line, Some(want), "at {scale}");
+    }
+    let wide = crate::scale::with_scale(Some(2.0), || {
+        (
+            tools_line_at(bounds, placement, None, 2.0),
+            line_at(bounds, NO_BARS_ROW, 2.0),
+        )
+    });
+    assert_eq!(wide.0, wide.1, "a line 2 wide");
 }

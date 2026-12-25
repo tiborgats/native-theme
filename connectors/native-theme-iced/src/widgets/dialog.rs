@@ -81,10 +81,10 @@ pub(crate) struct DialogLook {
     /// The keys and the focus the theme states (`dialog.interaction`).
     rule: Option<DialogInteraction>,
     /// The line a Qt Widgets `QDialog` draws on its row 0, as a
-    /// `QMainWindow` its tools area's (kde-more.md K950): its width and
-    /// colour, where the theme states `QDialog` and the tools area's line
-    /// (`window.tools_area_placement` `QtMainWindow`).
-    top_line: Option<(f32, Color)>,
+    /// `QMainWindow` its tools area's (kde-more.md K950): the placement,
+    /// its width and colour, where the theme states `QDialog` and the tools
+    /// area's line (`window.tools_area_placement` `QtMainWindow`).
+    top_line: Option<(native_theme::ToolsAreaPlacement, f32, Color)>,
 }
 
 impl DialogLook {
@@ -349,8 +349,8 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// `QDialog` and the tools area's line (`window.tools_area_placement`
 /// `QtMainWindow`), the panel draws that line on its row 0 under its parts,
 /// as Qt's `QDialog` does (kde-more.md K950), on the device rows a
-/// [`super::MainWindow`] with no bars draws it on, which K950 did not
-/// measure above scale 1; on a panel with rounded corners, which a Qt
+/// [`super::MainWindow`] with no bars draws it on (K950 measured the
+/// dialog's at 1 and 2: rows 0 and 1 at 2); on a panel with rounded corners, which a Qt
 /// `QDialog` does not have, only between its top corners' arcs.
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
@@ -1595,8 +1595,9 @@ where
                         width: bounds.width - left.max(0.0) - right.max(0.0),
                         ..bounds
                     };
-                    if let Some((width, color)) = self.look.top_line
-                        && let Some(line) = super::main_window::line_at(bounds, 0.0, width)
+                    if let Some((placement, width, color)) = self.look.top_line
+                        && let Some(line) =
+                            super::main_window::tools_line_at(bounds, placement, None, width)
                         && let Some(line) = line.intersection(&straight)
                     {
                         fill(renderer, line, color);

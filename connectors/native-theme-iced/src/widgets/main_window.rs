@@ -66,7 +66,10 @@ fn tools_look(r: &ResolvedTheme) -> Mapped<Option<ToolsLook>> {
 /// height and the top tool bars' summed: the lowest tool bar's last row,
 /// or with the menu bar alone the row under it, which an opaque content
 /// covers; with neither, no block and the line on row 0. Above scale 1 the
-/// line covers the device rows of K721's rule R (at 2, rows 2F − 1 and 2F)
+/// line covers the device rows of K721's rule R (at 2, rows 2F − 1 and 2F),
+/// on row 0 device row 0 alone at 1.25 and 1.5 and rows 0 and 1 at 2
+/// ([`ToolsAreaPlacement::line_device_rows`], K950, K1016), at another
+/// scale above 1, not measured, rule R's,
 /// and the block the device rows to 2F + 1. Below scale 1, which K950 did
 /// not measure, the line is on the logical row F as iced places a quad;
 /// bars of heights not whole, and the block's end at a scale above 1 not
@@ -164,8 +167,34 @@ where
 /// # Errors
 ///
 /// [`Unmapped`] as [`MainWindow::new`].
-pub(super) fn tools_line(r: &ResolvedTheme) -> Mapped<Option<(f32, Color)>> {
-    Ok(tools_look(r)?.and_then(|look| look.line))
+pub(super) fn tools_line(r: &ResolvedTheme) -> Mapped<Option<(ToolsAreaPlacement, f32, Color)>> {
+    Ok(tools_look(r)?.and_then(|look| {
+        look.line
+            .map(|(width, color)| (look.placement, width, color))
+    }))
+}
+
+/// The tools area's line `width` wide of a window at `bounds`, on the row
+/// `foot` ([`ToolsAreaPlacement::foot_row`]; `None`: row 0), as
+/// `placement` lays it: a line 1 wide on the device rows
+/// [`ToolsAreaPlacement::line_device_rows`] gives at the scales it was
+/// measured at (K950, K1016), else as [`line_at`] lays it.
+pub(super) fn tools_line_at(
+    bounds: Rectangle,
+    placement: ToolsAreaPlacement,
+    foot: Option<f32>,
+    width: f32,
+) -> Option<Rectangle> {
+    let scale = crate::scale::current();
+    match placement.line_device_rows(foot, scale) {
+        Some([first, last]) if width == 1.0 => Some(Rectangle {
+            x: bounds.x,
+            y: bounds.y + first / scale,
+            width: bounds.width,
+            height: (last - first + 1.0) / scale,
+        }),
+        _ => line_at(bounds, foot.unwrap_or(NO_BARS_ROW), width),
+    }
 }
 
 /// The line `width` wide on the logical row `row` of a window at `bounds`:
@@ -261,7 +290,7 @@ where
             if at == content
                 && let Some((look, foot)) = tools
                 && let Some((width, color)) = look.line
-                && let Some(line) = line_at(bounds, foot.unwrap_or(NO_BARS_ROW), width)
+                && let Some(line) = tools_line_at(bounds, look.placement, foot, width)
             {
                 renderer.fill_quad(plain(line), crate::opacity::ink(color));
             }

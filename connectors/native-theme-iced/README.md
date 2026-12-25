@@ -753,7 +753,9 @@ let controls: Column<'_, Message> = column![
   to F under the bars and its bottom line on row F over them, F the lowest
   tool bar's last row, or the row under the menu bar alone (which an opaque
   content covers), or row 0 with neither; above scale 1 on rule R's device
-  rows (at 2, under a menu bar 30 high, rows 59 and 60). kde-breeze's tool
+  rows (at 2, under a menu bar 30 high, rows 59 and 60); on row 0 device
+  rows 0 and 1 at 2 and row 0 alone at 1.25 and 1.5 (K950, K1016), at
+  another scale above 1, not measured, rule R's. kde-breeze's tool
   bar and menu bar draw no line of their own, so a tool bar outside the
   window's top shows none. Elsewhere it is a column of its parts. Under
   that placement a `widgets::Dialog` whose theme states
