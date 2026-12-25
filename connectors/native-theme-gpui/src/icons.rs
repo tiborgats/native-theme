@@ -1740,6 +1740,45 @@ impl WindowIcon {
         let data = window_icon_fallback(set, icon_theme, side)?;
         Self::new(r, &data)
     }
+
+    /// The application's icon as a theme icon, `name` from `icon_theme`
+    /// (the system's where `None`) at the box's size, under the freedesktop
+    /// set alone, as a window manager draws a window whose icon is a theme
+    /// icon. Where `r` states the icon's colour,
+    /// `window.caption_icon(WindowIcon).color`, it is written as the
+    /// `ColorScheme-Text` colour of the icon's `current-color-scheme` style
+    /// sheet, where the icon theme follows the colour scheme
+    /// ([`FreedesktopLoader::scheme_colors`]), so a monochrome theme icon,
+    /// one ink as Breeze's action icons, is drawn in it: kde-breeze states
+    /// the Header set's text colour, its Inactive group's in an inactive
+    /// window (kde-more.md K970), so the inactive bar takes one made from the
+    /// theme resolved for an inactive window (`ThemeContext::window_active`
+    /// false). A colour icon, an icon with no such sheet, one from an icon
+    /// theme that does not follow the colour scheme, and any icon where `r`
+    /// states no colour keep their own colours (K953).
+    ///
+    /// `None` under any other set, where `r` places no icon or leaves its box
+    /// or size unstated, or where the icon theme has no such icon.
+    #[must_use]
+    pub fn named(
+        r: &native_theme::ResolvedTheme,
+        set: IconSet,
+        name: &str,
+        icon_theme: Option<&str>,
+    ) -> Option<Self> {
+        use native_theme::{CaptionButtonKind, IconStated, WidgetState};
+        let place = window_icon_place(r).ok()??;
+        let side = place.box_size[0].max(place.box_size[1]);
+        let icon = r
+            .window
+            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let ink = icon
+            .stated
+            .contains(IconStated::COLOR)
+            .then_some(icon.color);
+        let data = window_icon_named(set, name, icon_theme, side, ink)?;
+        Self::new(r, &data)
+    }
 }
 
 /// Where `r` places the window's icon ([`window_icon_leads`]): the box's
@@ -1900,6 +1939,34 @@ fn window_icon_fallback(set: IconSet, icon_theme: Option<&str>, size: f32) -> Op
     }
     #[cfg(not(target_os = "linux"))]
     let _ = (set, icon_theme, size);
+    None
+}
+
+/// [`WindowIcon::named`]'s icon data: `name` at `size` from `icon_theme`,
+/// under the freedesktop set alone, `ink` written as its style sheet's
+/// `ColorScheme-Text` where given.
+fn window_icon_named(
+    set: IconSet,
+    name: &str,
+    icon_theme: Option<&str>,
+    size: f32,
+    ink: Option<native_theme::Color>,
+) -> Option<IconData> {
+    #[cfg(target_os = "linux")]
+    if set == IconSet::Freedesktop {
+        let mut loader = FreedesktopLoader::new(name).size(raster_size(size)?);
+        if let Some(ink) = ink {
+            let mut colors = IconColors::default();
+            colors.text = Some(ink);
+            loader = loader.scheme_colors(colors);
+        }
+        if let Some(theme) = icon_theme {
+            loader = loader.theme(theme);
+        }
+        return loader.load();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (set, name, icon_theme, size, ink);
     None
 }
 
@@ -3002,6 +3069,101 @@ mod tests {
         Ok(())
     }
 
+    /// A monochrome theme icon in Breeze's form: its one ink the
+    /// `ColorScheme-Text` class of its `current-color-scheme` sheet, the
+    /// light Breeze icon's #232629.
+    #[cfg(all(
+        target_os = "linux",
+        feature = "system-icons",
+        feature = "svg-rasterize"
+    ))]
+    const MONOCHROME_EDIT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 2h12v12H2z"/></svg>"##;
+
+    /// kde-more.md K970: under kde-breeze a monochrome theme icon in the
+    /// title bar is drawn in `window.caption_icon(WindowIcon).color`, the
+    /// Header set's text, #fcfcfc in the dark scheme, the file's #232629
+    /// gone; from an icon theme that does not follow the colour scheme it
+    /// keeps its own ink; under adwaita, which places no icon, there is
+    /// none. The themes are fixtures in a child process
+    /// ([`crate::icon_fixture`]).
+    #[cfg(all(
+        target_os = "linux",
+        feature = "system-icons",
+        feature = "svg-rasterize"
+    ))]
+    #[test]
+    fn a_monochrome_theme_icon_takes_the_caption_icons_colour()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::tests::a_monochrome_theme_icon_takes_the_caption_icons_colour";
+        if crate::icon_fixture::in_child() {
+            use native_theme::{CaptionButtonKind, Preset, Theme, ThemeContext, WidgetState};
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+            let ink = r
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE)
+                .color;
+            let [red, green, blue, _] = ink.to_srgb8();
+            assert_eq!([red, green, blue], [0xfc, 0xfc, 0xfc], "K970: dark");
+            let size = window_icon_place(&r)
+                .ok()
+                .flatten()
+                .map(|place| place.size)
+                .ok_or("kde-breeze places no icon")?;
+            let drawn = |theme: &str| {
+                WindowIcon::named(&r, IconSet::Freedesktop, "document-edit", Some(theme))
+                    .map(|icon| icon.source)
+            };
+            let as_drawn = |svg: String| {
+                to_image_source(
+                    &IconData::Svg(Cow::Owned(svg.into_bytes())),
+                    None,
+                    raster_size(size),
+                )
+            };
+            let inked =
+                MONOCHROME_EDIT.replace("#232629", &format!("#{red:02x}{green:02x}{blue:02x}"));
+            let followed = drawn("follows").ok_or("no icon from the theme that follows")?;
+            let expected = as_drawn(inked).ok_or("the inked icon does not rasterize")?;
+            assert!(
+                rendered(followed).as_bytes(0) == rendered(expected).as_bytes(0),
+                "the icon is not drawn in the caption icon's colour"
+            );
+            let own = drawn("own").ok_or("no icon from the theme that keeps its ink")?;
+            let as_is =
+                as_drawn(MONOCHROME_EDIT.to_string()).ok_or("the icon does not rasterize")?;
+            assert!(
+                rendered(own).as_bytes(0) == rendered(as_is).as_bytes(0),
+                "an icon theme that does not follow the scheme keeps the icon's ink"
+            );
+            let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
+            assert!(
+                WindowIcon::named(
+                    &adwaita,
+                    IconSet::Freedesktop,
+                    "document-edit",
+                    Some("follows")
+                )
+                .is_none(),
+                "adwaita places no icon"
+            );
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("follows"), |icons| {
+            crate::icon_fixture::write_scalable_theme(
+                icons,
+                "follows",
+                &[("document-edit", MONOCHROME_EDIT)],
+            )?;
+            crate::icon_fixture::follow_color_scheme(icons, "follows")?;
+            crate::icon_fixture::write_scalable_theme(
+                icons,
+                "own",
+                &[("document-edit", MONOCHROME_EDIT)],
+            )
+        })?;
+        Ok(())
+    }
+
     /// A freedesktop theme's sprite-sheet indicator keeps the colour its own
     /// stylesheet gives `currentColor` (Breeze's `process-working`, under
     /// `.ColorScheme-Text { color:#232629 }`), and one whose `currentColor`
@@ -3842,7 +4004,10 @@ mod tests {
             .window
             .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
         let place = window_icon_place_of(&part, &icon, false).expect("kde-breeze states both");
-        assert_eq!((place.box_size, place.size), ([24.0, 24.0], 24.0));
+        // kde-more.md K952, as corrected 2026-12-25: the 20 box, the icon at
+        // 20, 4 from the top and the leading side (K972).
+        assert_eq!((place.box_size, place.size), ([20.0, 20.0], 20.0));
+        assert_eq!((place.margin.top, place.margin.left), (4.0, 4.0));
         let mut sizeless = icon.clone();
         sizeless.stated = native_theme::IconStated::default();
         let home = |placed: crate::Mapped<WindowIconPlace>| placed.err().map(|u| u.home());

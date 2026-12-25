@@ -293,9 +293,12 @@ Where the theme places the window's icon in the title bar (kde-breeze's
 `window.window_icon_rule`, KWin's Breeze decoration), `icons::window_icon`
 gives the element to put first in `widgets::TitleBar` (last from right to left in the
 title bar's direction, `ThemeContext::title_bar_direction`), from the application's icon
-converted once with `icons::WindowIcon::new`, or the rule's own for a window
+converted once with `icons::WindowIcon::new`, from its theme icon with
+`WindowIcon::named` (a monochrome one drawn in `window.caption_icon(WindowIcon).color`,
+the inactive window's from the theme resolved for one), or the rule's own for a window
 with none, `WindowIcon::fallback` (`wayland`, under the freedesktop set
-alone); `geometry::title_bar` then states no leading padding. Where the theme
+alone); `geometry::title_bar` then states no leading padding, and gives the bar
+`window.title_bar(normal).min_size[1]` as its height where the theme states it. Where the theme
 states `window.tools_area_placement` (Qt's `QMainWindow`), the application
 draws `window.tools_area` behind and under its top bars: the showcase's
 `chrome::tools_area` shows how.

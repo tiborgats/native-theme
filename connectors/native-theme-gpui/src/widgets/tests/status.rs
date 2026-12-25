@@ -2400,9 +2400,10 @@ fn a_tag_without_a_handler_is_no_button(cx: &mut TestAppContext) {
 
 /// §16.7 (core round 69, K972): a kde-breeze title bar lays the window's
 /// icon out in the title bar's direction, `title_bar_direction`. Left to
-/// right the 24 box stands at (6, 6) to (29, 29); with `direction` Rtl at
-/// x w − 30 to w − 7, rows 6 to 29, a 64 px pixmap scaled to the box, as
-/// KWin in a right-to-left locale draws it; with `direction` Rtl and
+/// right the 20 box stands at (4, 4) to (23, 23); with `direction` Rtl at
+/// x w − 24 to w − 5, rows 4 to 23, a 64 px pixmap scaled to the box, as
+/// KWin in a right-to-left locale draws it (kde-more.md K952, K972, as
+/// corrected 2026-12-25: x 616..635 of 640); with `direction` Rtl and
 /// `decoration_direction` Ltr as left to right. gpui-component's window
 /// controls are left out: they follow the platform's button layout, which
 /// the connector cannot set (`window_icon`), and the test scene gives no
@@ -2469,13 +2470,18 @@ fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
         let frame = bounds(cx, "native-window-icon");
         let image = bounds(cx, "native-window-icon-image");
         let x = f32::from(frame.left() - bar.left());
-        let want_x = if rtl { 640. - 30. } else { 6. };
+        let want_x = if rtl { 640. - 24. } else { 4. };
         assert_eq!(
             (x, f32::from(frame.top() - bar.top())),
-            (want_x, 6.),
+            (want_x, 4.),
             "{context:?}: the box's corner"
         );
-        assert_eq!(frame.size, gpui::size(px(24.), px(24.)), "{context:?}");
+        assert_eq!(frame.size, gpui::size(px(20.), px(20.)), "{context:?}");
+        assert_eq!(
+            bar.size.height,
+            px(28.),
+            "{context:?}: K914, the bar 28 high"
+        );
         assert_eq!(image, frame, "{context:?}: the 64 px pixmap fills the box");
     }
 }

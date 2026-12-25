@@ -590,7 +590,7 @@ pub(crate) fn status_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::title_bar`].
 pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::coloured_text(
-        crate::icons::title_bar_lead(r),
+        title_bar_frame(r)?,
         &font(&r.window.title(normal_window()), "window.title(normal)")?,
         line_height(r),
     ))
@@ -1471,6 +1471,28 @@ fn button_body_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
             "button.body(NONE).margin.left",
         ],
     )
+}
+
+/// [`title_bar`]'s refinement before its font: the window icon's lead
+/// ([`crate::icons::title_bar_lead`]), and the bar's height,
+/// `window.title_bar(normal).min_size[1]` (`WindowChrome::title_bar_height`),
+/// where the theme states it, in place of gpui-component's
+/// `TITLE_BAR_HEIGHT`, which its bar sets before the caller's refinement
+/// (`title_bar.rs`, `RenderOnce for TitleBar`); unstated, gpui-component's
+/// own. kde-breeze states 28, a maximized window's too (kde-more.md K914,
+/// K988, K1036, K1050).
+///
+/// # Errors
+///
+/// [`Unmapped`] where the stated height is not a finite length of 0 or
+/// more.
+fn title_bar_frame(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let bar = crate::icons::title_bar_lead(r);
+    match r.window.title_bar_height(normal_window()) {
+        Some(height) if height.is_finite() && height >= 0.0 => Ok(bar.h(px(height))),
+        Some(_) => Err(Unmapped("window.title_bar(normal).min_size[1]")),
+        None => Ok(bar),
+    }
 }
 
 #[cfg(test)]

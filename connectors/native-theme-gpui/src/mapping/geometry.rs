@@ -754,8 +754,13 @@ builders! {
     /// the platform's disabled text colour from [`combo_box_fill`] instead.
     combobox -> StyleRefinement;
     /// `TitleBar` (`src/title_bar.rs:500` → `:525`): the normal window's
-    /// title font, `window.title(normal)`, its colour included; the height
-    /// has no theme field.
+    /// title font, `window.title(normal)`, its colour included; the bar's
+    /// height, `window.title_bar(normal).min_size[1]`, where the theme states
+    /// it (kde-breeze 28, kde-more.md K914, K1036), in place of upstream's
+    /// `TITLE_BAR_HEIGHT`, which it sets before it refines (`:500`), and
+    /// upstream's own where it states none. The refinement has no window
+    /// state: every preset that states the height states the same for a
+    /// maximized window (kde-breeze, K988, K1050).
     ///
     /// Upstream labels the bar with `foreground` before it refines (`:522-525`), so the
     /// carried colour displaces it, and the window controls, which inherit the bar's text
