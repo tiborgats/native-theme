@@ -1857,12 +1857,13 @@ fn the_header_goes_on_beyond_its_last_section() -> TestResult {
                 .iter()
                 .find(|s| s.fill == line.color && s.rect.left() >= title.right())
                 .ok_or(format!("{case}: no line beyond the last title"))?;
-            assert_eq!(under.rect.height(), line.width, "{case}");
-            assert_eq!(under.rect.right(), right, "{case}");
-            assert_eq!(under.rect.bottom(), drawn.rect.bottom(), "{case}");
+            // on the one device row rule R gives the header's line row at 1 (K721), to the
+            // device column the rest's end rounds to (CHILD, K409)
+            assert_eq!(under.rect.height(), 1.0, "{case}");
+            assert!((under.rect.right() - right).abs() <= 0.5, "{case}");
             assert_eq!(
                 under.rect.top(),
-                title.bottom(),
+                title.bottom().floor(),
                 "{case}: on the header's line"
             );
         }
@@ -2390,14 +2391,25 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
 }
 
 /// The line under the header lies over a highlighted title's own fill, as kde-breeze states its
-/// line inside the section's box (kde-more.md K218): under a hovered title the line's pixels
-/// are on `list.header(HOVER)`'s fill, at rest on the header's, and the fill ends with the line.
+/// line inside the section's box (kde-more.md K218), and is laid as Breeze's Qt lays it: under
+/// a hovered title opaque by Qt's 8-bit composite over `list.header(HOVER)`'s fill, #b2c5ce
+/// light and #566a76 dark (K152), at rest in its stated colour, on one device row at 1 (rule R,
+/// K721); and the fill ends with the line.
 #[test]
 fn the_line_under_a_highlighted_title_lies_over_its_fill() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    for (scheme, context) in [
-        (egui::Theme::Light, ThemeContext::light()),
-        (egui::Theme::Dark, ThemeContext::dark()),
+    // K152: the header's line over a hovered section's fill, as Breeze's Qt composites it
+    for (scheme, context, over) in [
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            egui::Color32::from_rgb(0xb2, 0xc5, 0xce),
+        ),
+        (
+            egui::Theme::Dark,
+            ThemeContext::dark(),
+            egui::Color32::from_rgb(0x56, 0x6a, 0x76),
+        ),
     ] {
         let r = theme.resolve(&context);
         let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
@@ -2409,30 +2421,142 @@ fn the_line_under_a_highlighted_title_lies_over_its_fill() -> TestResult {
         let mut look = None;
         let _ = pass(&ctx, idle(), |ui| {
             ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
-                let table = ui.visuals().table;
-                look = Some((table.header_fill, table.header_stroke.width));
+                look = Some(ui.visuals().table.header_stroke);
             });
         });
-        let (header, line) = look.ok_or("the list scope")?;
-        assert!(line > 0.0, "{scheme:?}: a line under the header");
+        let line = look.ok_or("the list scope")?;
+        assert!(line.width > 0.0, "{scheme:?}: a line under the header");
         let (_, d) = drawn_at(&ctx, idle(), true, None);
         let name = d.titles.first().ok_or("a title")?.rect;
-        let on_line = egui::pos2(name.center().x, name.bottom() + 0.5 * line);
-        let below = egui::pos2(name.center().x, name.bottom() + line + 0.5);
+        // the line's one device row at 1 (rule R, K721)
+        let on_line = egui::pos2(name.center().x, name.bottom().floor() + 0.5);
+        let below = egui::pos2(name.center().x, name.bottom() + line.width + 0.5);
         let (out, _) = drawn_at(&ctx, idle(), true, None);
-        assert_eq!(top_at(&out, on_line), Some(header), "{scheme:?}: at rest");
+        assert_eq!(
+            top_at(&out, on_line),
+            Some(line.color),
+            "{scheme:?}: at rest"
+        );
         let hover = egui::RawInput {
             events: vec![egui::Event::PointerMoved(name.center())],
             focused: true,
             ..Default::default()
         };
         let (out, _) = drawn_at(&ctx, hover, true, None);
-        assert_eq!(top_at(&out, on_line), Some(hovered), "{scheme:?}: hovered");
+        assert_eq!(top_at(&out, on_line), Some(over), "{scheme:?}: hovered");
         assert_ne!(
             top_at(&out, below),
             Some(hovered),
             "{scheme:?}: below the line"
         );
+    }
+    Ok(())
+}
+
+/// The line between two titles lies in the title before it, so it takes that title's state and
+/// lies over its fill (K152, K458; report-egui-AB's separator finding): with the first title
+/// hovered, the line at its right edge is `list.header_separator(HOVER)` laid opaque by Qt's
+/// 8-bit composite over the hovered section's fill over the header's; with the second hovered,
+/// the separator at rest, in its stated colour.
+#[test]
+fn the_line_between_two_titles_takes_the_title_befores_state() -> TestResult {
+    use native_theme_egui::native_theme::{Paint, qt_raster_composite, qt_raster_source8};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let part = |state| r.list.header_separator(q(state, false));
+    let between = reads::fill_of(&part(S::NONE), "test")?.ok_or("the separator's fill")?;
+    let Paint::Solid(stated) = part(S::HOVER).fill else {
+        return Err("the hovered separator's one colour".into());
+    };
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")?
+        .ok_or("a hovered section's fill")?;
+    let ctx = installed_still(&theme);
+    let mut header = None;
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+            header = Some(ui.visuals().table.header_fill);
+        });
+    });
+    let ground = header.ok_or("the list scope")?.blend(hovered);
+    let source = qt_raster_source8(stated, 1.0).ok_or("the separator's source")?;
+    let [red, green, blue] =
+        qt_raster_composite([ground.r(), ground.g(), ground.b()], source, &[255])
+            .ok_or("the composited pixel")?;
+    let over = egui::Color32::from_rgb(red, green, blue);
+    let (_, d) = drawn_at(&ctx, idle(), true, None);
+    let name = d.titles.first().ok_or("the first title")?.rect;
+    let size = d.titles.get(1).ok_or("the second title")?.rect;
+    let lines = |out: &egui::FullOutput| -> Vec<egui::Color32> {
+        rects(out)
+            .iter()
+            .filter(|s| {
+                (s.rect.right() - size.left()).abs() < 1.0
+                    && s.rect.width() <= 1.0
+                    && s.rect.height() > 2.0
+            })
+            .map(|s| s.fill)
+            .collect()
+    };
+    let hover = |at: egui::Pos2| egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        focused: true,
+        ..Default::default()
+    };
+    let (out, _) = drawn_at(&ctx, hover(name.center()), true, None);
+    assert_eq!(lines(&out), vec![over], "the first title hovered");
+    let (out, _) = drawn_at(&ctx, hover(size.center()), true, None);
+    assert_eq!(lines(&out), vec![between], "the second title hovered");
+    Ok(())
+}
+
+/// Rule R (kde-more.md K721): above scale 1 a header's line at the logical column or row c covers
+/// the device pixels whose middle lies in (s (c − 1/2), s (c + 1/2)]: the line between the two
+/// titles at the first's last column, and the line under the titles at the header's last row,
+/// at 1.25, 1.5, 2 and 3 (at 2 half a pixel left of and above egui's place).
+#[test]
+fn above_one_the_headers_lines_are_on_rule_rs_device_pixels() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("the separator's fill")?;
+    let rule = |s: f64, c: f64| {
+        (
+            (s * (c - 0.5) - 0.5).floor() + 1.0,
+            (s * (c + 0.5) - 0.5).floor() + 1.0,
+        )
+    };
+    assert_eq!(rule(2.0, 10.0), (19.0, 21.0), "K721 at 2");
+    assert_eq!(rule(4.0, 10.0), (38.0, 42.0), "K721 at 4: [4x - 2, 4x + 2)");
+    for s in [1.25_f32, 1.5, 2.0, 3.0] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(s);
+        let mut line = None;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                line = Some(ui.visuals().table.header_stroke.color);
+            });
+        });
+        let line = line.ok_or("the list scope")?;
+        let stated = s.to_string().parse::<f64>()?;
+        let device = |v: f32| (f64::from(v) * stated).round();
+        let (out, d) = drawn_at(&ctx, idle(), true, None);
+        let name = d.titles.first().ok_or("the first title")?.rect;
+        let size = d.titles.get(1).ok_or("the second title")?.rect;
+        let all = rects(&out);
+        let columns: Vec<(f64, f64)> = all
+            .iter()
+            .filter(|d| d.fill == between && d.rect.height() > 2.0)
+            .map(|d| (device(d.rect.left()), device(d.rect.right())))
+            .collect();
+        let c = f64::from(size.left()) - 1.0;
+        assert!(columns.contains(&rule(stated, c)), "{s}: {columns:?}");
+        let rows: Vec<(f64, f64)> = all
+            .iter()
+            .filter(|d| d.fill == line && d.rect.width() > 10.0)
+            .map(|d| (device(d.rect.top()), device(d.rect.bottom())))
+            .collect();
+        let b = f64::from(name.bottom());
+        assert!(rows.contains(&rule(stated, b)), "{s}: {rows:?}");
     }
     Ok(())
 }
