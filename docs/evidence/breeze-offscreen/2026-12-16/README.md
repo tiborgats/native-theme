@@ -40,6 +40,14 @@ A state is written in letters: `H` hovered, `P` pressed, `F` focused, `V` focus 
 `S` selected, `D` disabled, `U` in an unfocused view, `W` hovered within. The looks are the colours
 measured on settled pictures, but for the scroll bar's partly covered pixels, which are computed.
 
+A tab's focus line is listed as kde-more.md K1009 measured it on the desktop (probe Q45): the bar
+draws the selected tab's line for every focus, not only one a key moved, so the looks of `FS` and
+`FHS` are the line's, as `FSV`'s and `FHSV`'s, and those of `S` and `HS` are without it. The line's
+states are listed for a fade on `F` as well as on `V`: on these runs `F` and `V` change together,
+and the analysis explains as many readings of every tab line with the line keyed to `F` and faded
+on `F` as `bar.txt` counts (re-run 2026-12-25, `series_export.py`'s note). A connector looks each
+state up as it stands.
+
 ## The criterion
 
 Breeze's animation timer runs apart from the frames, so a reading is not expected at its exact ms. It
