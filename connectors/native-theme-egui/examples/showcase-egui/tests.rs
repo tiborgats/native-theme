@@ -765,6 +765,39 @@ fn the_column_count_holds_the_segmented_control() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The layout dump writes each Basic column's edges on the pixels egui paints them on, both
+/// rounded the same way: the left edge and the right one on whole device pixels, under the
+/// three Linux platform presets, whose columns have fractional widths (adwaita's 176.6 and
+/// material-3's 222.5, the parity group's reason in `docs/showcase-exceptions.toml`), so a
+/// rounded left edge with the unrounded width ends between two pixels.
+#[test]
+fn the_basic_columns_are_dumped_on_whole_pixels() {
+    let mut faults = Vec::new();
+    for preset in ["kde-breeze", "adwaita", "material-3"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let pixels = harness.ctx.pixels_per_point();
+        let whole = |x: f32| ((x * pixels).round() - x * pixels).abs() < 0.001;
+        let places = harness.state().registry.places();
+        let columns: Vec<(&String, &egui::Rect)> = places
+            .iter()
+            .filter(|(id, _)| id.starts_with("basic.column_"))
+            .collect();
+        if columns.is_empty() {
+            faults.push(format!("{preset}: no columns"));
+        }
+        for (id, column) in columns {
+            if !whole(column.left()) || !whole(column.right()) {
+                faults.push(format!(
+                    "{preset}: {id} from {} to {}, not on whole pixels",
+                    column.left(),
+                    column.right()
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// Each of the Basic page's arrangements, five columns to one, as the gpui and iced pages',
 /// holds every group once, a column's groups in reading order (item 15(1) of the round 2-3
 /// review: two and one columns where three do not hold the page's widest control).

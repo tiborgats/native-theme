@@ -27,9 +27,6 @@ use year_box::YearBox;
 
 /// The months of a year.
 const MONTHS: usize = 12;
-/// The room between the buttons that go back, the month and the year, and the buttons that go on,
-/// in logical pixels (kde-more.md K187: 6 between the groups).
-const GROUP_GAP: f32 = 6.0;
 
 /// The names a [`DatePickerButton`]'s calendar gives its controls, which a screen reader hears
 /// and a tooltip shows; English by default. A later version may name more of them, so start from
@@ -90,11 +87,16 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   buttons and no year's. The month opens a menu of the months, the year a field in a menu's
 ///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
 ///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
-/// - *The days:* the names in bold, the free days' in `calendar.holiday`, as the Sundays of the
-///   month; the chosen day and the one under the pointer on `list.highlight`,
+/// - *The days:* the free days' names in `calendar.holiday`, as the Sundays of the month; the
+///   chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
-///   a half up; today in bold in the visited link's colour; a
-///   day of another month in `list.item_label(DISABLED)`'s colour. One that cannot be chosen
+///   a half up; today in the visited link's colour; a
+///   day of another month in `list.item_label(DISABLED)`'s colour. Where the theme states
+///   `calendar.table_placement`, its table: six week rows, a month whose first day is the
+///   first column's starting in the second, the names and today at its weights, its line under
+///   the names and its gap between the groups above; under none, egui_extras' picker's: the
+///   weeks the month spans, the names and today at the label's weight and the line egui_extras
+///   draws under a table's header. One that cannot be chosen
 ///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
 ///   fill it has none, and the text of another month's day.
@@ -559,7 +561,10 @@ impl Parts<'_, '_> {
             keys: self.kdate_picker(),
         };
         let mut taken = None;
-        let window = state.around.map(|around| around + self.look.height());
+        let window = state
+            .around
+            .zip(self.look.height())
+            .map(|(around, table)| around + table);
         let top = ui.cursor().top();
         let act = grid::show(ui, grid, &self.look, &month, (width, window));
         state.table = ui.cursor().top() - top;
@@ -691,7 +696,13 @@ impl Parts<'_, '_> {
         let labels = &self.picker.labels;
         let taken = state.widths.navigation;
         let mut to = None;
-        let mut sum = GROUP_GAP + GROUP_GAP;
+        // the room between the groups where the theme states the table's placement
+        // (`DateTablePlacement::group_gap`, kde-more.md K187), else none of the crate's
+        let gap = self.look.group_gap();
+        let mut sum = match gap {
+            Some(gap) => gap + gap,
+            None => 0.0,
+        };
         self.row(ui, width, |ui| {
             ui.add_space((0.5 * (width - taken)).max(0.0));
             // each button measured by the box it takes, its margin round its frame
@@ -706,11 +717,15 @@ impl Parts<'_, '_> {
             };
             step(ui, Step::YearBack, &labels.previous_year);
             step(ui, Step::MonthBack, &labels.previous_month);
-            ui.add_space(GROUP_GAP);
+            if let Some(gap) = gap {
+                ui.add_space(gap);
+            }
             let months = ui.scope(|ui| self.months(ui, date, state));
             let (chosen, drop) = months.inner;
             let years = ui.scope(|ui| self.years(ui, date, drop, state));
-            ui.add_space(GROUP_GAP);
+            if let Some(gap) = gap {
+                ui.add_space(gap);
+            }
             step(ui, Step::MonthOn, &labels.next_month);
             step(ui, Step::YearOn, &labels.next_year);
             sum += months.response.rect.width() + years.response.rect.width();

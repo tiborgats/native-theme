@@ -19,14 +19,16 @@ use crate::{reads, scope, text};
 pub(super) const COLUMNS: usize = 7;
 /// A week in days.
 pub(super) const WEEK: i64 = COLUMNS as i64;
-/// The grid's rows of days, the weeks that hold any month and a day before it (kde-more.md
-/// K487: seven rows, the names' and six weeks).
-pub(super) const WEEKS: usize = 6;
-/// The weight of a bold face (CSS Fonts 4, `font-weight: bold`).
-const BOLD: u16 = 700;
-/// The pen of the line under the names, in logical pixels, which a cell's contents leave free at
-/// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
-const PEN: f32 = 1.0;
+/// The rows of `KDateTable`, the names' and the weeks', as a float.
+fn kde_rows() -> f64 {
+    f64::from(DateTablePlacement::KDateTable.rows())
+}
+
+/// The pen of `KDateTable`'s cells and of the line under its names, in logical pixels.
+fn kde_pen() -> f64 {
+    f64::from(DateTablePlacement::KDateTable.names_line_width())
+}
+
 /// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high,
 /// in a popup `window` high where its table is at its own height, as Qt lays `KDateTable` (probe
 /// Q4, K484 to K487, 264 runs at 22 scales and six fonts): the table's own height is its
@@ -41,7 +43,7 @@ pub(crate) fn row_height(scale: f64, row: f32, window: f64) -> f64 {
     if scale >= 1.0 {
         return f64::from(row);
     }
-    let rows = (WEEKS + 1) as f64;
+    let rows = kde_rows();
     let device = (scale * window).round();
     let laid = (device / scale).round();
     (rows * f64::from(row) + laid - window) / rows
@@ -140,7 +142,7 @@ pub(crate) fn names_below_one(
     rtl: bool,
 ) -> Vec<Layer> {
     let (places, cell) = cells(width, rtl);
-    let rows = (WEEKS + 1) as f64;
+    let (rows, pen) = (kde_rows(), kde_pen());
     let (Some((first, end)), Some((top_row, bottom_end))) = (
         device_span_at(left, width, scale),
         device_span_at(top, rows * height, scale),
@@ -149,7 +151,7 @@ pub(crate) fn names_below_one(
     };
     let last = end - 1.0;
     let upper = scale * top;
-    let lower = scale.mul_add(height - f64::from(PEN), upper);
+    let lower = scale.mul_add(height - pen, upper);
     let table = DevicePixels::new(
         first as i64,
         top_row as i64,
@@ -172,8 +174,8 @@ pub(crate) fn names_below_one(
     };
     for place in places {
         let near = scale * (left + place);
-        let far = scale.mul_add(cell - f64::from(PEN), near);
-        let size = [cell - f64::from(PEN), height - f64::from(PEN)];
+        let far = scale.mul_add(cell - pen, near);
+        let size = [cell - pen, height - pen];
         let painted = qt_aliased_rect(scale, [near, upper], size, true, Some(table), None);
         match painted {
             Some(painted) => {
@@ -279,19 +281,38 @@ pub(super) fn in_year(date: Date, year: i16) -> Option<Date> {
     date.checked_add(span).ok()
 }
 
-/// The dates of the grid that shows `date`'s month, row by row, the first column `first`:
-/// the month starts in the first row, in the second where its first day is the first column's
-/// (as KDE's day table is taken to lay them, not measured: a `[measure 0.8.3]` entry in
-/// `docs/todo.md`, the connectors' source citations); `None` where jiff holds no such date.
-pub(super) fn dates(date: Date, first: Weekday) -> Vec<Option<Date>> {
+/// The dates of the grid that shows `date`'s month, row by row, the first column `first`;
+/// `None` where jiff holds no such date. Under `table`, its week rows, the month starting in
+/// the first row, in the second where its first day is the first column's
+/// (`DateTablePlacement::KDateTable`: kde-more.md K926); under no placement egui_extras' own,
+/// the weeks from the one of the month's first day to the one of its last
+/// (egui_extras-0.38.0 `src/datepicker/mod.rs`, `month_data`), from `first` in place of its
+/// Monday.
+pub(super) fn dates(
+    date: Date,
+    first: Weekday,
+    table: Option<DateTablePlacement>,
+) -> Vec<Option<Date>> {
     let start = date.first_of_month();
-    let before = match i64::from(start.weekday().since(first)) {
-        0 => WEEK,
-        days => days,
+    let since = i64::from(start.weekday().since(first));
+    let (before, weeks) = match table {
+        Some(table) => {
+            let before = if since == 0 { WEEK } else { since };
+            (before, i64::from(table.rows().saturating_sub(1)))
+        }
+        None => {
+            let cells = since
+                .saturating_add(i64::from(start.days_in_month()))
+                .saturating_add(WEEK.saturating_sub(1));
+            let Some(weeks) = cells.checked_div(WEEK) else {
+                return Vec::new();
+            };
+            (since, weeks)
+        }
     };
     let mut offset = before.saturating_neg();
-    let mut out = Vec::with_capacity(COLUMNS.saturating_mul(WEEKS));
-    for _ in 0..COLUMNS.saturating_mul(WEEKS) {
+    let mut out = Vec::new();
+    for _ in 0..weeks.saturating_mul(WEEK) {
         out.push(days_on(start, offset));
         offset = offset.saturating_add(1);
     }
@@ -345,11 +366,22 @@ impl Letters {
         text::line(ui, self.rich(words), f32::INFINITY).size()
     }
 
-    /// `words` centred in the cell `cell` less [`PEN`] each way, in `color`.
-    fn paint(&self, ui: &egui::Ui, cell: egui::Rect, words: &str, color: egui::Color32) {
+    /// `words` centred in the cell `cell` less `less` at its right and bottom, where given, in
+    /// `color`.
+    fn paint(
+        &self,
+        ui: &egui::Ui,
+        cell: egui::Rect,
+        words: &str,
+        color: egui::Color32,
+        less: Option<f32>,
+    ) {
         let galley = text::line(ui, self.rich(words).color(color), f32::INFINITY);
         let size = galley.size();
-        let room = egui::vec2(cell.width() - PEN, cell.height() - PEN);
+        let room = match less {
+            Some(less) => egui::vec2(cell.width() - less, cell.height() - less),
+            None => cell.size(),
+        };
         let centre = egui::Rect::from_min_size(cell.min, room);
         let centre = centre.center();
         let top = text::centred(ui.ctx(), &galley, centre.y, self.style.as_ref());
@@ -395,11 +427,16 @@ pub(super) struct Look {
     /// ([`row_height`]).
     stated_row: bool,
     extra: Option<f32>,
-    /// Whether the theme states `KDateTable`'s placement (`calendar.table_placement`): the rows
-    /// of a seventh of the window's height below 1 ([`row_height`]) and the end of the names'
-    /// ground and line ([`names_last_from_one`], [`names_below_one`]); else the rows are their
-    /// own height and both span the row.
-    kdate_table: bool,
+    /// The date table's placement where the theme states `KDateTable`'s
+    /// (`calendar.table_placement`): its week rows ([`dates`]), the rows of a seventh of the
+    /// window's height below 1 ([`row_height`]), the end of the names' ground and line
+    /// ([`names_last_from_one`], [`names_below_one`]), the line's pen, the names' and today's
+    /// weights, the room the texts leave in their cells and the gap between the groups above the
+    /// days; else egui_extras' picker's: the weeks the month spans, the rows their own height,
+    /// the names' ground over the row and egui_extras' line under a table's header in a gap of
+    /// its own under it, the texts in their style's weight centred in their cells, and no gap
+    /// of the crate's between the groups.
+    table: Option<DateTablePlacement>,
     rtl: bool,
 }
 
@@ -409,12 +446,12 @@ fn highlight(list: &ListWidget, q: WidgetState) -> PartStyle {
     list.highlight(q)
 }
 
-/// `style` in its bold face.
-fn bold(style: &TextStyle) -> TextStyle {
-    let mut bold = style.clone();
-    bold.weight = BOLD;
-    bold.stated = bold.stated.union(TextStated::WEIGHT);
-    bold
+/// `style` at the weight `weight`.
+fn weighted(style: &TextStyle, weight: u16) -> TextStyle {
+    let mut out = style.clone();
+    out.weight = weight;
+    out.stated = out.stated.union(TextStated::WEIGHT);
+    out
 }
 
 impl Look {
@@ -430,7 +467,17 @@ impl Look {
         let window = r.map(|r| &r.colors.window);
         let view = r.map(|r| &r.colors.view);
         let label = r.map(|r| r.list.item_label(WidgetState::NONE));
-        let heavy = label.as_ref().map(bold);
+        let table = r
+            .and_then(|r| r.calendar.table_placement)
+            .filter(|table| *table == DateTablePlacement::KDateTable);
+        // the names and today at the placement's weights, else at the label's own, as
+        // egui_extras' picker labels them
+        let weigh = |weight: fn(DateTablePlacement) -> u16| match (table, label.as_ref()) {
+            (Some(table), Some(label)) => Some(weighted(label, weight(table))),
+            _ => label.clone(),
+        };
+        let names_style = weigh(DateTablePlacement::names_weight);
+        let today_style = weigh(DateTablePlacement::today_weight);
         let words = v.text_color();
         let window_text = color(window.map(|w| w.foreground)).unwrap_or(words);
         let of = |style: Option<TextStyle>, own: egui::Color32| {
@@ -494,11 +541,11 @@ impl Look {
             names_ground: color(window.map(|w| w.background)).unwrap_or(v.panel_fill),
             names: Letters {
                 color: window_text,
-                ..Letters::of(ui, atlas, heavy.as_ref(), window_text)
+                ..Letters::of(ui, atlas, names_style.as_ref(), window_text)
             },
             names_line: color(view.map(|w| w.foreground)).unwrap_or(words),
             ground: color(view.map(|w| w.background)).unwrap_or(v.extreme_bg_color),
-            today: Letters::of(ui, atlas, heavy.as_ref(), words),
+            today: Letters::of(ui, atlas, today_style.as_ref(), words),
             today_color: of(
                 r.map(|r| r.link.label(WidgetState::VISITED)),
                 v.hyperlink_color,
@@ -522,9 +569,7 @@ impl Look {
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
-            kdate_table: r.is_some_and(|r| {
-                r.calendar.table_placement == Some(DateTablePlacement::KDateTable)
-            }),
+            table,
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
             day,
         }
@@ -532,6 +577,32 @@ impl Look {
 
     pub(super) fn rtl(&self) -> bool {
         self.rtl
+    }
+
+    /// The room between the groups of the row above the days, in logical pixels, where the
+    /// theme states the date table's placement (`DateTablePlacement::group_gap`); under none
+    /// the groups stand as egui lays them.
+    pub(super) fn group_gap(&self) -> Option<f32> {
+        self.table.map(DateTablePlacement::group_gap)
+    }
+
+    /// What a cell's text is centred in less the cell, at its right and bottom, where the theme
+    /// states the date table's placement (`DateTablePlacement::cell_text_less`); under none the
+    /// text is centred in the whole cell, as egui_extras' picker centres it
+    /// (`Layout::centered_and_justified`).
+    fn text_less(&self) -> Option<f32> {
+        self.table.map(DateTablePlacement::cell_text_less)
+    }
+
+    /// The gap under the names' row where the theme states no date table's placement: the
+    /// width of the line egui_extras draws under a table's header, `ui`'s
+    /// `visuals.table.header_stroke` (egui_extras-0.38.0 `src/layout.rs`,
+    /// `StripLayout::add_row_line`); none under a placement, whose line lies in the row.
+    fn names_gap(&self, ui: &egui::Ui) -> Option<f32> {
+        match self.table {
+            Some(_) => None,
+            None => Some(ui.visuals().table.header_stroke.width),
+        }
     }
 
     /// The least size of a cell under the names `names`.
@@ -544,16 +615,17 @@ impl Look {
         egui::vec2(column.max(self.day.size(ui, "88").x), self.row)
     }
 
-    /// The grid's own height, its seven rows at their height.
-    pub(super) fn height(&self) -> f32 {
-        WEEKS.saturating_add(1) as f32 * self.row
+    /// The grid's own height under the date table's placement, its rows at their height; `None`
+    /// under none, where the rows keep their own height ([`Self::row_height`]).
+    pub(super) fn height(&self) -> Option<f32> {
+        self.table.map(|table| f32::from(table.rows()) * self.row)
     }
 
     /// The height of each row at `pixels_per_point` in a popup `window` high where the grid is
     /// at its own height: where the theme states the rows' height and `KDateTable`'s placement,
     /// Qt's ([`row_height`]); else, or before the popup's height is known, the rows' own.
     fn row_height(&self, pixels_per_point: f32, window: Option<f32>) -> f64 {
-        match window.filter(|_| self.stated_row && self.kdate_table) {
+        match window.filter(|_| self.stated_row && self.table.is_some()) {
             Some(window) => row_height(device_scale(pixels_per_point), self.row, f64::from(window)),
             None => f64::from(self.row),
         }
@@ -597,48 +669,59 @@ impl Look {
         let left = f64::from(rect.left().round() - panel.x.round());
         let to_points = |device: f64| (device / scale) as f32;
         let mut line = None;
-        if self.kdate_table && scale < 1.0 {
-            let top = f64::from(rect.top().round() - panel.y.round());
-            for layer in names_below_one(scale, width, left, top, height, self.rtl) {
-                let place = egui::Rect::from_min_max(
-                    egui::pos2(
-                        to_points(origin.0 + layer.left),
-                        to_points(origin.1 + layer.top),
-                    ),
-                    egui::pos2(
-                        to_points(origin.0 + layer.right + 1.0),
-                        to_points(origin.1 + layer.bottom + 1.0),
-                    ),
-                );
-                let ink = match layer.ink {
-                    Ink::Ground => self.names_ground,
-                    Ink::Line => self.names_line,
-                };
-                painter.rect_filled(place, none, ink.gamma_multiply(layer.alpha as f32));
+        match self.table {
+            Some(_) if scale < 1.0 => {
+                let top = f64::from(rect.top().round() - panel.y.round());
+                for layer in names_below_one(scale, width, left, top, height, self.rtl) {
+                    let place = egui::Rect::from_min_max(
+                        egui::pos2(
+                            to_points(origin.0 + layer.left),
+                            to_points(origin.1 + layer.top),
+                        ),
+                        egui::pos2(
+                            to_points(origin.0 + layer.right + 1.0),
+                            to_points(origin.1 + layer.bottom + 1.0),
+                        ),
+                    );
+                    let ink = match layer.ink {
+                        Ink::Ground => self.names_ground,
+                        Ink::Line => self.names_line,
+                    };
+                    painter.rect_filled(place, none, ink.gamma_multiply(layer.alpha as f32));
+                }
             }
-        } else {
-            // a pen round the middle of the row's last-but-one line: the rows of pixels whose
-            // middle it covers, its lower edge included
-            let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
-            // where the theme states it the ground and the line end on KDE's last column
-            // ([`names_last_from_one`]), never short of the table's left edge, else at the row's
-            // right edge
-            let right = if self.kdate_table {
+            Some(table) => {
+                // a pen round its centre above the row's foot: the rows of pixels whose middle
+                // it covers, its lower edge included
+                let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
+                // the ground and the line end on KDE's last column ([`names_last_from_one`]),
+                // never short of the table's left edge
                 let last = names_last_from_one(scale, width, left, self.rtl);
-                to_points(origin.0 + last + 1.0).max(rect.left())
-            } else {
-                rect.right()
-            };
-            let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
-            let pen = egui::Rect::from_min_max(
-                egui::pos2(rect.left(), on_pixel(middle - half)),
-                egui::pos2(right, on_pixel(middle + half)),
-            );
-            // the names' ground down to the line's lower edge (K265: at scale 2 the device row
-            // under the line is the view's)
-            let ground = egui::Rect::from_min_max(rect.min, egui::pos2(right, pen.bottom()));
-            painter.rect_filled(ground, none, self.names_ground);
-            line = Some(pen);
+                let right = to_points(origin.0 + last + 1.0).max(rect.left());
+                let middle = rect.bottom() - table.names_line_centre();
+                let half = 0.5 * table.names_line_width();
+                let pen = egui::Rect::from_min_max(
+                    egui::pos2(rect.left(), on_pixel(middle - half)),
+                    egui::pos2(right, on_pixel(middle + half)),
+                );
+                // the names' ground down to the line's lower edge (K265: at scale 2 the device
+                // row under the line is the view's)
+                let ground = egui::Rect::from_min_max(rect.min, egui::pos2(right, pen.bottom()));
+                painter.rect_filled(ground, none, self.names_ground);
+                line = Some(pen);
+            }
+            None => {
+                // egui_extras' table header: the names' ground over the row, and under it the
+                // line egui_extras draws under a header, in a gap of its width
+                // (egui_extras-0.38.0 `src/table.rs`, `TableBuilder::header`;
+                // `src/layout.rs`, `StripLayout::add_row_line`)
+                painter.rect_filled(rect, none, self.names_ground);
+                let stroke = ui.visuals().table.header_stroke;
+                if !stroke.is_empty() {
+                    let across = egui::Rangef::new(rect.left(), rect.right());
+                    painter.hline(across, rect.bottom() + 0.5 * stroke.width, stroke);
+                }
+            }
         }
         for (column, day) in month.first.cycle_forward().take(COLUMNS).enumerate() {
             let at = usize::try_from(day.to_monday_zero_offset()).ok();
@@ -649,7 +732,8 @@ impl Look {
                 Some(holiday) if month.free.contains(&day) => holiday,
                 _ => self.names.color,
             };
-            self.names.paint(ui, self.column(rect, column), name, color);
+            self.names
+                .paint(ui, self.column(rect, column), name, color, self.text_less());
         }
         if let Some(line) = line {
             painter.rect_filled(line, none, self.names_line);
@@ -765,10 +849,16 @@ pub(super) fn show(
     (width, window): (f32, Option<f32>),
 ) -> Option<Act> {
     let mut act = keys(ui, id, month);
-    let rows = WEEKS.saturating_add(1) as f32;
+    let dates = dates(month.shown, month.first, look.table);
+    let rows = dates.chunks(COLUMNS).len().saturating_add(1) as f32;
     let exact = look.row_height(ui.pixels_per_point(), window);
     let height = exact as f32;
-    let (_, rect) = ui.allocate_space(egui::vec2(width, rows * height));
+    let gap = look.names_gap(ui);
+    let tall = match gap {
+        Some(gap) => rows * height + gap,
+        None => rows * height,
+    };
+    let (_, rect) = ui.allocate_space(egui::vec2(width, tall));
     let grid = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
     let _ = ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(egui::accesskit::Role::Grid);
@@ -782,8 +872,13 @@ pub(super) fn show(
         };
         ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
     }
+    // the week rows under the names' row and the gap under it
     let row = |n: usize| {
         let top = rect.top() + n as f32 * height;
+        let top = match gap {
+            Some(gap) if n > 0 => top + gap,
+            _ => top,
+        };
         egui::Rect::from_min_max(
             egui::pos2(rect.left(), top),
             egui::pos2(rect.right(), top + height),
@@ -795,7 +890,6 @@ pub(super) fn show(
     ui.painter()
         .rect_filled(days, egui::CornerRadius::ZERO, look.ground);
     look.paint_names(ui, row(0), month, exact);
-    let dates = dates(month.shown, month.first);
     for (week, dates) in dates.chunks(COLUMNS).enumerate() {
         for (column, date) in dates.iter().enumerate() {
             let Some(date) = *date else {
@@ -846,7 +940,7 @@ pub(super) fn show(
                 &look.day
             };
             let color = look.color(date, month.shown, month.today, known);
-            letters.paint(ui, cell, &date.day().to_string(), color);
+            letters.paint(ui, cell, &date.day().to_string(), color, look.text_less());
         }
     }
     act

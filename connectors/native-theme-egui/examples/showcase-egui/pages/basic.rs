@@ -381,10 +381,14 @@ pub(crate) fn show(
             reg.basic_groups.push((ix, _laid.response.rect));
         }
         let content = child.min_rect();
+        // The column's edges on the pixels egui paints them on, both rounded the same way: the
+        // left one snapped above, the right one, `width` on from it, snapped too, not a rounded
+        // left edge with the unrounded width.
+        let right = snap(rect.right());
         reg.place(
             ui,
             &format!("basic.column_{}", column.saturating_add(1)),
-            egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), content.height())),
+            egui::Rect::from_min_max(rect.min, egui::pos2(right, rect.top() + content.height())),
         );
         used = used.union(content);
     }

@@ -33,6 +33,12 @@ pub const QT_SINGLE_STEP: f64 = 1.0;
 /// class, the `pageStep` property), the step K918 and K920 measured in.
 pub const QT_PAGE_STEP: f64 = 10.0;
 
+/// The seconds from a held press on a `QSlider`'s rail to its first repeat, and from one repeat
+/// to the next: Qt's documented `QAbstractSlider::setRepeatAction(action, thresholdTime = 500,
+/// repeatTime = 50)` (Qt 6 documentation, `QAbstractSlider` class), the times
+/// `SliderInteraction::QSlider` states and K977, K1014 and K1033 read (kde-more.md).
+const QT_RAIL_REPEAT: (f64, f64) = (0.5, 0.05);
+
 /// The single steps one wheel notch moves a `QSlider` by: the system's wheel lines, read as Qt's
 /// documented default of `QApplication::wheelScrollLines`, 3 (Qt 6 documentation,
 /// `QApplication` class), the only setting K919 measured (one notch, three single steps); egui
@@ -229,10 +235,11 @@ impl Ticks {
 /// press, whatever modifier is held; the wheel over the slider, focused or not, three single
 /// steps a notch (Ctrl or Shift: one page step), the parts of a notch adding up, giving no
 /// focus; a press of any button gives the focus; a left press on the knob drags it from where
-/// it was taken, one on the rail moves one page step towards the pointer, a middle press puts
-/// the knob under the pointer and drags it, a right press changes nothing. Not drawn: the rail's
-/// repeat while a press on it is held, whose times K920 did not measure on an idle machine and
-/// egui has none of; a wheel's points or pages (a touchpad's), which K919 did not measure.
+/// it was taken, one on the rail moves one page step towards the pointer and, held, another
+/// 500 ms later and then one every 50 ms, up to the end of the range, not stopping at the
+/// pointer (K920, K1014, K1033), a middle press puts the knob under the pointer and drags it, a
+/// right press changes nothing. Not drawn: a wheel's points or pages (a touchpad's), which K919
+/// did not measure.
 /// A range given high to low (`100.0..=0.0`) is laid from its start, as egui lays it, while the
 /// keys and the wheel raise and lower the number itself: Right raises it and so moves such a
 /// slider's knob back towards the range's start; a press on the rail still steps towards the
@@ -947,14 +954,17 @@ enum Held {
     /// The knob, taken this far along the rail from its centre, which keeps that distance from
     /// the pointer while dragged.
     Knob(f32),
-    /// The rail, whose repeat is not drawn (the class doc): nothing while held.
-    Rail,
+    /// The rail, pressed on the side of the knob that raises the value (`up`, `None` at the
+    /// knob's own value), with the time of its next repeat.
+    Rail { up: Option<bool>, next: f64 },
 }
 
 /// `value` after this pass's pointer on a `QSlider` (K920): a press of any button on it gives
 /// the focus; a left press on the knob holds it where it was taken, one on the rail moves one
 /// page step towards the pointer, a middle press puts the knob under the pointer and holds it;
-/// a held knob follows the pointer until every button is released.
+/// a held knob follows the pointer until every button is released. A rail held repeats its
+/// page step the same way ([`QT_RAIL_REPEAT`], one a pass however late it comes) up to the end
+/// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014).
 fn qt_pointer(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -983,14 +993,20 @@ fn qt_pointer(
             ),
             B::Primary => {
                 let towards = track.value_of(x);
-                let moved = if towards > value {
-                    value + steps.page
+                let up = if towards > value {
+                    Some(true)
                 } else if towards < value {
-                    value - steps.page
+                    Some(false)
                 } else {
-                    value
+                    None
                 };
-                (Some(Held::Rail), clamp_to(moved, &track.range))
+                let (delay, _) = QT_RAIL_REPEAT;
+                let next = ui.input(|i| i.time) + delay;
+                let moved = paged(value, up, steps, &track.range);
+                if up.is_some() {
+                    ui.ctx().request_repaint_after_secs(delay as f32);
+                }
+                (Some(Held::Rail { up, next }), moved)
             }
             B::Middle => (Some(Held::Knob(0.0)), track.value_of(x)),
             _ => (None, value),
@@ -1009,7 +1025,42 @@ fn qt_pointer(
     }
     match (ui.data(|d| d.get_temp::<Held>(id)), along) {
         (Some(Held::Knob(offset)), Some((_, x))) => track.value_of(x - offset),
+        (Some(Held::Rail { up, next }), _) => {
+            let now = ui.input(|i| i.time);
+            let (_, interval) = QT_RAIL_REPEAT;
+            let moved = if now >= next {
+                let on_time = next + interval;
+                let next = if on_time > now {
+                    on_time
+                } else {
+                    now + interval
+                };
+                ui.data_mut(|d| d.insert_temp(id, Held::Rail { up, next }));
+                paged(value, up, steps, &track.range)
+            } else {
+                value
+            };
+            // a rail at the range's end repeats into nothing more
+            if up.is_some() && paged(moved, up, steps, &track.range) != moved {
+                let due = ui.data(|d| d.get_temp::<Held>(id));
+                if let Some(Held::Rail { next, .. }) = due {
+                    let wait = std::time::Duration::try_from_secs_f64(next - now);
+                    ui.ctx().request_repaint_after(wait.unwrap_or_default());
+                }
+            }
+            moved
+        }
         _ => value,
+    }
+}
+
+/// `value` one page step up (`up` true) or down, kept inside `range`; `value` where `up` is
+/// `None`.
+fn paged(value: f64, up: Option<bool>, steps: QtSteps, range: &RangeInclusive<f64>) -> f64 {
+    match up {
+        Some(true) => clamp_to(value + steps.page, range),
+        Some(false) => clamp_to(value - steps.page, range),
+        None => value,
     }
 }
 
