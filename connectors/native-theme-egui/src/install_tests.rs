@@ -7569,3 +7569,85 @@ fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() ->
     }
     Ok(())
 }
+
+/// Datums-decision §15: where a bar's frame draws its stated stroke (a line all round the
+/// toolbar, patched over adwaita), the panel shows no separator line
+/// (`native_separator_line` false) and the toolbar's scope keeps the base style's
+/// `noninteractive.bg_stroke`, so an application's `Separator` in the bar keeps its line and the
+/// one line segment drawn is that separator's, the bar's outline the frame's alone; kde-breeze's
+/// toolbar, which states no line, shows its separator line, as egui's own does.
+#[test]
+fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
+    fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
+            other => out.push(other.clone()),
+        }
+    }
+    let line = egui::Color32::from_rgb(0xff, 0x00, 0xff);
+    let theme = patched(
+        Preset::Adwaita,
+        "[[widgets.toolbar.rules]]\nstates = []\nbar.stroke = { width = 1.0, color = \"#ff00ff\" }\n",
+    )?;
+    let bar = Surface::Panel(crate::PanelSide::Top);
+    let ctx = bare_context();
+    theme_atlas(&theme)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut shown = None;
+    let mut inside = None;
+    let out = pass(&ctx, egui::RawInput::default(), |ui| {
+        ui.native_set_style(Role::Toolbar, RoleVariant::Normal);
+        let separator = ui.native_separator_line(bar);
+        shown = Some(separator);
+        egui::Panel::top("bar")
+            .frame(ui.native_frame(bar))
+            .show_separator_line(separator)
+            .show(ui, |ui| {
+                inside = Some(ui.visuals().widgets.noninteractive.bg_stroke);
+                ui.separator();
+            });
+    });
+    let mut shapes = Vec::new();
+    out.shapes.iter().for_each(|s| walk(&s.shape, &mut shapes));
+    assert_eq!(shown, Some(false), "the panel's separator line");
+    let base = ctx
+        .style_of(egui::Theme::Light)
+        .visuals
+        .widgets
+        .noninteractive
+        .bg_stroke;
+    assert!(base.width > 0.0, "the base style's line");
+    assert_eq!(
+        inside,
+        Some(base),
+        "the bar's scope keeps the base style's line"
+    );
+    let segments: Vec<egui::Stroke> = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::LineSegment { stroke, .. } => Some(*stroke),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(segments, [base], "the application's separator alone");
+    let outlines = shapes
+        .iter()
+        .filter(
+            |s| matches!(s, egui::Shape::Rect(r) if r.stroke.color == line && r.stroke.width > 0.0),
+        )
+        .count();
+    assert_eq!(outlines, 1, "the bar's outline, the frame's");
+    // kde-breeze's toolbar states no line (core round 68), and with no atlas egui's own
+    for atlas in [Some(preset_atlas(Preset::KdeBreeze)?), None] {
+        let plain = bare_context();
+        if let Some(atlas) = &atlas {
+            atlas.install(&plain);
+        }
+        let mut plain_shown = None;
+        let _ = pass(&plain, egui::RawInput::default(), |ui| {
+            plain_shown = Some(ui.native_separator_line(bar));
+        });
+        assert_eq!(plain_shown, Some(true), "{}", atlas.is_some());
+    }
+    Ok(())
+}

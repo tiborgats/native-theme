@@ -1095,8 +1095,11 @@ fn bar_frame_line(part: &PartStyle, facing: Facing) -> Option<FrameLine> {
     stroke_width_of(part).map(FrameLine::Outline)
 }
 
-/// [`panel_edge`] of a bar: no separator line (width 0) where its frame draws the stated stroke
-/// ([`bar_frame_draws`]).
+/// [`panel_edge`] of a bar: where its frame draws the stated stroke ([`bar_frame_draws`]), the
+/// scope's `noninteractive.bg_stroke` is left as the base style has it, so that an application's
+/// `Separator` or group frame in the bar keeps its line; the panel shows no separator line there
+/// (`NativeThemeUiExt::native_separator_line`), so the bar's line is drawn once (datums-decision
+/// §15).
 fn bar_edge(
     part: &PartStyle,
     width_path: &'static str,
@@ -1106,7 +1109,7 @@ fn bar_edge(
     if bar_frame_draws(part, facing) {
         return PanelEdge {
             color: None,
-            width: Some((0.0, width_path)),
+            width: None,
         };
     }
     panel_edge(part, width_path, facing, notes)

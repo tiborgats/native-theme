@@ -815,7 +815,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   bar's right or left), is drawn as the panel's separator line. Any other
   stroke a toolbar or a status bar states is drawn by the bar's frame, which
   cuts none of its sides: a line on every side as the frame's outline, and
-  sided lines as on the frames below. On a window's, dialog's,
+  sided lines as on the frames below. An application's own `Panel` with such a
+  bar's frame must turn the panel's line off, with
+  `.show_separator_line(ui.native_separator_line(surface))`, so the line is
+  drawn once; the bar's scope keeps the base style's
+  `noninteractive.bg_stroke`, so a `Separator` or a group in the bar keeps its
+  line. On a window's, dialog's,
   popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
   whose corners between two differing sides are square, the install plugin
   draws each side's line, held in the frame's inner margin. Any other

@@ -223,6 +223,19 @@ pub(crate) fn lines_drawn(surface: Surface, src: &FrameSource) -> bool {
     }
 }
 
+/// Whether `surface`'s frame draws a bar's stated stroke itself, its outline or its sided lines
+/// (`mapping::build::bar_surface`): the toolbar's and the status bar's where the theme states a
+/// stroke the panel's separator line does not draw; a panel on that surface then shows no
+/// separator line (`NativeThemeUiExt::native_separator_line`).
+pub(crate) fn draws_bar_line(surface: Surface, src: &FrameSource) -> bool {
+    let bar = match surface {
+        Surface::Panel(PanelSide::Top) => &src.toolbar,
+        Surface::Panel(PanelSide::Bottom) => &src.status_bar,
+        _ => return false,
+    };
+    bar.stroke.is_some() || bar.lines.is_some()
+}
+
 /// A box in the page, `Card` or `GroupBox`, through `Frame::show` (`frame.rs:404`) over
 /// `Frame::group` (`:178-183`), which has no fill and no shadow; the shadow stays `NONE` unless the
 /// part's `shadows` state an outset layer, which is drawn as stated.

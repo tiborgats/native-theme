@@ -354,9 +354,14 @@ fn toolbar_bar_height(style: &mut egui::Style, tb: &ToolbarCell, notes: &mut Vec
         }
         None => {}
     }
-    let separator = f32::from(i8_from_f32_saturating(
-        style.visuals.widgets.noninteractive.bg_stroke.width,
-    ));
+    // the panel reserves no separator room where its frame draws the line and it shows no
+    // separator line (`NativeThemeUiExt::native_separator_line`)
+    let separator = match tb.frame_line {
+        Some(_) => 0.0,
+        None => f32::from(i8_from_f32_saturating(
+            style.visuals.widgets.noninteractive.bg_stroke.width,
+        )),
+    };
     let total_v = f32::from(inner.top)
         + f32::from(inner.bottom)
         + 2.0 * frame.stroke.width // a stroke has two sides: `Frame::total_margin`, `egui/src/containers/frame.rs:327-331` (§6.17)

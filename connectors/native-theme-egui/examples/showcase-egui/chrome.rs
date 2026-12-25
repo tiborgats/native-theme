@@ -277,9 +277,11 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
     // A line under the bar alone is the panel's own, in `toolbar.bar(NONE).stroke`'s colour and
     // width (the toolbar scope's `noninteractive.bg_stroke`, `egui/src/containers/panel.rs:909-911`),
     // as the status bar's line above it alone is `status_bar.bar.stroke`'s; any other stated
-    // stroke the bar's frame draws on the sides it states.
+    // stroke the bar's frame draws on the sides it states, and the panel then shows no
+    // separator line (`native_separator_line`).
     let out = egui::Panel::top("chrome-bar")
         .frame(seams.frame)
+        .show_separator_line(ui.native_separator_line(Surface::Panel(PanelSide::Top)))
         .show(ui, |ui| {
             seams.enter(ui);
             fit_row(ui, shrink);
@@ -972,6 +974,7 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
     let chosen = app.chosen_icons();
     let out = egui::Panel::bottom("status-bar")
         .frame(seams.frame)
+        .show_separator_line(ui.native_separator_line(Surface::Panel(PanelSide::Bottom)))
         .show(ui, |ui| {
             let bar = seams.enter(ui);
             let environment = environment(app, ui.ctx()).join(" · ");

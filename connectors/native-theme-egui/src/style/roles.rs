@@ -3265,11 +3265,11 @@ mod tests {
                     _ => "status_bar",
                 };
                 let facing = crate::mapping::build::panel_facing_line(&panel, key);
-                // a bar whose frame draws its stated stroke has no separator line
-                // (datums-decision §11, `mapping::build::bar_frame_draws`)
+                // a bar whose frame draws its stated stroke keeps the base's line, the panel
+                // showing none (datums-decision §15, `mapping::build::bar_frame_draws`)
                 let framed = crate::mapping::build::bar_frame_draws_stroke(&panel, key);
                 let (line_color, line_width) = if framed {
-                    (None, Some(0.0))
+                    (None, None)
                 } else {
                     (
                         facing

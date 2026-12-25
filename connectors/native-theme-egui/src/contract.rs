@@ -1347,12 +1347,16 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
     Ok(Some(match (scope, variant, surface, p) {
         // ---- a bar's line (`mapping::build::bar_edge`, `bar_surface`): where its frame draws
-        // the stated stroke, no separator line, the frame's outline as stated, or none where the
-        // plugin draws its sides; else the separator, the frame stroking none ----
-        (Some(_), _, None, "visuals.widgets.noninteractive.bg_stroke.width") if frame_draws => {
-            Some(Val::F32(0.0))
-        }
-        (Some(_), _, None, "visuals.widgets.noninteractive.bg_stroke.color") if frame_draws => None,
+        // the stated stroke, the scope's line the base's (the panel shows no separator line,
+        // datums-decision §15), the frame's outline as stated, or none where the plugin draws
+        // its sides; else the separator, the frame stroking none ----
+        (
+            Some(_),
+            _,
+            None,
+            "visuals.widgets.noninteractive.bg_stroke.width"
+            | "visuals.widgets.noninteractive.bg_stroke.color",
+        ) if frame_draws => None,
         (None, _, Some(_), "stroke.width" | "stroke.color")
             if frame_draws
                 && bar
@@ -2163,16 +2167,23 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     c.scheme.default_style().spacing.interact_size.y, // egui/src/memory/theme.rs:24-29
                 ))));
             };
-            let frame = c.styles().frame(Surface::Panel(crate::PanelSide::Top));
+            let bar = Surface::Panel(crate::PanelSide::Top);
+            let frame = c.styles().frame(bar);
             let cell = cell().ok_or("a scoped sink")?;
+            // the separator's room, none where the panel shows no separator line
+            let separator = if c.styles().separator_line(bar) {
+                f32::from(convert::i8_from_f32_saturating(
+                    cell.visuals.widgets.noninteractive.bg_stroke.width,
+                ))
+            } else {
+                0.0
+            };
             let total_v = f32::from(frame.inner_margin.top)
                 + f32::from(frame.inner_margin.bottom)
                 + 2.0 * frame.stroke.width
                 + f32::from(frame.outer_margin.top)
                 + f32::from(frame.outer_margin.bottom)
-                + f32::from(convert::i8_from_f32_saturating(
-                    cell.visuals.widgets.noninteractive.bg_stroke.width,
-                ));
+                + separator;
             Some(Val::F32(convert::clamp_length(h - total_v)))
         }
         // ---- §6.11 R-ARROW, and the checkbox's inset in the same field ----
