@@ -6021,12 +6021,29 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_context_menu_flips_and_slides_at_the_edges_as_kdes`,
       `a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, 2026-12-23: A frame egui's own widget draws lies on egui's stroke kind, not on
-      the part's stated stroke inset) egui: a `Button`'s, `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn
-      by egui keeps egui's place (inside by its `StrokeKind`, half-width inset, circular corners), where
-      Breeze lays the pen on the part's stated inset with its corners cut per axis (K215; probe FP); egui's
-      `Visuals` and `Frame` hold no inset. Crate: egui; size M; checked: K215, probe FP, round AD's report
-      item 4; review AD S2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: At scale 1 and above a frame egui's own widget draws lies on egui's
+      stroke kind, not on the part's stated stroke inset) egui: at scale 1 and above a `Button`'s,
+      `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn by egui keeps egui's place (inside by its
+      `StrokeKind`, half-width inset, circular corners), where Breeze lays the pen on the part's stated inset
+      with its corners cut per axis (K215; probe FP); egui's `Visuals` and `Frame` hold no inset. Below scale
+      1 under `QtRaster` audit 152 lays every frame the install plugin names on its part's stated path
+      (`style::frame_paths`, `pixels::thin_strokes`; tests
+      `below_one_a_named_frame_lies_on_its_part_s_stated_path`,
+      `below_one_kde_breezes_frames_lie_on_their_parts_stated_paths`; the close-out run of the ignored
+      `below_one_every_named_frame_lies_on_its_stated_path_through_a_period` closes it there). Crate: egui;
+      size M; checked: K215, probe FP, round AD's report item 4; review AD S2; design-audit-152.md; release
+      in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-25: Below scale 1 a frame of egui's own widget is laid on its part's stated
+      path only where the plugin can name the part) egui `style::frame_paths`, `pixels::thin_strokes`: the
+      plugin names a surface's and a popup's frame by its carrier, a widget's frame by the exact width,
+      corners and colour the atlas wrote for it; a widget frame whose colour changed after it was written (an
+      application's `Ui::multiply_opacity` or `set_opacity`, a `disabled_opacity` below 1, a row hovered while
+      its popup fades, a field's line while its fade runs) keeps egui's geometry, 0.0005 or 0.001 off the
+      stated inset and up to 0.0015 off the stated corner; egui 0.38's widget frames carry nothing else that
+      names the part (`Frame::paint`, `theme/default_style.rs`). Crate: egui; size -; checked:
+      design-audit-152.md, sections 6 and 7; test `no_two_parts_of_different_paths_share_a_signature`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-23: A fill the crate lays through `filled_to` ends by its share of the
       line's width, not by the part's stated stroke inset) egui-widgets `layers::Drawn::filled_to`: the
       table frame's fill, the switch's, the slider's and the segmented control's fills end where a
