@@ -45786,9 +45786,9 @@ mod tests {
     /// the 0.8.0 theme to tell them apart: open, and pressed, #f0a014;
     /// hovered #3daee9; lettered #ffffff light and #fcfcfc dark in all three;
     /// never outlined; padded 10 at the sides and 6 above and below. With the
-    /// bar's own unstated (adwaita) a lit title is the menu's hover look,
-    /// `menu.item(HOVER).fill` and `menu.item_label(HOVER).color`, and its
-    /// padding the rows'.
+    /// bar's own lit look unstated (adwaita) a lit title is the menu's hover
+    /// look, `menu.item(HOVER).fill` and `menu.item_label(HOVER).color`; its
+    /// padding `menu_bar.item(NONE).padding`'s, adwaita's 4 and 8 (GN-48).
     #[test]
     fn menu_titles_take_the_bar_fills_and_padding() -> Result<(), String> {
         let fill = |style: &button::Style| style.background.map(|b| format!("{b:?}"));
@@ -45856,11 +45856,8 @@ mod tests {
             if [WidgetState::HOVER, WidgetState::OPEN].iter().any(|&s| {
                 drawn_state_fill(&b.item(s)).is_some()
                     || native_theme_iced::state_text_color_of(&b.item_label(s)).is_some()
-            }) || native_theme_iced::padding_of(&b.item(WidgetState::NONE))
-                .iter()
-                .any(Option::is_some)
-            {
-                return Err(format!("{label} states a menu-bar field"));
+            }) {
+                return Err(format!("{label} states a menu-bar title's lit look"));
             }
             let lit = (
                 drawn_state_fill(&next.menu.item(WidgetState::HOVER))
@@ -45886,8 +45883,17 @@ mod tests {
             if rest.background.is_some() || Some(rest.text_color) != label_at_rest {
                 failures.push(format!("{label}: a title at rest is {rest:?}"));
             }
-            if title_padding(next, rows) != rows {
-                failures.push(format!("{label}: the titles are not padded as the rows"));
+            // GN-48 (core round 73): 4 above and below, 8 at the sides.
+            let padded = title_padding(next, rows);
+            if padded
+                != (Padding {
+                    top: 4.0,
+                    right: 8.0,
+                    bottom: 4.0,
+                    left: 8.0,
+                })
+            {
+                failures.push(format!("{label}: the titles are padded {padded:?}"));
             }
         }
         if failures.is_empty() {
