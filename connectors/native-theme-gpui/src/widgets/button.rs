@@ -703,9 +703,12 @@ impl Button {
     }
 
     /// The menu `f` builds, as a [`Menu`](super::Menu), opened under the
-    /// button at a press of it or of Space, at Enter's release, as
-    /// `QPushButton::setMenu`'s (not measured; K558 its place), in place of
-    /// [`on_click`](Self::on_click), which it then never runs. The button
+    /// button at a press of it, in place of [`on_click`](Self::on_click),
+    /// which it then never runs. Where the theme states `menu.interaction`
+    /// it opens at a press of Space too, and at Enter's release, as
+    /// `QPushButton::setMenu`'s (not measured; K558 its place); elsewhere at
+    /// gpui's keyboard click of Enter or Space, as gpui-base's `Popover`
+    /// does. The button
     /// stays down while the menu is open, a press on it closes the menu, and
     /// the focus comes back to it. Where gpui-component's button stands in,
     /// a press leaves the focus where it was, and it comes back there. `f`
@@ -820,7 +823,7 @@ impl Button {
             .loading(self.loading)
             .tab_stop(self.tab_stop)
             .when(!self.disabled && !self.loading, |button| {
-                button.key_context(keys::BUTTON)
+                button.key_context(keys::button(false))
             })
             .map(|button| match menu {
                 None => button.when_some(self.on_click, |button, f| {
@@ -985,6 +988,7 @@ impl Button {
             count => count,
         };
         let inert = self.disabled || self.loading;
+        let qt = qbutton(cx);
         // Down while its menu is open (not measured).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
@@ -1272,14 +1276,18 @@ impl Button {
                 menu.pressed(base, focus.clone())
                     .on_click(menu.clicked(focus))
             })
-            .when(!inert, |base| base.key_context(keys::BUTTON))
-            .when(!inert && menu.is_none(), |base| {
+            .when(!inert, |base| base.key_context(keys::button(qt)))
+            .when(!inert && menu.is_none() && qt, |base| {
                 space_held(base, &hold, &focus)
             })
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
+                    if keys::enter_pressed_in_kirigami(event, window) {
+                        return;
+                    }
                     if let ClickEvent::Keyboard(key) = event
                         && matches!(key.button, KeyboardButton::Space)
+                        && qt
                     {
                         let armed = hold.read(cx).armed;
                         hold.update(cx, |hold, _| hold.armed = false);
@@ -1319,6 +1327,21 @@ pub(super) struct SpaceHold {
     held: bool,
     /// A Space press began and was not lifted by Escape: its release acts.
     armed: bool,
+}
+
+/// Whether the installed theme states `button.interaction` (kde-breeze's
+/// `QAbstractButton`, kde-more.md K177, K166, K234): a button-like control
+/// held down by Space and acting at its release ([`SpaceHold`]), a check
+/// box, a radio, a switch and a segment leaving Enter to the dialog
+/// (`super::checkbox::space_only`), and a push button or a link pressed by
+/// Enter in a dialog. Where it does not, gpui's own: the click at the
+/// release of Enter or Space with no pressed look from a key (gpui 0.3.0
+/// `elements/div.rs`), gpui-base's `Checkbox`, `Radio`, `Switch` and
+/// `Toggle` acting on both keys, and a dialog's Enter its `Confirm`.
+pub(super) fn qbutton(cx: &App) -> bool {
+    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton)
+    })
 }
 
 /// The Space hold of the control keyed `id` and whether it is drawn

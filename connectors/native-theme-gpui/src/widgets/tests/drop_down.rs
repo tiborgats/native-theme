@@ -84,6 +84,8 @@ struct Setup {
     searched: bool,
     /// The trigger's top, in the window.
     top: f32,
+    /// What is changed in the preset's resolved theme before it is installed.
+    edit: fn(&mut native_theme::ResolvedTheme),
 }
 
 impl Setup {
@@ -98,6 +100,7 @@ impl Setup {
             disabled: false,
             searched: false,
             top: 20.0,
+            edit: |_| {},
         }
     }
 }
@@ -123,9 +126,11 @@ fn drop_window(cx: &mut TestAppContext, setup: Setup) -> (&mut VisualTestContext
             off: Some(ix) == setup.off,
         })
         .collect();
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((setup.preset, setup.ctx.clone())),
+        setup.preset,
+        setup.ctx.clone(),
+        setup.edit,
         Box::new(move |window, cx| {
             let items = items.clone();
             let state = window.use_keyed_state("dd-state", cx, move |window, cx| {
@@ -529,6 +534,42 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
         8,
         "opening and closing chose nothing"
     );
+}
+
+/// K185's gate: under a theme that states no `combo_box.interaction`
+/// (adwaita), the closed drop-down chooses by no key, and gpui's click on
+/// Space opens it.
+#[gpui::test]
+fn without_qcombobox_the_closed_keys_choose_nothing(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.combo_box.interaction, None,
+        "precondition: adwaita states no interaction"
+    );
+    let setup = Setup {
+        preset: Preset::Adwaita,
+        ..Setup::kde()
+    };
+    let (cx, opened) = drop_window(cx, setup);
+    settle(cx);
+    focus_next(cx);
+    settle(cx);
+    let state = opened.state();
+    for key in ["down", "pagedown", "end", "n", "alt-up"] {
+        press(cx, key);
+        assert_eq!(
+            cx.update(|_, cx| state.read(cx).selected_value().cloned())
+                .as_deref(),
+            Some("Adwaita"),
+            "{key} chooses nothing"
+        );
+        assert!(
+            !cx.update(|_, cx| state.read(cx).is_open()),
+            "{key} opens nothing"
+        );
+    }
+    press(cx, "space");
+    assert!(cx.update(|_, cx| state.read(cx).is_open()), "Space opens");
 }
 
 /// K185, open: Down, Up, End and Home move the current row; Enter chooses
@@ -1183,6 +1224,44 @@ fn the_focused_arrow_turns_with_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(centre(arrow), None, Modifiers::default());
     settle(cx);
     only(cx, hovered, "focused and hovered");
+}
+
+/// K44's gate (the gpui audit's row 20): where the theme states no
+/// `combo_box.interaction`, the arrow answers the focus the field shows, so
+/// focused by no key it keeps its resting colour, as the field does.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn without_qcombobox_the_arrow_answers_the_shown_focus(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let rest = crate::hsla(r.combo_box.chevron(WidgetState::NONE).color);
+    let focused = crate::hsla(r.combo_box.chevron(WidgetState::FOCUSED).color);
+    assert!(
+        !same(rest, focused),
+        "precondition: kde-breeze tells them apart"
+    );
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            edit: |r| r.combo_box.interaction = None,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    let arrow = bounds(cx, "dd-arrow");
+    focus_next(cx);
+    settle(cx);
+    let colours = cx.update(|window, _| {
+        let b = arrow.scale(window.scale_factor());
+        scene_read::scene_paths(window)
+            .into_iter()
+            .filter(|(p, _)| b.contains(&p.center()))
+            .filter_map(|(_, c)| c)
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        !colours.is_empty() && colours.iter().all(|c| same(*c, rest)),
+        "focused by no key: {colours:?}"
+    );
 }
 
 /// The trigger's text in both schemes: the title in `combo_box.label`'s
@@ -2805,8 +2884,13 @@ fn without_a_swatch_the_custom_row_is_the_drop_downs(cx: &mut TestAppContext) {
     let (cx, opened) = colour_list(cx, Preset::Windows11, ThemeContext::light());
     open_colours(cx);
     let text = bounds(cx, "native-colour-text");
-    assert!(bounds(cx, "native-drop-down-panel").contains(&text.center()));
-    press(cx, "escape");
+    let panel = bounds(cx, "native-drop-down-panel");
+    assert!(panel.contains(&text.center()));
+    // A press outside closes it: windows-11 states no `combo_box.interaction`,
+    // so Escape is gpui-component's list's.
+    let outside = point(panel.right() + px(10.), panel.bottom() + px(10.));
+    cx.simulate_click(outside, Modifiers::default());
+    settle(cx);
     assert!(opened.set(cx, grey(200)));
     open_colours(cx);
     let room = bounds(cx, "native-colour-text");

@@ -3757,6 +3757,85 @@ and many have since drifted, as the archive's [README](README.md) warns.
       year's and month's back buttons hold `arrow-right-double` and `arrow-right`, the on buttons `arrow-left` and
       `arrow-left-double`); `the_names_end_follows_k334_at_every_scale` and
       `right_to_left_the_calendar_is_mirrored` rerun, passing.
+- [x] [error 0.8.3] (gpui audit, row 1, `reviews/audit-none-gpui.md`) The gpui connector's check box, radio button,
+      switch and segmented control take no Enter, which goes on to the dialog (K177, K234), under every preset
+      (`widgets/checkbox.rs` `space_only`, `widgets/switch.rs`, `widgets/segmented.rs`). Left: a datum for these
+      controls' interaction (core), then the rule only where it is stated; under `None` gpui-base's own, Enter and
+      Space each acting (gpui-base 1.0.0 tests `enter_and_space_each_emit_once`,
+      `enter_and_space_report_one_native_keyboard_activation_each`). Crates: native-theme, gpui; size S; checked:
+      the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* `space_only` keeps Enter from a check box, radio, switch
+      and segment only where `button.interaction` states `QAbstractButton` (`button::qbutton`, core round 65);
+      elsewhere gpui-base's controls toggle on Enter and Space. Test `under_adwaita_enter_toggles`, seen failing
+      with the gate forced on.
+- [x] [error 0.8.3] (gpui audit, row 2) The gpui connector draws a push button, a tag's button, a segment and a check
+      box pressed while Space is held, Escape lifting it and the key's repeat ignored (K177, K166), under every
+      preset (`widgets/button.rs` `SpaceHold`, `space_held`, `space_held_row`). Left: a datum (core), then the rule
+      only where it is stated; under `None` gpui's own, the click at Enter's or Space's release and no pressed look
+      from a key (gpui 0.3.0 `elements/div.rs`). Built with M3's push-button keys once the datum exists. Crates:
+      native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* the Space hold (`SpaceHold`, `space_held`,
+      `space_held_row`) of a push button, a tag, a segment and a check box, and a button's Space click waiting for
+      its armed press, only under `button.interaction` `QAbstractButton`; elsewhere gpui's keyboard click and no
+      pressed look from a key. Test `under_adwaita_space_held_draws_no_press`, seen failing with the gate forced
+      on.
+- [x] [error 0.8.3] (gpui audit, row 3) Inside the gpui connector's dialog Enter presses the focused push button or
+      link instead of accepting the dialog (K234), under every preset (`widgets/keys.rs` `BUTTON`, `LINK`). Left: a
+      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base's dialog, Enter
+      `Confirm` and Escape `Cancel` (gpui-base 1.0.0 `dialog.rs` `init`). Crates: native-theme, gpui; size S;
+      checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* `keys::button(qt)` and the link's `NativePresses` claim
+      Enter only under `button.interaction`; elsewhere Enter on a focused button of a dialog is the dialog's
+      `Confirm`, and gpui-component's button in gpui-component's dialog leaves it to the dialog. Tests
+      `under_adwaita_the_dialog_is_gpui_components` (the Enter on the rejecting button accepts) and
+      `enter_presses_a_button_of_ours_in_components_dialog` (without a theme, Enter twice the dialog's).
+- [x] [error 0.8.3] (gpui audit, row 4) In the gpui connector's dialog Control+Enter accepts from anywhere, a text area
+      included (K585, K586), under every preset (`widgets/keys.rs` `DIALOG`, `widgets/overlay.rs`). Left: the
+      dialog interaction datum (core), then the rule only where it is stated; under `None` gpui-base binds Enter and
+      Escape alone. Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* the dialog takes `keys::DIALOG`, Control with Enter, only
+      under `dialog.interaction` `QDialog` (`overlay::qdialog`). Test
+      `under_adwaita_the_dialog_is_gpui_components` (Control with Enter in a text field accepts nothing). Under
+      kde-breeze core round 66's `KirigamiDialog` will take its place, and its rules then follow.
+- [x] [error 0.8.3] (gpui audit, row 5) The gpui connector's dialog puts the focus on its first control, or on the
+      accepting button where that control is a push button, keeps it on the dialog where only the close button is
+      there, and orders Tab as the body, the buttons, the close button (K234), under every preset
+      (`widgets/overlay.rs` `enter`, the body's `tab_group`). Left: the dialog interaction datum (core), then the
+      rule only where it is stated; under `None` gpui-component's dialog, the focus on the first focusable control
+      (its test `opening_keeps_focus_the_application_chose`). Crates: native-theme, gpui; size S; checked: the
+      audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* `overlay::enter` skips the close button and goes on to
+      the accepting button only under `QDialog`; elsewhere the focus goes to the first Tab stop, as gpui-
+      component's `Root::schedule_initial_focus`. An Enter held since the dialog opened is dropped only under
+      `QDialog` too. The Tab order (body, buttons, close button) is gpui-component's own as well, the close button
+      painted last (its test `opening_focuses_the_first_button`). Test
+      `under_adwaita_the_dialog_is_gpui_components`, seen failing with the gate forced on.
+- [x] [error 0.8.3] (gpui audit, row 6) The gpui connector's dialog closes at the release outside of a press that came
+      down outside too (K189), under every preset (`widgets/overlay.rs`, the scrim's handlers). Left: the dialog
+      interaction datum (core), then the rule only where it is stated; under `None` gpui-base's backdrop, closing at
+      the press (`dialog.rs`, `on_any_mouse_down`). Crates: native-theme, gpui; size S; checked: the audit; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, abd9b3529):* the scrim closes at the release of a press outside only
+      under `QDialog` (K189); elsewhere at the left press, as gpui-base's backdrop does (`dialog.rs`,
+      `on_any_mouse_down`). Test `under_adwaita_the_dialog_is_gpui_components`.
+- [x] [error 0.8.3] (gpui audit, row 7) The gpui connector's dialog's close button shows `window-close-symbolic` at
+      rest and `window-close` hovered or pressed (K136, K191), under every icon set (`widgets/overlay.rs`
+      `close_button`, `swapped`). Left: a datum or an icon role (core), then the swap only where it is stated; under
+      `None` gpui-component's `IconName::Close`. Crates: native-theme, gpui; size S; checked: the audit; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (the datums decision §12; gpui round 29):* `window-close-symbolic` and `window-close`
+      are freedesktop names, which `ByName` resolves only where `icons.set` is the freedesktop set, so the swap
+      stands only there; under every other set the close button is `IconRole::WindowClose`'s icon, else gpui-
+      component's. Test `under_another_set_the_close_icons_are_the_roles` (Material's set, the icon theme holding
+      both files).
+- [x] [error 0.8.3] (gpui audit, row 8) The gpui connector's message close button (`dialog-close`, K191), tag
+      remove button (`edit-delete-remove`) and date field today button (`go-jump-today`) take Breeze's icon file
+      names before the role. Filed by the round 28 review's S4, not in docs/todo.md before.
+  *Closed 2026-12-24, already built (the datums decision §12; gpui round 29):* these are freedesktop names, which
+      `ByName::icon_name` returns only for `IconSet::Freedesktop`, and `flat_tool` falls back to
+      `IconRole::WindowClose`; under every other set the role's icon is drawn. Test
+      `under_another_set_the_close_icons_are_the_roles` (Material's set: no `dialog-close` on the message's close
+      button). `go-jump-today` has no role: the row 9 entry says so.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -8099,6 +8178,215 @@ platform (`native-theme/src/watch/`).
       only where the highlight states `PartClip::DevicePixelBox` (`Look::clips`), else to the row. Test
       `below_one_a_highlight_with_no_clip_stated_is_not_cut` (Adwaita with kde-breeze's margin of 1, under Qt's
       raster rule at 0.5, 0.6 and 0.75).
+- [x] [error 0.8.3] (KDE K266) The gpui connector centres a tool bar's lower item with the odd pixel below under every
+      preset (`toolbar_item.rs` `ToolbarItem`). Gate it on `toolbar.item_centring`, which kde-breeze alone states
+      (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the
+      sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ToolbarItem` floors half the spare room only where
+      `toolbar.item_centring` is `OddPixelBelow`; elsewhere it centres on the half, as gpui-component's `Toolbar`
+      (`items_center`). Test `a_tool_bar_item_is_centred_by_the_toolkit_where_no_centring_is_stated`
+      (`widgets/tests/button.rs`: 7 under kde-breeze, 7.5 at scale 2 under adwaita); the K266 tests pass unchanged;
+      README Limits line "KDE's placings only where the theme states them".
+- [x] [error 0.8.3] (KDE K123) The gpui connector applies KDE's badge's icon-to-text gap under every preset
+      (`widgets/badge.rs` `ICON_GAP` (gpui-component's own under `None`)); take it from `badge.icon_text_gap`, the
+      toolkit's own where it is `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site
+      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ICON_GAP` is gone; the themed badge lays `badge.icon_text_gap` between
+      its icon and text and none where it is `None`, and the fallback `Tag` keeps gpui-component's own (no gap). Test
+      `a_badges_icon_gap_is_the_themes_or_none` (`widgets/tests/status.rs`: 4 and 10 give badges 6 apart, `None`
+      4 narrower than the gap of 4); README Limits line as above.
+- [x] [error 0.8.3] (KDE K756) The gpui connector applies KDE's closable tag's gap before its remove button under
+      every preset (`widgets/tag.rs` `REMOVE_GAP`); take it from `tag.remove_gap`, the toolkit's own where it is
+      `None` (core round 57). Crate: gpui; size S; checked: core round 57's field, the site `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `REMOVE_GAP` is gone; a closable tag's text box ends
+      `tag.remove_gap` before the remove button, the tag's end padding where it is `None` (gpui-component's `Tag`
+      has no remove button). gpui lays a text's box at its advance rounded up to a whole pixel (gpui 0.3.0
+      `elements/text.rs`, the measured width's `ceil`), the text centred in the label, which is K756's box. Test
+      `a_closable_tags_gap_is_the_themes_or_its_end_padding` (`widgets/tests/status.rs`); README Limits line as
+      above.
+- [x] [error 0.8.3] (KDE K757) The gpui connector applies KDE's tallest text beside which a message's icon is centred
+      under every preset (`widgets/message.rs` `ICON_CENTRED_TO`, which stops applying its 1.7 now); take it from
+      `message.icon_centred_up_to`, the toolkit's own where it is `None` (core round 57). Crate: gpui; size S;
+      checked: core round 57's field, the site `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ICON_CENTRED_TO` is gone; `IconPlace` (`widgets/message.rs`) places
+      the icon in the content row at prepaint: where `message.icon_centred_up_to` is stated, centred while the row,
+      rounded up, is at most that high, an odd spare's half pixel down (K758), and `PAST_CENTRED` 4 below the top in
+      a higher row (K758); where it is `None`, `KIT_ICON_DOWN` 5 below the top, gpui-component's `Alert`'s
+      `mt(px(5.))`. The row stands for the text's height where the text is taller than the icon and the close
+      button. Not built: K758's content box of at least 32, which no datum states. Test
+      `a_messages_icon_stands_as_the_themes_centring_puts_it` (`widgets/tests/status.rs`: a line and a text over
+      37, stated and not); README Limits line as above.
+- [x] [error 0.8.3] (KDE K237) The gpui connector lays a bar's value text by QProgressBar's rules under every preset
+      (`widgets/progress.rs` `ValueText`, `ProgressBar::show_value`). Gate it on `progress_bar.label_layout`, which
+      kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked:
+      core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `ProgressBar` lays `ValueText` only where `progress_bar.label_layout`
+      is stated; elsewhere `show_value` shows nothing and the groove takes the whole length, as gpui-component's
+      `Progress`, which has no value text. Test `a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated`
+      (`widgets/tests/progress.rs`: adwaita without and with the layout); README Limits line as above.
+- [x] [error 0.8.3] (KDE K178) The gpui connector does so wherever the indicator states a transition
+      (`widgets/checkbox.rs` `mark_motion`). Gate it on `checkbox.check_reveal`, which kde-breeze alone states (core
+      round 57), the toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites
+      `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* the mark's motion (`Drawn::mark_motion`, `widgets/checkbox.rs`) is
+      built only where `checkbox.check_reveal` is stated as well as the indicator's transition; elsewhere the mark
+      fades in whole on gpui-component's spring. Test `without_a_stated_reveal_the_mark_is_whole_at_once`
+      (`widgets/tests/toggles.rs`, GPUI Fast); README Limits line as above.
+- [x] [error 0.8.3] (KDE K278) The gpui connector's sidebar answers the keys by KPageView's rules under every preset
+      (`sidebar.rs`). Gate it on `sidebar.interaction`, which kde-breeze alone states (core round 57), the toolkit's
+      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* `Look::page_view` (`widgets/sidebar.rs`,
+      `sidebar.interaction` stated) gates the sidebar's key context and keys, the press pairing (`Wait::pressed`), the
+      right and middle presses, the wait after a press, the double click's pairing and Control's turn-over; where it
+      is `None` a click chooses its item, telling its handler, and the sidebar answers no key. Test
+      `without_kpageview_a_click_alone_chooses_a_sidebar_item` (`widgets/tests/status.rs`, kde-breeze's look with the
+      interaction cleared: adwaita leaves the sidebar to gpui-component's); README Limits line "Keys and presses only
+      where the theme states them".
+- [x] [error 0.8.3] (KDE K555) The gpui connector's menu answers the keys and the pointer by QMenu's rules under every
+      preset (`menu.rs`). Gate it on `menu.interaction`, which kde-breeze alone states (core round 57), the toolkit's
+      own where it is `None`. Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md`
+      names, read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* the menu's key contexts and `key_pressed`,
+      and the menu bar's keys, are laid only where `menu.interaction` is stated (`MenuLook::qmenu`, `qmenu`); a
+      button's menu opens at the press only there and at the click elsewhere (`ButtonMenu::pressed`, `clicked`,
+      `ButtonState::open_at_press`; D10 entry's item (10)). The hover timings stay the stated `timings`' (none where
+      unstated, gpui-component's). Tests `a_menu_opens_with_its_row_over_the_control` (adwaita and no theme: no key
+      moves or chooses), `without_qmenu_a_buttons_menu_opens_at_the_click`,
+      `gpui_components_button_opens_the_menu_without_a_theme`; README Limits line as above.
+- [x] [error 0.8.3] (KDE K185) The gpui connector's drop-down answers the keys and keeps the current row by
+      QComboBox's rules under every preset (`drop_down.rs`, the keys; `item_stated`). Gate it on
+      `combo_box.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: gpui; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-gpui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* `qcombo` (`widgets/drop_down.rs`,
+      `combo_box.interaction` stated) gates the closed trigger's key contexts and `DropDownState::key`, the editable
+      trigger's steps, the open list's captured keys (`answering`; elsewhere `dismissing`, the list's keys
+      gpui-component's `List`'s), the pointer moving the current row and the single choice's missing check (K132);
+      where it is `None`, gpui's click on Enter and Space opens the list. `item_stated` keeps the rows' drawing alone.
+      Tests `without_qcombobox_the_closed_keys_choose_nothing` (adwaita) and
+      `without_a_swatch_the_custom_row_is_the_drop_downs` (windows-11, closed by a press outside); README Limits line
+      as above.
+- [x] [error 0.8.3] (KDE K264) The gpui connector's number field and text field do so under every preset
+      (`number_field.rs`, which cites K243 and K270; `text_field.rs` `own_side`). Gate it on `input.interaction`,
+      which kde-breeze alone states (core round 57), the toolkit's own where it is `None`. Crate: gpui; size S;
+      checked: core round 57's field, the sites `prep/datums-decision.md` names, read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3. The text field's side is gated (gpui round 27, `line_edit`; test
+      `without_qts_line_edit_the_text_keeps_gpui_bases_side`); the number field's keys and Escape are left, as
+      `NumberFieldState` is the connector's own widget, not gpui-component's `NumberInput`, so what "the
+      toolkit's own" is there waits for a decision (`reviews/report-gpui-27.md`).
+  *Closed 2026-12-24, fixed (gpui round 28, the datums decision §3.3.2):* the number field's key context
+      (`NativeSpin`), its Page Up, Page Down and step-modifier steps are laid only where `input.interaction` is stated
+      (`widgets/text_field.rs` `number_field`, `line_edit`); gpui-base's Up and Down and the edits' guard stay; Escape
+      was never the field's (K270). The text field's side was gated in round 27. Test
+      `without_qt_the_page_keys_step_by_none` (`widgets/tests/number_field.rs`); README Limits line as above. Left as
+      K243's: the held arrow's pointer rules, which the D10 entry's item (6) holds.
+- [x] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
+      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
+      K808, K954, K955; release in the sorting: 0.8.3.
+      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
+      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
+      release restarting it.
+  *Closed 2026-12-24, fixed where gpui-base lets it (gpui round 28):* a focused read-only field (the `Input`'s
+      `readonly`) draws no caret where `caret.shown_in_read_only` is false (`widgets/text_field.rs` `layered`, the
+      editor style's caret clear; test `a_read_only_field_draws_its_caret_as_the_theme_states`, kde-breeze and the
+      datum cleared); under `input.caret_typing` `SolidUntilRelease` a single-line field's blink starts again, shown,
+      at each key's press (`App::observe_keystrokes`, after the action) and release (`typing_keeps_the_caret`; test
+      `typing_keeps_the_caret_as_the_theme_states`: held 400 ms shown, 450 ms after the release shown, 550 ms
+      hidden; the datum cleared, hidden at 400 ms as gpui-base's). Left as class U rows of limits.md ("gpui's caret
+      beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
+      gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
+      measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
+- [x] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
+      corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
+      it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).
+      Core states both for Qt alone (core round 63, item 5): `CornerRadius`'s cut where `layout.raster_rule` is
+      `QtRaster`, the toolkit's own rounded box under `None`; the premultiplied mix for a part's fades
+      (`FlagFade`, kde-breeze's alone, K199), a transition alone mixed as the toolkit animates. Crate: gpui; size
+      S; checked: `CornerRadius`'s and `PartStyle::transition`'s docs, K199. Run: none, a code change; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, core round 63's item 5):* an over-long corner radius is cut per axis, a
+      quarter ellipse, only where `layout.raster_rule` is `QtRaster` (`widgets/frame.rs` `RoundBox::inside`'s `qt`,
+      `qt_corners`, set where a look is painted); elsewhere to half the box's shorter side on both axes, as gpui fits
+      a quad's radii (`Corners::clamp_radii_for_quad_size`); test
+      `an_over_long_radius_is_cut_per_axis_only_under_qts_painter` (adwaita states no Qt painter). A transition
+      alone mixes its colours as gpui-base's value transition does (`frame/motion.rs` `mix`, `animation::Lerp` for
+      `Hsla`); a part's fades keep K199's premultiplied mix (`Color::mix_weighted_srgb`, kde-breeze's alone); test
+      `half_way_through_a_transition_the_colours_are_half_mixed` (no theme: red half way to blue is green).
+- [x] [error 0.8.3] (KDE K777) gpui, `CurrentItem`'s docs: `CurrentItem::key_skipping` and
+      `CurrentItem::removed_skipping` call their own rules "not measured" for cases KDE was measured in since,
+      each as the crate does it: Control with Page Up and Page Down and a list's Control with Home and End select
+      the row they reach alone (K290), Tab past two or more disabled rows side by side steps over them all and
+      Shift+Tab with the last row disabled leaves the table (K291), and where every row after a removed current
+      row is disabled the nearest enabled row before it becomes current and selected, whether the removed row was
+      selected or not (K777, probe Q35: `QListWidget`, `QTableWidget`, `QListView`, `QTableView`). Crate work: the
+      docs cite K290, K291 and K777 as measured; several rows removed at once, a page from a view scrolled part of
+      a row and the hovers the limits row names stay not measured. Crate: gpui; size S; checked: K290, K291, K777,
+      limits.md 'gpui's tables and lists, disabled rows, Control keys, removals, pages and hovers beyond K217 and
+      K274 to K277'; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `CurrentItem::removed_skipping`'s doc states the nearest enabled row
+      before the removed ones current and selected, whether the removed current row was selected or not (K287, K777);
+      `CurrentItem::key_skipping`'s doc cites K290 for Control with the page keys and a list's Control with Home and
+      End, and K291 for Tab past two or more disabled rows and Shift+Tab leaving the table; the type's doc already
+      named all three as measured. Several rows removed at once, a page from a view scrolled part of a row and the
+      hovers stay as the limits row names them.
+- [x] [error 0.8.3] (KDE K705) The gpui connector's context menu does not read `layout.context_menu_dismissal`:
+      under kde-breeze (`OutsidePressConsumed`) a right or left press outside the open menu must close it and
+      reach no widget, neither the press nor its release (K705, K706); gate the outside press on the field, the
+      toolkit's own where it is `None`. Crate: gpui; size S; checked: core round 49's field, the review of round
+      49 (M2); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, already built (gpui round 28, the gpui audit):* the context menu's outside press is gated on
+      `layout.context_menu_dismissal` (`widgets/menu.rs`): under kde-breeze's `OutsidePressConsumed` a right or left
+      press outside closes the menu and reaches no widget, under `None` the toolkit's own closes it and passes the
+      press on; tests `the_fields_menu_uses_up_the_press_outside_it_where_the_theme_states_it` (kde-breeze and
+      adwaita) and `a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on` (adwaita).
+- [x] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
+      states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge
+      and cover probe Q32 read (K747 to K752; core round 54), which gpui paints in the highlight's fill. Where an
+      edge cuts a device row, that device row goes to the selected row and no grid line takes it; a device row
+      goes to the row holding its centre, and to the upper row where that centre lies exactly on the edge (a tie:
+      a cover of 1/2 to the hundredth), so at a tie a top edge's device row is the neighbour's and only a bottom
+      edge's is looked up; at 0.7 a tie goes to either row and no entry states it (K752). Fill the selected row's
+      device row with `selected_edge_fill(query, scale, edge, cover)`: `edge` the selected row's `RowEdge::Top`
+      or `RowEdge::Bottom`, `cover` the selected row's share of that device row on the window's device grid, `y`
+      the edge's logical y from the window's top after scrolling (not the view's or the content's), the bottom
+      edge's `fract(s × y)`, the top edge's `1 − fract(s × y)`; for a shared edge of two selected rows the row
+      holding the centre's; the highlight's fill where it gives none; the gpui lane's own entry of the tint known
+      at 0.75 and 0.6 alone (its limits row of 2026-12-23) follows from it. Crate: gpui; size S; checked: core
+      round 54's query, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`; release in the sorting:
+      0.8.3.
+      *gpui round 26 (2026-12-24), not built:* in gpui no device row holds a row's edge: gpui lays a selected
+      odd row's box and its neighbours' on whole device rows at 0.9, 0.8, 0.75, 0.7, 0.6, 1.25 and 1.5, at rest
+      and scrolled by part of a device pixel (test `no_device_row_holds_a_selected_rows_edge`,
+      `widgets/tests/tables.rs`), so the edge's window y gives a cover of 0 or 1 at every edge, for which the
+      query states nothing. Two ways, to be decided: the cover from the row's place unrounded (the table's top
+      plus the row's index times the stated height, less the scroll), its tint on gpui's first or last device row
+      of the selected row, a correspondence no source states; or the difference filed under the limits row
+      'gpui lays each length on a device pixel' (class U), as KDE's tinted row is one gpui has no place for.
+      *gpui round 27 (2026-12-24), way (a) tried, not built:* its correspondence check failed. gpui 0.3.0 snaps a
+      box's edge by `round_half_toward_zero` (`util.rs`, `taffy.rs` `layout_bounds`, `window.rs`
+      `pixel_snap_point`), so at a tie its device row goes to the lower row, where Qt gives it to the upper (K715);
+      it also lays a row's height on whole device pixels, so at 0.75 and 1.25 a 30 px row is 22 and 37 device
+      rows and its box drifts from the unrounded edge (0.75: rows at 44 to 66 where the edges lie at 44.5 and 67);
+      and gpui exposes no unrounded place of the table's top, only its snapped one, with which s × y is whole at
+      rest at 0.9, 0.8, 0.7, 0.6 and 1.5 and no edge is cut. Waits for a decision (`reviews/report-gpui-27.md`).
+  *Closed 2026-12-24, fixed (gpui round 28, #267 way (a)):* a selected alternate row of a striped `TableMirror` table
+      tints the device row its edge cuts by `selected_edge_fill(query, scale, edge, cover)`, its cover read from the
+      edge's unrounded logical y in the window (the body's top, the row's index times its stated height, the
+      scroll), on its first device row at the top edge and its last at the bottom, only where Qt and gpui both give
+      that device row to the selected row (`widgets/table_parts.rs` `EdgeTints`). A tie, which gpui's snap gives
+      the lower row, and a row gpui lays off its unrounded place where the rows' height times the scale is no
+      whole number of device pixels, are drawn untinted: two class-U limits rows of 2026-12-24 with their
+      `[toolkit]` entries. Test `a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row`
+      (0.75 and 1.25, scrolled by part of a device pixel: a top edge at cover 0.75 tinted, the ties untinted, every
+      bottom edge, laid off its cut device row, untinted).
 
 ### Closed items from the merge of core round 58 into the iced lane (2026-12-24)
 
@@ -8237,6 +8525,7 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       parity run as 182's, the Basic tabs are 30 high in all three showcases under adwaita and kde-breeze, light and
       dark (`widgets::TabBar`, 11f1cd6db; test `the_bar_is_as_tall_as_breeze_states`), and its six keys matched no
       difference.
+
 ### Model: a hover's timing (2026-12-03)
 
 - [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover

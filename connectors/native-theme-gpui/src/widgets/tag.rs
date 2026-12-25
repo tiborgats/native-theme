@@ -33,12 +33,6 @@ const PADDING: [gpui::Rems; 4] = [
     gpui::rems(0.625),
 ];
 
-/// The space between the text and the remove button. No theme states it:
-/// KDE's, for every theme that states a tag (kde-more.md K122: 4 at an end
-/// beside an icon or the remove button; the space between the text and the
-/// button itself not measured).
-const REMOVE_GAP: Pixels = px(4.);
-
 /// The group the label takes its hovered and pressed colours from.
 const GROUP: &str = "native-tag";
 
@@ -63,6 +57,9 @@ struct Look {
     font: LabelFont,
     /// `icons.sizes.small`, the remove button's icon's.
     icon: Option<Pixels>,
+    /// `tag.remove_gap`, after the text's box, which gpui lays at the text's
+    /// advance rounded up to a whole pixel, the text centred in it.
+    remove_gap: Option<Pixels>,
 }
 
 impl Look {
@@ -99,6 +96,7 @@ impl Look {
                 "tag.label",
             )?,
             icon: r.icons.sizes.small.and_then(super::length),
+            remove_gap: r.tag.remove_gap.map(px),
         })
     }
 }
@@ -111,7 +109,9 @@ impl Look {
 /// On gpui-base's `Button`: with an [`on_click`](Self::on_click) it is a Tab
 /// stop that a click, Enter and Space press; Space holds it down and acts
 /// at its release. With [`on_remove`](Self::on_remove) it ends in a flat
-/// button that takes it away, which presses nothing but itself. Its size is
+/// button that takes it away, which presses nothing but itself,
+/// `tag.remove_gap` after the text's box (kde-breeze: 4, K756), the tag's
+/// end padding where the theme leaves it unstated. Its size is
 /// the resting tag's in every state; where its place is narrower than its
 /// text, the text ends in an ellipsis. Without an `on_click` a screen reader
 /// is told its text, not a button.
@@ -288,10 +288,9 @@ impl RenderOnce for Tag {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(button)
         });
-        let end = if remove.is_some() {
-            REMOVE_GAP
-        } else {
-            px(if rtl { left } else { right })
+        let end = match look.remove_gap {
+            Some(gap) if remove.is_some() => gap,
+            _ => px(if rtl { left } else { right }),
         };
         let start = px(if rtl { right } else { left });
         let [rest, hovered, pressed] = look.colours;
@@ -335,6 +334,7 @@ impl RenderOnce for Tag {
             None => frame,
         };
         let id = self.id.clone();
+        let qt = super::button::qbutton(cx);
         let base = gpui_base::Button::new(self.id)
             .track_focus(&focus)
             .focusable(pressable)
@@ -346,8 +346,12 @@ impl RenderOnce for Tag {
             .when_some(self.on_click, |base, f| {
                 base.on_click(move |event, window, cx| f(event, window, cx))
             });
-        space_held_row(base, &hold, &focus)
-            .group(GROUP)
+        let base = if qt {
+            space_held_row(base, &hold, &focus)
+        } else {
+            base
+        };
+        base.group(GROUP)
             .min_w_0()
             .max_w_full()
             .debug_selector(move || format!("{id}"))

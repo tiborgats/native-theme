@@ -4,7 +4,7 @@
 
 use gpui::{
     AnyElement, App, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, div, px,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::LogicalStyledExt as _;
 use gpui_component::{ActiveTheme as _, StyledExt as _};
@@ -28,11 +28,6 @@ const MAX: usize = 99;
 /// `Badge`'s at its default size (`badge.rs`, `RenderOnce for Badge`).
 const COUNT_OUT: f32 = 3.0;
 
-/// The space between the icon and the text. No theme states it: KDE's, for
-/// every theme that states a badge (kde-more.md K123, the icon 4 to the
-/// text), and in gpui-component's `Tag` in its place.
-const ICON_GAP: Pixels = px(4.);
-
 /// The text size of gpui-component's `Tag` at its default size, `text_xs`
 /// (`tag.rs`, `RenderOnce for Tag`), an icon's in it.
 const TAG_TEXT: gpui::Rems = gpui::rems(0.75);
@@ -42,6 +37,9 @@ struct Look {
     container: PartStyle,
     colour: Hsla,
     font: LabelFont,
+    /// `badge.icon_text_gap`; `None`, no gap, as gpui-component's `Tag`
+    /// lays its icon and text (`tag.rs`, `RenderOnce for Tag`).
+    gap: Option<Pixels>,
 }
 
 impl Look {
@@ -62,13 +60,16 @@ impl Look {
             container,
             colour: crate::text_color(&label, "badge.label.color")?,
             font: LabelFont::of(&label, r.typography.line_height_multiplier, "badge.label")?,
+            gap: r.badge.icon_text_gap.map(px),
         })
     }
 }
 
 /// A badge of a status kind: `badge.container` of the kind in a
 /// [`PartFrame`], with a [`count`](Self::count), a [`label`](Self::label) or
-/// an [`icon`](Self::icon) in `badge.label`, no narrower than it is high.
+/// an [`icon`](Self::icon) in `badge.label`, no narrower than it is high,
+/// the icon `badge.icon_text_gap` before the text (kde-breeze: 4, K123),
+/// none where the theme leaves it unstated, as gpui-component's `Tag`.
 /// With children it stands at their top end corner, where gpui-component's
 /// `Badge` has it; without, in a line by itself.
 ///
@@ -164,7 +165,6 @@ impl Badge {
                 _ => Tag::info(),
             };
             let tag = tag
-                .gap(ICON_GAP)
                 .children(
                     self.icon
                         .map(|icon| icon.drawn(TAG_TEXT.to_pixels(window.rem_size()))),
@@ -248,7 +248,7 @@ impl RenderOnce for Badge {
                 .flex_row_dir(cx)
                 .items_center()
                 .justify_center()
-                .gap(ICON_GAP)
+                .when_some(look.gap, |badge, gap| badge.gap(gap))
                 .min_w(px(top + bottom + f32::from(line)))
                 .pt(px(top))
                 .pr(px(right))

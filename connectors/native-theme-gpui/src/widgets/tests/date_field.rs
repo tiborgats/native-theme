@@ -982,13 +982,15 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     }
 }
 
-/// KDE's date picker's look is kde-breeze's alone
-/// (`calendar.table_placement`, kde-more.md K133, K187, K242): with it
-/// unstated the calendar is gpui-component's, at 1 and above and below 1
-/// too: no ground and no line under the weekdays' names, and the chosen day
-/// on gpui-component's primary colour, not `list.highlight`.
+/// What KDE's date picker alone states is kde-breeze's alone
+/// (`calendar.table_placement`, kde-more.md K133, K187, K242, K334): with
+/// it unstated the weekdays' names are gpui-component's, at K334's scales
+/// above and below 1, no ground and no line under them, so no end of them
+/// is laid as Qt lays it; the rest stays the theme's, the chosen day on
+/// `list.highlight` inside `calendar.highlight_margin` (the review of round
+/// 27, M1).
 #[gpui::test]
-fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestAppContext) {
+fn without_the_stated_placement_the_names_are_gpui_components(cx: &mut TestAppContext) {
     let mut r = kde();
     assert!(r.calendar.table_placement.is_some(), "precondition");
     r.calendar.table_placement = None;
@@ -998,7 +1000,7 @@ fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestApp
         colour(r.colors.window.background),
     );
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
-    for scale in [1.0_f32, 2.0, 0.75] {
+    for scale in [1.0_f32, 1.25, 1.5, 2.0, 0.75, 0.5] {
         cx.simulate_scale_factor_change(scale);
         redraw(cx);
         let area = bounds(cx, "native-calendar-names").scale(scale);
@@ -1020,13 +1022,15 @@ fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestApp
         .calendar
         .highlight_margin
         .expect("kde-breeze states the margin");
+    let highlight = highlight(&r, WidgetState::SELECTED);
+    assert!(highlight.is_some(), "kde-breeze fills the chosen day");
     let chosen = bounds(cx, "native-day-2020-12-16");
-    assert_eq!(fill_on(cx, within(chosen, margin)), None, "not KDE's box");
     assert_eq!(
-        fill_on(cx, chosen),
-        Some(primary),
-        "gpui-component's, the whole cell"
+        fill_on(cx, within(chosen, margin)),
+        highlight,
+        "the theme's box"
     );
+    assert_ne!(fill_on(cx, chosen), Some(primary), "not gpui-component's");
 }
 
 /// K242: the line under the names is a pen of 1 centred one above the
@@ -1641,6 +1645,36 @@ fn below_scale_one_the_year_boxs_lines_are_whole_device_pixels(base: &mut TestAp
             "the device rows of the top's lines at {scale}"
         );
     }
+}
+
+/// The gate of K241's device pixels (the gpui audit's minor 3): where the
+/// theme states no `layout.raster_rule` `QtRaster`, the year's box keeps its
+/// stated widths below scale 1, its inner dark line too, as gpui lays any
+/// width.
+#[gpui::test]
+fn without_qts_raster_the_year_box_keeps_its_widths_below_scale_one(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.layout.raster_rule = None;
+    let Some(bevel) = r.calendar.year_bevel else {
+        panic!("kde-breeze states the year's box (K241)");
+    };
+    let dark = crate::hsla(bevel.dark);
+    let scale = 0.75_f32;
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    click(cx, "native-year");
+    redraw(cx);
+    let popup = bounds(cx, "date-year-field").scale(scale);
+    let quads = cx.update(|window, _| scene_read::scene_quads(window));
+    let middle = popup.center().x;
+    let inner = quads
+        .iter()
+        .filter(|q| q.background.as_solid() == Some(dark))
+        .filter(|q| q.bounds.left() <= middle && q.bounds.right() > middle)
+        .filter(|q| q.bounds.top() >= popup.top() && q.bounds.bottom() < popup.center().y)
+        .count();
+    assert!(inner > 0, "the inner dark line at the top at {scale}");
 }
 
 /// A press beside the open month's menu or year's field, and one on the
@@ -2451,6 +2485,31 @@ mod by_name {
             }
             cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
         }
+        {
+            // The arrows are stand-alone tool buttons, whose icon is
+            // `icons.sizes.small` (K272, K812); the today button a push
+            // button's.
+            let mut r = naming("named");
+            r.icons.sizes.small = Some(20.0);
+            let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+            let arrow = bounds(cx, "native-icon-arrow-left");
+            assert_eq!(arrow.size, gpui::size(px(20.), px(20.)), "an arrow");
+            let today = bounds(cx, "native-icon-go-jump-today");
+            assert_eq!(today.size, gpui::size(px(16.), px(16.)), "today");
+        }
+        {
+            // The review of round 28, M2: K272's size is KDatePicker's, so
+            // with `calendar.table_placement` unstated an arrow is a
+            // button's icon, as the today button's, whatever `small` says.
+            let mut r = naming("named");
+            r.icons.sizes.small = Some(20.0);
+            r.calendar.table_placement = None;
+            let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+            let arrow = bounds(cx, "native-icon-arrow-left");
+            let today = bounds(cx, "native-icon-go-jump-today");
+            assert_eq!(arrow.size, today.size, "an arrow without KDateTable");
+            assert_ne!(arrow.size, gpui::size(px(20.), px(20.)));
+        }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());
         for gone in ["native-year-back", "native-year-on", "native-today"] {
             assert!(!shown(cx, gone), "{gone}");
@@ -2494,6 +2553,7 @@ mod by_name {
                 let back = Turn {
                     back: true,
                     years: false,
+                    kdate: true,
                 };
                 let button = turn(back, &state, window, cx);
                 div()

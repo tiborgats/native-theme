@@ -153,11 +153,21 @@ fn kde() -> ResolvedTheme {
     preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
 }
 
-/// A 1000 by 800 window under a `Root`, `which` in its page.
+/// kde-breeze with Qt Widgets' dialog rules (`dialog.interaction`
+/// `QDialog`, where Enter reaches the dialog's default button), which no
+/// preset states since kde-breeze states Kirigami's.
+fn qt_dialog() -> ResolvedTheme {
+    let mut r = kde();
+    r.dialog.interaction = Some(native_theme::DialogInteraction::QDialog);
+    r
+}
+
+/// A 1000 by 800 window under a `Root`, `which` in its page, under
+/// [`qt_dialog`].
 fn rooted(cx: &mut TestAppContext, which: Option<Which>) -> (VisualTestContext, Controls) {
     let applied = cx.update(|cx| {
         gpui_component::init(cx);
-        crate::apply(&kde(), cx)
+        crate::apply(&qt_dialog(), cx)
     });
     assert_eq!(applied, Ok(()), "the theme maps");
     let kept: Rc<RefCell<Option<Controls>>> = Rc::default();
@@ -381,7 +391,7 @@ fn the_enter_that_opens_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
     for ours in [true, false] {
         let applied = cx.update(|cx| {
             gpui_component::init(cx);
-            crate::apply(&kde(), cx)
+            crate::apply(&qt_dialog(), cx)
         });
         assert_eq!(applied, Ok(()), "the theme maps");
         let accepted = Rc::new(Cell::new(0));

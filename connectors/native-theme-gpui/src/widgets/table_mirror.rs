@@ -472,6 +472,9 @@ pub struct TableMirror<S: TableSource> {
     held: Cell<bool>,
     /// The table's focus ([`TableMirror::state`]).
     focus: Option<FocusHandle>,
+    /// The table's body's scroll ([`TableMirror::state`]), from which a
+    /// row's place in the window is read ([`super::table_parts::RowPlace`]).
+    body: Option<gpui::UniformListScrollHandle>,
     /// Whether the view had the focus in the active window when its header
     /// was last drawn.
     focused: bool,
@@ -572,6 +575,7 @@ impl<S: TableSource> TableMirror<S> {
             followed: Cell::default(),
             held: Cell::new(false),
             focus: None,
+            body: None,
             focused: false,
             laid: Cell::new(0),
             wait: None,
@@ -600,6 +604,7 @@ impl<S: TableSource> TableMirror<S> {
         Self::scroll_to_start(&mut state, cx);
         let focus = state.focus_handle(cx);
         state.delegate_mut().focus = Some(focus);
+        state.delegate_mut().body = Some(state.vertical_scroll_handle.clone());
         state
     }
 
@@ -1378,11 +1383,15 @@ impl<S: TableSource> TableMirror<S> {
         table.delegate_mut().start_pinned = Some(pinned);
     }
 
-    /// Marks the table as held by no [`super::TablePlace`] that moves its
+    /// Marks `table` as held by no [`super::TablePlace`] that moves its
     /// current cell, as under a theme that states no Qt item view: no cell
-    /// is then current and component's table takes the presses.
-    pub(super) fn let_go(&self) {
-        self.held.set(false);
+    /// is then current and component's table takes the presses. Its
+    /// selection is still recorded, so the rows and cells the mirror draws
+    /// know they are chosen (the review of round 27, S1).
+    pub(super) fn let_go(table: &TableState<Self>) {
+        let mirror = table.delegate();
+        mirror.held.set(false);
+        mirror.followed.set(table.selection());
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
@@ -2070,10 +2079,20 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
     ) -> Stateful<Div> {
         let laid = row_ix < self.source.rows_count(cx);
         let disabled = laid && self.source.row_disabled(row_ix, cx);
+        let place = self
+            .body
+            .clone()
+            .filter(|_| laid)
+            .map(|scroll| super::table_parts::RowPlace {
+                scroll,
+                ix: row_ix,
+                height: self.source.size(cx).table_row_height(),
+            });
         let state = super::table_parts::RowState {
             disabled,
             chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
             scale: Some(window.scale_factor()),
+            place,
         };
         let row = super::table_parts::with_row(state, || self.source.render_tr(row_ix, window, cx));
         let at = if laid {

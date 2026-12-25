@@ -235,7 +235,12 @@ fn the_kde_mark_lies_where_breeze_draws_it(cx: &mut TestAppContext) {
 /// each over those before it, and its lines likewise, on their outer half,
 /// which no fill reaches (kde-more.md K211).
 fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
-    let (lines, fills) = indicator_passes(cx);
+    indicator_quad_by(cx, repaint)
+}
+
+/// [`indicator_quad`] off the frame `draw` draws.
+fn indicator_quad_by(cx: &mut VisualTestContext, draw: fn(&mut VisualTestContext)) -> gpui::Quad {
+    let (lines, fills) = indicator_passes_by(cx, draw);
     let laid = |colours: &[Hsla]| colours.iter().copied().reduce(crate::colors::over);
     let colours: Vec<Hsla> = lines.iter().map(|q| q.border_color).collect();
     let mut quad = *lines.last().expect("the box is painted with its line");
@@ -249,9 +254,17 @@ fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
 /// quads, then those painted as paths, which end within a device pixel
 /// (`frame::take_fill_paths`, read off a frame painted anew, [`repaint`]).
 fn indicator_passes(cx: &mut VisualTestContext) -> (Vec<gpui::Quad>, Vec<Hsla>) {
+    indicator_passes_by(cx, repaint)
+}
+
+/// [`indicator_passes`] off the frame `draw` draws.
+fn indicator_passes_by(
+    cx: &mut VisualTestContext,
+    draw: fn(&mut VisualTestContext),
+) -> (Vec<gpui::Quad>, Vec<Hsla>) {
     let b = bounds(cx, "native-checkbox-indicator");
     crate::widgets::frame::take_fill_paths();
-    repaint(cx);
+    draw(cx);
     let paths = crate::widgets::frame::take_fill_paths();
     let mut quads = cx.update(|window, _| scene_quads(window));
     quads.sort_by_key(|q| q.order);
@@ -704,10 +717,16 @@ fn a_theme_switch_draws_the_new_colours_at_once(cx: &mut TestAppContext) {
         let cx = toggle_window(cx, Rc::new(Cell::new(false)), control);
         cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
         after(cx, 150);
-        let applied = cx.update(|_, cx| crate::apply(&dark, cx));
-        assert_eq!(applied, Ok(()), "dark maps");
-        redraw(cx);
-        let drawn = indicator_quad(cx);
+        // The first frame drawn after `apply`, which refreshes the windows
+        // itself, not one the test refreshes (the review of round 27, minor
+        // 3); on GPUI Fast it may be drawn as the update ends, so its fills
+        // are read from before `apply`.
+        let drawn = indicator_quad_by(cx, |cx| {
+            let dark = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+            let applied = cx.update(|_, cx| crate::apply(&dark, cx));
+            assert_eq!(applied, Ok(()), "dark maps");
+            redraw(cx);
+        });
         assert!(
             drawn.background.as_solid().is_some_and(|c| same(c, fill)),
             "the fill right after the switch: {drawn:?}"
@@ -726,6 +745,44 @@ fn same(a: Hsla, b: Hsla) -> bool {
         [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
     };
     bits(a) == bits(b)
+}
+
+/// K178's gate: where the theme leaves `checkbox.check_reveal` unstated
+/// (kde-breeze's indicator transition kept), 50 ms after a click the check
+/// mark is the whole line, faded on gpui-component's spring, not drawn
+/// along it (GPUI Fast, which hands paths out).
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn without_a_stated_reveal_the_mark_is_whole_at_once(cx: &mut TestAppContext) {
+    let mut r = breeze();
+    r.checkbox.check_reveal = None;
+    let on = Rc::new(Cell::new(false));
+    let shown = on.clone();
+    let boxed = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| checkbox(shown.get(), shown.clone())),
+    );
+    let at = centre(bounds(boxed, "native-checkbox-indicator"));
+    boxed.simulate_click(at, Modifiers::default());
+    assert!(on.get(), "the click checks it");
+    redraw(boxed);
+    after(boxed, 50);
+    let colour = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
+    let origin = bounds(boxed, "native-checkbox-indicator").origin;
+    let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
+    let line = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]].map(|[x, y]| [x0 + x, y0 + y]);
+    let scale = boxed.update(|window, _| window.scale_factor());
+    let want = stroked_box(&line, 2.0).map(|v| v * scale);
+    let hue = Hsla { a: 0.5, ..colour };
+    let got = paths_near(boxed, hue, 0.5);
+    assert_eq!(got.len(), 1, "one mark: {got:?}");
+    for (g, w) in got[0].iter().zip(want) {
+        assert!(
+            (g - w).abs() < 0.05,
+            "the whole line: {got:?} against {want:?}"
+        );
+    }
 }
 
 /// K52, K53, K54: 50 ms after a click, half of the check mark's line is
@@ -953,6 +1010,32 @@ fn space_toggles_and_enter_goes_on(cx: &mut TestAppContext) {
         assert!(!on.get(), "Space's press toggles nothing yet");
         cx.simulate_event(gpui::KeyUpEvent { keystroke: space });
         assert!(on.get(), "Space toggles it on its release");
+    }
+}
+
+/// The gpui audit, row 1: Enter going on to the dialog is kde-breeze's
+/// alone (`button.interaction`, K177, K234). Under adwaita, which leaves it
+/// unstated, gpui-base's check box, radio and switch toggle on Enter.
+#[gpui::test]
+fn under_adwaita_enter_toggles(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.button.interaction.is_none(), "precondition");
+    let builds: [(Control, &str); 3] = [
+        (checkbox, "check box"),
+        (radio, "radio"),
+        (switch, "switch"),
+    ];
+    for (build, what) in builds {
+        let on = Rc::new(Cell::new(false));
+        let o = on.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::Adwaita, ThemeContext::light())),
+            Box::new(move |_, _| build(o.get(), o.clone())),
+        );
+        focus_next(cx);
+        activate_key(cx, "enter");
+        assert!(on.get(), "{what}: Enter toggles it");
     }
 }
 

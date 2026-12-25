@@ -5308,12 +5308,20 @@ fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> 
 /// Probe Q2 (K478): in a table that selects rows, focused, the pointer on
 /// a cell of the selected row lights that cell alone, opaque #44bfff in
 /// light and dark, the row's other cells keeping its fill, where the mirror,
-/// which draws the row selected itself, drew no hover there.
+/// which draws the row selected itself, drew no hover there. So too with
+/// `list.interaction` unstated, the table's own press selecting the row and
+/// the mirror still recording it (the review of round 27, S1).
 #[gpui::test]
 fn the_hovered_cell_of_a_selected_row_is_lit_alone(cx: &mut TestAppContext) {
     let lit = crate::hsla(native_theme::Color::from_srgb8(0x44, 0xbf, 0xff, 0xff));
+    let mut themes = Vec::new();
     for context in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::KdeBreeze, &context);
+        let mut unstated = r.clone();
+        unstated.list.interaction = None;
+        themes.extend([(context.clone(), r), (context, unstated)]);
+    }
+    for (context, r) in themes {
         let mut app = cx.clone();
         let (cx, state) = rows_window_under(&mut app, &r, (None, px(200.)));
         let at = centre(bounds(cx, parted_cell(1, 1)));

@@ -235,6 +235,7 @@ impl RenderOnce for Link {
                 RingHomes::LINK,
             )
         });
+        let qt = super::button::qbutton(cx);
         let Self {
             id,
             href,
@@ -245,7 +246,7 @@ impl RenderOnce for Link {
         } = self;
         let mut link = gpui_base::Link::new(id)
             .disabled(disabled)
-            .when(!disabled, |link| link.key_context(keys::LINK));
+            .when(!disabled && qt, |link| link.key_context(keys::LINK));
         if let Some(href) = href {
             link = link.href(href).open_with(|url, _, _, cx| cx.open_url(url));
         }

@@ -417,16 +417,39 @@ pub(crate) fn popover_from(
     )
 }
 
-/// [`crate::geometry::status_bar`] of the padding sides and the font it is made of.
+/// A bar's lines: each side's width, top, right, bottom and left, 0 where
+/// it draws none, and the one colour gpui's border draws them in.
+pub(crate) type BarLines = ([f32; 4], Hsla);
+
+/// `r` with the bar's `lines` as its border, each side set, so a side the
+/// theme draws no line on draws none; `None` leaves the widget's own.
+fn bar_lined(r: StyleRefinement, lines: Option<BarLines>) -> StyleRefinement {
+    match lines {
+        Some(([top, right, bottom, left], color)) => r
+            .border_t(px(top))
+            .border_r(px(right))
+            .border_b(px(bottom))
+            .border_l(px(left))
+            .border_color(color),
+        None => r,
+    }
+}
+
+/// [`crate::geometry::status_bar`] of the padding sides, the bar's lines
+/// and the font it is made of.
 pub(crate) fn status_bar_from(
     sides: [Option<f32>; 4],
+    lines: Option<BarLines>,
     font: &Font<'_>,
     line_height: f32,
 ) -> StyleRefinement {
-    coloured_text(
-        padding(StyleRefinement::default(), sides),
-        font,
-        line_height,
+    bar_lined(
+        coloured_text(
+            padding(StyleRefinement::default(), sides),
+            font,
+            line_height,
+        ),
+        lines,
     )
 }
 
@@ -663,9 +686,9 @@ pub(crate) struct ToolbarFrame {
     pub(crate) item_gap: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) background: Hsla,
-    /// The bottom line's width and colour, `None` where the theme states no
-    /// line gpui's border of one colour draws, and the bar draws none.
-    pub(crate) border: Option<(f32, Hsla)>,
+    /// The bar's lines, `None` where the theme states no stroke, and the bar
+    /// draws none.
+    pub(crate) border: Option<BarLines>,
 }
 
 /// [`crate::geometry::toolbar`] of the bar `t` and the font `font`.
@@ -679,11 +702,7 @@ pub(crate) fn toolbar_from(t: &ToolbarFrame, font: &Font<'_>, line_height: f32) 
         Some(g) => r.gap(px(g)),
         None => r,
     };
-    let r = padding(r, t.padding).bg(t.background);
-    match t.border {
-        Some((width, color)) => r.border_b(px(width)).border_color(color),
-        None => r,
-    }
+    bar_lined(padding(r, t.padding).bg(t.background), t.border)
 }
 
 // --- Size helpers (v0.5.8 spec §9.3) ------------------------------------------
@@ -1165,6 +1184,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A bar's edges as `part`'s stroke states them (the datums decision
+    /// §11): every side it states at its width and colour, the others drawn
+    /// none (0 wide), none cut; an unstated stroke sets no side.
+    fn assert_bar_lines(
+        out: &StyleRefinement,
+        part: &native_theme::PartStyle,
+        home: &'static str,
+        at: &str,
+    ) -> Mapped<()> {
+        use native_theme::{Paint, PartStated, Stroke};
+        if !part.stated.contains(PartStated::STROKE) {
+            assert_eq!(
+                out.border_widths,
+                StyleRefinement::default().border_widths,
+                "{at}: {home} unstated"
+            );
+            return Ok(());
+        }
+        let side = |width: f32, paint: &Paint| match paint {
+            Paint::Solid(c) if width > 0.0 => (width, Some(crate::hsla(*c))),
+            _ => (0.0, None),
+        };
+        let sides = match &part.stroke {
+            Stroke::None => [(0.0, None); 4],
+            Stroke::Uniform { width, color, .. } => [side(*width, &Paint::Solid(*color)); 4],
+            Stroke::Complex(s) => [
+                side(s.top.width, &s.top.paint),
+                side(s.right.width, &s.right.paint),
+                side(s.bottom.width, &s.bottom.paint),
+                side(s.left.width, &s.left.paint),
+            ],
+        };
+        let [top, right, bottom, left] = sides.map(|(width, _)| px(width));
+        let want = StyleRefinement::default()
+            .border_t(top)
+            .border_r(right)
+            .border_b(bottom)
+            .border_l(left);
+        assert_eq!(
+            out.border_widths, want.border_widths,
+            "{at}: {home}'s sides"
+        );
+        if let Some(color) = sides.iter().find_map(|(_, color)| *color) {
+            assert_eq!(out.border_color, Some(color), "{at}: {home}'s colour");
+        }
+        Ok(())
     }
 
     /// A family, text size, weight, style and the platform's line height,
@@ -2443,6 +2510,7 @@ mod tests {
             let out = crate::geometry::status_bar(&r)?;
             stated.padding(&out, crate::padding_of(&sb.bar), "status_bar");
             assert_next_text(&out, &r, &sb.label, &at);
+            assert_bar_lines(&out, &sb.bar, "status_bar.bar.stroke", &at)?;
         }
         stated.assert_each_compared();
         // Each arm of the shadow, where no bundled preset reaches it.
@@ -3147,7 +3215,8 @@ mod tests {
     /// bar's height, `min_size[1]`, as a floor rather than a fixed height, and
     /// only where it is stated (KDE's toolbar sizes to its content,
     /// platform-facts §2.13), the minimum reset to `auto` where it is not,
-    /// and its bottom edge the bar's stroke, on no other side.
+    /// and its edges the bar's stroke, on each side it states
+    /// ([`assert_bar_lines`]).
     #[test]
     fn toolbar_carries_the_models_toolbar() -> Mapped<()> {
         let mut stated = 0usize;
@@ -3182,24 +3251,7 @@ mod tests {
                 )?),
                 "{at}: text colour"
             );
-            // One stroke round the bar, or the bottom side of a per-side
-            // one: kde-breeze states a line there alone (kde.md B21).
-            let (width, color) = match crate::stroke_width_of(&bar) {
-                Some(width) => (
-                    width,
-                    crate::stroke_color(&bar, "toolbar.bar(NONE).stroke.color")?,
-                ),
-                None => {
-                    let [_, _, bottom, _] = crate::stated(
-                        crate::stroke_sides(&bar, "toolbar.bar(NONE).stroke")?,
-                        "toolbar.bar(NONE).stroke",
-                    )?;
-                    bottom.map_or((0.0, Hsla::transparent_black()), |(c, w)| (w, c))
-                }
-            };
-            let edge = StyleRefinement::default().border_b(px(width));
-            assert_eq!(out.border_widths, edge.border_widths, "{at}: bottom edge");
-            assert_eq!(out.border_color, Some(color), "{at}: edge colour");
+            assert_bar_lines(&out, &bar, "toolbar.bar(NONE).stroke", &at)?;
         }
         assert!(
             stated > 0,
@@ -3427,7 +3479,7 @@ mod tests {
                         item_gap: None,
                         padding: sides,
                         background: ink,
-                        border: Some((1.0, ink)),
+                        border: Some(([0.0, 0.0, 1.0, 0.0], ink)),
                     },
                     &font,
                     lh,

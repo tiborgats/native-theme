@@ -1558,3 +1558,132 @@ fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
         "the label set ({set:?}) is not narrower than the English one ({english:?})"
     );
 }
+
+/// A window under kde-breeze light with `edit` applied, drawing a
+/// [`TextField::input`] 200 wide over a state holding "Text", read-only
+/// where `read_only`, focused; the state.
+fn caret_window(
+    cx: &mut TestAppContext,
+    read_only: bool,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, Entity<InputState>) {
+    let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("field-state", cx, |window, cx| {
+                InputState::new(window, cx).default_value("Text")
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .w(px(200.))
+                .debug_selector(|| FIELD.into())
+                .child(TextField::input(
+                    &state,
+                    Input::new(&state).readonly(read_only),
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let state = held.borrow().clone();
+    let Some(state) = state else {
+        panic!("the field was not built");
+    };
+    activate(cx);
+    cx.update(|window, cx| state.update(cx, |s, cx| s.focus(window, cx)));
+    redraw(cx);
+    (cx, state)
+}
+
+/// Whether the field paints its caret, a quad in `colors.caret` no wider
+/// than 3 device pixels inside the field's box.
+fn caret_shown(cx: &mut VisualTestContext) -> bool {
+    let caret = crate::hsla(
+        preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
+            .colors
+            .caret,
+    );
+    redraw(cx);
+    let field = bounds(cx, FIELD);
+    cx.update(|window, _| {
+        let b = field.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            q.bounds.size.width.0 <= 3.0
+                && b.contains(&q.bounds.center())
+                && q.background.as_solid() == Some(caret)
+        })
+    })
+}
+
+/// K803: a focused read-only field draws no caret where the theme states
+/// `caret.shown_in_read_only` false (kde-breeze), and gpui-base's caret
+/// where it is unstated; an editable field draws it under both.
+#[gpui::test]
+fn a_read_only_field_draws_its_caret_as_the_theme_states(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.caret.shown_in_read_only, Some(false), "precondition");
+    for (read_only, stated, shown) in [
+        (true, true, false),
+        (true, false, true),
+        (false, true, true),
+    ] {
+        let cx = &mut cx.clone();
+        let (cx, _) = caret_window(cx, read_only, move |r| {
+            if !stated {
+                r.caret.shown_in_read_only = None;
+            }
+        });
+        assert_eq!(
+            caret_shown(cx),
+            shown,
+            "read-only {read_only}, the datum stated {stated}"
+        );
+    }
+}
+
+/// K806: where `input.caret_typing` is `SolidUntilRelease` (kde-breeze) the
+/// caret stays shown while a key is held, and its blink starts again,
+/// shown, at the key's release, the first hide one shown half (500 ms)
+/// later; where it is unstated, gpui-base's caret hides 300 ms after the
+/// press.
+#[gpui::test]
+fn typing_keeps_the_caret_as_the_theme_states(cx: &mut TestAppContext) {
+    use std::time::Duration;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        (r.caret.blink_on_ms, r.caret.blink_off_ms),
+        (Some(500), Some(500)),
+        "precondition"
+    );
+    for stated in [true, false] {
+        let cx = &mut cx.clone();
+        let (cx, _) = caret_window(cx, false, move |r| {
+            if !stated {
+                r.input.caret_typing = None;
+            }
+        });
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor().advance_clock(Duration::from_millis(ms));
+            cx.run_until_parked();
+        };
+        super::button::key_down(cx, "a", false);
+        cx.run_until_parked();
+        wait(cx, 400);
+        assert_eq!(caret_shown(cx), stated, "stated {stated}: held 400 ms");
+        if !stated {
+            continue;
+        }
+        wait(cx, 50);
+        super::button::key_up(cx, "a");
+        cx.run_until_parked();
+        wait(cx, 450);
+        assert!(caret_shown(cx), "450 ms after the release");
+        wait(cx, 100);
+        assert!(!caret_shown(cx), "550 ms after the release");
+    }
+}

@@ -41,9 +41,19 @@ pub(super) const SEARCH: &str = "NativeSearchPanel";
 pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
-/// A push button, which Enter presses in a dialog too (kde-more.md K234).
-pub(super) const BUTTON: &str = "NativePresses NativeButton";
-/// A link, which Enter follows in a dialog too.
+/// A push button, which Enter presses in a dialog too where the theme
+/// states `button.interaction` (`qt`, kde-more.md K234); elsewhere Enter is
+/// the dialog's `Confirm` (gpui-base `dialog.rs`, `init`).
+pub(super) fn button(qt: bool) -> &'static str {
+    if qt {
+        "NativePresses NativeButton"
+    } else {
+        "NativeButton"
+    }
+}
+
+/// A link, which Enter follows in a dialog too; taken only where the theme
+/// states `button.interaction` (`super::button::qbutton`).
 pub(super) const LINK: &str = "NativePresses";
 /// What holds a dialog's accepting button, and what holds its title's close
 /// button; they claim no key.
@@ -53,6 +63,18 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 /// focus is, a text area's too, as the shortcut KDE's dialog gives its
 /// accepting button (probe Q16, K585, K586).
 pub(super) const DIALOG: &str = "NativeDialog";
+/// A dialog of ours under Kirigami's rules, in which Enter presses no
+/// button, the focused one's neither (kde-more.md K377, K234): a button or a
+/// link in it leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]).
+pub(super) const KIRIGAMI_DIALOG: &str = "NativeKirigamiDialog";
+
+/// Whether `event` is a click by Enter on a control inside a dialog of
+/// Kirigami's rules ([`KIRIGAMI_DIALOG`]), which presses nothing there.
+pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Window) -> bool {
+    matches!(event, gpui::ClickEvent::Keyboard(key)
+        if matches!(key.button, gpui::KeyboardButton::Enter))
+        && within(KIRIGAMI_DIALOG, window)
+}
 
 /// A number field, KDE's spin box, which steps by Page Up and Page Down
 /// and by Up and Down with the step modifier.

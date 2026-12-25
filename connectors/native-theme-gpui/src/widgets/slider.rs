@@ -750,8 +750,9 @@ pub(super) fn mark_pen(
 /// The part of an enabled thumb at `state` by the fades the theme states for
 /// it, which hold each flag's own progress; `None` where it states none. A
 /// held thumb keeps its hovered look wherever the pointer is, as Breeze's
-/// does; and it is gpui-component's circle, here `size` across, where the
-/// theme states no corners.
+/// does (K921) and gpui-component's ring does, its pressed look
+/// [`thumb_part`]'s; and it is gpui-component's circle, here `size` across,
+/// where the theme states no corners.
 fn fading_thumb(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
@@ -765,13 +766,25 @@ fn fading_thumb(
 }
 
 /// `slider.thumb` at `state`, gpui-component's circle `size` across where
-/// the theme states no corners.
+/// the theme states no corners. A held thumb is drawn pressed where the
+/// theme states `slider.interaction` `QSlider` (K921); elsewhere at HOVER in
+/// place of PRESSED, as gpui-component's thumb has no pressed look and keeps
+/// its hover ring while it is held (gpui-component `slider.rs`,
+/// `ThumbInteraction::is_active`).
 fn thumb_part(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
     size: Pixels,
 ) -> native_theme::PartStyle {
     use native_theme::{Corners, PartStated};
+    let qt = r.slider.interaction == Some(native_theme::SliderInteraction::QSlider);
+    let state = if qt || !state.contains(WidgetState::PRESSED) {
+        state
+    } else {
+        state
+            .difference(WidgetState::PRESSED)
+            .union(WidgetState::HOVER)
+    };
     let mut part = r.slider.thumb(state);
     if !part.stated.contains(PartStated::CORNERS) {
         // The radius itself: a pill's is one no shade is computed at

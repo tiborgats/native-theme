@@ -33,7 +33,8 @@ use native_theme::fonts::{
 };
 use native_theme::{
     ContextMenuDismissal, Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection,
-    PartStated, PartStyle, PopupPlacement, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    PartStated, PartStyle, PopupPlacement, ResolvedTheme, TextStated, TextStyle,
+    WholePixelCentring, WidgetState,
 };
 
 use super::button::bands_inside;
@@ -497,6 +498,18 @@ fn placed_as_kdes(cx: &App) -> bool {
         == Some(PopupPlacement::GlobalRounded)
 }
 
+/// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`): the
+/// menu's and the bar's keys, and a button's menu opening at Space's press
+/// and Enter's release. Where it does not, a menu answers no key of KDE's
+/// and a button's menu opens at the left press, as gpui-base's `Popover`
+/// opens one, and at Enter and Space by gpui's keyboard click.
+fn qmenu(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.menu.interaction)))
+        .flatten()
+        .is_some()
+}
+
 /// Whether the theme has a press outside an open context menu close it and
 /// go no further (`layout.context_menu_dismissal`
 /// `ContextMenuDismissal::OutsidePressConsumed`, K705, K706).
@@ -778,6 +791,11 @@ pub struct MenuLook {
     check_style: Option<MenuCheckStyle>,
     check_column: Option<[f32; 2]>,
     label_inset: Option<f32>,
+    /// `menu.label_centring`.
+    label_centring: Option<WholePixelCentring>,
+    /// `menu.trailing_padding_without_shortcuts`: the trailing padding of a
+    /// menu no item of which has a shortcut, in place of the item's.
+    trailing_without_shortcuts: Option<f32>,
     arrow_column: Option<[f32; 2]>,
     arrow: Option<(MarkShape, f32, f32)>,
     check_mark: Option<MarkShape>,
@@ -793,6 +811,9 @@ pub struct MenuLook {
     /// where it is unstated or its curve is one nothing can draw.
     exit: Option<Motion>,
     native: bool,
+    /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`),
+    /// whose keys the menu then takes.
+    qmenu: bool,
 }
 
 /// The four states a row is drawn at.
@@ -962,6 +983,8 @@ impl MenuLook {
             check_style: m.check_style,
             check_column: m.check_column,
             label_inset: m.label_inset,
+            label_centring: m.label_centring,
+            trailing_without_shortcuts: m.trailing_padding_without_shortcuts,
             arrow_column: m.arrow_column,
             arrow,
             check_mark: r.marks.check.clone(),
@@ -981,6 +1004,7 @@ impl MenuLook {
                 .map(|ms| Duration::from_millis(u64::from(ms))),
             exit: Motion::drawn(m.exit_transition),
             native: m.is_native(),
+            qmenu: m.interaction.is_some(),
             rows,
         })
     }
@@ -988,6 +1012,28 @@ impl MenuLook {
     /// The row's look at `state`, an index into [`ROW_STATES`].
     fn row(&self, state: usize) -> Option<&RowState> {
         self.rows.get(state)
+    }
+
+    /// Where `menu.label_centring` is `OddPixelBelow`, how far below the
+    /// row's top padding its label and shortcut stand: the row `H` high as
+    /// it is laid, its least height or the tallest of its line `L`, its icon
+    /// and its check box (`beside`, the taller of the two) plus its padding,
+    /// the room `H` less the top padding `t` at each end, so
+    /// `floor((H − 2t − L) / 2)` (the field's doc, kde-more.md K181). `None`
+    /// where the theme states no centring, the row centring them as gpui
+    /// does.
+    fn label_drop(&self, beside: f32) -> Option<f32> {
+        match self.label_centring? {
+            WholePixelCentring::OddPixelBelow => {
+                let top = self.padding[0].unwrap_or_default() + self.bands[0];
+                let bottom = self.padding[2].unwrap_or_default() + self.bands[2];
+                let line = self.font.line_px()?;
+                let content = line.max(beside);
+                let high = self.height.unwrap_or_default().max(content + top + bottom);
+                Some(((high - 2.0 * top - line) / 2.0).floor().max(0.0))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -1117,6 +1163,10 @@ pub enum MenuEvent {
 /// row, K40), or the bare `marks.check` where it is `Mark`. Without an
 /// installed theme, or where it states what gpui cannot draw, the menu is
 /// drawn in gpui-component's tokens.
+///
+/// Where the theme leaves `menu.interaction` unstated, a menu and a menu
+/// bar answer no key, a click choosing a row; the keys below are where it
+/// states `QMenu` (kde-breeze).
 ///
 /// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
 /// Shift+Tab alike, not measured) move the highlight over the enabled rows,
@@ -2184,6 +2234,7 @@ impl Render for Menu {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
         }
         let skin = Skin::of(cx);
+        let qmenu = skin.look().is_some_and(|look| look.qmenu);
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
         // taking room in the layout.
@@ -2219,6 +2270,11 @@ impl Render for Menu {
             .iter()
             .filter_map(Row::item)
             .any(|i| i.check.is_some());
+        let shortcuts = self.rows.iter().filter_map(Row::item).any(|i| {
+            i.action
+                .as_ref()
+                .is_some_and(|action| self.shortcut(action.as_ref(), window).is_some())
+        });
         let count = self.rows.len();
         self.rows_at.borrow_mut().resize(count, None);
         let closed = self.closed;
@@ -2257,6 +2313,7 @@ impl Render for Menu {
                             .and_then(|action| self.shortcut(action.as_ref(), window)),
                         icons,
                         checks,
+                        shortcuts,
                         rtl,
                         rem,
                         report: report.clone(),
@@ -2409,13 +2466,15 @@ impl Render for Menu {
         });
         menu.role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
-            .key_context(match (self.inline, self.submenu.is_some()) {
-                (false, _) => keys::LIST,
-                (true, false) => keys::INLINE_MENU,
-                (true, true) => keys::INLINE_MENU_OPEN,
+            .when(qmenu, |menu| {
+                menu.key_context(match (self.inline, self.submenu.is_some()) {
+                    (false, _) => keys::LIST,
+                    (true, false) => keys::INLINE_MENU,
+                    (true, true) => keys::INLINE_MENU_OPEN,
+                })
+                .on_key_down(cx.listener(Self::key_pressed))
             })
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key_pressed))
             .on_mouse_move(cx.listener(Self::pointer_moved))
             // A key press must not count as the pointer leaving the panel.
             .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
@@ -2617,6 +2676,8 @@ struct RowParts<'a> {
     shortcut: Option<SharedString>,
     icons: bool,
     checks: bool,
+    /// Whether any item of the menu shows a shortcut.
+    shortcuts: bool,
     rtl: bool,
     rem: Pixels,
     report: Option<(usize, MenuPartBounds)>,
@@ -2682,6 +2743,14 @@ impl RowParts<'_> {
         } else {
             (left, right)
         };
+        // A menu without shortcuts takes its own trailing padding where the
+        // theme states one (`menu.trailing_padding_without_shortcuts`).
+        let trail = match look.trailing_without_shortcuts {
+            Some(padding) if !self.shortcuts => {
+                padding + if self.rtl { left_line } else { right_line }
+            }
+            _ => trail,
+        };
         let icon_size = self.icons.then(|| match look.icon_size {
             Some(size) => size,
             None => f32::from(self.rem) * KIT_ICON,
@@ -2692,6 +2761,20 @@ impl RowParts<'_> {
             None
         };
         let at = leading(look, icon_size, check_size, lead);
+        // The icon and the check box are laid at their place, outside the
+        // row's flow, so the row is made as high as the taller of them and
+        // its padding, as an icon in the flow would make it.
+        let beside = icon_size
+            .unwrap_or_default()
+            .max(check_size.unwrap_or_default());
+        let (pad_top, pad_bottom) = (
+            top.unwrap_or_default() + top_line,
+            bottom.unwrap_or_default() + bottom_line,
+        );
+        let least = look
+            .height
+            .unwrap_or_default()
+            .max(beside + pad_top + pad_bottom);
         let row = div()
             .id(("native-menu-row", self.ix))
             .relative()
@@ -2699,9 +2782,11 @@ impl RowParts<'_> {
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .pt(px(top.unwrap_or_default() + top_line))
-            .pb(px(bottom.unwrap_or_default() + bottom_line))
-            .when_some(look.height, |row, h| row.min_h(px(h)));
+            .pt(px(pad_top))
+            .pb(px(pad_bottom))
+            .when(look.height.is_some() || beside > 0.0, |row| {
+                row.min_h(px(least))
+            });
         let row = if self.rtl {
             row.pl(px(trail)).pr(px(at.label))
         } else {
@@ -2735,12 +2820,14 @@ impl RowParts<'_> {
                         .into_any_element()
                 })
         };
+        let drop = look.label_drop(beside);
         let label = look
             .font
             .text()
             .debug_selector(self.selector("label"))
             .flex_1()
             .min_w_0()
+            .when_some(drop, |label, drop| label.self_start().mt(px(drop)))
             .when_some(text, |label, colour| label.text_color(colour))
             .child(match self.line(cx) {
                 Some(underlined) => underlined,
@@ -2752,6 +2839,7 @@ impl RowParts<'_> {
                 .relative()
                 .flex_none()
                 .debug_selector(self.selector("shortcut"))
+                .when_some(drop, |s, drop| s.self_start().mt(px(drop)))
                 .ml(rems(KIT_SHORTCUT_GAP))
                 .when_some(state.and_then(|s| s.shortcut), |s, colour| {
                     s.text_color(colour)
@@ -3585,11 +3673,15 @@ impl Render for MenuBar {
         let gap = theme.as_ref().and_then(|r| r.menu_bar.item_gap);
         // The bar's focus, in an element of no size that a press cannot
         // reach.
+        let qmenu = theme.as_ref().is_some_and(|r| r.menu.interaction.is_some());
         let own_focus = div()
             .absolute()
-            .key_context(keys::MENU_BAR)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            .when(qmenu, |bar| bar.key_context(keys::MENU_BAR));
+        let own_focus = if !qmenu {
+            own_focus
+        } else {
+            own_focus.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
                 let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
                     return;
@@ -3626,7 +3718,8 @@ impl Render for MenuBar {
                 }
                 window.prevent_default();
                 cx.stop_propagation();
-            }));
+            }))
+        };
         let bar_at = self.bar_at.clone();
         div()
             .id("native-menu-bar")
@@ -4017,8 +4110,13 @@ impl ButtonMenu {
         });
     }
 
-    /// `button` opening the menu at a press of the left button or of Space
-    /// (`QPushButton` opens its menu at the press, not measured).
+    /// `button` opening the menu at a press of the left button, and of
+    /// Space where the theme states `menu.interaction` ([`qmenu`];
+    /// `QPushButton` opens its menu at the press, not measured). Elsewhere
+    /// the left press opens it as gpui-base's `Popover` does, which a
+    /// gpui-component button's menu is (`popover.rs`, `on_mouse_down`: the
+    /// press stopped there, the focus moving as gpui moves it), and Enter
+    /// and Space open it by gpui's keyboard click ([`Self::clicked`]).
     pub(super) fn pressed<E: gpui::InteractiveElement>(
         &self,
         button: E,
@@ -4027,12 +4125,16 @@ impl ButtonMenu {
         let (by_pointer, by_key) = (self.clone(), self.clone());
         button
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                window.prevent_default();
+                if qmenu(cx) {
+                    window.prevent_default();
+                } else {
+                    cx.stop_propagation();
+                }
                 by_pointer.toggle(focus.as_ref(), window, cx);
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
-                if key.key == "space" && !key.modifiers.modified() {
+                if qmenu(cx) && key.key == "space" && !key.modifiers.modified() {
                     window.prevent_default();
                     cx.stop_propagation();
                     if !event.is_held {
@@ -4042,7 +4144,7 @@ impl ButtonMenu {
             })
     }
 
-    /// What a click on the button does: one by Enter or by touch opens the
+    /// What a click on the button does: one by a key or by touch opens the
     /// menu; the mouse's has opened it at its press ([`Self::pressed`]).
     pub(super) fn clicked(
         &self,

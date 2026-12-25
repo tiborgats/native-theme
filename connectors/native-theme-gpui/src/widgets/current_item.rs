@@ -343,7 +343,8 @@ impl CurrentItem {
     /// (K277 (M5), K297, K298, K354; [`super::TableMirror::rows_removed`]
     /// does it for its table). Several rows removed at once follow the same
     /// rules (K285, K354). Where every row after them is disabled, the
-    /// nearest enabled row before them is taken (K287); with none enabled
+    /// nearest enabled row before them is current and selected, whether the
+    /// removed current row was selected or not (K287, K777); with none enabled
     /// the row before them is current, unselected, and nothing scrolls
     /// (K287), with none before them the row after them (not measured, the
     /// crate's own).
@@ -397,13 +398,16 @@ impl CurrentItem {
     /// page keys go to their target, and where its row is disabled to the
     /// nearest enabled row from the target back toward the current one,
     /// nothing where there is none (K275 (2), the table's; the list's taken
-    /// for a defect), from a disabled current row too (K277). A table's
+    /// for a defect), from a disabled current row too (K277); Control with
+    /// the page keys and a list's Control with Home and End select the row
+    /// they reach alone, as without Control (K290). A table's
     /// Left, Right, Home and End stay in the row, and do nothing from a
     /// disabled row (K277). Tab and Shift+Tab go to the next or the
     /// previous cell in reading order (K271 (5), K274 (1)), stepping over
-    /// disabled rows; past the last enabled one they wrap to the far end's
-    /// own cell, (0, 0) or the last, and leave the view where that cell's
-    /// row is disabled (K275 (2), K277), and a table of no rows does not
+    /// disabled rows, two or more side by side too (K291); past the last
+    /// enabled one they wrap to the far end's own cell, (0, 0) or the last,
+    /// and leave the view where that cell's row is disabled (K275 (2), K277,
+    /// K291), and a table of no rows does not
     /// take them (K295). Space selects the current item,
     /// Control and Space toggles it, each nothing on a disabled one (K275
     /// (5)).

@@ -176,7 +176,7 @@ impl ValueText {
     /// while the value grows; on its right the bar's edge, on its left where
     /// `rtl`.
     fn draw(self, value: f32, rtl: bool) -> Div {
-        // Whole percents, as KDE's bar shows them (not measured).
+        // Whole percents, cut, as `QProgressBar` shows them (K761).
         let text = format!("{}%", value as u32);
         self.font
             .text()
@@ -237,10 +237,13 @@ struct ProgressBarReads {
 /// loading fill sweeps from it, as gpui-component's (gpui-component 0.10.0
 /// progress/progress.rs, `inset_s` and the `progress-loading` motion).
 ///
-/// With [`show_value`](Self::show_value) the value stands beside the groove,
-/// at the bar's end, as `QProgressBar` shows it (kde-more.md K237): the bar
-/// stays as wide, its groove shorter by the text, `progress_bar.label_gap`
-/// and `label_end_inset`, and is as high as the taller of the two. A
+/// With [`show_value`](Self::show_value), where the theme states
+/// `progress_bar.label_layout` `QProgressBar` (kde-breeze), the value stands
+/// beside the groove, at the bar's end, as `QProgressBar` shows it
+/// (kde-more.md K237): the bar stays as wide, its groove shorter by the
+/// text, `progress_bar.label_gap` and `label_end_inset`, and is as high as
+/// the taller of the two. Where the theme leaves the layout unstated, the
+/// bar shows no value, as gpui-component's `Progress`. A
 /// disabled bar ([`disabled`](Self::disabled)) asks every part with
 /// `DISABLED`.
 ///
@@ -273,9 +276,9 @@ impl ProgressBar {
         }
     }
 
-    /// Whether the value is written beside the groove, "40%"; off by
-    /// default. A [`loading`](Self::loading) bar has neither the text nor
-    /// room for it.
+    /// Whether the value is written beside the groove, "40%", where the
+    /// theme states `progress_bar.label_layout`; off by default. A
+    /// [`loading`](Self::loading) bar has neither the text nor room for it.
     #[must_use]
     pub fn show_value(mut self, show: bool) -> Self {
         self.shows_value = show;
@@ -357,7 +360,10 @@ impl RenderOnce for ProgressBar {
         let Some(look) = look else {
             return self.fallback();
         };
-        let text = if self.shows_value && !self.loading {
+        let laid = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.progress_bar.label_layout)))
+            .flatten();
+        let text = if self.shows_value && !self.loading && laid.is_some() {
             match ThemeSource::of(cx).and_then(|t| t.look(|r| ValueText::of(r, state))) {
                 Some(text) => Some(text),
                 None => return self.fallback(),

@@ -122,7 +122,12 @@ struct Section {
 /// section's header is `sidebar.section_header`, in gpui-component's look
 /// where the theme states none.
 ///
-/// The whole sidebar is one Tab stop, its current item the chosen one, as
+/// The whole sidebar is one Tab stop. Where the theme leaves
+/// `sidebar.interaction` unstated, a click on an item chooses it, telling
+/// its handler, and the sidebar answers no key and no other button: what
+/// follows is KDE's page list, where the theme states it (kde-breeze).
+///
+/// Its current item is the chosen one, as
 /// KDE's page list always has its current item selected (kde-more.md
 /// K278). Up, Down, Home and End move through the items of every section
 /// and choose the item they reach, as a click on it does (its
@@ -330,6 +335,10 @@ struct Look {
     icon_gap: Option<Pixels>,
     icon_room: Pixels,
     icon: Option<Pixels>,
+    /// Whether the theme states `sidebar.interaction` (kde-breeze's
+    /// `KPageView`): its keys, its press rules and its wait; where it does
+    /// not, a click chooses an item and the sidebar answers no key.
+    page_view: bool,
 }
 
 impl Look {
@@ -376,6 +385,7 @@ impl Look {
                 .contains(IconStated::SIZE)
                 .then(|| super::length(icon.size))
                 .flatten(),
+            page_view: s.interaction.is_some(),
         })
     }
 }
@@ -887,7 +897,7 @@ impl RenderOnce for Sidebar {
             .debug_selector(move || format!("{name}"))
             .role(Role::Tree)
             .track_focus(&focus.tab_stop(count > 0 && !disabled))
-            .when(!disabled, |panel| {
+            .when(!disabled && look.page_view, |panel| {
                 panel.key_context(super::keys::SIDEBAR).on_key_down(keys)
             })
             // A press on a disabled sidebar moves no focus: gpui focuses a
@@ -900,8 +910,10 @@ impl RenderOnce for Sidebar {
             // on the panel's edge, gives the sidebar the focus and changes
             // nothing else, as KDE's page list (probe Q10, K538,
             // K539; K467).
-            .capture_any_mouse_down(move |event, _, cx| {
-                pressed.update(cx, |wait, cx| wait.pressed(event, cx))
+            .when(look.page_view, |panel| {
+                panel.capture_any_mouse_down(move |event, _, cx| {
+                    pressed.update(cx, |wait, cx| wait.pressed(event, cx))
+                })
             })
             .flex()
             .flex_none()
@@ -1129,6 +1141,7 @@ impl RowContext<'_> {
         let pressed = (self.wait.clone(), self.scroll.clone(), self.places.clone());
         let handler = item.on_click;
         let (at, chosen) = self.at;
+        let page_view = self.look.page_view;
         div()
             .id(id)
             .debug_selector(move || format!("native-sidebar-item-{ix}"))
@@ -1155,11 +1168,12 @@ impl RowContext<'_> {
                 let choose = Rc::new(
                     move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
                         window.focus(&focus, cx);
-                        if doubled.read(cx).doubled {
+                        if page_view && doubled.read(cx).doubled {
                             return;
                         }
                         let modifiers = event.modifiers();
-                        if ix == at
+                        if page_view
+                            && ix == at
                             && modifiers.secondary(cx)
                             && modifiers.number_of_modifiers() == 1
                         {
@@ -1200,12 +1214,14 @@ impl RowContext<'_> {
                         choose(&click, window, cx);
                     }
                 };
-                row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
-                    let (wait, scroll, places) = &pressed;
-                    press_on_item((wait, scroll, places), ix, event, window, cx);
+                row.when(page_view, |row| {
+                    row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                        let (wait, scroll, places) = &pressed;
+                        press_on_item((wait, scroll, places), ix, event, window, cx);
+                    })
+                    .on_mouse_down(gpui::MouseButton::Right, other.clone())
+                    .on_mouse_down(gpui::MouseButton::Middle, other)
                 })
-                .on_mouse_down(gpui::MouseButton::Right, other.clone())
-                .on_mouse_down(gpui::MouseButton::Middle, other)
                 .on_click(move |event, window, cx| choose(event, window, cx))
             })
             .child(place)

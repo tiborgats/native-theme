@@ -1559,26 +1559,45 @@ pub(crate) fn status_bar(
     widget_gap: Option<Pixels>,
 ) -> Stateful<Div> {
     // What `native_info` applies the builder under.
-    let styled =
-        value(cx, native_theme_gpui::geometry::status_bar).is_some_and(|built| built.is_ok());
-    // Its top edge `status_bar.bar.stroke.width` thick, over upstream's
-    // `border_t_1` (status_bar.rs, `RenderOnce for StatusBar`), which the
-    // bar's style is refined over; upstream's where the theme states none.
-    let edge = value(cx, |r| {
-        native_theme_gpui::stroke_width_of(&r.status_bar.bar)
-    })
-    .flatten()
-    .map(px);
-    let mut bar_info = info::status_bar(cx.theme(), styled, edge.is_some(), environment);
+    let built = value(cx, native_theme_gpui::geometry::status_bar).and_then(Result::ok);
+    let styled = built.is_some();
+    // The sides `native_theme_gpui::geometry::status_bar` draws, the
+    // theme's `status_bar.bar.stroke`, over upstream's `border_t_1`
+    // (status_bar.rs, `RenderOnce for StatusBar`), which the bar's style is
+    // refined over; upstream's where the theme states none.
+    let sides = built.as_ref().and_then(|built| {
+        let edges = &built.border_widths;
+        let width = |side: Option<gpui::AbsoluteLength>| match side {
+            Some(gpui::AbsoluteLength::Pixels(width)) => Some(width.as_f32()),
+            _ => None,
+        };
+        Some([
+            width(edges.top)?,
+            width(edges.right)?,
+            width(edges.bottom)?,
+            width(edges.left)?,
+        ])
+    });
+    let mut bar_info = info::status_bar(cx.theme(), styled, sides.is_some(), environment);
     let text_line =
         value(cx, |r| px(line_box(&r.typography, &r.status_bar.label))).filter(|_| styled);
-    if let Some(edge) = edge {
+    if let Some(sides) = sides {
+        let drawn: Vec<String> = ["top", "right", "bottom", "left"]
+            .into_iter()
+            .zip(sides)
+            .filter(|&(_, width)| width > 0.0)
+            .map(|(side, width)| format!("{side} {}px", info::px_text(width)))
+            .collect();
         bar_info = bar_info.config(
-            "top edge",
-            format!(
-                "status_bar.bar.stroke.width, {}px",
-                info::px_text(edge.as_f32())
-            ),
+            "edges",
+            if drawn.is_empty() {
+                "none: status_bar.bar.stroke states no line, and native_theme_gpui::geometry::status_bar sets every side 0px over upstream's border_t_1".to_string()
+            } else {
+                format!(
+                    "{}, status_bar.bar.stroke as native_theme_gpui::geometry::status_bar draws it, over upstream's border_t_1",
+                    drawn.join(", ")
+                )
+            },
         );
     }
     let bar = native_info(
@@ -1588,7 +1607,6 @@ pub(crate) fn status_bar(
         "status_bar",
         &mut bar_info,
     )
-    .when_some(edge, |bar, edge| bar.border_t(edge))
     // Its text one line of `status_bar.label` tall (`line_box`).
     .when_some(text_line, |bar, line| bar.line_height(line))
     // The toggle and the environment as one item, `layout.widget_gap`

@@ -5,9 +5,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    AlignItems, AnyElement, App, Bounds, ClickEvent, Display, Element, ElementId, FlexDirection,
+    GlobalElementId, Hsla, InspectorElementId, InteractiveElement as _, IntoElement, LayoutId,
     ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    Style, StyleRefinement, Styled, Window, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::LogicalStyledExt as _;
 use gpui_component::StyledExt as _;
@@ -26,11 +27,16 @@ use crate::{Mapped, Unmapped};
 /// `RenderOnce for Alert`).
 const PADDING: [f32; 4] = [10.0, 16.0, 10.0, 16.0];
 
-/// How high a message is, in heights of its icon, up to which the icon is
-/// in its middle; in a higher one it keeps the place it has there. No theme
-/// states it: taken as KDE's message's for every theme that states a
-/// message, not measured (no K row holds it; a probe is needed).
-const ICON_CENTRED_TO: f32 = 1.7;
+/// Beside a text taller than `message.icon_centred_up_to`, the icon's
+/// distance below the content's top: Kirigami's `InlineMessage`'s, at every
+/// text height from 38 to 484 (kde-more.md K758); read where the theme
+/// states that height, whose rule it is.
+const PAST_CENTRED: f32 = 4.0;
+
+/// Where the theme leaves `message.icon_centred_up_to` unstated, the icon's
+/// distance below the content's top: gpui-component's `Alert`'s (`alert.rs`,
+/// `RenderOnce for Alert`, `mt(px(5.))`), at every text height.
+const KIT_ICON_DOWN: f32 = 5.0;
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -47,6 +53,8 @@ struct Look {
     /// How the icon, in its own colours, is drawn.
     own: OwnColours,
     gap: Pixels,
+    /// `message.icon_centred_up_to`.
+    centred_up_to: Option<f32>,
 }
 
 impl Look {
@@ -75,6 +83,7 @@ impl Look {
             icon: size,
             own: OwnColours::of(&icon),
             gap,
+            centred_up_to: m.icon_centred_up_to,
         })
     }
 }
@@ -93,8 +102,10 @@ fn frame(container: &PartStyle, fill_corners: Option<&Corners>) -> Mapped<PartFr
 /// [`Message::on_close`] adds a flat tool button at the end, with the
 /// theme's `dialog-close`.
 ///
-/// It is as wide as its place. A text of several lines grows it, with the
-/// icon at the top. A screen reader reads it as an alert, as
+/// It is as wide as its place. A text of several lines grows it; the icon
+/// is centred beside a text up to `message.icon_centred_up_to` high and
+/// near the top beside a taller one, and near the top beside every text
+/// where the theme leaves that unstated (kde-more.md K757, K758). A screen reader reads it as an alert, as
 /// gpui-component's `Alert`, which it is without a native theme and where
 /// the theme leaves the message unstated.
 pub struct Message {
@@ -191,6 +202,7 @@ impl RenderOnce for Message {
         let text = look
             .font
             .text()
+            .debug_selector(|| "native-message-texts".into())
             .flex()
             .flex_col()
             .justify_center()
@@ -215,14 +227,15 @@ impl RenderOnce for Message {
                     .pb(bottom)
                     .pl(left)
                     .children(icon.map(|icon| {
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .self_stretch()
-                            .max_h(px(f32::from(look.icon) * ICON_CENTRED_TO))
-                            .text_color(look.colour)
-                            .child(icon)
+                        IconPlace {
+                            icon: div()
+                                .flex_none()
+                                .debug_selector(|| "native-message-icon".into())
+                                .text_color(look.colour)
+                                .child(icon)
+                                .into_any_element(),
+                            centred_up_to: look.centred_up_to,
+                        }
                     }))
                     .child(text)
                     .children(
@@ -231,6 +244,92 @@ impl RenderOnce for Message {
             )
             .refine_style(&self.style)
             .into_any_element()
+    }
+}
+
+/// The message's icon in the content's row, as high as the row. Where the
+/// theme states `message.icon_centred_up_to`, the icon is centred in the
+/// row while the row, rounded up to a whole logical pixel, is at most that
+/// high, an odd spare's half pixel down, and [`PAST_CENTRED`] below its top
+/// in a higher row (kde-more.md K757, K758: the text's height is the row's
+/// where it is taller than the icon and the close button). Where the theme
+/// leaves it unstated, [`KIT_ICON_DOWN`] below the row's top, as
+/// gpui-component's `Alert`.
+struct IconPlace {
+    icon: AnyElement,
+    centred_up_to: Option<f32>,
+}
+
+impl IconPlace {
+    /// The icon's distance below the top of a row `row` high, the icon
+    /// `high`.
+    fn down(&self, row: f32, high: f32) -> f32 {
+        match self.centred_up_to {
+            Some(up_to) if row.ceil() <= up_to => ((row - high) / 2.0).ceil().max(0.0),
+            Some(_) => PAST_CENTRED,
+            None => KIT_ICON_DOWN,
+        }
+    }
+}
+
+impl Element for IconPlace {
+    type RequestLayoutState = LayoutId;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let icon = self.icon.request_layout(window, cx);
+        let style = Style {
+            display: Display::Flex,
+            flex_direction: FlexDirection::Column,
+            align_items: Some(AlignItems::FlexStart),
+            align_self: Some(AlignItems::Stretch),
+            flex_shrink: 0.0,
+            ..Style::default()
+        };
+        (window.request_layout(style, [icon], cx), icon)
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        icon: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let high = f32::from(window.layout_bounds(*icon).size.height);
+        let down = self.down(f32::from(bounds.size.height), high);
+        window.with_element_offset(point(px(0.0), px(down)), |window| {
+            self.icon.prepaint(window, cx);
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.icon.paint(window, cx);
     }
 }
 

@@ -1325,6 +1325,56 @@ fn a_stretched_tool_bar_group_places_its_items_as_kde(base: &mut TestAppContext)
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// K266's gate: a `ToolbarItem` of 20 in a row of 35 stands 7 down where
+/// the theme states `toolbar.item_centring` (kde-breeze), and 7.5 down,
+/// gpui-component's centre, where it leaves it unstated (adwaita), at
+/// scales 1 and 2.
+#[gpui::test]
+fn a_tool_bar_item_is_centred_by_the_toolkit_where_no_centring_is_stated(
+    base: &mut TestAppContext,
+) {
+    use crate::widgets::ToolbarItem;
+    for (preset, down) in [(Preset::KdeBreeze, 7.0_f32), (Preset::Adwaita, 7.5)] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(
+            r.toolbar.item_centring.is_some(),
+            preset == Preset::KdeBreeze,
+            "precondition: kde-breeze alone states the centring"
+        );
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .child(
+                        div()
+                            .debug_selector(|| "the-row".to_owned())
+                            .flex()
+                            .flex_row()
+                            .h(px(35.0))
+                            .child(ToolbarItem::new(
+                                div()
+                                    .debug_selector(|| "the-item".to_owned())
+                                    .size(px(20.0)),
+                            )),
+                    )
+                    .into_any_element()
+            }),
+        );
+        for scale in [1.0_f32, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let top = bounds(cx, "the-item").top() - bounds(cx, "the-row").top();
+            let want = if scale == 1.0 { down.floor() } else { down };
+            assert_eq!(f32::from(top), want, "{preset:?} at {scale}");
+        }
+    }
+}
+
 /// K258: a kde-breeze text-only tool button is W + 2s + 12 wide: Qt's
 /// natural width W of its text (K257), two of the space's advance s (2, 3,
 /// 3, 3, 4, 4, 4, 5, 5 at 7, 8, 9, 10, 10.5, 11, 12, 13.5, 14 pt) and 6 a
@@ -1458,6 +1508,64 @@ fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) 
         1,
         "Escape while held lifts it without acting"
     );
+}
+
+/// The gpui audit, row 2: Space's hold is kde-breeze's alone
+/// (`button.interaction`, K177, K166). Under adwaita, which leaves it
+/// unstated, a button held by Space keeps its focused body, as gpui draws
+/// no press from a key, and gpui's keyboard click acts at the release.
+#[gpui::test]
+fn under_adwaita_space_held_draws_no_press(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CLICKS: AtomicUsize = AtomicUsize::new(0);
+    CLICKS.store(0, Ordering::SeqCst);
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.button.interaction.is_none(), "precondition");
+    let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
+    let shown = at(WidgetState::FOCUS_VISIBLE);
+    let pressed = at(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
+    assert!(
+        wanted(&shown, 1.0) != wanted(&pressed, 1.0),
+        "adwaita no longer tells the pressed body apart"
+    );
+    let fills = |quads: Vec<gpui::Quad>| -> Vec<_> {
+        quads
+            .iter()
+            .map(|q| (q.background.as_solid(), q.border_color))
+            .collect()
+    };
+    let cx = one_button(
+        cx,
+        Preset::Adwaita,
+        |_| {},
+        || {
+            Button::new("b").label("B").on_click(|_, _, _| {
+                CLICKS.fetch_add(1, Ordering::SeqCst);
+            })
+        },
+    );
+    let b = bounds(cx, "b");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    let key = |name: &'static str| gpui::Keystroke::parse(name).expect("a keystroke");
+    let focused = fills(quads_within(cx, b));
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: key("space"),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    settle(cx);
+    assert_eq!(
+        fills(quads_within(cx, b)),
+        focused,
+        "Space held draws the focused button"
+    );
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: key("space"),
+    });
+    settle(cx);
+    assert_eq!(CLICKS.load(Ordering::SeqCst), 1, "the release clicks");
 }
 
 /// Review of G3b, item 4: under kde-breeze, Space held on a button focused
@@ -1756,6 +1864,49 @@ fn a_buttons_menu_opens_under_it_at_the_press(cx: &mut TestAppContext) {
     key_down(cx, "space", false);
     assert!(opened(cx).is_some(), "the button has not the focus again");
     assert_eq!(ran.clicks.get(), 0, "on_click ran");
+}
+
+/// D10's item (10), gated: where the theme leaves `menu.interaction`
+/// unstated (kde-breeze's look kept), a button's menu opens at the left
+/// press, as gpui-base's `Popover` opens a gpui-component button's menu
+/// (the review of round 28, M1), and Space's press opens nothing.
+#[gpui::test]
+fn without_qmenu_a_buttons_menu_opens_at_the_press(cx: &mut TestAppContext) {
+    use crate::widgets::MenuItem;
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.menu.interaction = None,
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .pt(px(20.))
+                .pl(px(150.))
+                .child(
+                    Button::new("b")
+                        .label("Pages")
+                        .menu(|rows| rows.item(MenuItem::new("First"))),
+                )
+                .into_any_element()
+        }),
+    );
+    let b = bounds(cx, "b");
+    let left = MouseButton::Left;
+    cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+    assert!(opened(cx).is_some(), "the press did not open the menu");
+    cx.simulate_mouse_up(b.center(), left, Modifiers::default());
+    assert!(opened(cx).is_some(), "the release closed the menu");
+    cx.simulate_click(b.center(), Modifiers::default());
+    assert!(opened(cx).is_none(), "a second press left the menu open");
+    let space = gpui::Keystroke::parse("space").expect("a keystroke");
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: space,
+        is_held: false,
+        prefer_character_input: false,
+    });
+    redraw(cx);
+    assert!(opened(cx).is_none(), "Space's press opened the menu");
 }
 
 /// Space opens a button's menu at its press, held down too, and no row is

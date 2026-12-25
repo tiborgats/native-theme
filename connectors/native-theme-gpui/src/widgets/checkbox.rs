@@ -1046,8 +1046,14 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
 /// event's default is not prevented); the release of Enter has its default
 /// prevented here, in the capture phase, so no click follows, while both
 /// its press and its release go on to the listeners round the control.
-/// gpui names no Select key, so Select is not answered.
-pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
+/// gpui names no Select key, so Select is not answered. Only where the
+/// theme states `button.interaction` (`qt`, [`super::button::qbutton`]);
+/// elsewhere `row` is handed back, acting on Enter and Space as gpui-base's
+/// controls do.
+pub(super) fn space_only<E: InteractiveElement>(row: E, qt: bool) -> E {
+    if !qt {
+        return row;
+    }
     row.capture_key_up(|event, window, _| {
         let stroke = &event.keystroke;
         if stroke.key == "enter" && !stroke.modifiers.modified() {
@@ -1061,20 +1067,25 @@ pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
 /// held, acting at its release, and lifted without acting by Escape or by
 /// the focus leaving (all-lanes item 8; K177, K166; the release and Escape
 /// not measured): its indicator is drawn pressed meanwhile
-/// ([`indicator_and_label`]).
+/// ([`indicator_and_label`]). Only where the theme states
+/// `button.interaction` ([`super::button::qbutton`]); elsewhere `row` is
+/// handed back as gpui-base's.
 fn space_pressed<E: InteractiveElement>(
     id: ElementId,
     row: E,
     window: &mut Window,
     cx: &mut App,
 ) -> E {
+    if !super::button::qbutton(cx) {
+        return row;
+    }
     let focus = window
         .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone();
     let focused = focus.is_focused(window);
     let (hold, _) = super::button::space_hold((id, "space"), focused, true, window, cx);
-    super::button::space_held_row(space_only(row), &hold, &focus)
+    super::button::space_held_row(space_only(row, true), &hold, &focus)
 }
 
 use super::frame::{Crossing, FramePointer, Motion, Passes, pointer_area};
@@ -1098,10 +1109,12 @@ struct Drawn {
     /// look's; `None` where the theme states no shape, or a line's width
     /// is unknown, and the toolkit's glyph is drawn.
     mark: Option<(MarkShape, Pixels, Pixels)>,
-    /// How the mark appears from unchecked: drawn along its line and faded
-    /// in over the indicator's `transition` (K52), at once when it goes and
-    /// between partly checked and checked; `None` where the indicator
-    /// states none, and gpui-component's opacity spring stays.
+    /// How the mark appears from unchecked, where the theme states
+    /// `checkbox.check_reveal` `DrawnAlong` (kde-breeze, K178): drawn along
+    /// its line and faded in over the indicator's `transition` (K52), at
+    /// once when it goes and between partly checked and checked; `None`
+    /// where the reveal or the indicator's transition is unstated, and
+    /// gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
     /// How a radio's dot grows and shrinks: over `radio.dot`'s
     /// `transition` at the state it goes to (K53); `None` where none is
@@ -1112,7 +1125,9 @@ struct Drawn {
     check_motion: [Option<Motion>; 2],
     /// The box unchecked, whose line is drawn while the check changes
     /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
-    /// `passes` draw it; `None` where the frame is not mapped.
+    /// `passes` draw it; `None` where the frame is not mapped, and for a
+    /// check box where the theme states no `checkbox.check_reveal`, whose
+    /// line then changes with its fill.
     off: Option<PartFrame>,
     /// The passes an enabled box is painted in, settled, where the theme
     /// states the indicator's fades; else the frame's looks are drawn.
@@ -1180,13 +1195,17 @@ impl Drawn {
             .then(|| still_box(&indicator(at | state), home, look, round))
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
-        let mark_motion = indicator(at | on_state).transition.map(|stated| {
-            if on {
-                Motion::of(Some(stated)).flatten()
-            } else {
-                None
-            }
-        });
+        let mark_motion = r
+            .checkbox
+            .check_reveal
+            .and(indicator(at | on_state).transition)
+            .map(|stated| {
+                if on {
+                    Motion::of(Some(stated)).flatten()
+                } else {
+                    None
+                }
+            });
         let dot_state = if parts.checked {
             at | WidgetState::CHECKED
         } else {
@@ -1202,7 +1221,10 @@ impl Drawn {
             WidgetState::NONE
         };
         let passes = Passes::of(r, round, state | pressed);
-        let off = (!parts.disabled && passes.is_none())
+        // Breeze's box keeps its unchecked line while the check comes or
+        // goes; a check box's only where the theme states its reveal.
+        let breeze_line = round || r.checkbox.check_reveal.is_some();
+        let off = (!parts.disabled && passes.is_none() && breeze_line)
             .then(|| {
                 let id = (parts.id.clone(), "indicator-off");
                 PartFrame::answering(id, &FrameParts::of(at, indicator), home).ok()
@@ -1739,7 +1761,8 @@ fn indicator_and_label(
 /// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.1), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
-/// to the dialog as on the platform (`space_only`), a pointer press does
+/// to the dialog where the theme states `button.interaction` (`space_only`)
+/// and toggles it elsewhere, as gpui-base's does, a pointer press does
 /// not move focus, a disabled one is inert, and it reports itself as a
 /// checkbox with its toggled state.
 ///

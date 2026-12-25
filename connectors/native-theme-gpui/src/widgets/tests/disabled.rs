@@ -604,6 +604,53 @@ fn a_wheel_over_a_disabled_table_scrolls_nothing(base: &mut TestAppContext) {
     }
 }
 
+/// The gate of K470's stop (the gpui audit's row 13): where the theme states
+/// no Qt item view (`list.interaction` `None`), a disabled `ViewFrame` leaves
+/// the wheel to the kit's table, which scrolls as an enabled one does, and a
+/// press on the frame gives the view no focus.
+#[gpui::test]
+fn without_qt_views_a_disabled_table_takes_the_wheel(base: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.interaction = None;
+    let handle = gpui::ScrollHandle::new();
+    let cx = window_with_preset_resolved(
+        base,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("long", cx, |window, cx| {
+                TableState::new(LongTable, window, cx)
+            });
+            let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+            let view = ViewFrame::new("view")
+                .of_view(&focus)
+                .disabled(true)
+                .w(px(150.))
+                .h(px(100.))
+                .child(DataTable::new(&state).bordered(false));
+            let content = div().w_full().h(px(400.)).child(view);
+            scroll_area("area", &handle, content)
+                .w(px(200.))
+                .h(px(200.))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    let frame = bounds(cx, "view-frame");
+    let top = bounds(cx, "long-row-0").origin.y;
+    cx.simulate_mouse_move(centre(frame), None, gpui::Modifiers::default());
+    cx.simulate_event(gpui::ScrollEvent {
+        position: centre(frame),
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+        ..Default::default()
+    });
+    redraw(cx);
+    assert!(
+        bounds(cx, "long-row-0").origin.y < top,
+        "the disabled table did not scroll"
+    );
+}
+
 /// Rows of their own icons in kde-breeze: a disabled view's, one chosen,
 /// and an enabled view's one disabled row; the icon lies
 /// `list.icon_inset` from the row's side, mirrored right to left.

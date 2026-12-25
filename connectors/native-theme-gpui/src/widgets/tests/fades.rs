@@ -498,6 +498,60 @@ fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));
 }
 
+/// Without `slider.interaction` a held thumb is gpui-component's, which has
+/// no pressed look and keeps its hover ring while held: kde-breeze's look,
+/// its pressed thumb filled cyan, with the rule taken away draws a held
+/// thumb, over it and off it, at HOVER; under `QSlider`, at PRESSED (K921).
+#[gpui::test]
+fn without_qslider_a_held_thumb_is_drawn_hovered(cx: &mut TestAppContext) {
+    use native_theme::{Paint, PartPatch, SliderRule, ThemePatch};
+    let cyan = native_theme::Color::new(0.0, 1.0, 1.0, 1.0);
+    for qt in [false, true] {
+        let mut r = told_apart();
+        let thumb = PartPatch::new().fill(Paint::Solid(cyan));
+        r.apply_patch(
+            &ThemePatch::new().slider(SliderRule::new().states(WidgetState::PRESSED).thumb(thumb)),
+        );
+        if !qt {
+            r.slider.interaction = None;
+        }
+        let mut app = cx.clone();
+        held_thumb(&mut app, &r, qt);
+    }
+}
+
+/// Holds the thumb of a slider under `r`, over it and then off it, and
+/// checks it is drawn at PRESSED where `pressed`, else at HOVER.
+fn held_thumb(cx: &mut TestAppContext, r: &ResolvedTheme, pressed: bool) {
+    let hovered = r.slider.thumb(WidgetState::HOVER);
+    let held = r.slider.thumb(WidgetState::HOVER | WidgetState::PRESSED);
+    assert_ne!(fill(&hovered), fill(&held), "precondition");
+    let want = if pressed { fill(&held) } else { fill(&hovered) };
+    let state = cx.new(|_| SliderState::new().default_value(50.));
+    let shown = state.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |_, _| {
+            div()
+                .pt(px(40.))
+                .child(Slider::new(&shown).w(px(140.)))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    let b = bounds(cx, "native-slider-thumb");
+    onto(cx, b);
+    press(cx, b);
+    pass(cx, 200);
+    assert!(filled(cx, b, want), "pressed {pressed}: held over it");
+    let away = point(b.center().x, px(300.));
+    cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
+    pass(cx, 200);
+    assert!(filled(cx, b, want), "pressed {pressed}: held off it");
+    release(cx, away);
+}
+
 /// A bar 100 high over a view that takes the focus by a handle, and the
 /// handle.
 fn bar<'a>(

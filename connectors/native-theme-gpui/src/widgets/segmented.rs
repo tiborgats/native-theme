@@ -91,7 +91,11 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// chooses the focused segment on its release, as a QQC2 `AbstractButton`
 /// acts on the platform's press keys (Space and Select; gpui names no
 /// Select), and Enter and Return go on to the dialog
-/// (`super::checkbox::space_only`); the arrow keys are not taken. A
+/// (`super::checkbox::space_only`), where the theme states
+/// `button.interaction`; elsewhere gpui-base's `Toggle` acts on Enter and
+/// Space by gpui's click at the key's release and draws no press from a
+/// key. The arrow keys are
+/// not taken. A
 /// disabled segment, or every segment of a disabled control, is no Tab stop.
 ///
 /// **Look.** Each segment is a [`PartFrame`] of
@@ -297,7 +301,8 @@ impl RenderOnce for SegmentedControl {
         // Each segment's Space hold, and whether it is drawn pressed: a
         // segment acts at Space's release and is held down until it, as
         // kirigami-addons' segments, QQC2 `AbstractButton`s, are (all-lanes
-        // items 1 and 8).
+        // items 1 and 8), where the theme states `button.interaction`.
+        let qt = super::button::qbutton(cx);
         let holds: Vec<_> = handles
             .iter()
             .zip(&states)
@@ -488,9 +493,9 @@ impl RenderOnce for SegmentedControl {
                         })
                 });
             let on_change = on_change.clone();
-            let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)));
+            let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)), qt);
             let toggle = match holds.get(ix) {
-                Some((hold, _)) if !disabled => {
+                Some((hold, _)) if !disabled && qt => {
                     super::button::space_held_row(toggle, hold, &handle)
                 }
                 _ => toggle,

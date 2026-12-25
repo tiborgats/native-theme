@@ -390,7 +390,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
                 "button.body(HOVER).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
                 width,
-                "native-theme-gpui/mapping/builders.rs:859",
+                "native-theme-gpui/mapping/builders.rs:872",
             )
         }),
         (ButtonKind::Default | ButtonKind::DefaultOutline, true) => Some(claim(
@@ -794,7 +794,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "text",
             "button.label(DEFAULT).color",
             text_color_of(&r.button.label(WidgetState::DEFAULT)),
-            "native-theme-gpui/mapping/builders.rs:917",
+            "native-theme-gpui/mapping/builders.rs:930",
         ));
     let rest = edge_claim(
         "border at rest",
@@ -817,7 +817,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
         "button.body(HOVER).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
         width,
-        "native-theme-gpui/mapping/builders.rs:883",
+        "native-theme-gpui/mapping/builders.rs:896",
     )
     .or_else(|| {
         edge_claim(
@@ -825,7 +825,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "button.body(DEFAULT).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
             width,
-            "native-theme-gpui/mapping/builders.rs:884",
+            "native-theme-gpui/mapping/builders.rs:897",
         )
     });
     let info = info.colors(rest).colors(hovered);
@@ -837,7 +837,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:909",
+            "native-theme-gpui/mapping/builders.rs:922",
         ))
         .color(claim(
             "active",
@@ -1060,7 +1060,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::HOVER),
                     "toolbar.button(HOVER).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:730",
+                "native-theme-gpui/mapping/builders.rs:743",
             )
         })
         .unwrap_or_default();
@@ -1083,7 +1083,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::PRESSED),
                     "toolbar.button(PRESSED).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:734",
+                "native-theme-gpui/mapping/builders.rs:747",
             )
         })
         .unwrap_or_default();
@@ -1102,7 +1102,7 @@ pub(super) fn native_toolbar(
         "toolbar.button(HOVER).stroke.color",
         states.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER))),
         rest_border(native),
-        "native-theme-gpui/mapping/builders.rs:731",
+        "native-theme-gpui/mapping/builders.rs:744",
     );
     from.line(info.colors(edge))
 }
@@ -1396,7 +1396,7 @@ fn toolbar_checked_colors(
                     &r.toolbar.button(WidgetState::CHECKED),
                     "toolbar.button(CHECKED).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:709",
+                "native-theme-gpui/mapping/builders.rs:722",
             );
             // The toolbar's checked label, else the push button's, else none
             // set, so the variant's one foreground letters it.
@@ -1404,14 +1404,14 @@ fn toolbar_checked_colors(
                 "checked text",
                 "toolbar.button_label(CHECKED).color",
                 state_text_color_of(&r.toolbar.button_label(WidgetState::CHECKED)),
-                "native-theme-gpui/mapping/builders.rs:699",
+                "native-theme-gpui/mapping/builders.rs:712",
             )
             .or_else(|| {
                 stated_claim(
                     "checked text",
                     "button.label(CHECKED).color",
                     state_text_color_of(&r.button.label(WidgetState::CHECKED)),
-                    "native-theme-gpui/mapping/builders.rs:704",
+                    "native-theme-gpui/mapping/builders.rs:717",
                 )
             })
             .or_else(|| {
@@ -1437,7 +1437,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:734",
+                    "native-theme-gpui/mapping/builders.rs:747",
                 ),
                 // `checked_fill` gives `Rest` only where `toolbar_button_rest`
                 // applies, which lays this fill over the selected style.
@@ -1450,7 +1450,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:1020",
+                    "native-theme-gpui/mapping/builders.rs:1033",
                 ),
                 (CheckedFill::Own, Some(_)) => Some(claim(
                     "selected bg",
@@ -1516,7 +1516,7 @@ fn toolbar_checked(
         "toolbar.button(CHECKED).stroke.color",
         applied.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::CHECKED))),
         rest_border(native),
-        "native-theme-gpui/mapping/builders.rs:713",
+        "native-theme-gpui/mapping/builders.rs:726",
     ));
     info.not_themeable(
         "hover outline while checked",
@@ -2035,18 +2035,20 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
             "none of its own: upstream's Toolbar is transparent and leaves its surface to the caller (gpui-component/toolbar.rs, Toolbar)",
         ),
     };
-    let edge = native.and_then(|r| stroke_width_of(&r.toolbar.bar(WidgetState::NONE)));
+    let edge = native.map(|r| {
+        r.toolbar
+            .bar(WidgetState::NONE)
+            .stated
+            .contains(PartStated::STROKE)
+    });
     let info = match (native, edge) {
-        (Some(_), Some(width)) if width > 0.0 => info.config(
+        (Some(_), Some(true)) => info.config(
             "edge",
-            format!(
-                "the bar's bottom rule, toolbar.bar(NONE).stroke.color at toolbar.bar(NONE).stroke.width, {}px, inside the bar, through native_theme_gpui::geometry::toolbar: upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
-                px_text(width)
-            ),
+            "the bar's edges, toolbar.bar(NONE).stroke on each side it states and none on the others, inside the bar, through native_theme_gpui::geometry::toolbar: upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
         ),
         (Some(_), _) => info.config(
             "edge",
-            "none: toolbar.bar(NONE).stroke.width is 0, so native_theme_gpui::geometry::toolbar draws no rule, and upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
+            "none: the theme states no toolbar.bar(NONE).stroke, so native_theme_gpui::geometry::toolbar draws no edge, and upstream's Toolbar draws none of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
         ),
         (None, _) => info.not_themeable(
             "edge",

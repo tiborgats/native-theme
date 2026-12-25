@@ -85,8 +85,11 @@ impl FrameParts {
     }
 
     /// [`FrameParts::of`] with the press under the pointer that makes it: the
-    /// pressed look is the one at HOVER and PRESSED, as Breeze draws a pressed
-    /// part's hover line too.
+    /// pressed look is the one at HOVER and PRESSED, the pointer being over
+    /// the part it presses, as gpui refines a pressed element's `active`
+    /// style over its `hover` one (gpui 0.3.0 `elements/div.rs`) and Breeze
+    /// draws a pressed part's hover line too; the theme's own answer at both
+    /// states decides the look.
     pub(crate) fn pointed(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
         Self {
             pressed: part(state | WidgetState::HOVER | WidgetState::PRESSED),
@@ -508,6 +511,7 @@ impl PartFrame {
                 motion: None,
                 by_fades: false,
                 fine: false,
+                qt_corners: false,
                 inset: None,
                 home: "",
             })
@@ -820,7 +824,9 @@ impl Element for PartFrame {
             Some((outer, radius)) => RoundTop::of(bounds, outer, radius, window),
             None => (bounds, None),
         };
+        let qt_corners = qt_corners(cx);
         for mut look in looks {
+            look.qt_corners = qt_corners;
             if let Some(top) = &top {
                 top.shape(&mut look);
             }
@@ -909,6 +915,11 @@ struct Look {
     /// that ends there, not as a whole pixel's share of it: on a ring 1 px
     /// wide that share shows outside the line.
     fine: bool,
+    /// Whether an over-long corner radius is cut per axis, as Qt's
+    /// `drawRoundedRect` cuts it, where the theme states Qt's painter
+    /// (`layout.raster_rule` `QtRaster`, [`RoundBox::inside`]); set where
+    /// the look is painted.
+    qt_corners: bool,
     /// How far inside the box the line's centre line lies, where the theme
     /// states it (`PartStyle::stroke_inset`); `None`: half the line's width.
     inset: Option<f32>,
@@ -967,6 +978,7 @@ impl Look {
             motion: Motion::drawn(part.transition),
             by_fades: part.stated_fades().is_some(),
             fine: false,
+            qt_corners: false,
             inset,
             home,
         })
@@ -1041,7 +1053,7 @@ impl Look {
         // The radii as the box takes them ([`RoundBox::inside`]): a pill's
         // stated radius is far larger than any box, and gpui draws a quad
         // whose radius passes half its side as nothing.
-        let outline = RoundBox::new(bounds, self.radii);
+        let outline = RoundBox::new(bounds, self.radii, self.qt_corners);
         let border = border_colour(&self.sides);
         let under = self.under(fade, scale);
         paint_outer_shadows(outline, &self.shadows, under, fade, self.home, window);
@@ -1252,7 +1264,7 @@ impl Look {
     /// the path its pen strokes.
     fn line_path(&self, edge: Bounds<Pixels>, width: f32) -> RoundBox {
         let centre = self.inset.unwrap_or(width.max(0.0) / 2.0);
-        RoundBox::inside(edge, self.radii, [centre; 4])
+        RoundBox::inside(edge, self.radii, [centre; 4], self.qt_corners)
     }
 
     /// How far each side's line lies out from the part's edge (in where
@@ -1288,8 +1300,13 @@ impl Look {
         let ends = self.fill_ends(scale);
         let ended = moved(edge, ends.map(|end| Some(-end / scale)));
         let shape = match self.fill_radii {
-            Some(own) => RoundBox::new(ended, own),
-            None => RoundBox::inside(edge, self.radii, ends.map(|end| end / scale)),
+            Some(own) => RoundBox::new(ended, own, self.qt_corners),
+            None => RoundBox::inside(
+                edge,
+                self.radii,
+                ends.map(|end| end / scale),
+                self.qt_corners,
+            ),
         };
         // The fill's own radii are those where it ends, so grown out to the
         // edge they come back to the stated ones there.
@@ -1310,7 +1327,7 @@ impl Look {
         let [end, ..] = ends;
         if self.fine && end.fract() > 0.0 && ends.iter().all(|other| *other == end) {
             let by = [inward(end); 4];
-            let shape = RoundBox::new(moved(edge, by), adjusted(radii, by));
+            let shape = RoundBox::new(moved(edge, by), adjusted(radii, by), self.qt_corners);
             if let Some(path) = shape.path(PathBuilder::fill()) {
                 record_fill_path(moved(edge, by).scale(scale), faded(fill));
                 #[cfg(test)]
@@ -1552,6 +1569,16 @@ pub(crate) fn device_scale(scale: f32) -> f64 {
     wide
 }
 
+/// Whether the theme states Qt's painter (`layout.raster_rule`
+/// `QtRaster`), under which an over-long corner radius is cut per axis
+/// ([`RoundBox::inside`]).
+fn qt_corners(cx: &App) -> bool {
+    super::ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.layout.raster_rule)))
+        .flatten()
+        == Some(native_theme::RasterRule::QtRaster)
+}
+
 /// The colour and width of a line drawn on all four sides in one colour and
 /// width, which gpui's border draws; `None` for any other line or none.
 fn border_colour(sides: &StrokeSides) -> Option<(Hsla, f32)> {
@@ -1701,8 +1728,8 @@ pub(crate) struct RoundBox {
 impl RoundBox {
     /// `bounds` with the corner radii `radii` (top left, top right, bottom
     /// right, bottom left), cut to the box ([`RoundBox::inside`]).
-    pub(crate) fn new(bounds: Bounds<Pixels>, radii: [f32; 4]) -> Self {
-        Self::inside(bounds, radii, [0.0; 4])
+    pub(crate) fn new(bounds: Bounds<Pixels>, radii: [f32; 4], qt: bool) -> Self {
+        Self::inside(bounds, radii, [0.0; 4], qt)
     }
 
     /// `bounds` moved in by `by` on each side, top, right, bottom, left (out
@@ -1711,12 +1738,15 @@ impl RoundBox {
     /// ([`crate::PILL_RADIUS`] or more) half the shorter side of `bounds`.
     /// A round corner's radius across is less by how far its left or right
     /// side moved in, its radius down by how far its top or bottom side did,
-    /// never below 0; each then cut to half that side of the moved box, on
-    /// that axis alone, as Qt's `drawRoundedRect` cuts it (the model's
+    /// never below 0; each then cut, where `qt` (the theme's
+    /// `layout.raster_rule` `QtRaster`), to half that side of the moved box,
+    /// on that axis alone, as Qt's `drawRoundedRect` cuts it (the model's
     /// `CornerRadius`; core's `QtPath::rounded_rect`), so a corner wider
-    /// than half a side is a quarter ellipse. A square corner stays square,
+    /// than half a side is a quarter ellipse; elsewhere to half the moved
+    /// box's shorter side on both axes, as gpui fits a quad's radii
+    /// (`Corners::clamp_radii_for_quad_size`). A square corner stays square,
     /// and so does a corner cut to 0 on either axis.
-    fn inside(bounds: Bounds<Pixels>, radii: [f32; 4], by: [f32; 4]) -> Self {
+    fn inside(bounds: Bounds<Pixels>, radii: [f32; 4], by: [f32; 4], qt: bool) -> Self {
         let [l, t, r, b] = sides_of(bounds);
         let pill = (r - l).min(b - t).max(0.0) / 2.0;
         let [top, right, bottom, left] = by;
@@ -1728,6 +1758,12 @@ impl RoundBox {
             radii: [[0.0; 2]; 4],
         };
         let (half_across, half_down) = (out.width().max(0.0) / 2.0, out.height().max(0.0) / 2.0);
+        let (half_across, half_down) = if qt {
+            (half_across, half_down)
+        } else {
+            let half = half_across.min(half_down);
+            (half, half)
+        };
         let moves = [(left, top), (right, top), (right, bottom), (left, bottom)];
         for ((corner, stated), (across, down)) in out.radii.iter_mut().zip(radii).zip(moves) {
             let stated = if stated >= crate::PILL_RADIUS {

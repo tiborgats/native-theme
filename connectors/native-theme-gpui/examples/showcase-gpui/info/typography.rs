@@ -564,7 +564,7 @@ pub fn markdown(t: &Theme, inline_code: bool) -> WidgetInfo {
                 "inline code bg",
                 "muted",
                 t.muted,
-                "native-theme-gpui/mapping/builders.rs:1108",
+                "native-theme-gpui/mapping/builders.rs:1121",
             )
         } else {
             claim(

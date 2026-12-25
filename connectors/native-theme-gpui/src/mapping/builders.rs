@@ -581,6 +581,7 @@ pub(crate) fn status_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let s = &r.status_bar;
     Ok(geometry::status_bar_from(
         padding_of(&s.bar),
+        bar_lines(&s.bar, "status_bar.bar.stroke")?,
         &font(&s.label, "status_bar.label")?,
         line_height(r),
     ))
@@ -630,7 +631,7 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
             item_gap: t.item_gap,
             padding: padding_of(&bar),
             background: fill(&bar, "toolbar.bar(NONE).fill")?,
-            border: bottom_line(&bar),
+            border: bar_lines(&bar, "toolbar.bar(NONE).stroke")?,
         },
         &font(
             &t.button_label(WidgetState::NONE),
@@ -640,21 +641,33 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// The bar's line at its bottom, the one side [`super::geometry::toolbar`]
-/// draws: one stroke's ([`line_of`]), or the bottom side's of a per-side
-/// stroke, its width and colour, none where it draws no line. `None` where
-/// the theme states no stroke, or a bottom side in gradients alone, and the
-/// bar draws no line, as upstream's (`src/toolbar.rs`).
-fn bottom_line(bar: &PartStyle) -> Option<(f32, Hsla)> {
-    if let Some(line) = line_of(bar, "toolbar.bar(NONE).stroke.color") {
-        return Some(line);
+/// A bar's lines as the theme states its stroke, every side it states and
+/// none it does not, the connector cutting none (the datums decision
+/// §11): one stroke's round the bar ([`line_of`]), else each side's of a
+/// per-side stroke, its width, none (a width of 0) where it draws no line.
+/// `None` where the theme states no stroke, and the bar keeps the widget's
+/// own. `Unmapped` at `home` where the drawn sides differ in colour, which
+/// gpui's border of one colour cannot draw, or a side is painted in
+/// gradients alone.
+fn bar_lines(bar: &PartStyle, home: &'static str) -> Mapped<Option<geometry::BarLines>> {
+    if let Some((width, color)) = line_of(bar, home) {
+        return Ok(Some(([width; 4], color)));
     }
-    let [_, _, bottom, _] = stroke_sides(bar, "toolbar.bar(NONE).stroke").ok()??;
-    Some(
-        bottom.map_or((0.0, Hsla::transparent_black()), |(color, width)| {
-            (width, color)
-        }),
-    )
+    let Some(sides) = stroke_sides(bar, home)? else {
+        return Ok(None);
+    };
+    let mut colors = sides.iter().flatten().map(|&(color, _)| color);
+    let Some(color) = colors.next() else {
+        return Ok(Some(([0.0; 4], Hsla::transparent_black())));
+    };
+    if colors.any(|other| other != color) {
+        return Err(Unmapped(home));
+    }
+    let width = |side: Option<(Hsla, f32)>| match side {
+        Some((_, width)) => width,
+        None => 0.0,
+    };
+    Ok(Some((sides.map(width), color)))
 }
 
 /// [`super::geometry::icon_size_toolbar`].

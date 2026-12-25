@@ -262,6 +262,96 @@ fn the_item_text_is_the_menu_font(cx: &mut TestAppContext) {
     );
 }
 
+/// K181, `menu.label_centring`: under kde-breeze a row's label and its
+/// shortcut stand `padding.top + floor((H − 2 × padding.top − L) / 2)` below
+/// the row's top, `H` the row's height and `L` the label's line, at the
+/// preset's font and at fonts whose line passes the least height; with the
+/// centring unstated gpui centres them between the two paddings.
+#[gpui::test]
+fn a_menu_items_label_stands_as_the_themes_centring_puts_it(cx: &mut TestAppContext) {
+    use native_theme::{MenuRule, TextPatch, ThemePatch};
+    let mut themes = vec![("kde-breeze", kde())];
+    // Lines whose spare room in the least height is odd (17, 19), even (18)
+    // and none (23, past the least height).
+    for line in [17.0_f32, 18.0, 19.0, 23.0] {
+        let mut r = kde();
+        r.apply_patch(
+            &ThemePatch::new().menu(MenuRule::new().item_label(TextPatch::new().line_height(line))),
+        );
+        themes.push(("kde-breeze, another line", r));
+    }
+    let mut unstated = kde();
+    unstated.menu.label_centring = None;
+    themes.push(("no centring", unstated));
+    cx.update(|cx| {
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        let Ok(binding) = binding else {
+            panic!("ctrl-o does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    for (name, r) in themes {
+        let rest = r.menu.item(WidgetState::NONE);
+        let (top, bottom) = (rest.padding.top, rest.padding.bottom);
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, rows(stage.pinged.clone()));
+        let row = row(cx, 0, OPEN);
+        let label = part(cx, "label", 0, OPEN);
+        let shortcut = part(cx, "shortcut", 0, OPEN);
+        let (high, line) = (f32::from(row.size.height), f32::from(label.size.height));
+        let at = f32::from(label.origin.y - row.origin.y);
+        if r.menu.label_centring.is_some() {
+            let want = top + ((high - 2.0 * top - line) / 2.0).floor();
+            assert_eq!(
+                at, want,
+                "{name}: the label in a row {high} high, line {line}"
+            );
+        } else {
+            let centre = top + (high - top - bottom - line) / 2.0;
+            assert!(
+                (at - centre).abs() <= 0.5,
+                "{name}: the label at {at}, centred {centre}"
+            );
+        }
+        assert_eq!(
+            shortcut.origin.y, label.origin.y,
+            "{name}: the shortcut on the label's line"
+        );
+    }
+}
+
+/// The review of round 28, S5: the row `H` of K181's centring is the row
+/// as it is laid, whatever sets its height: beside a 24 px icon, taller
+/// than the least height leaves room for, the label stands
+/// `padding.top + floor((H − 2 × padding.top − L) / 2)` below the taller
+/// row's top.
+#[gpui::test]
+fn beside_a_tall_icon_the_label_is_centred_in_the_laid_row(cx: &mut TestAppContext) {
+    use native_theme::{IconPatch, MenuRule, ThemePatch};
+    let mut r = kde();
+    r.apply_patch(&ThemePatch::new().menu(MenuRule::new().icon(IconPatch::new().size(24.0))));
+    assert!(r.menu.label_centring.is_some(), "precondition");
+    let rest = r.menu.item(WidgetState::NONE);
+    let (top, bottom) = (rest.padding.top, rest.padding.bottom);
+    let least = rest.min_size[1].unwrap_or_default();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.item(MenuItem::new("Open").icon(gpui_component::IconName::Check))
+            .item(MenuItem::new("Close"))
+    });
+    let row = row(cx, 0, 0);
+    let label = part(cx, "label", 0, 0);
+    let (high, line) = (f32::from(row.size.height), f32::from(label.size.height));
+    assert_eq!(high, 24.0 + top + bottom, "the icon sets the row's height");
+    assert!(
+        high > least,
+        "the row is taller than its least height {least}"
+    );
+    let at = f32::from(label.origin.y - row.origin.y);
+    let want = top + ((high - 2.0 * top - line) / 2.0).floor();
+    assert_eq!(at, want, "the label in a row {high} high, line {line}");
+}
+
 /// 2102: the panel draws `menu.panel`'s line, not `popover.panel`'s.
 #[gpui::test]
 fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {
@@ -279,6 +369,60 @@ fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {
         .iter()
         .any(|q| q.border_color == edge && q.border_widths.top.0 > 0. && q.bounds == scaled);
     assert!(outlined, "the panel is not outlined in {edge:?}");
+}
+
+/// K873, K897, K899: a menu none of whose items has a shortcut ends each row's label
+/// `menu.trailing_padding_without_shortcuts` (kde-breeze's 14) before the
+/// row's trailing edge; with a shortcut, or where the datum is unstated,
+/// the item's own trailing padding stands (27). A label wide enough to set
+/// the menu's width.
+#[gpui::test]
+fn a_menu_without_shortcuts_takes_its_own_trailing_padding(cx: &mut TestAppContext) {
+    const WIDE: &str = "A label wide enough to set the menu's own width";
+    let r = kde();
+    let item = r.menu.item(WidgetState::NONE).padding.right;
+    assert_eq!(
+        (r.menu.trailing_padding_without_shortcuts, item),
+        (Some(14.0), 27.0),
+        "precondition: kde-breeze's"
+    );
+    assert!(
+        crate::stroke_sides(&r.menu.item(WidgetState::NONE), "menu.item")
+            .ok()
+            .flatten()
+            .is_none(),
+        "precondition: no line round the item"
+    );
+    cx.update(|cx| {
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        let Ok(binding) = binding else {
+            panic!("ctrl-o does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let mut unstated = kde();
+    unstated.menu.trailing_padding_without_shortcuts = None;
+    for (name, r, shortcut, want) in [
+        ("no shortcut", kde(), false, 14.0),
+        ("a shortcut", kde(), true, item),
+        ("unstated", unstated, false, item),
+    ] {
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, move |b| {
+            let wide = MenuItem::new(WIDE);
+            let other = MenuItem::new("Open");
+            if shortcut {
+                b.item(wide).item(other.action(Box::new(Ping)))
+            } else {
+                b.item(wide).item(other)
+            }
+        });
+        let (row, label) = (row(cx, 0, 0), part(cx, "label", 0, 0));
+        assert!(
+            near(row.right() - label.right(), want),
+            "{name}: the label {label:?} in the row {row:?}"
+        );
+    }
 }
 
 /// K88: the rows stand `menu.panel`'s padding inside its line, which the
@@ -1858,9 +2002,10 @@ fn over_a_control(
 /// K187: a menu opened with a row over its control has that row highlighted
 /// and exactly there, from its first frame on, its start edge at the
 /// control's, and vanishes there; where the window has no room for that it
-/// stands at the window's edge. A height given holds, the row in view, and a
-/// key moves the highlight from it, scrolling no more than it needs, the menu
-/// staying.
+/// stands at the window's edge. A height given holds, the row in view, and
+/// under kde-breeze's `menu.interaction` a key moves the highlight from it,
+/// scrolling no more than it needs, the menu staying; elsewhere (K555's
+/// gate) no key moves or chooses, the menu staying too.
 #[gpui::test]
 fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
     let light = ThemeContext::light;
@@ -1905,8 +2050,14 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.simulate_next_frame(cx));
         redraw(cx);
         activate_key(cx, "enter");
-        assert_eq!(chosen.get(), Some(4), "{name}: the row after it");
-        if name.starts_with("kde") {
+        let qmenu = name.starts_with("kde");
+        let after = qmenu.then_some(4);
+        assert_eq!(
+            chosen.get(),
+            after,
+            "{name}: the row after it, by QMenu's keys alone"
+        );
+        if qmenu {
             renew(cx);
             let leaving = bounds(cx, "native-menu-vanishing-0");
             assert_eq!(leaving, menu, "{name}: the vanishing menu moved");
@@ -1946,6 +2097,11 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
             activate_key(cx, "down");
             redraw(cx);
             assert_eq!(panel(cx, 0), Some(menu), "{name}: a key moved the menu");
+            if !qmenu {
+                activate_key(cx, "enter");
+                assert_eq!(chosen.get(), None, "{name}: no key chooses");
+                continue;
+            }
             let next = row(cx, 0, at + 1);
             assert!(
                 next.bottom() <= menu.bottom(),

@@ -686,17 +686,11 @@ fn paint_qt_selected_tab(
     }
 }
 
-/// Whether the theme's platform keeps the focus of a tab bar on the selected
-/// tab: it states a focus indicator for a selected tab and that an
-/// unselected one has none, as kde-breeze does (kde-more.md K164, K231:
-/// only the current tab is drawn focused).
+/// Whether the theme keeps the focus of a tab bar on the selected tab, its
+/// keys selecting: `tab.interaction` `QTabBar` (kde-more.md K164, K231,
+/// K936). Elsewhere gpui-base's `Tabs`, whose arrows move the focus.
 fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
-    use native_theme::WidgetState;
-    let indicated = |at: WidgetState| {
-        let tab = r.tab.tab(at | WidgetState::FOCUS_VISIBLE);
-        super::part_focus(r, &tab, super::RingHomes::TAB).is_some()
-    };
-    indicated(WidgetState::SELECTED) && !indicated(WidgetState::NONE)
+    r.tab.interaction == Some(native_theme::TabInteraction::QTabBar)
 }
 
 /// The label's bottom margin, in logical pixels, that makes a tab as high
@@ -1380,11 +1374,16 @@ impl RenderOnce for TabBar {
             // inside the outline. It is laid as a margin of the label.
             let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
             let clear = |stated: Option<Pixels>, own: Pixels| stated.unwrap_or(own);
-            // Where neither padding above nor below is stated, the room is
-            // centred in the tab, as Qt centres the text rect in it
-            // (kde-more.md K252, K259): the thinner of the top and bottom
-            // lines is evened up to the thicker by the label's margin.
-            let unstated = look.padding_top.is_none() && look.padding_bottom.is_none();
+            // Where neither padding above nor below is stated and the theme
+            // paints by Qt's raster engine (`layout.raster_rule`
+            // `QtRaster`), the room is centred in the tab, as Qt centres the
+            // text rect in it (kde-more.md K252, K259): the thinner of the
+            // top and bottom lines is evened up to the thicker by the
+            // label's margin. Elsewhere the label lies inside the lines, as
+            // gpui-component's tab lays it.
+            let unstated = look.raster_rule == Some(native_theme::RasterRule::QtRaster)
+                && look.padding_top.is_none()
+                && look.padding_bottom.is_none();
             let even = |thick: Pixels, thin: Pixels| {
                 if unstated && thick > thin {
                     less(thick, thin)
@@ -1789,10 +1788,9 @@ pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underlin
 /// selected one, by the application's `on_click`, and gpui-base then moves
 /// the focus onto it; at either end they do nothing, and the focus does not
 /// wrap round, which gpui-base's `Tabs` would do. So QTabBar does: Left
-/// and Right alone, mirrored right to left, make the next enabled tab
-/// current, stopping at the ends (kde-more.md K231). Home and End, which
-/// gpui-base has and QTabBar does not, select the first and the last tab
-/// likewise. Without an `on_click` no tab can be selected, and the focus
+/// and Right, mirrored right to left, make the next enabled tab current,
+/// stopping at the ends; Home and End do nothing (kde-more.md K231, K936),
+/// and gpui-base's `Tabs` does not take them either. Without an `on_click` no tab can be selected, and the focus
 /// stays. `probes` are the tabs' focus probes, in order.
 fn keys_select(
     probes: Vec<gpui::FocusHandle>,
@@ -1810,8 +1808,7 @@ fn keys_select(
             "left" if rtl => Some(focused.saturating_add(1).min(last)),
             "right" if !rtl => Some(focused.saturating_add(1).min(last)),
             "left" | "right" => Some(focused.saturating_sub(1)),
-            "home" => Some(0),
-            "end" => Some(last),
+            "home" | "end" => Some(focused),
             _ => None,
         };
         // The focused tab is the one whose probe alone is within the focus.

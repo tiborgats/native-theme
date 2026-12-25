@@ -386,8 +386,11 @@ builders! {
     /// the ring's colour, not the theme's (`:404-411`).
     popover -> StyleRefinement;
     /// `StatusBar` (`src/status_bar.rs:97-99` → `:105`): `status_bar.bar`'s
-    /// stated padding sides and `status_bar.label`'s font, its colour
-    /// included.
+    /// stated padding sides, its stroke on each side the theme states and
+    /// none on the others, in place of upstream's line along the top
+    /// (`border_t_1`; the datums decision §11, kde-breeze's top, kde.md B19;
+    /// sides of different colours `Unmapped`), and `status_bar.label`'s
+    /// font, its colour included.
     ///
     /// The colour is carried because upstream labels the bar with
     /// `muted_foreground` (`:104`), one line before it applies this
@@ -747,17 +750,13 @@ builders! {
     /// toolbar button's label, `toolbar.button_label(NONE)`, its colour
     /// included. An unstated side or gap is left to the application.
     ///
-    /// The edge is the bar's bottom rule, `toolbar.bar(NONE).stroke.color`
-    /// at its width, inside the bar, between it and the content under it, as
-    /// the theme states it: a width of 0 draws none. Neither gpui-component's
-    /// `Toolbar` nor gpui-base's draws an edge of its own
-    /// (`toolbar.rs:243-257`). Bottom only, not a frame, for parity:
-    /// docs/platform-facts.md §2.13 has no border row, and the other two
-    /// connectors draw the toolbar's border as one line under the bar --
-    /// egui's toolbar role strokes it as the top panel's separator
-    /// (native-theme-egui `src/style/roles.rs:128-141`), and the iced
-    /// connector's `styles::toolbar_rule` is a rule under the bar
-    /// (native-theme-iced `src/styles.rs`, `toolbar_rule`).
+    /// The edges are `toolbar.bar(NONE).stroke`'s, inside the bar, on each
+    /// side the theme states and on none it does not, cut by nothing (the
+    /// datums decision §11): one stroke round the bar is a frame, a per-side
+    /// one its sides alone, kde-breeze's its bottom (kde.md B21). Neither
+    /// gpui-component's `Toolbar` nor gpui-base's draws an edge of its own
+    /// (`toolbar.rs:243-257`). Sides of different colours are `Unmapped`:
+    /// gpui's border has one colour.
     ///
     /// The text colour displaces nothing: neither gpui-component's `Toolbar`
     /// nor gpui-base's sets a colour on the row (`toolbar.rs:243-257`); it is

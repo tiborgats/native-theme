@@ -406,13 +406,13 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor; `running(false)` fades it out over `spinner.fade` and `running(true)` in, its room kept, as Kirigami's busy indicator (K68), one first drawn appearing at once |
 | `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline (below scale 1, where it is open at its bottom as kde-breeze's, the selected tab as Breeze's Qt paints it: one path whose foot lies below the bar, its line's band on the bar's last device row, K440), outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label's box centred in the tab inside its padding where the theme states an underline (KDE's), whose tabs Left, Right, Home and End then also select; `disabled` as a whole |
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
-| `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
+| `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; no caret in a focused read-only field where `caret.shown_in_read_only` is false (the application's `Input::readonly`); where `input.caret_typing` is `SolidUntilRelease`, a single-line field's caret kept shown while keys come and its blink started again, shown, at each key's release; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
-| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number, Page Up and Page Down are ten steps and so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none; Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
+| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; where the theme states `input.interaction`, Page Up and Page Down are ten steps and so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none; Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
 | `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end |
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
-| `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*` in `menu.panel`: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks; dates are `jiff::civil::Date` (jiff 1) |
+| `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*`, `list.item_label` and `list.highlight` in `menu.panel`, its weekday names, other months' days and today KDE's date picker's where `calendar.table_placement` is `KDateTable` and gpui-component's calendar's elsewhere: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks; dates are `jiff::civil::Date` (jiff 1) |
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
@@ -848,7 +848,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
-- **Date field:** its calendar follows KDE's date picker, measured at scales
+- **Date field:** where the theme states `calendar.table_placement`
+  `KDateTable` (kde-breeze), its calendar follows KDE's date picker, measured at scales
   1, 1.25, 1.5 and 2: right to left its columns are mirrored, the highlight
   and the number at the same place in a cell as left to right; the names'
   line and ground end where KDE's do, above scale 1 a device pixel before
@@ -857,6 +858,77 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   language is the application's
   (`DateLocale`, with `DateWords` for what a screen reader says), English with
   the week from Monday by default.
+- **KDE's placings only where the theme states them:** a `widgets::ToolbarItem`
+  puts an odd spare pixel below its child where the theme states
+  `toolbar.item_centring` (K266), and is centred as gpui-component's
+  `Toolbar` centres elsewhere; a `widgets::Badge`'s icon stands
+  `badge.icon_text_gap` before its text (K123), and none where that is
+  unstated, as gpui-component's `Tag`; a closable `widgets::Tag`'s remove
+  button stands `tag.remove_gap` after the text (K756), and after the tag's
+  end padding where that is unstated; a `widgets::Message`'s icon is
+  centred beside a text up to `message.icon_centred_up_to` high and 4 below
+  the content's top beside a taller one (K757, K758), and 5 below the top
+  beside every text where that is unstated, as gpui-component's `Alert`; a
+  `widgets::ProgressBar` shows its value (`show_value`) only where the theme
+  states `progress_bar.label_layout` (K237), and none elsewhere, as
+  gpui-component's `Progress`; a `widgets::Checkbox`'s mark is drawn along
+  its line only where the theme states `checkbox.check_reveal` (K178), and
+  fades in whole on gpui-component's spring elsewhere.
+- **Keys and presses only where the theme states them:** the connector's own
+  widgets take KDE's keys and press rules where the theme states their
+  interaction (kde-breeze), and elsewhere a press or a click chooses, the
+  application's handlers are told, and gpui's own focus traversal, text
+  editing and click kinds stand, with no key of a platform's: a
+  `widgets::Sidebar` answers no key and no right or middle press without
+  `sidebar.interaction` (K278); a `widgets::Menu` and `widgets::MenuBar`
+  answer no key without `menu.interaction` (K555), and a button's menu then
+  opens at the left press as gpui-base's `Popover` does, and at Enter and
+  Space by gpui's keyboard click; a `widgets::DropDown` chooses by no key
+  when closed without `combo_box.interaction` (K185), gpui's click on Enter
+  and Space opening it, its open list taking gpui-component's `List`'s keys,
+  the pointer not moving the current row and a single choice checked; a
+  number field takes no Page Up, Page Down or step-modifier step without
+  `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
+  date field's month menu opens under its button, not over it with the shown
+  month's row, without `calendar.table_placement` `KDateTable` (K187); a
+  drop-down's arrow turns on the focus a click gives only where the theme
+  states `combo_box.interaction` (K44); a sorting table header answers the
+  pointer and keeps its click from the table, and a disabled `ViewFrame`
+  stops the wheel and focuses its view at a press on its frame, only where
+  the theme states `list.interaction` `QtItemView` (K248, K470). Not yet so,
+  and known errors of this release (docs/todo.md, the gpui audit's rows):
+  Enter left to the dialog by a check box, radio, switch or segment, and a
+  button drawn pressed while Space is held (gpui-base and gpui acting on
+  Enter and Space, with no pressed look from a key); a dialog's keys, its
+  first focus, its close at a release outside and its close button's icon
+  swap (gpui-base's Enter and Escape, its first focusable control, its close
+  at the press, `IconName::Close`); the date field's whole KDE layout and
+  keys under `calendar.table_placement` (gpui-component's `DatePicker` and
+  gpui-base's `Calendar` keys); a tab bar's arrow, Home and End selection
+  (gpui-base's `Tabs`); the mnemonic keys under
+  `typography.mnemonic_underline`; a scroll bar's track press, its focus and
+  its held handle's hover (gpui-base's scroll bar); a disabled view's focus
+  hand-off; a radio's dot motion, a switch's track during its slide and a
+  held thumb's hover (gpui-component's springs and colours). These take
+  Qt's rules under every theme until the model states each.
+- **A selected row's edge tints:** a selected alternate row of a striped
+  `TableMirror` table tints the device row its edge cuts by
+  `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
+  both give that device row to it (Qt to the row holding its centre, K715;
+  gpui to the box its layout snaps over it). At a tie, which gpui gives the
+  lower row and Qt the upper, and where the rows' height times the scale is
+  no whole number of device pixels (30 at 0.75 and 1.25), whose boxes gpui
+  snaps off their unrounded places, the device row is drawn in the
+  selection's fill or the neighbour's: GPUI Kit snaps every box halves
+  toward zero, each on its own. A table drawn by gpui-component's
+  `TableState` alone tints none, as the connector does not know its rows'
+  places.
+- **The caret beyond its blink:** a text area's caret takes gpui-base's
+  blink at a key's press (shown 300 ms, then a new phase) where
+  `text_area.caret_typing` `ShownAtPress` keeps Qt's blink's own phase
+  (K807), and a line of both directions draws no direction flag where
+  `caret.direction_mark` `QtFlag` states Qt's (K808): gpui-base keeps its
+  blink's phase and state to itself.
 - **Tooltips:** `widgets::hosted_tooltip`, and so `widgets::Button`'s, needs a
   window whose `Root` was opened after the first `apply`
   (`widgets::has_overlay_host`); in another, and on a phone, it is gpui's own
@@ -990,7 +1062,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   of a sort or a move, keep the current item and its selection on their
   item, and scroll nothing (K289). A press on a row of a `TablePlace`
   table, of any button and with Control or Shift too, scrolls nothing: the
-  double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
+  double-click interval and `timings.row_reveal_extra_ms` later (kde-breeze's
+  100 ms; `timings.row_reveal_wait_ms()`,
   counted from the press, a second press that
   makes no double click starting it anew; probe Q6, K503, at 250, 400
   and 900 ms) the view scrolls the least whole
@@ -1003,7 +1076,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the focus out included, nor a press on the scroll bar's handle released
   where it was pressed (a move under half a device pixel is no scroll); a
   press on a disabled row or below the rows starts none, and a theme that
-  states no interval none. A second press of the same button on the same
+  states no interval or no `timings.row_reveal_extra_ms` none. A second press of the same button on the same
   cell, less than the interval after the first press and within the
   theme's double-click distance of it on each axis
   (`timings.double_click_distance_px`, kde-breeze's 5 px; gpui's own count
@@ -1152,8 +1225,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `disabled` where the row alone is. gpui-component's `List`, `Tree` and
   `DataTable` have no such state, so there the application draws the parts
   disabled in a disabled `ViewFrame`, which takes presses and the focus from
-  the view, and stops the wheel over it, so the view keeps its place as a
-  disabled Qt view does (K470); the area round it does not scroll either,
+  the view, and, where the theme states `list.interaction` `QtItemView`
+  (kde-breeze), stops the wheel over it, so the view keeps its place as a
+  disabled Qt view does (K470), the kit's view scrolling elsewhere; the area
+  round it does not scroll either,
   where Qt's does: the kit's views take the wheel themselves (a
   `DataTable`'s `ScrollableMask` stops it in the capture phase), and GPUI
   Kit has no way to make their scrolling inert. A disabled
@@ -1178,10 +1253,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   under it, and gives a quad one border colour: a per-side stroke of one width
   with at least three solid sides of one colour is drawn as that uniform
   stroke (`Stroke::prevailing`), the fourth side's colour not drawn. Another
-  per-side stroke leaves gpui-component's own line on its widgets (the status
-  bar's and the sidebar's take the stated side's colour, the toolbar draws its
-  bottom side); the theme-drawn controls draw one whose sides share one
-  colour on those sides, and report one of several colours `Unmapped`.
+  per-side stroke leaves gpui-component's own line on its widgets (the
+  sidebar's takes the stated side's colour); `geometry::status_bar` and
+  `geometry::toolbar` draw every side the theme states, each its own width,
+  and the theme-drawn controls draw one whose sides share one colour on
+  those sides; both report one of several colours `Unmapped`.
   `widgets::PartFrame` draws a part's box itself: its line lies inside the box
   and its fill ends where the line's alignment says (under the whole line, at
   its centre line or at its inner edge), and a per-side stroke is a quad per
@@ -1351,8 +1427,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
   the theme only switches LCD on or off. A theme that states no rendering,
   as every bundled preset, leaves the application's mode.
-- **A text's width as Qt measures it:** a `widgets::DropDown` sized to its
-  rows measures each row and its placeholder as KDE's Qt does
+- **A text's width as Qt measures it:** where the theme states
+  `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
+  `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does
   (`QFontMetrics::boundingRect`, kde-more.md K251, through
   `native_theme::fonts::qt_bounding_width`) on Linux and FreeBSD with feature
   `system-fonts`, from the face `native_theme::fonts::system_face` chooses

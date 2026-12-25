@@ -1,46 +1,35 @@
 //! How a part frame goes from one look to the next: a part's `transition`
 //! as gpui-base's value transition (`motion::Transition`), its curve, and
-//! the mixing of two colours, as the iced connector's fade draws them
-//! (`connectors/native-theme-iced/src/fade.rs`, `Curve`, `Blend for
-//! Color`).
+//! the mixing of two colours as gpui-base's transition mixes them.
 
 use std::time::Duration;
 
-use gpui::{App, ElementId, Hsla, Rgba, Window};
+use gpui::{App, ElementId, Hsla, Window};
 use gpui_base::{MotionStatus, TransitionState};
 use native_theme::{PartStyle, Timing, Transition};
 
-/// As Breeze mixes the two colours of a fade, `KColorUtils::mix`
-/// (kde-more.md K199, measured in its scroll bar's handle):
-/// the alphas mixed, each sRGB channel mixed premultiplied by its alpha,
-/// held to `0.0..=1.0` and divided by the mixed alpha; transparent where
-/// that alpha is not above 0. So a fade from a transparent colour keeps
-/// the colour it goes to and darkens nothing half-way. A curve that
-/// overshoots (a spring) mixes past either end, the result held to
-/// `0.0..=1.0`.
+/// Two colours of a transition mixed `t` of the way, as gpui-base's value
+/// transition mixes them (`animation::Lerp` for `Hsla`, each channel
+/// linearly): the model states how a colour is mixed only for a part's
+/// fades (`PartStyle::transition`; the fades take K199's premultiplied mix,
+/// `frame::fades`), so a transition alone mixes as the toolkit animates.
+/// At either end the colour itself; a curve that overshoots (a spring)
+/// mixes past either end, the result held to `0.0..=1.0`.
 pub(crate) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
-    // At either end the colour itself, not one carried through sRGB and
-    // back, so a finished fade draws the look's own colour.
+    use gpui_base::animation::Lerp as _;
     if t == 0.0 {
         return from;
     }
     if t == 1.0 {
         return to;
     }
-    let (a, b) = (from.to_rgb(), to.to_rgb());
-    let lerp = |x: f32, y: f32| x + (y - x) * t;
-    let alpha = lerp(a.a, b.a);
-    if alpha.is_nan() || alpha <= 0.0 {
-        return gpui::transparent_black();
+    let mixed = from.lerp(&to, t);
+    Hsla {
+        h: mixed.h.rem_euclid(1.0),
+        s: mixed.s.clamp(0.0, 1.0),
+        l: mixed.l.clamp(0.0, 1.0),
+        a: mixed.a.clamp(0.0, 1.0),
     }
-    let channel = |x: f32, y: f32| (lerp(x * a.a, y * b.a).clamp(0.0, 1.0) / alpha).clamp(0.0, 1.0);
-    Rgba {
-        r: channel(a.r, b.r),
-        g: channel(a.g, b.g),
-        b: channel(a.b, b.b),
-        a: alpha.min(1.0),
-    }
-    .into()
 }
 
 /// A part's `transition` whose curve its parameters draw: [`Motion::of`]

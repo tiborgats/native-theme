@@ -68,9 +68,10 @@ impl ViewFrame {
     }
 
     /// The view inside takes the keyboard focus by `handle`: the frame is
-    /// drawn focused while it, or a part of it, has the focus, and a press on
-    /// the frame that nothing inside it answers gives it the focus, as Qt's
-    /// frame is part of its view.
+    /// drawn focused while it, or a part of it, has the focus, and, where the
+    /// theme states Qt's item view (`list.interaction` `QtItemView`), a press
+    /// on the frame that nothing inside it answers gives it the focus, as
+    /// Qt's frame is part of its view.
     #[must_use]
     pub fn of_view(mut self, handle: &FocusHandle) -> Self {
         self.view = Some(handle.clone());
@@ -94,11 +95,13 @@ impl ViewFrame {
     /// state: the caller gives their rows, headers and scroll bars theirs
     /// ([`ListRow::view_disabled`](super::ListRow::view_disabled),
     /// [`TableParts::disabled`](super::TableParts::disabled),
-    /// [`ScrollBars::disabled`](super::ScrollBars::disabled)). The frame
-    /// stops the wheel turned over them, so they keep their place as a
+    /// [`ScrollBars::disabled`](super::ScrollBars::disabled)). Where the
+    /// theme states Qt's item view (`list.interaction` `QtItemView`), the
+    /// frame stops the wheel turned over them, so they keep their place as a
     /// disabled Qt view does (kde-more.md K470); the scroll area round the
     /// view does not move either, where Qt's does: their scrolling is the
-    /// kit's, which the connector can only stop (limits L238).
+    /// kit's, which the connector can only stop (limits L238). Elsewhere the
+    /// kit's view scrolls by the wheel, as it does enabled.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -313,12 +316,21 @@ impl RenderOnce for ViewFrame {
         if let Some(view) = &self.view {
             keep_focus_out(view, disabled, window, cx);
         }
-        let view = self.view.filter(|_| !disabled);
+        // Qt's item view (`list.interaction` `QtItemView`): a disabled view
+        // keeps its place under the wheel (K470), and a press on the frame
+        // gives the view the focus; elsewhere the kit's view scrolls and the
+        // frame takes no press of its own.
+        let qt_view = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.list.interaction)))
+            .flatten()
+            == Some(native_theme::ListInteraction::QtItemView);
+        let stopped = disabled && qt_view;
+        let view = self.view.filter(|_| !disabled && qt_view);
         let Some((frame, room)) = framed else {
             return div()
                 .flex()
                 .flex_col()
-                .when(disabled, wheel_stopped)
+                .when(stopped, wheel_stopped)
                 .children(self.children)
                 .when(disabled, unpressed)
                 .refine_style(&self.style)
@@ -364,7 +376,7 @@ impl RenderOnce for ViewFrame {
                     .when_some(room.cut, |content, radii| {
                         rounded(content.overflow_hidden(), radii)
                     })
-                    .when(disabled, wheel_stopped)
+                    .when(stopped, wheel_stopped)
                     .children(self.children)
                     .when(disabled, unpressed),
             )
