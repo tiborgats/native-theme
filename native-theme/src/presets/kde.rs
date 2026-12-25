@@ -3596,6 +3596,11 @@ const SLIDER_TICK_LENGTH: f32 = 9.0;
 // offscreen Breeze 6.8.4, Qt 6.12.1, `kde-measure/more-controls/`)
 const SLIDER_TICK_LENGTH_ABOVE_ONLY: f32 = 8.0;
 
+/// The width of a slider's tick mark.
+// `slider.tick` least width: kde-more.md K130: a line 1 px wide (U51; breezestyle.cpp
+// `drawSliderComplexControl` at breeze v6.8.4)
+const SLIDER_TICK_WIDTH: f32 = 1.0;
+
 /// The space between a tick mark and the groove, on the side facing it.
 // `slider.tick` margin: kde-more.md K130 (settled 2026-12-15), S §3.1: one free row between the
 // groove's last row and the mark (`Slider_TickMarginWidth` 2 from that row; breezemetrics.h,
@@ -10858,7 +10863,7 @@ fn groove_line(color: Color) -> PartProp {
 /// `slider.disabled_opacity` is `defaults.disabled_opacity` where
 /// unstated). A tick mark is separatorColor, a passed one Highlight, all
 /// of them the Disabled group's separator colour on a disabled slider, 9 px
-/// long with one free row below the groove (kde-more.md K129, K130): written
+/// long and 1 px wide with one free row below the groove (kde-more.md K129, K130): written
 /// for marks below or right of the groove, a connector mirrors it for marks on
 /// the other side, and cuts them to 8 where they are above or left alone
 /// (S §3.1).
@@ -10973,7 +10978,10 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
         )
         .build();
     let tick = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.window_border)])
+        .base([
+            fill(c.window_border),
+            PartProp::MinSize([Some(SLIDER_TICK_WIDTH), None]),
+        ])
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
             [PartProp::Margin(Edges::new(

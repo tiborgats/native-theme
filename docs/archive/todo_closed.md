@@ -7032,6 +7032,6 @@ platform (`native-theme/src/watch/`).
       left to right, and 6 from the top and the right, `TOP | RIGHT`, right to left (K972: x 610..633 of 640);
       `caption_layout` unchanged, read in that direction (`CaptionLayout`'s doc). Round 68's top-side-only exception
       is gone. No reader fills the field (what in KWin's locale turns the direction is not settled, K972). gpui's
-      `TitleBar` is its own entry. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
+      `TitleBar` is the gpui entry `[error 0.8.3] (KDE K952)`. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
       `a_context_without_a_decoration_direction_is_read`, `the_title_bar_lies_in_its_own_direction_as_k972_read`,
       `right_to_left_is_left_to_right_mirrored`.
