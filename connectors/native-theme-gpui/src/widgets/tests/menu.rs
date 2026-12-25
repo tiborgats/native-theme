@@ -2153,7 +2153,9 @@ fn over_a_control(
 /// K187: a menu opened with a row over its control has that row highlighted
 /// and exactly there, from its first frame on, its start edge at the
 /// control's, and vanishes there; where the window has no room for that it
-/// stands at the window's edge. A height given holds, the row in view, and
+/// stands at the window's edge, and one higher than the window under
+/// kde-breeze is cut to it from its top (K1005). A height given holds, the
+/// row in view, and
 /// under kde-breeze's `menu.interaction` a key moves the highlight from it,
 /// scrolling no more than it needs, the menu staying; elsewhere (K555's
 /// gate) no key moves or chooses, the menu staying too.
@@ -2235,7 +2237,15 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
             let (Some(menu), over) = (panel(cx, 0), row(cx, 0, at)) else {
                 panic!("{name}: the menu is not open");
             };
-            whole(menu);
+            if qmenu && most.is_none() {
+                // K1005: cut to the window, from its top, 1 less high.
+                assert!(
+                    near(menu.top(), 0.) && near(menu.size.height, 499.),
+                    "{name}: {menu:?} not cut to the window"
+                );
+            } else {
+                whole(menu);
+            }
             assert!(
                 over.top() >= menu.top() && over.bottom() <= menu.bottom(),
                 "{name}: {over:?} is out of view in {menu:?}"
@@ -5484,29 +5494,47 @@ fn a_dialog_over_the_bar_keeps_its_letters(cx: &mut TestAppContext) {
     );
 }
 
-/// K1005: a scroller's step, from `scrollers::step` alone, rows 29 high in
-/// a view 591 high under scrollers 10 high: down, the row the bottom
-/// scroller hides ends at its edge, 28 the first time, then a row a step,
-/// the last row at the view's end; up, the row the top scroller hides
-/// starts at its edge, the first row at the view's start.
+/// K1005: a scroller's step, from `scrollers::step` alone, on the probe's
+/// geometry: 60 rows 29 high, scrollers 10 high, the panel's margin 4, so
+/// a row's edge stops 6 inside the view's (`Laid::reach`); the menu 599
+/// high at scale 1 (view 591) and 299 at 2 (view 291). Down, the first
+/// step 24 at 1 and 5 at 2, then a row a step, the last row at the view's
+/// end (Qt's End: item 0 at y -1145, scrolled 1149); up from item 0 at y
+/// -1122 (scrolled 1126) a step of 1, then a row, and from item 0 at
+/// -1103 at 2 (scrolled 1107) a step of 11; the first row at the view's
+/// start.
 #[test]
 fn a_scroller_steps_a_row_the_first_step_to_its_edge() {
-    use crate::widgets::menu::scrollers::step;
+    use crate::widgets::menu::scrollers::{Laid, step};
     let spans: Vec<(f32, f32)> = (0..60u8)
         .map(|k| (f32::from(k) * 29.0, f32::from(k) * 29.0 + 29.0))
         .collect();
-    let (view, height) = (591.0, 10.0);
-    let end = 60.0 * 29.0 - view;
-    let down = |from: f32| step(&spans, from, view, end, height, true);
-    let up = |from: f32| step(&spans, from, view, end, height, false);
-    assert_eq!(down(0.0), 28.0, "the first step down");
-    assert_eq!(down(28.0), 57.0, "then a row");
-    assert_eq!(down(1140.0), end, "the last row at the view's end");
-    assert_eq!(down(end), end, "at the end");
-    assert_eq!(up(57.0), 48.0, "up: the row under the top scroller");
-    assert_eq!(up(48.0), 19.0, "then a row");
-    assert_eq!(up(19.0), 0.0, "the first row at the view's start");
-    assert_eq!(up(0.0), 0.0, "at the start");
+    let laid = Laid {
+        height: 10.0,
+        margins: [4.0, 4.0],
+    };
+    assert_eq!(laid.reach(true), 6.0);
+    assert_eq!(laid.reach(false), 6.0);
+    let at = |view: f32| {
+        let end = 60.0 * 29.0 - view;
+        let spans = spans.clone();
+        move |from: f32, down: bool| step(&spans, from, view, end, laid.reach(!down), down)
+    };
+    let one = at(591.0);
+    let end = 60.0 * 29.0 - 591.0;
+    assert_eq!(end, 1149.0);
+    assert_eq!(one(0.0, true), 24.0, "the first step down at 1");
+    assert_eq!(one(24.0, true), 53.0, "then a row");
+    assert_eq!(one(1126.0, true), end, "the last row at the view's end");
+    assert_eq!(one(end, true), end, "at the end");
+    assert_eq!(one(1126.0, false), 1125.0, "the first step up at 1");
+    assert_eq!(one(1125.0, false), 1096.0, "then a row");
+    assert_eq!(one(19.0, false), 0.0, "the first row at the view's start");
+    assert_eq!(one(0.0, false), 0.0, "at the start");
+    let two = at(291.0);
+    assert_eq!(two(0.0, true), 5.0, "the first step down at 2");
+    assert_eq!(two(5.0, true), 34.0, "then a row");
+    assert_eq!(two(1107.0, false), 1096.0, "the first step up at 2");
 }
 
 /// `ms` milliseconds on, the tasks they wake run and the window drawn.
@@ -5522,10 +5550,86 @@ fn laid(cx: &mut VisualTestContext, name: String) -> Option<Bounds<Pixels>> {
     cx.debug_bounds(Box::leak(name.into_boxed_str()))
 }
 
+/// A window 800 by 600 under `r` with a menu of `count` rows popped up at
+/// the pointer at (100, 40), as probe Q45 popped up its menu on a screen
+/// 800 by 600 (kde-more.md K1005), faded in.
+fn popped<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    count: usize,
+) -> (&'a mut VisualTestContext, Entity<Menu>) {
+    use crate::widgets::menu::popup_at;
+    let slot: Slot = Rc::default();
+    let held = slot.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |_, cx| {
+            let menu = held.borrow().clone();
+            div()
+                .size_full()
+                .children(menu.map(|menu| popup_at(menu, point(px(100.), px(40.)), true, cx)))
+                .into_any_element()
+        }),
+    );
+    cx.simulate_resize(gpui::size(px(800.), px(600.)));
+    let menu = cx.update(|window, cx| {
+        Menu::build(window, cx, |b| {
+            (0..count).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
+        })
+    });
+    *slot.borrow_mut() = Some(menu.clone());
+    renew(cx);
+    faded_in(cx);
+    (cx, menu)
+}
+
+/// K1005: under kde-breeze's `menu.interaction` (`QMenu`) a menu higher
+/// than the window, popped up at (100, 40), is cut to the window: it stands
+/// from the window's top and is the window's height less 1 high (599 on
+/// 600), as KDE's Qt cuts it to the screen.
+#[gpui::test]
+fn a_menu_higher_than_the_window_is_cut_to_it(cx: &mut TestAppContext) {
+    let (cx, _) = popped(cx, &kde(), 60);
+    let view = cx.update(|window, _| window.viewport_size());
+    let Some(b) = panel(cx, 0) else {
+        panic!("the menu is not open");
+    };
+    assert!(near(b.top(), 0.0), "the menu {b:?} not at the window's top");
+    assert!(
+        near(b.size.height, f32::from(view.height) - 1.0),
+        "the menu {b:?} not 1 less high than the window {view:?}"
+    );
+    assert!(near(b.left(), 100.0), "the menu {b:?} moved across");
+}
+
+/// Where the theme states no `menu.interaction` (adwaita), a menu higher
+/// than the window is not cut to it: it keeps gpui-base's `Positioner`'s
+/// margin from the window's edges, gpui-component's own.
+#[gpui::test]
+fn without_qmenu_a_menu_keeps_the_positioners_margin(cx: &mut TestAppContext) {
+    use crate::widgets::menu::VIEWPORT_MARGIN;
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let (cx, _) = popped(cx, &r, 60);
+    let view = cx.update(|window, _| window.viewport_size());
+    let Some(b) = panel(cx, 0) else {
+        panic!("the menu is not open");
+    };
+    assert!(
+        f32::from(b.top()) >= VIEWPORT_MARGIN - 0.01,
+        "the menu {b:?} at the window's top"
+    );
+    assert!(
+        f32::from(b.size.height) <= f32::from(view.height) - 2.0 * VIEWPORT_MARGIN + 0.01,
+        "the menu {b:?} higher than the window {view:?} less the margins"
+    );
+}
+
 /// K823, K1005: under kde-breeze a menu higher than the window shows a
 /// scroller `menu.scroller`'s height high at the bottom of its rows and
 /// none at the top; a wheel notch down scrolls until the row the bottom
-/// scroller hid ends at its edge, and the top scroller shows; the pointer
+/// scroller hid ends the scroller's height from the menu's bottom edge,
+/// and the top scroller shows; the pointer
 /// resting on the bottom one highlights no row and scrolls a row every
 /// 50 ms, and stops when it leaves.
 #[gpui::test]
@@ -5537,10 +5641,7 @@ fn a_menu_higher_than_the_window_scrolls_by_its_scrollers(cx: &mut TestAppContex
     let Some(height) = height else {
         return;
     };
-    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
-    let menu = open(cx, &stage, |b| {
-        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
-    });
+    let (cx, menu) = popped(cx, &r, 200);
     redraw(cx);
     assert!(laid(cx, up_selector(0)).is_none(), "a top scroller at rest");
     let Some(bottom) = laid(cx, down_selector(0)) else {
@@ -5568,9 +5669,16 @@ fn a_menu_higher_than_the_window_scrolls_by_its_scrollers(cx: &mut TestAppContex
     let Some(bottom) = laid(cx, down_selector(0)) else {
         panic!("no bottom scroller before the end");
     };
+    // K1005: the row ends the scroller's height from the menu's outer
+    // edge, its last px under the scroller as far as the panel's margin.
+    let line = f32::from(panel.bottom()) - height;
     assert!(
-        (0..200).any(|ix| near(row(cx, 0, ix).bottom(), f32::from(bottom.top()))),
-        "no row ends at the bottom scroller's edge"
+        line > f32::from(bottom.top()),
+        "the line {line} not under the scroller {bottom:?}"
+    );
+    assert!(
+        (0..200).any(|ix| near(row(cx, 0, ix).bottom(), line)),
+        "no row ends the scroller's height from the menu's bottom edge"
     );
 
     let pitch = row(cx, 0, 1).top() - row(cx, 0, 0).top();

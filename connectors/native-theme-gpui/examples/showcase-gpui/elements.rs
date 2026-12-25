@@ -273,6 +273,7 @@ const PARTS: &[ControlParts] = &[
         &[
             (Part::Tab(0), "chrome.page_tabs.basic"),
             (Part::Tab(1), "chrome.page_tabs.buttons"),
+            (Part::TabBarLine, "chrome.page_tabs.rule"),
         ],
     ),
     (

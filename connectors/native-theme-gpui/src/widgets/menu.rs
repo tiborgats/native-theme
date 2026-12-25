@@ -451,7 +451,7 @@ fn by_pointer(
     } else {
         positioner
     };
-    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open, pointer)))
+    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open, pointer).cut_to_window()))
 }
 
 /// Where [`popup_at`] places a menu. Where the theme places a context menu
@@ -534,7 +534,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
 fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(positioner.child(QtPlaced::new(menu)))
+    layer(positioner.child(QtPlaced::new(menu).cut_to_window()))
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -553,7 +553,7 @@ fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
         positioner
             .occlude()
             .child(wheel_blocker(&menu))
-            .child(QtPlaced::new(menu)),
+            .child(QtPlaced::new(menu).cut_to_window()),
     )
 }
 
@@ -670,7 +670,7 @@ impl CoveredBy {
         let laid = Laid::default();
         let popup = div()
             .flex()
-            .child(QtPlaced::new(menu.clone()))
+            .child(QtPlaced::new(menu.clone()).cut_to_window())
             .child(laid.clone());
         Self {
             menu,
@@ -1094,8 +1094,28 @@ const KIT_PANEL_BORDER: f32 = 1.0;
 /// How far a popup keeps from the window's edges: gpui-base's
 /// `Positioner`'s own viewport margin (`positioner.rs`, `Positioner::side`
 /// and `Positioner::corner`: `margin: px(4.)`), in px. A menu higher than
-/// the window scrolls within what is left.
+/// the window scrolls within what is left, but where the theme cuts it to
+/// the window ([`cut_to_window`]).
 pub(super) const VIEWPORT_MARGIN: f32 = 4.0;
+
+/// How much less high than the window a menu cut to it is
+/// ([`cut_to_window`]): kde-more.md K1005, the menu 599 high on a screen
+/// 600 high at scale 1, and 299 on 300 at 2, in logical px.
+pub(super) const CUT_SHORT: f32 = 1.0;
+
+/// Whether the theme cuts a menu higher than the window to it
+/// (`menu.interaction` `QMenu`): the menu stands from the window's top and
+/// is [`CUT_SHORT`] less high than it, where KDE's Qt cuts it to the screen
+/// (kde-more.md K1005: popped up at (100, 40) on a screen 800 by 600, at
+/// y 0 and 599 high); the edges are the window's, where Qt's are the
+/// screen's. Elsewhere gpui-component's own: the menu keeps
+/// [`VIEWPORT_MARGIN`] from the window's edges.
+pub(super) fn cut_to_window(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.menu.interaction)))
+        .flatten()
+        == Some(native_theme::MenuInteraction::QMenu)
+}
 
 /// gpui-component's separator, a 2 px line with 0.125 rem above and below
 /// (`PopupMenu::render_item`: `border_b(px(2.))`, `my_0p5`), where the
@@ -1236,10 +1256,10 @@ pub struct Menu {
     hover_task: Option<Task<()>>,
     sloppy_task: Option<Task<()>>,
     scroll: ScrollHandle,
-    /// The height of the scrollers laid at the last render, under `QMenu`
+    /// The scrollers laid at the last render, under `QMenu`
     /// (`MenuLook::scrollers`); the steps the pointer resting on one makes;
     /// the wheel's turn short of a whole notch.
-    scrollers: Option<f32>,
+    scrollers: Option<scrollers::Laid>,
     scroller_task: Option<Task<()>>,
     turned: f32,
     label: Option<SharedString>,
@@ -1694,13 +1714,14 @@ impl Menu {
         let view = self.scroll.bounds();
         let offset = self.scroll.offset();
         let (top, bottom) = (f32::from(row.top()), f32::from(row.bottom()));
-        // Under scrollers, a row ends at the bottom one's edge and starts at
-        // the top one's, or at the view's ends where the scroll reaches
-        // them (kde-more.md K1005).
+        // Under scrollers, a row ends and starts where a scroller's step
+        // leaves it, the scroller's height from the menu's outer edge, or
+        // at the view's ends where the scroll reaches them (kde-more.md
+        // K1005: Down past the last row shown, 24 the first time at 1).
         let (view_top, view_bottom) = match self.scrollers {
-            Some(height) => (
-                f32::from(view.top()) + height,
-                f32::from(view.bottom()) - height,
+            Some(laid) => (
+                f32::from(view.top()) + laid.reach(true),
+                f32::from(view.bottom()) - laid.reach(false),
             ),
             None => (f32::from(view.top()), f32::from(view.bottom())),
         };
@@ -2560,12 +2581,21 @@ impl Render for Menu {
         if let Some(over) = &self.over {
             over.below.set(below);
         }
-        let margins = VIEWPORT_MARGIN + VIEWPORT_MARGIN;
+        // A popup cut to the window ([`QtPlaced::cut_to_window`]); one laid
+        // in place, or under another theme, kept from its edges.
+        let margins = if !self.inline && cut_to_window(cx) {
+            CUT_SHORT
+        } else {
+            VIEWPORT_MARGIN + VIEWPORT_MARGIN
+        };
         let room = f32::from(window.viewport_size().height) - margins - above - below;
         let room = px(room.max(0.0));
         let cap = self.most.map_or(room, |most| room.min(most));
         let scrollers = skin.look().and_then(|look| look.scrollers.clone());
-        self.scrollers = scrollers.as_ref().map(|look| look.height);
+        self.scrollers = scrollers.as_ref().map(|look| scrollers::Laid {
+            height: look.height,
+            margins: [above, below],
+        });
         let rows = match &scrollers {
             Some(look) => self.scrolled_rows(look, rows, cap, cx),
             None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
@@ -2620,7 +2650,7 @@ impl Render for Menu {
                     place
                         .margin(px(VIEWPORT_MARGIN))
                         .occlude()
-                        .child(QtPlaced::new(menu.clone())),
+                        .child(QtPlaced::new(menu.clone()).cut_to_window()),
                 )
                 .with_priority(POPUP_PRIORITY),
             )
@@ -4537,7 +4567,7 @@ impl Menu {
     /// down (`down`) or up ([`scrollers::step`]), by the rows as last
     /// painted; whether they moved.
     fn scroller_step(&mut self, down: bool) -> bool {
-        let Some(height) = self.scrollers else {
+        let Some(laid) = self.scrollers else {
             return false;
         };
         let laid: Vec<Bounds<Pixels>> = self.rows_at.borrow().iter().flatten().copied().collect();
@@ -4560,7 +4590,7 @@ impl Menu {
             scrolled,
             f32::from(self.scroll.bounds().size.height),
             f32::from(self.scroll.max_offset().y),
-            height,
+            laid.reach(!down),
             down,
         );
         if (to - scrolled).abs() <= f32::EPSILON {
@@ -4617,7 +4647,7 @@ impl Menu {
 
     /// Whether `at` lies on a scroller shown at the last render.
     fn on_a_scroller(&self, at: Point<Pixels>) -> bool {
-        let Some(height) = self.scrollers else {
+        let Some(height) = self.scrollers.map(|laid| laid.height) else {
             return false;
         };
         let view = self.scroll.bounds();

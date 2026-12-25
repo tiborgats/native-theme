@@ -1,0 +1,494 @@
+//! The line a tab bar stands on (`tab_bar::line`): under `tab.layout`
+//! `QTabBar` the bottom side of `tab.bar`'s stroke, the bar alone or over
+//! its pages, framed or in document mode, at scale 1 and below it
+//! (kde-more.md K249, K440, K813, K814, K1008); under no stated layout
+//! gpui-component's own.
+
+use gpui::{App, Hsla};
+use native_theme::{TabQuery, TabVariant, WidgetState};
+
+use super::scene_read::scene_quads;
+use super::*;
+use crate::widgets::tab_bar::line::{self, Rows};
+
+/// Where the bar reported its line ([`Part::TabBarLine`]).
+type Seen = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// A window of `preset`'s light theme drawing a bar of two tabs, `one` and
+/// `two`, the second selected, alone or over its pages, disabled where
+/// `disabled` says, its line's bounds handed to `seen`.
+fn line_window<'a>(
+    cx: &'a mut TestAppContext,
+    preset: Preset,
+    pages: Option<TabPages>,
+    disabled: bool,
+    seen: &Seen,
+) -> &'a mut VisualTestContext {
+    let seen = seen.clone();
+    window_with_next(
+        cx,
+        preset,
+        &ThemeContext::light(),
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            let observer: PartBounds = Rc::new(move |part, b, _, _| {
+                if part == Part::TabBarLine {
+                    seen.set(Some(b));
+                }
+            });
+            let bar = TabBar::new("t")
+                .w_full()
+                .on_part_bounds(observer)
+                .disabled(disabled)
+                .child(Tab::new("One").debug_selector(|| "one".into()))
+                .child(Tab::new("Two").debug_selector(|| "two".into()))
+                .selected_index(1);
+            match pages {
+                Some(pages) => bar.over_pages(pages),
+                None => bar,
+            }
+            .into_any_element()
+        }),
+    )
+}
+
+/// The window drawn at `scale`, the line's bounds as the bar reported them.
+fn at_scale(cx: &mut VisualTestContext, scale: f32, seen: &Seen) -> Option<Bounds<Pixels>> {
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    redraw(cx);
+    seen.get()
+}
+
+/// The bottom side of kde-breeze's light `tab.bar` stroke at `state` for
+/// `variant`: the line's colour and width.
+fn kde_line(state: WidgetState, variant: TabVariant) -> Option<(Hsla, f32)> {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let bar = r.tab.bar(TabQuery::new(state).variant(variant));
+    let [_, _, bottom, _] = crate::stroke_sides(&bar, "tab.bar").ok().flatten()?;
+    bottom
+}
+
+/// Whether the line's bottom lies within a device row of the bar's as gpui
+/// lays it: Qt's follows the bar's height as stated, gpui's is laid on the
+/// device grid.
+fn near_bottom(line: Bounds<Pixels>, bar: Bounds<Pixels>, scale: f32) -> bool {
+    (f32::from(line.bottom() - bar.bottom()) * scale).abs() <= 1.0 + 1e-3
+}
+
+/// Whether `a`, in logical px, lies on `b`, in device px, at `scale`.
+fn on(a: f32, b: f32, scale: f32) -> bool {
+    (a * scale - b).abs() < 0.01
+}
+
+/// The painted quads filled in `colour` whose bounds are `b`'s at `scale`.
+fn quads_over(
+    cx: &mut VisualTestContext,
+    colour: Hsla,
+    b: Bounds<Pixels>,
+    scale: f32,
+) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(colour)
+                    && on(f32::from(b.top()), q.bounds.origin.y.0, scale)
+                    && on(
+                        f32::from(b.bottom()),
+                        q.bounds.origin.y.0 + q.bounds.size.height.0,
+                        scale,
+                    )
+                    && on(f32::from(b.left()), q.bounds.origin.x.0, scale)
+                    && on(
+                        f32::from(b.right()),
+                        q.bounds.origin.x.0 + q.bounds.size.width.0,
+                        scale,
+                    )
+            })
+            .collect()
+    })
+}
+
+/// K249, K440, K813, K1008: Qt's base line, aliased at the bar's bottom
+/// edge, lies on the device row whose centre is in the pixel above the
+/// edge, and only where that row is one of the bar's: a bar alone 30 high
+/// on rows 29 at 1, 37 at 1.25 and 59 at 2; in document mode 31 high on
+/// rows 30 at 1, 38 at 1.25, 61 at 2 and 27 at 0.9, and on none at 0.75,
+/// its row 23 past the bar's rows (edge 23.25). Each is one device row.
+#[test]
+fn the_line_lies_on_qts_aliased_row() {
+    let row = |bottom: f32, scale: f32| {
+        line::rows(Rows::LastDeviceRow, bottom, scale).map(|(top, end)| {
+            assert!(
+                ((end - top) * scale - 1.0).abs() < 1e-4,
+                "{bottom} at {scale}: one device row"
+            );
+            (top * scale).round()
+        })
+    };
+    for (scale, want) in [(1.0, 29.0), (1.25, 37.0), (2.0, 59.0)] {
+        assert_eq!(row(30.0, scale), Some(want), "K249: a bar alone at {scale}");
+    }
+    for (scale, want) in [
+        (1.0, Some(30.0)),
+        (1.25, Some(38.0)),
+        (2.0, Some(61.0)),
+        (0.9, Some(27.0)),
+        (0.75, None),
+    ] {
+        assert_eq!(
+            row(31.0, scale),
+            want,
+            "K813, K1008: document mode at {scale}"
+        );
+    }
+    assert_eq!(line::rows(Rows::LastDeviceRow, 31.0, 0.0), None, "no scale");
+    assert_eq!(
+        line::rows(Rows::LastDeviceRow, f32::NAN, 1.0),
+        None,
+        "no edge"
+    );
+}
+
+/// K813, K1008: framed, the line is 1 logical px under the tabs, each
+/// device row it covers in part blended by the part it covers: one row at
+/// 1, two at 2, rows 37 and 38 at 1.25 (a half and three quarters), row 27
+/// at 0.9 (nine tenths), rows 22 and 23 at 0.75 (a half and a quarter),
+/// for a bar 31 high.
+#[test]
+fn a_framed_line_blends_the_rows_it_covers_in_part() {
+    assert_eq!(
+        line::rows(Rows::Band(1.0), 31.0, 1.25),
+        Some((30.0, 31.0)),
+        "the stroke's width, on the bar's bottom"
+    );
+    for (scale, want) in [
+        (1.0, vec![(30.0, 1.0)]),
+        (2.0, vec![(60.0, 1.0), (61.0, 1.0)]),
+        (1.25, vec![(37.0, 0.5), (38.0, 0.75)]),
+        (0.9, vec![(27.0, 0.9)]),
+        (0.75, vec![(22.0, 0.5), (23.0, 0.25)]),
+    ] {
+        let got = line::band_rows(30.0, 31.0, scale);
+        assert_eq!(got.len(), want.len(), "{scale}: {got:?}");
+        for ((row, covered), (want_row, want_covered)) in got.iter().zip(&want) {
+            assert_eq!(row, want_row, "{scale}: {got:?}");
+            assert!((covered - want_covered).abs() < 1e-3, "{scale}: {got:?}");
+        }
+    }
+}
+
+/// gpui-component's line is its `border_b_1` as gpui lays a stroke: 1 px
+/// rounded to whole device rows, at least one, on the bar's bottom.
+#[test]
+fn gpui_components_line_is_a_stroke_on_the_bars_bottom() {
+    for (scale, rows) in [(1.0, 1.0), (1.25, 1.0), (2.0, 2.0), (0.75, 1.0)] {
+        let got = line::rows(Rows::Kit, 30.0, scale);
+        assert!(
+            got.is_some_and(
+                |(top, bottom)| bottom == 30.0 && ((bottom - top) * scale - rows).abs() < 1e-4
+            ),
+            "{scale}: {got:?}"
+        );
+    }
+}
+
+/// K249: a kde-breeze bar alone stands on its line, its last device row in
+/// `tab.bar`'s stroke colour at its bottom across the bar, drawn before the
+/// tabs, which cover it; the bar keeps no room for it, as high as its tabs.
+#[gpui::test]
+fn a_bar_alone_stands_on_its_last_device_row(cx: &mut TestAppContext) {
+    let seen = Seen::default();
+    let cx = line_window(cx, Preset::KdeBreeze, None, false, &seen);
+    let Some((colour, _)) = kde_line(WidgetState::NONE, TabVariant::Standard) else {
+        panic!("kde-breeze states the bar's line");
+    };
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(look) = mapped(TabLook::of(&r), "kde-breeze's tab bar") else {
+        return;
+    };
+    for scale in [1.0, 1.25, 2.0] {
+        let line = at_scale(cx, scale, &seen);
+        let (bar, tab) = (bounds(cx, "native-tab-bar"), bounds(cx, "two"));
+        let Some(line) = line else {
+            panic!("{scale}: the line was not reported");
+        };
+        assert_eq!(bar.bottom(), tab.bottom(), "{scale}: no room kept");
+        assert!(
+            on(f32::from(line.size.height), 1.0, scale),
+            "{scale}: one device row: {line:?}"
+        );
+        assert!(
+            near_bottom(line, bar, scale),
+            "{scale}: the bar's last row: {line:?} on {bar:?}"
+        );
+        assert_eq!(
+            (line.left(), line.right()),
+            (bar.left(), bar.right()),
+            "{scale}"
+        );
+        let painted = quads_over(cx, colour, line, scale);
+        // The selected tab's fill: a quad of its colour within the tab,
+        // not the bar's ground under it.
+        let tab_fill = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    q.background.as_solid() == Some(look.active)
+                        && q.bounds.origin.x.0 > f32::from(tab.left()) * scale - 0.01
+                        && q.bounds.origin.x.0 + q.bounds.size.width.0
+                            < f32::from(tab.right()) * scale + 0.01
+                })
+                .map(|q| q.order)
+                .min()
+        });
+        assert!(
+            painted
+                .iter()
+                .any(|q| tab_fill.is_some_and(|tab| q.order < tab)),
+            "{scale}: the line is painted before the selected tab: {painted:?}"
+        );
+    }
+    let line = at_scale(cx, 1.0, &seen);
+    let bar = bounds(cx, "native-tab-bar");
+    assert_eq!(
+        line.map(|l| l.bottom()),
+        Some(bar.bottom()),
+        "at 1 the bar's last row"
+    );
+}
+
+/// K249, K813, K814: over its pages in document mode a kde-breeze bar is as
+/// high as its tabs and its line, which lies one device row in the row
+/// under the tabs, from the bar's leading edge (`tab.bar` padding 0 for
+/// `TabVariant::Document`), open under the selected tab: its fill runs on
+/// down to the line's bottom, painted after the line.
+#[gpui::test]
+fn in_document_mode_the_line_lies_under_the_tabs_open_under_the_selected_one(
+    cx: &mut TestAppContext,
+) {
+    let seen = Seen::default();
+    let cx = line_window(
+        cx,
+        Preset::KdeBreeze,
+        Some(TabPages::Document),
+        false,
+        &seen,
+    );
+    let Some((colour, width)) = kde_line(WidgetState::NONE, TabVariant::Document) else {
+        panic!("kde-breeze states the document-mode line");
+    };
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(look) = mapped(TabLook::of(&r), "kde-breeze's tab bar") else {
+        return;
+    };
+    assert!(
+        look.border_sides
+            .is_some_and(|[_, _, bottom, _]| bottom <= px(0.)),
+        "precondition: the selected tab states no line at its bottom (K249)"
+    );
+    for scale in [1.0, 2.0] {
+        let line = at_scale(cx, scale, &seen);
+        let (bar, tab) = (bounds(cx, "native-tab-bar"), bounds(cx, "two"));
+        let Some(line) = line else {
+            panic!("{scale}: the line was not reported");
+        };
+        assert!(
+            on(f32::from(bar.bottom() - tab.bottom()), width * scale, scale),
+            "{scale}: the bar keeps the line's room under its tabs: {tab:?} in {bar:?}"
+        );
+        assert!(
+            on(f32::from(line.size.height), 1.0, scale),
+            "{scale}: one device row: {line:?}"
+        );
+        assert!(
+            line.top() >= tab.bottom(),
+            "{scale}: under the tabs: {line:?}, {tab:?}"
+        );
+        assert_eq!(line.left(), bar.left(), "{scale}: from the bar's edge");
+        let painted = quads_over(cx, colour, line, scale);
+        let Some(order) = painted.iter().map(|q| q.order).min() else {
+            panic!("{scale}: the line is not painted at {line:?}");
+        };
+        let opened = cx.update(|window, _| {
+            scene_quads(window).into_iter().any(|q| {
+                q.background.as_solid() == Some(look.active)
+                    && q.order > order
+                    && on(f32::from(tab.bottom()), q.bounds.origin.y.0, scale)
+                    && on(
+                        f32::from(line.bottom()),
+                        q.bounds.origin.y.0 + q.bounds.size.height.0,
+                        scale,
+                    )
+                    && q.bounds.origin.x.0 > f32::from(tab.left()) * scale - 0.01
+                    && q.bounds.origin.x.0 + q.bounds.size.width.0
+                        < f32::from(tab.right()) * scale + 0.01
+            })
+        });
+        assert!(
+            opened,
+            "{scale}: the line is not open under the selected tab"
+        );
+    }
+}
+
+/// K813, K814: framed, the line is the stroke's width in logical px from
+/// the bar's leading padding (1, kde-breeze's `tab.bar` padding), each
+/// device row it covers painted in its colour by the part it covers.
+#[gpui::test]
+fn framed_the_line_is_the_strokes_width_from_the_leading_padding(cx: &mut TestAppContext) {
+    let seen = Seen::default();
+    let cx = line_window(cx, Preset::KdeBreeze, Some(TabPages::Framed), false, &seen);
+    let Some((colour, width)) = kde_line(WidgetState::NONE, TabVariant::Standard) else {
+        panic!("kde-breeze states the framed line");
+    };
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let [_, _, _, left] = crate::padding_of(&r.tab.bar(WidgetState::NONE));
+    let Some(left) = left else {
+        panic!("kde-breeze states the bar's leading padding (K814)");
+    };
+    for scale in [1.0, 1.25, 2.0] {
+        let line = at_scale(cx, scale, &seen);
+        let bar = bounds(cx, "native-tab-bar");
+        let Some(line) = line else {
+            panic!("{scale}: the line was not reported");
+        };
+        assert!(
+            (f32::from(line.size.height) - width).abs() < 1e-4,
+            "{scale}: the stroke's width: {line:?}"
+        );
+        assert!(
+            (f32::from(line.left() - bar.left()) - left).abs() < 1e-4,
+            "{scale}: from the leading padding: {line:?} in {bar:?}"
+        );
+        let rows = line::band_rows(f32::from(line.top()), f32::from(line.bottom()), scale);
+        assert!(!rows.is_empty(), "{scale}: rows covered");
+        for (row, covered) in rows {
+            let painted = cx.update(|window, _| {
+                scene_quads(window).into_iter().any(|q| {
+                    q.background.as_solid().is_some_and(|c| {
+                        (c.h, c.s, c.l) == (colour.h, colour.s, colour.l)
+                            && (c.a - colour.a * covered).abs() < 1e-3
+                    }) && (q.bounds.origin.y.0 - row).abs() < 0.01
+                        && (q.bounds.size.height.0 - 1.0).abs() < 0.01
+                })
+            });
+            assert!(painted, "{scale}: row {row} not painted at {covered}");
+        }
+    }
+}
+
+/// K440, K1008: below 1 the line is Qt's aliased row, one device row where
+/// it lies in the bar's rows, near the bar's bottom, and none where it lies
+/// past them, reported then as no height at the bar's bottom with nothing
+/// painted.
+#[gpui::test]
+fn below_one_the_line_is_one_aliased_row_or_none(cx: &mut TestAppContext) {
+    let seen = Seen::default();
+    let cx = line_window(
+        cx,
+        Preset::KdeBreeze,
+        Some(TabPages::Document),
+        false,
+        &seen,
+    );
+    let Some((colour, _)) = kde_line(WidgetState::NONE, TabVariant::Document) else {
+        panic!("kde-breeze states the document-mode line");
+    };
+    for scale in [0.9, 0.75, 0.6, 0.5] {
+        let line = at_scale(cx, scale, &seen);
+        let bar = bounds(cx, "native-tab-bar");
+        let Some(line) = line else {
+            panic!("{scale}: the line was not reported");
+        };
+        if line.size.height > px(0.) {
+            assert!(
+                on(f32::from(line.size.height), 1.0, scale),
+                "{scale}: {line:?}"
+            );
+            assert!(
+                near_bottom(line, bar, scale),
+                "{scale}: the bar's last row: {line:?} on {bar:?}"
+            );
+            assert!(
+                !quads_over(cx, colour, line, scale).is_empty(),
+                "{scale}: painted"
+            );
+        } else {
+            assert_eq!(line.top(), bar.bottom(), "{scale}: at the bar's bottom");
+            let painted = cx.update(|window, _| {
+                scene_quads(window).into_iter().any(|q| {
+                    q.background.as_solid() == Some(colour)
+                        && q.bounds.size.width.0 >= f32::from(bar.size.width) * scale / 2.0
+                })
+            });
+            assert!(!painted, "{scale}: no line painted where none is drawn");
+        }
+    }
+}
+
+/// K881's line on a disabled bar: `tab.bar`'s stroke at `DISABLED`, the
+/// Disabled group's frame line, not the one at rest.
+#[gpui::test]
+fn a_disabled_bar_stands_on_the_disabled_line(cx: &mut TestAppContext) {
+    let seen = Seen::default();
+    let cx = line_window(cx, Preset::KdeBreeze, None, true, &seen);
+    let (rest, disabled) = (
+        kde_line(WidgetState::NONE, TabVariant::Standard),
+        kde_line(WidgetState::DISABLED, TabVariant::Standard),
+    );
+    let (Some((rest, _)), Some((disabled, _))) = (rest, disabled) else {
+        panic!("kde-breeze states the line at rest and disabled");
+    };
+    assert_ne!(rest, disabled, "precondition: the two lines differ");
+    let Some(line) = at_scale(cx, 1.0, &seen) else {
+        panic!("the line was not reported");
+    };
+    assert!(
+        !quads_over(cx, disabled, line, 1.0).is_empty(),
+        "the disabled line"
+    );
+    assert!(
+        quads_over(cx, rest, line, 1.0).is_empty(),
+        "not the line at rest"
+    );
+}
+
+/// Under a theme that states no `tab.layout` the bar stands on
+/// gpui-component's line, 1 px in its `border` token on the bar's bottom
+/// across it; over its pages it is the same, the bar no higher.
+#[gpui::test]
+fn under_no_stated_layout_the_line_is_gpui_components(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.tab.layout, None,
+        "precondition: adwaita states no tab.layout"
+    );
+    let mut heights = Vec::new();
+    for pages in [None, Some(TabPages::Document)] {
+        let seen = Seen::default();
+        let mut app = cx.clone();
+        let cx = line_window(&mut app, Preset::Adwaita, pages, false, &seen);
+        let Some(line) = at_scale(cx, 1.0, &seen) else {
+            panic!("{pages:?}: the line was not reported");
+        };
+        let bar = bounds(cx, "native-tab-bar");
+        assert_eq!(
+            (line.top(), line.bottom(), line.left(), line.right()),
+            (bar.bottom() - px(1.), bar.bottom(), bar.left(), bar.right()),
+            "{pages:?}: 1 px on the bar's bottom"
+        );
+        let border = cx.update(|_, cx: &mut App| gpui_component::Theme::global(cx).border);
+        assert!(
+            !quads_over(cx, border, line, 1.0).is_empty(),
+            "{pages:?}: in gpui-component's border"
+        );
+        heights.push(bar.size.height);
+    }
+    assert_eq!(
+        heights.first(),
+        heights.last(),
+        "over its pages the bar is no higher"
+    );
+}

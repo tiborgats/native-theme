@@ -3182,17 +3182,19 @@ fn native_tabs(tabs: &[(&'static str, &'static str)]) -> Vec<widgets::Tab> {
 
 /// A tab row under a 0.8.0 theme: the connector's `widgets::TabBar`, which
 /// draws exactly what `tab.*` states (ISSUES D7), as `TabLook::of`
-/// reads it. The model states no tab-bar rule; the page row alone is parted
-/// from the page by the theme's `separator.*` line, under it
-/// (`native_tab_bar`), as the iced and egui showcases part theirs.
+/// reads it, standing on the line the bar draws (`widgets::TabBar`,
+/// `Part::TabBarLine`); the page row's bar stands over its pages
+/// (`native_tab_bar`).
 #[cfg(feature = "widgets")]
 fn native_tab_strip(id: &'static str) -> widgets::TabBar {
     widgets::TabBar::new(id)
 }
 
 /// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`], inset by
-/// `container_margin` as upstream's bar is (the rule runs its full width),
-/// the page row's tabs scrolling sideways where they do not fit, with the
+/// `container_margin` as upstream's bar is (its line runs its full width),
+/// the page row's bar over its pages in document mode
+/// (`widgets::TabPages::Document`), its tabs scrolling sideways where they
+/// do not fit, with the
 /// menu of every page after them, a flat `widgets::Button`'s, showing
 /// `menu_icon`.
 #[cfg(feature = "widgets")]
@@ -3267,118 +3269,28 @@ fn native_tab_bar(
                 })
             })
     });
-    // Where the selected tab is seen, for the page row's rule, which is open
-    // under that part of it alone.
-    let opening: Rc<Opening> = Rc::default();
-    let recorded = elements::part_observer(ui, info_id);
-    let observer: Option<widgets::PartBounds> = match (kind, recorded) {
-        (TabBarKind::Pages, recorded) => {
-            let opening = opening.clone();
-            Some(Rc::new(
-                move |part, bounds, window: &mut Window, cx: &mut App| {
-                    if part == widgets::Part::Tab(selected) {
-                        opening.tab.set(Some(bounds));
-                    } else if part == widgets::Part::TabSeen(selected) {
-                        opening.seen.set(Some(bounds));
-                    }
-                    if let Some(recorded) = &recorded {
-                        recorded(part, bounds, window, cx);
-                    }
-                },
-            ))
-        }
-        (TabBarKind::Inspector, recorded) => recorded,
-    };
-    let bar = native_tab_strip(id)
+    // The page row's bar stands over the pages, which have no frame, as a
+    // document-mode `QTabWidget`'s: under `tab.layout` `QTabBar` its line
+    // lies in the row under the tabs, open under the selected tab
+    // (kde-more.md K249, K813, K1008), and parts the row from the page;
+    // under no stated layout it is gpui-component's (`widgets::TabBar`,
+    // `Part::TabBarLine`, the element `chrome.page_tabs.rule`).
+    native_tab_strip(id)
         .w_full()
+        .when(kind == TabBarKind::Pages, |bar| {
+            bar.over_pages(widgets::TabPages::Document)
+        })
         .when_some(container_margin, |bar, margin| bar.px(margin))
-        .when_some(observer, |bar, observer| bar.on_part_bounds(observer))
+        .when_some(elements::part_observer(ui, info_id), |bar, observer| {
+            bar.on_part_bounds(observer)
+        })
         .children(native_tabs(&tabs))
         .selected_index(selected)
         .on_click(move |ix, window, cx| on_tab(ix, window, cx))
         .when_some(menu, |bar, menu| {
             bar.suffix(menu.listed(ui, "chrome.page_tabs.menu"))
         })
-        .info(ui, info_id, bar_info);
-    if kind != TabBarKind::Pages {
-        return bar;
-    }
-    // The page row's rule, `separator.thickness` thick in
-    // `separator.color`, under the strip, laid out after it: the rule
-    // takes the room it is drawn in, `widgets::Separator`'s line, one device
-    // pixel at least, so it covers none of the strip's last row of pixels.
-    // Where the selected tab states no line at its bottom (kde-breeze), the
-    // rule is open under it between its side lines, the tab's fill running
-    // on into the page (kde-more.md K249).
-    div()
-        .id("page-tabs-row")
-        .w_full()
-        .flex()
-        .flex_col()
-        .child(bar.flex_none())
-        .child(
-            div()
-                .relative()
-                .w_full()
-                .child(widgets::Separator::horizontal())
-                .children(rule_opening(r, opening))
-                .child(elements::record(ui, "chrome.page_tabs.rule")),
-        )
-}
-
-/// Where the page row's selected tab lies and the part of it the strip
-/// shows, once the bar is laid out (`widgets::Part::Tab`, `TabSeen`).
-#[cfg(feature = "widgets")]
-#[derive(Default)]
-struct Opening {
-    tab: std::cell::Cell<Option<gpui::Bounds<Pixels>>>,
-    seen: std::cell::Cell<Option<gpui::Bounds<Pixels>>>,
-}
-
-/// The opening of the page row's rule under the selected tab, as `opening`
-/// holds it: a box over the rule from the tab's left line to its right one,
-/// as far as the strip shows the tab, filled in `tab.tab(SELECTED)`'s fill,
-/// where `r` states that fill, no line at the tab's bottom and a line on
-/// each of its sides; `None` otherwise, the rule then drawn whole.
-#[cfg(feature = "widgets")]
-fn rule_opening(r: &native_theme::ResolvedTheme, opening: Rc<Opening>) -> Option<impl IntoElement> {
-    let tab = r.tab.tab(WidgetState::SELECTED);
-    let fill = native_theme_gpui::fill_of(&tab, "tab.tab(SELECTED).fill")
-        .ok()
-        .flatten()?;
-    let (left, right) = match tab.stroke.prevailing() {
-        native_theme::Stroke::Complex(sides) if sides.bottom.width <= 0.0 => {
-            (sides.left.width, sides.right.width)
-        }
-        _ => return None,
-    };
-    Some(
-        gpui::canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| {
-                let (Some(tab), Some(seen)) = (opening.tab.get(), opening.seen.get()) else {
-                    return;
-                };
-                let from = (f32::from(tab.left()) + left)
-                    .max(f32::from(seen.left()))
-                    .max(f32::from(bounds.left()));
-                let to = (f32::from(tab.right()) - right)
-                    .min(f32::from(seen.right()))
-                    .min(f32::from(bounds.right()));
-                if to > from {
-                    window.paint_quad(gpui::fill(
-                        gpui::Bounds::new(
-                            gpui::point(px(from), bounds.top()),
-                            gpui::size(px(to - from), bounds.size.height),
-                        ),
-                        fill,
-                    ));
-                }
-            },
-        )
-        .absolute()
-        .inset_0(),
-    )
+        .info(ui, info_id, bar_info)
 }
 
 /// The variant a theme-drawn tab row's info names.

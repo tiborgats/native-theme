@@ -84,7 +84,7 @@ pub use separator::{Separator, SeparatorLook};
 pub use slider::{Slider, SliderLook, ThumbOutline};
 pub use spinner::{Spinner, SpinnerLook};
 pub use switch::{Switch, SwitchLabelFont, SwitchLabelHome, SwitchLook};
-pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook};
+pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook, TabPages};
 
 into_element!(
     Checkbox,
@@ -133,6 +133,8 @@ pub enum Part {
     /// [`Part::Tab`]'s bounds inside the strip the tabs scroll in, of no
     /// width where the tab is scrolled out of sight.
     TabSeen(usize),
+    /// The line a [`TabBar`] stands on, of no height where none is drawn.
+    TabBarLine,
     /// The segment at this index of a [`SegmentedControl`].
     Segment(usize),
     /// The line before the segment at this index: its start edge, no width, where none is drawn; not reported where the theme states a `segment_gap`.

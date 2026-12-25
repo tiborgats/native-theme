@@ -1,0 +1,357 @@
+//! The line a [`TabBar`](super::TabBar) stands on: under `tab.layout`
+//! `QTabBar` (native-theme `TabLayout::QTabBar`), the bottom side of
+//! `tab.bar`'s stroke, the bar alone or over its pages, framed or in
+//! document mode (kde-more.md K249, K440, K813, K814, K1008); under no
+//! stated layout gpui-component's own: [`TabPages`], [`BarLine`],
+//! [`rows`] and [`painter`].
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{App, Bounds, Hsla, IntoElement, Pixels, Styled, Window, canvas, point, px, size};
+use gpui_component::ActiveTheme as _;
+use native_theme::{ResolvedTheme, TabLayout, TabQuery, TabVariant, WidgetState};
+
+use crate::widgets::frame::round_half_toward_zero;
+use crate::widgets::{Part, PartBounds};
+
+/// A tab bar over its pages, as a `QTabWidget` holds its `QTabBar`
+/// ([`TabBar::over_pages`](super::TabBar::over_pages)). Without it a bar
+/// stands alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum TabPages {
+    /// The pages in a frame (`documentMode` off, `TabVariant::Standard`):
+    /// under `tab.layout` `QTabBar` the bar's line is as thick as
+    /// `tab.bar`'s stroke states at its bottom, in logical px, in the row
+    /// under the tabs, from the bar's leading padding on (kde-more.md K813,
+    /// K814: 1 logical px, the first tab and the line 1 in).
+    Framed,
+    /// The pages with no frame (`documentMode` on, `TabVariant::Document`):
+    /// under `tab.layout` `QTabBar` the bar's line is one device pixel at
+    /// every scale on the bar's last device row, below its tabs, from the
+    /// bar's leading edge to its end (kde-more.md K813, K814, K1008).
+    Document,
+}
+
+/// gpui-component's line under its `TabBar`: `border_b_1`, 1 px, in its
+/// `border` token over the bar's whole box, laid before the tabs
+/// (gpui-component tab/tab_bar.rs, `RenderOnce for TabBar`, the
+/// `border-b` child of the `Tab` and `Underline` variants).
+const KIT_LINE: f32 = 1.0;
+
+/// How far past a device row's top a bar's edge still counts as on it: a
+/// float's slack, as an edge such as 31 × 0.9 does not come out whole in
+/// `f32`.
+const GRID_SLACK: f32 = 1.0e-3;
+
+/// How a bar's line lies on the device grid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Rows {
+    /// Qt's aliased line at the bar's bottom edge, a pen 1.001 wide
+    /// (kde-more.md K440, K1008: `lines (-1, h)-(w, h)`): the device row
+    /// whose centre lies in the half-open pixel above the edge, the row the
+    /// edge lies in or, where the edge is on a row's top, the one above it;
+    /// drawn where that row is inside the bar's device rows, which end at
+    /// its edge rounded to the device grid. A bar alone, K249 and K440: row
+    /// 29 at 1, 37 at 1.25 and 59 at 2 for a bar 30 high; document mode,
+    /// K813 and K1008: rows 30 at 1, 38 at 1.25, 61 at 2 and 27 at 0.9 for a
+    /// bar 31 high, none at 0.75, where the line's row 23 lies past the
+    /// bar's device rows, its edge at 23.25.
+    LastDeviceRow,
+    /// A band this many logical px thick on the bar's bottom, each device
+    /// row it covers in part blended by the part it covers (framed, K813:
+    /// 1 device px at 1, 2 at 2, two blended rows at 1.25; K1008: one
+    /// blended row at 0.9, rows 22 and 23 blended at 0.75).
+    Band(f32),
+    /// gpui-component's [`KIT_LINE`], a bottom border of the bar's box as
+    /// gpui lays it: as many device rows as gpui rounds a stroke to, at
+    /// least one (gpui `round_stroke_to_device_pixel`).
+    Kit,
+}
+
+/// The rows a line laid as `rows` covers on a bar whose bottom edge lies at
+/// `bottom` in the window, at `scale`: its top and bottom in logical px;
+/// `None` where none is drawn.
+pub(crate) fn rows(rows: Rows, bottom: f32, scale: f32) -> Option<(f32, f32)> {
+    if !(scale.is_finite() && scale > 0.0 && bottom.is_finite()) {
+        return None;
+    }
+    match rows {
+        Rows::Band(width) => (width > 0.0).then_some((bottom - width, bottom)),
+        Rows::Kit => {
+            let device = round_half_toward_zero(KIT_LINE * scale).max(1.0);
+            Some((bottom - device / scale, bottom))
+        }
+        Rows::LastDeviceRow => {
+            let edge = bottom * scale;
+            let row = (edge - GRID_SLACK).ceil() - 1.0;
+            (row < edge.round()).then(|| (row / scale, (row + 1.0) / scale))
+        }
+    }
+}
+
+/// The device rows a band from `top` to `bottom` in logical px covers at
+/// `scale`, each with the part of it covered: the alpha the band's colour
+/// is drawn with there ([`Rows::Band`]).
+pub(crate) fn band_rows(top: f32, bottom: f32, scale: f32) -> Vec<(f32, f32)> {
+    let (top, bottom) = (top * scale, bottom * scale);
+    if !(top.is_finite() && bottom.is_finite() && bottom > top) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut row = (top + GRID_SLACK).floor();
+    while row < bottom - GRID_SLACK {
+        let covered = bottom.min(row + 1.0) - top.max(row);
+        if covered > GRID_SLACK {
+            out.push((row, covered.min(1.0)));
+        }
+        row += 1.0;
+    }
+    out
+}
+
+/// The line a bar stands on, and the room it keeps for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct BarLine {
+    /// Its colour: `tab.bar`'s stroke at its bottom, or gpui-component's
+    /// `border` token.
+    color: Hsla,
+    rows: Rows,
+    /// The room the bar keeps under its tabs for the line: over its pages
+    /// the stroke's width, the bar as high as its tabs and the line
+    /// (kde-more.md K249); none alone, the line on the tabs' last row.
+    below: f32,
+    /// The bar's padding, top, right, bottom, left, laid where stated over
+    /// its pages (K814: the first tab 1 in framed, at the edge in document
+    /// mode); none alone, whose first tab stands at its edge (K249).
+    padding: [Option<f32>; 4],
+    /// Whether its rows follow the bar's height as stated, as Qt's do
+    /// ([`painter`]); gpui-component's follow the bar as gpui lays it.
+    qt: bool,
+}
+
+impl BarLine {
+    /// The line of a bar at `state`, alone (`pages` `None`) or over its
+    /// pages. Under `tab.layout` `QTabBar`: `tab.bar`'s stroke at its
+    /// bottom, read for the pages' variant (`TabVariant::Document` in
+    /// document mode, else `Standard`), laid as [`TabPages`] says, alone on
+    /// the bar's last device row; `None` where `tab.bar` draws no line at
+    /// its bottom. Under no stated layout, gpui-component's own
+    /// ([`KIT_LINE`]), alone or not.
+    pub(super) fn of(
+        r: &ResolvedTheme,
+        state: WidgetState,
+        pages: Option<TabPages>,
+        cx: &App,
+    ) -> Option<Self> {
+        if r.tab.layout != Some(TabLayout::QTabBar) {
+            return Some(Self {
+                color: cx.theme().border,
+                rows: Rows::Kit,
+                below: 0.0,
+                padding: [None; 4],
+                qt: false,
+            });
+        }
+        let variant = match pages {
+            Some(TabPages::Document) => TabVariant::Document,
+            Some(TabPages::Framed) | None => TabVariant::Standard,
+        };
+        let bar = r.tab.bar(TabQuery::new(state).variant(variant));
+        let [_, _, bottom, _] = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")
+            .ok()
+            .flatten()?;
+        let (color, width) = bottom.filter(|(_, width)| width.is_finite())?;
+        Some(match pages {
+            None => Self {
+                color,
+                rows: Rows::LastDeviceRow,
+                below: 0.0,
+                padding: [None; 4],
+                qt: true,
+            },
+            Some(TabPages::Document) => Self {
+                color,
+                rows: Rows::LastDeviceRow,
+                below: width,
+                padding: crate::padding_of(&bar),
+                qt: true,
+            },
+            Some(TabPages::Framed) => Self {
+                color,
+                rows: Rows::Band(width),
+                below: width,
+                padding: crate::padding_of(&bar),
+                qt: true,
+            },
+        })
+    }
+
+    /// `bar` with the room the line keeps: the bar's padding where laid,
+    /// and the line's room under the tabs added to its bottom padding.
+    pub(super) fn lay<E: Styled>(&self, bar: E) -> E {
+        let [top, right, bottom, left] = self.padding;
+        let bar = match top {
+            Some(top) => bar.pt(px(top)),
+            None => bar,
+        };
+        let bar = match right {
+            Some(right) => bar.pr(px(right)),
+            None => bar,
+        };
+        let bar = match left {
+            Some(left) => bar.pl(px(left)),
+            None => bar,
+        };
+        match bottom {
+            Some(bottom) => bar.pb(px(bottom + self.below)),
+            None => bar.pb(px(self.below)),
+        }
+    }
+}
+
+/// Where the selected tab lies and the part of it the strip shows, its
+/// bounds and the strip's clip of them, once the frame is laid out.
+pub(super) type SelectedAt = Rc<Cell<Option<(Bounds<Pixels>, Bounds<Pixels>)>>>;
+
+/// The line's opening under a selected tab open to the pages: one whose
+/// stroke has no bottom side, over its pages (`TabWidget`; kde-more.md
+/// K249: the line open from the tab's second to its last but one column,
+/// the tab's fill running on into the page and its side lines going down
+/// to the line).
+#[derive(Clone)]
+pub(super) struct Opening {
+    pub(super) at: SelectedAt,
+    /// The tab's left and right line widths.
+    pub(super) sides: [f32; 2],
+    /// The tab's line colour.
+    pub(super) edge: Hsla,
+    /// The tab's fill.
+    pub(super) fill: Hsla,
+}
+
+impl Opening {
+    /// Under the selected tab, from its bottom to the bottom of the line
+    /// laid at `line`, as far as the strip shows the tab: its side lines
+    /// and its fill between them.
+    fn paint(&self, line: Bounds<Pixels>, window: &mut Window) {
+        let Some((tab, seen)) = self.at.get() else {
+            return;
+        };
+        let f = f32::from;
+        let [left, right] = self.sides;
+        let (top, bottom) = (f(tab.bottom()), f(line.bottom()));
+        if bottom <= top {
+            return;
+        }
+        let shown = (
+            f(seen.left()).max(f(line.left())),
+            f(seen.right()).min(f(line.right())),
+        );
+        let mut band = |from: f32, to: f32, colour: Hsla| {
+            let (from, to) = (from.max(shown.0), to.min(shown.1));
+            if to > from {
+                window.paint_quad(gpui::fill(
+                    Bounds::new(
+                        point(px(from), px(top)),
+                        size(px(to - from), px(bottom - top)),
+                    ),
+                    colour,
+                ));
+            }
+        };
+        let (start, end) = (f(tab.left()), f(tab.right()));
+        band(start, start + left, self.edge);
+        band(end - right, end, self.edge);
+        band(start + left, end - right, self.fill);
+    }
+}
+
+/// The line `line` over a bar's box, laid before the bar's tabs so that
+/// they cover it, on its rows ([`rows`]), from the bar's leading padding to
+/// its trailing one where the bar lays them (K814: the framed line from
+/// x 1), the opening under the selected tab cut into it where `opening`
+/// says; `observer` is told its bounds as [`Part::TabBarLine`], of no height
+/// at the bar's bottom where none is drawn.
+///
+/// `tabs` is its tabs' height as stated, before gpui lays the bar on a
+/// device pixel: Qt's line follows the bar's height as laid out in logical
+/// px, its bottom inside a device row where that height times the scale is
+/// no whole number (K249: row 37 at 1.25 for a bar 30 high; K1008: none at
+/// 0.75 for a bar 31 high), as the selected tab's foot below 1 does
+/// (`paint_qt_selected_tab`). The bar's bottom is then its top and that
+/// height with the line's room and its stated padding; where that is a
+/// device pixel or more from the bottom gpui lays it at, as in a bar that
+/// wraps or a caller sizes, the bottom gpui lays it at.
+pub(super) fn painter(
+    line: BarLine,
+    tabs: Option<f32>,
+    opening: Option<Opening>,
+    observer: Option<PartBounds>,
+) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            let scale = window.scale_factor();
+            let laid = f32::from(bounds.bottom());
+            let [top, right, bottom, left] = line.padding;
+            let padded: f32 = [top, bottom].into_iter().flatten().sum();
+            let stated = tabs
+                .filter(|_| line.qt)
+                .map(|tabs| f32::from(bounds.top()) + padded + tabs + line.below);
+            let bottom = match stated {
+                Some(stated) if scale > 0.0 && (stated - laid).abs() * scale < 1.0 => stated,
+                _ => laid,
+            };
+            let from = match left {
+                Some(left) => f32::from(bounds.left()) + left,
+                None => f32::from(bounds.left()),
+            };
+            let to = match right {
+                Some(right) => f32::from(bounds.right()) - right,
+                None => f32::from(bounds.right()),
+            };
+            let width = (to - from).max(0.0);
+            let drawn = rows(line.rows, bottom, scale).map(|(top, bottom)| {
+                Bounds::new(point(px(from), px(top)), size(px(width), px(bottom - top)))
+            });
+            if let Some(observer) = &observer {
+                let told = drawn.unwrap_or_else(|| {
+                    Bounds::new(point(px(from), px(laid)), size(px(width), px(0.)))
+                });
+                observer(Part::TabBarLine, told, window, cx);
+            }
+            drawn
+        },
+        move |_, drawn, window, _| {
+            let Some(drawn) = drawn else {
+                return;
+            };
+            match line.rows {
+                Rows::Band(_) => {
+                    let scale = window.scale_factor();
+                    let (top, bottom) = (f32::from(drawn.top()), f32::from(drawn.bottom()));
+                    for (row, covered) in band_rows(top, bottom, scale) {
+                        window.paint_quad(gpui::fill(
+                            Bounds::new(
+                                point(drawn.left(), px(row / scale)),
+                                size(drawn.size.width, px(1.0 / scale)),
+                            ),
+                            line.color.opacity(covered),
+                        ));
+                    }
+                }
+                Rows::LastDeviceRow | Rows::Kit => {
+                    window.paint_quad(gpui::fill(drawn, line.color));
+                }
+            }
+            if let Some(opening) = &opening {
+                opening.paint(drawn, window);
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}

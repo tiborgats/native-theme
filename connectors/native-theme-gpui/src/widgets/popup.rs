@@ -81,7 +81,14 @@ impl Element for Inert {
 pub(super) struct QtPlaced {
     element: AnyElement,
     pointer: Option<AtPointer>,
+    /// Whether a menu higher than the window stands from its top
+    /// ([`QtPlaced::cut_to_window`]).
+    cut: bool,
 }
+
+/// How far short of the cut height a menu still counts as cut to the
+/// window: layout's rounding.
+const CUT_EDGE: f32 = 0.01;
 
 /// A context menu's pointer, for [`QtPlaced::at_pointer`].
 #[derive(Clone, Copy)]
@@ -101,7 +108,18 @@ impl QtPlaced {
         Self {
             element: element.into_any_element(),
             pointer: None,
+            cut: false,
         }
+    }
+
+    /// A menu cut to the window where the theme cuts one
+    /// ([`menu::cut_to_window`](super::menu::cut_to_window)): laid out as
+    /// high as the window less [`CUT_SHORT`](super::menu::CUT_SHORT) (the
+    /// menu's own room), it stands from the window's top, wherever it was
+    /// opened (kde-more.md K1005).
+    pub(super) fn cut_to_window(mut self) -> Self {
+        self.cut = true;
+        self
     }
 
     /// `element`, a context menu a theme stating
@@ -131,6 +149,7 @@ impl QtPlaced {
                 occludes,
                 pointer,
             }),
+            cut: false,
         }
     }
 }
@@ -201,6 +220,10 @@ impl Element for QtPlaced {
         {
             x += f(shift.x);
             y += f(shift.y);
+        }
+        let cut = f(window.viewport_size().height) - super::menu::CUT_SHORT;
+        if self.cut && f(bounds.size.height) >= cut - CUT_EDGE && super::menu::cut_to_window(cx) {
+            y = -f(bounds.top());
         }
         if self.pointer.is_some_and(|pointer| pointer.occludes) {
             window.insert_hitbox(
