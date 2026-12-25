@@ -1579,3 +1579,181 @@ fn under_none_the_dialog_is_egui_modals() -> TestResult {
     );
     Ok(())
 }
+
+/// A press of `key` with Shift, with its release.
+fn shifted(key: egui::Key) -> Vec<egui::Event> {
+    [true, false]
+        .map(|pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::SHIFT,
+        })
+        .to_vec()
+}
+
+/// A dialog titled "Body" whose body is a push button "Body" and whose footer is [`buttons`],
+/// with no default button and a close button where `closable`, shown in `ctx` at `ms` with
+/// `events`.
+fn body_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    closable: bool,
+) -> egui::FullOutput {
+    run(ctx, ms, events, |ui| {
+        let mut dialog = Dialog::new(egui::Id::unique("body dialog")).title("Body");
+        if closable {
+            dialog = dialog.on_close(|| {});
+        }
+        let _ = dialog.show(
+            ui.ctx(),
+            |ui| {
+                let _ = ui.add(Button::new("Body"));
+            },
+            |ui| {
+                let _ = buttons(ui, "Yes", "No");
+            },
+        );
+    })
+}
+
+/// The accessible node of the widget with the focus.
+fn focused_node(ctx: &egui::Context) -> Option<egui::accesskit::NodeId> {
+    ctx.memory(|m| m.focused()).map(|id| id.accesskit_id())
+}
+
+/// The nodes `events` give the focus to, one pass with them and one after each, from `ms` on.
+fn walk(
+    ctx: &egui::Context,
+    ms: f64,
+    steps: &[Vec<egui::Event>],
+    closable: bool,
+) -> Vec<Option<egui::accesskit::NodeId>> {
+    let mut at = ms;
+    let mut seen = Vec::new();
+    for events in steps {
+        let _ = body_pass(ctx, at, events.clone(), closable);
+        let _ = body_pass(ctx, at + 10.0, vec![], closable);
+        seen.push(focused_node(ctx));
+        at += 20.0;
+    }
+    seen
+}
+
+/// The opened dialog of [`body_pass`] in `ctx`, and its nodes "Yes", "No", "Close" (where
+/// `closable`) and "Body".
+fn opened_body(
+    ctx: &egui::Context,
+    closable: bool,
+) -> Result<[Option<egui::accesskit::NodeId>; 4], String> {
+    let mut out = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        out = Some(body_pass(ctx, ms, vec![], closable));
+    }
+    let out = out.ok_or("no pass")?;
+    let close = node(&out, "Close");
+    if closable && close.is_none() {
+        return Err("no Close".to_owned());
+    }
+    let found = |name: &str| node(&out, name).ok_or_else(|| format!("no {name}"));
+    Ok([
+        Some(found("Yes")?),
+        Some(found("No")?),
+        close,
+        Some(found("Body")?),
+    ])
+}
+
+/// Under kde-breeze's `dialog.interaction` `KirigamiDialog` Tab goes from the dialog itself to
+/// the footer's buttons from the leading side, then to the title's close button, then to the
+/// body, and round again; Shift+Tab the other way (kde-more.md K943), where egui's own order is
+/// the order of laying out, the close button first.
+#[test]
+fn under_kirigami_tab_goes_to_the_footer_the_close_button_and_the_body_round() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let [yes, no, close, body] = opened_body(&ctx, true)?;
+    assert_eq!(focused_node(&ctx), None, "the dialog itself");
+    let tab = strike(egui::Key::Tab, true);
+    let tabs = walk(&ctx, 520.0, &vec![tab; 5], true);
+    assert_eq!(tabs, [yes, no, close, body, yes], "Tab");
+    let back = walk(&ctx, 640.0, &vec![shifted(egui::Key::Tab); 4], true);
+    assert_eq!(back, [body, close, no, yes], "Shift+Tab");
+    Ok(())
+}
+
+/// Under `KirigamiDialog` Left and Right step the footer's current button, the first at the
+/// opening, which Tab does not move, toward that side, with no going round, and focus it; on the
+/// close button or in the body no arrow moves the focus (kde-more.md K964: Cancel focused by
+/// Tab, Left does nothing, Right makes Cancel current, Left then gives OK).
+#[test]
+fn under_kirigami_the_arrows_step_the_footers_current_button() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let [yes, no, close, body] = opened_body(&ctx, true)?;
+    let tab = strike(egui::Key::Tab, true);
+    let left = strike(egui::Key::ArrowLeft, true);
+    let right = strike(egui::Key::ArrowRight, true);
+    let steps = [
+        tab.clone(),
+        tab.clone(),
+        left.clone(),
+        right.clone(),
+        right.clone(),
+        left.clone(),
+        left.clone(),
+    ];
+    let seen = walk(&ctx, 520.0, &steps, true);
+    assert_eq!(seen, [yes, no, no, no, no, yes, yes], "the footer");
+    let steps = [
+        tab.clone(),
+        tab.clone(),
+        right.clone(),
+        strike(egui::Key::ArrowDown, true),
+        tab,
+        left,
+        strike(egui::Key::ArrowUp, true),
+    ];
+    let seen = walk(&ctx, 700.0, &steps, true);
+    assert_eq!(
+        seen,
+        [no, close, close, close, body, body, body],
+        "the close button and the body"
+    );
+    Ok(())
+}
+
+/// Under `dialog.interaction` `QDialog` the arrows on a push button move the focus along the Tab
+/// order, going round: Right and Down to the next, Left and Up to the one before; right to left
+/// Left and Right swap (kde-more.md K959). egui's own arrows move it by place.
+#[test]
+fn under_qdialog_the_arrows_on_a_push_button_follow_the_tab_order() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let ctx = installed(&qdialog_breeze());
+    let [yes, no, _, body] = opened_body(&ctx, false)?;
+    assert_eq!(focused_node(&ctx), body, "the first stop");
+    let steps = [
+        strike(egui::Key::ArrowRight, true),
+        strike(egui::Key::ArrowDown, true),
+        strike(egui::Key::ArrowRight, true),
+        strike(egui::Key::ArrowUp, true),
+        strike(egui::Key::ArrowLeft, true),
+    ];
+    let seen = walk(&ctx, 520.0, &steps, false);
+    assert_eq!(seen, [yes, no, body, no, yes], "left to right");
+    let rtl = installed_atlas(&atlas_of(&qdialog_breeze(), |c| {
+        c.with_direction(Direction::Rtl)
+    }));
+    let [yes, no, _, body] = opened_body(&rtl, false)?;
+    assert_eq!(focused_node(&rtl), body, "the first stop, right to left");
+    // right to left the footer is laid out No, Yes
+    let steps = [
+        strike(egui::Key::ArrowLeft, true),
+        strike(egui::Key::ArrowLeft, true),
+        strike(egui::Key::ArrowRight, true),
+        strike(egui::Key::ArrowDown, true),
+    ];
+    let seen = walk(&rtl, 520.0, &steps, false);
+    assert_eq!(seen, [no, yes, no, yes], "right to left");
+    Ok(())
+}

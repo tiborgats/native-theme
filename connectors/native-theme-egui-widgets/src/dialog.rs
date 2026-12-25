@@ -84,9 +84,18 @@ use width::{Needs, Width};
 /// **Focus.** Where the theme states `dialog.interaction` `QDialog` (K234, K932), as it opens
 /// its first widget that takes the focus gets it, the default button where that widget is a push
 /// button, unless the program has given the focus to another; the close button is in the Tab
-/// order, the last to get it. Under `KirigamiDialog` (kde-breeze; K234, K377) the focus is on
-/// the dialog itself as it opens, on none of its widgets. Under either the focus the window had
-/// when the dialog opened is given back once it is gone (K934, K234).
+/// order, the last to get it; with the focus on a push button ([`Button`] but for
+/// [`ButtonKind::Tool`]) Right and Down move it to the next widget of the Tab order and Left and
+/// Up to the one before, going round, Left and Right swapped right to left (K959). Under
+/// `KirigamiDialog` (kde-breeze; K234, K377) the focus is on the dialog itself as it opens, on
+/// none of its widgets; Tab goes to the footer's buttons from the leading side, then to the close
+/// button, then to the body, and round again, Shift+Tab the other way (K943, K958); with the focus
+/// on a footer button Left and Right step the footer's current button, which is its first at
+/// every opening and which Tab does not move, by one toward that side, with no going round, and
+/// no other arrow moves the focus (K958, K964). The dialog then takes Tab and Shift+Tab from
+/// every widget in it, one that keeps Tab for itself too (`egui::TextEdit::lock_focus`). Under
+/// either the focus the window had when the dialog opened is given back once it is gone (K934,
+/// K234).
 ///
 /// **Enter.** Under `QDialog` alone, in a dialog Enter clicks the push button ([`Button`] but for
 /// [`ButtonKind::Tool`]) that has the focus. An Enter that no widget takes, from a check box or a
@@ -132,6 +141,13 @@ struct Kept {
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
     width: Width,
+    /// The footer's place in the last pass, where it held anything.
+    foot: Option<egui::Rect>,
+    /// The close button of the last pass.
+    close: Option<egui::Id>,
+    /// Under `KirigamiDialog`, the footer's current button, counted from the leading side, which
+    /// Left and Right step from and Tab leaves alone: the first at every opening (K964).
+    current: usize,
 }
 
 impl Kept {
@@ -146,6 +162,9 @@ impl Kept {
             enter_held: false,
             popup_pressed: false,
             width: Width::default(),
+            foot: None,
+            close: None,
+            current: 0,
         }
     }
 }
@@ -186,6 +205,11 @@ impl Within {
     fn row_key(key: egui::Id) -> egui::Id {
         key.with("row")
     }
+
+    /// Where every push button of a pass is kept.
+    fn pushes_key(key: egui::Id) -> egui::Id {
+        key.with("pushes")
+    }
 }
 
 /// Where the [`buttons`] of a dialog were laid out from, as if there were no room to spare, and
@@ -209,7 +233,8 @@ pub(crate) fn leaves(ui: &egui::Ui) -> bool {
 }
 
 /// Keeps for the dialog `button` is in, where it is enabled and no tool button, the first push
-/// button of the pass and the first of the default kind, which is the one Enter presses there.
+/// button of the pass and the first of the default kind, which is the one Enter presses there,
+/// and every push button of the pass, which the arrows move the focus from under `QDialog`.
 pub(crate) fn keep_button(ui: &egui::Ui, kind: ButtonKind, button: &egui::Response) {
     if kind == ButtonKind::Tool || !button.enabled() {
         return;
@@ -226,7 +251,189 @@ pub(crate) fn keep_button(ui: &egui::Ui, kind: ButtonKind, button: &egui::Respon
                 d.insert_temp(key, (pass, button.id));
             }
         }
+        let pushes = Within::pushes_key(within.key);
+        let mut all = d
+            .get_temp::<(u64, Vec<egui::Id>)>(pushes)
+            .filter(|(at, _)| *at == pass)
+            .unwrap_or_else(|| (pass, Vec::new()));
+        all.1.push(button.id);
+        d.insert_temp(pushes, all);
     });
+}
+
+/// The push buttons [`keep_button`] kept for the dialog `key` in the pass before this one.
+fn last_pushes(ctx: &egui::Context, key: egui::Id) -> Vec<egui::Id> {
+    let pass = ctx.cumulative_pass_nr();
+    let kept = ctx.data(|d| d.get_temp::<(u64, Vec<egui::Id>)>(Within::pushes_key(key)));
+    kept.filter(|(at, _)| at.saturating_add(1) == pass)
+        .map(|(_, pushes)| pushes)
+        .unwrap_or_default()
+}
+
+/// The last of this pass's presses of Tab, of Shift+Tab (`true` with it) or of an arrow, each
+/// with no other modifier, as egui moves the focus by the last of them (`Focus::begin_pass`).
+fn last_move(ctx: &egui::Context) -> Option<(egui::Key, bool)> {
+    use egui::Key as K;
+    ctx.input(|i| {
+        i.events.iter().rev().find_map(|event| match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => match key {
+                K::Tab if !modifiers.any() => Some((*key, false)),
+                K::Tab if modifiers.shift_only() => Some((*key, true)),
+                K::ArrowUp | K::ArrowDown | K::ArrowLeft | K::ArrowRight if !modifiers.any() => {
+                    Some((*key, false))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+    })
+}
+
+/// The widgets laid out in `layer` in the pass before this one that take the focus, enabled, in
+/// the order they were laid out, each with its place.
+fn last_stops(ctx: &egui::Context, layer: egui::LayerId) -> Vec<(egui::Id, egui::Rect)> {
+    ctx.viewport(|v| {
+        let mut stops: Vec<(egui::Id, egui::Rect)> = Vec::new();
+        for w in v.prev_pass.widgets.get_layer(layer) {
+            if w.enabled && w.sense.is_focusable() && !stops.iter().any(|(id, _)| *id == w.id) {
+                stops.push((w.id, w.rect));
+            }
+        }
+        stops
+    })
+}
+
+/// Kirigami's keys in the dialog laid out in `layer` (`dialog.interaction` `KirigamiDialog`),
+/// from what `kept` keeps of its last pass, in place of egui's focus moves of this pass:
+///
+/// - Tab goes to the footer's buttons from the leading side, row by row, then to the title's
+///   close button, then to the body's widgets in the order they are laid out, and round again;
+///   Shift+Tab the other way; from the dialog itself, with no widget focused, Tab to the first
+///   and Shift+Tab to the last (kde-more.md K943; right to left the same order, K958);
+/// - with the focus on a footer button, Left and Right step the footer's current button by one
+///   toward that side on the screen, with no going round, and focus it; at the end nothing
+///   moves; Tab leaves the current button alone (K958, K964);
+/// - every other arrow, and every arrow with the focus elsewhere, moves no focus (K958, K964); a
+///   widget that takes the arrows itself, a field, still does.
+///
+/// Tab and Shift+Tab are used; a widget that keeps Tab for itself (egui's
+/// `TextEdit::lock_focus`) does not get it.
+fn kirigami_keys(ctx: &egui::Context, layer: egui::LayerId, kept: &mut Kept, rtl: bool) {
+    let Some((key, back)) = last_move(ctx) else {
+        return;
+    };
+    let stops = last_stops(ctx, layer);
+    let in_foot = |id: egui::Id, rect: egui::Rect| {
+        Some(id) != kept.close && kept.foot.is_some_and(|foot| foot.contains(rect.center()))
+    };
+    let footing: Vec<(egui::Id, egui::Rect)> = stops
+        .iter()
+        .copied()
+        .filter(|(id, rect)| in_foot(*id, *rect))
+        .collect();
+    // from the leading side, row by row: a row is the count of buttons above it
+    let mut ranked: Vec<(usize, f32, egui::Id)> = footing
+        .iter()
+        .map(|(id, rect)| {
+            let row = footing
+                .iter()
+                .filter(|(_, other)| other.bottom() <= rect.top())
+                .count();
+            let across = if rtl {
+                -rect.center().x
+            } else {
+                rect.center().x
+            };
+            (row, across, *id)
+        })
+        .collect();
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let footer: Vec<egui::Id> = ranked.into_iter().map(|(_, _, id)| id).collect();
+    let focused = ctx.memory(|m| m.focused());
+    if key == egui::Key::Tab {
+        let close = kept
+            .close
+            .filter(|close| stops.iter().any(|(id, _)| id == close));
+        let mut order = footer.clone();
+        order.extend(close);
+        for (id, _) in &stops {
+            if !order.contains(id) {
+                order.push(*id);
+            }
+        }
+        let at = focused.and_then(|focused| order.iter().position(|id| *id == focused));
+        let target = match (at, back) {
+            (Some(at), false) => order.get(at.saturating_add(1)).or(order.first()),
+            (Some(at), true) => at
+                .checked_sub(1)
+                .and_then(|before| order.get(before))
+                .or(order.last()),
+            (None, false) => order.first(),
+            (None, true) => order.last(),
+        }
+        .copied();
+        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+        ctx.memory_mut(|m| {
+            m.move_focus(egui::FocusDirection::None);
+            if let Some(target) = target {
+                m.request_focus(target);
+            }
+        });
+        return;
+    }
+    ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    if !focused.is_some_and(|focused| footer.contains(&focused)) {
+        return;
+    }
+    let forward = match key {
+        egui::Key::ArrowRight => !rtl,
+        egui::Key::ArrowLeft => rtl,
+        _ => return,
+    };
+    let to = if forward {
+        kept.current.checked_add(1).filter(|to| *to < footer.len())
+    } else {
+        kept.current.checked_sub(1)
+    };
+    if let Some((to, button)) = to.and_then(|to| Some((to, *footer.get(to)?))) {
+        kept.current = to;
+        ctx.memory_mut(|m| m.request_focus(button));
+    }
+}
+
+/// Qt Widgets' arrows in the dialog `key` (`dialog.interaction` `QDialog`): with the focus on a
+/// push button of it ([`keep_button`]) Right and Down move the focus to the next widget of the
+/// Tab order, Left and Up to the one before, going round, as Tab and Shift+Tab do; right to left
+/// Left and Right swap, Up and Down do not (kde-more.md K959). Elsewhere the arrows are egui's.
+fn qdialog_arrows(ctx: &egui::Context, key: egui::Id, rtl: bool) {
+    let Some((arrow, _)) = last_move(ctx) else {
+        return;
+    };
+    let pushes = last_pushes(ctx, key);
+    if !ctx
+        .memory(|m| m.focused())
+        .is_some_and(|focused| pushes.contains(&focused))
+    {
+        return;
+    }
+    let next = match arrow {
+        egui::Key::ArrowDown => true,
+        egui::Key::ArrowUp => false,
+        egui::Key::ArrowRight => !rtl,
+        egui::Key::ArrowLeft => rtl,
+        _ => return,
+    };
+    let to = if next {
+        egui::FocusDirection::Next
+    } else {
+        egui::FocusDirection::Previous
+    };
+    ctx.memory_mut(|m| m.move_focus(to));
 }
 
 /// The button [`keep_button`] has kept at `key` in this pass.
@@ -559,9 +766,24 @@ impl<'a> Dialog<'a> {
         }
         // opened again on its way out, it has given the focus up
         kept.unfocused |= opened;
+        if opened {
+            // Kirigami's footer starts from its first button at every opening (K964)
+            kept.current = 0;
+        }
         kept.leaving = !self.open;
         if let Some(button) = kept.press.take().filter(|_| self.open) {
             ctx.input_mut(|i| i.events.push(click_on(button)));
+        }
+        // the dialog's own Tab order and arrows, from its last pass, before its widgets meet
+        // egui's moves of this pass; not while a popup over it has the keys
+        let on_top = ctx.memory(|m| m.top_modal_layer()) == Some(layer);
+        if self.open && !opened && on_top && !popups::any_open(ctx) {
+            let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+            if kirigami_rules {
+                kirigami_keys(ctx, layer, &mut kept, rtl);
+            } else if qdialog {
+                qdialog_arrows(ctx, key, rtl);
+            }
         }
 
         // a field of one line keeps the focus at Shift+Enter, as KDE's line edit (K586)
@@ -756,6 +978,7 @@ impl<'a> Dialog<'a> {
             stack::give_up_focus(ctx, layer);
         }
         let popup_pressed = kept.popup_pressed;
+        kept.close = close_button.map(|(id, _)| id);
         ctx.data_mut(|d| d.insert_temp(key, kept));
         if open
             && let Some(on_close) = on_close
@@ -971,6 +1194,7 @@ impl Panel<'_> {
         } else {
             Footer::None
         };
+        self.kept.foot = has_footer.then_some(foot_rect);
         // in the first pass the body's room is not known yet
         let high = above + scrolled.content_size.y + (foot_rect.bottom() - body_bottom);
         // what fills the body follows the bar while it comes in
