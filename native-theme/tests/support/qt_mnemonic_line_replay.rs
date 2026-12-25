@@ -87,8 +87,9 @@ pub(super) fn painted(line: QtMnemonicLine) -> (BTreeMap<i64, f64>, Option<(i64,
 /// line's label where it names its edges, paints what the probe read: each row read within
 /// 0.02 of the coverage; a row of coverage 0.5 or more spans the rule's columns, a fainter one
 /// lies within them; where the rule leaves the first column open, either first column and the
-/// rule's last. Whether the rule left the first column open.
-pub(super) fn check(fields: &[&str], drawn: QtMnemonicLine) -> bool {
+/// rule's last. Whether the rule left the first column open; `None` where the cut is refused, a
+/// title's band starting exactly at its edge on a device half, and nothing is compared.
+pub(super) fn check(fields: &[&str], drawn: QtMnemonicLine) -> Option<bool> {
     let number = |field: &str| field.parse::<i64>().unwrap();
     let what = fields[1];
     let scale: f32 = fields[2].parse().unwrap();
@@ -111,7 +112,7 @@ pub(super) fn check(fields: &[&str], drawn: QtMnemonicLine) -> bool {
             )]
             let tie = drawn.left == start && (f64::from(start) - 0.5).fract() == 0.0;
             assert!(drawn.antialiased && tie, "{what}: a cut refused");
-            return false;
+            return None;
         };
         drawn = cut;
     }
@@ -185,5 +186,5 @@ pub(super) fn check(fields: &[&str], drawn: QtMnemonicLine) -> bool {
             );
         }
     }
-    columns.is_none()
+    Some(columns.is_none())
 }

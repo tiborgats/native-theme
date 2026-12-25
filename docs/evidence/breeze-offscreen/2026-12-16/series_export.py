@@ -20,6 +20,19 @@ def explain(rows, model, probes, miss, drop=None):
     cap[-1]["drop"] = drop
     return 0, 0, 0, [], 0
 a.simulate = simulate; a.explain = explain
+# K1009 (probe Q45): a tab bar draws the selected tab's focus line for every focus, not only one that a key moved, so
+# a focused selected tab's look is the line's with or without V. analyse13 keys the line to V and fades it on V; on
+# these runs F and V change together, and with the line keyed to F and faded on F it explains every tab line's
+# readings as bar.txt counts them. A connector fades the line on FOCUSED (kde-breeze's tab.tab), so the states of
+# that fade are listed too.
+tab_key = a.Tabs.key
+def k1009_key(self, part, probe, S):
+    S = a.fi(S)
+    if probe in ("line0", "line1", "focus") and "S" in S and "F" in S and "D" not in S:
+        return "line"
+    return tab_key(self, part, probe, S)
+a.Tabs.key = k1009_key
+TAB_LINE_ON_F = a.Fade("F", (), {"FOCUS"}, timing="linear", restarts=True)
 S = lambda st: "".join(sorted(st))
 def closure(fades, states):
     seen = set(); todo = [a.fi(frozenset(s)) for s in states]
@@ -60,7 +73,7 @@ for f in sorted(files):
         probes = {}
         for pr in c["probes"]:
             part, prop = fam.probes[pr]
-            fades = fam.parts.get(part, [])
+            fades = fam.parts.get(part, []) + ([TAB_LINE_ON_F] if isinstance(fam, a.Tabs) else [])
             states = closure(fades, [st.get(part, frozenset()) for _, st in series])
             layers = []
             pen = getattr(fam, "pen_k", None) or {}

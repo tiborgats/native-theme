@@ -144,24 +144,32 @@ impl QtMnemonicLine {
     /// probe Q46: 510 of 512 titles, light and dark at 1, 1.25, 1.5 and 2). A title's band
     /// (antialiased) is cut at the edge rounded to a whole pixel, halves up, and painted whole up
     /// to it (DejaVu Sans `&File`'s title edge at 137.5: from 138; 222.5 and 247.5 likewise;
-    /// K1027 at both edges). A band that is not antialiased is cut at the edge itself, whose
-    /// rounding gives the same columns: a check box's, a radio button's or a menu entry's label
-    /// rect ends at its start plus the label's laid-out width rounded up to a whole logical
-    /// pixel (DejaVu Sans `T&o`, 13.6875 wide from 24, ends at 38, K670, K709); a `QLabel`'s line
-    /// is cut at the widget's rect, a centred label's on both sides and a left-aligned one's on
-    /// the right (K1028, probe Q46: every line that passes an edge, at 1, 1.25, 1.5 and 2; K710's
-    /// 20 lines in wider labels passed none); a checkable group box's line at its title's left
-    /// (K1028: Fira Sans `&Checkable`, the "C" at 823.98, its line from 824). An infinite edge is
-    /// no edge: `start` of minus infinity, `end` of plus infinity.
+    /// K1027 at both edges). A band that is not antialiased is cut at the edge rounded so too,
+    /// where K1028's lines tell the rounding from the edge's floor and ceiling: a check box's, a
+    /// radio button's or a menu entry's label rect ends at its start plus the label's laid-out
+    /// width rounded up to a whole logical pixel (DejaVu Sans `T&o`, 13.6875 wide from 24, ends
+    /// at 38, K670, K709); a `QLabel`'s line is cut at the widget's rect, a centred label's on
+    /// both sides and a left-aligned one's on the right, the device edge the scale times the
+    /// logical one rounded, halves up (K1028, probe Q46: every line that passes an edge, at 1,
+    /// 1.25, 1.5 and 2, the edge's fraction 0, a quarter, a half or three quarters; floored or
+    /// ceiled edges fit fewer lines; K710's 20 lines in wider labels passed none); a checkable
+    /// group box's line at its title's left (K1028: Fira Sans `&Checkable`, the "C" at 823.98,
+    /// its line from 824, where rounding and ceiling agree). An infinite edge is no edge: `start`
+    /// of minus infinity, `end` of plus infinity.
     ///
     /// A push button's line is cut by [`QtMnemonicLine::cut_to_push_button`], not here (K708).
     ///
     /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
     /// where the cut is of a kind that was not measured: an antialiased band that starts exactly
-    /// at `start` on a device half (K1027: 42 such bands keep the column and 4 drop it, among them
-    /// K670's Liberation Sans `&View` title at 1.25, from 242.5 cut to 243), and a tool button's
-    /// band the cut would shorten ([`MnemonicLineHost::ToolButton`]); and where an edge is not a
-    /// number, or `start` is plus infinity or `end` minus infinity.
+    /// at `start` on a device half (K1027: of 46 such bands, the 38 whose mark does not kern by
+    /// [`qt_mark_kerns`] keep the column, uncut; of the 8 whose mark kerns 4 drop it, Noto Sans
+    /// `&AV` at 20 pt and Liberation Sans `&View` at 10 pt, light and dark at 1.25, as K670's
+    /// `&View` title, from 242.5 cut to 243, and 4 keep it, Fira Sans `&File` at 1.25 and
+    /// `&Edit` at 1.5, light and dark), a tool button's band the cut would shorten
+    /// ([`MnemonicLineHost::ToolButton`]), and a band that is not antialiased passing an edge
+    /// whose rounding against its ceiling K1028 left open (a fraction below a half, not 0 or a
+    /// quarter); and where an edge is not a number, or `start` is plus infinity or `end` minus
+    /// infinity.
     #[must_use]
     pub fn cut_to_label(self, start: f32, end: f32) -> Option<Self> {
         let no_edge = start.is_nan()
@@ -184,19 +192,12 @@ impl QtMnemonicLine {
         if self.antialiased && tie {
             return None;
         }
-        let edge = |value: f32| {
-            if self.antialiased {
-                (f64::from(value) + 0.5).floor() as f32
-            } else {
-                value
-            }
-        };
         let mut cut = self;
         if passes_start {
-            cut.left = cut.left.max(edge(start));
+            cut.left = cut.left.max(cut_edge(start, self.antialiased)?);
         }
         if passes_end {
-            cut.right = cut.right.min(edge(end));
+            cut.right = cut.right.min(cut_edge(end, self.antialiased)?);
         }
         cut.right = cut.right.max(cut.left);
         Some(cut)
@@ -236,6 +237,28 @@ impl QtMnemonicLine {
         cut.right = cut.right.max(cut.left);
         Some(cut)
     }
+}
+
+/// The device column a label's edge at `value` cuts a band at ([`QtMnemonicLine::cut_to_label`]):
+/// the edge rounded to a whole pixel, halves up (K1027, K1028). For a band that is not
+/// antialiased, `None` where the edge's fraction is below a half and not 0 or a quarter: K1028
+/// told rounding from flooring and ceiling on edges of a scale times a whole logical pixel at 1,
+/// 1.25, 1.5 and 2 (fractions 0, a quarter, a half and three quarters), and its one other edge,
+/// the checkable group box's title at 823.98, lies where rounding and ceiling agree; `None` where
+/// `value` is not finite.
+fn cut_edge(value: f32, antialiased: bool) -> Option<f32> {
+    let value = f64::from(value);
+    if !value.is_finite() {
+        return None;
+    }
+    let rounded = (value + 0.5).floor() as f32;
+    let fraction = value - value.floor();
+    #[allow(
+        clippy::float_cmp,
+        reason = "the fractions K1028 measured are exact in binary"
+    )]
+    let measured = fraction == 0.0 || fraction == 0.25 || fraction >= 0.5;
+    (antialiased || measured).then_some(rounded)
 }
 
 /// The whole pixels whose centre lies in `(low, high]`; `None` where an edge is not finite or
@@ -758,7 +781,7 @@ mod tests {
     fn qu_s_lines_are_the_rule_s() -> Result<(), String> {
         let (_, _, lines) = fixture();
         let underlines = underlines();
-        let (mut kinds, mut either) = (BTreeMap::new(), 0);
+        let (mut kinds, mut either, mut refused) = (BTreeMap::new(), 0, Vec::new());
         for fields in &lines {
             let at = replay::Drawing::of(fields);
             let what = format!("{} at {}", fields[1], at.scale);
@@ -771,9 +794,13 @@ mod tests {
                 at.piece,
             )
             .ok_or_else(|| format!("{what}: no line"))?;
-            if replay::check(fields, drawn) {
-                assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
-                either += 1;
+            match replay::check(fields, drawn) {
+                Some(true) => {
+                    assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
+                    either += 1;
+                }
+                Some(false) => {}
+                None => refused.push(what),
             }
             *kinds.entry(replay::kind(fields)).or_insert(0) += 1;
         }
@@ -782,6 +809,8 @@ mod tests {
             BTreeMap::from([("kern", 144), ("sweep", 9856), ("widget", 160)])
         );
         assert_eq!(either, 752);
+        // K670's Liberation Sans `&View` title, its band starting at its edge on a half (K1027)
+        assert_eq!(refused, ["widget title V at 1.25"]);
         Ok(())
     }
 
@@ -1241,10 +1270,29 @@ mod tests {
             title.cut_to_label(130.0, 150.0).map(|l| (l.left, l.right)),
             Some((136.25, 144.25))
         );
-        // K670, K1027: a title band starting exactly at the edge on a half: kept 42 times,
-        // dropped 4 (Liberation Sans &View at 1.25, 242.5 to 243 among them): refused
+        // K1027: a title band starting exactly at the edge on a half whose mark kerns: kept 4
+        // times, dropped 4: refused; K670's Liberation Sans `&View` at 1.25 dropped its column,
+        // from 242.5 to 243, the column the rounded edge gives a band that passes it
         let view = band(10.0, 242.5, false, true);
         assert_eq!(view.cut_to_label(242.5, f32::INFINITY), None);
+        let passing = band(10.0, 242.25, false, true);
+        assert_eq!(
+            passing.cut_to_label(242.5, f32::INFINITY).map(|l| l.left),
+            Some(243.0)
+        );
+        // K1027: an edge the band does not pass leaves its column, at either end, where a cut
+        // there would take it
+        let at_start = band(10.0, 136.75, false, true);
+        assert_eq!(
+            at_start
+                .cut_to_label(136.75, 150.0)
+                .map(|l| (l.left, l.right)),
+            Some((136.75, 144.75))
+        );
+        assert_eq!(
+            title.cut_to_label(130.0, 144.25).map(|l| (l.left, l.right)),
+            Some((136.25, 144.25))
+        );
         // on a whole edge the band keeps its own column
         let whole = band(10.0, 242.0, false, true);
         assert_eq!(
@@ -1281,6 +1329,27 @@ mod tests {
             entry.cut_to_label(312.0, 330.0).map(|l| (l.left, l.right)),
             Some((312.0, 319.25))
         );
+        // K1028: the edge rounded, halves up, at the fractions measured; a line ending exactly
+        // at an edge keeps its last column
+        assert_eq!(
+            entry
+                .cut_to_label(312.75, 318.25)
+                .map(|l| (l.left, l.right)),
+            Some((313.0, 318.0))
+        );
+        assert_eq!(
+            entry.cut_to_label(300.0, 319.25).map(|l| l.right),
+            Some(319.25)
+        );
+        // a wide line cut at an edge on a half starts on a whole pixel, its first column the
+        // rule's
+        let wide = band(10.5, 136.25, true, false);
+        let cut = wide.cut_to_label(137.5, f32::INFINITY);
+        assert_eq!(cut.map(|l| l.left), Some(138.0));
+        assert_eq!(cut.and_then(|l| l.aliased_columns()), Some(138..144));
+        // an edge whose rounding K1028 did not tell from its ceiling: refused
+        assert_eq!(entry.cut_to_label(312.3, 330.0), None);
+        assert_eq!(entry.cut_to_label(300.0, 318.125), None);
         // a tool button's cut was not measured: refused where it would take anything off
         let tool = QtMnemonicLine {
             host: MnemonicLineHost::ToolButton,
