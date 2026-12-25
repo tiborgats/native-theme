@@ -627,11 +627,16 @@ mod tests {
             assert_eq!(f.shadow, own.shadow);
             assert!(notes.is_empty());
         }
+        // kde-breeze's tool bar paints no fill: the top panel takes the tools area's under it
+        // (datums-decision §16.4)
         let (top, _) = frame(Surface::Panel(PanelSide::Top), &src);
-        assert_eq!(
-            top.fill,
-            stated_fill(&r.toolbar.bar(WidgetState::NONE), "toolbar.bar(NONE).fill")?
-        );
+        let ground = crate::mapping::build::ground_under_top_bar(
+            &r,
+            &r.toolbar.bar(WidgetState::NONE),
+            &mut Vec::new(),
+        )
+        .ok_or("kde-breeze's tool bar paints no fill")?;
+        assert_eq!(top.fill, crate::convert::to_color32(ground));
         assert_eq!(top.inner_margin, own.inner_margin);
         let (bottom, _) = frame(Surface::Panel(PanelSide::Bottom), &src);
         assert_eq!(

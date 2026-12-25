@@ -1868,6 +1868,7 @@ verdict = "scoped"
 sinks   = [
   { path = "fill", surface = "window" },
   { path = "stroke.color", surface = "window", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "fill", surface = "panel_top", when = "the tool bar's fill is stated as none and window.tools_area_placement is not QtMainWindow: what lies under the top panel (mapping::build::ground_under_top_bar, datums-decision §16.4)" },
 ]
 
 ["window.frame(normal).padding.bottom"]
@@ -1971,6 +1972,13 @@ note    = "a home of the 0.8.0 model alone: 0.7.2 had no title bar line; egui st
 verdict = "scoped"
 sinks   = [{ path = "stroke.color", surface = "window_title_bar" }]
 note    = "a home of the 0.8.0 model alone: as window.title_bar(normal).stroke.width, drawn over the title frame's fill"
+
+["window.tools_area(normal).fill"]
+verdict = "scoped"
+sinks   = [
+  { path = "fill", surface = "panel_top", when = "the tool bar's fill is stated as none and window.tools_area_placement is QtMainWindow (mapping::build::ground_under_top_bar)" },
+]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no tools area; the block Qt's main window paints under its top bars (kde-more.md K950); a top panel whose bar paints no fill (Paint::None, K971) takes it, egui showing eframe's clear colour through a transparent panel (datums-decision §16.4); the showcase draws the block and its line itself (demo::tools_area_shapes)"
 
 # ---- §5.3 Buttons and selection controls — button, link, switch, checkbox, radio, segmented control
 
@@ -6766,7 +6774,7 @@ probe   = 4.0
 leaf    = "toolbar.background_color"
 verdict = "scoped"
 sinks   = [
-  { path = "fill", surface = "panel_top" },
+  { path = "fill", surface = "panel_top", when = "the bar states a fill other than none; a fill stated as none takes what lies under the top panel (mapping::build::ground_under_top_bar)" },
   { path = "visuals.panel_fill", scope = "toolbar" },
   { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]

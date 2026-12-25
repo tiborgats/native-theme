@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 405, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 406, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1057,
+        1058,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -533,7 +533,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 51, 19],
-        [8, 75, 52, 61],
+        [8, 76, 52, 61],
         [15, 140, 46, 84],
         [3, 81, 47, 60],
         [5, 21, 27, 64],
@@ -1553,7 +1553,8 @@ const HOMES: &[&str] = &[
 /// disabled view, a short header, a submenu, an Enter in an open list and a row's image take,
 /// unmappable, read by the companion crate and the showcase; and the two of a tool bar's
 /// separator, its fill and its width, scoped, the toolbar scope's line where the bar draws none
-/// (review AK, S4); and the resting
+/// (review AK, S4); and the window's tools area's fill, scoped, the top panel's under a bar that
+/// paints none (datums-decision §16.4); and the resting
 /// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
 /// the selected tab's; and the eighteen of a side bar's rows (the 0.8.3 spec's E22, K167): their
 /// margin, padding, least height and corners at rest, the hovered outline, the selected fill
@@ -1853,6 +1854,7 @@ const MODEL_ONLY: &[&str] = &[
     // K914 (core round 66): the title bar's own line
     "window.title_bar(normal).stroke.width",
     "window.title_bar(normal).stroke.color",
+    "window.tools_area(normal).fill",
     // E7: a table's grid and stripes
     "list.grid_shown",
     "list.grid_color_disabled",

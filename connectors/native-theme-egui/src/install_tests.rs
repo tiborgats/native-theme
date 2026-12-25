@@ -7675,32 +7675,48 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
     Ok(())
 }
 
-/// Datums-decision §16.4 (K971): kde-breeze's tool bar states `Paint::None`, so a tool bar laid
-/// at the window's foot in the tool bar's frame (`Surface::Panel(Top)`) draws no fill and no line
-/// at its top edge, light and dark, active and inactive; what shows through it is the window's
-/// ground, the base style's `panel_fill`, #eff0f1 / #202326, where the application paints it.
+/// Datums-decision §16.4 (K950, K971): kde-breeze's tool bar states `Paint::None`, and egui shows
+/// eframe's clear colour through a transparent panel, so the top panel's frame
+/// (`Surface::Panel(Top)`) takes the colour of what lies under it, light and dark, active and
+/// inactive, with no line at its edge: under `window.tools_area_placement` `QtMainWindow`
+/// `window.tools_area`'s fill; with no such placement the window's fill, #eff0f1 / #202326,
+/// active and inactive (K971's bottom bar's ground).
 #[test]
-fn a_bottom_tool_bar_shows_the_windows_ground_and_no_line() -> TestResult {
-    let atlas = preset_atlas(Preset::KdeBreeze)?;
+fn a_tool_bar_that_paints_no_fill_takes_the_colour_under_it() -> TestResult {
     let bar = Surface::Panel(crate::PanelSide::Top);
+    let normal = native_theme::WindowState::default();
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let mut plain = [light, light_inactive, dark, dark_inactive];
+    for r in &mut plain {
+        r.window.tools_area_placement = None;
+    }
+    let [pl, pli, pd, pdi] = &plain;
+    let unplaced = ThemeAtlas::builder(pl, pli, pd, pdi).build()?;
     let light_ground = egui::Color32::from_rgb(0xef, 0xf0, 0xf1);
     let dark_ground = egui::Color32::from_rgb(0x20, 0x23, 0x26);
-    for (theme, active, ground) in [
-        (egui::Theme::Light, true, light_ground),
-        (egui::Theme::Light, false, light_ground),
-        (egui::Theme::Dark, true, dark_ground),
-        (egui::Theme::Dark, false, dark_ground),
+    for (theme, active, ground, slot) in [
+        (egui::Theme::Light, true, light_ground, 0),
+        (egui::Theme::Light, false, light_ground, 1),
+        (egui::Theme::Dark, true, dark_ground, 2),
+        (egui::Theme::Dark, false, dark_ground, 3),
     ] {
         let at = format!("{theme:?}, active {active}");
+        let r = plain.get(slot).ok_or("a scheme")?;
+        let block = crate::fill_color(&r.window.tools_area(normal)).ok_or("the block's fill")?;
+        if active {
+            assert_ne!(block, ground, "{at}: or the two cases prove nothing");
+        }
         let scheme = atlas.scheme_in(theme, active);
         let frame = scheme.frame(bar);
-        assert_eq!(frame.fill, egui::Color32::TRANSPARENT, "{at}: no fill");
-        assert_eq!(scheme.base.visuals.panel_fill, ground, "{at}: the ground");
+        assert_eq!(frame.fill, block, "{at}: the tools area's fill");
         assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
         assert!(
             !scheme.separator_line(bar),
             "{at}: no separator line at its edge"
         );
+        let scheme = unplaced.scheme_in(theme, active);
+        assert_eq!(scheme.frame(bar).fill, ground, "{at}: the window's fill");
     }
     Ok(())
 }

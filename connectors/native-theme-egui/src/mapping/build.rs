@@ -9,7 +9,7 @@ use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
     IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
     PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, Timing,
-    WidgetState, WindowState,
+    ToolsAreaPlacement, WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -2452,6 +2452,32 @@ fn surface_noting(
     }
 }
 
+/// The fill of the top panel's frame (`Surface::Panel(Top)`) where its bar paints none, a fill
+/// stated `Paint::None` (kde-breeze's tool bar, K971): egui would show eframe's clear colour
+/// through a transparent panel, so the panel takes the colour of what lies under it
+/// (datums-decision §16.4), `window.tools_area(normal)`'s fill where the theme states
+/// `window.tools_area_placement` `QtMainWindow` (K950), else `window.frame(normal)`'s; `None`
+/// where the bar states a fill of its own or none at all, or where what lies under it states no
+/// fill, the frame then as the bar's reads give it.
+pub(crate) fn ground_under_top_bar(
+    r: &ResolvedTheme,
+    bar: &PartStyle,
+    notes: &mut Vec<Note>,
+) -> Option<Rgba> {
+    if !(bar.stated.contains(PartStated::FILL) && matches!(bar.fill, Paint::None)) {
+        return None;
+    }
+    let normal = WindowState::default();
+    match r.window.tools_area_placement {
+        Some(ToolsAreaPlacement::QtMainWindow) => fill(
+            &r.window.tools_area(normal),
+            "window.tools_area(normal).fill",
+            notes,
+        ),
+        _ => fill(&r.window.frame(normal), "window.frame(normal).fill", notes),
+    }
+}
+
 /// The eight homes [`surface`] names, of the part whose path is `$p`.
 macro_rules! homes {
     ($p:literal) => {
@@ -2516,12 +2542,14 @@ pub(crate) fn frame_source(
             Facing::Beside,
             notes,
         ),
-        toolbar: bar_surface(
-            &r.toolbar.bar(S::NONE),
-            homes!("toolbar.bar(NONE)"),
-            Facing::Bottom,
-            notes,
-        ),
+        toolbar: {
+            let bar = r.toolbar.bar(S::NONE);
+            let mut toolbar = bar_surface(&bar, homes!("toolbar.bar(NONE)"), Facing::Bottom, notes);
+            if let Some(ground) = ground_under_top_bar(r, &bar, notes) {
+                toolbar.fill = Some(ground);
+            }
+            toolbar
+        },
         status_bar: bar_surface(
             &r.status_bar.bar,
             homes!("status_bar.bar"),

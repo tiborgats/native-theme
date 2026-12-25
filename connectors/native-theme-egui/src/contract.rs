@@ -510,6 +510,7 @@ fn styled_at(
     let styled = match part {
         "frame" => Styled::Part(w.frame(normal)),
         "title_bar" => Styled::Part(w.title_bar(normal)),
+        "tools_area" => Styled::Part(w.tools_area(normal)),
         "title" => Styled::Text(w.title(normal)),
         other => return Err(format!("`window.{other}` is no getter of `WindowChrome`")),
     };
@@ -1360,6 +1361,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             if separator_takes =>
         {
             separator.min_size[0].map(Val::F32)
+        }
+        // ---- the top panel's fill where its bar paints none: what lies under it
+        // (`mapping::build::ground_under_top_bar`, datums-decision §16.4), else the bar's ----
+        (None, _, Some("panel_top"), "fill") => {
+            match crate::mapping::build::ground_under_top_bar(
+                r,
+                &r.toolbar.bar(S::NONE),
+                &mut Vec::new(),
+            ) {
+                Some(ground) => Some(c32(convert::to_color32(ground))),
+                None => converted(at_home(c, "toolbar.bar(NONE).fill")?, sink, inherited)?,
+            }
         }
         // else the bar's own line, as its row reads it
         (

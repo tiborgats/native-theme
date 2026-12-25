@@ -346,6 +346,7 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
             let styled = match part {
                 "frame" => Styled::Part(w.frame(normal)),
                 "title_bar" => Styled::Part(w.title_bar(normal)),
+                "tools_area" => Styled::Part(w.tools_area(normal)),
                 "title" => Styled::Text(w.title(normal)),
                 other => return Err(format!("`window.{other}` is no getter of `WindowChrome`")),
             };
@@ -792,7 +793,9 @@ fn guarded(
                 window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
             if together && m.rows.contains_key(h) {
                 moved.push(h.clone());
-            } else {
+            } else if !window {
+                // (a home of the chrome no row holds, the tools area's line, which egui does not
+                // draw, moves with the chrome spliced whole and declares nothing)
                 return Err(format!("`{h}` moved too: {x:?} -> {y:?}"));
             }
         }
