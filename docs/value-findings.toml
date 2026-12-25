@@ -28803,7 +28803,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.button_row_shares"
 value = "equal_up_to_natural"
-source = "kde-more.md K1070 (probe Q47, a Kirigami.Dialog's footer of standard buttons, the window 1200 down to 100 wide, light, scale 1, offscreen: each standard button an equal share, at most its natural width, w = min(natural, floor((F - 16 - 6 (n - 1)) / n)), F the footer's width, no least width, 33 of 33 widths for each set; custom actions keep their natural width; the footer's layout does not depend on the scheme) (core round 74)"
+source = "kde-more.md K1070 (probe Q47, a Kirigami.Dialog's footer of standard buttons, the window 1200 down to 100 wide, light, scale 1, offscreen: each standard button an equal share, at most its natural width, w = min(natural, floor((F - 16 - 6 (n - 1)) / n)), F the footer's width, no least width, 33 of 33 widths for each set; custom actions keep their natural width; read in the light scheme alone, the preset states the one datum for both schemes) (core round 74)"
 
 [[entry]]
 row = "KDE K1069"
