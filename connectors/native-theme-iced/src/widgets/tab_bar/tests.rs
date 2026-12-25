@@ -2124,3 +2124,66 @@ fn a_tab_half_chosen_while_the_bar_fades_covers_nothing_beside_it() -> TestResul
     }
     Ok(())
 }
+
+/// GN-78: every tab whose `tab.indicator` states a fill for its own state
+/// carries that line, not the selected one alone: adwaita's hovered and
+/// pressed unselected tab a line in the window text at 15 % along its
+/// bottom, as thick as the indicator states, over the tab's own fill; a
+/// resting unselected tab, whose indicator states none, carries no line.
+#[test]
+fn a_hovered_or_pressed_tab_carries_the_line_its_state_states() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(
+        !r.tab
+            .indicator(WidgetState::NONE)
+            .stated
+            .contains(PartStated::FILL),
+        "adwaita states a line on a resting tab"
+    );
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.first().ok_or("no tab")?;
+    // In the tab's side padding, clear of its label.
+    let x = tab.x + 4.0;
+    let bottom = tab.y + tab.height;
+    let rest = window.shot(1.0);
+    let inside = Point::new(x, tab.center_y());
+    let thick = r.tab.indicator(WidgetState::HOVER).min_size[1].ok_or("no thickness stated")?;
+    // A row inside the line, clear of its first and its last, and one
+    // above it.
+    let (on, above) = (bottom - thick + 1.0, bottom - thick - 2.0);
+    assert_eq!(
+        px(&window, &rest, x, on),
+        px(&window, &rest, x, above),
+        "a resting tab carries a line"
+    );
+    for (state, flags) in [
+        ("hovered", WidgetState::HOVER),
+        ("pressed", WidgetState::PRESSED | WidgetState::HOVER),
+    ] {
+        let line = crate::fill_of(&r.tab.indicator(flags), "fill")?.ok_or("no line stated")?;
+        if flags.contains(WidgetState::PRESSED) {
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                at(inside),
+            );
+        }
+        let shot = shot_at(&mut window, at(inside));
+        let ground = px(&window, &shot, x, above).ok_or("no pixel above the line")?;
+        let [red, green, blue] = ground;
+        let want = over(Color::from_rgb8(red, green, blue), line);
+        let got = px(&window, &shot, x, on);
+        assert!(
+            near(got, want, 2.0),
+            "{state}: {got:?} at row {on}, not the line {want:?} over {ground:?}"
+        );
+        assert_ne!(got, Some(ground), "{state}: no line along the tab");
+        assert_ne!(
+            px(&window, &rest, x, on),
+            got,
+            "{state}: the resting tab shows the same"
+        );
+    }
+    Ok(())
+}

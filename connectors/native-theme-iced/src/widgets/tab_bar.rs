@@ -146,8 +146,9 @@ pub(crate) struct TabBarLook {
     /// The selected tab has a line and none at its bottom: it is open to
     /// its page.
     pub(crate) open: bool,
-    /// The selected tab's indicator line, where the theme states one.
-    pub(crate) indicator: Option<IndicatorLook>,
+    /// Each tab state of [`tab_states`]: the indicator line a tab in it
+    /// carries, where `tab.indicator` states a fill for that state.
+    pub(crate) indicators: Vec<Option<IndicatorLook>>,
     /// The focus's look.
     pub(crate) focus: TabFocus,
     /// The context's direction is right to left: the first tab stands
@@ -252,6 +253,16 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let indicators = tab_states()
+        .into_iter()
+        .map(|(flags, _)| {
+            crate::tab_indicator_look_in(
+                r,
+                flags | always,
+                ["tab.indicator(..).fill", "tab.indicator(..).corners"],
+            )
+        })
+        .collect::<Mapped<Vec<_>>>()?;
     let selected = tab(WidgetState::SELECTED)?;
     let [_, _, foot, _] = selected.line_sides();
     let room = t
@@ -326,7 +337,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         room,
         flares: crate::tab_flares_look(r, enabled)?,
         open: selected.line_width() > 0.0 && foot == 0.0,
-        indicator: crate::tab_indicator_look(r, enabled)?,
+        indicators,
         focus,
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
@@ -487,7 +498,9 @@ fn reveal_start(
 /// `tab.label`'s colour; the selected tab is rounded on its top corners
 /// alone, carries the indicator line where the theme states one
 /// (`tab.indicator(SELECTED)` along `tab.indicator_side`, along the top the
-/// tab's rounded outline cut off at the line's thickness), has no line at a
+/// tab's rounded outline cut off at the line's thickness; any other tab
+/// carries the line `tab.indicator` states a fill for in its own state,
+/// adwaita's hovered and pressed ones, gnome-black-box.md GN-78), has no line at a
 /// bottom the theme states none for ([`Self::page_line`]), and curves out
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
@@ -862,6 +875,23 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         self.look()
             .tabs
             .get(index_of(i == self.selected, pointer, focus)?)
+    }
+
+    /// The indicator line tab `i` carries in `state`, with the pointer over
+    /// tab `hovered`: the one `tab.indicator` states for its state, none
+    /// where it states no fill.
+    fn indicator_look(
+        &self,
+        state: &State,
+        i: usize,
+        hovered: Option<usize>,
+    ) -> Option<IndicatorLook> {
+        let (pointer, focus) = self.tab_indices(state, i, hovered);
+        self.look()
+            .indicators
+            .get(index_of(i == self.selected, pointer, focus)?)
+            .copied()
+            .flatten()
     }
 
     /// The flags of tab `i` in `state`, with the pointer over tab `hovered`.
@@ -1431,9 +1461,7 @@ where
                             );
                         });
                     }
-                    if i == self.selected
-                        && let Some(line) = look.indicator
-                    {
+                    if let Some(line) = self.indicator_look(state, i, hovered) {
                         line.draw(renderer, bounds, &clip);
                     }
                 };
