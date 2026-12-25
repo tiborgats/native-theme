@@ -40,10 +40,11 @@ pub(crate) struct Ring {
 }
 
 impl Ring {
-    /// The quad that draws the ring, unsnapped (`Quad::default()` snaps
-    /// under iced's default `crisp` feature, iced_core 0.14.0
-    /// `src/renderer.rs:89-100`): a transparent circle whose border, drawn
-    /// inside its bounds, is the annulus; a filled circle where `inner` is 0.
+    /// The quad that draws the ring, snapped as iced snaps its own where
+    /// the theme states no raster rule and unsnapped under Qt's
+    /// ([`crate::paint::snapped_as_iced`]): a transparent circle whose
+    /// border, drawn inside its bounds, is the annulus; a filled circle
+    /// where `inner` is 0.
     pub(crate) fn quad(&self) -> (Quad, Background) {
         let bounds = Rectangle::new(
             Point::new(self.centre.x - self.outer, self.centre.y - self.outer),
@@ -71,7 +72,7 @@ impl Ring {
             Quad {
                 bounds,
                 border,
-                snap: false,
+                snap: crate::paint::snapped_as_iced(),
                 ..Quad::default()
             },
             Background::Color(background),
@@ -598,7 +599,10 @@ mod tests {
                 (Point::new(x, 38.0), 3.0, 4.0, look.outline)
             );
             let (quad, background) = flare.fill.quad();
-            assert!(!quad.snap, "the rings are not snapped");
+            assert!(
+                quad.snap,
+                "windows-11 states no raster rule: snapped as iced's own"
+            );
             assert!(close(quad.bounds.x, x - far) && close(quad.bounds.width, 2.0 * far));
             assert!(
                 close(quad.bounds.y, 38.0 - far) && close(quad.bounds.height, 2.0 * far),
@@ -643,7 +647,8 @@ mod tests {
 
     /// The wrapper draws the tabs, then the strip, then the two flares,
     /// each in a layer of its square: the fill ring and the outline ring,
-    /// unsnapped, after every tab's quad.
+    /// snapped as iced's own (windows-11 states no raster rule), after
+    /// every tab's quad.
     #[test]
     fn the_flares_are_drawn_after_the_tabs() -> TestResult {
         let r = curving_out();
@@ -688,8 +693,8 @@ mod tests {
             _ => None,
         });
         assert!(
-            rings.clone().count() == 4 && rings.clone().all(|q| !q.snap),
-            "no ring snaps"
+            rings.clone().count() == 4 && rings.clone().all(|q| q.snap),
+            "every ring snaps as iced's own"
         );
         Ok(())
     }

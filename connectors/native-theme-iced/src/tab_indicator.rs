@@ -75,7 +75,7 @@ impl IndicatorLook {
         let shape = Quad {
             bounds: tab,
             border,
-            snap: false,
+            snap: crate::paint::snapped_as_iced(),
             ..Quad::default()
         };
         if let Some((band, share)) = thin {

@@ -361,13 +361,15 @@ fn focused(tree: &Tree) -> bool {
 /// the text from every edit, its caret not drawn where the theme states
 /// `caret.shown_in_read_only` `false` (K803). Where the theme states
 /// `caret.direction_mark` `QtFlag` (kde-breeze, K808), the caret in a line
-/// of both directions stands where the text before it ends, a flag at its
+/// holding a right-to-left character (both directions, K808, or Hebrew
+/// alone, K1094) stands where the text before it ends, a flag at its
 /// top, as [`super::TextField`]'s does: pointing against the paragraph's
 /// direction only where the characters on both sides of the caret run
 /// against it, else the paragraph's way, at the text's end the way of the
 /// text before it (K1031); a line that wraps flagged as the same line
 /// unwrapped, its caret on the visual line where the text before it ends
-/// (K1031). While the window is in the background a selection is painted in
+/// (K1031), the caret after the space a line wraps at on the next line
+/// (K1093). While the window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
 /// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it

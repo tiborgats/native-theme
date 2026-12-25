@@ -779,6 +779,67 @@ fn radio_dot_at_its_size() -> TestResult {
     Ok(())
 }
 
+/// Review 55, MUST: under no raster rule (adwaita) at 1.25 a selected
+/// radio's dot, drawn on its box wherever that lies
+/// (`paint::paint_part_at`), is handed to the renderer on that box, centred
+/// in the indicator laid between device pixels, and snapped as iced snaps
+/// its own quads (`Quad::default().snap`), as is every quad of the
+/// indicator.
+#[test]
+fn a_radio_dot_under_no_rule_is_snapped_as_iceds_own() -> TestResult {
+    use crate::widgets::text_line::tests::Pens;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.layout.raster_rule, None);
+    assert!(
+        renderer::Quad::default().snap,
+        "iced's `crisp` is on in the tests"
+    );
+    let toggle = toggle_look(&r, Control::Radio)?;
+    let side = toggle.dot;
+    assert!(side > 0.0, "adwaita's radio states a dot");
+    let bounds = Rectangle::new(Point::new(10.3, 10.3), Size::new(16.0, 16.0));
+    let mut pens = Pens::default();
+    crate::scale::with_scale(Some(1.25), || {
+        draw_indicator(
+            &mut pens,
+            bounds,
+            (&toggle, Control::Radio),
+            (WidgetState::CHECKED, &IndicatorFades::default()),
+            |state| toggle.at(state).cloned(),
+            Color::BLACK,
+            &Rectangle::with_size(Size::new(100.0, 100.0)),
+        );
+    });
+    let quads = &pens.2;
+    let centre = bounds.center();
+    let dot = Rectangle::new(
+        Point::new(centre.x - side / 2.0, centre.y - side / 2.0),
+        Size::new(side, side),
+    );
+    let on = |quad: &&renderer::Quad| {
+        let b = quad.bounds;
+        [
+            (b.x, dot.x),
+            (b.y, dot.y),
+            (b.width, dot.width),
+            (b.height, dot.height),
+        ]
+        .iter()
+        .all(|(got, want)| (got - want).abs() < 1e-4)
+    };
+    let found: Vec<_> = quads.iter().filter(on).collect();
+    assert!(
+        !found.is_empty(),
+        "no quad on the dot's box {dot:?}: {quads:?}"
+    );
+    assert!(
+        quads.iter().all(|quad| quad.snap),
+        "unsnapped: {:?}",
+        quads.iter().filter(|quad| !quad.snap).collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
 /// The switch takes the focus at a press, draws the ring while focused by
 /// a key, toggles at the release of Space or Select and lets Enter go on,
 /// and a disabled one holds none.

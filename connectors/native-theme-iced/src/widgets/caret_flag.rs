@@ -128,13 +128,16 @@ pub(crate) struct LineFlag {
 /// paragraph's direction from its first strong character as cosmic-text
 /// takes it, and the place from the paragraph `lay` gives, `line` laid as
 /// the area lays it, from the start of the visual line that holds the
-/// character before the caret; `lay` is called only for a line of both
-/// directions. A line that wraps flags its caret as the same line unwrapped
-/// does (K1031: 159 of 160 positions), the caret on the visual line where
-/// the text before it ends, iced's own caret, at `iced_x` from its visual
+/// character before the caret; `lay` is called only for a line holding a
+/// right-to-left character. A line that wraps flags its caret as the same
+/// line unwrapped does (K1031: 159 of 160 positions; K1094), the caret on
+/// the visual line where the text before it ends, but where a visual line
+/// starts, on that line ([`wrapped_x`], K1093); iced's own caret, at `iced_x` from its visual
 /// line's start, telling which line iced stands it on ([`iced_line`]).
-/// `None` where the line runs one way, where the paragraph is not iced's
-/// own or where `mark` states no flag.
+/// `None` where the line holds no right-to-left character (K808 read
+/// Latin alone with no flag; a wholly Hebrew paragraph wrapped is flagged
+/// at its breaks, K1094), where the paragraph is not iced's own or where
+/// `mark` states no flag.
 pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
     mark: Option<CaretDirectionMark>,
     line: &str,
@@ -147,13 +150,7 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
     }
     let info = unicode_bidi::BidiInfo::new(line, None);
     let level = |at: usize| info.levels.get(at).copied();
-    let both = line
-        .char_indices()
-        .any(|(at, _)| level(at).is_some_and(|level| level.is_rtl()))
-        && line
-            .char_indices()
-            .any(|(at, _)| level(at).is_some_and(|level| level.is_ltr()));
-    if !both {
+    if !(line.char_indices()).any(|(at, _)| level(at).is_some_and(|level| level.is_rtl())) {
         return None;
     }
     let rtl = info.paragraphs.first()?.level.is_rtl();
@@ -175,57 +172,64 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
                 .map(|glyph| (index, glyph))
         })
     };
-    // At the end of the last character before the caret that is laid: a
-    // caret after the space a line wraps at stands on that line, past that
-    // space, as Qt's at the end of K1031's line 2 (position 30, x 112);
-    // cosmic-text lays no glyph for that space, so the caret stands where
-    // the text before it ends, moved by the space's advance ([`unlaid`]).
+    // At the end of the last character before the caret that is laid
+    // (cosmic-text lays no glyph for the space a line wraps at).
     let (target, (ours, glyph), after) = match before {
         Some(_) => (line.get(..column)?.char_indices().rev())
             .find_map(|(at, _)| laid(at).map(|found| (at, found, true)))?,
         None => (0, laid(0)?, false),
     };
-    let stands_left = rtl_of(target)?;
     let iced = iced_line(&runs, column, iced_x)?;
-    let past = unlaid(line, &runs, target, column, rtl_of);
+    let (ours, x) = match (before, laid(column)) {
+        // The caret where a later visual line starts: on that line
+        // ([`wrapped_x`]).
+        (Some((space, _)), Some((next, start))) if next > ours => {
+            let x = wrapped_x(
+                rtl,
+                (rtl_of(space)?, rtl_of(column)?),
+                start,
+                runs.get(next)?,
+                paragraph.buffer().size().0?,
+            );
+            (next, x)
+        }
+        _ => (ours, edge(glyph, after, rtl_of(target)?)),
+    };
     Some(LineFlag {
-        x: edge(glyph, after, stands_left) + past,
+        x,
         left,
         below: runs.get(ours)?.line_top - runs.get(iced)?.line_top,
     })
 }
 
-/// How far the characters of `line` after byte `target`, the last one
-/// before the caret at byte `column` that is laid, and before the caret
-/// move it: the spaces a line wraps at, which cosmic-text lays no glyph
-/// for, each by the advance of a glyph of the same character laid in
-/// `runs` (the space between two words of the line), towards the right
-/// where it is resolved left to right (`rtl_of`), else towards the left.
-/// Where a character has no such glyph, it and those after it move the
-/// caret no further: its advance is not known.
-fn unlaid(
-    line: &str,
-    runs: &[graphics::cosmic_text::LayoutRun<'_>],
-    target: usize,
-    column: usize,
-    rtl_of: impl Fn(usize) -> Option<bool>,
+/// Where the caret at `start`, the first character of `run`, a visual
+/// line a paragraph (right to left where `rtl`) wraps onto, stands, from
+/// the line's start, as Qt draws it (K1093; only there, never at the
+/// end of the line before): the space the line before ends at and
+/// `start` resolved right to left or not (`directions`); `width` the
+/// line's full width, the paragraph's wrap width. Where the space takes
+/// the next word's direction, at the start of that word's run, the left
+/// end of a left-to-right run, the right end of a right-to-left one;
+/// where it takes the paragraph's and the next word goes against it, in a
+/// left-to-right paragraph at the line's full width, past its text, in a
+/// right-to-left one at the line's right text end.
+fn wrapped_x(
+    rtl: bool,
+    directions: (bool, bool),
+    start: &graphics::cosmic_text::LayoutGlyph,
+    run: &graphics::cosmic_text::LayoutRun<'_>,
+    width: f32,
 ) -> f32 {
-    let skipped = (line.get(..column).into_iter())
-        .flat_map(str::char_indices)
-        .filter(|&(at, _)| at > target);
-    let mut past = 0.0;
-    for (at, character) in skipped {
-        let mut buffer = [0; 4];
-        let shown: &str = character.encode_utf8(&mut buffer);
-        let advance = (runs.iter().flat_map(|run| run.glyphs.iter()))
-            .find(|glyph| line.get(glyph.start..glyph.end) == Some(shown))
-            .map(|glyph| glyph.w);
-        let (Some(advance), Some(rtl)) = (advance, rtl_of(at)) else {
-            break;
-        };
-        past += if rtl { -advance } else { advance };
+    let (space, next) = directions;
+    if space == next {
+        edge(start, false, next)
+    } else if !rtl {
+        width
+    } else {
+        (run.glyphs.iter())
+            .map(|glyph| glyph.x + glyph.w)
+            .fold(0.0, f32::max)
     }
-    past
 }
 
 /// Whether a caret's flag points left (kde-more.md K1031): against the

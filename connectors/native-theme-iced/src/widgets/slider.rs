@@ -1200,6 +1200,17 @@ where
             state.focus.unfocus();
             state.held = None;
         }
+        // A release ends a press held on the groove wherever it lands, one
+        // another widget captured included, as iced's own slider sees every
+        // release.
+        if let Event::Mouse(mouse::Event::ButtonReleased(
+            mouse::Button::Left | mouse::Button::Middle,
+        ))
+        | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) =
+            event
+        {
+            state.held = None;
+        }
         if !self.enabled {
             state.focus.unfocus();
             state.dragging = false;

@@ -732,7 +732,8 @@ let controls: Column<'_, Message> = column![
   `caret.shown_in_read_only` `false` (kde-breeze, K803); iced's
   `TextInput` has no read-only state, so the field has none. Where the
   theme states `caret.direction_mark` `QtFlag` (kde-breeze, K808), a field's
-  and an area's line of both directions draws its caret where the text
+  line of both directions and an area's line holding a right-to-left
+  character (a wholly Hebrew paragraph flagged, K1094) draw the caret where the text
   before it ends, flagged at its top against the paragraph's direction only
   where the characters on both sides of the caret are resolved against it,
   else the paragraph's way, at the text's end the way of the text before it
@@ -740,8 +741,12 @@ let controls: Column<'_, Message> = column![
   scale, which K808 did not measure); the area finds the directions by
   Unicode's bidirectional algorithm and lays the caret's line again for its
   place, since iced's `text_editor` keeps its laid text to itself, and flags
-  a wrapped paragraph as on one line, a caret after the space a line wraps
-  at standing at that line's end, past the space (K1031). Where the
+  a wrapped paragraph as on one line (K1031). The caret after the space a
+  line wraps at stands at the next line's start, never at the end of the
+  line before (K1093): where the space takes the next word's direction,
+  at the start of that word's run; where it takes the paragraph's and the
+  next word goes against it, in a left-to-right paragraph at the line's
+  full width, in a right-to-left one at the line's right text end. Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
   as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
@@ -1606,7 +1611,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   at a scale of 1.25, 1.5, 1.75 or 2 lies on a quarter, where that is exact
   (computed, not drawn), but a round corner's rim, and a side at an eighth
   of a pixel, miss the area's mix, the hovered Primary button by a mean of
-  19.8 steps of 255 on its edge with its sides at eighths. Where the
+  19.8 steps of 255 on its edge with its sides at eighths. Where the theme
+  states no `layout.raster_rule`, the parts this crate paints itself hand
+  their quads to the renderer snapped as iced's own are
+  (`Quad::default().snap`, iced's `crisp` feature): `wgpu` lays each side
+  on the device pixel nearest it at the window's real scale, `tiny-skia`,
+  which reads no snap, where it lies, as it does iced's own. Where the
   window's scale is stated with Qt's raster rule (`window_scale_ruled`,
   kde-breeze), the parts this crate paints itself lay their fills and lines
   as Qt's raster engine paints them or as cells of their exact cover, on

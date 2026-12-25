@@ -409,8 +409,9 @@ impl iced_core::Renderer for Quads {
 /// pixel where the theme states `layout.raster_rule` `QtRaster`
 /// (kde-breeze, K130): at a scale of 1.25 its centre less half its width
 /// in whole pixels, rounded; else at its centre less half its width, as it
-/// falls, a quad iced snaps itself. The groove is drawn over the marks
-/// under `QtRaster` alone, as Breeze draws it (K428), else under them.
+/// falls, a quad the renderer snaps as iced its own. The groove is drawn
+/// over the marks under `QtRaster` alone, as Breeze draws it (K428), else
+/// under them.
 #[test]
 fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
     const SCALE: f32 = 1.25;
@@ -452,10 +453,8 @@ fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
         let [(drawn, mark)] = marks[..] else {
             return Err(format!("raster rule {qt}: marks {marks:?} in {:?}", quads.0).into());
         };
-        // Within a device pixel: the part painter lays the groove's sides
-        // where iced places a quad of its own under no rule.
         let groove = (quads.0.iter())
-            .position(|quad| (quad.height - look.groove).abs() < 1.0 / SCALE && quad.width > 100.0)
+            .position(|quad| quad.height == look.groove && quad.width > 100.0)
             .ok_or_else(|| format!("raster rule {qt}: no groove in {:?}", quads.0))?;
         // Breeze's groove over the marks; else the marks over the groove.
         assert_eq!(
@@ -1136,6 +1135,86 @@ fn a_held_press_released_while_disabled_or_unthemed_repeats_no_more() -> TestRes
             "{what}: the press repeated after its release"
         );
     }
+    Ok(())
+}
+
+/// A widget 10 high that captures every mouse release, as one that takes
+/// the release for itself does.
+struct TakesReleases;
+
+impl iced_core::Widget<(), Theme, iced::Renderer> for TakesReleases {
+    fn size(&self) -> Size<iced_core::Length> {
+        Size::new(iced_core::Length::Fill, iced_core::Length::Fixed(10.0))
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut iced_core::widget::Tree,
+        _renderer: &iced::Renderer,
+        limits: &iced_core::layout::Limits,
+    ) -> iced_core::layout::Node {
+        iced_core::layout::Node::new(limits.resolve(
+            iced_core::Length::Fill,
+            iced_core::Length::Fixed(10.0),
+            Size::ZERO,
+        ))
+    }
+
+    fn draw(
+        &self,
+        _tree: &iced_core::widget::Tree,
+        _renderer: &mut iced::Renderer,
+        _theme: &Theme,
+        _style: &iced_core::renderer::Style,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+    }
+
+    fn update(
+        &mut self,
+        _tree: &mut iced_core::widget::Tree,
+        event: &Event,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, ()>,
+        _viewport: &Rectangle,
+    ) {
+        if let Event::Mouse(mouse::Event::ButtonReleased(_)) = event {
+            shell.capture_event();
+        }
+    }
+}
+
+/// A release that another widget captures ends a press held on the groove
+/// too, as iced's own slider sees every release: a frame 501 ms after the
+/// press leaves the value as the press left it (kde-breeze).
+#[test]
+fn a_held_press_released_where_another_widget_captures_repeats_no_more() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let into = Rc::clone(&seen);
+    let ours: Ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+        .id(ID)
+        .page_step(10.0_f32);
+    let page: El<'static> = iced_widget::column![Element::new(TakesReleases), framed(ours)].into();
+    let mut window = Window::new(page, Size::new(260.0, 100.0))?;
+    let b = (Layout::new(&window.node).children().nth(1))
+        .and_then(|framed| framed.children().next())
+        .map(|slider| slider.bounds())
+        .ok_or("no slider")?;
+    let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+    let _ = window.event(button(Left, true), at);
+    let start = Instant::now();
+    assert_eq!(seen.get(), 60.0, "the press's own page step");
+    let released = window.event(button(Left, false), at);
+    assert!(released.captured, "the release taken by the widget above");
+    let _ = window.frame(start + Duration::from_millis(501), at);
+    assert_eq!(seen.get(), 60.0, "the press repeated after its release");
     Ok(())
 }
 

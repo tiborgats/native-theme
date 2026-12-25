@@ -798,15 +798,27 @@ fn grown(bounds: Rectangle, [top, right, bottom, left]: [f32; 4]) -> Rectangle {
     }
 }
 
-/// A quad of `bounds` with `border`, not snapped, so it lies where the
-/// shadows were computed.
+/// A quad of `bounds` with `border`, snapped as iced snaps its own
+/// ([`snapped_as_iced`]).
 fn quad(bounds: Rectangle, border: Border) -> Quad {
     Quad {
         bounds,
         border,
-        snap: false,
+        snap: snapped_as_iced(),
         ..Quad::default()
     }
+}
+
+/// Whether the renderer is told to snap a part's quad: where the theme
+/// states no `layout.raster_rule`, as iced snaps its own
+/// (`Quad::default().snap`, its `crisp` feature, on in iced 0.14's default
+/// features; iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl`,
+/// `solid_vs_main`, at the window's real scale), the toolkit's own
+/// behaviour; under `QtRaster` not, so that the part lies on the cells
+/// laid for Qt's raster and where the shadows were computed
+/// ([`crate::scale::on_pixels`]).
+pub(crate) fn snapped_as_iced() -> bool {
+    !crate::scale::qt_raster() && Quad::default().snap
 }
 
 /// Draws `look` on `bounds`, each side of it on the physical pixels

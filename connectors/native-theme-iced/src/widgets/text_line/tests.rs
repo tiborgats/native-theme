@@ -368,9 +368,9 @@ fn a_gap_parts_lines_alone() -> TestResult {
 
 /// A renderer that draws nothing and keeps where each paragraph is drawn,
 /// its width as iced laid it and its advance and natural width as Qt gives
-/// them, and the bounds of each svg.
+/// them, the bounds of each svg, and each quad.
 #[derive(Default)]
-struct Pens(Vec<Pen>, Vec<Rectangle>);
+pub(crate) struct Pens(Vec<Pen>, Vec<Rectangle>, pub(crate) Vec<renderer::Quad>);
 
 /// Where a paragraph is drawn, its width as iced laid it, its advance as Qt
 /// gives it and its natural width at the scale drawn.
@@ -385,7 +385,9 @@ impl iced_core::Renderer for Pens {
 
     fn end_transformation(&mut self) {}
 
-    fn fill_quad(&mut self, _: renderer::Quad, _: impl Into<iced_core::Background>) {}
+    fn fill_quad(&mut self, quad: renderer::Quad, _: impl Into<iced_core::Background>) {
+        self.2.push(quad);
+    }
 
     fn reset(&mut self, _: Rectangle) {}
 

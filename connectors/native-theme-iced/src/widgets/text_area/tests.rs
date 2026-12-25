@@ -521,7 +521,7 @@ fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResul
 /// direction joined by a space) and 31 to 33. Wrapped here 160 wide, on
 /// two lines: 120 wide (and 200) cosmic-text lays a line of the area past
 /// its text box, where the caret is cut away. A caret after the space a
-/// line wraps at stands at the line's end, as Qt's at K1031's position 30.
+/// line wraps at stands on the next line (K1093, the test after this).
 #[test]
 fn a_flag_points_as_k1031_reads_on_one_line_and_wrapped() -> TestResult {
     let r = kde();
@@ -589,54 +589,193 @@ fn a_flag_points_as_k1031_reads_on_one_line_and_wrapped() -> TestResult {
     Ok(())
 }
 
-/// The caret after the space a line wraps at stands at the upper line's
-/// end, past that space, as Qt's at K1031's position 30 (x 112, the end of
-/// line 2): K1031's first paragraph 160 wide, the caret after the wrapped
-/// space a space's advance, the one between "abcd" and "efgh" (positions 4
-/// and 5), right of the caret before it, within a device pixel.
+/// Where the caret after a wrapped space stands at a break of K1093.
+#[derive(Clone, Copy, Debug)]
+enum AtBreak {
+    /// The space takes the next word's direction: at the start of that
+    /// word's run, a left-to-right run's left end, a right-to-left one's
+    /// right end.
+    RunStart,
+    /// A left-to-right paragraph, the next word right to left: at the
+    /// line's full width.
+    FullWidth,
+    /// A right-to-left paragraph, the next word left to right: at the
+    /// line's right text end.
+    RightEnd,
+}
+
+/// The caret after the space a line wraps at, K1093 and K1094's 12
+/// breaks: Q49's six paragraphs (K1031's two first), each laid at the
+/// narrowest width that wraps a line at position 15, and at 30, with every
+/// line inside the width. At each break p the caret stands on the next
+/// line, where the caret at p + 1 stands and not where p - 1's does; at the
+/// start of the next word's run where the space takes that word's
+/// direction; its flag K1031's rule (left-to-right paragraphs: Hebrew |
+/// Hebrew left, Latin | Hebrew and Hebrew | Latin right; right-to-left
+/// ones: Latin | Latin right, the others left; the wholly Hebrew paragraph
+/// flagged too). The four breaks where the space takes the paragraph's
+/// direction and the next word goes against it (K1093's line's full width
+/// and right text end) cosmic-text wraps at none of, at any width from 60
+/// to 400 with every line inside it.
 #[test]
-fn a_caret_after_a_wrapped_space_stands_past_it_as_k1031_reads() -> TestResult {
+fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads() -> TestResult {
+    use AtBreak::{FullWidth, RightEnd, RunStart};
+    use iced_core::text::{Paragraph as _, Renderer as _};
+    use iced_widget::graphics::text::Paragraph as Laid;
     let r = kde();
-    let text = "abcd efgh אבגד הוזח ijkl mnop שלום qrst";
-    let columns: Vec<usize> = (text.char_indices().map(|(at, _)| at))
-        .chain([text.len()])
-        .collect();
-    let mut shown = Vec::new();
-    for &column in &columns {
-        let mut content = Content::with_text(text);
-        content.move_to(text_editor::Cursor {
-            position: Position { line: 0, column },
-            selection: None,
-        });
-        let mut window = Window::new(
-            area(&r, &content).map_err(|e| format!("{e:?}"))?,
-            Size::new(160.0, SIZE.height),
-        )?;
-        window.focus(ID);
-        let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
-        let ((stem, top), _) = caret_shown_at(&mut window, changed + Duration::from_millis(1250))
-            .map_err(|e| format!("column {column}: {e}"))?;
-        shown.push((stem, top));
+    let (a, b, c) = ("אבגד", "הוזח", "שלום");
+    let paragraphs = [
+        (
+            format!("abcd efgh {a} {b} ijkl mnop {c} qrst"),
+            [(RunStart, true), (FullWidth, false)],
+        ),
+        (
+            format!("{a} {b} abcd efgh {c} {a} ijkl {b}"),
+            [(RunStart, false), (RightEnd, true)],
+        ),
+        (
+            format!("abcd {a} {b} {c} {a} {b} {c}"),
+            [(RunStart, true), (RunStart, true)],
+        ),
+        (
+            format!("{a} {b} {c} {a} {b} {c} {a}"),
+            [(RunStart, true), (RunStart, true)],
+        ),
+        (
+            format!("abcd efgh ijkl {a} mnop {b} qrst"),
+            [(FullWidth, false), (RunStart, false)],
+        ),
+        (
+            format!("{a} {b} {c} abcd {a} efgh {b}"),
+            [(RightEnd, true), (RunStart, true)],
+        ),
+    ];
+    let right = vec![(1, 1), (2, 2), (1, 3)];
+    let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
+    // The window's width round the text box.
+    let probe = Content::with_text("");
+    let window = Window::new(area(&r, &probe).map_err(|e| format!("{e:?}"))?, SIZE)?;
+    let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+    let (round, font) = (SIZE.width - text_box.width, window.renderer.default_font());
+    let (mut breaks, mut unreproduced) = (0, Vec::new());
+    for (text, wanted) in &paragraphs {
+        let byte = |position: usize| text.char_indices().nth(position).map(|(at, _)| at);
+        let lay = |width: f32| {
+            Laid::with_text(text::Text {
+                content: text.as_str(),
+                bounds: Size::new(width, f32::INFINITY),
+                size: Pixels(14.0),
+                line_height: text::LineHeight::default(),
+                font,
+                align_x: text::Alignment::Default,
+                align_y: alignment::Vertical::Top,
+                shaping: text::Shaping::Advanced,
+                wrapping: text::Wrapping::default(),
+            })
+        };
+        let starts = |laid: &Laid| -> Vec<usize> {
+            (laid.buffer().layout_runs())
+                .filter_map(|run| run.glyphs.iter().map(|glyph| glyph.start).min())
+                .collect()
+        };
+        for (position, (at, flag_left)) in [15, 30].into_iter().zip(*wanted) {
+            let (Some(column), Some(next), Some(space)) =
+                (byte(position), byte(position + 1), byte(position - 1))
+            else {
+                return Err("no break".into());
+            };
+            // The narrowest width that wraps a line at the break with every
+            // line inside it (narrower, cosmic-text may lay a line past the
+            // width, its glyphs out of order).
+            let fits = |width: f32| {
+                let laid = lay(width);
+                starts(&laid).iter().skip(1).any(|&s| s == column)
+                    && laid.buffer().layout_runs().all(|run| run.line_w <= width)
+            };
+            let Some(width) = (60..400)
+                .map(|width| width as f32)
+                .find(|&width| fits(width))
+            else {
+                unreproduced.push((text.clone(), position));
+                continue;
+            };
+            let laid = lay(width);
+            let runs: Vec<_> = laid.buffer().layout_runs().collect();
+            let run = (runs.iter())
+                .find(|run| run.glyphs.iter().map(|glyph| glyph.start).min() == Some(column))
+                .ok_or("no line")?;
+            let start = (run.glyphs.iter())
+                .find(|glyph| glyph.start == column)
+                .ok_or("no glyph at the break")?;
+            let x = match at {
+                RunStart if start.level.is_rtl() => start.x + start.w,
+                RunStart => start.x,
+                FullWidth => width,
+                RightEnd => (run.glyphs.iter())
+                    .map(|glyph| glyph.x + glyph.w)
+                    .fold(0.0, f32::max),
+            };
+            let mut shown = Vec::new();
+            for at in [column, next, space] {
+                let mut content = Content::with_text(text);
+                content.move_to(text_editor::Cursor {
+                    position: Position {
+                        line: 0,
+                        column: at,
+                    },
+                    selection: None,
+                });
+                let mut window = Window::new(
+                    area(&r, &content).map_err(|e| format!("{e:?}"))?,
+                    Size::new(width + round, SIZE.height),
+                )?;
+                window.focus(ID);
+                let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+                let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+                let caret = caret_shown_at(&mut window, changed + Duration::from_millis(1250))
+                    .map_err(|e| format!("{text:?} byte {at}, {width} wide: {e}"))?;
+                shown.push((caret, text_box.x));
+            }
+            let [
+                (((stem, top), rest), box_x),
+                (((_, next_top), _), _),
+                (((_, space_top), _), _),
+            ] = shown.as_slice()
+            else {
+                return Err("three carets".into());
+            };
+            // Within the pixel a blended top row may add, on the next line
+            // and not on the line the space ends.
+            assert!(
+                (top - next_top).abs() <= 1 && (top - space_top).abs() > 1,
+                "{text:?} position {position}: at {top}, p + 1 at {next_top}, p - 1 at {space_top}"
+            );
+            assert_eq!(
+                *stem,
+                (box_x + x).floor() as i32,
+                "{text:?} position {position}: {at:?} at {x} of {width}"
+            );
+            // The flag's rows from its own first: on a line whose top is
+            // not on a whole pixel the stem's blended top row lies above
+            // the flag's rounded one.
+            let first = rest.iter().map(|&(_, y)| y).min().ok_or("no flag")?;
+            let flag: Vec<(i32, i32)> = rest.iter().map(|&(x, y)| (x, y - first + 1)).collect();
+            let want = if flag_left { &left } else { &right };
+            assert_eq!(&flag, want, "{text:?} position {position}: the flag");
+            breaks += 1;
+        }
     }
-    let first_top = shown.first().ok_or("no position")?.1;
-    let below = (shown.iter().position(|&(_, top)| top > first_top)).ok_or("not wrapped")?;
-    let wrapped = below - 1;
-    let space = text.chars().nth(wrapped - 1);
-    assert_eq!(space, Some(' '), "the line wraps at a space");
-    let stem = |position: usize| shown.get(position).map(|&(stem, _)| stem);
-    let advance = stem(5).zip(stem(4)).map(|(after, before)| after - before);
-    let past = stem(wrapped)
-        .zip(stem(wrapped - 1))
-        .map(|(after, before)| after - before);
-    let (Some(advance), Some(past)) = (advance, past) else {
-        return Err("a caret not shown".into());
-    };
-    assert!(advance > 0, "a space's advance: {advance}");
-    assert!(
-        (past - advance).abs() <= 1,
-        "the caret after the wrapped space {past} px past the one before it, a space {advance}"
+    assert_eq!(breaks, 8, "K1093's breaks iced lays");
+    let unwrapped: Vec<(String, usize)> = vec![
+        (paragraphs[0].0.clone(), 30),
+        (paragraphs[1].0.clone(), 30),
+        (paragraphs[4].0.clone(), 15),
+        (paragraphs[5].0.clone(), 15),
+    ];
+    assert_eq!(
+        unreproduced, unwrapped,
+        "the breaks cosmic-text never wraps at"
     );
-    assert_eq!(shown.get(wrapped).map(|&(_, top)| top), Some(first_top));
     Ok(())
 }
 

@@ -2565,7 +2565,9 @@ where
 /// `bar`, a menu bar, with the rest of its part `part` that `iced_aw`'s
 /// bar, which draws the fill alone, leaves out: its stroke on each side it
 /// states (adwaita's line along the bottom, GN-48), drawn inside the bar
-/// and over its fill ([`crate::paint::part_over`]).
+/// and over its fill ([`crate::paint::part_over`]). Its shadows are left
+/// out, as before: drawn over the bar, an inner one would lie over the
+/// titles (no preset states one on `menu_bar.bar`).
 ///
 /// # Errors
 ///
@@ -2581,7 +2583,10 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     part.fill = native_theme::Paint::None;
-    part.stated = part.stated.difference(PartStated::FILL);
+    part.shadows = None;
+    part.stated = (part.stated)
+        .difference(PartStated::FILL)
+        .difference(PartStated::SHADOWS);
     crate::paint::part_over(&part, home, bar)
 }
 

@@ -585,6 +585,9 @@ struct Tagged<'a> {
     /// lays one: the rectangle is recorded as the frame, the box less the
     /// margin, the list's "a control's is its frame" ([`Tagged::framed`]).
     margin: Option<Padding>,
+    /// Whether the element holds the window, the root: itself unrecorded,
+    /// its parts recorded after the window ([`Tagged::holding_window`]).
+    holds_window: bool,
 }
 
 /// The box a measured text part sits in, found from the element's layout.
@@ -666,10 +669,21 @@ fn tagged<'a>(id: &'static str, content: impl Into<Element<'a, Message>>) -> Tag
         loose: false,
         within: None,
         margin: None,
+        holds_window: false,
     }
 }
 
 impl<'a> Tagged<'a> {
+    /// An element that holds the window, the root, in its content (the
+    /// dialog of roles, whose base is the window, K66): its parts are
+    /// recorded after its content is drawn or operated on, so after the
+    /// window starts the frame's record, and itself, the window's whole
+    /// area, not.
+    fn holding_window(mut self) -> Self {
+        self.holds_window = true;
+        self
+    }
+
     /// A text part of the element, `id`: `text` as iced shapes it, in the
     /// box `origin` finds ([`MeasuredText::placed`]).
     fn text_part(
@@ -746,7 +760,9 @@ impl<'a> Tagged<'a> {
             }),
             None => bounds,
         };
-        record_rect(rects, self.id, shown);
+        if !self.holds_window {
+            record_rect(rects, self.id, shown);
+        }
         for (id, rect) in &self.parts {
             if let Some(bounds) = rect(layout) {
                 record_rect(rects, id, bounds);
@@ -978,10 +994,15 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for Tagged<'_> {
                 DRAWN.set(frame);
             }
         }
-        record_drawing(|drawing| self.record(layout, drawing));
+        if !self.holds_window {
+            record_drawing(|drawing| self.record(layout, drawing));
+        }
         self.content
             .as_widget()
             .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        if self.holds_window {
+            record_drawing(|drawing| self.record(layout, drawing));
+        }
     }
 
     /// Every operation goes through the whole tree, whether a widget is in
@@ -998,10 +1019,15 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for Tagged<'_> {
         if self.root {
             record_survey(BTreeMap::clear);
         }
-        record_survey(|surveyed| self.record(layout, surveyed));
+        if !self.holds_window {
+            record_survey(|surveyed| self.record(layout, surveyed));
+        }
         self.content
             .as_widget_mut()
             .operate(tree, layout, renderer, operation);
+        if self.holds_window {
+            record_survey(|surveyed| self.record(layout, surveyed));
+        }
     }
 
     fn update(
@@ -20984,11 +21010,15 @@ const ROLE_DIALOG_BUTTONS: [(native_theme::DialogButtonRole, &str); 4] = [
 /// (`widgets::Dialog::buttons`: in the order `dialog.button_places`
 /// gives, at the end `dialog.button_align` names, `dialog.button_gap`
 /// apart, the default button as `dialog.default_button` states it, OK
-/// where it states none), closed by its close button and Escape, over a
-/// space the window's size stacked over the window. Where the connector
-/// maps no dialog for the theme, a line naming why over the window, which
-/// a click closes (no button: the theme that maps no dialog may map no
-/// button either).
+/// where it states none), closed by its close button and Escape, the
+/// window its base, which takes no key while it is open. Where the
+/// connector maps no dialog for the theme (tried over a space first, so
+/// that the window is not lost), a line naming why stacked over the window,
+/// which a click closes (no button: the theme that maps no dialog may map
+/// no button either). Its body is dumped as gpui's
+/// `overlays-role-dialog-content`, its buttons as gpui's
+/// `native-dialog-button-<index>`, the index the application's
+/// ([`ROLE_DIALOG_BUTTON_IDS`]).
 fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a, Message> {
     use native_theme_iced::widgets::{Dialog, DialogButton};
     let r = state.shown();
@@ -20999,18 +21029,18 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
                 .default_where_unstated(role == native_theme::DialogButtonRole::Accept)
         })
         .collect();
-    let body = text("A row of four roles, in the order and at the end the theme states.").body(r);
-    // The dialog over a space as large as the window, stacked over it, so
-    // that the window stays where the theme maps no dialog.
-    let over = space().width(Fill).height(Fill);
-    let dialog: Element<'a, Message> = match Dialog::new(r, over, body)
-        .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed))
-    {
-        Ok(dialog) => dialog
-            .title("Dialog")
-            .on_dismiss(Message::CloseRoleDialog)
-            .into(),
-        Err(unmapped) => opaque(
+    let body = || {
+        tagged(
+            "overlays-role-dialog-content",
+            text("A row of four roles, in the order and at the end the theme states.").body(r),
+        )
+    };
+    let made = |base: Element<'a, Message>| {
+        Dialog::new(r, base, body())
+            .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed))
+    };
+    if let Err(unmapped) = made(space().width(Fill).height(Fill).into()) {
+        let line = opaque(
             mouse_area(
                 text(format!(
                     "The dialog is not drawn: {unmapped}. A click closes this line."
@@ -21018,9 +21048,55 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
                 .body(r),
             )
             .on_press(Message::CloseRoleDialog),
-        ),
-    };
-    stack![window, dialog].into()
+        );
+        return stack![window, line].into();
+    }
+    match made(window) {
+        Ok(dialog) => {
+            let dialog = dialog.title("Dialog").on_dismiss(Message::CloseRoleDialog);
+            role_dialog_buttons_tagged(r, dialog.into())
+        }
+        Err(unmapped) => text(format!("The dialog is not drawn: {unmapped}"))
+            .body(r)
+            .into(),
+    }
+}
+
+/// The dump names of the dialog of roles' buttons, gpui's
+/// (`native-dialog-button-<index>`), by the application's index into
+/// [`ROLE_DIALOG_BUTTONS`].
+const ROLE_DIALOG_BUTTON_IDS: [&str; 4] = [
+    "native-dialog-button-0",
+    "native-dialog-button-1",
+    "native-dialog-button-2",
+    "native-dialog-button-3",
+];
+
+/// `dialog`, the connector's `widgets::Dialog` of [`ROLE_DIALOG_BUTTONS`]
+/// under `r`, its buttons recorded by [`ROLE_DIALOG_BUTTON_IDS`]: the
+/// dialog's layout holds its base and its panel, the panel its body, its
+/// title, its footer and its close button, the footer its buttons from the
+/// row's leading end, in the order `dialog.button_places` gives, the
+/// application's where it places not every button (as
+/// `widgets::Dialog::buttons` lays them).
+fn role_dialog_buttons_tagged<'a>(
+    r: &native_theme::ResolvedTheme,
+    dialog: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let roles = ROLE_DIALOG_BUTTONS.map(|(role, _)| role);
+    let order = (r.dialog.button_places(&roles))
+        .map(|places| places.main)
+        .filter(|main| main.len() == roles.len())
+        .unwrap_or_else(|| (0..roles.len()).collect());
+    let mut tagged_dialog = tagged("overlays-role-dialog", dialog).holding_window();
+    for (at, index) in order.into_iter().enumerate() {
+        if let Some(&id) = ROLE_DIALOG_BUTTON_IDS.get(index) {
+            tagged_dialog = tagged_dialog.part(id, move |layout| {
+                node_at(layout, &[1, 2, at]).map(|button| button.bounds())
+            });
+        }
+    }
+    tagged_dialog.into()
 }
 
 /// The Display page's boxes on the installed 0.8.0 theme: a popover, a
@@ -21058,6 +21134,7 @@ fn boxes(state: &State) -> Element<'_, Message> {
                 || TextLine::new(next, &next.button.label(WidgetState::NONE), "Open").into(),
                 Some(Message::OpenRoleDialog),
             );
+            let open = tagged("overlays-role-dialog-trigger", open);
             row![text(name).body(next), open]
                 .spacing(gap.widget)
                 .align_y(iced::Center)
@@ -41708,12 +41785,78 @@ mod tests {
             );
             assert!((after.center_y() - row).abs() < 0.5, "one row");
         }
+        // The dump names gpui's: each button by the application's index,
+        // round its label; the body; the trigger with the dialog closed.
+        let laid = recording(|| {
+            let mut ui = interface(&state);
+            let _ = texts(&mut ui);
+            surveyed_layout()
+        });
+        for (index, label) in boxes.iter().enumerate() {
+            let id = ROLE_DIALOG_BUTTON_IDS.get(index).ok_or("no id")?;
+            let button = laid.get(id).ok_or(format!("{id} is not dumped"))?;
+            assert!(
+                button.contains(label.center()) && button.width >= label.width,
+                "{id}: {button:?} round {label:?}"
+            );
+        }
+        assert!(
+            laid.contains_key("overlays-role-dialog-content"),
+            "no content"
+        );
+        assert!(
+            !laid.contains_key("overlays-role-dialog"),
+            "the holder dumped"
+        );
+        state.role_dialog = false;
+        state.active_tab = Tab::Display;
+        let closed = recording(|| {
+            let mut ui = interface(&state);
+            let _ = texts(&mut ui);
+            surveyed_layout()
+        });
+        assert!(
+            closed.contains_key("overlays-role-dialog-trigger"),
+            "no trigger"
+        );
         for (index, closes) in [(0, false), (1, true), (2, false), (3, true)] {
             state.role_dialog = true;
             let _ = update(&mut state, Message::RoleDialogPressed(index));
             assert_eq!(!state.role_dialog, closes, "button {index}");
         }
         Ok(())
+    }
+
+    /// Review 55, SHOULD 2: while the dialog of roles is open the window
+    /// under it, its base, takes no key: the Inputs page's text input,
+    /// given the focus by an operation, gets no letter typed, where with the
+    /// dialog closed the same steps type into it.
+    #[test]
+    fn the_role_dialog_holds_the_windows_keys() {
+        for open in [false, true] {
+            let mut state = page_state("kde-breeze", Tab::Inputs);
+            state.role_dialog = open;
+            let mut renderer = headless();
+            let mut ui = operable(&state, Default::default(), &mut renderer);
+            let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+            run_task(
+                &mut ui,
+                &renderer,
+                iced::widget::operation::focus(TEXT_INPUT_ID),
+            );
+            let events: Vec<iced::Event> = iced_test::simulator::typewrite("q").collect();
+            let mut messages = Vec::new();
+            let _ = ui.update(
+                &events,
+                iced::mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut iced::advanced::clipboard::Null,
+                &mut messages,
+            );
+            let typed =
+                (messages.iter()).any(|message| matches!(message, Message::TextInputChanged(_)));
+            assert_eq!(typed, !open, "the dialog open: {open}, {messages:?}");
+        }
     }
 
     /// The Basic page under `state`, drawn at the window's width and tall
