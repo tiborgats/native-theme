@@ -1448,6 +1448,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
   (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
   width.
+- **A struck-out text's line:** gpui draws a strike-through at its own
+  place in the line, worked out from the line's height and the font's ascent
+  (gpui 0.3.0 `text_system/line.rs`, the strikethrough's origin in
+  `paint`), the caller giving only its thickness and colour, so KDE's place,
+  `strikeOutPos` a third of the ascent above the baseline (kde-more.md
+  K1006), is not laid where gpui-base's Markdown strikes a text out.
 - **A password field's mask:** gpui-base draws each character of a masked
   `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.0.0 `input/mod.rs`,
   crate-private), so `input.password_mask` (kde-breeze's "●" U+25CF, K823)
