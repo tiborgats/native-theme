@@ -864,7 +864,7 @@ where
     /// iced's area, its selection the background window's while the window
     /// is in the background; then, while the blink shows it, the caret,
     /// `caret.width` wide in `colors.caret`, where iced reported it, or in a
-    /// line of both directions where [`Self::flag`] stands it, flagged.
+    /// line of both directions where Qt stands it, flagged (K808).
     fn draw(
         &self,
         tree: &Tree,
