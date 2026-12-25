@@ -713,6 +713,11 @@ pub(crate) struct Showcase {
     pub(crate) icon_theme_name: String,
     /// Parsed `IconSet` for the current selection (`None` for "gpui-builtin").
     pub(crate) icon_set_enum: Option<IconSet>,
+    /// The window's icon in the title bar where the installed theme places
+    /// one (`native_theme_gpui::icons::window_icon`): the showcase has no
+    /// icon of its own, so the rule's for a window with none, in the chosen
+    /// set; loaded again with the icons (`reload_icons`).
+    pub(crate) window_icon: Option<native_theme_gpui::icons::WindowIcon>,
     pub(crate) loaded_icons: Vec<(IconRole, Option<IconData>, IconSource)>,
     pub(crate) gpui_icons: Vec<IconEntry>,
     /// Cached ImageSource per native icon (same indexing as loaded_icons).
@@ -1402,6 +1407,12 @@ impl Showcase {
             .icon_set_choice
             .effective_icon_set(self.current_icon_set);
         let theme = self.freedesktop_theme().map(str::to_string);
+        // Before the early return below: the place and size are the theme's,
+        // which may change while the set and its icon theme stay.
+        self.window_icon = self.icon_set_enum.and_then(|set| {
+            let r = cx.native_theme()?.resolved(cx)?;
+            native_theme_gpui::icons::WindowIcon::fallback(r, set, theme.as_deref())
+        });
         let fg_color = icon_tint(cx.native_theme().is_some(), &self.original_font);
         let colors = cx
             .native_theme()
@@ -2344,6 +2355,7 @@ impl Showcase {
             icon_theme_select,
             icon_theme_name: String::new(),
             icon_set_enum: None,
+            window_icon: None,
             loaded_icons: Vec::new(),
             gpui_icons: Vec::new(),
             loaded_icon_sources: Vec::new(),
@@ -3229,13 +3241,12 @@ impl Render for Showcase {
             .child(
                 v_flex()
                     .size_full()
-                    .children(chrome::window_top(
+                    .children(chrome::window_top_and_tools(
                         self,
                         self.frame(window),
                         window.is_window_active(),
                         cx,
                     ))
-                    .child(chrome::toolbar(self, cx))
                     .child(
                         h_flex()
                             .w_full()

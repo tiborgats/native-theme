@@ -2534,16 +2534,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       colours all differ, with a monochrome window icon: which colour the ink takes; then `caption_icon(WindowIcon)`
       states it for a monochrome icon, from the row; the real session's run, whether a press on the icon opens the
       window menu, at 2; then the reader's kwinrc keys; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
-      `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
-      and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
-      `foot_row` with the menu bar's and the top tool bars' logical heights, the block's `fill` on rows 0 to F
-      after the top bars' fills and the bottom side's line on row F, on rule R's device rows (K721), before the
-      content below; the content draws no second fill over row F; a tool bar outside the window's top area (a page
-      sample, at the bottom, at a side) shows no line under kde-breeze (K951); under `None` nothing changes.
-      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: the four
-      cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone at 2 (rows 59 and 60
-      the line, 61 the block); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The egui connector draws the window's tools area (core round 68): as the gpui entry
       `[error 0.8.3] (KDE K950)` says, at the menu-bar and tool-bar `TopBottomPanel`s and the central panel's
       fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
@@ -2553,16 +2543,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
       M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
-      `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
-      `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback
-      (`wayland`, under the freedesktop icon set alone), as that end's first item, in the box of
-      `caption_button(WindowIcon, _)` at its margin, `geometry::title_bar` stating the leading padding 0 under the
-      rule, the icon fitted by the rule; the crate offers the icon element and the showcase passes its icon in
-      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. Crate: gpui;
-      size M; checked: the work folder's `prep/datums-decision.md` §14.7, K915, K952, K953; test: the Layout
-      sample under kde-breeze at 1 shows a 24 box at (6, 6), and a 16 px icon at (10, 10) to (25, 25); release in
-      the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
       `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
       verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read

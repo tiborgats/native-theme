@@ -3388,6 +3388,46 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-25, measured (probe Q42, K954, K955; core round 67):* a key held past the shown half and
       released before its repeat blinks from its press, hidden one shown half after it (490 to 623 ms at a flash
       time of 1000), and its release starts the blink again; built in the gpui connector (3d25f23c9).
+- [x] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
+      `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
+      and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
+      `foot_row` with the menu bar's and the top tool bars' logical heights, the block's `fill` on rows 0 to F
+      after the top bars' fills and the bottom side's line on row F, on rule R's device rows (K721), before the
+      content below; the content draws no second fill over row F; a tool bar outside the window's top area (a page
+      sample, at the bottom, at a side) shows no line under kde-breeze (K951); under `None` nothing changes.
+      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: the four
+      cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone at 2 (rows 59 and 60
+      the line, 61 the block); release in the sorting: 0.8.3.
+  *Closed 2026-12-25, fixed (gpui round 29):* `chrome::tools_area` lays the menu-bar row and the toolbar on the
+      window's tools area where `window.tools_area_placement` is `QtMainWindow`: the block in `tools_area`'s fill
+      over logical rows 0 to F under the bars, F being `foot_row` of the two bars' laid heights, and the bottom
+      side's line on row F over them, on K721's rule R device rows; with neither bar the line on row 0; under a
+      client-side TitleBar the TitleBar stands above it, and a page's toolbar sample draws no line (kde-breeze's
+      `toolbar.bar` states none since core round 68). Under `None` the bars alone, as before. Test
+      `the_tools_area_draws_its_line_on_the_foot_row` (rows 30, 41, 71 and 0 at 1, rows 59 and 60 the line and 61
+      the block at 2, adwaita none), seen failing with rule R broken.
+- [x] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
+      `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
+      `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback
+      (`wayland`, under the freedesktop icon set alone), as that end's first item, in the box of
+      `caption_button(WindowIcon, _)` at its margin, `geometry::title_bar` stating the leading padding 0 under the
+      rule, the icon fitted by the rule; the crate offers the icon element and the showcase passes its icon in
+      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. Crate: gpui;
+      size M; checked: the work folder's `prep/datums-decision.md` §14.7, K915, K952, K953; test: the Layout
+      sample under kde-breeze at 1 shows a 24 box at (6, 6), and a 16 px icon at (10, 10) to (25, 25); release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-25, fixed (gpui round 29):* `icons::window_icon` gives the icon element for `TitleBar`'s leading
+      end where `window_icon_rule` is `KWinDecoration` and `caption_layout.leading` starts with `WindowIcon`: the
+      `caption_button(WindowIcon)` box at its margin, an icon of pixels smaller than the box at its own size and
+      centred, any other at `caption_icon(WindowIcon).size`; `icons::WindowIcon::new` converts an application's
+      icon once, `WindowIcon::fallback` loads `wayland` under the freedesktop set alone; `geometry::title_bar`
+      states the leading padding 0 under the rule. The showcase, which has no icon of its own, passes the fallback
+      in `demo::title_bar` and `title_bar_sample`. Under `None` gpui-component's bar, no icon. Test
+      `the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it` (kde-breeze: the box at (6, 6), 24 x
+      24, a 16 px icon at (10, 10) 16 x 16, a 64 px one at the box; adwaita none), seen failing with the padding
+      kept. Not built: an icon at the trailing end (no preset states one, its margin is measured from the leading
+      corner only), right to left (not measured); the icon comes after gpui-component's start window controls
+      where the desktop's button layout puts any at the left.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 

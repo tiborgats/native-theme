@@ -590,7 +590,7 @@ pub(crate) fn status_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::title_bar`].
 pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::coloured_text(
-        StyleRefinement::default(),
+        crate::icons::title_bar_lead(r),
         &font(&r.window.title(normal_window()), "window.title(normal)")?,
         line_height(r),
     ))

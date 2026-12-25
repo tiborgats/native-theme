@@ -1654,6 +1654,61 @@ fn the_title_bar_sample_is_drawn_and_leaves_the_window_alone(cx: &mut TestAppCon
     );
 }
 
+/// §14.7 (core round 68, K952): under kde-breeze's `window_icon_rule`
+/// `KWinDecoration` the Layout page's TitleBar sample shows the window's
+/// icon in a 24 box at (6, 6) of the bar, a 16 px icon at its own size,
+/// centred, on (10, 10) to (25, 25), and a 64 px one scaled to the box.
+/// Under adwaita, which states no rule, no icon.
+#[gpui::test]
+fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // The box's and the image's place in the bar: x, y, width, height.
+    type Placed = (f32, f32, f32, f32);
+    let place = |cx: &mut VisualTestContext, preset: &str, pixels: u32| -> Option<[Placed; 2]> {
+        cx.update(|window, cx| {
+            showcase.update(cx, |this, cx| {
+                this.apply_theme_by_name(preset, window, cx);
+                let side = usize::try_from(pixels).unwrap_or_default();
+                let data = native_theme::icons::IconData::rgba(
+                    pixels,
+                    pixels,
+                    [0x20, 0x40, 0x60, 0xff].repeat(side * side),
+                );
+                this.window_icon = data
+                    .zip(cx.native_theme().and_then(|n| n.resolved(cx)))
+                    .and_then(|(data, r)| native_theme_gpui::icons::WindowIcon::new(r, &data));
+                this.show_page(Page::Layout, cx);
+            });
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let bar = bounds_of(cx, LAYOUT_TITLE_BAR);
+        let at = |b: Bounds<Pixels>| {
+            (
+                f32::from(b.origin.x - bar.origin.x),
+                f32::from(b.origin.y - bar.origin.y),
+                f32::from(b.size.width),
+                f32::from(b.size.height),
+            )
+        };
+        let frame = cx.debug_bounds("native-window-icon")?;
+        let image = cx.debug_bounds("native-window-icon-image")?;
+        Some([at(frame), at(image)])
+    };
+    assert_eq!(
+        place(&mut cx, "kde-breeze", 16),
+        Some([(6., 6., 24., 24.), (10., 10., 16., 16.)]),
+        "the 24 box at (6, 6), a 16 px icon not scaled up"
+    );
+    assert_eq!(
+        place(&mut cx, "kde-breeze", 64),
+        Some([(6., 6., 24., 24.), (6., 6., 24., 24.)]),
+        "a 64 px icon, scaled to the box"
+    );
+    let none = place(&mut cx, "adwaita", 16);
+    assert!(none.is_none(), "adwaita places no icon: {none:?}");
+}
+
 /// A fill a theme states as layers that are all gradients, which gpui
 /// cannot paint, is named in Widget Info at its home, in a "fill" line
 /// saying the widget is gpui-component's own there
@@ -18303,6 +18358,115 @@ fn layout_metric(
 /// Install `r` as the 0.8.0 theme, as an application that changed the
 /// resolved theme would (`native_theme_gpui::apply`), and draw the
 /// frame it produced. A theme that does not install fails the test.
+/// `chrome::tools_area` over a menu bar and a tool bar of the heights
+/// given, each none where `None`.
+struct ToolsSample(Option<f32>, Option<f32>);
+
+impl gpui::Render for ToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let bar =
+            |height: Option<f32>| height.map(|h| gpui::div().w_full().h(px(h)).into_any_element());
+        gpui::div()
+            .size_full()
+            .child(crate::chrome::tools_area(bar(self.0), bar(self.1), cx))
+    }
+}
+
+/// The tools area's block fill and line colour `r` states, where it
+/// states both as solid colours.
+fn tools_area_colours(r: &native_theme::ResolvedTheme) -> Option<(gpui::Hsla, gpui::Hsla)> {
+    let part = r.window.tools_area(native_theme::WindowState::default());
+    let block = match part.fill {
+        native_theme::Paint::Solid(c) => native_theme_gpui::to_hsla(c),
+        _ => return None,
+    };
+    let line = match &part.stroke {
+        native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+            native_theme::Paint::Solid(c) => native_theme_gpui::to_hsla(c),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((block, line))
+}
+
+/// §14.4 (core round 68, K950, K951): under kde-breeze's
+/// `tools_area_placement` `QtMainWindow` the window's tools area draws one
+/// line across the window, in `tools_area`'s bottom side, on row F: 30
+/// with a menu bar 30 high alone, 41 with a tool bar 42 high alone, 71 with
+/// both, 0 with neither; the block in its fill from row 0 to F. At scale 2
+/// with the menu bar alone the line covers device rows 59 and 60 and the
+/// block reaches 61 (rule R). Under adwaita, which states no placement, no
+/// line and no block.
+#[gpui::test]
+fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
+    let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    assert!(kde.window.tools_area_placement.is_some(), "precondition");
+    let colours = tools_area_colours(&kde);
+    assert!(
+        colours.is_some(),
+        "kde-breeze states the block and the line"
+    );
+    let Some((block, line)) = colours else {
+        return;
+    };
+    let rows = |cx: &mut VisualTestContext, colour: gpui::Hsla| -> Vec<(f32, f32)> {
+        cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == Some(colour))
+                .map(|q| (q.bounds.top().0, q.bounds.bottom().0))
+                .collect()
+        })
+    };
+    let cases: [(Option<f32>, Option<f32>, f32, f32); 5] = [
+        (Some(30.), None, 1., 30.),
+        (None, Some(42.), 1., 41.),
+        (Some(30.), Some(42.), 1., 71.),
+        (None, None, 1., 0.),
+        (Some(30.), None, 2., 30.),
+    ];
+    for (menu, tools, scale, foot) in cases {
+        let mut app = cx.clone();
+        app.update(gpui_kit::init);
+        let (_, cx) = app.add_window_view(move |_, _| ToolsSample(menu, tools));
+        cx.simulate_scale_factor_change(scale);
+        install_next(cx, &kde);
+        let want_line = if scale == 2. {
+            (2. * foot - 1., 2. * foot + 1.)
+        } else {
+            (foot, foot + 1.)
+        };
+        assert_eq!(
+            rows(cx, line),
+            [want_line],
+            "{menu:?}, {tools:?} at {scale}: the line"
+        );
+        let blocks = rows(cx, block);
+        if menu.is_none() && tools.is_none() {
+            assert!(blocks.is_empty(), "no block with neither bar: {blocks:?}");
+        } else {
+            assert_eq!(
+                blocks,
+                [(0., scale * (foot + 1.))],
+                "{menu:?}, {tools:?} at {scale}: the block"
+            );
+        }
+    }
+    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(adwaita.window.tools_area_placement, None, "precondition");
+    let mut app = cx.clone();
+    app.update(gpui_kit::init);
+    let (_, cx) = app.add_window_view(|_, _| ToolsSample(Some(30.), Some(42.)));
+    install_next(cx, &adwaita);
+    assert!(
+        rows(cx, line).is_empty() && rows(cx, block).is_empty(),
+        "adwaita draws none"
+    );
+}
+
 fn install_next(cx: &mut VisualTestContext, r: &native_theme::ResolvedTheme) {
     let installed = cx.update(|window, cx| {
         let installed = native_theme_gpui::apply(r, cx);

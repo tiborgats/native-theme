@@ -354,7 +354,13 @@ impl Showcase {
                     title_bar_heading(std::env::consts::OS),
                 ))
                 .child(
-                    demo::title_bar_sample(ui, cx, LAYOUT_TITLE_BAR, WINDOW_TITLE)
+                    demo::title_bar_sample(
+                        ui,
+                        cx,
+                        LAYOUT_TITLE_BAR,
+                        WINDOW_TITLE,
+                        self.window_icon.as_ref(),
+                    )
                         .debug_selector(|| LAYOUT_TITLE_BAR.into()),
                 )
             })

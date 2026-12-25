@@ -343,6 +343,7 @@ pub(crate) fn title_bar(
     label: impl Into<SharedString>,
     menus: &Entity<MenuBar>,
     active: bool,
+    icon: Option<&native_theme_gpui::icons::WindowIcon>,
 ) -> Stateful<Div> {
     let label: SharedString = label.into();
     let inactive_theme = inactive(cx);
@@ -381,6 +382,8 @@ pub(crate) fn title_bar(
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
+        // The window's icon first, where the theme places one there.
+        .children(resolved(cx).and_then(|r| native_theme_gpui::icons::window_icon(r, icon)))
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
         // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` just gave the bar.
@@ -1456,6 +1459,7 @@ pub(crate) fn title_bar_sample(
     cx: &App,
     id: &'static str,
     label: impl Into<SharedString>,
+    icon: Option<&native_theme_gpui::icons::WindowIcon>,
 ) -> Div {
     let label: SharedString = label.into();
     let mut bar_info = info::title_bar_sample(cx.theme(), &label, resolved(cx));
@@ -1466,6 +1470,8 @@ pub(crate) fn title_bar_sample(
         "title_bar",
         &mut bar_info,
     )
+    // The window's icon first, as in the window's own title bar.
+    .children(resolved(cx).and_then(|r| native_theme_gpui::icons::window_icon(r, icon)))
     // Plain text, as in the window's own title bar.
     .child(label);
     div().relative().child(bar).child(

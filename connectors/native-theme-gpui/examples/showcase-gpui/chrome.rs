@@ -2,9 +2,9 @@
 
 use gpui::{
     Action, AnyElement, App, Context, Corners, Decorations, InteractiveElement as _, IntoElement,
-    Menu, MenuItem, Pixels, SharedString, Styled as _, StyledText, Window, px,
+    Menu, MenuItem, ParentElement as _, Pixels, SharedString, Styled as _, StyledText, Window, px,
 };
-use gpui_component::{ActiveTheme as _, IconName, WindowExt as _};
+use gpui_component::{ActiveTheme as _, ElementExt as _, IconName, WindowExt as _};
 use native_theme_showcase_support::status;
 
 use crate::Page;
@@ -214,12 +214,160 @@ pub(crate) fn window_top(
     }
 }
 
+/// The window's top and its toolbar: under client-side decorations the
+/// TitleBar ([`window_top`]), standing for the window manager's frame, over
+/// the toolbar on the tools area; elsewhere the menu-bar row and the
+/// toolbar on it ([`tools_area`]).
+pub(crate) fn window_top_and_tools(
+    app: &Showcase,
+    frame: Decorations,
+    active: bool,
+    cx: &App,
+) -> Vec<AnyElement> {
+    let top = window_top(app, frame, active, cx);
+    let (title, menu) = match frame {
+        Decorations::Client { .. } => (top, None),
+        Decorations::Server => (None, top),
+    };
+    let tools = toolbar(app, cx).into_any_element();
+    title
+        .into_iter()
+        .chain([tools_area(menu, Some(tools), cx)])
+        .collect()
+}
+
+/// The window's first logical row, where the tools area's line stands with
+/// neither a menu bar nor a top tool bar (`ToolsAreaPlacement::foot_row`
+/// `None`; kde-more.md K951).
+const FIRST_ROW: f32 = 0.0;
+
+/// The window's top bars, `menu` (the menu-bar row, where the window has
+/// one under the window manager's frame) over `tools` (the toolbar), on the
+/// window's tools area where the theme states `window.tools_area_placement`
+/// `QtMainWindow` (kde-breeze; kde-more.md K950, K951): the block in
+/// `tools_area`'s fill over the logical rows 0 to F, under the bars' own
+/// fills, and the line in its stroke's bottom side on row F over them, F
+/// being `ToolsAreaPlacement::foot_row` of the two bars' laid heights;
+/// above scale 1 the line on K721's rule R's device rows. Under no
+/// placement the bars alone, as before.
+pub(crate) fn tools_area(
+    menu: Option<AnyElement>,
+    tools: Option<AnyElement>,
+    cx: &App,
+) -> AnyElement {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let drawn = crate::support::value(cx, |r| {
+        let placement = r.window.tools_area_placement?;
+        let part = r.window.tools_area(native_theme::WindowState::default());
+        let fill = match part.fill {
+            native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(c)),
+            _ => None,
+        };
+        let line = match &part.stroke {
+            native_theme::Stroke::Uniform { width, color, .. } => {
+                Some((*width, native_theme_gpui::to_hsla(*color)))
+            }
+            native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+                native_theme::Paint::Solid(c) if sides.bottom.width > 0. => {
+                    Some((sides.bottom.width, native_theme_gpui::to_hsla(c)))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        Some((placement, fill, line))
+    })
+    .flatten();
+    let Some((placement, fill, line)) = drawn else {
+        return gpui::div()
+            .flex()
+            .flex_col()
+            .children(menu)
+            .children(tools)
+            .into_any_element();
+    };
+    let heights: Rc<Cell<[Option<f32>; 2]>> = Rc::default();
+    let (has_menu, has_tools) = (menu.is_some(), tools.is_some());
+    let (menu_seen, tools_seen) = (heights.clone(), heights.clone());
+    let foot = move |heights: [Option<f32>; 2]| {
+        let [menu, tools] = heights;
+        placement.foot_row(menu.filter(|_| has_menu), tools.filter(|_| has_tools))
+    };
+    let (under, over) = (heights.clone(), heights);
+    let block = gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let (Some(fill), Some(foot)) = (fill, foot(under.get())) else {
+                return;
+            };
+            let rows = gpui::size(bounds.size.width, px(foot + 1.));
+            window.paint_quad(gpui::fill(gpui::Bounds::new(bounds.origin, rows), fill));
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+    let line = gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let Some((width, color)) = line else {
+                return;
+            };
+            let row = foot(over.get()).unwrap_or(FIRST_ROW);
+            let s = window.scale_factor();
+            // K721's rule R: the device rows whose centre lies in
+            // (s (F − w/2), s (F + w/2)].
+            let first = (s * (row - width / 2.) - 0.5).floor() + 1.;
+            let last = ((s * (row + width / 2.) - 0.5).floor()).max(first);
+            let at = gpui::point(bounds.origin.x, bounds.origin.y + px(first / s));
+            let size = gpui::size(bounds.size.width, px((last - first + 1.) / s));
+            window.paint_quad(gpui::fill(gpui::Bounds::new(at, size), color));
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+    gpui::div()
+        .relative()
+        .flex()
+        .flex_col()
+        .child(block)
+        .children(menu.map(|menu| {
+            gpui::div()
+                .on_prepaint(move |b, _, _| {
+                    let [_, tools] = menu_seen.get();
+                    menu_seen.set([Some(f32::from(b.size.height)), tools]);
+                })
+                .child(menu)
+        }))
+        .children(tools.map(|tools| {
+            gpui::div()
+                .on_prepaint(move |b, _, _| {
+                    let [menu, _] = tools_seen.get();
+                    tools_seen.set([menu, Some(f32::from(b.size.height))]);
+                })
+                .child(tools)
+        }))
+        .child(line)
+        .into_any_element()
+}
+
 /// The window's title bar under client-side decorations (showcase-app spec §2.1; unstated-sizes
 /// spec §3.4; showcase-layout S8): this crate's name and version, the window's title, and the
 /// application's menus where the platform has no menu bar of its own.
 fn title_bar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
-    demo::title_bar(&app.info_ui, cx, WINDOW_TITLE, &app.menus, active)
-        .debug_selector(|| CHROME_TITLE_BAR.into())
+    demo::title_bar(
+        &app.info_ui,
+        cx,
+        WINDOW_TITLE,
+        &app.menus,
+        active,
+        app.window_icon.as_ref(),
+    )
+    .debug_selector(|| CHROME_TITLE_BAR.into())
 }
 
 /// The menu-bar row under the window manager's frame (showcase-layout S8): the

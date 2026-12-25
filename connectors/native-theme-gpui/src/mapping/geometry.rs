@@ -734,6 +734,10 @@ builders! {
     /// carried colour displaces it, and the window controls, which inherit the bar's text
     /// colour, draw their icons at rest in it too. It is worth carrying: a colour scheme is
     /// free to contrast the title with the window's own text.
+    ///
+    /// Where the theme places the window's icon first at the bar's leading end
+    /// (`window.window_icon_rule`, [`crate::icons::window_icon`]), the leading padding
+    /// is none: the icon's box stands at its own margin from the bar's corner.
     title_bar -> StyleRefinement;
     /// A toolbar row (docs/platform-facts.md §2.13), the application's own or
     /// gpui-component's `Toolbar`: its height the content's, at least

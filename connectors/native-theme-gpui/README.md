@@ -289,6 +289,16 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
   `tooltip_content`, `menu_item`, `spinner_size`, `icon_size_*`, `widget_gap`,
   `container_margin`, `window_margin`, `section_gap`.
 
+Where the theme places the window's icon in the title bar (kde-breeze's
+`window.window_icon_rule`, KWin's Breeze decoration), `icons::window_icon`
+gives the element to put first in `TitleBar`, from the application's icon
+converted once with `icons::WindowIcon::new`, or the rule's own for a window
+with none, `WindowIcon::fallback` (`wayland`, under the freedesktop set
+alone); `geometry::title_bar` then states no leading padding. Where the theme
+states `window.tools_area_placement` (Qt's `QMainWindow`), the application
+draws `window.tools_area` behind and under its top bars: the showcase's
+`chrome::tools_area` shows how.
+
 Single-line controls (`button`, `input`, `select`, `combobox`, `menu_item`,
 `list_item`) take the theme's stated height at `text_scale <= 1.0` and grow
 around scaled text when `text_scale > 1.0`. A button's, a field's and a combo
