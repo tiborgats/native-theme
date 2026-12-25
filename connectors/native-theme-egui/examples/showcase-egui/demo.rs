@@ -338,6 +338,10 @@ pub(crate) fn note_text(note: &native_theme_egui::Note) -> String {
         Note::Unmapped { path, .. } => {
             format!("{path}: stated in a form egui cannot draw")
         }
+        Note::FramePathShared { parts: [a, b], .. } => format!(
+            "{a} and {b}: frames written alike on different paths, so below scale 1 such a frame \
+             keeps egui's place"
+        ),
         _ => format!("{note:?}"),
     }
 }

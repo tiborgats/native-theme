@@ -632,6 +632,14 @@ egui_extras' own `TableBuilder::striped`.
   are as high as their label's line or their indicator (18 at the default font
   under kde-breeze, where this crate's `CheckBox` and `RadioButton` are 22, and
   mirrored).
+- A frame egui's own widget draws in the connector's scope (`egui::Button`,
+  `TextEdit`, `ComboBox`, `Frame`) lies at scale 1 and above where egui lays it,
+  its line inside the box by egui's stroke kind with egui's whole-point corners,
+  not on the part's stated stroke inset with its corners cut per axis (K215).
+  Below scale 1, where the theme states `layout.raster_rule` `qt_raster`, the
+  connector lays its thin line on the part's stated path, except a frame whose
+  colour changed after the theme wrote it (an opacity, a fade while it runs),
+  which keeps egui's place, at most 0.0015 off.
 - An `egui::Button` in the connector's `Role::Tab` scope has its label in the
   middle of the tab only where the `Ui` centres it: a row as `Ui::horizontal`'s
   and a top-down layout do; a row aligned to its top or bottom

@@ -871,7 +871,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   A path egui gives as points (`Shape::Path`) has its line laid along those
   points, not Qt's own cut of its curves; an ellipse's, a Bézier curve's and
   a rounded box's thin line (the scroll bar's thumb) are laid on Qt's own path
-  of the shape (`pixels::qt_box_line`). Below scale 1 the showcase's selected tab is
+  of the shape (`pixels::qt_box_line`). The thin line of a frame egui's own
+  widget or container draws lies on its part's stated path, the part's
+  `stroke_inset` and its stated corners, where the install plugin can name the
+  part: a surface's or a popup's by its carrier, a widget's by the width, corners
+  and colour the atlas wrote for it; a frame whose colour changed after that (an
+  opacity, a fade while it runs) keeps egui's place. Below scale 1 the showcase's selected tab is
   laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
   foot's line on the bar's last device row.
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag

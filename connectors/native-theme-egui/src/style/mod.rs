@@ -4,6 +4,7 @@
 pub(crate) mod base;
 pub(crate) mod cells;
 mod derived;
+pub(crate) mod frame_paths;
 pub(crate) mod frames;
 pub(crate) mod line;
 pub(crate) mod roles;
@@ -52,6 +53,9 @@ pub(crate) struct Sources {
     /// The parts whose shadows and sided lines the install plugin draws for the frames that
     /// carry their carriers (`shadow::carrier`), and the compiled theme's number.
     pub carriers: crate::shadow::carrier::CarrierSource,
+    /// The parts whose frames egui's own widgets draw from the compiled styles, which the
+    /// table of frames pairs with what the styles hold (`frame_paths`).
+    pub frame_paths: frame_paths::FramePathSource,
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the
@@ -186,6 +190,9 @@ pub(crate) fn compile_from(
     }
     let mut finished_base = egui::Style::clone(&base);
     finish(&mut finished_base, input);
+    // the frames egui's own widgets draw, read back from the finished styles (audit 152)
+    let frame_paths =
+        frame_paths::frame_paths(&cells, &finished_base, &src.frame_paths, notes);
     let part_rings = src.part_rings.each_ref().map(|row| {
         row.each_ref()
             .map(|[pointer, keyboard]| crate::plugin::PartRings {
@@ -217,6 +224,7 @@ pub(crate) fn compile_from(
         edit_rings,
         menu_bar: roles::MenuBarTitles::of(&src.cells.menu),
         carriers,
+        frame_paths,
     }
 }
 

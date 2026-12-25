@@ -1389,17 +1389,30 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 }
             });
         }
+        let mut carried = Vec::new();
         if let (Some(&(_, _, _, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {
-            crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
+            carried = crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
         }
-        let qt_raster = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+        let atlas = ThemeAtlas::from_ctx(ctx);
+        let qt_raster = atlas.as_ref().is_some_and(|atlas| {
             atlas
                 .resolved(ctx)
                 .is_some_and(|r| r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster))
         });
-        if qt_raster {
+        if let (true, Some(atlas)) = (qt_raster, &atlas) {
+            // the pass's window state's table first, then the other's, as `draw_carried` reads
+            // its carriers (audit 152)
+            let active = self
+                .passes
+                .last()
+                .map_or_else(|| window_active(ctx), |&(_, _, _, focused)| focused);
+            let theme = ctx.theme();
+            let frames = [
+                &atlas.scheme_in(theme, active).frame_paths,
+                &atlas.scheme_in(theme, !active).frame_paths,
+            ];
             crate::pixels::thin_strokes(
                 &mut output.shapes,
                 output.pixels_per_point,
@@ -1407,6 +1420,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                     ctx.viewport_rect(),
                     ctx.tessellation_options(|o| o.round_rects_to_pixels),
                 ),
+                (&frames, &carried),
             );
         }
         self.passes.pop();

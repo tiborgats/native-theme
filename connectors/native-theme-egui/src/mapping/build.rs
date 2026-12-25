@@ -2711,6 +2711,7 @@ pub(crate) fn sources(
         part_rings: part_ring_sources(r, notes),
         edit_ring: edit_ring_source(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
+        frame_paths: crate::style::frame_paths::FramePathSource::of(r),
     })
 }
 
