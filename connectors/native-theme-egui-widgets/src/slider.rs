@@ -7,7 +7,7 @@ use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, Orientation, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    Direction, Orientation, PartStated, PartStyle, RasterRule, ResolvedTheme as NtResolvedTheme,
     SliderInteraction, StyleQuery, WidgetState,
 };
 use native_theme_egui::{
@@ -1530,7 +1530,7 @@ fn slider_ui(
         paint_rail(ui, rail, span, p.axis, colours, lines);
         if let Some(marks) = p.marks {
             let reached = fraction(current, range);
-            paint_ticks(ui, p, marks, rail, &track, |v| {
+            paint_ticks(ui, p, marks, (rect, rail), &track, |v| {
                 fraction(v, range) <= reached
             });
         }
@@ -1678,14 +1678,32 @@ fn from_lowest(track: &Track, rail: egui::Rect, at: f32) -> egui::Rangef {
     }
 }
 
+/// The rows (a vertical slider's columns) a mark whose first and last logical row at scale 1
+/// are `u0` and `u1`, from the window's origin, is laid on below scale 1 where the theme lays
+/// lines as Qt's raster does: floor(s × u0) to floor(s × u1), cut to the slider's device pixels
+/// across its axis, `span` (kde-more.md K428, probe F4: each mark one `drawLine`, its rows so
+/// away from the groove in every reading, cut to the slider's span); in logical pixels, `None`
+/// where the cut leaves none.
+fn qt_mark_rows(
+    (u0, u1): (f32, f32),
+    span: (f64, f64),
+    pixels_per_point: f32,
+) -> Option<egui::Rangef> {
+    let s = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let first = (s * f64::from(u0)).floor().max(span.0);
+    let past = ((s * f64::from(u1)).floor() + 1.0).min(span.1);
+    (first < past).then(|| egui::Rangef::new((first / s) as f32, (past / s) as f32))
+}
+
 /// Paint a mark on `marks`' side or sides of `rail` for each value of `p.ticks` with a place on
 /// it, at the knob's centre for the value along `track`: [`Slider::ticks`]' rule, a mark
-/// `passed` in the passed fill.
+/// `passed` in the passed fill. Below scale 1, where the theme states `layout.raster_rule`
+/// `QtRaster`, its ends across the rail are Qt's, cut to the slider's `rect` ([`qt_mark_rows`]).
 fn paint_ticks(
     ui: &egui::Ui,
     p: &SliderParts<'_>,
     (side, t): (TickSide, TickGeometry),
-    rail: egui::Rect,
+    (rect, rail): (egui::Rect, egui::Rect),
     track: &Track,
     passed: impl Fn(f64) -> bool,
 ) {
@@ -1694,6 +1712,25 @@ fn paint_ticks(
     let ppp = ui.pixels_per_point();
     let sl = p.sl;
     let painter = ui.painter();
+    let ctx = ui.ctx();
+    let qt = ppp < 1.0
+        && ThemeAtlas::from_ctx(ctx)
+            .as_ref()
+            .and_then(|atlas| atlas.resolved(ctx))
+            .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster));
+    let span = qt
+        .then(|| native_theme_egui::pixels::DeviceBox::of_widget(rect, ppp))
+        .flatten()
+        .map(|device| match p.axis {
+            Axis::Horizontal => device.y,
+            Axis::Vertical => device.x,
+        });
+    let unrounded = p.axis.across(rail);
+    // Qt's rows where they are laid so, else those `rounded` gives
+    let laid = |(u0, u1): (f32, f32), rounded: egui::Rangef| match span {
+        Some(span) => qt_mark_rows((u0, u1), span, ppp),
+        None => Some(rounded),
+    };
     for v in p.ticks.inside(&track.range) {
         let colour = match (enabled, passed(v)) {
             (true, false) => sl.tick_color,
@@ -1717,12 +1754,18 @@ fn paint_ticks(
         if side.above() {
             let end = across.min - t.near;
             let y = whole(egui::Rangef::new(end - t.before(side), end));
-            painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            let qt_end = unrounded.min - t.near;
+            if let Some(y) = laid((qt_end - t.before(side), qt_end - 1.0), y) {
+                painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            }
         }
         if side.below() {
             let start = across.max + t.near;
             let y = whole(egui::Rangef::new(start, start + t.length));
-            painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            let qt_start = unrounded.max + t.near;
+            if let Some(y) = laid((qt_start, qt_start + t.length - 1.0), y) {
+                painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            }
         }
     }
 }
@@ -2181,7 +2224,7 @@ fn range_ui(
         if let Some(marks) = p.marks {
             let (from, to) = (fraction(low, range), fraction(high, range));
             let (from, to) = (from.min(to), from.max(to));
-            paint_ticks(ui, p, marks, rail, &track, |v| {
+            paint_ticks(ui, p, marks, (rect, rail), &track, |v| {
                 (from..=to).contains(&fraction(v, range))
             });
         }
