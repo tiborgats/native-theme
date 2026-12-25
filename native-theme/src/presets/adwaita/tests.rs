@@ -58,27 +58,63 @@ fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult
 
 /// A notebook's tabs as the GNOME black-box row GN-46 reads their boxes: 37 high, the label's box
 /// 3 below the top and 4 above the bottom, 12 from each side, no least width, 8 apart, the bar no
-/// higher than its tabs, its padding at its ends unstated (GN-46 does not fix the trailing one);
-/// the selected tab's line 4 thick.
+/// higher than its tabs and 8 from its ends to its tabs (GN-80); the selected tab's line 4 thick
+/// in the accent, a hovered or pressed unselected tab's 4 thick in the window text at 15 %,
+/// translucent (GN-78: #0000061f light, #ffffff26 dark).
 #[test]
 fn the_notebook_s_tabs_are_gn_46_s() {
-    for theme in both_schemes() {
+    for (theme, line_colour) in both_schemes().into_iter().zip([0x0000_061f, 0xffff_ff26]) {
         let tab = theme.tab.tab(WidgetState::NONE);
         assert_eq!(tab.min_size, [None, Some(37.0)]);
         assert_eq!(tab.padding, Edges::new(3.0, 12.0, 4.0, 12.0));
         assert_eq!(theme.tab.item_gap, Some(8.0));
         let bar = theme.tab.bar(WidgetState::NONE);
-        assert_eq!((bar.padding.top, bar.padding.bottom), (0.0, 0.0));
-        use crate::style::PartStated;
-        assert!(
-            bar.stated
-                .contains(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM)
-        );
-        assert!(!bar.stated.contains(PartStated::PADDING_LEFT));
-        assert!(!bar.stated.contains(PartStated::PADDING_RIGHT));
+        assert_eq!(bar.padding, Edges::symmetric(0.0, 8.0));
         let line = theme.tab.indicator(WidgetState::SELECTED);
         assert_eq!(line.min_size[1], Some(4.0));
         assert_eq!(line.max_size[1], Some(4.0));
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let line = theme.tab.indicator(state);
+            assert_eq!(line.fill, Paint::Solid(srgb8(line_colour)), "{state:?}");
+            assert_eq!(line.min_size[1], Some(4.0));
+            assert_eq!(line.max_size[1], Some(4.0));
+        }
+        let selected = theme
+            .tab
+            .indicator(WidgetState::HOVER | WidgetState::SELECTED);
+        assert_eq!(
+            selected.fill,
+            theme.tab.indicator(WidgetState::SELECTED).fill
+        );
+    }
+}
+
+/// The notebook's overflow arrows as GN-77 reads them: 32 wide, no fill at rest or at the strip's
+/// end, hovered and pressed the window text at 7 % and 16 % (the hover and active layers), the
+/// arrow in the window text, 16 high, under an opacity 0.3 at the strip's end; the status bar's
+/// items 4 apart (GN-76).
+#[test]
+fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
+    for (theme, colours) in both_schemes().into_iter().zip([LIGHT, DARK]) {
+        let button = theme.tab.scroll_button(WidgetState::NONE);
+        assert_eq!(button.fill, Paint::None);
+        assert_eq!(button.min_size[0], Some(32.0));
+        assert_eq!(button.max_size[0], Some(32.0));
+        let hover = theme.tab.scroll_button(WidgetState::HOVER);
+        assert_eq!(hover.fill, Paint::Solid(colours.hover_layer));
+        let pressed = theme.tab.scroll_button(WidgetState::PRESSED);
+        assert_eq!(pressed.fill, Paint::Solid(colours.active_layer));
+        let end = theme
+            .tab
+            .scroll_button(WidgetState::HOVER | WidgetState::DISABLED);
+        assert_eq!(end.fill, Paint::None);
+        let arrow = theme.tab.scroll_arrow(WidgetState::NONE);
+        assert_eq!(arrow.color, colours.row_foreground);
+        assert_eq!(arrow.size, 16.0);
+        assert_eq!(arrow.opacity, 1.0);
+        let off = theme.tab.scroll_arrow(WidgetState::DISABLED);
+        assert_eq!(off.opacity, 0.3);
+        assert_eq!(theme.status_bar.item_gap, Some(4.0));
     }
 }
 

@@ -2673,11 +2673,24 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
     Ok(())
 }
 
-a_theme_file_states! {
-    /// `status_bar.item_gap`; the bar's fill alone states none.
-    a_theme_file_states_the_status_bar_item_gap:
-    status_bar.item_gap = 6.0;
-    "widgets.status_bar", "item_gap = 6.0"; "bar = { fill = \"#ff0000\" }"
+/// `status_bar.item_gap` is read from a theme file over a base that states none (windows-11; adwaita
+/// states 4, GN-76), and a file stating the bar's fill alone states none.
+#[test]
+fn a_theme_file_states_the_status_bar_item_gap() -> TestResult {
+    let file = |key: &str| {
+        format!("name = \"stated\"\nbase = \"windows-11\"\n\n[widgets.status_bar]\n{key}\n")
+    };
+    let gap = |key: &str| -> Result<Option<f32>, Box<dyn std::error::Error>> {
+        Ok(Theme::from_toml(&file(key))?
+            .resolve_current()
+            .status_bar
+            .item_gap)
+    };
+    assert_eq!(gap("item_gap = 6.0")?, Some(6.0));
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.status_bar.item_gap, None);
+    assert_eq!(gap("bar = { fill = \"#ff0000\" }")?, None);
+    Ok(())
 }
 
 a_theme_file_states! {

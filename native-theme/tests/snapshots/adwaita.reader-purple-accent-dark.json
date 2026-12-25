@@ -1538,7 +1538,9 @@
         "fill": "#222226",
         "padding": {
           "top": 0.0,
-          "bottom": 0.0
+          "right": 8.0,
+          "bottom": 0.0,
+          "left": 8.0
         }
       }
     },
@@ -1662,6 +1664,44 @@
               4.0
             ]
           }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "selected"
+          ],
+          "indicator": {
+            "fill": "#ffffff26",
+            "min_size": [
+              "none",
+              4.0
+            ],
+            "max_size": [
+              "none",
+              4.0
+            ]
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "selected"
+          ],
+          "indicator": {
+            "fill": "#ffffff26",
+            "min_size": [
+              "none",
+              4.0
+            ],
+            "max_size": [
+              "none",
+              4.0
+            ]
+          }
         }
       ]
     },
@@ -1672,10 +1712,57 @@
       "base": {}
     },
     "scroll_button": {
-      "base": {}
+      "base": {
+        "fill": "none",
+        "min_size": [
+          32.0,
+          "none"
+        ],
+        "max_size": [
+          32.0,
+          "none"
+        ]
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "scroll_button": {
+            "fill": "#ffffff12"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "scroll_button": {
+            "fill": "#ffffff29"
+          }
+        }
+      ]
     },
     "scroll_arrow": {
-      "base": {}
+      "base": {
+        "size": 16.0,
+        "color": "#ffffff"
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "scroll_arrow": {
+            "opacity": 0.3
+          }
+        }
+      ]
     }
   },
   "menu": {
@@ -2225,7 +2312,7 @@
       }
     },
     "separator": {},
-    "item_gap": null
+    "item_gap": 4.0
   },
   "combo_box": {
     "origin": "native",

@@ -1844,12 +1844,28 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().calendar(CalendarPatch::new().popup_date_actions(true)))
 }
 
-a_patch_states! {
-    /// `status_bar.item_gap` (K811): a menu bar's gap alone states no status bar's.
-    a_patch_states_the_status_bar_item_gap:
-    status_bar.item_gap = 6.0;
-    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
-    widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)))
+/// `status_bar.item_gap`: kde-breeze (K811) and adwaita (GN-76) state it, no other preset; a
+/// patch over a preset that states none states it, and a menu bar's gap alone states none.
+#[test]
+fn a_patch_states_the_status_bar_item_gap() {
+    assert_eq!(patched([]).status_bar.item_gap, Some(6.0));
+    for &preset in Preset::ALL {
+        let gap = Theme::preset(preset).resolve_current().status_bar.item_gap;
+        let stated = matches!(preset, Preset::KdeBreeze | Preset::Adwaita);
+        assert_eq!(gap.is_some(), stated, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .status_bar
+            .item_gap
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    let menu_bar = widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
+    assert_eq!(windows(menu_bar), None);
+    let status_bar = widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)));
+    assert_eq!(windows(status_bar), Some(6.0));
 }
 
 a_patch_states! {

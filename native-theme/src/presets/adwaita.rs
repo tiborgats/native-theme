@@ -185,7 +185,7 @@ use crate::widgets::{
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
     SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
-use crate::window::{EdgeFlags, WindowChrome};
+use crate::window::WindowChrome;
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -1145,8 +1145,37 @@ const MENU_ITEM_PADDING_VERTICAL: f32 = 0.0;
 // `tab.min_height`: gnome-black-box.md GN-46 (the GNOME black-box row) and the section "Read again
 // from the dumps" (a GtkNotebook's boxes, light, dark, high contrast and right to left at text
 // scale 1, and at text scale 1.5): every tab 37 high, its label's box 30 high at both text scales,
-// the text line centred in it
+// the text line centred in it; GN-79: at text scale 2 the label's line 36 and the tab 43, 3 + 36 +
+// 4, so 37 is a floor, 3 + 30 + 4, the padding 3 / 4 at both
 const TAB_MIN_HEIGHT: f32 = 37.0;
+
+/// The room from the tab bar's ends to its first and last tab.
+// `tab.bar` padding left and right: gnome-black-box.md GN-80: the first tab's box 8 from the bar's
+// leading edge and, the tabs expanded, the last one's 8 from its trailing edge, both directions,
+// light and dark: 4 of the bar's own and 4 of the tab's margin, which the model states as the
+// bar's room (its `item_gap` is the space between the tabs' boxes, two margins)
+const TAB_BAR_PADDING_HORIZONTAL: f32 = 8.0;
+
+/// The hovered or pressed unselected tab's line along its bottom, as a part of the window text.
+// `tab.indicator` HOVER, PRESSED: gnome-black-box.md GN-46 and GN-78: a 4 px line in the window
+// text at 15 % (#0000061f / #ffffff26, translucent), over the hover fill; the pixels need the
+// translucency (GN-78: #cfcfd1 over the hover fill where the same line is #dcdcdd over the window)
+const TAB_HOVER_LINE_ALPHA: f32 = 0.15;
+
+/// A scroll button's width at an end of an overflowing tab bar.
+// `tab.scroll_button` width: gnome-black-box.md GN-77: one 32 x 37 arrow at each end, the bar's
+// full height
+const TAB_SCROLL_BUTTON_WIDTH: f32 = 32.0;
+
+/// The scroll arrow's size.
+// `tab.scroll_arrow` size: gnome-black-box.md GN-77: `pan-start-symbolic` and `pan-end-symbolic`
+// in an image 16 high
+const TAB_SCROLL_ARROW_SIZE: f32 = 16.0;
+
+/// The opacity of the arrow at the end of the strip.
+// `tab.scroll_arrow` DISABLED: gnome-black-box.md GN-77: the arrow at the strip's end insensitive,
+// its icon under an opacity 0.3, its button no fill
+const TAB_SCROLL_ARROW_DISABLED_OPACITY: f32 = 0.3;
 
 /// The gap between tabs.
 // `tab.item_gap`: gnome-black-box.md, "Read again from the dumps" (GN-46): the tabs' boxes 8 apart
@@ -1239,6 +1268,12 @@ const STATUS_BAR_PADDING_HORIZONTAL: f32 = 10.0;
 // GNOME black-box row) and the section "Read again from the dumps": a status bar 30 high, its
 // 18 px text line at 6 from its top and 10 from its left
 const STATUS_BAR_PADDING_VERTICAL: f32 = 6.0;
+
+/// The space between a status bar's items.
+// `status_bar.item_gap`: gnome-black-box.md GN-76: the status bar's inner box's spacing 4, the
+// gap between its items, light and dark, both directions (spacing 0 gives 0 and 20 gives 20: the
+// stylesheet adds none)
+const STATUS_BAR_ITEM_GAP: f32 = 4.0;
 
 /// The sidebar's padding above.
 // `sidebar.border.padding.top`: platform-facts.md (§2.12): 6 top / 4 bottom, `padding-top:
@@ -3047,18 +3082,18 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
 /// outline, selected or not, its hover fill, the selected tab's own fill
 /// (`tab.active_background`); the window's text, which a hovered and a
 /// selected tab keep (`tab.hover_text_color`, `tab.active_text_color`); the
-/// selected tab's indicator in the accent along its bottom. The bar's
-/// padding at its ends is unstated: GN-46 shows the first tab 8 from the
-/// leading end, and no tab reaching the trailing one.
+/// selected tab's indicator in the accent along its bottom, a hovered or
+/// pressed one's in the window text, translucent; the bar's room at its ends
+/// (GN-80); the overflow's scroll buttons and arrows (GN-77).
 fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
         // `tab.bar` padding above and below: gnome-black-box.md, "Read again from the dumps"
         // (GN-46): the tabs from the bar's top to its bottom
-        .base([PartProp::PaddingSides(
-            Edges::ZERO,
-            EdgeFlags::TOP | EdgeFlags::BOTTOM,
-        )])
+        .base([PartProp::Padding(Edges::symmetric(
+            0.0,
+            TAB_BAR_PADDING_HORIZONTAL,
+        ))])
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
@@ -3079,7 +3114,8 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         ])
         // Hovered and pressed, no outline, as at rest: `&:hover, &:active` sets only the
         // background (_notebook.scss:127-129 at libadwaita 1.10.0); the hovered tab's 4px
-        // $border_color line on its page side (:17) is the indicator's place, not an outline.
+        // $border_color line on its page side (:17) is the indicator's place, not an outline
+        // (`tab.indicator` below).
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -3108,6 +3144,17 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
                 PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
             ],
         )
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+            ],
+            [
+                fill(layer_of(c.row_foreground, TAB_HOVER_LINE_ALPHA)),
+                PartProp::MinSize([None, Some(TAB_INDICATOR_WIDTH)]),
+                PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
+            ],
+        )
         .build();
     // `tab.active_text_color`, `hover_text_color`: 0.7.2 adwaita.toml (uncited), each stated for
     // its state (spec §2, `from_state`); pressed the same: a notebook tab's :hover and :active
@@ -3122,7 +3169,7 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
             [TextProp::Color(c.window_foreground)],
         )
         .build();
-    TabWidget::new(
+    let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
@@ -3133,7 +3180,35 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         Some(TAB_ITEM_GAP),
         Some(TAB_INDICATOR_SIDE),
         None,
-    )
+    );
+    // `tab.scroll_button`: gnome-black-box.md GN-77 (a scrollable GtkNotebook of 12 tabs, light and
+    // dark, both directions): 32 wide, the bar's full height; no fill at rest or at the strip's end
+    // (insensitive); hovered a fill over its whole box, square, the window text at 7 %, pressed at
+    // 16 %. Where the two stand (one at each end, `layout`) is not stated: no `TabLayout` says it
+    let hovered = RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED);
+    let pressed = RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED);
+    tabs.scroll_button = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::MinSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+            PartProp::MaxSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+        ])
+        .rule(hovered, [fill(c.hover_layer)])
+        .rule(pressed, [fill(c.active_layer)])
+        .build();
+    // `tab.scroll_arrow`: gnome-black-box.md GN-77: the window text (#000006 at 0.8 / #ffffff),
+    // unchanged hovered and pressed; at the strip's end under an opacity 0.3
+    tabs.scroll_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Color(c.row_foreground),
+            IconProp::Size(TAB_SCROLL_ARROW_SIZE),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Opacity(TAB_SCROLL_ARROW_DISABLED_OPACITY)],
+        )
+        .build();
+    tabs
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
@@ -3212,7 +3287,7 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
 
 /// The status bar: the window's background (0.7.2:
 /// `status_bar.background_color` is `defaults.background_color` where
-/// unstated), stated to draw no line, padded.
+/// unstated), stated to draw no line, padded, its items 4 apart (GN-76).
 fn status_bar(
     roles: &ColorRoles,
     typography: &Typography,
@@ -3237,12 +3312,14 @@ fn status_bar(
     {
         bar.apply(&prop);
     }
-    StatusBarWidget::new(
+    let mut status_bar = StatusBarWidget::new(
         WidgetOrigin::Native,
         bar,
         label(&typography.body, None),
         PartStyle::default(),
-    )
+    );
+    status_bar.item_gap = Some(STATUS_BAR_ITEM_GAP);
+    status_bar
 }
 
 /// The sidebar: its own background in the default border colour and width
