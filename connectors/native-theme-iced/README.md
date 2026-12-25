@@ -510,7 +510,8 @@ let controls: Column<'_, Message> = column![
   from right to left), as Qt's `QTabBar`; elsewhere no key does, as
   `iced_aw`'s `TabBar`. A focused bar shows `tab.tab`'s
   focus indicator on its selected tab: an underline under the label
-  (kde-breeze, keyboard only) or a ring inside the tab. Under
+  (kde-breeze, for every focus the bar takes, by Tab and by the
+  application's call, K1009; a click gives none) or a ring inside the tab. Under
   `tab.interaction` `QTabBar` the wheel over the strip chooses the tab
   before or after the selected one, a line at a time, as `QTabBar` was read
   to (not measured). More tabs than fit scroll sideways by a

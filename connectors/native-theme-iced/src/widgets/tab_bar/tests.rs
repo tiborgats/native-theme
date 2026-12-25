@@ -803,8 +803,10 @@ fn a_press_chooses_and_does_not_focus() -> TestResult {
 
 /// kde-breeze's focus line (K164, K168): under the selected tab's label,
 /// its box the label's bounds moved outward to whole pixels, 1 px high, 2
-/// below the box, from its left edge to 1 past its right edge; for a focus
-/// a key gave alone. The vector of `design-run-3`: a label of advance
+/// below the box, from its left edge to 1 past its right edge; for every
+/// focus the bar takes, by Tab and by the application's call, and none
+/// after a click, which gives the bar no focus (K1009). The vector of
+/// `design-run-3`: a label of advance
 /// 26.34 on a line of 18 in a tab (0, 0, 80, 30) draws x 26..=54 on row 26.
 #[test]
 fn the_focus_line_lies_under_the_label() -> TestResult {
@@ -834,11 +836,22 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
         },
         None => return Err("no focus indicator".into()),
     };
-    window.focus(ID);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(tab.center()),
+    );
+    assert_eq!(window.focused(), None, "no focus by a click");
     let clicked = window.shot(1.0);
     assert!(
         !near(px(&window, &clicked, tab.x + 40.0, tab.y + 26.0), blue, 2.0),
-        "no line for a focus a key did not give"
+        "no line after a click"
+    );
+    window.focus(ID);
+    let called = window.shot(1.0);
+    assert!(
+        near(px(&window, &called, tab.x + 40.0, tab.y + 26.0), blue, 2.0),
+        "the line for the application's focus"
     );
     window.operate(&mut focusable::unfocus());
     focus_by_key(&mut window);

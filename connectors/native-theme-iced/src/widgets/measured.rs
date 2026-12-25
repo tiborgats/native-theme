@@ -21,8 +21,8 @@ use std::ops::RangeInclusive;
 use iced_core::Color;
 use iced_core::time::{Duration, Instant};
 use native_theme::{
-    IconStated, IndicatorFill, PartStated, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState,
-    scrollbar_thumb_line_states,
+    FocusTrigger, IconStated, IndicatorFill, PartStated, Preset, ResolvedTheme, Theme,
+    ThemeContext, WidgetState, scrollbar_thumb_line_states,
 };
 use serde_json::Value;
 
@@ -54,6 +54,11 @@ const STEPS: f32 = 2.0 + 0.001;
 enum Engine {
     /// A part's fades.
     Part(FlagRuns),
+    /// A part's fades, its focus indicator drawn for every focus: the
+    /// file's focus without Qt's keyboard flag, which a `QTabBar` never
+    /// holds (it takes the focus by Tab and by the application's call, a
+    /// click giving none, K1009), drawn as the focus a key gave.
+    EveryFocus(FlagRuns),
     /// The scroll bar handle's, and the weight of its idle line.
     Handle(FlagRuns, Option<f32>),
     /// The indicator's passes, by its fades and its check's transition, the
@@ -133,7 +138,19 @@ impl Engine {
             }
             ("scrollbar.thumb", _) => at_once(r.scrollbar.track(none))?,
             ("list.header", _) => Self::Part(runs(r.list.header(none))?),
-            ("tab.tab", _) => Self::Part(runs(r.tab.tab(none))?),
+            ("tab.tab", _) => {
+                let every = r
+                    .tab
+                    .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
+                    .focus
+                    .is_some_and(|focus| focus.trigger == Some(FocusTrigger::Always));
+                let runs = runs(r.tab.tab(none))?;
+                if every {
+                    Self::EveryFocus(runs)
+                } else {
+                    Self::Part(runs)
+                }
+            }
             (_, "up" | "down") => Self::Icon(icon(r.input.step_arrow(none))?),
             (_, "arrow") => Self::Icon(icon(r.combo_box.edit_chevron(none))?),
             (_, "frame") => Self::Part(runs(r.input.field(none))?),
@@ -150,7 +167,7 @@ impl Engine {
     /// The parts `kept`, all drawn by this engine, at the frame `now`.
     fn frame(&self, kept: &mut Kept, states: &[WidgetState], now: Instant) {
         let _ = match self {
-            Self::Part(runs) | Self::Handle(runs, _) => {
+            Self::Part(runs) | Self::EveryFocus(runs) | Self::Handle(runs, _) => {
                 frame_parts(&mut kept.fades, runs, states, now)
             }
             Self::Indicator(look, ..) => states
@@ -161,16 +178,36 @@ impl Engine {
         };
     }
 
+    /// The state of the file whose `property` this connector draws at
+    /// `state`: under [`Self::EveryFocus`] a focus's the focus a key gave.
+    fn listed(&self, state: WidgetState, property: &str) -> WidgetState {
+        match self {
+            Self::EveryFocus(_) if property == "FOCUS" && state.contains(WidgetState::FOCUSED) => {
+                state | WidgetState::FOCUS_VISIBLE
+            }
+            _ => state,
+        }
+    }
+
     /// The colour of a state among `listed` that is `state` but for its
     /// focus, where this connector draws the `property` of both alike: a
     /// line of the file names the focus its control held, which changes
-    /// neither an indicator's fill nor its line.
+    /// neither an indicator's fill nor its line. Under [`Self::EveryFocus`]
+    /// a state without the focus is the file's focus without Qt's keyboard
+    /// flag, which Breeze draws without its line, as an unselected tab's
+    /// `F` and none read alike.
     fn alike(
         &self,
         state: WidgetState,
         property: &str,
         listed: &HashMap<WidgetState, [f32; 3]>,
     ) -> Option<[f32; 3]> {
+        if let Self::EveryFocus(_) = self
+            && property == "FOCUS"
+            && !state.contains(WidgetState::FOCUSED)
+        {
+            return listed.get(&(state | WidgetState::FOCUSED)).copied();
+        }
         let Self::Indicator(look, ..) = self else {
             return None;
         };
@@ -216,7 +253,7 @@ impl Engine {
             _ => return at_once,
         };
         match self {
-            Self::Part(runs) => fades.states(runs, state, part),
+            Self::Part(runs) | Self::EveryFocus(runs) => fades.states(runs, state, part),
             Self::Handle(runs, idle) if property == "STROKE" => {
                 scrollbar_thumb_line_states(runs.fades(), state, &fades.drawn(runs, state), *idle)
             }
@@ -522,6 +559,7 @@ impl Line {
                     for (property, looks) in &probe.layers {
                         for (state, weight) in engine.states(kept, at, state, property) {
                             if weight > 0.0 {
+                                let state = engine.listed(state, property);
                                 let look = looks
                                     .get(&state)
                                     .copied()
