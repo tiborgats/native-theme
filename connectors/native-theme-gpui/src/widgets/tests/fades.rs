@@ -464,7 +464,9 @@ fn a_fading_thumb_is_round(cx: &mut TestAppContext) {
 }
 
 /// K206: a held thumb keeps its hovered line wherever the pointer is, and
-/// loses it in its fade from the release.
+/// loses it in its fade from the release. Under kde-breeze's `QSlider` the
+/// press gave the slider the focus (K920), so the thumb is held focused and
+/// fades to its focused look (K921).
 #[gpui::test]
 fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     let r = told_apart();
@@ -487,12 +489,16 @@ fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     let away = point(b.center().x, px(300.));
     cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
     pass(cx, 200);
-    let held = WidgetState::HOVER | WidgetState::PRESSED;
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "the press focused the slider"
+    );
+    let held = WidgetState::FOCUSED | WidgetState::HOVER | WidgetState::PRESSED;
     let look = r.slider.thumb(held);
     assert!(lined(cx, b, line(&look)), "held off it");
     assert!(filled(cx, b, fill(&look)), "its pressed fill");
     release(cx, away);
-    let rest = line(&r.slider.thumb(WidgetState::NONE));
+    let rest = line(&r.slider.thumb(WidgetState::FOCUSED));
     pass(cx, 50);
     let half = mixed(rest, line(&look), 0.5);
     assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));

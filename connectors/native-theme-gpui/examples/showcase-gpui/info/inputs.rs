@@ -2482,14 +2482,14 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
             "slider.track(NONE).stroke.color",
             stroke_color_of(&r.slider.track(WidgetState::NONE)),
             stroke_width_of(&r.slider.track(WidgetState::NONE)),
-            "native-theme-gpui/widgets/slider.rs:979",
+            "native-theme-gpui/widgets/slider.rs:992",
         ))
         .colors(edge_claim(
             "filled part's line",
             "slider.active_track(NONE).stroke.color",
             stroke_color_of(&r.slider.active_track(WidgetState::NONE)),
             stroke_width_of(&r.slider.active_track(WidgetState::NONE)),
-            "native-theme-gpui/widgets/slider.rs:986",
+            "native-theme-gpui/widgets/slider.rs:999",
         ))
         .color(claim(
             "thumb",
