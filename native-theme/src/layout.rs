@@ -419,8 +419,8 @@ impl PopupPlacement {
     /// [`GlobalRounded`](Self::GlobalRounded) (K408, K410), the scale taken
     /// as [`laid_size`](Self::laid_size) takes it, the product taken in
     /// `f64` (the scale the `f64` nearest its decimal) and rounded half up,
-    /// as Qt does (kde-more.md K1096, K1097: 3588 of 3588 half-pixel
-    /// products at 0.7 to 0.95). So a decimal product of a half pixel whose
+    /// as Qt does (kde-more.md K1096, K1097: 3588 of 3588 readings a run of
+    /// half-pixel products at 0.7 to 0.95). So a decimal product of a half pixel whose
     /// `f64` product falls just below it rounds down (0.7 × 165 = 115.5,
     /// 115.4999… in `f64`: 115), one that is a half in `f64` too rounds up
     /// (0.75 × 42 = 31.5: 32). `None` where `scale` is not a positive finite

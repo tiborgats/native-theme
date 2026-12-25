@@ -62,11 +62,17 @@
 //! `ButtonVariant::Flat` (libadwaita's `.flat` button), a list's alternate
 //! rows (`ListKind::alternate`), the two orientations of the scroll bar and
 //! of the slider's groove, no control size, and the contrast levels `Normal`
-//! and `High`. `High` states two values of its own, the focus ring's alpha
+//! and `High`. `High` states values of its own: the focus ring's alpha
 //! 0.8, which the focused text field's outline takes too
-//! ([`FOCUS_RING_ALPHA_HIGH`]), and the disabled opacity 0.4, which every
-//! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]); every other
-//! value at `High` is `Normal`'s, as no source the builder reads states it. A query for anything else returns
+//! ([`FOCUS_RING_ALPHA_HIGH`]); the disabled opacity 0.4, which every
+//! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]); the border
+//! opacity 0.5 (`layout.border_opacity`, [`BORDER_OPACITY_HIGH`]); and the
+//! notebook's line under its tabs and a hovered tab's line at 0.5 of the
+//! window text ([`TAB_LINE_ALPHA_HIGH`]), the last two from GN-46's
+//! high-contrast dumps. Every other value at `High` is `Normal`'s. The same
+//! dumps draw the frames' line, the default border colour, at 0.5 of the
+//! text too, where the preset's colour stays the one at 0.15: not yet
+//! carried over. A query for anything else returns
 //! the part's base style. A maximized or full-screen window has no data of
 //! its own: its frame and title bar are the normal window's.
 //!
@@ -93,8 +99,10 @@
 //! - the switch's track: the hovered on track (`HOVER | CHECKED`), whose
 //!   colour 0.7.2 states apart (`switch.hover_checked_background`), over the
 //!   hovered and the checked track, its rule last;
-//! - the list's row highlight, the sidebar's item, the tab and the segmented
-//!   control's segment: the selected fill over the hovered fill, as 0.7.2's
+//! - the list's row highlight, the sidebar's item and the segmented
+//!   control's segment: the selected fill over the hovered fill (a tab has no
+//!   selected fill, and a hovered selected tab takes the hover fill, as
+//!   gnome-black-box.md GN-46 reads it), as 0.7.2's
 //!   egui connector puts the selection's colour in the selection's fill and
 //!   the hover colour in the hovered widgets' fill
 //!   (`connectors/native-theme-egui/src/mapping.md`) and egui fills a
@@ -695,6 +703,14 @@ const BORDER_WIDTH: f32 = 1.0;
 // _colors.scss:257, :318)
 const BORDER_OPACITY: f32 = 0.15;
 
+/// The border opacity under `Contrast::High`.
+// `defaults.border.opacity` under high contrast: gnome-black-box.md GN-46's high-contrast dumps
+// (`out/sheet/run{1,2}/{light,dark}_hc_t1/notebook__rest.nodes.txt`): the notebook's 1 px frame
+// rgba(0,0,6,0.4) light and rgba(255,255,255,0.5) dark, the text (rgba(0,0,6,0.8), #ffffff) at
+// 50 %, where at normal contrast it is rgba(0,0,6,0.12) / rgba(255,255,255,0.15), the text at
+// [`BORDER_OPACITY`]; the same sheet's `frame__rest` (a `GtkFrame`) the same in both
+const BORDER_OPACITY_HIGH: f32 = 0.5;
+
 /// Whether surfaces cast shadows.
 // `defaults.border.shadow_enabled`: 0.7.2 adwaita.toml (uncited)
 const SHADOW_ENABLED: bool = true;
@@ -1167,6 +1183,16 @@ const TAB_HOVER_LINE_ALPHA: f32 = 0.15;
 // 1 px bottom border, #0000061f light, #ffffff26 dark (the window text at 15 %, translucent), on
 // its last row, before the tabs
 const TAB_BAR_LINE_ALPHA: f32 = 0.15;
+
+/// The tab bar's line under its tabs and a hovered or pressed unselected
+/// tab's line, as a part of the window text, under `Contrast::High`.
+// `tab.bar` stroke, bottom side, and `tab.indicator` HOVER, PRESSED under high contrast:
+// gnome-black-box.md GN-46's high-contrast dumps (`out/sheet/run{1,2}/{light,dark}_hc_t1/`,
+// `notebook__rest.nodes.txt` and `notebook__tab2_hover.nodes.txt`, both runs alike): the header's
+// 1 px bottom border and the hovered tab's 4 px line rgba(0,0,6,0.4) light, rgba(255,255,255,0.5)
+// dark, the window text (rgba(0,0,6,0.8), #ffffff) at 50 %, where at normal contrast both are
+// rgba(0,0,6,0.12) / rgba(255,255,255,0.15), the text at 15 %
+const TAB_LINE_ALPHA_HIGH: f32 = 0.5;
 
 /// The tab bar's line's width.
 // `tab.bar` stroke, bottom side width: gnome-black-box.md GN-46 and GN-78: a 1 px border
@@ -1670,7 +1696,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         corner_radius: CORNER_RADIUS,
         corner_radius_lg: CORNER_RADIUS_LG,
         border_width: BORDER_WIDTH,
-        border_opacity: BORDER_OPACITY,
+        border_opacity: match ctx.contrast {
+            Contrast::High => BORDER_OPACITY_HIGH,
+            Contrast::Normal | Contrast::Increased => BORDER_OPACITY,
+        },
         shadow_enabled: SHADOW_ENABLED,
         scroll_edge_fade: None,
         scroll_chaining: None,
@@ -1770,7 +1799,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .unwrap_or(SCROLLBAR_OVERLAY),
         ),
         list: list(c, &colors, &typography, &layout),
-        tab: tab(c, &colors, &typography),
+        tab: tab(c, &colors, &typography, ctx.contrast),
         menu: menu(c, &colors, &typography, ctx.direction),
         menu_bar: menu_bar(&colors),
         sidebar: sidebar(c, &colors, &typography, &layout, ctx.direction),
@@ -2633,6 +2662,10 @@ fn list(
     // defaults draws no line between its rows and none between its columns (the column's 1 px side
     // transparent), light and dark, both runs; the lines come only when the two are set
     list.grid_shown = Some(false);
+    // `list.alternate_rows`: gnome-black-box.md GN-49, read again from its dumps (core round 75:
+    // `columnview__rest` and `listbox_plain__rest`, light and dark, both runs): no row of either
+    // view has a fill but the selected one's, so neither alternates its rows
+    list.alternate_rows = Some(false);
     list
 }
 
@@ -3099,15 +3132,25 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
 /// The tab bar: the bar in the window's background (0.7.2:
 /// `tab.bar_background` is `defaults.background_color` where unstated), its
 /// line under the tabs, laid as GTK's notebook (GN-46, GN-77, GN-78), a tab
-/// with no fill at rest, a tab of a least height and
+/// with no fill at rest, selected or not, a tab of a least height and
 /// no least width (GTK's tab has none, platform-facts.md §2.11), padded, no
-/// outline, selected or not, its hover fill, the selected tab's own fill
-/// (`tab.active_background`); the window's text, which a hovered and a
+/// outline, selected or not, its hover fill, selected or not (GN-46); the window's text, which a hovered and a
 /// selected tab keep (`tab.hover_text_color`, `tab.active_text_color`); the
 /// selected tab's indicator in the accent along its bottom, a hovered or
 /// pressed one's in the window text, translucent; the bar's room at its ends
-/// (GN-80); the overflow's scroll buttons and arrows (GN-77).
-fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidget {
+/// (GN-80); the overflow's scroll buttons and arrows (GN-77). Under
+/// `Contrast::High` the line under the tabs and the hovered tab's line are
+/// the window text at [`TAB_LINE_ALPHA_HIGH`] (GN-46).
+fn tab(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    contrast: Contrast,
+) -> TabWidget {
+    let (bar_line_alpha, hover_line_alpha) = match contrast {
+        Contrast::High => (TAB_LINE_ALPHA_HIGH, TAB_LINE_ALPHA_HIGH),
+        Contrast::Normal | Contrast::Increased => (TAB_BAR_LINE_ALPHA, TAB_HOVER_LINE_ALPHA),
+    };
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
         // `tab.bar` padding above and below: gnome-black-box.md, "Read again from the dumps"
@@ -3116,7 +3159,7 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
             PartProp::Padding(Edges::symmetric(0.0, TAB_BAR_PADDING_HORIZONTAL)),
             bottom_line(
                 TAB_BAR_LINE_WIDTH,
-                layer_of(c.row_foreground, TAB_BAR_LINE_ALPHA),
+                layer_of(c.row_foreground, bar_line_alpha),
             ),
         ])
         .build();
@@ -3158,10 +3201,10 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
             ],
             [PartProp::Stroke(Stroke::None)],
         )
-        .rule(
-            RuleSelector::on(WidgetState::SELECTED),
-            [fill(c.window_background)],
-        )
+        // A selected tab has no fill of its own: gnome-black-box.md GN-46 (`notebook__rest`, light
+        // and dark, both runs) holds no fill node for it, only its 4 px accent line, and its
+        // hovered look (`notebook__tab1_hover`) the hover fill and the line (0.7.2's
+        // `tab.active_background`, the window's fill, had no source)
         .build();
     let indicator = RuleBuilder::new(PartStyle::default())
         .rule(
@@ -3178,7 +3221,7 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
                 RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
             ],
             [
-                fill(layer_of(c.row_foreground, TAB_HOVER_LINE_ALPHA)),
+                fill(layer_of(c.row_foreground, hover_line_alpha)),
                 PartProp::MinSize([None, Some(TAB_INDICATOR_WIDTH)]),
                 PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
             ],

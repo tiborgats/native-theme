@@ -1615,14 +1615,6 @@
           "tab": {
             "stroke": "none"
           }
-        },
-        {
-          "states": [
-            "selected"
-          ],
-          "tab": {
-            "fill": "#fafafb"
-          }
         }
       ]
     },
@@ -1938,7 +1930,7 @@
     "grid_color": "#dcdcde",
     "grid_shown": false,
     "grid_width": null,
-    "alternate_rows": null,
+    "alternate_rows": false,
     "ascending_arrow_up": null,
     "icon_inset": null,
     "icon_text_gap": null,
