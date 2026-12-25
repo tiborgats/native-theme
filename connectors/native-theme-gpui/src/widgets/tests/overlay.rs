@@ -2327,6 +2327,104 @@ fn two_buttons(
     }
 }
 
+/// K1012, kde-breeze (`KirigamiDialog`): Return and keypad Enter
+/// ([`KEYPAD_ENTER`]), alone, with Shift or with Alt, on OK, Cancel, the
+/// title's close button or a button in the body, press none of them and
+/// leave the dialog open; Space presses each: the body's button clicks,
+/// Cancel rejects and the close button closes the dialog. K1011: the
+/// connector's dialog has OK and Cancel alone, which reopens on OK after a
+/// footer button had the focus (K939's test); an untouched dialog closed
+/// by Escape reopens on itself.
+#[gpui::test]
+fn under_kde_a_dialogs_buttons_take_space_and_no_return(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let said = log.clone();
+    let build = move |dialog: Dialog| {
+        let (ok, no, body) = (said.clone(), said.clone(), said.clone());
+        dialog
+            .title("Title")
+            .child(
+                Button::new("body")
+                    .label("Body")
+                    .on_click(move |_, _, _| body.borrow_mut().push("body")),
+            )
+            .buttons(
+                DialogButton::new("OK").on_click(move |_, _| {
+                    ok.borrow_mut().push("ok");
+                    true
+                }),
+                DialogButton::new("Cancel").on_click(move |_, _| {
+                    no.borrow_mut().push("cancel");
+                    true
+                }),
+            )
+    };
+    open(cx, build.clone());
+    settle(cx);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        press(cx, "tab");
+        let at = place(cx);
+        seen.push(at);
+        for key in ["enter", "shift-enter", "alt-enter"] {
+            press(cx, key);
+            assert!(log.borrow().is_empty(), "{key} on {at}: {:?}", log.borrow());
+            assert!(shown(cx, "native-dialog-0"), "{key} on {at} closed it");
+        }
+    }
+    assert!(
+        seen.contains(&"accept") && seen.contains(&"close"),
+        "every button reached: {seen:?}"
+    );
+
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    press(cx, "tab");
+    assert_eq!(
+        place(cx),
+        "button",
+        "the body's button after the close button"
+    );
+    press(cx, "space");
+    assert_eq!(*log.borrow(), ["body"], "Space presses the body's button");
+    assert!(shown(cx, "native-dialog-0"), "and the dialog stays");
+    press(cx, "tab");
+    if place(cx) == "accept" {
+        press(cx, "tab");
+    }
+    assert_eq!(place(cx), "button", "Cancel");
+    press(cx, "space");
+    assert_eq!(*log.borrow(), ["body", "cancel"], "Space presses Cancel");
+    assert!(!shown(cx, "native-dialog-0"), "which rejects the dialog");
+
+    open(cx, build.clone());
+    settle(cx);
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    press(cx, "space");
+    assert!(
+        !shown(cx, "native-dialog-0"),
+        "Space presses the close button"
+    );
+
+    open(cx, build.clone());
+    settle(cx);
+    cx.update(|window, cx| {
+        if let Some(dialog) = gpui_base::active_focus_trap(window, cx) {
+            dialog.focus(window, cx);
+        }
+    });
+    press(cx, "escape");
+    assert!(!shown(cx, "native-dialog-0"), "Escape closed it");
+    open(cx, build);
+    settle(cx);
+    assert_eq!(place(cx), "dialog", "untouched, it opens again on itself");
+}
+
 /// K958, K956 (core round 67), Kirigami's rules (kde-breeze): Left and
 /// Right among the footer's buttons go to the button on that side,
 /// stopping at the row's end, Up and Down do nothing there, and no arrow

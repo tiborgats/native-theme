@@ -4740,9 +4740,25 @@ fn a_slider_steps_from_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(slider_value(cx, &state), 0.);
 }
 
+/// gpui-base's pointer, kde-breeze's look without its `slider.interaction`:
+/// a press puts the thumb under it.
 #[gpui::test]
 fn a_slider_follows_the_pointer_over_its_travel(cx: &mut TestAppContext) {
-    let (cx, state) = slider_window(cx, false);
+    let state = cx.new(|_| {
+        SliderState::new()
+            .min(0.)
+            .max(100.)
+            .step(1.)
+            .default_value(50.)
+    });
+    let s = state.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.slider.interaction = None,
+        Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
+    );
     let root = bounds(cx, "native-slider");
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
@@ -4878,7 +4894,8 @@ fn a_range_slider_keeps_its_range_on_the_keys(cx: &mut TestAppContext) {
 
 /// M6-20: along the vertical axis the rail stands up the widget, its minimum
 /// at the bottom, as gpui-base maps the pointer (slider.rs:567-575), and the
-/// thumb travels it.
+/// thumb travels it. kde-breeze's look without its `slider.interaction`,
+/// under which a press on the rail is gpui-base's.
 #[gpui::test]
 fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
     let state = cx.new(|_| {
@@ -4889,9 +4906,11 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
             .default_value(25.)
     });
     let s = state.clone();
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.slider.interaction = None,
         Box::new(move |_, _| {
             Slider::new(&s)
                 .axis(gpui::Axis::Vertical)
@@ -5148,10 +5167,12 @@ fn a_faded_thumb_outline_fades_its_rest_colour() -> crate::Mapped<()> {
 /// preset's hover and focus colours are both #3daee9), the thumb at rest is
 /// filled #d1d1d2 round an inner disc 1 px in, in its own colour; hovered
 /// #3daee9; focused (`focus_next`) and not hovered #f0a014; focused and
-/// hovered #3daee9, hover winning. A click on the thumb gives the slider no
-/// focus: the thumb stops the mouse-down (gpui-base 0.10.0 slider.rs,
-/// `SliderThumb::render`), before the slider's root takes it; a click on
-/// the rail, which lets it pass, does.
+/// hovered #3daee9, hover winning. Without `slider.interaction` a click on
+/// the thumb gives the slider no focus: the thumb stops the mouse-down
+/// (gpui-base 0.10.0 slider.rs, `SliderThumb::render`), before the slider's
+/// root takes it; a click on the rail, which lets it pass, does. (Under
+/// `QSlider` every press focuses it: `sliders.rs`,
+/// `under_qslider_a_press_on_the_rail_pages_towards_the_pointer_and_repeats`.)
 #[gpui::test]
 fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     let focus = native_theme::Color::from_srgb8(0xf0, 0xa0, 0x14, 0xff);
@@ -5170,6 +5191,7 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
         ThemeContext::light(),
         |r| {
             use native_theme::{PartPatch, SliderRule, Stroke, ThemePatch};
+            r.slider.interaction = None;
             // kde-breeze's 1 px outline (asserted below), in the focus colour.
             let focused = PartPatch::new().stroke(Stroke::uniform(1., focus));
             // The preset's hover line, stated after it, which then wins.

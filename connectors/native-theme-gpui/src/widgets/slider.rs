@@ -352,7 +352,18 @@ struct SliderReads {
 /// `elements/div.rs:3498`, `has_active_drag`), and on the end thumb its focus
 /// colour while the slider has the focus, from a key or a press on the rail;
 /// a press on a thumb gives no focus, since gpui-base's thumb stops the
-/// mouse-down (gpui-base 0.10.0 slider.rs, `SliderThumb::render`).
+/// mouse-down (gpui-base 0.10.0 slider.rs, `SliderThumb::render`), but where
+/// the theme states `slider.interaction` `QSlider`.
+///
+/// Where the theme states `slider.interaction` `QSlider` (kde-breeze), a
+/// slider of one value takes the wheel and the presses as Qt's `QSlider`
+/// does (kde-more.md K919, K920, K1013 to K1015, K1033): the wheel over it,
+/// focused or not, three single steps a notch, a page step with Control or
+/// Shift, sideways too, a touchpad's turn in pixels not taken; a press of any
+/// button gives it the focus; a left press on the rail moves a page step
+/// towards the pointer and, held, repeats after 500 ms and every 50 ms to
+/// the range's end; a middle press puts the thumb under the pointer and
+/// holds it. A press anywhere on the thumb's square box holds the thumb.
 ///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
 /// vertical one's height, gpui-component's 120 px where not given. Without a
@@ -487,6 +498,7 @@ impl Styled for Slider {
     }
 }
 
+mod qt;
 pub(super) mod steps;
 
 /// `slider.thumb(NONE)`'s margin across the rail of a slider `vertical` or
@@ -966,6 +978,7 @@ impl RenderOnce for Slider {
         let (rail_line, fill_line) = (line(rail), line(over(rail, look.fill)));
         let look = look.faded_over(ground);
         let ThemeSource::Next(r) = theme;
+        let qslider = r.slider.interaction == Some(native_theme::SliderInteraction::QSlider);
         let at = native_theme::StyleQuery::new(super::checked_disabled(false, disabled))
             .orientation(if vertical {
                 native_theme::Orientation::Vertical
@@ -1031,6 +1044,17 @@ impl RenderOnce for Slider {
             .read(cx)
             .clone();
         let focused = !disabled && focus_handle.is_focused(window);
+        // Under `QSlider` the wheel and the presses are Qt's
+        // (`slider/qt.rs`); a range, which no `QSlider` has, keeps
+        // gpui-base's.
+        let qt_layer = (qslider && !disabled && !range).then(|| {
+            let held =
+                window.use_keyed_state((id.clone(), "qt-held"), cx, |_, _| qt::Held::default());
+            let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+            qt::pointer(state.clone(), held, focus_handle.clone(), axis, rtl)
+                .absolute()
+                .inset_0()
+        });
         // The thumb's own ring where the theme states one, else the global
         // ring, round the thumb.
         let at = super::checked_disabled(false, disabled);
@@ -1173,6 +1197,7 @@ impl RenderOnce for Slider {
                     track.items_center().px(radius).pt(before).pb(after)
                 }
             })
+            .children(qt_layer)
             .child(travel);
 
         let root = div()

@@ -416,7 +416,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
 | `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row, and exact radio dot diameter growing over the dot's `transition` |
 | `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
-| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change` |
+| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change`; under `slider.interaction` `QSlider` the wheel and the presses as Qt's `QSlider` takes them (Limits) |
 | `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes (against the reading direction where the theme states `indeterminate_reversed`, kde-breeze where Breeze's step moves them more than half a pair a frame, K532; still at a period of 0, and under reduced motion unless the theme states `indeterminate_ignores_motion`, as kde-breeze does: Breeze's stripes move with its animations off, K56, K110), and a known value that jumps where its `transition` is 0; with `show_value` the percent beside the groove in `progress_bar.label`, `label_gap` after it and `label_end_inset` before the bar's end, in room for "100%", none on a loading bar; `disabled` asks its parts with `DISABLED` |
 | `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor; `running(false)` fades it out over `spinner.fade` and `running(true)` in, its room kept, as Kirigami's busy indicator (K68), one first drawn appearing at once |
 | `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline (below scale 1, where it is open at its bottom as kde-breeze's, the selected tab as Breeze's Qt paints it: one path whose foot lies below the bar, its line's band on the bar's last device row, K440), outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label's box centred in the tab inside its padding where the theme states an underline (KDE's), whose tabs Left, Right, Home and End then also select; `disabled` as a whole |
@@ -939,7 +939,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   button, and its held handle keeps its hover, only under
   `scrollbar.interaction` `QScrollBar` (K345, K212, K206), gpui-base's bar
   elsewhere; a held slider thumb is drawn pressed only under
-  `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere; a
+  `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere,
+  and only under it a slider of one value takes the wheel over it, three
+  single steps a notch, a page step with Control or Shift, sideways too, and
+  no touchpad's turn in pixels (K919, K1013), gives the focus at every
+  press, pages towards a left press on the rail and on to the range's end
+  while it is held, 500 ms and then every 50 ms (K920, K1014, K1033), and
+  puts the thumb under a middle press and holds it (K920), gpui-base's
+  slider, which takes no wheel and puts the thumb under a left press,
+  elsewhere. Not so under `QSlider`: a thumb taken off its centre is
+  dragged by its centre, which gpui-base's thumb puts under the pointer
+  at the first move, where Qt keeps the place it was taken at (K1015); a
+  range of two thumbs keeps gpui-base's pointer, as `QSlider` has none; a
   radio's dot grows under `radio.dot_reveal` and a switch's track fills up
   to the thumb under `switch.slide_fill`, gpui-component's spring and
   state colours elsewhere. Not so: a tab bar's Control with Left and Right
@@ -1437,6 +1448,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
   (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
   width.
+- **A struck-out text's line:** gpui draws a strike-through at its own
+  place in the line, worked out from the line's height and the font's ascent
+  (gpui 0.3.0 `text_system/line.rs`, the strikethrough's origin in
+  `paint`), the caller giving only its thickness and colour, so KDE's place,
+  `strikeOutPos` a third of the ascent above the baseline (kde-more.md
+  K1006), is not laid where gpui-base's Markdown strikes a text out.
 - **A password field's mask:** gpui-base draws each character of a masked
   `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.0.0 `input/mod.rs`,
   crate-private), so `input.password_mask` (kde-breeze's "●" U+25CF, K823)

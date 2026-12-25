@@ -501,3 +501,231 @@ fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
     assert!(!marked, "no mark");
     assert_eq!(ticked, plain, "as large as without marks");
 }
+
+/// A kde-breeze slider 140 wide from 0 to 100 by 1 at 50, with `edit`
+/// applied to the theme: kde-breeze states `slider.interaction` `QSlider`.
+fn qslider_window(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, Entity<SliderState>) {
+    let state = cx.new(|_| {
+        SliderState::new()
+            .min(0.)
+            .max(100.)
+            .step(1.)
+            .default_value(50.)
+    });
+    let s = state.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
+        Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
+    );
+    (cx, state)
+}
+
+/// The wheel turned by `delta` over the slider's rail, `modifiers` held.
+fn wheel_over(cx: &mut VisualTestContext, delta: gpui::ScrollDelta, modifiers: Modifiers) {
+    let at = centre(bounds(cx, "native-slider-rail"));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta,
+        modifiers,
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// `ms` later on the test's clock, the frame drawn.
+fn after(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(ms));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+fn focused(cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| window.focused(cx).is_some())
+}
+
+/// K919, K1013: under `QSlider` a notch of the wheel over the slider,
+/// without the focus, moves it three single steps, up raising it and
+/// sideways (gpui's lines to the left, Qt's +120 sideways, a real wheel's
+/// button 6) lowering it, and gives it no focus; with Shift or Control a
+/// notch is a page step, sideways too; the parts of a notch add up; a turn
+/// in pixels alone (a touchpad's) moves nothing. Without the datum the
+/// wheel moves gpui-component's slider not at all.
+#[gpui::test]
+fn under_qslider_the_wheel_steps_the_slider_as_qt_does(cx: &mut TestAppContext) {
+    use gpui::ScrollDelta::{Lines, Pixels as InPixels};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.slider.interaction,
+        Some(native_theme::SliderInteraction::QSlider),
+        "precondition"
+    );
+    let mut first = cx.clone();
+    let (qt, state) = qslider_window(&mut first, |_| {});
+    let none = Modifiers::default();
+    let turns = [
+        (Lines(point(0., 3.)), none, 53., "a notch up"),
+        (Lines(point(0., -3.)), none, 50., "a notch down"),
+        (Lines(point(3., 0.)), none, 47., "a notch to the left"),
+        (Lines(point(-3., 0.)), none, 50., "a notch to the right"),
+        (
+            Lines(point(0., 3.)),
+            Modifiers::shift(),
+            60.,
+            "Shift and up",
+        ),
+        (
+            Lines(point(3., 0.)),
+            Modifiers::shift(),
+            50.,
+            "Shift and left",
+        ),
+        (
+            Lines(point(0., 3.)),
+            Modifiers::control(),
+            60.,
+            "Control and up",
+        ),
+        (
+            Lines(point(0., -3.)),
+            Modifiers::control(),
+            50.,
+            "Control and down",
+        ),
+        (Lines(point(0., 1.5)), none, 51., "half a notch"),
+        (Lines(point(0., 1.5)), none, 53., "the other half"),
+        (
+            InPixels(point(px(0.), px(120.))),
+            none,
+            53.,
+            "a touchpad's pixels",
+        ),
+    ];
+    for (delta, modifiers, want, what) in turns {
+        wheel_over(qt, delta, modifiers);
+        assert_eq!(slider_value(qt, &state), want, "{what}");
+    }
+    assert!(!focused(qt), "the wheel gave no focus");
+
+    let (plain, state) = qslider_window(cx, |r| r.slider.interaction = None);
+    wheel_over(plain, Lines(point(0., 3.)), none);
+    assert_eq!(slider_value(plain, &state), 50., "without QSlider");
+}
+
+/// K920, K1014, K1033: under `QSlider` a left press on the rail gives the
+/// slider the focus and moves it a page step towards the pointer, and held,
+/// one more 500 ms after the press and then every 50 ms, up to the range's
+/// end and not stopping at the pointer; the pointer moved while it is held
+/// does not drag; the release ends the repeat.
+#[gpui::test]
+fn under_qslider_a_press_on_the_rail_pages_towards_the_pointer_and_repeats(
+    cx: &mut TestAppContext,
+) {
+    let (cx, state) = qslider_window(cx, |_| {});
+    let rail = bounds(cx, "native-slider-rail");
+    let y = rail.center().y;
+    let right = point(rail.right() - px(4.), y);
+    let left = point(rail.left() + px(4.), y);
+    let value = |cx: &mut VisualTestContext| slider_value(cx, &state);
+
+    cx.simulate_mouse_down(right, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 60., "a page step at the press");
+    assert!(focused(cx), "the press focused the slider");
+    cx.simulate_mouse_move(left, Some(gpui::MouseButton::Left), Modifiers::default());
+    assert_eq!(value(cx), 60., "the pointer moved does not drag");
+    after(cx, 499);
+    assert_eq!(value(cx), 60., "no repeat before 500 ms");
+    after(cx, 1);
+    assert_eq!(value(cx), 70., "the first repeat at 500 ms");
+    for want in [80., 90., 100., 100.] {
+        after(cx, 50);
+        assert_eq!(value(cx), want, "every 50 ms, past the pointer, to the end");
+    }
+    cx.simulate_mouse_up(left, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+
+    cx.simulate_mouse_down(left, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 90., "towards the pointer, down");
+    after(cx, 500);
+    assert_eq!(value(cx), 80., "repeated");
+    cx.simulate_mouse_up(left, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    after(cx, 1000);
+    assert_eq!(value(cx), 80., "the release ended the repeat");
+}
+
+/// K1015: under `QSlider` a left press anywhere on the thumb's square box,
+/// a corner outside the round thumb drawn included, holds the thumb, and
+/// gives the focus (K920); 1 and 2 px outside the box it is a press on the
+/// rail, a page step.
+#[gpui::test]
+fn under_qslider_the_thumbs_whole_box_holds_it(cx: &mut TestAppContext) {
+    let (cx, state) = qslider_window(cx, |_| {});
+    let value = |cx: &mut VisualTestContext| slider_value(cx, &state);
+    let b = bounds(cx, "native-slider-thumb");
+    let corner = b.origin + point(px(0.5), px(0.5));
+    cx.simulate_mouse_down(corner, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(corner, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 50., "the corner holds the thumb");
+    assert!(focused(cx), "a press on the thumb focuses the slider");
+
+    let outside = point(b.left() - px(1.), b.center().y);
+    cx.simulate_mouse_down(outside, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(outside, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 40., "1 px left of the box: the rail");
+
+    let b = bounds(cx, "native-slider-thumb");
+    let outside = point(b.right() + px(2.), b.center().y);
+    cx.simulate_mouse_down(outside, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(outside, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 50., "2 px right of the box: the rail");
+}
+
+/// K920, K1014: under `QSlider` a middle press puts the thumb under the
+/// pointer and holds it, the thumb following the pointer until the middle
+/// button comes up; a right press moves nothing.
+#[gpui::test]
+fn under_qslider_a_middle_press_takes_the_thumb_to_the_pointer(cx: &mut TestAppContext) {
+    let (cx, state) = qslider_window(cx, |_| {});
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
+        return;
+    };
+    let value = |cx: &mut VisualTestContext| slider_value(cx, &state);
+    let root = bounds(cx, "native-slider");
+    let travel = root.size.width - radius * 2.;
+    let at = |fraction: f32| point(root.origin.x + radius + travel * fraction, centre(root).y);
+
+    cx.simulate_mouse_down(at(0.9), gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at(0.9), gpui::MouseButton::Right, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 50., "a right press moves nothing");
+
+    cx.simulate_mouse_down(at(0.2), gpui::MouseButton::Middle, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 20., "under the pointer");
+    cx.simulate_mouse_move(
+        at(0.7),
+        Some(gpui::MouseButton::Middle),
+        Modifiers::default(),
+    );
+    redraw(cx);
+    assert_eq!(value(cx), 70., "held, it follows the pointer");
+    cx.simulate_mouse_up(at(0.7), gpui::MouseButton::Middle, Modifiers::default());
+    cx.simulate_mouse_move(at(0.1), None, Modifiers::default());
+    redraw(cx);
+    assert_eq!(value(cx), 70., "released where it was");
+}
