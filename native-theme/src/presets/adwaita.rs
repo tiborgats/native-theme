@@ -1687,8 +1687,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         menu: menu(c, &colors, &typography, ctx.direction),
         menu_bar: menu_bar(&colors),
         sidebar: sidebar(c, &colors, &typography, &layout, ctx.direction),
-        toolbar: toolbar(c, &colors, &typography, &layout),
-        status_bar: status_bar(&colors, &typography, &layout, ctx.direction),
+        toolbar: toolbar(c, &colors, &typography),
+        status_bar: status_bar(&colors, &typography, ctx.direction),
         tooltip: tooltip(&colors, &typography, &layout),
         window: window(
             c,
@@ -2675,6 +2675,7 @@ fn window(
         frame,
         title_bar.clone(),
         title_bar,
+        PartStyle::default(),
         title,
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
@@ -3063,21 +3064,18 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
 /// is `defaults.background_color` where unstated) with no outline, in the
-/// default border colour, the default corners, no shadow, padded; its
+/// default border colour, no corners stated, no shadow, padded; its
 /// buttons' hovered, pressed and checked layers; icons at the toolbar's size
 /// (0.7.2: `toolbar.icon_size` is `defaults.icon_sizes.toolbar` where
 /// unstated).
-fn toolbar(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> ToolbarWidget {
+fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
         .base(border(roles, TOOLBAR_BORDER_WIDTH))
+        // `toolbar.bar` corners unstated: no black-box row gives the bar a radius (the GNOME
+        // black-box row GN-51, platform-measure/gnome, states none); 0.7.2's default radius, 9, had
+        // no source
         .base([
-            corners(layout.corner_radius),
             // `toolbar.border.shadow_enabled`: 0.7.2 adwaita.toml (uncited)
             PartProp::Shadows(None),
             PartProp::Padding(Edges::symmetric(
@@ -3135,12 +3133,10 @@ fn toolbar(
 
 /// The status bar: the window's background (0.7.2:
 /// `status_bar.background_color` is `defaults.background_color` where
-/// unstated) in the default border colour and width (0.7.2's partial border
-/// inheritance: colour and width only), padded.
+/// unstated) with no line stated, padded.
 fn status_bar(
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
     direction: Direction,
 ) -> StatusBarWidget {
     let mut bar = PartStyle::default();
@@ -3149,7 +3145,9 @@ fn status_bar(
         .background
         .map(fill)
         .into_iter()
-        .chain(border(roles, layout.border_width))
+        // `status_bar.bar` stroke unstated: the GNOME black-box row GN-52 (platform-measure/gnome,
+        // libadwaita 1.10.0, the light scheme): a status bar draws no line or separator; the dark
+        // scheme has no row; 0.7.2's partial border inheritance drew 1 px all round
         .chain([PartProp::Padding(physical_edges(
             Edges::symmetric(STATUS_BAR_PADDING_VERTICAL, STATUS_BAR_PADDING_HORIZONTAL),
             direction,

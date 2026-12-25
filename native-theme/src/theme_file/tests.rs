@@ -1599,6 +1599,100 @@ macro_rules! a_theme_file_states {
 }
 
 a_theme_file_states! {
+    /// `combo_box.edit_list_as_plain`; the list's Enter alone states none.
+    a_theme_file_states_the_combo_box_edit_list_as_plain:
+    combo_box.edit_list_as_plain = true;
+    "widgets.combo_box", "edit_list_as_plain = true"; "list_enter_reaches_parent = true"
+}
+
+a_theme_file_states! {
+    /// `combo_box.edit_focus`; the list's place alone states none.
+    a_theme_file_states_the_combo_box_edit_focus:
+    combo_box.edit_focus = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(1.0, BLUE),
+        Stroke::None,
+        0.0,
+        Some(Corners::uniform(5.5)),
+        None,
+    );
+    "widgets.combo_box",
+    "edit_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 0.0, corners = 5.5 }";
+    "edit_list_as_plain = true"
+}
+
+a_theme_file_states! {
+    /// `radio.dot_reveal`; a hover line over the circle alone states none.
+    a_theme_file_states_the_radio_dot_reveal:
+    radio.dot_reveal = crate::DotReveal::BreezeGrow;
+    "widgets.radio", "dot_reveal = \"breeze_grow\""; "hover_line_over = true"
+}
+
+a_theme_file_states! {
+    /// `switch.slide_fill`; a thumb's inset alone states none.
+    a_theme_file_states_the_switch_slide_fill:
+    switch.slide_fill = crate::SlideFill::BreezeTrack;
+    "widgets.switch", "slide_fill = \"breeze_track\""; "thumb_inset = 0.0"
+}
+
+a_theme_file_states! {
+    /// `button.interaction`; an even label box alone states none.
+    a_theme_file_states_the_button_interaction:
+    button.interaction = crate::ButtonInteraction::QAbstractButton;
+    "widgets.button", "interaction = \"q_abstract_button\""; "even_label_box = true"
+}
+
+a_theme_file_states! {
+    /// `dialog.interaction`; a stacking button row alone states none.
+    a_theme_file_states_the_dialog_interaction:
+    dialog.interaction = crate::DialogInteraction::QDialog;
+    "widgets.dialog", "interaction = \"q_dialog\""; "button_row_stacks = false"
+}
+
+a_theme_file_states! {
+    /// `dialog.interaction` Kirigami's; a stacking button row alone states none.
+    a_theme_file_states_the_kirigami_dialog_interaction:
+    dialog.interaction = crate::DialogInteraction::KirigamiDialog;
+    "widgets.dialog", "interaction = \"kirigami_dialog\""; "button_row_stacks = false"
+}
+
+a_theme_file_states! {
+    /// `calendar.interaction`; the popup's date actions alone state none.
+    a_theme_file_states_the_calendar_interaction:
+    calendar.interaction = crate::CalendarInteraction::KDatePicker;
+    "widgets.calendar", "interaction = \"k_date_picker\""; "popup_date_actions = true"
+}
+
+a_theme_file_states! {
+    /// `tooltip.dismissal`; a gliding tooltip alone states none.
+    a_theme_file_states_the_tooltip_dismissal:
+    tooltip.dismissal = crate::TooltipDismissal::QToolTip;
+    "widgets.tooltip", "dismissal = \"q_tool_tip\""; "glides = false"
+}
+
+a_theme_file_states! {
+    /// `tab.interaction`; a gap between the tabs alone states none.
+    a_theme_file_states_the_tab_interaction:
+    tab.interaction = crate::TabInteraction::QTabBar;
+    "widgets.tab", "interaction = \"q_tab_bar\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `slider.interaction`; a tick length alone states none.
+    a_theme_file_states_the_slider_interaction:
+    slider.interaction = crate::SliderInteraction::QSlider;
+    "widgets.slider", "interaction = \"q_slider\""; "tick_length = 4.0"
+}
+
+a_theme_file_states! {
+    /// `scrollbar.interaction`; an idle line weight alone states none.
+    a_theme_file_states_the_scrollbar_interaction:
+    scrollbar.interaction = crate::ScrollbarInteraction::QScrollBar;
+    "widgets.scrollbar", "interaction = \"q_scroll_bar\""; "idle_line_weight = 0.5"
+}
+
+a_theme_file_states! {
     /// `list.interaction`; the stripes alone state none.
     a_theme_file_states_the_list_interaction:
     list.interaction = crate::ListInteraction::QtItemView;
@@ -1666,6 +1760,13 @@ a_theme_file_states! {
     a_theme_file_states_the_progress_label_layout:
     progress_bar.label_layout = crate::ProgressLabelLayout::QProgressBar;
     "widgets.progress_bar", "label_layout = \"q_progress_bar\""; "label_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `progress_bar.short_fill`; the label's layout alone states none.
+    a_theme_file_states_the_progress_short_fill:
+    progress_bar.short_fill = crate::ProgressShortFill::BreezeCut;
+    "widgets.progress_bar", "short_fill = \"breeze_cut\""; "label_layout = \"q_progress_bar\""
 }
 
 a_theme_file_states! {
@@ -2579,6 +2680,27 @@ a_theme_file_states! {
     a_theme_file_states_the_dialog_button_row_stacks:
     dialog.button_row_stacks = true;
     "widgets.dialog", "button_row_stacks = true"; "title_close_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `menu.trailing_padding_without_shortcuts`; the shortcut gap alone states none.
+    a_theme_file_states_the_menu_trailing_padding_without_shortcuts:
+    menu.trailing_padding_without_shortcuts = 15.0;
+    "widgets.menu", "trailing_padding_without_shortcuts = 15.0"; "shortcut_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `menu.width_columns`; the trailing room alone states none.
+    a_theme_file_states_the_menu_width_columns:
+    menu.width_columns = [22.0, 22.0];
+    "widgets.menu", "width_columns = [22.0, 22.0]"; "trailing_padding_without_shortcuts = 14.0"
+}
+
+a_theme_file_states! {
+    /// `calendar.popup_date_actions`; the table placement alone states none.
+    a_theme_file_states_the_calendar_popup_date_actions:
+    calendar.popup_date_actions = true;
+    "widgets.calendar", "popup_date_actions = true"; "table_placement = \"k_date_table\""
 }
 
 a_theme_file_states! {

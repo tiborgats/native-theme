@@ -297,6 +297,8 @@
     "caption_layout": null,
     "tiled": null,
     "fullscreen_title_bar": null,
+    "tools_area_placement": null,
+    "window_icon_rule": null,
     "frame": {
       "fill": "#1e1e1e",
       "stroke": {
@@ -319,6 +321,7 @@
     "title_bar_maximized": {
       "fill": "#1e1e1e"
     },
+    "tools_area": {},
     "title": {
       "family": "SF Pro",
       "color": "#ffffffd8",
@@ -341,6 +344,7 @@
     "icon_text_gap": 4.0,
     "disabled_opacity": 1.0,
     "even_label_box": null,
+    "interaction": null,
     "body": {
       "base": {
         "fill": "#ffffff14",
@@ -950,6 +954,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "dot_reveal": null,
     "indicator": {
       "base": {
         "fill": "#ffffff19",
@@ -1103,6 +1108,7 @@
     "show_state_glyphs": null,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
+    "slide_fill": null,
     "track": {
       "base": {
         "fill": "#ffffff19",
@@ -1262,6 +1268,7 @@
     "tick_length": 2.0,
     "tick_length_above_only": null,
     "disabled_opacity": 1.0,
+    "interaction": null,
     "track": {
       "base": {
         "fill": "#ffffff19"
@@ -1368,6 +1375,7 @@
     "label_gap": null,
     "label_end_inset": null,
     "label_layout": null,
+    "short_fill": null,
     "track": {
       "base": {
         "fill": "#ffffff8c",
@@ -1407,6 +1415,7 @@
     "min_thumb_length": 40.0,
     "overlay_mode": true,
     "idle_line_weight": null,
+    "interaction": null,
     "track": {
       "base": {
         "fill": "#00000000"
@@ -1494,6 +1503,7 @@
     "indicator_side": null,
     "active_outward_corner_radius": null,
     "document_line_one_device_pixel": null,
+    "interaction": null,
     "bar": {
       "base": {
         "fill": "#1e1e1e"
@@ -1600,6 +1610,7 @@
     "label_centring": null,
     "shortcut_gap": null,
     "trailing_padding_without_shortcuts": null,
+    "width_columns": null,
     "panel": {
       "base": {
         "fill": "#1e1e1e"
@@ -1942,12 +1953,7 @@
     "item_centring": null,
     "bar": {
       "base": {
-        "fill": "#1e1e1e",
-        "stroke": {
-          "width": 0.5,
-          "color": "#ffffff19"
-        },
-        "corners": 6.0
+        "fill": "#1e1e1e"
       }
     },
     "button": {
@@ -2130,11 +2136,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#1e1e1e",
-      "stroke": {
-        "width": 0.5,
-        "color": "#ffffff19"
-      }
+      "fill": "#1e1e1e"
     },
     "label": {
       "family": "SF Pro",
@@ -2162,6 +2164,8 @@
     "swatch": null,
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
+    "edit_list_as_plain": null,
+    "edit_focus": null,
     "interaction": null,
     "field": {
       "base": {
@@ -2514,6 +2518,7 @@
     "title_placement": null,
     "title_close_gap": null,
     "button_row_stacks": null,
+    "interaction": null,
     "panel": {
       "fill": "#1e1e1e",
       "stroke": {
@@ -2558,6 +2563,7 @@
     "origin": "native",
     "glides": null,
     "exit_transition": null,
+    "dismissal": null,
     "panel": {
       "fill": "#3a3a3c",
       "stroke": {
@@ -2745,7 +2751,9 @@
     "year_bevel": null,
     "year_field_chars": null,
     "table_placement": null,
-    "popup": {}
+    "popup": {},
+    "popup_date_actions": null,
+    "interaction": null
   },
   "rich_text": {
     "origin": "native",

@@ -11,6 +11,20 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Adwaita).resolve(&ctx))
 }
 
+/// The tool bar states no corners (no black-box row gives it a radius; GN-51 states none) and the
+/// status bar no line (the GNOME black-box row GN-52: no line or separator), so a connector that
+/// draws what is stated draws neither.
+#[test]
+fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
+    for theme in both_schemes() {
+        let tool = theme.toolbar.bar(WidgetState::NONE);
+        assert!(!tool.stated.contains(crate::style::PartStated::CORNERS));
+        let status = &theme.status_bar.bar;
+        assert!(!status.stated.contains(crate::style::PartStated::STROKE));
+        assert_eq!(status.stroke, Stroke::None);
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_and_the_high_contrast() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal, Contrast::High]);

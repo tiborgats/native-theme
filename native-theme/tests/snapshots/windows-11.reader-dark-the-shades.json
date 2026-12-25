@@ -300,6 +300,8 @@
     "caption_layout": null,
     "tiled": null,
     "fullscreen_title_bar": null,
+    "tools_area_placement": null,
+    "window_icon_rule": null,
     "frame": {
       "fill": "#202020",
       "stroke": {
@@ -322,6 +324,7 @@
     "title_bar_maximized": {
       "fill": "#202020"
     },
+    "tools_area": {},
     "title": {
       "family": "Segoe UI",
       "color": "#ffffff",
@@ -344,6 +347,7 @@
     "icon_text_gap": 8.0,
     "disabled_opacity": 1.0,
     "even_label_box": null,
+    "interaction": null,
     "body": {
       "exclusive": [
         [
@@ -1430,6 +1434,7 @@
     "disabled_opacity": 1.0,
     "checked_fill_alpha": null,
     "hover_line_over": null,
+    "dot_reveal": null,
     "indicator": {
       "base": {
         "fill": "#00000019",
@@ -1641,6 +1646,7 @@
     "show_state_glyphs": null,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
+    "slide_fill": null,
     "track": {
       "base": {
         "fill": "#00000019",
@@ -1804,6 +1810,7 @@
     "tick_length": 4.0,
     "tick_length_above_only": null,
     "disabled_opacity": 1.0,
+    "interaction": null,
     "track": {
       "base": {
         "fill": "#ffffff8b"
@@ -1904,6 +1911,7 @@
     "label_gap": null,
     "label_end_inset": null,
     "label_layout": null,
+    "short_fill": null,
     "track": {
       "base": {
         "fill": "#ffffff8b",
@@ -1943,6 +1951,7 @@
     "min_thumb_length": 17.0,
     "overlay_mode": false,
     "idle_line_weight": null,
+    "interaction": null,
     "track": {
       "base": {
         "fill": "#ffffff00"
@@ -2024,6 +2033,7 @@
     "indicator_side": null,
     "active_outward_corner_radius": 4.0,
     "document_line_one_device_pixel": null,
+    "interaction": null,
     "bar": {
       "base": {
         "fill": "#202020"
@@ -2142,6 +2152,7 @@
     "label_centring": null,
     "shortcut_gap": null,
     "trailing_padding_without_shortcuts": null,
+    "width_columns": null,
     "panel": {
       "base": {
         "fill": "#2c2c2c"
@@ -2670,11 +2681,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#202020",
-      "stroke": {
-        "width": 1.0,
-        "color": "#00000019"
-      }
+      "fill": "#202020"
     },
     "label": {
       "family": "Segoe UI",
@@ -2702,6 +2709,8 @@
     "swatch": null,
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
+    "edit_list_as_plain": null,
+    "edit_focus": null,
     "interaction": null,
     "field": {
       "base": {
@@ -3156,6 +3165,7 @@
     "title_placement": null,
     "title_close_gap": null,
     "button_row_stacks": null,
+    "interaction": null,
     "panel": {
       "fill": "#202020",
       "stroke": {
@@ -3206,6 +3216,7 @@
     "origin": "native",
     "glides": null,
     "exit_transition": null,
+    "dismissal": null,
     "panel": {
       "fill": "#2c2c2c",
       "stroke": {
@@ -3421,7 +3432,9 @@
     "year_bevel": null,
     "year_field_chars": null,
     "table_placement": null,
-    "popup": {}
+    "popup": {},
+    "popup_date_actions": null,
+    "interaction": null
   },
   "rich_text": {
     "origin": "native",

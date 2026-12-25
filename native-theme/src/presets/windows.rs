@@ -1844,7 +1844,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         menu_bar: menu_bar(&colors),
         sidebar: sidebar(c, &colors, &typography, &layout),
         toolbar: toolbar(c, &hc, &colors, &typography, direction),
-        status_bar: status_bar(&colors, &typography, &layout, units, fonts.status_bar),
+        status_bar: status_bar(&colors, &typography, units, fonts.status_bar),
         tooltip: tooltip(&colors, &typography, units, &layout, fonts.tooltip),
         window: window(
             c,
@@ -3730,6 +3730,7 @@ fn window(
         frame,
         title_bar.clone(),
         title_bar,
+        PartStyle::default(),
         label(&title_font, Some(title_color)),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
@@ -4401,25 +4402,20 @@ fn toolbar(
 
 /// The status bar: the window's background (0.7.2:
 /// `status_bar.background_color` is `defaults.background_color` where
-/// unstated) in the default border colour and width (0.7.2's partial border
-/// inheritance: colour and width only). 0.7.2 states no padding. Its text is
+/// unstated) with no line stated. 0.7.2 states no padding. Its text is
 /// the UI font with the system's status bar font `os` laid over it (0.7.2's
 /// `status_bar.font`).
 fn status_bar(
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
     units: FontUnits,
     os: Option<&OsFont>,
 ) -> StatusBarWidget {
     let mut bar = PartStyle::default();
-    for prop in roles
-        .window
-        .background
-        .map(fill)
-        .into_iter()
-        .chain(border(roles, layout.border_width))
-    {
+    // `status_bar.bar` stroke unstated: platform-facts.md (§2.14) `border.padding_horizontal`:
+    // WinUI 3 has no status-bar control (and windows.md V4), so `← defaults.border` is no source
+    // for its line, where 0.7.2's partial border inheritance drew it all round
+    if let Some(prop) = roles.window.background.map(fill) {
         bar.apply(&prop);
     }
     StatusBarWidget::new(

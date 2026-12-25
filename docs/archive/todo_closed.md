@@ -8738,6 +8738,227 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
   *Closed 2026-12-24, measured (core round 63; kde-more.md K877):* a title with the button held is pixel-identical
       to the hovered and the open one (#3daee9, the text #ffffff / #fcfcfc), so kde-breeze states PRESSED as OPEN for
       `menu_bar.item` and `menu_bar.item_label`. Test `probe_q39_s_chrome_is_stated`.
+- [x] [measure 0.8.3] (KDE K246) presets/kde.rs and widgets/combo_box.rs, an editable combo box's text room: K246's
+      table reads an editable `QComboBox`'s Latin text 9 columns from the left edge, a line edit's 8 and a plain
+      combo box's 8, by ink, the texts not named, so whether the 1 px is room or a glyph's bearing is not known
+      (letters start 1 to 2 px inside their box, the table's note); the model states no editable field's text room,
+      and iced lays it with `input.field`'s padding (the work folder's `reviews/sweep-unsourced-iced.md`, K6), where
+      `combo_box.field` states 4.999 (core round 63, item 4: not built, the 1 px not shown). Crate: native-theme;
+      size S; checked: K246, K240, K254. Run: probe Q40: an editable and a plain `QComboBox` and a `QLineEdit` of
+      one text, the editor's `lineEdit().geometry()`, `textMargins()` and the start caret's `cursorRect()`, light, at
+      1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 64; kde-more.md K912):* the text starts at x 8 in the line edit and in
+      the editable combo box (its editor at x 6, frameless, `textMargins` 0, the caret 2 into it), at 7 in the plain
+      one, every text, scheme and scale: the editable field's room is the line edit's, so iced's `input.field`
+      padding for it is right, and K246's 9 against 8 is not reproduced (its texts not named). Nothing built.
+- [x] [measure 0.8.3] (KDE K874) presets/kde.rs, widgets/menu.rs, the menu's width: K816's widest label + widest
+      shortcut + 55 fits Q37's three menus but misses Q39's (b) by 2 to 16 and (f) by 1 (K874), so no width rule is
+      stated (`MenuWidget::shortcut_gap`'s doc says so); a connector lays its toolkit's own width round the stated
+      paddings and gap. Crate: native-theme; size S; checked: K816, K873 to K876. Run: probe Q40: menus of one and
+      of several key rows, the key rows' labels and the plain rows' each the widest in turn, `sizeHint` against the
+      label and key advances in 1/64 px, light, at 1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 64; kde-more.md K897 to K903):* one rule fits 1062 of 1062 menus and
+      set2's 216 of 216: 8 + the widest of (B + 30, + 16 with a shortcut, + 22 with icons in the menu, + 22 with
+      check marks in it) + the widest shortcut's advance, B the label's bounding width. The new datum
+      `MenuWidget::width_columns` (kde-breeze [22, 22]) states the rule in its doc from the datums that hold each
+      term: the panel's line and padding (8), `menu.label_inset` 16, `menu.shortcut_gap` 3 and the item's trailing
+      padding 27 (46), `menu.trailing_padding_without_shortcuts` 14 (30), the last two now counted from the label's
+      box B (they were 4 and 15 by ink, K873, K874). Test `the_menu_width_rule_gives_q40_s_widths`.
+- [x] [error 0.8.3] (KDE K905) presets/kde.rs and widgets/combo_box.rs, an editable combo box's focus ring: a
+      focused editable `QComboBox` recolours its frame at x 0 and draws a band 1 px wide wholly outside the widget
+      (alpha 0.301 / 0.292, its centre line's radius 6 at 1 and 6.5 at 2 by fit, not concentric with the frame's
+      4.5), where a plain one's band is 2 px from 1 outside the widget to its frame at x 1 (K904, K905); kde-breeze
+      states `combo_box.field`'s ring, the plain box's, and nothing for the editable field, whose line and padding
+      are the text field's, and the text field draws no ring (K162), so a connector draws an editable combo box
+      without its band or with the plain one's. Crate: native-theme; size S; checked: K162, K904, K905,
+      `ComboBoxWidget::edit_height`'s doc. Run: the next probe, a finer fit of the band's radius (between 6 and
+      6.5), then the model's change, the editable field's ring stated apart from the plain one's; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, built (core round 65):* the new datum `ComboBoxWidget::edit_focus` states the editable box's
+      ring apart from the plain one's; kde-breeze's is a band 1 wide from the widget's edge in the plain ring's
+      colour, no inner line, its inner edge rounded by 5.5 (the fit at scale 1). The radius at 2 and the trigger
+      went to the new entry `[measure 0.8.3] (KDE K905)`. Test `an_editable_combo_box_s_focus_ring_stands_as_k905_read`.
+- [x] [measure 0.8.3] (KDE K481) presets/kde.rs, `submenu_offset`: where a submenu opens from right to left under KWin
+      Wayland, Plasma 6.8's only session. Probe Q3 measured it there from left to right alone (K481, K482: 4 px over
+      the menu's right edge, its top level with the item's), and on X11 the two directions differ by a pixel (K775: 5
+      over the right edge, 4 over the left one), so kde-breeze states none from right to left there
+      (`menu.submenu_offset` `None`, core round 61; X11's two places and Wayland's from left to right stand). Crate:
+      native-theme; size S; checked: K481, K482, K775, K845, the test `a_submenu_opens_where_the_session_places_it`.
+      Probe Q37 tried it under `kwin_wayland --virtual` (KWin 6.8.4): Qt refused the menus ("Failed to create grabbing
+      popup"), and no Wayland input tool gives them an input serial (K845). Run: the asset run on the desktop's
+      Wayland session (the work folder's `probe-passes.md` P2), the application laid right to left, the submenu opened
+      by Left and by the pointer, light and dark, at 1, 1.25, 1.5 and 2: the submenu's window against the menu's left
+      edge and the item's top; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K913):* under kwin_wayland 6.8.4 `--virtual` (default
+      kwinrc, scale 1, light and dark, by key and by pointer) the submenu overlaps its menu by 4 px right to left as
+      left to right, its top level with the item's, Qt and KWin agreeing; kde-breeze states [-4, 0] both ways under
+      KWin Wayland. Test `a_submenu_opens_where_the_session_places_it`. The other scales (1.25, 1.5, 2) wait for the
+      real session's run.
+- [x] [measure 0.8.3] (KDE K848) presets/kde.rs, `window.title_bar`: whether KWin's Breeze decoration draws a line at
+      the title bar's bottom, and its colour and width; no probe here draws the decoration (K848), so kde-breeze
+      states the fill alone. Crate: native-theme; size S; checked: K848, D33. Run: the asset run on the desktop (the
+      work folder's `probe-passes.md` P1); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K914):* KWin's Breeze decoration draws no line: every
+      title bar row is its fill, and the line under it (#b9bbbd / #535659) is the `QMainWindow`'s own first client
+      row; kde-breeze states `window.title_bar`'s stroke none. The main window's line went to the new entry
+      `[error 0.8.3] (KDE K914)`. Test `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [measure 0.8.3] (KDE D33) presets/kde.rs, `window.caption_layout`: the title bar's buttons and their order under
+      KWin's Breeze decoration and a default kwinrc; no row reads them, so kde-breeze states none. Crate:
+      native-theme; size S; checked: D33. Run: the asset run: a window's title bar grabbed under KWin, light, at 1;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K915):* under a default kwinrc the title bar shows the
+      window's icon, the caption, then minimise, maximise and close; kde-breeze states that layout (no leading
+      button). The icon and kwinrc's own layout went to the new entry `[error 0.8.3] (KDE K915)`. Test
+      `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
+      Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
+      property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
+      activated left the main window active, offscreen and on Xvfb without a window manager (K884). Crate:
+      native-theme; size S; checked: K865, K882 to K884, D35. Run: the asset run (a desktop): the same Kirigami
+      `Rectangle` with another window holding the focus, light and dark, at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K916):* with a separate top-level window active the main
+      window is inactive for Qt and KWin, and Kirigami's Header set reads its inactive background #eff0f1 / #202326,
+      the text as in an active window; kde-breeze's `colors.header.background` follows `window_active`. Test
+      `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [measure 0.8.3] (KDE K246) widgets/slider.rs and presets/kde.rs, `slider.interaction`: kde-breeze states
+      none, as `SliderInteraction::QSlider` holds only K246's keys from right to left and K206's held thumb; not
+      read: the keys' steps from left to right, the wheel and Ctrl with it, whether a press gives the focus, and
+      whether a press on the groove jumps or moves a page. Then kde-breeze states it. Crate: native-theme; size S;
+      checked: K246, K206. Run: probe Q41 (its item 1); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 66; kde-more.md K918 to K921, probe Q41):* the keys' steps both ways
+      (K918), the wheel with Ctrl and Shift a page step (K919), every press giving the focus, the groove's paging and
+      the middle press's jump (K920), and the held handle's pressed look (K921); kde-breeze states
+      `slider.interaction` `QSlider`. The groove's repeat times went to the new entry `[measure 0.8.3] (KDE K920)`.
+      Tests `a_patch_states_the_slider_interaction`, `a_theme_file_states_the_slider_interaction`.
+- [x] [measure 0.8.3] (KDE K345) widgets.rs, `ScrollbarInteraction::QScrollBar`: K299, K345, K212, K206 and K238
+      read the groove's jump, the focus a press gives and the held handle; not read: whether the jumped handle
+      then follows the pointer while the press is held, a Shift press and a middle press on the groove. Crate:
+      native-theme; size S; checked: K299, K345, K212, K206, K238. Run: probe Q41 (its item 2); release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 66; kde-more.md K922, K923, probe Q41):* the jumped handle is held
+      for dragging and follows the pointer; Shift, Ctrl, Alt and a middle press do as a plain left press, a right
+      press opens the bar's context menu; the held handle keeps its hovered look, with no pressed one, and does not
+      snap back. `ScrollbarInteraction::QScrollBar`'s doc states them. Test
+      `a_theme_file_states_the_scrollbar_interaction`.
+- [x] [measure 0.8.3] (KDE K898) widgets/menu.rs, `MenuWidget::width_columns`' width rule: the label's laid width
+      `L` (`boundingRect(QRect(), TextSingleLine | TextShowMnemonic, label)`) is the ceiling of its advance or that
+      plus 1, which the advance does not predict (K898); neither `fonts::qt_bounding_width` (`boundingRect(text)`,
+      exact in 540 of 1278 Q40 menus) nor the advance's ceiling (930 of 1278) gives it, so a connector has no rule
+      for it (the review of round 64, S1). Then a function beside `qt_bounding_width` where the rule gives `L`
+      exactly. Crate: native-theme; size S; checked: K897 to K899, the review's recount of the 1278 menus. Run:
+      probe Q41 (its item 9); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 66; kde-more.md K938, probe Q41):* `L` is the ceiling of the float
+      advance plus the last shaped glyph's negative right bearing rounded halves up, 50 790 of 50 790 texts in five
+      fonts at three scales, which is K257's natural width: `fonts::qt_natural_width` gives it, and
+      `width_columns`' doc and `qt_natural_width`'s now say so (no second function: the rule is the same one; the 42
+      texts K257's fixture shares with Q41 agree at every size and scale). Test:
+      `tests/text_width::every_measured_noto_sans_natural_width_is_qt_s` (K257's replay).
+- [x] [measure 0.8.3] (KDE K905) presets/kde.rs, an editable combo box's focus ring, what K905 left open: the
+      new datum `ComboBoxWidget::edit_focus` (core round 65) states kde-breeze's band 1 wide from the widget's
+      edge, the plain ring's colour, no inner line, and its inner edge's radius 5.5 from the fit at scale 1 (the
+      centre line 6.0), where the fit at 2 gave 6.5 (an inner edge of 6.0), steps of 0.5 over an 8 x 8 corner;
+      and no trigger, the band measured on a Tab focus alone, a click's focus not. Crate: native-theme; size S;
+      checked: K904, K905, K162. Run: the next probe, an editable `QComboBox` focused by Tab and by a click,
+      light and dark, 1, 1.25, 1.5 and 2, the band's radius fitted in steps of 0.1 over the whole corner; then
+      kde-breeze's radius and trigger from it; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 67; kde-more.md K948, K949, probe Q42):* the ring is the `QFocusFrame`'s
+      even-odd band, Highlight at alpha 0x4d, 2 wide from 1 outside the widget to 1 inside it, its inner edge rounded
+      by 5 and its outer by 7 at 1, 1.25, 1.5 and 2, the same path for the editable and the plain combo box and a
+      `QLineEdit` (K905's band 1 wide was its outer column, the inner one lying over the frame line); shown for a Tab
+      or Shift+Tab focus alone. kde-breeze's `combo_box.edit_focus` and `input.field`'s focus state it (offset -1
+      from the field, the whole widget; corners 5; `FocusTrigger::KeyboardOnly`). Tests
+      `an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read`,
+      `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.
+- [x] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
+      `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
+      first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
+      `--virtual`, default kwinrc, scale 1); the model has it only as `toolbar.bar`'s bottom line, which stands
+      under a tool bar, so a connector draws a main window without a tool bar with no line under the title bar.
+      Probe Q42 (K950, K951, core round 67) read the part: the window's own paint, a `QMainWindow`'s and a
+      `QDialog`'s (a plain `QWidget` window none), over its Window fill: with neither bar the line on row 0;
+      under a menu bar or top tool bars a Header-coloured block (#dee0e2 / #292c30) from row 0 and the line at
+      its foot, row 30 under a 30-high menu bar alone (the first row below it), the tool bar's own last row under
+      a tool bar (B21's line, which `toolbar.bar` states); 1 px at 1, 2 device rows at 2; the same in an inactive
+      window; a central widget that fills its first row covers it there. No datum states the window's own line
+      or its block: the model's change (a datum of the window's client area, or of the menu bar's foot) is the
+      coordinator's ruling. Crate: native-theme; size S; checked: K914, K950, K951, B21, `toolbar_border`'s
+      comment. Run: none, the model's change; then the block's colour in an inactive window with a bar (not
+      read); release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (core round 68; kde-more.md K914, K950, K951; kde.md B17, B21, R9; the work folder's
+      `prep/datums-decision.md` §14.4):* the line is the window's: `WindowChrome::tools_area` (the block's fill and
+      the line as its bottom side) and `tools_area_placement` `ToolsAreaPlacement::QtMainWindow`, whose `foot_row`
+      gives row F (30, 41, 71, none with neither bar); kde-breeze states the block in `bar_background`'s colour
+      (inactive #eff0f1 / #202326 from B17's M2, the inactive tool bar painting nothing of its own, K950) and the
+      line `toolbar_border`, and no line on `toolbar.bar` and `menu_bar.bar`, the tool bar's padding 6 on every
+      side (still 46 high). K848 is answered. The connectors' drawing is the per-crate entries
+      `[error 0.8.3] (KDE K950)`. Tests `the_qt_main_window_s_foot_row_stands_as_k950_read`,
+      `kde_breeze_states_the_tools_area_and_no_bar_line`, `only_kde_breeze_states_a_tools_area`,
+      `a_window_border_size_hides_the_tools_area`.
+- [x] [measure 0.8.3] (KDE K948) presets/kde.rs, the keyboard focus ring of a text area and a spin box: K948 read
+      the `QFocusFrame`'s band on a `QLineEdit`, an editable and a plain `QComboBox` (2 wide from 1 outside the
+      widget to 1 inside, radii 5 and 7, Tab focus alone, K949), which kde-breeze's `input.field` now states, the
+      number field with it (`input` holds both); `text_area.field` states none (K162 read the widgets' own grabs,
+      which do not hold the `QFocusFrame`, its parent's child). Crate: native-theme; size S; checked: K948, K949,
+      K162. Run: the next probe, a `QSpinBox` and a `QTextEdit` focused by Tab, the parent's render read as Q42
+      read it, light and dark, 1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K960, K961, probe Q43):* a `QSpinBox`, a `QDoubleSpinBox`
+      and a `QTextEdit` get the `QLineEdit`'s ring exactly (the `QFocusFrame`'s even-odd band, #3daee9 at 0x4d, 1
+      outside to 1 inside the widget, radii 7 and 5 at 1, 1.25, 1.5 and 2, light and dark), for a Tab or Shift+Tab
+      focus alone; a `QPlainTextEdit` gets none. kde-breeze's `input.field` (the number field with it) keeps the
+      ring and `text_area.field` states the same ring (`field_focus_ring`). Test
+      `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.
+- [x] [measure 0.8.3] (KDE K956) widgets/dialog.rs, both `DialogInteraction` variants: Space held on a focused
+      dialog button while the focus moves away (by Tab or a click) before the release: whether the button acts,
+      and its look meanwhile; K956 and K957 (probe Q42) read Space's press and release on the button alone.
+      Under the datum it is left to the toolkit's own. Crate: native-theme; size S; checked: K956, K957, K234.
+      Run: the next probe, a Kirigami `Dialog` and a `QDialog`, Space pressed on OK, Tab, then the release, light,
+      at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K962, K963, probe Q43):* where the focus moves while
+      Space is held, by Tab or by a click on a control that takes the focus, the button is let go at the move and the
+      release does nothing (Kirigami) or clicks nothing (`QDialog`); a click on what takes no focus (the title's
+      text, a label) keeps the press, and the release acts. Both variants' docs state it.
+- [x] [measure 0.8.3] (KDE K958) widgets/dialog.rs, `DialogInteraction::KirigamiDialog`: where Left and Right
+      among the footer's buttons start once the Tab key has moved the focus there: K958 measured their sequences
+      (by the side on the screen, not going round) and the prober read them as stepping from a current button of
+      the footer's own that Tab does not move, an inference, not measured as a rule; the datum leaves the start to
+      the toolkit's own. Crate: native-theme; size S; checked: K958, K943. Run: the next probe, the footer's
+      current index read directly (the button box's own property) after each Tab and arrow key, both
+      directions; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K964, probe Q43):* Left and Right step the footer's
+      `currentIndex`, 0 (OK) at every opening and never moved by Tab or Shift+Tab, one button towards that side on the
+      screen, and focus it; at the row's end nothing happens and the focus stays; on the title's close button and the
+      content they do nothing. `KirigamiDialog`'s doc states it.
+- [x] [measure 0.8.3] (KDE K377) widgets/dialog.rs, `DialogInteraction::KirigamiDialog`, which kde-breeze states:
+      K377 and K234's Kirigami part read the default button (none), Return and Enter (nothing), Escape, the first
+      focus on the dialog, Tab's order going round and the focus given back; probe Q42 (K939 to K944, core round
+      67) read the focus on a later opening, Return, Enter and Ctrl with either on every control (nothing; a
+      field's own), Escape at the press, the scrim's press and release both outside (K189's close, measured), the
+      whole Tab order and the focus given back after every way of closing, and K956, K958 Space at the release
+      and right to left (mirrored, the Tab order kept, Left and Right among the footer's buttons by their side,
+      not going round); not read: an Enter held since before the dialog opened, and the focus of a dialog made
+      anew for each opening (the review of round 65, M1); Space held while the focus moves away and where Left
+      and Right start are the two entries below. Crate: native-theme; size S; checked: K377, K234, K189, K939 to
+      K944, K956, K958. Run: the next probe of Kirigami dialogs, a dialog made anew for each opening and Return
+      held since before it opens; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K965 to K967, probe Q43):* an Enter held since before the
+      dialog opened presses nothing, its release and its repeats going to the dialog itself (K965; a `QDialog`'s
+      repeats do press its default button, K966); a dialog made anew for each opening has the focus on itself at
+      every opening (K967; a new `QDialog` its first control, one reopened the control that had the focus at the
+      close). Both variants' docs state it.
+- [x] [measure 0.8.3] (KDE K915) presets/kde.rs, the title bar's icon from right to left: K952 read the icon's
+      24 x 24 box at (6, 6) of a left-to-right title bar alone, so kde-breeze's `caption_button(WindowIcon, _)` states
+      its margin's top and left sides from left to right and only the top side from right to left (the review of
+      core round 68, M1); whether KWin then places the icon at the right end, and its margin from that edge, is not
+      read (probe Q43 read none). Crate: native-theme; size S; checked: K915, K952, `WindowIconRule`'s doc. Run: the
+      next probe, a `QMainWindow` laid right to left (`setLayoutDirection` or `-reverse`) under the private KWin
+      6.8.4, default kwinrc, light, scale 1, the icon box's place; then kde-breeze states the horizontal side for
+      `Direction::Rtl` from the row; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K972, probe Q43):* the application's direction mirrors
+      nothing of KWin's title bar; a KWin started in a right-to-left locale mirrors the whole bar whatever the
+      application's direction (the icon box 6 from the right edge, close at the left end, the caption centred, the
+      icon not flipped). The context's direction does not tell the two apart, so kde-breeze keeps the margin's top
+      side alone from right to left; the model's question went to the entry `[error 0.8.3] (KDE K972)`.
+      `WindowIconRule::KWinDecoration`'s doc states it; test `right_to_left_is_left_to_right_mirrored`.
 
 ### Closed items of the iced connector (iced round 47)
 

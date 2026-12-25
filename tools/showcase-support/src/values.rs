@@ -349,6 +349,7 @@ fn window_style(theme: &ResolvedTheme, getter: &str, query: &str) -> Result<Styl
         "frame" => Styled::Part(theme.window.frame(normal)),
         "title_bar" => Styled::Part(theme.window.title_bar(normal)),
         "title" => Styled::Text(theme.window.title(normal)),
+        "tools_area" => Styled::Part(theme.window.tools_area(normal)),
         other => return Err(format!("`window.{other}` is no getter of `WindowChrome`")),
     })
 }
@@ -813,7 +814,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 77] = [
+const LENGTHS: [&str; 78] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -887,6 +888,7 @@ const LENGTHS: [&str; 77] = [
     "block_spacing",
     "shortcut_gap",
     "trailing_padding_without_shortcuts",
+    "width_columns",
     "menu_offset",
     "grid_width",
     "title_close_gap",
@@ -1413,6 +1415,13 @@ mod tests {
         assert_eq!(
             value("window.title(normal)")?,
             text_of(&r.window.title(WindowState::default()))
+        );
+        let Paint::Solid(tools_fill) = r.window.tools_area(WindowState::default()).fill else {
+            return Err("kde-breeze's tools area has no solid fill".into());
+        };
+        assert_eq!(
+            value("window.tools_area(normal).fill")?,
+            tools_fill.to_string()
         );
         Ok(())
     }
