@@ -114,10 +114,10 @@ impl DialogButton {
 ///   button, the focused one's neither; Enter and Space open a focused
 ///   link, a Tab stop, the dialog neither accepting nor closing
 ///   (kde-more.md K989); the focus stays on the dialog as it
-///   opens the first time; where it goes when the dialog opens again is
-///   open (kde-more.md K939: the control that had it at the close, not
-///   built), and it goes to the first Tab stop meanwhile ([`open_dialog`]
-///   says which dialog opens again); Tab goes
+///   opens the first time; when the same dialog opens again it goes back
+///   where it was as the dialog closed, the accepting button for a footer
+///   button (kde-more.md K939; [`open_dialog`] says which dialog opens
+///   again); Tab goes
 ///   through the buttons, the close button, then the body; the pointer
 ///   pressed and released outside the panel, by the left, the right or the
 ///   middle button, rejects it
@@ -528,9 +528,12 @@ struct OpenDialog {
     leaving: bool,
     /// Whether the focus has gone to its first control ([`enter`]).
     entered: Rc<Cell<bool>>,
-    /// Whether the same dialog, by its `open_dialog` closure's type, opened
-    /// in this window before.
-    again: bool,
+    /// Its `open_dialog` closure's type, which names the dialog.
+    which: std::any::TypeId,
+    /// Where the focus was as the same dialog, by its `open_dialog`
+    /// closure's type, last closed in this window, where it opened there
+    /// before.
+    again: Option<Kept>,
     body: ScrollHandle,
     /// Whether a press outside the panel is held.
     pressed: Rc<Cell<bool>>,
@@ -547,8 +550,9 @@ pub(crate) struct OverlayHost {
     next: u64,
     /// What the focus goes back to as soon as [`give_back`] has run.
     owed: Option<FocusHandle>,
-    /// The dialogs that opened in this window, by their closures' types.
-    opened: Vec<std::any::TypeId>,
+    /// The dialogs that opened in this window, by their closures' types, and
+    /// where the focus was as each last closed.
+    opened: Vec<(std::any::TypeId, Kept)>,
     _focus_lost: Subscription,
 }
 
@@ -829,22 +833,93 @@ impl DialogRules {
     }
 }
 
+/// Where the focus was in a dialog as it last closed, which Kirigami's rules
+/// give it back to when the same dialog opens again (kde-more.md K939).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kept {
+    /// On the dialog itself, on none of its controls: the dialog's own
+    /// handle had it, or the dialog has not closed yet.
+    Dialog,
+    /// On a footer button: the accepting one is given it.
+    Accept,
+    /// On the Tab stop at this place in the dialog's Tab order, counted from
+    /// 0: the title's close button or a control of the content.
+    Stop(usize),
+}
+
+/// Where the focus is in `dialog` as it closes ([`Kept`]): on a footer
+/// button, on a Tab stop, else on the dialog itself. It may move the focus
+/// within the dialog, which gives it up after.
+fn kept_of(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Kept {
+    let Some(focused) = window
+        .focused(cx)
+        .filter(|focused| focused != dialog && dialog.contains(focused, window))
+    else {
+        return Kept::Dialog;
+    };
+    if keys::within(FOOTER, window) && keys::on_button(window) {
+        return Kept::Accept;
+    }
+    dialog.focus(window, cx);
+    let mut passed = Vec::new();
+    while let Some(stop) = step_within(dialog, window, cx) {
+        if stop == focused {
+            return Kept::Stop(passed.len());
+        }
+        if passed.contains(&stop) {
+            break;
+        }
+        passed.push(stop);
+    }
+    Kept::Dialog
+}
+
 /// Takes the focus from the dialog's own handle `dialog`, where it still is
 /// as the first frame is drawn, to the first control of the Tab order, and
 /// to the accepting button where that control is a push button, as a
 /// `QDialog` does (kde-more.md K234, K932); with no control but the title's
 /// close button it stays on the dialog. Under Kirigami's rules it stays on
-/// the dialog the first time it opens (K377), and goes to the first Tab stop
-/// when it opens `again`, which is open (K939: the control that had it at
-/// the close, not built). Where the theme states neither ([`DialogRules::Kit`]),
-/// to the first Tab stop, the close button too, as gpui-component's dialog
-/// does.
-fn enter(dialog: &FocusHandle, again: bool, window: &mut Window, cx: &mut App) {
+/// the dialog the first time it opens (K377), and when it opens `again`
+/// goes where the focus was as it last closed (K939): to the Tab stop at the
+/// same place in the Tab order, the title's close button or a control of
+/// the content, to the accepting button where that was a footer button, and
+/// stays on the dialog where the dialog itself had it, or where the dialog
+/// has no such Tab stop now. Where the theme states neither
+/// ([`DialogRules::Kit`]), to the first Tab stop, the close button too, as
+/// gpui-component's dialog does.
+fn enter(dialog: &FocusHandle, again: Option<Kept>, window: &mut Window, cx: &mut App) {
     if !dialog.is_focused(window) {
         return;
     }
     let rules = DialogRules::of(cx);
-    if rules == DialogRules::Kirigami && !again {
+    if rules == DialogRules::Kirigami {
+        match again {
+            None | Some(Kept::Dialog) => {}
+            Some(Kept::Accept) => {
+                let first = step_within(dialog, window, cx);
+                let mut found = first.is_some();
+                while found && !keys::within(keys::ACCEPT, window) {
+                    let next = step_within(dialog, window, cx);
+                    found = next.is_some_and(|next| Some(next) != first);
+                }
+                if !found {
+                    dialog.focus(window, cx);
+                }
+            }
+            Some(Kept::Stop(at)) => {
+                let mut passed = Vec::new();
+                for _ in 0..=at {
+                    match step_within(dialog, window, cx) {
+                        Some(stop) if !passed.contains(&stop) => passed.push(stop),
+                        _ => {
+                            dialog.focus(window, cx);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        window.refresh();
         return;
     }
     let qt = rules == DialogRules::QDialog;
@@ -975,9 +1050,11 @@ fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Optio
 /// body's before the dialog's buttons, or, where the theme states
 /// `dialog.interaction` `QDialog`, on the accepting button where that
 /// control is a push button; where it states `KirigamiDialog`, on the dialog
-/// itself the first time it opens, and on the first control when it opens
-/// again, which is open (kde-more.md K939: the control that had it at the
-/// close, not built). A dialog opens again where a closure of the same type, one
+/// itself the first time it opens, and when it opens again where the focus
+/// was as it last closed: the Tab stop at the same place in the Tab order,
+/// the title's close button or a control of the content, the accepting
+/// button where that was a footer button, else the dialog itself
+/// (kde-more.md K939). A dialog opens again where a closure of the same type, one
 /// written at the same place in the code, opened one in the window before:
 /// two dialogs built by one closure, as by one that branches on a value,
 /// count as one dialog, and two closures written apart count as two, though
@@ -1006,9 +1083,13 @@ pub fn open_dialog(
             .map(|d| d.layer.saturating_add(1))
             .max()
             .unwrap_or(FIRST_LAYER);
-        let again = host.opened.contains(&which);
-        if !again {
-            host.opened.push(which);
+        let again = host
+            .opened
+            .iter()
+            .find(|(opened, _)| *opened == which)
+            .map(|(_, kept)| *kept);
+        if again.is_none() {
+            host.opened.push((which, Kept::Dialog));
         }
         host.dialogs.push(OpenDialog {
             id,
@@ -1019,6 +1100,7 @@ pub fn open_dialog(
             opener,
             leaving: false,
             entered: Rc::default(),
+            which,
             again,
             body: ScrollHandle::new(),
             pressed: Rc::default(),
@@ -1065,19 +1147,33 @@ pub fn close_dialog(window: &mut Window, cx: &mut App) {
 }
 
 /// Makes the dialog `id` leave: it gives up the focus now, and the window
-/// under it is free again once it is gone (K189). `false` where it is gone
-/// or leaving already.
+/// under it is free again once it is gone (K189). Under Kirigami's rules
+/// where the focus was in it is kept for its next opening (K939, [`Kept`]).
+/// `false` where it is gone or leaving already.
 fn leave(host: &Entity<OverlayHost>, id: u64, window: &mut Window, cx: &mut App) -> bool {
-    let focus = host.update(cx, |host, cx| {
-        let dialog = host.dialogs.iter_mut().find(|d| d.id == id && !d.leaving)?;
-        dialog.leaving = true;
-        cx.notify();
-        Some(dialog.focus.clone())
-    });
-    let Some(focus) = focus else {
+    let open = host
+        .read(cx)
+        .dialogs
+        .iter()
+        .find(|d| d.id == id && !d.leaving)
+        .map(|d| (d.focus.clone(), d.which));
+    let Some((focus, which)) = open else {
         return false;
     };
-    if focus.contains_focused(window, cx) {
+    let held = focus.contains_focused(window, cx);
+    let kept =
+        (held && DialogRules::of(cx) == DialogRules::Kirigami).then(|| kept_of(&focus, window, cx));
+    host.update(cx, |host, cx| {
+        if let Some(dialog) = host.dialogs.iter_mut().find(|d| d.id == id) {
+            dialog.leaving = true;
+        }
+        let opened = host.opened.iter_mut().find(|(opened, _)| *opened == which);
+        if let (Some((_, last)), Some(kept)) = (opened, kept) {
+            *last = kept;
+        }
+        cx.notify();
+    });
+    if held {
         window.blur(cx);
     }
     true
