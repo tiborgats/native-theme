@@ -887,9 +887,8 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
 /// device columns, and every line between two rows lies at floor(s × (c − v)), c its middle at
 /// rest in the frame (Y + 0.5 for a line one wide at Y), as Qt lays the lines of a scrolled view
 /// on the window's device grid (K720): at 0.75 and v = 2 they do not all move by one whole
-/// number of device pixels. A selected row's fill still moves up by n = round(s × rest) −
-/// round(s × (rest − v)) device pixels, the whole pixels egui's rounding moved the content by,
-/// from the frame's places at rest: KDE's fills under a scroll are not read yet.
+/// number of device pixels. A selected row's fill lies at r(s × (B − v)), B its top at rest in
+/// the frame (K1088), not moved by the whole pixels egui's rounding moved the content by.
 #[test]
 fn below_one_a_scrolled_bodys_lines_lie_where_the_unrounded_offset_puts_them() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -1025,8 +1024,14 @@ fn below_one_a_scrolled_bodys_lines_lie_where_the_unrounded_offset_puts_them() -
                 let (moved_upright, moved_fill, moved_across, _) =
                     drawn(by, offset).ok_or("the scrolled table")?;
                 assert_eq!(moved_upright, upright, "{case}: the columns kept");
-                let n = row_of(rest) - row_of(rest - offset);
-                assert_eq!(moved_fill, frame - n, "{case}: the fill moved up by {n}");
+                // K1088: from r(s × (B − v)), either way where that lies within the `f32` error
+                // of a tie
+                let at = scale * (f64::from(rest + stride) - f64::from(offset));
+                let want = [(at + 0.5 - 1e-4).floor(), (at + 0.5 + 1e-4).floor()];
+                assert!(
+                    want.contains(&moved_fill),
+                    "{case}: the fill at device row {moved_fill}, not {want:?}"
+                );
                 // every line between the body's rows that the scrolled pass draws lies where
                 // K720 puts it
                 assert!(!moved_across.is_empty(), "{case}: lines across drawn");
@@ -7053,6 +7058,151 @@ fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
         }
     }
     assert_eq!(used, [true; 3], "each reading of the line met");
+    Ok(())
+}
+
+/// A striped table in `ctx`, `focused` or not, of twelve rows, row 3 selected, its body scrolled
+/// by `offset`, after three passes: the rectangles drawn, the header's bottom, and the tops of
+/// rows 0 and 1 as egui laid them.
+fn scrolled_rows(
+    ctx: &egui::Context,
+    focused: bool,
+    offset: f32,
+) -> Option<(Vec<egui::epaint::RectShape>, f32, [f32; 2])> {
+    let mut out = None;
+    let mut header = f32::NAN;
+    let mut tops = [f32::NAN; 2];
+    for _ in 0..3 {
+        out = Some(pass(ctx, idle(), |ui| {
+            Table::new(ui)
+                .focused(focused)
+                .striped(true)
+                .show(|builder, look| {
+                    builder
+                        .column(Column::exact(80.0))
+                        .column(Column::exact(80.0))
+                        .max_scroll_height(200.0)
+                        .vertical_scroll_offset(offset)
+                        .header(look.header_height(), |mut row| {
+                            header = look.title(&mut row, "Name", None).rect.bottom();
+                            let _ = look.title(&mut row, "Size", None);
+                        })
+                        .body(|mut body| {
+                            let rows: Rows<'_> = look.body(&mut body);
+                            for i in 0..12_usize {
+                                body.row(look.row_height(), |row| {
+                                    let _ = rows.row(row, i == 3, |row| {
+                                        row.col(|ui| {
+                                            if let Some(top) = tops.get_mut(i) {
+                                                *top = ui.max_rect().top();
+                                            }
+                                            ui.label(format!("row {i}"));
+                                        });
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            }
+                        });
+                });
+        }));
+    }
+    out.map(|out| (rects(&out), header, tops))
+}
+
+/// The device rows r(s × y) gives at `scale`, `r(v)` being `floor(v + 0.5)`: both where s × y
+/// lies within the `f32` error of a tie.
+fn centre_rule(y: f64, scale: f64) -> [f64; 2] {
+    let at = scale * y;
+    [(at + 0.5 - 1e-4).floor(), (at + 0.5 + 1e-4).floor()]
+}
+
+/// kde-more.md K1088: below 1, in a kde-breeze table without its grid, striped, row 3 selected,
+/// its body scrolled by v = 0 to 12 points, a row whose top at rest in the table's frame is Y,
+/// scrolled to B = Y − v, fills from r(s × B) to the device row before the next row's start,
+/// r(s × (B + h)), h the row's height, `r(v)` being `floor(v + 0.5)`: the alternate rows' fills
+/// and the selected row's highlight, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, focused and not (the
+/// centre rule of K386 and K508 under scrolling). Where the theme states no Qt raster
+/// (`layout.raster_rule`), egui's own: the fills moved by the whole device pixels egui moved
+/// the content by, off Qt's rows somewhere.
+#[test]
+fn below_one_a_scrolled_rows_fill_lies_on_the_centre_rule_of_its_place() -> TestResult {
+    let theme =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.list.grid_shown = Some(false));
+    let unruled = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.list.grid_shown = Some(false);
+        r.layout.raster_rule = None;
+    });
+    let r = light(&theme);
+    let mut egui_off = 0;
+    for s in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let scale = native_theme_egui::pixels::device_scale(s);
+        for focused in [true, false] {
+            let view = if focused { S::NONE } else { S::UNFOCUSED_VIEW };
+            let stripe = reads::fill_of(&r.list.row(q(view, true)), "test")
+                .ok()
+                .flatten()
+                .ok_or("an alternate row's fill")?;
+            let selected =
+                reads::fill_of(&r.list.highlight(q(S::SELECTED.union(view), true)), "test")
+                    .ok()
+                    .flatten()
+                    .ok_or("a selected row's fill")?;
+            for (themed, qt) in [(&theme, true), (&unruled, false)] {
+                let ctx = installed_still(themed);
+                ctx.set_pixels_per_point(s);
+                let mut rule = None;
+                let _ = pass(&ctx, idle(), |ui| {
+                    ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                        rule = Some(ui.visuals().table.header_stroke.width);
+                    });
+                });
+                let rule = rule.ok_or("the list scope")?;
+                let (_, header, tops) = scrolled_rows(&ctx, focused, 0.0).ok_or("at rest")?;
+                let rest = header + rule;
+                let h = tops[1] - tops[0];
+                assert!(h > 10.0, "{s}: the row's height {h}");
+                for v in 0..=12_u8 {
+                    let v = f32::from(v);
+                    let (drawn, _, _) = scrolled_rows(&ctx, focused, v).ok_or("scrolled")?;
+                    let mut met = (0, 0);
+                    for d in drawn
+                        .iter()
+                        .filter(|d| d.fill == stripe || d.fill == selected)
+                    {
+                        // egui's rounding of the rectangle to device pixels
+                        let device = |y: f32| f64::from((y * s).round());
+                        let (top, bottom) = (device(d.rect.top()), device(d.rect.bottom()));
+                        // the row filled, by its top at rest; none of the body's, the header's
+                        let i = ((d.rect.top() + v - rest) / h).round();
+                        if !(0.0..12.0).contains(&i) {
+                            continue;
+                        }
+                        let b = f64::from(rest) + f64::from(i) * f64::from(h) - f64::from(v);
+                        let fits = centre_rule(b, scale).contains(&top)
+                            && centre_rule(b + f64::from(h), scale).contains(&bottom);
+                        let case = format!(
+                            "{s}, focused {focused}, v {v}, row {i}: device rows {top} to \
+                             {bottom}, B {b}"
+                        );
+                        if qt {
+                            assert!(fits, "{case}");
+                        } else if !fits {
+                            egui_off += 1;
+                        }
+                        if d.fill == selected {
+                            met.1 += 1;
+                        } else {
+                            met.0 += 1;
+                        }
+                    }
+                    assert!(met.0 >= 5 && met.1 >= 1, "{s}, v {v}: fills met {met:?}");
+                }
+            }
+        }
+    }
+    assert!(egui_off > 0, "egui's own fills nowhere off Qt's rows");
     Ok(())
 }
 

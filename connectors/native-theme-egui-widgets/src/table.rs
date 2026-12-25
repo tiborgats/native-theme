@@ -2811,6 +2811,20 @@ struct Pending {
     hovered: bool,
 }
 
+impl Pending {
+    /// Moves the row's fills `dy` down: its rectangle, and its current and its hovered cell's.
+    fn lift(&mut self, dy: f32) {
+        let down = egui::vec2(0.0, dy);
+        self.rect = self.rect.translate(down);
+        if let Some((_, cell)) = &mut self.current {
+            *cell = cell.translate(down);
+        }
+        if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = cell.translate(down);
+        }
+    }
+}
+
 impl Look {
     /// egui's own look in `ui`: egui_extras' own fills and rows `interact_size.y` tall.
     fn egui(ui: &egui::Ui, striped: Option<bool>) -> Self {
@@ -3730,8 +3744,26 @@ impl Look {
         let shift = self.shift.get();
         let rise = self.rise.get();
         let ppp = (painter.pixels_per_point(), qt_raster(r));
+        // below 1, where the theme states Qt's raster and the body's scroll offset v is read
+        // ([`Rise`]), a row is filled at its place at rest less v, not moved by the whole device
+        // pixels egui moved the content by: Qt fills a scrolled view's row whose top is B from
+        // r(s × B) by the centre rule (kde-more.md K1088; K386, K508), as it lays the lines
+        // (K720, [`grid_line`]); the rounding is egui's, the cut rows' tints from that place
+        // ([`Look::edge_rows`])
+        let lift = rise
+            .scrolled
+            .filter(|_| ppp.1 && ppp.0 < 1.0)
+            .map(|v| (rise.whole / f64::from(ppp.0) - v) as f32);
         let mut done = Vec::new();
-        for row in self.pending.take() {
+        for mut row in self.pending.take() {
+            // the gap above the row ends at its top; the one below begins at its bottom, which a
+            // clipped cell taller than the row lays further down: as egui laid them
+            let top = row.rect.top() + shift.y;
+            let bottom = row.rect.bottom() + shift.y;
+            let laid_rows = row.rect.y_range();
+            if let Some(lift) = lift {
+                row.lift(lift);
+            }
             let mut rect = row.rect;
             if let Some(view) = view {
                 rect.min.x = rect.min.x.min(view.min);
@@ -3744,10 +3776,6 @@ impl Look {
                 painter.set(at, egui::Shape::Vec(shapes));
                 clips.push((at, clip));
             }
-            // the gap above the row ends at its top; the one below begins at its bottom, which a
-            // clipped cell taller than the row lays further down: as egui laid them
-            let top = row.rect.top() + shift.y;
-            let bottom = row.rect.bottom() + shift.y;
             let (above, below) = row.around;
             let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
@@ -3773,7 +3801,7 @@ impl Look {
                         let ([from, to], stroke) = (*points, *stroke);
                         let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
                         if from.x == to.x && stroke == self.column && across_row {
-                            let rows = row.rect.y_range();
+                            let rows = laid_rows;
                             let x = (from.x - shift.x, Rise::default());
                             drawn.shape = grid_line(x, rows, stroke, true, ppp);
                         }
