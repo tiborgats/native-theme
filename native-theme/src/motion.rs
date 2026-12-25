@@ -155,8 +155,13 @@ pub enum CaretDirectionMark {
     /// second break, both a `QPlainTextEdit`'s rightward flag at the line's
     /// full width (x 112 in a viewport 116 wide), still not explained.
     ///
-    /// Not measured: fractional scales, a wholly right-to-left line, Arabic,
-    /// Qt's visual cursor movement.
+    /// A wholly right-to-left paragraph (K1093, K1094: probe Q49's P4, all
+    /// Hebrew, in both editors, wrapped and on one line) follows the same
+    /// rule at the positions read there, each side of its two breaks (14 and
+    /// 15, 29 and 30): its flags point left, the paragraph's way.
+    ///
+    /// Not measured: fractional scales; a wholly right-to-left paragraph's
+    /// other positions; Arabic; Qt's visual cursor movement.
     QtFlag,
 }
 

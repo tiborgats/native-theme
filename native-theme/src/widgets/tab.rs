@@ -149,8 +149,10 @@ pub enum TabLayout {
     /// * **The tabs' places**: as many as fit, from the bar's padding at its
     ///   leading end, [`item_gap`](TabWidget::item_gap) apart, the rest of
     ///   the bar left free at the trailing end (GN-80).
-    /// * **The overflow**: tabs that do not fit are not elided, and no menu
-    ///   button is shown. One scroll button
+    /// * **The overflow** of GTK's scrollable notebook: tabs that do not fit
+    ///   are not elided, and no menu button is shown. (A notebook that is not
+    ///   scrollable shows no arrows and grows to its tabs, GN-77.) One scroll
+    ///   button
     ///   ([`scroll_button`](TabWidget::scroll_button)) stands at each end of
     ///   the bar, the bar's full height, reaching 1 past the bar's end over
     ///   the frame's side line where the bar is framed; the one at the
@@ -370,8 +372,8 @@ impl TabWidget {
         self.close_icon.eval(&query.into())
     }
 
-    /// The style for `query` of a scroll button, one of the two at the end of
-    /// a strip of tabs that do not fit ([`TabLayout`]'s overflow): its box
+    /// The style for `query` of a scroll button, one of the two scroll
+    /// buttons [`TabLayout`] places for a strip of tabs that do not fit: its box
     /// (`min_size[0]` and `max_size[0]` its width) and its fill; its height
     /// is the bar's. The button at an end of the strip is asked with
     /// `DISABLED`.

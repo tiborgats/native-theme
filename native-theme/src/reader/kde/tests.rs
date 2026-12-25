@@ -187,6 +187,7 @@ fn minimal() {
             )),
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
+        kde_no_header_group: true,
         ..OsColors::default()
     };
     assert_eq!(got, expected(Scheme::Dark, Some(colors)));
@@ -221,6 +222,7 @@ fn partial() {
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
+        kde_no_header_group: true,
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -252,6 +254,7 @@ fn malformed() {
             ..window_title_bars(rgb(49, 54, 59), rgb(35, 38, 41))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
+        kde_no_header_group: true,
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -2221,6 +2224,19 @@ fn a_scheme_without_a_header_group_keeps_wm() {
         Some(false)
     );
     assert_eq!(from_wm(window), Some(false));
+    let no_header = |content: &str| os_colors_of(content).map(|c| c.kde_no_header_group);
+    assert_eq!(no_header(&format!("{wm}{window}")), Some(true));
+    assert_eq!(no_header(window), Some(true));
+    assert_eq!(
+        no_header(&format!(
+            "{window}[Colors:Header][Inactive]\nBackgroundNormal=20,30,40\n"
+        )),
+        Some(false)
+    );
+    assert_eq!(
+        no_header(&format!("{wm}[Colors:Header]\nBackgroundNormal=20,30,40\n")),
+        Some(false)
+    );
 }
 
 /// kde.md R1: a scheme with neither a Header group nor `[WM]` has the Window set's title bars in
@@ -3138,6 +3154,7 @@ fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
     assert_eq!(file.tint_factor, None);
     assert!(!file.titlebar_is_accent_colored);
     assert!(file.colors.kde_title_bars_from_wm);
+    assert!(file.colors.kde_no_header_group);
     // K157: without `TintFactor` Plasma writes the Window keys into `[Colors:Header][Inactive]`;
     // with it, it tints the file's own, which the colours keep.
     let groups = "[Colors:Window]\nBackgroundNormal=1,2,3\n\n[Colors:Header]\nBackgroundNormal=4,5,6\n\n\
@@ -3149,6 +3166,7 @@ fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
             .and_then(|t| t.background)
     };
     assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    assert!(!scheme_file(groups).colors.kde_no_header_group);
     // Neither a Header group nor `[WM]`: the title bars Plasma writes into `[WM]`, the Window
     // set's active keys, the inactive pair through the file's Inactive effects, not its
     // `[Colors:Window][Inactive]`.
