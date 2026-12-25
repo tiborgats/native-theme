@@ -334,22 +334,55 @@ fn span_rows(rect: egui::Rect, ppp: f32) -> Result<(f32, f32), &'static str> {
     Ok((first as f32, end as f32))
 }
 
-/// The ruling on scales below 1, part 2, section 4 (kde-more.md K205, K417): below 1 the check
-/// box's line is one device row, `floor(s × c)` with `c` the box's top + 22, at alpha s, shown
-/// only where that row is inside the box's device span (CHILD): a check box 22 high at y 50 has
-/// it on row 64 at 0.9 and 57 at 0.8, none at 1; a radio button at y 78 none. At the scales where egui lays the label's row
-/// taller than at 1 (its text rows on whole device pixels), so the control more than 22 high,
-/// the line is drawn only on the control's last device row. Below 0.8 this encodes egui's
-/// place, not KDE's figures: KDE shows no line at 0.75 to 0.5 (K417), where the taller control
-/// holds it (limits, 2026-12-23: Below 0.8 a focused check box shows its label's line where
-/// KDE's shows none).
+/// The ruling on scales below 1, part 2, section 4 (kde-more.md K205, K417, K718): below 1 the
+/// check box's line is one device row, `floor(s × c)` with `c` the box's top + 22, at alpha s,
+/// shown only where that row is inside the box's device span (CHILD), so where
+/// `frac(s × c) >= 0.5`: the control stays 22 high at every scale from 1 to 0.5 (K718), its
+/// label laid in its stated line. A check box at y 50 has it on row 64 at 0.9 and 57 at 0.8,
+/// none at 1, 0.75, 0.7, 0.6 and 0.5 (K417); at y 51 and 53 it is where K718's rule puts it (21
+/// of 21 readings at the three places); a radio button at y 78 has none. At every scale the line
+/// is drawn only on the control's last device row.
 #[test]
 fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let scales = [1.0, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
-    let measured = [(1.0, None), (0.9, Some(64.0)), (0.8, Some(57.0))];
-    for (radio, top) in [(false, 50.0), (true, 78.0)] {
+    let at_50 = [
+        (1.0, None),
+        (0.9, Some(64.0)),
+        (0.8, Some(57.0)),
+        (0.75, None),
+        (0.7, None),
+        (0.6, None),
+        (0.5, None),
+    ];
+    // K718's rule, floor(s (y + 22)) where frac(s (y + 22)) >= 0.5, at y 51 (c 73) and 53 (c 75)
+    let at_51 = [
+        (1.0, None),
+        (0.9, Some(65.0)),
+        (0.8, None),
+        (0.75, Some(54.0)),
+        (0.7, None),
+        (0.6, Some(43.0)),
+        (0.5, Some(36.0)),
+    ];
+    let at_53 = [
+        (1.0, None),
+        (0.9, Some(67.0)),
+        (0.8, None),
+        (0.75, None),
+        (0.7, Some(52.0)),
+        (0.6, None),
+        (0.5, Some(37.0)),
+    ];
+    let radio_at_78 = [(1.0, None), (0.9, None), (0.8, None)];
+    let cases: [(bool, f32, &[(f32, Option<f32>)]); 4] = [
+        (false, 50.0, &at_50),
+        (false, 51.0, &at_51),
+        (false, 53.0, &at_53),
+        (true, 78.0, &radio_at_78),
+    ];
+    for (radio, top, measured) in cases {
         let part = if radio {
             r.radio.container(S::FOCUSED)
         } else {

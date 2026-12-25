@@ -50,6 +50,25 @@ fn a_check_boxs_label_is_on_its_row() -> TestResult {
     rows::on_the_row(|r| r.checkbox.label(REST), "Wi-Fi", add, centre)
 }
 
+/// kde-more.md K718: Qt keeps a check box 22 logical high at every scale from 1 to 0.5, where
+/// egui lays its label's row on whole device pixels (22.66 at 0.75): the label is laid in its
+/// stated line, so the control stays as high as the line and the paddings.
+#[test]
+fn below_one_a_check_box_keeps_its_height() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let label = light(&theme).checkbox.label(REST);
+    let stated = native_theme_egui::native_theme::TextStated::LINE_HEIGHT;
+    assert!(label.stated.contains(stated), "kde-breeze states the line");
+    for ppp in [1.0, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let add = |ui: &mut egui::Ui| ui.add(CheckBox::new(&mut true, "Check"));
+        let (out, response) = rows::settled(&theme, ppp, add);
+        assert_eq!(response.rect.height(), 22.0, "{ppp}");
+        let text = painted_text(&out, "Check")?;
+        assert_eq!(text.galley.size().y, label.line_height, "{ppp}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_radio_buttons_label_is_on_its_row() -> TestResult {
     let add = |ui: &mut egui::Ui| ui.add(RadioButton::new(true, "Radio"));
