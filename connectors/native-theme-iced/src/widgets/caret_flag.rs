@@ -1,6 +1,7 @@
 //! The direction flag Qt draws on the caret in a line of both directions
+//! and, in a text area, in a line holding any right-to-left character
 //! (`caret.direction_mark` [`CaretDirectionMark::QtFlag`], kde-more.md
-//! K808): one caret at every position, standing where the text before it
+//! K808, K1094): one caret at every position, standing where the text before it
 //! ends, a flag at its top pointing against the paragraph's direction only
 //! where the characters on both sides of the caret are resolved against
 //! it, else the paragraph's way, at the text's end the way of the text
@@ -11,7 +12,7 @@ use std::any::Any;
 
 use iced_core::renderer::{self, Quad};
 use iced_core::text;
-use iced_core::{Color, Rectangle};
+use iced_core::{Color, Point, Rectangle};
 use iced_widget::graphics::text as graphics;
 use native_theme::CaretDirectionMark;
 use unicode_segmentation::UnicodeSegmentation;
@@ -65,7 +66,8 @@ const LEFT_AT_2: &[(i16, i16, i16)] = &[
 /// line's start, where its first character begins (K808, `abc אבג` at
 /// positions 0 to 7). The flag points as [`points_left`] reads K1031.
 /// `None` where the line runs one way (K808 read Latin alone with no
-/// flag; a line wholly right to left was not measured), where the
+/// flag; a line wholly right to left K1094 read in a text area alone, so
+/// a field's keeps iced's own caret), where the
 /// paragraph is not iced's own, or where `mark` states no flag. The place
 /// is from the line's start.
 pub(crate) fn caret_flag<P: text::Paragraph + 'static>(
@@ -127,22 +129,25 @@ pub(crate) struct LineFlag {
 /// directions found by Unicode's bidirectional algorithm over `line`, its
 /// paragraph's direction from its first strong character as cosmic-text
 /// takes it, and the place from the paragraph `lay` gives, `line` laid as
-/// the area lays it, from the start of the visual line that holds the
-/// character before the caret; `lay` is called only for a line holding a
+/// the area lays it, from the left of the text box `width` wide, where the
+/// area's editor stands its lines (a right-to-left line at the box's right
+/// end); `lay` is called only for a line holding a
 /// right-to-left character. A line that wraps flags its caret as the same
 /// line unwrapped does (K1031: 159 of 160 positions; K1094), the caret on
-/// the visual line where the text before it ends, but where a visual line
-/// starts, on that line ([`wrapped_x`], K1093); iced's own caret, at `iced_x` from its visual
-/// line's start, telling which line iced stands it on ([`iced_line`]).
+/// the visual line where the text before it ends, but after the one space
+/// a visual line starts at, on that line ([`wrapped_x`], K1093); after
+/// another character a line wraps at that cosmic-text lays no glyph for
+/// (two spaces, which K1093 did not read), where iced stands it. iced's own
+/// caret, at `iced_x` from the box's left, tells which line iced stands it
+/// on ([`iced_line`]).
 /// `None` where the line holds no right-to-left character (K808 read
-/// Latin alone with no flag; a wholly Hebrew paragraph wrapped is flagged
-/// at its breaks, K1094), where the paragraph is not iced's own or where
-/// `mark` states no flag.
+/// Latin alone with no flag; a wholly Hebrew paragraph is flagged, K1094),
+/// where the paragraph is not iced's own or where `mark` states no flag.
 pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
     mark: Option<CaretDirectionMark>,
     line: &str,
     column: usize,
-    iced_x: f32,
+    (iced_x, width): (f32, f32),
     lay: impl FnOnce() -> P,
 ) -> Option<LineFlag> {
     if mark != Some(CaretDirectionMark::QtFlag) {
@@ -165,6 +170,14 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
     let any: &dyn Any = &paragraph;
     let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
     let runs: Vec<_> = paragraph.buffer().layout_runs().collect();
+    // iced lays a paragraph holding a right-to-left line again at its
+    // widest line's width (iced_graphics 0.14.0 `src/text.rs`, `align`),
+    // where cosmic-text stands a right-to-left line at the buffer's right
+    // end; the area's editor lays its buffer `width` wide, unaligned
+    // (`src/text/editor.rs`, `update`), so such a line stands that much
+    // further right there.
+    let shift = width - paragraph.buffer().size().0?;
+    let moved = |index: usize| runs.get(index).map(|run| if run.rtl { shift } else { 0.0 });
     let laid = |at: usize| {
         runs.iter().enumerate().find_map(|(index, run)| {
             (run.glyphs.iter())
@@ -180,20 +193,29 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
         None => (0, laid(0)?, false),
     };
     let iced = iced_line(&runs, column, iced_x)?;
-    let (ours, x) = match (before, laid(column)) {
-        // The caret where a later visual line starts: on that line
-        // ([`wrapped_x`]).
-        (Some((space, _)), Some((next, start))) if next > ours => {
+    let unlaid = before.filter(|&(at, _)| at > target);
+    // The last laid character and the one space after it alone.
+    let one_space = line
+        .get(target..column)
+        .map(|between| between.chars().count())
+        == Some(2);
+    let (ours, x) = match (unlaid, laid(column)) {
+        // The caret after the one space a later visual line starts at: on
+        // that line ([`wrapped_x`]).
+        (Some((space, ' ')), Some((next, start))) if next > ours && one_space => {
             let x = wrapped_x(
                 rtl,
                 (rtl_of(space)?, rtl_of(column)?),
                 start,
                 runs.get(next)?,
-                paragraph.buffer().size().0?,
+                width,
             );
-            (next, x)
+            (next, x + moved(next)?)
         }
-        _ => (ours, edge(glyph, after, rtl_of(target)?)),
+        // After another unlaid character, which K1093 did not read (two
+        // spaces at a break): iced's own place.
+        (Some(_), _) => (iced, iced_x),
+        _ => (ours, edge(glyph, after, rtl_of(target)?) + moved(ours)?),
     };
     Some(LineFlag {
         x,
@@ -202,12 +224,124 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
     })
 }
 
+/// What takes the caret to the end of a visual line that wraps
+/// ([`qt_wrap_press`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum WrapMove {
+    /// End, on the visual line the caret is shown on.
+    End,
+    /// A single press at this point of the text box, from its top left.
+    Press(Point),
+}
+
+/// Where Qt puts the caret that `moved` takes to a visual line's end in
+/// `line`, a line of a multi-line area that wraps at one space, the caret
+/// at byte `column` (kde-more.md K1093, K1095), and a point of the text
+/// box, from its top left, at which a press places iced's editor's caret
+/// there: End on the line stops before the space (K1093); a press past
+/// the line's trailing end there in a left-to-right paragraph, and in a
+/// right-to-left one, past its trailing (left) end, after the space, at
+/// the next line's start (K1095). Under [`CaretDirectionMark::QtFlag`],
+/// which states the rule (the mark's doc), in a line holding a
+/// right-to-left character, laid as [`line_caret_flag`] lays it; iced's
+/// caret stands at `iced_x` from the box's left on the visual line whose
+/// top is `top` from the box's, and the caret is shown `below` that line
+/// ([`LineFlag::below`]; 0 where iced's own caret is shown). The point is
+/// in whole pixels, as iced's editor hands a press to cosmic-text, inside
+/// the glyph the place is an edge of, at the middle of the half of it
+/// cosmic-text's `Buffer::hit` takes to that edge, and the place is
+/// checked by that hit on the line as laid. `None` in a line with no
+/// right-to-left character, where iced's own End and press already stop
+/// before the space (cosmic-text lays no glyph for it, and its End and a
+/// press past the line's glyphs go to the last one's end); on the
+/// paragraph's last visual line; at a line that wraps at another character
+/// (a hyphen, two spaces), which K1093 did not read; a press elsewhere on
+/// the line; and where the hit does not give the place.
+pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
+    mark: Option<CaretDirectionMark>,
+    line: &str,
+    column: usize,
+    (iced_x, top, below, width): (f32, f32, f32, f32),
+    moved: WrapMove,
+    lay: impl FnOnce() -> P,
+) -> Option<(usize, Point)> {
+    if mark != Some(CaretDirectionMark::QtFlag) {
+        return None;
+    }
+    let info = unicode_bidi::BidiInfo::new(line, None);
+    if !info.levels.iter().any(|level| level.is_rtl()) {
+        return None;
+    }
+    let rtl = info.paragraphs.first()?.level.is_rtl();
+    let paragraph = lay();
+    let any: &dyn Any = &paragraph;
+    let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+    let buffer = paragraph.buffer();
+    let runs: Vec<_> = buffer.layout_runs().collect();
+    // As in [`line_caret_flag`]: the editor's right-to-left lines stand
+    // this much further right than iced's paragraph lays them.
+    let shift = width - buffer.size().0?;
+    let shifted = |index: usize| runs.get(index).map(|run| if run.rtl { shift } else { 0.0 });
+    let iced = iced_line(&runs, column, iced_x)?;
+    let height = runs.get(iced)?.line_height;
+    let lines = match moved {
+        WrapMove::End => (below / height).round(),
+        WrapMove::Press(at) => ((at.y - top) / height).floor(),
+    };
+    let wrapped = iced as f32 + lines;
+    if !(wrapped.is_finite() && wrapped >= 0.0) {
+        return None;
+    }
+    let wrapped = wrapped as usize;
+    let (run, next) = (runs.get(wrapped)?, runs.get(wrapped + 1)?);
+    let end = run.glyphs.iter().map(|glyph| glyph.end).max()?;
+    let start = next.glyphs.iter().map(|glyph| glyph.start).min()?;
+    if line.get(end..start) != Some(" ") {
+        return None;
+    }
+    let (left, right) = (run.glyphs.iter())
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| {
+            (l.min(g.x), r.max(g.x + g.w))
+        });
+    let (target, on) = match moved {
+        WrapMove::End => (end, wrapped),
+        WrapMove::Press(at) if !rtl && at.x > right + shifted(wrapped)? => (end, wrapped),
+        WrapMove::Press(at) if rtl && at.x < left + shifted(wrapped)? => (start, wrapped + 1),
+        WrapMove::Press(_) => return None,
+    };
+    let laid = runs.get(on)?;
+    let after = target == end;
+    let glyph = (laid.glyphs.iter()).find(|glyph| {
+        if after {
+            glyph.end == end
+        } else {
+            glyph.start == start
+        }
+    })?;
+    // cosmic-text puts a press on a glyph's right half after it where it
+    // runs left to right, before it where it runs right to left.
+    let right_half = after != glyph.level.is_rtl();
+    let quarter = glyph.w / 4.0;
+    let inside = if right_half {
+        glyph.w - quarter
+    } else {
+        quarter
+    };
+    let line_top = top + (on as f32 - iced as f32) * height;
+    let point = Point::new(
+        (glyph.x + inside + shifted(on)?).trunc(),
+        (line_top + height / 2.0).trunc(),
+    );
+    let hit = buffer.hit(point.x - shifted(on)?, laid.line_top + point.y - line_top)?;
+    (hit.line == 0 && hit.index == target).then_some((target, point))
+}
+
 /// Where the caret at `start`, the first character of `run`, a visual
 /// line a paragraph (right to left where `rtl`) wraps onto, stands, from
-/// the line's start, as Qt draws it (K1093; only there, never at the
-/// end of the line before): the space the line before ends at and
-/// `start` resolved right to left or not (`directions`); `width` the
-/// line's full width, the paragraph's wrap width. Where the space takes
+/// the left of the line as `run` lays it, as Qt draws it (K1093; only
+/// there, never at the end of the line before): the space the line before
+/// ends at and `start` resolved right to left or not (`directions`);
+/// `width` the line's full width, the text box's. Where the space takes
 /// the next word's direction, at the start of that word's run, the left
 /// end of a left-to-right run, the right end of a right-to-left one;
 /// where it takes the paragraph's and the next word goes against it, in a

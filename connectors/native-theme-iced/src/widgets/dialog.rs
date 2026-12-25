@@ -632,6 +632,19 @@ pub struct DialogButton {
 }
 
 impl DialogButton {
+    /// The order a [`Dialog`]'s buttons of `roles`, in the application's
+    /// order, stand in, from the row's leading end to its trailing one, as
+    /// indices into `roles`: `DialogWidget::button_places` where it places
+    /// every button, else the application's order.
+    #[must_use]
+    pub fn row_order(r: &ResolvedTheme, roles: &[DialogButtonRole]) -> Vec<usize> {
+        r.dialog
+            .button_places(roles)
+            .map(|places| places.main)
+            .filter(|main| main.len() == roles.len())
+            .unwrap_or_else(|| (0..roles.len()).collect())
+    }
+
     /// A button of `role` showing `label`.
     #[must_use]
     pub fn new(role: DialogButtonRole, label: impl Into<String>) -> Self {
@@ -679,12 +692,7 @@ impl DialogButton {
 /// none.
 pub(super) fn role_row(r: &ResolvedTheme, buttons: &[DialogButton]) -> (Vec<usize>, Option<usize>) {
     let roles: Vec<DialogButtonRole> = buttons.iter().map(|button| button.role).collect();
-    let order = r
-        .dialog
-        .button_places(&roles)
-        .map(|places| places.main)
-        .filter(|main| main.len() == buttons.len())
-        .unwrap_or_else(|| (0..buttons.len()).collect());
+    let order = DialogButton::row_order(r, &roles);
     let marked = || buttons.iter().position(|button| button.default);
     let default = match r.dialog.default_button {
         Some(DialogDefaultButton::None) => None,

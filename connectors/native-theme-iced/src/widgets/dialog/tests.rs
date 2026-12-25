@@ -2640,6 +2640,34 @@ fn typed(c: &str) -> Event {
     key_event(keyboard::Key::Character(c.into()), Some(c), false)
 }
 
+/// Review 55b, MINOR 1: the window under an open dialog takes no key, also
+/// where its field held the focus as the dialog opened: "q" typed then
+/// reaches the field not, where with no dialog open it is typed in.
+#[test]
+fn a_base_field_that_held_the_focus_gets_no_key_under_an_open_dialog() -> TestResult {
+    let mut stage = noted("ab", |stage| stage.focus("window-field"))?;
+    stage.send(&[typed("q")])?;
+    let log = stage.log();
+    assert!(
+        !log.iter().any(|message| matches!(message, Msg::Typed(_))),
+        "{log:?}"
+    );
+    assert_eq!(stage.app.typed, "ab");
+    stage.app.open = false;
+    stage.frame(3000)?;
+    stage.frame(3500)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]), "the focus back");
+    stage.send(&[typed("q")])?;
+    assert!(
+        stage
+            .log()
+            .iter()
+            .any(|message| matches!(message, Msg::Typed(_))),
+        "typed with the dialog closed"
+    );
+    Ok(())
+}
+
 /// A text field that gets the focus back has its caret where it was, its
 /// selection too, and at the text's end where the text is shorter now; one
 /// the application names while the dialog leaves has it at the end.

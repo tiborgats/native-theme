@@ -1510,6 +1510,62 @@ fn the_bar_draws_its_stated_line_along_the_bottom() -> TestResult {
     Ok(())
 }
 
+/// Review 55b, S3: an outer shadow stated on `menu_bar.bar` is drawn round
+/// the bar, under it (a black one 4 below with no blur shows under the
+/// bar's foot, where nothing shows without it), and an inner one, which
+/// would lie over the titles, is not mapped.
+#[test]
+fn the_bars_stated_outer_shadow_is_drawn_and_an_inner_one_unmapped() -> TestResult {
+    use std::sync::Arc;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let part = r.menu_bar.bar(WidgetState::NONE);
+    let layer = native_theme::ShadowLayer {
+        offset_y: 4.0,
+        color: native_theme::Color::from_srgb8(0, 0, 0, 0xff),
+        ..native_theme::ShadowLayer::default()
+    };
+    let foot_pixel = |part: PartStyle| -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
+        let element = lined(part, "menu_bar.bar(NONE)", El::new(Swatch(16.0)))?;
+        let mut window = Window::new(framed(element, None), SIZE)?;
+        let shown = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        Ok(window.pixel(
+            &pixels,
+            1.0,
+            shown.center_x() as u32,
+            (shown.y + shown.height + 2.0) as u32,
+        ))
+    };
+    assert_eq!(
+        foot_pixel(part.clone())?,
+        Some([255, 255, 255]),
+        "no shadow"
+    );
+    let mut shadowed = part.clone();
+    shadowed.shadows = Some(Arc::from([layer]));
+    shadowed.stated |= PartStated::SHADOWS;
+    assert_eq!(
+        foot_pixel(shadowed)?,
+        Some([0, 0, 0]),
+        "the shadow under the foot"
+    );
+    let mut inner = part;
+    inner.shadows = Some(Arc::from([native_theme::ShadowLayer {
+        inset: true,
+        ..layer
+    }]));
+    inner.stated |= PartStated::SHADOWS;
+    assert!(matches!(
+        lined::<(), iced::Renderer>(inner, "menu_bar.bar(NONE)", El::new(Swatch(16.0))),
+        Err(crate::Unmapped("menu_bar.bar(NONE)"))
+    ));
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn at rest in the title's own label colour (kde-breeze's
 /// `menu_bar.item_label` at rest, #232629, K809), and where a theme states

@@ -2565,16 +2565,17 @@ where
 /// `bar`, a menu bar, with the rest of its part `part` that `iced_aw`'s
 /// bar, which draws the fill alone, leaves out: its stroke on each side it
 /// states (adwaita's line along the bottom, GN-48), drawn inside the bar
-/// and over its fill ([`crate::paint::part_over`]). Its shadows are left
-/// out, as before: drawn over the bar, an inner one would lie over the
-/// titles (no preset states one on `menu_bar.bar`).
+/// and over its fill ([`crate::paint::part_over`]); its outer shadows
+/// round it, drawn under the bar ([`crate::paint::part_box`] with no fill
+/// and no stroke). No preset states a shadow on `menu_bar.bar`.
 ///
 /// # Errors
 ///
 /// [`crate::Unmapped`] at `home` where the part states a value the
-/// painter cannot draw.
-fn lined<'a, Message, Renderer>(
-    mut part: PartStyle,
+/// painter cannot draw, or an inner shadow, which under `iced_aw`'s fill
+/// would not show and over it would lie over the titles.
+pub(super) fn lined<'a, Message, Renderer>(
+    part: PartStyle,
     home: &'static str,
     bar: Element<'a, Message, Theme, Renderer>,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
@@ -2582,12 +2583,31 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    part.fill = native_theme::Paint::None;
-    part.shadows = None;
-    part.stated = (part.stated)
+    let shadows = part.shadows.clone().filter(|layers| !layers.is_empty());
+    if shadows
+        .iter()
+        .flat_map(|layers| layers.iter())
+        .any(|layer| layer.inset)
+    {
+        return Err(crate::Unmapped(home));
+    }
+    let mut line = part.clone();
+    line.fill = native_theme::Paint::None;
+    line.shadows = None;
+    line.stated = (line.stated)
         .difference(PartStated::FILL)
         .difference(PartStated::SHADOWS);
-    crate::paint::part_over(&part, home, bar)
+    let lined = crate::paint::part_over(&line, home, bar)?;
+    if shadows.is_none() {
+        return Ok(lined);
+    }
+    let mut under = part;
+    under.fill = native_theme::Paint::None;
+    under.stroke = native_theme::Stroke::None;
+    under.stated = (under.stated)
+        .difference(PartStated::FILL)
+        .difference(PartStated::STROKE);
+    crate::paint::part_box(&under, home, None, lined)
 }
 
 /// A menu bar that tells its titles which one has its menu open.

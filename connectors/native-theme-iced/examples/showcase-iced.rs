@@ -21084,10 +21084,7 @@ fn role_dialog_buttons_tagged<'a>(
     dialog: Element<'a, Message>,
 ) -> Element<'a, Message> {
     let roles = ROLE_DIALOG_BUTTONS.map(|(role, _)| role);
-    let order = (r.dialog.button_places(&roles))
-        .map(|places| places.main)
-        .filter(|main| main.len() == roles.len())
-        .unwrap_or_else(|| (0..roles.len()).collect());
+    let order = native_theme_iced::widgets::DialogButton::row_order(r, &roles);
     let mut tagged_dialog = tagged("overlays-role-dialog", dialog).holding_window();
     for (at, index) in order.into_iter().enumerate() {
         if let Some(&id) = ROLE_DIALOG_BUTTON_IDS.get(index) {
@@ -41828,9 +41825,11 @@ mod tests {
     }
 
     /// Review 55, SHOULD 2: while the dialog of roles is open the window
-    /// under it, its base, takes no key: the Inputs page's text input,
-    /// given the focus by an operation, gets no letter typed, where with the
-    /// dialog closed the same steps type into it.
+    /// under it is its base: a focus operation does not reach the Inputs
+    /// page's text input, which gets no letter typed, where with the dialog
+    /// closed the same steps type into it. That a base control that held
+    /// the focus gets no key either, the connector's dialog tests
+    /// (`a_base_field_that_held_the_focus_gets_no_key_under_an_open_dialog`).
     #[test]
     fn the_role_dialog_holds_the_windows_keys() {
         for open in [false, true] {

@@ -1218,6 +1218,38 @@ fn a_held_press_released_where_another_widget_captures_repeats_no_more() -> Test
     Ok(())
 }
 
+/// A drag of the handle ends at a release another widget captures, as
+/// iced's own slider sees every release: `on_release` is sent, and the
+/// pointer moved after it moves nothing.
+#[test]
+fn a_drag_released_where_another_widget_captures_ends() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let into = Rc::clone(&seen);
+    let ours: Ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+        .id(ID)
+        .page_step(10.0_f32)
+        .on_release(());
+    let page: El<'static> = iced_widget::column![Element::new(TakesReleases), framed(ours)].into();
+    let mut window = Window::new(page, Size::new(260.0, 100.0))?;
+    let b = (Layout::new(&window.node).children().nth(1))
+        .and_then(|framed| framed.children().next())
+        .map(|slider| slider.bounds())
+        .ok_or("no slider")?;
+    let at = mouse::Cursor::Available(b.center());
+    let _ = window.event(moved(at), at);
+    let _ = window.event(button(Left, true), at);
+    assert_eq!(seen.get(), 50.0, "a press on the handle holds it");
+    let released = window.event(button(Left, false), at);
+    assert!(released.captured, "the release taken by the widget above");
+    assert_eq!(released.published, 1, "on_release sent");
+    let away = mouse::Cursor::Available(Point::new(b.x + 220.0, b.center_y()));
+    let _ = window.event(moved(away), away);
+    assert_eq!(seen.get(), 50.0, "no drag after the release");
+    Ok(())
+}
+
 /// Under `QSlider` (K919) the wheel over the slider moves it without the
 /// focus and gives none: a notch up three single steps, a notch down three
 /// back, with Ctrl or Shift one page step; parts of a notch add up in

@@ -11,15 +11,15 @@ use iced_core::text::{self, highlighter};
 use iced_core::time::{Duration, Instant};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, InputMethod, Length, Padding, Pixels, Rectangle, Shell, Size,
-    Theme, Widget, alignment, keyboard, mouse, window,
+    Clipboard, Color, Element, Event, InputMethod, Length, Padding, Pixels, Point, Rectangle,
+    Shell, Size, Theme, Vector, Widget, alignment, keyboard, mouse, window,
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
 use native_theme::{CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
-use super::caret_flag::{LineFlag, draw_flag, line_caret_flag};
+use super::caret_flag::{LineFlag, WrapMove, draw_flag, line_caret_flag, qt_wrap_press};
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
@@ -275,6 +275,14 @@ struct State {
     /// status, and its line's fades.
     shown: Option<WidgetState>,
     fades: Fades,
+    /// The last left press in the area, as iced's editor counts its clicks.
+    last_click: Option<mouse::Click>,
+    /// Whether the left button, pressed in the area, is held.
+    held: bool,
+    /// A single press not yet put where Qt puts it ([`qt_wrap_press`]):
+    /// its point in the text box, and whether the area was built again
+    /// since, after the application performed iced's own press.
+    pressed: Option<(Point, bool)>,
 }
 
 /// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
@@ -306,6 +314,9 @@ impl State {
             flag: None,
             shown: None,
             fades: Fades::default(),
+            last_click: None,
+            held: false,
+            pressed: None,
         }
     }
 
@@ -369,7 +380,14 @@ fn focused(tree: &Tree) -> bool {
 /// text before it (K1031); a line that wraps flagged as the same line
 /// unwrapped, its caret on the visual line where the text before it ends
 /// (K1031), the caret after the space a line wraps at on the next line
-/// (K1093). While the window is in the background a selection is painted in
+/// (K1093). There, too, End on a visual line that wraps at one space stops
+/// before the space (K1093), and a single press past the line's trailing
+/// end puts the caret there in a left-to-right paragraph, after the space
+/// in a right-to-left one (K1095): the area sends [`Self::on_action`] an
+/// `Action::Click` at a point that puts iced's caret there, after iced's
+/// own End, and for a press at the frame after the application performed
+/// iced's own press, so that frame still shows iced's place. While the
+/// window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
 /// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
@@ -416,6 +434,9 @@ where
     font: Option<Renderer::Font>,
     text_size: Option<Pixels>,
     line_height: text::LineHeight,
+    /// [`Self::on_action`]'s, by which the area sends the press that puts
+    /// the caret where Qt does at a wrapped line's end ([`qt_wrap_press`]).
+    on_action: Option<Rc<dyn Fn(text_editor::Action) -> Message + 'a>>,
 }
 
 impl<'a, Message, Renderer> TextArea<'a, Message, Renderer>
@@ -517,6 +538,7 @@ where
             font: None,
             text_size: None,
             line_height: text::LineHeight::default(),
+            on_action: None,
         })
     }
 
@@ -566,19 +588,25 @@ where
         {
             return laid.clone();
         }
-        let flag = line_caret_flag(mark, &line, position.column, iced_x, || {
-            <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
-                content: line.as_str(),
-                bounds: Size::new(text_box.width, f32::INFINITY),
-                size,
-                line_height: self.line_height,
-                font: self.font.unwrap_or_else(|| renderer.default_font()),
-                align_x: text::Alignment::Default,
-                align_y: alignment::Vertical::Top,
-                shaping: text::Shaping::Advanced,
-                wrapping: text::Wrapping::default(),
-            })
-        });
+        let flag = line_caret_flag(
+            mark,
+            &line,
+            position.column,
+            (iced_x, text_box.width),
+            || {
+                <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
+                    content: line.as_str(),
+                    bounds: Size::new(text_box.width, f32::INFINITY),
+                    size,
+                    line_height: self.line_height,
+                    font: self.font.unwrap_or_else(|| renderer.default_font()),
+                    align_x: text::Alignment::Default,
+                    align_y: alignment::Vertical::Top,
+                    shaping: text::Shaping::Advanced,
+                    wrapping: text::Wrapping::default(),
+                })
+            },
+        );
         Flagged {
             position,
             line,
@@ -586,6 +614,49 @@ where
             iced_x,
             flag,
         }
+    }
+
+    /// Where Qt puts the caret `moved` takes to the end of a visual line
+    /// that wraps at one space, and the point of `text_box` a press at
+    /// which puts iced's there ([`qt_wrap_press`]), the cursor's line laid
+    /// as [`Self::flag`] lays it; iced's caret `caret`, the caret shown
+    /// `below` its line.
+    fn wrap_press(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        caret: Rectangle,
+        below: f32,
+        moved: WrapMove,
+    ) -> Option<(usize, Point)> {
+        let position = self.content.cursor().position;
+        let line = self.content.line(position.line)?.text;
+        let size = self.text_size.unwrap_or_else(|| renderer.default_size());
+        qt_wrap_press(
+            self.look.direction_mark,
+            &line,
+            position.column,
+            (
+                caret.x - text_box.x,
+                caret.y - text_box.y,
+                below,
+                text_box.width,
+            ),
+            moved,
+            || {
+                <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
+                    content: &line,
+                    bounds: Size::new(text_box.width, f32::INFINITY),
+                    size,
+                    line_height: self.line_height,
+                    font: self.font.unwrap_or_else(|| renderer.default_font()),
+                    align_x: text::Alignment::Default,
+                    align_y: alignment::Vertical::Top,
+                    shaping: text::Shaping::Advanced,
+                    wrapping: text::Wrapping::default(),
+                })
+            },
+        )
     }
 
     /// `self` with its editor changed by `change`.
@@ -625,7 +696,9 @@ where
     #[must_use]
     pub fn on_action(mut self, on_action: impl Fn(text_editor::Action) -> Message + 'a) -> Self {
         self.enabled = true;
-        self.with(|editor| editor.on_action(on_action))
+        let on_action: Rc<dyn Fn(text_editor::Action) -> Message + 'a> = Rc::new(on_action);
+        self.on_action = Some(Rc::clone(&on_action));
+        self.with(|editor| editor.on_action(move |action| on_action(action)))
     }
 
     /// The area's height.
@@ -720,6 +793,9 @@ where
         }
         if let Some(state) = state_mut::<State>(tree) {
             state.flag = None;
+            if let Some((_, built)) = &mut state.pressed {
+                *built = true;
+            }
         }
     }
 
@@ -828,6 +904,38 @@ where
         } else {
             false
         };
+        // End, and a single left press once the application performed
+        // iced's own and the area was built again, put where Qt puts them
+        // at a wrapped line's end ([`Self::wrap_press`]); a drag from the
+        // press selects from iced's place.
+        let mut wrap = None;
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                state.pressed = None;
+                if let Some(at) = cursor.position_in(layout.bounds()) {
+                    let at = at - Vector::new(self.padding.left, self.padding.top);
+                    let click = mouse::Click::new(at, mouse::Button::Left, state.last_click);
+                    state.last_click = Some(click);
+                    state.held = true;
+                    state.pressed =
+                        (click.kind() == mouse::click::Kind::Single).then_some((at, false));
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => state.held = false,
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if state.held => state.pressed = None,
+            Event::Window(window::Event::RedrawRequested(_)) => {
+                if let Some((at, true)) = state.pressed {
+                    state.pressed = None;
+                    wrap = Some(WrapMove::Press(at));
+                }
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(keyboard::key::Named::End),
+                modifiers,
+                ..
+            }) if was_focused && modifiers.is_empty() => wrap = Some(WrapMove::End),
+            _ => {}
+        }
         // iced's own clock, set to hide its caret: the area paints its own
         // ([`Self::draw`]).
         let clock = redraw.is_some() && state.window && was_focused;
@@ -891,11 +999,30 @@ where
             shell.invalidate_layout();
             shell.request_redraw();
         }
+        let text_box = layout.bounds().shrink(self.padding);
+        // End takes the caret of the last redraw, which iced reports there
+        // alone; the press, the one iced reports now, after its own press.
+        let caret = match wrap {
+            Some(WrapMove::End) => state.caret_at,
+            Some(WrapMove::Press(_)) => caret_at,
+            None => None,
+        };
+        if let (Some(moved), Some(at), Some(on_action)) = (wrap, caret, self.on_action.as_ref()) {
+            let below = match state.flag.as_ref().and_then(|laid| laid.flag) {
+                Some(flag) => flag.below,
+                None => 0.0,
+            };
+            let column = self.content.cursor().position.column;
+            if let Some((target, point)) = self.wrap_press(renderer, text_box, at, below, moved)
+                && (moved == WrapMove::End || target != column)
+            {
+                shell.publish(on_action(text_editor::Action::Click(point)));
+            }
+        }
         let Some(now) = redraw else {
             return;
         };
         state.caret_at = caret_at;
-        let text_box = layout.bounds().shrink(self.padding);
         state.flag = caret_at
             .map(|at| self.flag(renderer, text_box, at.x - text_box.x, state.flag.as_ref()));
         let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
@@ -977,7 +1104,16 @@ where
                 width: self.look.caret_width,
                 ..at
             };
-            if let Some(bar) = text_box.intersection(&stem) {
+            // Cut to the text box's rows, and across to the area's box: a
+            // caret Qt stands at a wrapped line's full width lies in its
+            // margin (K1093), here the padding.
+            let bounds = layout.bounds();
+            let clip = Rectangle {
+                x: bounds.x,
+                width: bounds.width,
+                ..text_box
+            };
+            if let Some(bar) = clip.intersection(&stem) {
                 renderer.fill_quad(
                     Quad {
                         bounds: bar,
@@ -985,10 +1121,10 @@ where
                     },
                     ink(self.look.caret),
                 );
-                // At the stem's own top, cut to the text box as the stem
-                // is, where its line is partly scrolled out.
+                // At the stem's own top, cut as the stem is, where its line
+                // is partly scrolled out.
                 if let Some(flag) = flag {
-                    renderer.with_layer(text_box, |renderer| {
+                    renderer.with_layer(clip, |renderer| {
                         draw_flag(
                             renderer,
                             stem,

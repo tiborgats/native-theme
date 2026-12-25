@@ -435,9 +435,12 @@ fn caret_shown_at(window: &mut Window<'_>, at: Instant) -> Result<CaretPixels, S
         .node
         .bounds()
         .shrink(Padding::new(ICED_EDITOR_PADDING));
+    // Across the area's padding too, where a caret at a wrapped line's
+    // full width stands (K1093).
+    let across = window.node.bounds();
     let mut changed = Vec::new();
     for y in (text.y as u32)..((text.y + text.height) as u32) {
-        for x in (text.x as u32)..((text.x + text.width) as u32) {
+        for x in (across.x as u32)..((across.x + across.width) as u32) {
             if window.pixel(&shown, 1.0, x, y) != window.pixel(&hidden, 1.0, x, y) {
                 changed.push((x as i32, y as i32));
             }
@@ -604,61 +607,91 @@ enum AtBreak {
     RightEnd,
 }
 
-/// The caret after the space a line wraps at, K1093 and K1094's 12
-/// breaks: Q49's six paragraphs (K1031's two first), each laid at the
-/// narrowest width that wraps a line at position 15, and at 30, with every
-/// line inside the width. At each break p the caret stands on the next
-/// line, where the caret at p + 1 stands and not where p - 1's does; at the
-/// start of the next word's run where the space takes that word's
-/// direction; its flag K1031's rule (left-to-right paragraphs: Hebrew |
-/// Hebrew left, Latin | Hebrew and Hebrew | Latin right; right-to-left
-/// ones: Latin | Latin right, the others left; the wholly Hebrew paragraph
-/// flagged too). The four breaks where the space takes the paragraph's
-/// direction and the next word goes against it (K1093's line's full width
-/// and right text end) cosmic-text wraps at none of, at any width from 60
-/// to 400 with every line inside it.
-#[test]
-fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads() -> TestResult {
+/// A break of K1093 that iced lays: its paragraph, the position p after
+/// the wrapped space, the narrowest text box width that wraps a line at it
+/// with every line inside, p's byte, p + 1's and p - 1's (the space's),
+/// where the caret at p stands and its x in the area's text box, the way
+/// its flag points, whether the paragraph runs right to left, and the line
+/// the break ends: its text ends in the text box, its top and height.
+struct LaidBreak {
+    text: String,
+    position: usize,
+    width: f32,
+    column: usize,
+    next: usize,
+    space: usize,
+    at: AtBreak,
+    x: f32,
+    flag_left: bool,
+    rtl: bool,
+    /// The line before the break: its left and right text ends.
+    above: (f32, f32),
+    above_top: f32,
+    line_height: f32,
+}
+
+/// K1093 and K1094's 12 breaks: Q49's six paragraphs (K1031's two first),
+/// each laid at the narrowest width that wraps a line at position 15, and
+/// at 30, with every line inside the width; and two where the space takes
+/// the paragraph's direction and the next word goes against it, a run of
+/// two words: those cosmic-text lays, and those it does not (it starts no
+/// line with a run against the paragraph, of one word or of more: 40 to
+/// 400 wide, here and in three more such paragraphs, read once). The
+/// places are in the area's text box, the width
+/// wide, where the editor stands a right-to-left line at the box's right
+/// end, past where iced's re-laid paragraph stands it.
+fn k1093_breaks(r: &ResolvedTheme) -> Result<(Vec<LaidBreak>, Vec<(String, usize)>), String> {
     use AtBreak::{FullWidth, RightEnd, RunStart};
     use iced_core::text::{Paragraph as _, Renderer as _};
     use iced_widget::graphics::text::Paragraph as Laid;
-    let r = kde();
     let (a, b, c) = ("אבגד", "הוזח", "שלום");
-    let paragraphs = [
+    let paragraphs: [(String, Vec<(usize, AtBreak, bool)>, bool); 8] = [
         (
             format!("abcd efgh {a} {b} ijkl mnop {c} qrst"),
-            [(RunStart, true), (FullWidth, false)],
+            vec![(15, RunStart, true), (30, FullWidth, false)],
+            false,
         ),
         (
             format!("{a} {b} abcd efgh {c} {a} ijkl {b}"),
-            [(RunStart, false), (RightEnd, true)],
+            vec![(15, RunStart, false), (30, RightEnd, true)],
+            true,
         ),
         (
             format!("abcd {a} {b} {c} {a} {b} {c}"),
-            [(RunStart, true), (RunStart, true)],
+            vec![(15, RunStart, true), (30, RunStart, true)],
+            false,
         ),
         (
             format!("{a} {b} {c} {a} {b} {c} {a}"),
-            [(RunStart, true), (RunStart, true)],
+            vec![(15, RunStart, true), (30, RunStart, true)],
+            true,
         ),
         (
             format!("abcd efgh ijkl {a} mnop {b} qrst"),
-            [(FullWidth, false), (RunStart, false)],
+            vec![(15, FullWidth, false), (30, RunStart, false)],
+            false,
         ),
         (
             format!("{a} {b} {c} abcd {a} efgh {b}"),
-            [(RightEnd, true), (RunStart, true)],
+            vec![(15, RightEnd, true), (30, RunStart, true)],
+            true,
+        ),
+        (
+            format!("abcd efgh ijkl {a} {b} qrst"),
+            vec![(15, FullWidth, false)],
+            false,
+        ),
+        (
+            format!("{a} {b} {c} abcd efgh {a}"),
+            vec![(15, RightEnd, true)],
+            true,
         ),
     ];
-    let right = vec![(1, 1), (2, 2), (1, 3)];
-    let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
-    // The window's width round the text box.
     let probe = Content::with_text("");
-    let window = Window::new(area(&r, &probe).map_err(|e| format!("{e:?}"))?, SIZE)?;
-    let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
-    let (round, font) = (SIZE.width - text_box.width, window.renderer.default_font());
-    let (mut breaks, mut unreproduced) = (0, Vec::new());
-    for (text, wanted) in &paragraphs {
+    let window = Window::new(area(r, &probe).map_err(|e| format!("{e:?}"))?, SIZE)?;
+    let font = window.renderer.default_font();
+    let (mut laid_breaks, mut unreproduced) = (Vec::new(), Vec::new());
+    for (text, wanted, rtl) in paragraphs {
         let byte = |position: usize| text.char_indices().nth(position).map(|(at, _)| at);
         let lay = |width: f32| {
             Laid::with_text(text::Text {
@@ -678,7 +711,7 @@ fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads()
                 .filter_map(|run| run.glyphs.iter().map(|glyph| glyph.start).min())
                 .collect()
         };
-        for (position, (at, flag_left)) in [15, 30].into_iter().zip(*wanted) {
+        for (position, at, flag_left) in wanted {
             let (Some(column), Some(next), Some(space)) =
                 (byte(position), byte(position + 1), byte(position - 1))
             else {
@@ -701,80 +734,377 @@ fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads()
             };
             let laid = lay(width);
             let runs: Vec<_> = laid.buffer().layout_runs().collect();
-            let run = (runs.iter())
-                .find(|run| run.glyphs.iter().map(|glyph| glyph.start).min() == Some(column))
+            let index = (runs.iter())
+                .position(|run| run.glyphs.iter().map(|glyph| glyph.start).min() == Some(column))
                 .ok_or("no line")?;
+            let run = runs.get(index).ok_or("no line")?;
+            let above = (index.checked_sub(1))
+                .and_then(|before| runs.get(before))
+                .ok_or("no line above")?;
+            // iced lays the paragraph again at its widest line, where a
+            // right-to-left line stands at the right end; the editor's
+            // buffer is the box's width.
+            let shift = |run: &iced_widget::graphics::text::cosmic_text::LayoutRun<'_>| {
+                if run.rtl {
+                    width - laid.buffer().size().0.unwrap_or(width)
+                } else {
+                    0.0
+                }
+            };
             let start = (run.glyphs.iter())
                 .find(|glyph| glyph.start == column)
                 .ok_or("no glyph at the break")?;
             let x = match at {
-                RunStart if start.level.is_rtl() => start.x + start.w,
-                RunStart => start.x,
+                RunStart if start.level.is_rtl() => start.x + start.w + shift(run),
+                RunStart => start.x + shift(run),
                 FullWidth => width,
-                RightEnd => (run.glyphs.iter())
-                    .map(|glyph| glyph.x + glyph.w)
-                    .fold(0.0, f32::max),
+                RightEnd => {
+                    (run.glyphs.iter())
+                        .map(|glyph| glyph.x + glyph.w)
+                        .fold(0.0, f32::max)
+                        + shift(run)
+                }
             };
-            let mut shown = Vec::new();
-            for at in [column, next, space] {
-                let mut content = Content::with_text(text);
-                content.move_to(text_editor::Cursor {
-                    position: Position {
-                        line: 0,
-                        column: at,
-                    },
-                    selection: None,
-                });
-                let mut window = Window::new(
-                    area(&r, &content).map_err(|e| format!("{e:?}"))?,
-                    Size::new(width + round, SIZE.height),
-                )?;
-                window.focus(ID);
-                let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
-                let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
-                let caret = caret_shown_at(&mut window, changed + Duration::from_millis(1250))
-                    .map_err(|e| format!("{text:?} byte {at}, {width} wide: {e}"))?;
-                shown.push((caret, text_box.x));
-            }
-            let [
-                (((stem, top), rest), box_x),
-                (((_, next_top), _), _),
-                (((_, space_top), _), _),
-            ] = shown.as_slice()
-            else {
-                return Err("three carets".into());
-            };
-            // Within the pixel a blended top row may add, on the next line
-            // and not on the line the space ends.
-            assert!(
-                (top - next_top).abs() <= 1 && (top - space_top).abs() > 1,
-                "{text:?} position {position}: at {top}, p + 1 at {next_top}, p - 1 at {space_top}"
-            );
-            assert_eq!(
-                *stem,
-                (box_x + x).floor() as i32,
-                "{text:?} position {position}: {at:?} at {x} of {width}"
-            );
-            // The flag's rows from its own first: on a line whose top is
-            // not on a whole pixel the stem's blended top row lies above
-            // the flag's rounded one.
-            let first = rest.iter().map(|&(_, y)| y).min().ok_or("no flag")?;
-            let flag: Vec<(i32, i32)> = rest.iter().map(|&(x, y)| (x, y - first + 1)).collect();
-            let want = if flag_left { &left } else { &right };
-            assert_eq!(&flag, want, "{text:?} position {position}: the flag");
-            breaks += 1;
+            let ends = (above.glyphs.iter()).fold((f32::INFINITY, 0.0_f32), |(l, r), glyph| {
+                (l.min(glyph.x), r.max(glyph.x + glyph.w))
+            });
+            laid_breaks.push(LaidBreak {
+                text: text.clone(),
+                position,
+                width,
+                column,
+                next,
+                space,
+                at,
+                x,
+                flag_left,
+                rtl,
+                above: (ends.0 + shift(above), ends.1 + shift(above)),
+                above_top: above.line_top,
+                line_height: above.line_height,
+            });
         }
     }
+    Ok((laid_breaks, unreproduced))
+}
+
+/// The caret after the space a line wraps at, K1093 and K1094's 12
+/// breaks: Q49's six paragraphs (K1031's two first), each laid at the
+/// narrowest width that wraps a line at position 15, and at 30, with every
+/// line inside the width. At each break p the caret stands on the next
+/// line, where the caret at p + 1 stands and not where p - 1's does; at the
+/// start of the next word's run where the space takes that word's
+/// direction; its flag K1031's rule (left-to-right paragraphs: Hebrew |
+/// Hebrew left, Latin | Hebrew and Hebrew | Latin right; right-to-left
+/// ones: Latin | Latin right, the others left; the wholly Hebrew paragraph
+/// flagged too). The breaks where the space takes the paragraph's
+/// direction and the next word goes against it (K1093's line's full width
+/// and right text end) cosmic-text wraps at none of, at any width from 60
+/// to 400 with every line inside it: Q49's four, before a one-word run,
+/// and two before a run of two words.
+#[test]
+fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads() -> TestResult {
+    let r = kde();
+    let right = vec![(1, 1), (2, 2), (1, 3)];
+    let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
+    // The window's width round the text box.
+    let probe = Content::with_text("");
+    let window = Window::new(area(&r, &probe).map_err(|e| format!("{e:?}"))?, SIZE)?;
+    let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+    let round = SIZE.width - text_box.width;
+    let (laid, unreproduced) = k1093_breaks(&r)?;
+    let mut against = 0;
+    let mut breaks = 0;
+    for b in &laid {
+        let (text, position, width) = (&b.text, b.position, b.width);
+        let (column, next, space, at, x, flag_left) =
+            (b.column, b.next, b.space, b.at, b.x, b.flag_left);
+        if !matches!(at, AtBreak::RunStart) {
+            against += 1;
+        }
+        let mut shown = Vec::new();
+        for at in [column, next, space] {
+            let mut content = Content::with_text(text);
+            content.move_to(text_editor::Cursor {
+                position: Position {
+                    line: 0,
+                    column: at,
+                },
+                selection: None,
+            });
+            let mut window = Window::new(
+                area(&r, &content).map_err(|e| format!("{e:?}"))?,
+                Size::new(width + round, SIZE.height),
+            )?;
+            window.focus(ID);
+            let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+            let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+            let caret = caret_shown_at(&mut window, changed + Duration::from_millis(1250))
+                .map_err(|e| format!("{text:?} byte {at}, {width} wide: {e}"))?;
+            shown.push((caret, text_box.x));
+        }
+        let [
+            (((stem, top), rest), box_x),
+            (((_, next_top), _), _),
+            (((_, space_top), _), _),
+        ] = shown.as_slice()
+        else {
+            return Err("three carets".into());
+        };
+        // Within the pixel a blended top row may add, on the next line
+        // and not on the line the space ends.
+        assert!(
+            (top - next_top).abs() <= 1 && (top - space_top).abs() > 1,
+            "{text:?} position {position}: at {top}, p + 1 at {next_top}, p - 1 at {space_top}"
+        );
+        assert_eq!(
+            *stem,
+            (box_x + x).floor() as i32,
+            "{text:?} position {position}: {at:?} at {x} of {width}"
+        );
+        // The flag's rows from its own first: on a line whose top is
+        // not on a whole pixel the stem's blended top row lies above
+        // the flag's rounded one.
+        let first = rest.iter().map(|&(_, y)| y).min().ok_or("no flag")?;
+        let flag: Vec<(i32, i32)> = rest.iter().map(|&(x, y)| (x, y - first + 1)).collect();
+        let want = if flag_left { &left } else { &right };
+        assert_eq!(&flag, want, "{text:?} position {position}: the flag");
+        breaks += 1;
+    }
     assert_eq!(breaks, 8, "K1093's breaks iced lays");
-    let unwrapped: Vec<(String, usize)> = vec![
-        (paragraphs[0].0.clone(), 30),
-        (paragraphs[1].0.clone(), 30),
-        (paragraphs[4].0.clone(), 15),
-        (paragraphs[5].0.clone(), 15),
-    ];
+    assert_eq!(against, 0, "no full width or right text end laid");
+    let unwrapped: Vec<usize> = unreproduced.iter().map(|(_, position)| *position).collect();
     assert_eq!(
-        unreproduced, unwrapped,
-        "the breaks cosmic-text never wraps at"
+        unwrapped,
+        [30, 30, 15, 15, 15, 15],
+        "the breaks cosmic-text never wraps at, Q49's paragraphs 1, 2, 5 and 6 and the two \
+         before a run of two words: {unreproduced:?}"
+    );
+    Ok(())
+}
+
+/// A right-to-left line stands at the right end of an area wider than it,
+/// and its flagged caret stands in its text: a wholly Hebrew line (K1094)
+/// and K1031's right-to-left paragraph, 400 wide, the caret at every
+/// position inside the line between the text's first and last dark
+/// columns, not where iced's paragraph laid again at the line's own width
+/// would stand it.
+#[test]
+fn a_right_to_left_lines_flagged_caret_stands_in_its_text() -> TestResult {
+    let r = kde();
+    let width = 400.0;
+    for text in ["שלום עולם", "אבגד הוזח abcd efgh שלום אבגד ijkl הוזח"]
+    {
+        let columns: Vec<usize> = text.char_indices().map(|(at, _)| at).skip(1).collect();
+        let still = Content::with_text(text);
+        let mut window = Window::new(
+            area(&r, &still).map_err(|e| format!("{e:?}"))?,
+            Size::new(width, SIZE.height),
+        )?;
+        let shot = window.shot(1.0);
+        let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+        let mut ink = Vec::new();
+        for y in (text_box.y as u32)..((text_box.y + 16.0) as u32) {
+            for x in (text_box.x as u32)..((text_box.x + text_box.width) as u32) {
+                if window
+                    .pixel(&shot, 1.0, x, y)
+                    .is_some_and(|pixel| pixel.iter().all(|&c| c < 100))
+                {
+                    ink.push(x as i32);
+                }
+            }
+        }
+        let (Some(&first), Some(&last)) = (ink.iter().min(), ink.iter().max()) else {
+            return Err(format!("{text:?}: no text drawn").into());
+        };
+        assert!(
+            last as f32 > text_box.x + text_box.width - 4.0 && (last - first) < 300,
+            "{text:?}: the line at the box's right end, {first} to {last}"
+        );
+        for column in columns {
+            let mut content = Content::with_text(text);
+            content.move_to(text_editor::Cursor {
+                position: Position { line: 0, column },
+                selection: None,
+            });
+            let mut window = Window::new(
+                area(&r, &content).map_err(|e| format!("{e:?}"))?,
+                Size::new(width, SIZE.height),
+            )?;
+            window.focus(ID);
+            let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+            let ((stem, _), rest) =
+                caret_shown_at(&mut window, changed + Duration::from_millis(1250))?;
+            assert!(
+                (first - 1..=last + 1).contains(&stem),
+                "{text:?} byte {column}: the stem at {stem}, the text {first} to {last}"
+            );
+            assert!(!rest.is_empty(), "{text:?} byte {column}: flagged");
+        }
+    }
+    Ok(())
+}
+
+/// The actions an area sends, in order.
+type Sent = Rc<std::cell::RefCell<Vec<Action>>>;
+
+/// [`area`] of `content` under `r`, each action it sends pushed to `sent`.
+fn logged<'a>(
+    r: &ResolvedTheme,
+    content: &'a Content<iced::Renderer>,
+    sent: &Sent,
+) -> Result<Element<'a, (), Theme, iced::Renderer>, String> {
+    let sent = Rc::clone(sent);
+    Ok(Element::new(
+        TextArea::new(r, content)
+            .map_err(|e| format!("{e:?}"))?
+            .on_action(move |action| sent.borrow_mut().push(action))
+            .id(ID)
+            .size(14.0)
+            .height(Length::Fixed(100.0)),
+    ))
+}
+
+/// Performs on `content` every action `sent` holds, as the application
+/// does with the messages, and empties it.
+fn performed(content: &mut Content<iced::Renderer>, sent: &Sent) {
+    for action in sent.take() {
+        content.perform(action);
+    }
+}
+
+/// How much wider the area is than its text box.
+fn text_box_room(r: &ResolvedTheme) -> Result<f32, String> {
+    let probe = Content::with_text("");
+    let window = Window::new(area(r, &probe).map_err(|e| format!("{e:?}"))?, SIZE)?;
+    let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+    Ok(SIZE.width - text_box.width)
+}
+
+/// Where End from inside the word before each of [`k1093_breaks`]'s
+/// breaks leaves the caret, in an area of `r`: the byte, for each break.
+fn ends_at(r: &ResolvedTheme, breaks: &[LaidBreak]) -> Result<Vec<usize>, String> {
+    let room = text_box_room(r)?;
+    let mut ends = Vec::new();
+    for b in breaks {
+        let before = (b.text.char_indices())
+            .nth(b.position - 2)
+            .map(|(at, _)| at)
+            .ok_or("no p - 2")?;
+        let mut content = Content::with_text(&b.text);
+        content.move_to(text_editor::Cursor {
+            position: Position {
+                line: 0,
+                column: before,
+            },
+            selection: None,
+        });
+        let sent = Sent::default();
+        let mut window = Window::new(
+            logged(r, &content, &sent)?,
+            Size::new(b.width + room, SIZE.height),
+        )?;
+        window.focus(ID);
+        let _ = window.redraw_at(Instant::now());
+        let _ = window.event(
+            key_event(keyboard::Key::Named(Named::End), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        drop(window);
+        performed(&mut content, &sent);
+        ends.push(content.cursor().position.column);
+    }
+    Ok(ends)
+}
+
+/// K1093: End on a visual line that wraps at one space stops before the
+/// space, at all eight of [`k1093_breaks`]'s breaks, under kde-breeze's
+/// `caret.direction_mark` `QtFlag`, which states the rule; iced's own End,
+/// under a theme that states no mark, goes elsewhere at some of them
+/// (cosmic-text's End goes to the visual line's last glyph).
+#[test]
+fn end_on_a_wrapped_line_stops_before_its_space_as_k1093_reads() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let spaces: Vec<usize> = breaks.iter().map(|b| b.space).collect();
+    assert_eq!(ends_at(&r, &breaks)?, spaces);
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    let own = ends_at(&none, &breaks)?;
+    assert!(
+        own.iter().zip(&spaces).any(|(own, space)| own != space),
+        "iced's own End: {own:?}"
+    );
+    Ok(())
+}
+
+/// Where a press past the trailing end of the line before each of
+/// [`k1093_breaks`]'s breaks leaves the caret in an area of `r`, the
+/// application performing iced's press before the area is built again and
+/// its next frame: the byte, for each break.
+fn presses_at(r: &ResolvedTheme, breaks: &[LaidBreak]) -> Result<Vec<usize>, String> {
+    let room = text_box_room(r)?;
+    let mut places = Vec::new();
+    for b in breaks {
+        let mut content = Content::with_text(&b.text);
+        let sent = Sent::default();
+        let size = Size::new(b.width + room, SIZE.height);
+        let mut window = Window::new(logged(r, &content, &sent)?, size)?;
+        let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+        // Halfway between the line's trailing text end and the area's edge.
+        let x = if b.rtl {
+            (b.above.0 - ICED_EDITOR_PADDING) / 2.0
+        } else {
+            (b.above.1 + b.width + ICED_EDITOR_PADDING) / 2.0
+        };
+        let at = mouse::Cursor::Available(Point::new(
+            text_box.x + x,
+            text_box.y + b.above_top + b.line_height / 2.0,
+        ));
+        let _ = window.redraw_at(Instant::now());
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            let _ = window.event(Event::Mouse(event), at);
+        }
+        let tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        let mut window = Window::new(logged(r, &content, &sent)?, size)?;
+        window.tree = tree;
+        window.tree.diff(window.element.as_widget());
+        window.relayout();
+        let _ = window.redraw_at(Instant::now());
+        drop(window);
+        performed(&mut content, &sent);
+        places.push(content.cursor().position.column);
+    }
+    Ok(places)
+}
+
+/// K1095: a press past the trailing end of a visual line that wraps at
+/// one space puts the caret before the space in a left-to-right
+/// paragraph, after it (the next line's start) in a right-to-left one, at
+/// all eight of [`k1093_breaks`]'s breaks, under kde-breeze's `QtFlag`; the
+/// area sends the press that puts it there at the frame after iced's own;
+/// under a theme that states no mark, iced's own press goes elsewhere at
+/// some of them.
+#[test]
+fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    let want: Vec<usize> = (breaks.iter())
+        .map(|b| if b.rtl { b.column } else { b.space })
+        .collect();
+    assert_eq!(presses_at(&r, &breaks)?, want);
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    let own = presses_at(&none, &breaks)?;
+    assert!(
+        own.iter().zip(&want).any(|(own, want)| own != want),
+        "iced's own press: {own:?}"
     );
     Ok(())
 }
