@@ -292,6 +292,46 @@ fn grid_off_draws_no_line() -> TestResult {
     Ok(())
 }
 
+/// adwaita states `list.grid_shown` `false` (GN-49): its table draws no
+/// grid, a cell's last pixel row the frame's fill, and its rows abut, each
+/// as tall as with the grid less the grid's width (`separator.thickness`,
+/// which `grid(true)` lays under each row).
+#[test]
+fn adwaitas_rows_have_no_grid_and_abut() -> TestResult {
+    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(r.list.grid_shown, Some(false));
+    let heights = |grid: Option<bool>| -> Result<(f32, f32, Window<'static>), String> {
+        let spec = Spec {
+            grid,
+            ..Spec::default()
+        };
+        let (window, _) = table_of(&r, spec).map_err(|e| e.to_string())?;
+        let (_, _, rows) = nodes(&window);
+        let (Some(first), Some(second)) = (
+            rows.first().and_then(|row| row.first()).copied(),
+            rows.get(1).and_then(|row| row.first()).copied(),
+        ) else {
+            return Err("no rows".to_owned());
+        };
+        Ok((first.height, second.y - first.y, window))
+    };
+    let (height, pitch, mut window) = heights(None)?;
+    let (gridded, _, _) = heights(Some(true))?;
+    assert_eq!(pitch, height, "the rows abut");
+    assert_eq!(gridded - height, r.separator.thickness, "no grid's room");
+    let (_, _, rows) = nodes(&window);
+    let cell = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(near(
+        px(&window, &shot, cell.center_x(), cell.y + cell.height - 1.0),
+        inside,
+        2.0
+    ));
+    Ok(())
+}
+
 /// kde-breeze stripes no rows (K76); `stripes(true)` fills the second row
 /// in `list.row`'s alternate fill, the first not.
 #[test]
