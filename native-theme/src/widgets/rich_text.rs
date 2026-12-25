@@ -54,17 +54,18 @@ pub enum RichTextLayout {
     ///   as laid from its start rounded to a whole logical pixel, halves up
     ///   ([`right_to_left_number_start`](Self::right_to_left_number_start);
     ///   K795: 24 of 24 exact fits at scale 1, 18 of 18 at 2, light and
-    ///   dark), its text drawn right to left (".1"). Where a right-to-left
-    ///   bullet stands was read but not fitted: its ink 2 to 3 px right of
-    ///   the text's start, its first column moving by one device pixel with
-    ///   the item text's width (K794; K841, probe Q37: 17 widths at scales 1,
-    ///   1.25 and 2). Its first ink column lies this many device pixels
-    ///   after the text's start (the start cursor's x times the scale,
-    ///   rounded), by Noto Sans size and scale, with no rule fitted (K885,
-    ///   probe Q39: 17 texts each): at 10 pt 2 to 3 (1), 3 to 4 (1.25), 3 to
-    ///   5 (1.5); at 11 pt 3 to 4, 4 to 5, 5 to 6; at 13.5 pt 4 to 5, 5 to 6,
-    ///   6 to 8. A quote keeps its margins on both sides. Arabic is laid
-    ///   as Hebrew (K842).
+    ///   dark), its text drawn right to left (".1"). A right-to-left bullet's
+    ///   ink starts one space after the line's glyphs, from their left end
+    ///   rounded to a whole logical pixel, halves up, as a number does, at
+    ///   the first device column
+    ///   [`right_to_left_bullet_column`](Self::right_to_left_bullet_column)
+    ///   gives (K1017, probe Q46: 1600 of 1600 blocks, mixed-direction texts
+    ///   among them, which K794, K841 and K885 read without a rule). The
+    ///   glyphs' left end is their right end less the line's advance, which
+    ///   is the start of the text only where its first character is a
+    ///   right-to-left one. A block whose first strong character is Latin
+    ///   lays left to right, its bullet on the left (K1019). A quote keeps
+    ///   its margins on both sides. Arabic is laid as Hebrew (K842).
     /// * **Levels.** Each level of a nested list indents its items' text by
     ///   [`list_indent`](RichTextWidget::list_indent) more, the markers
     ///   following their text; every bulleted level draws the same bullet,
@@ -124,9 +125,12 @@ pub enum RichTextLayout {
     ///   from it each way, a pen of 2 logical pixels with square caps, in the
     ///   text's colour. The item's text is at the list's indent, 40.
     ///
-    /// Not measured: the rule of a right-to-left bullet's column (K841), a
-    /// bullet's height at other fonts than K843's, why the digit 4 makes a
-    /// right-to-left line one pixel wider (K795), and the margins of quotes
+    /// A line ending in a "4" is one pixel wider than its advance at Noto Sans
+    /// 8 and 10 pt (K795) as the 4's right bearing is −1 there (K1018).
+    ///
+    /// Not measured: a bullet's height at other fonts than K843's, the
+    /// exact threshold of the right-to-left bullet's rounding (K1017), and
+    /// the margins of quotes
     /// and items of more than one line, fonts other than Noto Sans, a
     /// logical dpi other than 96 and
     /// fractional point sizes, where the size at 96 dpi and Qt's whole
@@ -134,6 +138,12 @@ pub enum RichTextLayout {
     /// gives 6) (K797, K798).
     QTextDocument,
 }
+
+/// What a right-to-left bullet's device edge gains before it is rounded
+/// down: kde-more.md K1017 (fitted, probe Q46): 1/128 device px, which mends
+/// the 4 of 1600 edges whose fraction is 127/128 while the hits reach 63/64;
+/// the threshold lies between the two, not pinned.
+const RIGHT_TO_LEFT_BULLET_NUDGE: f64 = 1.0 / 128.0;
 
 impl RichTextLayout {
     /// Where a list item's marker ends, left to right: `text_start`, the
@@ -172,6 +182,33 @@ impl RichTextLayout {
     ) -> f32 {
         match self {
             Self::QTextDocument => (line_start + 0.5).floor() + line_width + space_advance,
+        }
+    }
+
+    /// The first device column of a right-to-left bullet's ink:
+    /// [`right_to_left_number_start`](Self::right_to_left_number_start) of
+    /// `glyphs_left`, the logical x of the left end of the line's glyphs
+    /// (their right end less the line's `horizontalAdvance`), of
+    /// `natural_width` and of `space_advance`, times `scale`, plus
+    /// 1/128 device px, rounded down (K1017, probe Q46: 1600
+    /// of 1600 right-to-left blocks in view, Hebrew alone and mixed with
+    /// digits and Latin, nine fonts, scales 1, 1.25, 1.5 and 2). The natural
+    /// width is the line's advance plus the room the last character in the
+    /// text's order reaches past it, `max(0, −right bearing)` (K1018).
+    #[must_use]
+    pub fn right_to_left_bullet_column(
+        self,
+        glyphs_left: f32,
+        natural_width: f32,
+        space_advance: f32,
+        scale: f32,
+    ) -> f32 {
+        match self {
+            Self::QTextDocument => {
+                let edge =
+                    self.right_to_left_number_start(glyphs_left, natural_width, space_advance);
+                (f64::from(scale) * f64::from(edge) + RIGHT_TO_LEFT_BULLET_NUDGE).floor() as f32
+            }
         }
     }
 

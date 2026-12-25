@@ -101,12 +101,19 @@ pub(super) fn check(fields: &[&str], drawn: QtMnemonicLine) -> bool {
                 scale * field.parse::<f32>().unwrap()
             }
         };
-        drawn = drawn
-            .cut_to_label(
-                edge(fields[9], f32::NEG_INFINITY),
-                edge(fields[10], f32::INFINITY),
-            )
-            .unwrap();
+        let start = edge(fields[9], f32::NEG_INFINITY);
+        let Some(cut) = drawn.cut_to_label(start, edge(fields[10], f32::INFINITY)) else {
+            // K1027: a title's band starting exactly at its edge on a device half, whose column
+            // Qt keeps or drops with no rule found, is refused: nothing to compare
+            #[allow(
+                clippy::float_cmp,
+                reason = "the refused tie is a band starting exactly at the edge"
+            )]
+            let tie = drawn.left == start && (f64::from(start) - 0.5).fract() == 0.0;
+            assert!(drawn.antialiased && tie, "{what}: a cut refused");
+            return false;
+        };
+        drawn = cut;
     }
     let (rows, columns) = painted(drawn);
     let read: Vec<ReadRow> = fields[11]

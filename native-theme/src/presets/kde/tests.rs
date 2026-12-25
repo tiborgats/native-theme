@@ -13549,6 +13549,13 @@ fn rich_text_s_markers_follow_q35_s_rules() {
     ] {
         assert_eq!(layout.right_to_left_number_start(start, width, 3.0), x0);
     }
+    // K1017 (probe Q46): Noto Sans 16 pt at 1.5, the glyphs' left end 250.671875, the natural
+    // width 101.328125, a space 5: the edge 535.992188, its first ink column 536, which the 1/128
+    // reaches
+    assert_eq!(
+        layout.right_to_left_bullet_column(250.0 + 43.0 / 64.0, 101.0 + 21.0 / 64.0, 5.0, 1.5),
+        536.0
+    );
     let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     assert_eq!(
         theme.rich_text.bullet.min_size,

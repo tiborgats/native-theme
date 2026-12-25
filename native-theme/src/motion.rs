@@ -125,9 +125,25 @@ pub enum CaretDirectionMark {
     ///
     /// (kde-more.md K808, probe Q36: a `QLineEdit` and a `QTextEdit`
     /// holding Latin and Hebrew, every position, light and dark; the plain
-    /// Latin line's caret with no flag, KQ-36.8.) Not measured: fractional
-    /// scales, a wholly right-to-left line, Arabic, Qt's visual cursor
-    /// movement.
+    /// Latin line's caret with no flag, KQ-36.8.)
+    ///
+    /// Where the flag points (K1031, probe Q46: a left-to-right and a
+    /// right-to-left paragraph of Latin and Hebrew in a `QTextEdit` and a
+    /// `QPlainTextEdit`, every one of their 40 positions, reached by code
+    /// and by the arrow keys alike, 319 of 320 positions): against the
+    /// paragraph's direction only where the characters on both sides of the
+    /// caret are resolved against it, a letter in its own direction and a
+    /// space between two letters of one direction in theirs, any other space
+    /// in the paragraph's; elsewhere the paragraph's way. At the text's end
+    /// it points the way of the text before it (K808: left after "abc אבג"
+    /// in a left-to-right line; K1031's paragraphs end in their own
+    /// direction). A wrapped paragraph's flags are those of the same
+    /// paragraph on one line (159 of 160 positions); the one other, a
+    /// `QPlainTextEdit`'s caret at the end of a wrapped line, drew its
+    /// rightward flag without its tip pixel, which is not explained.
+    ///
+    /// Not measured: fractional scales, a wholly right-to-left line, Arabic,
+    /// Qt's visual cursor movement.
     QtFlag,
 }
 
