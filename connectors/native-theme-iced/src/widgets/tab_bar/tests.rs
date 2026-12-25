@@ -2289,6 +2289,174 @@ fn the_notebook_lays_a_scroll_button_at_each_end() -> TestResult {
     Ok(())
 }
 
+/// The notebook's two scroll buttons in window coordinates, back first.
+fn notebook_buttons(window: &Window<'_>) -> Result<[Rectangle; 2], String> {
+    let (bar, _) = nodes(window);
+    let buttons = bar_state(window)
+        .and_then(|state| state.buttons)
+        .ok_or("no scroll buttons")?;
+    Ok(buttons.map(|button| Rectangle {
+        x: button.x + bar.x,
+        y: button.y + bar.y,
+        ..button
+    }))
+}
+
+/// The darkest pixel of `shot` in the arrow's box, `tab.scroll_arrow`'s
+/// size square at the middle of the button `button` (the tab that runs 1
+/// under the button, and its indicator, left out).
+fn darkest(window: &Window<'_>, shot: &[u8], button: Rectangle) -> Option<[u8; 3]> {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let size = r.tab.scroll_arrow(WidgetState::NONE).size;
+    let middle = button.center();
+    let bounds = Rectangle::new(
+        Point::new(middle.x - size / 2.0, middle.y - size / 2.0),
+        Size::new(size, size),
+    );
+    let mut found: Option<[u8; 3]> = None;
+    for y in (bounds.y as u32)..((bounds.y + bounds.height) as u32) {
+        for x in (bounds.x as u32)..((bounds.x + bounds.width) as u32) {
+            let Some(pixel) = window.pixel(shot, 1.0, x, y) else {
+                continue;
+            };
+            let sum = |p: [u8; 3]| p.iter().map(|&c| u32::from(c)).sum::<u32>();
+            if found.is_none_or(|best| sum(pixel) < sum(best)) {
+                found = Some(pixel);
+            }
+        }
+    }
+    found
+}
+
+/// GN-77's scroll buttons by state, adwaita's notebook at its start: the
+/// button back, at the end the strip has reached, is disabled, no fill
+/// under the pointer, its arrow the window text at 0.3; the one forward
+/// takes `tab.scroll_button(HOVER)`'s fill hovered and `PRESSED`'s held,
+/// over its whole box to its square corner, its arrow the window text at
+/// full opacity in every state.
+#[test]
+fn the_notebooks_buttons_take_their_states() -> TestResult {
+    let (r, mut window) = notebook(false, 12, 300.0)?;
+    let ground = over(
+        Color::WHITE,
+        crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?,
+    );
+    let fill_in = |state: WidgetState| -> Result<Color, String> {
+        let fill = crate::fill_of(&r.tab.scroll_button(state), "fill")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("no button fill")?;
+        Ok(over(ground, fill))
+    };
+    let arrow = |state: WidgetState| {
+        let style = r.tab.scroll_arrow(state);
+        let color = crate::to_color(style.color);
+        over(ground, color.scale_alpha(style.opacity))
+    };
+    let [back, forward] = notebook_buttons(&window)?;
+    let corner = |button: Rectangle| Point::new(button.x, button.y);
+    let at = |point: Point| mouse::Cursor::Available(Point::new(point.x + 0.5, point.y + 0.5));
+    let shot = shot_at(&mut window, at(corner(back)));
+    assert!(
+        near(px(&window, &shot, back.x, back.y), ground, 2.0),
+        "the button back at the strip's start takes no hover: {:?}",
+        px(&window, &shot, back.x, back.y)
+    );
+    let ink = darkest(&window, &shot, back).ok_or("no arrow back")?;
+    assert!(
+        near(Some(ink), arrow(WidgetState::DISABLED), 4.0),
+        "the arrow back at 0.3: {ink:?}"
+    );
+    let shot = shot_at(&mut window, at(corner(forward)));
+    assert!(
+        near(
+            px(&window, &shot, forward.x, forward.y),
+            fill_in(WidgetState::HOVER)?,
+            2.0
+        ),
+        "the button forward hovered, to its corner: {:?}",
+        px(&window, &shot, forward.x, forward.y)
+    );
+    let ink = darkest(&window, &shot, forward).ok_or("no arrow forward")?;
+    let hovered = over(fill_in(WidgetState::HOVER)?, {
+        let style = r.tab.scroll_arrow(WidgetState::HOVER);
+        crate::to_color(style.color).scale_alpha(style.opacity)
+    });
+    assert!(near(Some(ink), hovered, 4.0), "the arrow forward: {ink:?}");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(corner(forward)),
+    );
+    let shot = shot_at(&mut window, at(corner(forward)));
+    assert!(
+        near(
+            px(&window, &shot, forward.x, forward.y),
+            fill_in(WidgetState::PRESSED | WidgetState::HOVER)?,
+            2.0
+        ),
+        "the button forward held: {:?}",
+        px(&window, &shot, forward.x, forward.y)
+    );
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(
+        near(px(&window, &shot, back.x + 1.0, back.y + 1.0), ground, 2.0),
+        "no fill at rest"
+    );
+    Ok(())
+}
+
+/// A tab chosen past the notebook's strip is brought into view between the
+/// scroll buttons, whole: the bar built again with its last tab open.
+#[test]
+fn a_tab_chosen_past_the_notebooks_strip_comes_into_view() -> TestResult {
+    let (r, mut window) = notebook(false, 12, 300.0)?;
+    let (_, tabs) = nodes(&window);
+    let [_, forward] = notebook_buttons(&window)?;
+    let last = *tabs.get(11).ok_or("no tab 11")?;
+    assert!(last.x >= forward.x, "the last tab starts out of view");
+    let labels = (0..12).map(|_| label("Tab")).collect();
+    let bar = TabBar::new(&r, labels, 11, |_| {})?
+        .width(Length::Fixed(300.0))
+        .id(widget::Id::new(ID));
+    window.rebuild(framed(bar, None));
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    window.relayout();
+    let (_, tabs) = nodes(&window);
+    let [back, forward] = notebook_buttons(&window)?;
+    let last = *tabs.get(11).ok_or("no tab 11")?;
+    assert!(
+        last.x >= back.x + back.width - 1.0 - 0.01 && last.x + last.width <= forward.x + 1.0 + 0.01,
+        "the chosen tab at {last:?}, between {back:?} and {forward:?}"
+    );
+    Ok(())
+}
+
+/// GTK's scroll buttons take presses alone: no row says they take the
+/// focus, so the notebook's bar is one Tab stop, as a bar without them.
+#[test]
+fn the_notebooks_buttons_are_no_tab_stops() -> TestResult {
+    struct Count(usize);
+    impl widget::Operation for Count {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+            operate(self);
+        }
+        fn focusable(
+            &mut self,
+            _id: Option<&widget::Id>,
+            _bounds: Rectangle,
+            _state: &mut dyn widget::operation::Focusable,
+        ) {
+            self.0 = self.0.saturating_add(1);
+        }
+    }
+    let (_, mut window) = notebook(false, 12, 300.0)?;
+    notebook_buttons(&window)?;
+    let mut count = Count(0);
+    window.operate(&mut count);
+    assert_eq!(count.0, 1);
+    Ok(())
+}
+
 /// GN-77, from right to left: the button back stands at the bar's right
 /// end, the one forward at its left, the first tab 1 under the right one.
 #[test]

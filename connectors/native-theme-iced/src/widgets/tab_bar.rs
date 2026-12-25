@@ -532,7 +532,7 @@ fn notebook_widths(widths: &[f32], gap: f32, strip: f32, start: usize) -> Vec<f3
             break;
         }
         used = next;
-        shown += 1;
+        shown = shown.saturating_add(1);
     }
     if shown == 0 {
         return laid;
@@ -545,10 +545,10 @@ fn notebook_widths(widths: &[f32], gap: f32, strip: f32, start: usize) -> Vec<f3
     let fraction = over - whole as f32;
     for (k, width) in laid.iter_mut().skip(start).take(shown).enumerate() {
         *width += each;
-        if k >= shown - whole {
+        if k >= shown.saturating_sub(whole) {
             *width += 1.0;
         }
-        if k + 1 == shown {
+        if k.checked_add(1) == Some(shown) {
             *width += fraction;
         }
     }

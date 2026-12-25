@@ -293,7 +293,8 @@ pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
         return None;
     }
     let wrapped = wrapped as usize;
-    let (run, next) = (runs.get(wrapped)?, runs.get(wrapped + 1)?);
+    let below_it = wrapped.checked_add(1)?;
+    let (run, next) = (runs.get(wrapped)?, runs.get(below_it)?);
     let end = run.glyphs.iter().map(|glyph| glyph.end).max()?;
     let start = next.glyphs.iter().map(|glyph| glyph.start).min()?;
     if line.get(end..start) != Some(" ") {
@@ -306,7 +307,7 @@ pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
     let (target, on) = match moved {
         WrapMove::End => (end, wrapped),
         WrapMove::Press(at) if !rtl && at.x > right + shifted(wrapped)? => (end, wrapped),
-        WrapMove::Press(at) if rtl && at.x < left + shifted(wrapped)? => (start, wrapped + 1),
+        WrapMove::Press(at) if rtl && at.x < left + shifted(wrapped)? => (start, below_it),
         WrapMove::Press(_) => return None,
     };
     let laid = runs.get(on)?;

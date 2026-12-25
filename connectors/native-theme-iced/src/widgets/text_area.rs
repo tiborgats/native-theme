@@ -12,7 +12,7 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, InputMethod, Length, Padding, Pixels, Point, Rectangle,
-    Shell, Size, Theme, Vector, Widget, alignment, keyboard, mouse, window,
+    Shell, Size, Theme, Widget, alignment, keyboard, mouse, window,
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
@@ -913,7 +913,7 @@ where
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 state.pressed = None;
                 if let Some(at) = cursor.position_in(layout.bounds()) {
-                    let at = at - Vector::new(self.padding.left, self.padding.top);
+                    let at = Point::new(at.x - self.padding.left, at.y - self.padding.top);
                     let click = mouse::Click::new(at, mouse::Button::Left, state.last_click);
                     state.last_click = Some(click);
                     state.held = true;
