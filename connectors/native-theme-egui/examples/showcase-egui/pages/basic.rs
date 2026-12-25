@@ -1291,6 +1291,7 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             full_width: false,
             element: "basic.tabs.bar",
             tab_elements: &["basic.tabs.one", "basic.tabs.two"],
+            alone: true,
         },
         |_, _, _| {},
     );

@@ -9680,6 +9680,77 @@ fn below_one_the_basic_selected_tab_is_qts_current_tab() -> Result<(), String> {
     Ok(())
 }
 
+/// The Basic page's tab bar stands alone, and under kde-breeze (`tab.layout`
+/// `TabLayout::QTabBar`) it lies on `tab.bar(NONE).stroke`'s bottom side across the bar's
+/// device columns: at 1 and above on the bar's last device row in the line's colour (kde-more.md
+/// K249: rows 29 at 1, 37 at 1.25, 59 at 2); below 1 on Qt's thin pen's row floor(s × y), y the
+/// bar's bottom, at the pen's share, where that row lies in the bar's device rows (K440).
+#[test]
+fn the_basic_tab_bar_lies_on_its_stated_line() -> Result<(), String> {
+    use native_theme::WidgetState;
+    use native_theme_egui::pixels::{DeviceBox, ThinPen, device_scale};
+    let mut drawn_somewhere = false;
+    for ppp in [1.0_f32, 1.25, 2.0, 0.9, 0.75, 0.5] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+        harness.set_pixels_per_point(ppp);
+        harness.run_steps(SETTLE);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        assert_eq!(r.tab.layout, Some(native_theme::TabLayout::QTabBar));
+        let [_, _, line, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(WidgetState::NONE));
+        let line = line.ok_or("kde-breeze states the line under its tabs")?;
+        let bar = element_rect(&harness, "basic.tabs.bar")?;
+        let device = DeviceBox::of_widget(bar, ppp).ok_or("the bar's device pixels")?;
+        let (row, colour) = match ThinPen::at(bar.bottom(), line.width, ppp) {
+            Some(pen) => (pen.across(), pen.color(line.color)),
+            None => ((device.y.1 - 1.0, device.y.1), line.color),
+        };
+        let shown = row.0 >= device.y.0 && row.1 <= device.y.1;
+        let s = device_scale(ppp);
+        let on = |v: f32, d: f64| (f64::from(v) * s - d).abs() < 1e-3;
+        let lines: Vec<egui::Rect> = flat_shapes(&harness)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(drawn)
+                    if drawn.fill == colour && bar.expand(1.0).contains_rect(drawn.rect) =>
+                {
+                    Some(drawn.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        let want: Vec<bool> = lines
+            .iter()
+            .map(|l| {
+                on(l.top(), row.0)
+                    && on(l.bottom(), row.1)
+                    && on(l.left(), device.x.0)
+                    && on(l.right(), device.x.1)
+            })
+            .collect();
+        if shown {
+            assert_eq!(
+                want,
+                [true],
+                "{ppp}: the line on device row {row:?}: {lines:?}"
+            );
+            drawn_somewhere = true;
+        } else {
+            assert!(
+                !want.contains(&true),
+                "{ppp}: row {row:?} lies outside the bar's {:?}",
+                device.y
+            );
+        }
+    }
+    assert!(drawn_somewhere);
+    Ok(())
+}
+
 /// M9-110: the Basic list's and table's fills keep inside their frame's rounded corners, on the
 /// 0.8.0 model; a highlight that states its corners (kde-breeze's list, issue #4's L4, and its
 /// table, square) is the row inset by its margin, rounded by them, whatever it meets. The
@@ -14223,6 +14294,60 @@ fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
                 if a.x == b.x && own.x_range().contains(a.x) && own.y_range().contains(a.y))),
         "egui's own line in {own:?}"
     );
+    Ok(())
+}
+
+/// Below scale 1 the tool bar's separator under kde-breeze is one device column, floor(s × x)
+/// with x the line's column at scale 1, at the pen's share of its colour (kde-more.md K239, K397:
+/// alpha s, 0.9 to 0.2), not the logical column egui rounds halves up.
+#[test]
+fn below_one_a_tool_bars_separator_is_one_device_column_at_floor() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    for ppp in [0.9_f32, 0.75, 0.6, 0.5] {
+        let mut harness = open_page_under(Page::Buttons, egui::Theme::Light, "kde-breeze");
+        harness.set_pixels_per_point(ppp);
+        harness.run_steps(SETTLE);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        assert_eq!(
+            r.layout.raster_rule,
+            Some(native_theme::RasterRule::QtRaster)
+        );
+        let fill = crate::demo::drawn_fill(&r.toolbar.separator(S::NONE)).ok_or("no fill")?;
+        let records = harness.state().registry.records();
+        let room = records
+            .iter()
+            .find(|r| r.info.kind == "tool bar separator")
+            .ok_or("no separator")?
+            .rect;
+        let pen = native_theme_egui::pixels::ThinPen::at(room.left() + 4.0, 1.0, ppp)
+            .ok_or("a thin pen")?;
+        let s = native_theme_egui::pixels::device_scale(ppp);
+        let lines: Vec<(egui::Rect, egui::Color32)> = flat_shapes(&harness)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape) if room.contains_rect(shape.rect) => {
+                    Some((shape.rect, shape.fill))
+                }
+                _ => None,
+            })
+            .collect();
+        let [(line, colour)] = lines[..] else {
+            return Err(format!("{ppp}: {lines:?}"));
+        };
+        let device = |v: f32| f64::from(v) * s;
+        assert!(
+            (device(line.left()) - pen.device).abs() < 1e-3
+                && (device(line.right()) - pen.device - 1.0).abs() < 1e-3,
+            "{ppp}: the line {line:?}, want device column {}",
+            pen.device
+        );
+        assert_eq!(colour, fill.gamma_multiply(pen.share), "{ppp}");
+    }
     Ok(())
 }
 

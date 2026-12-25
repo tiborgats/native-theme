@@ -773,3 +773,78 @@ fn a_vertical_marks_width_is_its_least_height() -> TestResult {
     assert_eq!(tv.width, 3.0);
     Ok(())
 }
+
+/// Below scale 1 under kde-breeze, which lays lines as Qt's raster does (`layout.raster_rule`
+/// `QtRaster`), a mark lies on Qt's rows (kde-more.md K428, probe F4): floor(s × u0) to
+/// floor(s × u1), u0 and u1 its first and last logical row at scale 1, cut to the slider's
+/// device rows (`DeviceBox::of_widget`), below the rail, above it and on both sides, at 0.75
+/// and 0.5, the slider 10 and 13 down (the probe's places), not the rounded ends of a mark laid
+/// from the rounded groove.
+#[test]
+fn below_one_a_marks_rows_are_qts_floored_ends() -> TestResult {
+    use native_theme_egui::pixels::{DeviceBox, device_scale};
+    let theme = kde(false);
+    let (sl, _, t) = kde_parts(&theme)?;
+    let mark = sl.tick_color.ok_or("no mark fill")?;
+    assert_eq!(
+        light(&theme).layout.raster_rule,
+        Some(native_theme_egui::native_theme::RasterRule::QtRaster)
+    );
+    for ppp in [0.75_f32, 0.5] {
+        let s = device_scale(ppp);
+        for down in [10.0_f32, 13.0] {
+            for side in [TickSide::Below, TickSide::Above, TickSide::Both] {
+                let ctx = installed(&theme);
+                ctx.set_pixels_per_point(ppp);
+                let mut value = 0.0;
+                let mut add = |ui: &mut egui::Ui| {
+                    ui.add_space(down);
+                    ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([100.0], side))
+                };
+                response(&ctx, at(0.0), &mut add);
+                let (out, r) = response(&ctx, at(0.0), &mut add);
+                let rail = Parts::of(&r)
+                    .and_then(|p| p.get("track"))
+                    .ok_or("no rail")?;
+                let span = DeviceBox::of_widget(r.rect, ppp).ok_or("no device rows")?.y;
+                let rows = |u0: f32, u1: f32| {
+                    let first = (s * f64::from(u0)).floor().max(span.0);
+                    let past = ((s * f64::from(u1)).floor() + 1.0).min(span.1);
+                    (first, past)
+                };
+                let mut want = Vec::new();
+                if matches!(side, TickSide::Above | TickSide::Both) {
+                    let end = rail.top() - t.near;
+                    let before = if side == TickSide::Above {
+                        t.above_only
+                    } else {
+                        t.length
+                    };
+                    want.push(rows(end - before, end - 1.0));
+                }
+                if matches!(side, TickSide::Below | TickSide::Both) {
+                    let start = rail.bottom() + t.near;
+                    want.push(rows(start, start + t.length - 1.0));
+                }
+                let at = format!("{ppp}, {down} down, {side:?}");
+                let drawn: Vec<(f64, f64)> = rects(&out)
+                    .into_iter()
+                    .filter(|m| {
+                        m.fill == mark
+                            && m.rect.width() <= t.width + 1e-3
+                            && r.rect.expand(1.0).contains_rect(m.rect)
+                    })
+                    .map(|m| (s * f64::from(m.rect.top()), s * f64::from(m.rect.bottom())))
+                    .collect();
+                assert_eq!(drawn.len(), want.len(), "{at}: {drawn:?}");
+                for ((top, bottom), (first, past)) in drawn.iter().zip(&want) {
+                    assert!(
+                        (top - first).abs() < 1e-3 && (bottom - past).abs() < 1e-3,
+                        "{at}: device rows {top} to {bottom}, Qt's {first} to {past}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}

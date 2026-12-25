@@ -123,6 +123,7 @@ impl ComboBox {
             escape: false,
         };
         let mut arrow = None;
+        let first = crate::text::next_shape(ui);
         let mut show = || {
             field.show(ui, text, &[], |ui, field, words| {
                 // the editable combo box's ring, not the text field's (kde-more.md K948)
@@ -141,6 +142,8 @@ impl ComboBox {
         } else {
             show()
         };
+        // the box, its frame the whole widget, cut to the widget's device pixels (K254, K413)
+        crate::field::cut_to_widget(ui, first, response.rect);
         if qt && egui::Popup::is_id_open(&ctx, popup) {
             hold_focus(&ctx, id);
         }

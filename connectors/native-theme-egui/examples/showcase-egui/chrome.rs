@@ -1713,6 +1713,7 @@ fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
                 "chrome.side_panel.inspector_tabs.widget",
                 "chrome.side_panel.inspector_tabs.theme",
             ],
+            alone: false,
         },
         |_, _, _| {},
     );
@@ -1803,6 +1804,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
             full_width: true,
             element: "chrome.page_tabs",
             tab_elements: &["chrome.page_tabs.basic", "chrome.page_tabs.buttons"],
+            alone: false,
         },
         |ui, tab, registry| {
             let caret = caret_size.and_then(|size| {
