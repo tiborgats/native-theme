@@ -1487,6 +1487,7 @@ widget_patch! {
             edit_height: f32 => size,
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
+            first_row_padding: Edges => padding,
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
@@ -2604,6 +2605,7 @@ impl Rescale {
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
+        self.optional_padding(&mut theme.combo_box.first_row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
         self.optional_gap(&mut theme.rich_text.list_indent);

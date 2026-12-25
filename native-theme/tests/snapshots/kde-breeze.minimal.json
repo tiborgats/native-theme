@@ -224,7 +224,8 @@
       "large": 48.0,
       "dialog": 32.0,
       "panel": 48.0
-    }
+    },
+    "follows_scheme": true
   },
   "layout": {
     "widget_gap": 6.0,
@@ -5211,6 +5212,517 @@
         "cover": 0.8,
         "focused": "#3cace6",
         "unfocused": "#1b4054"
+      },
+      {
+        "scale": 0.5,
+        "edge": "bottom",
+        "cover": 0.5,
+        "focused": "#399cd0",
+        "unfocused": "#1b3c4e"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.55,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.6,
+        "focused": "#3cabe6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.65,
+        "focused": "#3caae4",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.7,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.75,
+        "focused": "#3ca8e1",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.8,
+        "focused": "#3ca8e0",
+        "unfocused": "#1b4052"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.85,
+        "focused": "#3ca7e0",
+        "unfocused": "#1b4052"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.05,
+        "edge": "top",
+        "cover": 0.95,
+        "focused": "#3cabe5",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.55,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.6,
+        "focused": "#3cabe6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.65,
+        "focused": "#3caae4",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.7,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.75,
+        "focused": "#3ca8e1",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.8,
+        "focused": "#3ca8e0",
+        "unfocused": "#1b4052"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.85,
+        "focused": "#3ca7e0",
+        "unfocused": "#1b4052"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.05,
+        "edge": "bottom",
+        "cover": 0.95,
+        "focused": "#3cabe5",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.6,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.65,
+        "focused": "#3cace6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.7,
+        "focused": "#3dabe4",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.75,
+        "focused": "#3caae3",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.8,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.85,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3ca9e3",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.15,
+        "edge": "top",
+        "cover": 0.95,
+        "focused": "#3cabe5",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.6,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.65,
+        "focused": "#3cace6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.7,
+        "focused": "#3dabe4",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.75,
+        "focused": "#3caae3",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.8,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.85,
+        "focused": "#3ca9e2",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3ca9e3",
+        "unfocused": "#1b4053"
+      },
+      {
+        "scale": 1.15,
+        "edge": "bottom",
+        "cover": 0.95,
+        "focused": "#3cabe5",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.35,
+        "edge": "top",
+        "cover": 0.7,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.35,
+        "edge": "top",
+        "cover": 0.75,
+        "focused": "#3cace7",
+        "unfocused": "#1b4055"
+      },
+      {
+        "scale": 1.35,
+        "edge": "top",
+        "cover": 0.8,
+        "focused": "#3dabe5",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.35,
+        "edge": "top",
+        "cover": 0.85,
+        "focused": "#3dabe5",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.35,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3dabe5",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.35,
+        "edge": "top",
+        "cover": 0.95,
+        "focused": "#3dace6",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.35,
+        "edge": "bottom",
+        "cover": 0.7,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.35,
+        "edge": "bottom",
+        "cover": 0.75,
+        "focused": "#3cace7",
+        "unfocused": "#1b4055"
+      },
+      {
+        "scale": 1.35,
+        "edge": "bottom",
+        "cover": 0.8,
+        "focused": "#3dabe5",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.35,
+        "edge": "bottom",
+        "cover": 0.85,
+        "focused": "#3dabe5",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.35,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3dabe5",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.35,
+        "edge": "bottom",
+        "cover": 0.95,
+        "focused": "#3dace6",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.45,
+        "edge": "top",
+        "cover": 0.75,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.45,
+        "edge": "top",
+        "cover": 0.8,
+        "focused": "#3cace7",
+        "unfocused": "#1b4055"
+      },
+      {
+        "scale": 1.45,
+        "edge": "top",
+        "cover": 0.85,
+        "focused": "#3dace6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.45,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3dace6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.45,
+        "edge": "top",
+        "cover": 0.95,
+        "focused": "#3dace7",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.45,
+        "edge": "bottom",
+        "cover": 0.75,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.45,
+        "edge": "bottom",
+        "cover": 0.8,
+        "focused": "#3cace7",
+        "unfocused": "#1b4055"
+      },
+      {
+        "scale": 1.45,
+        "edge": "bottom",
+        "cover": 0.85,
+        "focused": "#3dace6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.45,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3dace6",
+        "unfocused": "#1b4054"
+      },
+      {
+        "scale": 1.45,
+        "edge": "bottom",
+        "cover": 0.95,
+        "focused": "#3dace7",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "top",
+        "cover": 0.8,
+        "focused": "#3dade9",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "top",
+        "cover": 0.85,
+        "focused": "#3cade7",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3dade7",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "top",
+        "cover": 0.95,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "bottom",
+        "cover": 0.8,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "bottom",
+        "cover": 0.85,
+        "focused": "#3cade7",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3dade7",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.55,
+        "edge": "bottom",
+        "cover": 0.95,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.65,
+        "edge": "top",
+        "cover": 0.85,
+        "focused": "#3dade9",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.65,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.65,
+        "edge": "top",
+        "cover": 0.95,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.65,
+        "edge": "bottom",
+        "cover": 0.85,
+        "focused": "#3dade9",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.65,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3cade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.65,
+        "edge": "bottom",
+        "cover": 0.95,
+        "focused": "#3dade8",
+        "unfocused": "#1b4155"
+      },
+      {
+        "scale": 1.7,
+        "edge": "top",
+        "cover": 0.9,
+        "focused": "#3dade8",
+        "unfocused": "#1b4154"
+      },
+      {
+        "scale": 1.7,
+        "edge": "bottom",
+        "cover": 0.9,
+        "focused": "#3dade8",
+        "unfocused": "#1b4154"
       }
     ],
     "header_line_placement": "aliased_clipped",
@@ -7147,6 +7659,12 @@
       "top": 6.0,
       "right": 3.0,
       "bottom": 6.0,
+      "left": 3.0
+    },
+    "first_row_padding": {
+      "top": 6.0,
+      "right": 3.0,
+      "bottom": 7.0,
       "left": 3.0
     },
     "max_rows": 10,

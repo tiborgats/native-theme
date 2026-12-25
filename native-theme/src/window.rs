@@ -152,7 +152,11 @@ pub enum ToolsAreaPlacement {
     /// * **Device rows.** Above scale 1 the line covers the device rows of
     ///   K721's rule R ([`HeaderLinePlacement`](crate::HeaderLinePlacement)):
     ///   at 2, rows 2F − 1 and 2F (K950: 59 and 60, 81 and 82), and the block
-    ///   covers device rows 0 to 2F + 1 (K950: 61, 83).
+    ///   covers device rows 0 to 2F + 1 (K950: 61, 83). With neither bar the
+    ///   line on row 0 is drawn with a pen of 2.002 and covers device rows 0
+    ///   and 1 at 2 (K950 as amended: a `QMainWindow` with neither bar, with a
+    ///   tool bar at the bottom or at the left, and a `QDialog`).
+    ///   [`line_device_rows`](Self::line_device_rows) gives them.
     /// * **Colours.** The same line in an active and an inactive window
     ///   (K951, kde.md B17).
     /// * **A `QDialog`** draws the same line at row 0 (K950); kde-breeze's
@@ -164,9 +168,9 @@ pub enum ToolsAreaPlacement {
     /// Under kde-breeze the bars state no fill, so the block and the line show
     /// through them.
     ///
-    /// Not measured: fractional scales and scales below 1; the device rows
-    /// at 2 with neither bar; two stacked top tool bars (B21's source reading
-    /// only); a Kirigami `ApplicationWindow`.
+    /// Not measured: fractional scales (1.25 and 1.5 are probe Q45's) and
+    /// scales below 1; the dark scheme at 2; two stacked top tool bars (B21's
+    /// source reading only); a Kirigami `ApplicationWindow`.
     QtMainWindow,
 }
 
@@ -192,6 +196,28 @@ impl ToolsAreaPlacement {
                 (Some(menu), None) => Some(menu),
                 (None, None) => None,
             },
+        }
+    }
+
+    /// The first and the last device row the tools area's line covers at
+    /// the display scale `scale`, `foot` being [`foot_row`](Self::foot_row)'s
+    /// row F (`None`: the line on row 0): at 1 row F, or row 0; at 2 rows
+    /// 2F − 1 and 2F, or rows 0 and 1 with neither bar (kde-more.md K950, as
+    /// amended 2026-12-25; K951). `None` at every other scale: not measured
+    /// (1.25 and 1.5 wait on probe Q45).
+    #[must_use]
+    pub fn line_device_rows(self, foot: Option<f32>, scale: f32) -> Option<[f32; 2]> {
+        match self {
+            Self::QtMainWindow => {
+                if scale == 1.0 {
+                    let row = foot.unwrap_or_default();
+                    Some([row, row])
+                } else if scale == 2.0 {
+                    Some(foot.map_or([0.0, 1.0], |row| [2.0 * row - 1.0, 2.0 * row]))
+                } else {
+                    None
+                }
+            }
         }
     }
 }
@@ -820,6 +846,23 @@ mod tests {
         assert_eq!(placement.foot_row(None, Some(42.0)), Some(41.0));
         assert_eq!(placement.foot_row(Some(30.0), Some(42.0)), Some(71.0));
         assert_eq!(placement.foot_row(None, None), None);
+        // K950 (as amended), K951: the line's device rows at 1 and 2, none measured elsewhere
+        assert_eq!(
+            placement.line_device_rows(Some(30.0), 2.0),
+            Some([59.0, 60.0])
+        );
+        assert_eq!(
+            placement.line_device_rows(Some(41.0), 2.0),
+            Some([81.0, 82.0])
+        );
+        assert_eq!(placement.line_device_rows(None, 2.0), Some([0.0, 1.0]));
+        assert_eq!(
+            placement.line_device_rows(Some(30.0), 1.0),
+            Some([30.0, 30.0])
+        );
+        assert_eq!(placement.line_device_rows(None, 1.0), Some([0.0, 0.0]));
+        assert_eq!(placement.line_device_rows(None, 1.25), None);
+        assert_eq!(placement.line_device_rows(Some(30.0), 1.5), None);
     }
 
     /// A bar 0 high or less, or of no number, is no bar.

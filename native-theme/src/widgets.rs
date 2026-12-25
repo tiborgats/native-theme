@@ -170,10 +170,15 @@ pub enum ButtonInteraction {
     ///   Asterisk and Escape do nothing. It takes the focus by Tab alone,
     ///   after the widget before it, its children after it while it is open.
     ///   From right to left the same, the title at the right.
+    /// * **Space held, then interrupted** (K973): Escape, a Tab away, the
+    ///   window made inactive, or a press on another control while Space
+    ///   holds a push button or a check box down lets it go without acting:
+    ///   it comes up at once, with no click and no toggle, and the later
+    ///   release of Space does nothing. Tab moves the focus on, the press
+    ///   gives the other control the focus.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule:
-    /// whether Escape, or the focus or the window lost, lets a button that
-    /// Space holds go without acting.
+    /// Not measured: the interruption under Plasma's own window manager (the
+    /// window made inactive by Qt alone, K973).
     QAbstractButton,
 }
 
@@ -935,8 +940,12 @@ pub struct ListWidget {
     /// upper row where that centre lies exactly on the edge (a tie: a
     /// [`cover`](SelectedEdgeFill::cover) of 1/2 to the hundredth). So at a
     /// tie a top edge's device row is the neighbour's, and only a bottom
-    /// edge's is looked up; at scales 0.7 and 0.95 a tie goes to either row,
-    /// and no entry states it (kde-more.md K748, K751, K752, K766). One
+    /// edge's is looked up; at scales 0.7 and 0.95, and 1.15, 1.65, 1.7,
+    /// 1.9, 2.05, 2.15, 2.3, 2.55 and 2.9, a tie goes to either row, and no
+    /// entry states it (kde-more.md K748, K751, K752, K766, K998). During a
+    /// drag the top edge's device row is the drop indicator's line, as
+    /// [`drop_indicator`](Self::drop_indicator) draws it, blended with the
+    /// row below 1.25, which no entry states (K999). One
     /// entry for each
     /// display scale, edge of the row ([`RowEdge`]) and share of the device
     /// row the selected row covers that a source states, each entry the
@@ -1314,9 +1323,16 @@ pub enum TooltipDismissal {
     /// click, a key (a modifier alone too), the wheel or a change of the
     /// focus ends it.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule:
-    /// whether a tooltip hidden by the window going inactive waits for a
-    /// pointer move before it shows again.
+    /// A tooltip hidden by the window going inactive does not come back by
+    /// itself when the window is active again with the pointer still on the
+    /// control: it waits for a move of the pointer inside the control, and
+    /// shows [`UiTimings::tooltip_show_ms`](crate::UiTimings::tooltip_show_ms)
+    /// after that move; a move while the window is inactive shows nothing
+    /// and does not stand in for it (K974).
+    ///
+    /// Not measured: a window active again within the time the next tooltip
+    /// comes quickly (K974 waited past it), and a window switch under
+    /// Plasma's own window manager.
     QToolTip,
 }
 

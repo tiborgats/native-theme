@@ -224,7 +224,8 @@
       "large": 48.0,
       "dialog": 32.0,
       "panel": 48.0
-    }
+    },
+    "follows_scheme": true
   },
   "layout": {
     "widget_gap": 6.0,
@@ -5944,6 +5945,12 @@
       "top": 6.0,
       "right": 3.0,
       "bottom": 6.0,
+      "left": 3.0
+    },
+    "first_row_padding": {
+      "top": 6.0,
+      "right": 3.0,
+      "bottom": 7.0,
       "left": 3.0
     },
     "max_rows": 10,

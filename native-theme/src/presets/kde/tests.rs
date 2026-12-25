@@ -8074,6 +8074,11 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
             theme.combo_box.row_padding,
             Some(Edges::symmetric(6.0, 3.0))
         );
+        // kde-more.md K982 (probe Q44): the first row 31 high, its extra pixel under its text
+        assert_eq!(
+            theme.combo_box.first_row_padding,
+            Some(Edges::new(6.0, 3.0, 7.0, 3.0))
+        );
         assert_eq!(theme.combo_box.max_rows, Some(10));
     }
 }
@@ -11156,13 +11161,14 @@ fn an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours() {
         let empty = icons(true, None, ctx.clone());
         assert_eq!(empty.theme.as_deref(), Some("breeze"));
         assert_eq!(empty.follows_scheme, Some(false));
+        // K985 (probe Q44): under a named theme the KDE platform theme's engine colours them
         let named = icons(false, Some("breeze-dark"), ctx.clone());
         assert_eq!(named.theme.as_deref(), Some("breeze-dark"));
-        assert_eq!(named.follows_scheme, None);
+        assert_eq!(named.follows_scheme, Some(true));
     }
     let unwritten = icons(false, None, ThemeContext::dark());
     assert_eq!(unwritten.theme.as_deref(), Some("breeze-dark"));
-    assert_eq!(unwritten.follows_scheme, None);
+    assert_eq!(unwritten.follows_scheme, Some(true));
 }
 
 /// [`unlike_breeze`] with the Window set's background `window` and text `text`.
@@ -13651,7 +13657,7 @@ fn the_caret_beyond_its_blink_is_qt_s() {
 /// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
 /// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables), probe Q38 (K849
 /// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (KQ-38.1's and KQ-38.2's
-/// tables).
+/// tables), probe Q44 (K998) at 0.5, 1.05 to 1.95 and 2.05 to 2.95 (`rows44/analysis/an_B.txt`).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     use crate::RowEdge::{self, Bottom, Top};
@@ -13663,7 +13669,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
     // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
-    let measured: [(f32, RowEdge, f32, [u32; 4]); 172] = [
+    let measured: [(f32, RowEdge, f32, [u32; 4]); 245] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
         (0.9, Top, 0.8, [0x49b3e9, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
@@ -13838,14 +13844,89 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.3, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3cabe4, 0x1b4054]),
         (1.4, Top, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1c4054]),
         (1.4, Bottom, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1b4054]),
+        // K998 (probe Q44): the scales no probe had read
+        (0.5, Bottom, 0.5, [0x54b7ea, 0xc9e3f5, 0x399cd0, 0x1b3c4e]),
+        (1.05, Top, 0.55, [0x3eaeea, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.05, Top, 0.6, [0x40afea, 0xc3e0f5, 0x3cabe6, 0x1b4054]),
+        (1.05, Top, 0.65, [0x43b0ea, 0xc3e1f5, 0x3caae4, 0x1b4054]),
+        (1.05, Top, 0.7, [0x44b1ea, 0xc4e0f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Top, 0.75, [0x45b0ea, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.05, Top, 0.8, [0x45b2e9, 0xc4e1f5, 0x3ca8e0, 0x1b4052]),
+        (1.05, Top, 0.85, [0x45b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4052]),
+        (1.05, Top, 0.9, [0x43b0e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Top, 0.95, [0x40afe9, 0xc3e0f5, 0x3cabe5, 0x1b4154]),
+        (1.05, Bottom, 0.55, [0x3eaeea, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.05, Bottom, 0.6, [0x40afea, 0xc3e0f5, 0x3cabe6, 0x1b4054]),
+        (1.05, Bottom, 0.65, [0x43b0ea, 0xc3e1f5, 0x3caae4, 0x1b4054]),
+        (1.05, Bottom, 0.7, [0x44b1ea, 0xc4e0f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Bottom, 0.75, [0x45b0ea, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.05, Bottom, 0.8, [0x46b2e9, 0xc4e1f5, 0x3ca8e0, 0x1b4052]),
+        (1.05, Bottom, 0.85, [0x45b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4052]),
+        (1.05, Bottom, 0.9, [0x43b0e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Bottom, 0.95, [0x40afe9, 0xc3e0f5, 0x3cabe5, 0x1b4154]),
+        (1.15, Top, 0.6, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.15, Top, 0.65, [0x40afea, 0xc3e0f5, 0x3cace6, 0x1b4054]),
+        (1.15, Top, 0.7, [0x42b0ea, 0xc3e1f5, 0x3dabe4, 0x1b4054]),
+        (1.15, Top, 0.75, [0x43b1ea, 0xc3e0f5, 0x3caae3, 0x1b4054]),
+        (1.15, Top, 0.8, [0x44b0ea, 0xc4e1f5, 0x3ca9e2, 0x1b4054]),
+        (1.15, Top, 0.85, [0x44b1e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.15, Top, 0.9, [0x42b0e9, 0xc4e1f5, 0x3ca9e3, 0x1b4053]),
+        (1.15, Top, 0.95, [0x40afe9, 0xc3e1f6, 0x3cabe5, 0x1b4154]),
+        (1.15, Bottom, 0.6, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.15, Bottom, 0.65, [0x40afea, 0xc3e0f5, 0x3cace6, 0x1b4054]),
+        (1.15, Bottom, 0.7, [0x42b0ea, 0xc3e1f5, 0x3dabe4, 0x1b4054]),
+        (1.15, Bottom, 0.75, [0x43b1ea, 0xc3e0f5, 0x3caae3, 0x1b4054]),
+        (1.15, Bottom, 0.8, [0x44b0ea, 0xc4e1f5, 0x3ca9e2, 0x1b4054]),
+        (1.15, Bottom, 0.85, [0x44b1e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.15, Bottom, 0.9, [0x42b0e9, 0xc4e1f5, 0x3ca9e3, 0x1b4053]),
+        (1.15, Bottom, 0.95, [0x40afe9, 0xc3e1f6, 0x3cabe5, 0x1b4154]),
+        (1.35, Top, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.35, Top, 0.75, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.35, Top, 0.8, [0x41b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.85, [0x41b0e9, 0xc3e0f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.9, [0x41afe9, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.95, [0x3fafe9, 0xc3e1f5, 0x3dace6, 0x1b4154]),
+        (1.35, Bottom, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.35, Bottom, 0.75, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.35, Bottom, 0.8, [0x41b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.85, [0x41b0e9, 0xc3e0f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.95, [0x3fafe9, 0xc3e1f5, 0x3dace6, 0x1b4154]),
+        (1.45, Top, 0.75, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.45, Top, 0.8, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.45, Top, 0.85, [0x40afe9, 0xc2e1f5, 0x3dace6, 0x1b4054]),
+        (1.45, Top, 0.9, [0x40afe9, 0xc3e0f5, 0x3dace6, 0x1b4054]),
+        (1.45, Top, 0.95, [0x3faee9, 0xc2e1f5, 0x3dace7, 0x1b4155]),
+        (1.45, Bottom, 0.75, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.45, Bottom, 0.8, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.45, Bottom, 0.85, [0x40afe9, 0xc2e1f5, 0x3dace6, 0x1b4054]),
+        (1.45, Bottom, 0.9, [0x40afe9, 0xc3e0f5, 0x3dace6, 0x1b4054]),
+        (1.45, Bottom, 0.95, [0x3faee9, 0xc2e1f5, 0x3dace7, 0x1b4155]),
+        (1.55, Top, 0.8, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.55, Top, 0.85, [0x3eafe9, 0xc3e0f5, 0x3cade7, 0x1b4155]),
+        (1.55, Top, 0.9, [0x3fafe9, 0xc2e0f5, 0x3dade7, 0x1b4155]),
+        (1.55, Top, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.55, Bottom, 0.8, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.55, Bottom, 0.85, [0x3eafe9, 0xc3e0f5, 0x3cade7, 0x1b4155]),
+        (1.55, Bottom, 0.9, [0x3fafe9, 0xc2e0f5, 0x3dade7, 0x1b4155]),
+        (1.55, Bottom, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.65, Top, 0.85, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.65, Top, 0.9, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.65, Top, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.65, Bottom, 0.85, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.65, Bottom, 0.9, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.65, Bottom, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.7, Top, 0.9, [0x3daee9, 0xc3e0f5, 0x3dade8, 0x1b4154]),
+        (1.7, Bottom, 0.9, [0x3daee9, 0xc3e0f5, 0x3dade8, 0x1b4154]),
     ];
     // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's and 0.95's 1/2, the
     // plain fill at 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9; 0.95's cover 0.75
     // (two colours, K766); the plain fill at 1.2's cover 0.6 and at every cover of 1.75 and 2.25
     // (K766); 0.35's cover 0.75 (two colours) and 1/2 (either row), 0.3's top 1/2 (a blend in 2 of
     // 11), the plain fill at 1.3's cover 0.6 and 1/2, 1.4's cover 0.6, every cover of 1.6 and 1.8
-    // and 2.5's 1/2 (K849 to K851); scales no probe read
-    let unstated: [(f32, RowEdge, f32); 31] = [
+    // and 2.5's 1/2 (K849 to K851); either row at 1.15's and 1.9's 1/2, the plain fill at every
+    // cover from 1.85 on (K998); scales no probe read
+    let unstated: [(f32, RowEdge, f32); 34] = [
         (0.9, Bottom, 0.4),
         (0.9, Top, 0.4),
         (0.9, Top, 0.5),
@@ -13864,7 +13945,10 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.75, Top, 0.75),
         (2.25, Bottom, 0.5),
         (0.85, Top, 0.5),
-        (0.5, Bottom, 0.5),
+        (1.15, Top, 0.5),
+        (1.9, Bottom, 0.5),
+        (1.85, Top, 0.75),
+        (2.4, Bottom, 0.6),
         (2.0, Top, 0.75),
         (0.35, Top, 0.75),
         (0.35, Bottom, 0.75),
@@ -16726,20 +16810,26 @@ fn probe_q39_s_chrome_is_stated() {
                 "{scheme:?} {state:?}"
             );
         }
-        assert_eq!(
-            theme.tab.bar(WidgetState::DISABLED).stroke,
-            Stroke::sides(
-                StrokeSide::default(),
-                StrokeSide::default(),
-                StrokeSide {
-                    width: 1.0,
-                    paint: Paint::Solid(hex(line)),
-                },
-                StrokeSide::default(),
-                StrokeAlign::Inside,
-            ),
-            "{scheme:?}"
-        );
+        // K980 (probe Q44): the same line under a disabled document-mode bar
+        for query in [
+            TabQuery::new(WidgetState::DISABLED),
+            TabQuery::new(WidgetState::DISABLED).variant(TabVariant::Document),
+        ] {
+            assert_eq!(
+                theme.tab.bar(query).stroke,
+                Stroke::sides(
+                    StrokeSide::default(),
+                    StrokeSide::default(),
+                    StrokeSide {
+                        width: 1.0,
+                        paint: Paint::Solid(hex(line)),
+                    },
+                    StrokeSide::default(),
+                    StrokeAlign::Inside,
+                ),
+                "{scheme:?} {query:?}"
+            );
+        }
         assert_eq!(
             theme.combo_box.placeholder(WidgetState::DISABLED).color,
             hex(placeholder),
@@ -17058,4 +17148,112 @@ fn a_rich_text_task_box_is_k838_s() {
         assert_eq!(44.0 - task.margin.right - 12.0, 29.0, "{scheme:?}");
         assert!(task.stated.contains(PartStated::MARGIN_RIGHT), "{scheme:?}");
     }
+}
+
+/// K986 (probe Q44): the user's kwinrc layout, as the reader read it, is the title bar's; none
+/// read leaves K915's.
+#[test]
+fn a_caption_layout_read_from_kwinrc_is_the_title_bar_s() {
+    use crate::window::{CaptionButtonKind, CaptionLayout};
+    let read = CaptionLayout::new(
+        Arc::from([
+            CaptionButtonKind::Close,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Minimize,
+        ]),
+        Arc::from([CaptionButtonKind::WindowIcon]),
+    );
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                caption_layout: Some(read.clone()),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(theme.window.caption_layout.as_ref(), Some(&read));
+        let plain = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(
+            plain.window.caption_layout.map(|layout| layout.leading),
+            Some(Arc::from([CaptionButtonKind::WindowIcon]))
+        );
+    }
+}
+
+/// K988 (probe Q44): a maximized window's title bar square in the normal one's fill, its frame
+/// without line, corners or shadow.
+#[test]
+fn a_maximized_window_is_k988_s() {
+    use crate::window::WindowState;
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    for (ctx, active, inactive) in [
+        (ThemeContext::light(), 0xdee0e2, 0xeff0f1),
+        (ThemeContext::dark(), 0x292c30, 0x202326),
+    ] {
+        for (on, fill) in [(true, active), (false, inactive)] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
+            let bar = theme.window.title_bar(maximized);
+            assert_eq!(bar.fill, Paint::Solid(hex(fill)), "{on}");
+            assert_eq!(bar.corners, Corners::NONE, "{on}");
+            let frame = theme.window.frame(maximized);
+            assert_eq!(frame.stroke, Stroke::None, "{on}");
+            assert_eq!(frame.corners, Corners::NONE, "{on}");
+            assert_eq!(frame.shadows, None, "{on}");
+        }
+    }
+}
+
+/// K993 (probe Q44): a combo box's row icon is the list's item icon: unchanged at rest, current
+/// and hovered, greyed at half its alpha in a disabled row.
+#[test]
+fn a_combo_box_row_icon_is_k993_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
+            let icon = theme.list.item_icon(state);
+            assert!(
+                !icon.stated.intersects(
+                    IconStated::OPACITY | IconStated::RENDERING_MODE | IconStated::COLOR
+                ),
+                "{scheme:?} {state:?}"
+            );
+        }
+        let disabled = theme.list.item_icon(WidgetState::DISABLED);
+        assert_eq!(disabled.opacity, 0.5, "{scheme:?}");
+        assert_eq!(
+            disabled.rendering_mode,
+            IconRenderingMode::Grayscale,
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K991, K992 (probe Q44): Qt's lines 18 apart for Noto Sans 10, each on its own device row: a
+/// `QPlainTextEdit`'s blocks at 4, 22 and 40 with ink tops 23 and 22 rows apart at 1.25, 18 at 1
+/// and 27 at 1.5.
+#[test]
+fn qt_s_line_boxes_are_k991_s() {
+    use crate::typography::TextMetrics;
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let metrics = theme.typography.text_metrics;
+    assert_eq!(metrics, Some(TextMetrics::QtFontMetrics));
+    let metrics = TextMetrics::QtFontMetrics;
+    let advance = metrics.line_advance(&theme.typography.body);
+    assert_eq!(advance, 18.0);
+    let gaps = |scale: f32| {
+        let rows = [0, 1, 2].map(|line| metrics.line_device_row(4.0, advance, line, scale));
+        [rows[1] - rows[0], rows[2] - rows[1]]
+    };
+    assert_eq!(gaps(1.0), [18.0, 18.0]);
+    assert_eq!(gaps(1.25), [23.0, 22.0]);
+    assert_eq!(gaps(1.5), [27.0, 27.0]);
 }

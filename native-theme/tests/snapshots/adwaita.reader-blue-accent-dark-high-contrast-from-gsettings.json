@@ -2180,6 +2180,7 @@
     "edit_height": null,
     "disabled_opacity": 0.4,
     "row_padding": null,
+    "first_row_padding": null,
     "max_rows": null,
     "swatch": null,
     "list_exit_transition": null,

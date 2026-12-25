@@ -1125,7 +1125,11 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
                         .header_padding(padding)
                         .footer_padding(padding),
                 )
-                .combo_box(ComboBoxPatch::new().row_padding(padding))
+                .combo_box(
+                    ComboBoxPatch::new()
+                        .row_padding(padding)
+                        .first_row_padding(padding),
+                )
                 .menu(MenuPatch::new().check_column([20.0, 4.0]))
                 .toolbar(ToolbarPatch::new().button_label_spaces(2.0)),
         )
@@ -1144,6 +1148,10 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
     assert_eq!(theme.dialog.header_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.dialog.footer_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.combo_box.row_padding, Some(scaled_edges(padding)));
+    assert_eq!(
+        theme.combo_box.first_row_padding,
+        Some(scaled_edges(padding))
+    );
     assert_eq!(theme.menu.check_column, Some([20.0 * SCALE, 4.0 * SCALE]));
     assert_eq!(
         theme

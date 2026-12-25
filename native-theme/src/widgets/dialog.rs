@@ -70,11 +70,15 @@ pub enum DialogInteraction {
     /// * **At close** (K934), by Escape or a button: the window the dialog
     ///   was opened from keeps the control that had the focus then as its own
     ///   focus control, so the focus is back on it as soon as that window is
-    ///   active again; making it active is the window manager's.
+    ///   active again; making it active is the window manager's. Under KWin
+    ///   that window is active 1 to 14 ms after the close (K984, a virtual
+    ///   KWin).
+    /// * **A press outside the dialog** (K983, K984), of any mouse button,
+    ///   on the window it was opened from: nothing; no control there gets
+    ///   it, the dialog stays open and active, the focus in it, modal to its
+    ///   window or to the application alike.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule: a
-    /// press outside the dialog, and how soon KWin makes the window it was
-    /// opened from active again.
+    /// Not measured: the close's timing in a Plasma session.
     QDialog,
     /// Kirigami's `Dialog` and `PromptDialog`, as KDE runs them (kirigami
     /// 6.33.0, Qt 6.12.1):
@@ -141,6 +145,15 @@ pub enum DialogInteraction {
     ///   control that had it before the dialog opened: the control that
     ///   opened it, or the field the focus stood in where the application
     ///   opened it (K234, K944).
+    /// * **A link in the content** (K989, K990): a link button
+    ///   ([`LinkWidget`](crate::LinkWidget), Kirigami's `UrlButton`) is a Tab
+    ///   stop in the content's place of the Tab order (after the footer's
+    ///   buttons and the title's close button), and Return, the keypad's
+    ///   Enter and Space on it open the link, as a click does; the dialog is
+    ///   neither accepted nor closed, and the focus is back on the link when
+    ///   the dialog opens again. A link inside a text is no Tab stop and no
+    ///   key reaches it; a click opens it, and the focus is then on the
+    ///   accepting button, where Return and Enter do nothing.
     KirigamiDialog,
 }
 

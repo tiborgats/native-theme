@@ -194,6 +194,11 @@ pub struct ComboBoxWidget {
     /// its text, in logical pixels; such a row has no margin. `None` where no
     /// source states it (the list row's own padding).
     pub row_padding: Option<Edges>,
+    /// The padding of the open list's first row where it differs from
+    /// [`row_padding`](Self::row_padding): the rows below it lie that much
+    /// lower. `None` where no source states it: the first row's padding is
+    /// `row_padding`.
+    pub first_row_padding: Option<Edges>,
     /// How many rows the open list shows before it scrolls, at least one; a
     /// colour combo box's list shows [`ColorSwatch::max_rows`] where
     /// [`swatch`](Self::swatch) is stated. `None` where no source states it.
@@ -298,6 +303,7 @@ impl ComboBoxWidget {
             edit_height: None,
             disabled_opacity,
             row_padding: None,
+            first_row_padding: None,
             max_rows: None,
             swatch: None,
             list_exit_transition: None,
@@ -413,7 +419,11 @@ impl ComboBoxWidget {
     /// Its padding is [`row_padding`](Self::row_padding). Where it states
     /// nothing, as where no source states it, a row looks as the list's own
     /// row, [`ListWidget::row`](crate::ListWidget::row) and
-    /// [`ListWidget::highlight`](crate::ListWidget::highlight).
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight). A row's icon,
+    /// before its text, is the list's
+    /// [`ListWidget::item_icon`](crate::ListWidget::item_icon), asked with
+    /// the row's flags, at [`ListWidget::icon_size`](crate::ListWidget::icon_size);
+    /// its box starts at the row's padding.
     #[must_use]
     pub fn item(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.item.eval(&query.into())

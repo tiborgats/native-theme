@@ -2314,7 +2314,10 @@ const FIELD_FOCUS_OFFSET: f32 = -1.0;
 const SLIDER_THUMB_FOCUS_OFFSET: f32 = -SLIDER_THUMB_BORDER_WIDTH / 2.0;
 
 /// The icon set.
-// `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0)
+// `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0);
+// kde-more.md K985 (measured, probe Q44): KDE's Qt loads kdeglobals' `[Icons] Theme` by name
+// (`themeName` breeze, breeze-dark under Breeze Dark's kdeglobals, fallback breeze) from the XDG
+// data folders' `icons`, a freedesktop.org theme lookup
 const ICON_SET: IconSet = IconSet::Freedesktop;
 
 /// The icon theme whose icons Qt draws where kdeglobals' `[Icons] Theme` is
@@ -3075,7 +3078,14 @@ type EdgeReading = (f32, RowEdge, f32, u32, u32);
 // 1.8 every cover the plain fill; K851: at 2.5 every cut edge a tie, the bottom one the plain
 // fill, at 3 no edge cuts a device row; K852: the same beside a selected neighbour, K853 beside
 // a hovered one; K854: the tint is keyed on the scale, no table holds at every scale.
-const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 172]); 2] = [
+// kde-more.md K998 (measured, probe Q44, Q35's set-up unchanged, each run twice, equal): the rule
+// at 0.5, 1.05, 1.15, 1.35, 1.45, 1.55, 1.65, 1.7, 1.85, 1.9, 1.95, 2.05 to 2.95 in steps of 0.05
+// but 2.25 and 2.5, cell by cell, no cell outside a tie showing two colours (`rows44/analysis/
+// an_S.txt`, the colours from `an_B.txt`), the rows after 1.4's; the even rows the plain fill; from
+// 1.85 on every cover the plain fill; at 0.5 every cut edge a tie, the bottom one's tint stated;
+// at 1.15, 1.65, 1.7, 1.9, 2.05, 2.15, 2.3, 2.55 and 2.9 a cover of 1/2 goes to either row at an
+// edge, so neither is stated there
+const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 245]); 2] = [
     (
         [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
         [
@@ -3251,6 +3261,79 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 172]); 2] = [
             (1.3, RowEdge::Bottom, 0.9, 0x41af_e9ff, 0xc3e1_f5ff),
             (1.4, RowEdge::Top, 0.8, 0x3faf_e9ff, 0xc2e1_f5ff),
             (1.4, RowEdge::Bottom, 0.8, 0x3faf_e9ff, 0xc2e1_f5ff),
+            (0.5, RowEdge::Bottom, 0.5, 0x54b7_eaff, 0xc9e3_f5ff),
+            (1.05, RowEdge::Top, 0.55, 0x3eae_eaff, 0xc3e0_f5ff),
+            (1.05, RowEdge::Top, 0.6, 0x40af_eaff, 0xc3e0_f5ff),
+            (1.05, RowEdge::Top, 0.65, 0x43b0_eaff, 0xc3e1_f5ff),
+            (1.05, RowEdge::Top, 0.7, 0x44b1_eaff, 0xc4e0_f5ff),
+            (1.05, RowEdge::Top, 0.75, 0x45b0_eaff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Top, 0.8, 0x45b2_e9ff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Top, 0.85, 0x45b1_e9ff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Top, 0.9, 0x43b0_e9ff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Top, 0.95, 0x40af_e9ff, 0xc3e0_f5ff),
+            (1.05, RowEdge::Bottom, 0.55, 0x3eae_eaff, 0xc3e0_f5ff),
+            (1.05, RowEdge::Bottom, 0.6, 0x40af_eaff, 0xc3e0_f5ff),
+            (1.05, RowEdge::Bottom, 0.65, 0x43b0_eaff, 0xc3e1_f5ff),
+            (1.05, RowEdge::Bottom, 0.7, 0x44b1_eaff, 0xc4e0_f5ff),
+            (1.05, RowEdge::Bottom, 0.75, 0x45b0_eaff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Bottom, 0.8, 0x46b2_e9ff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Bottom, 0.85, 0x45b1_e9ff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Bottom, 0.9, 0x43b0_e9ff, 0xc4e1_f5ff),
+            (1.05, RowEdge::Bottom, 0.95, 0x40af_e9ff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Top, 0.6, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Top, 0.65, 0x40af_eaff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Top, 0.7, 0x42b0_eaff, 0xc3e1_f5ff),
+            (1.15, RowEdge::Top, 0.75, 0x43b1_eaff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Top, 0.8, 0x44b0_eaff, 0xc4e1_f5ff),
+            (1.15, RowEdge::Top, 0.85, 0x44b1_e9ff, 0xc4e1_f5ff),
+            (1.15, RowEdge::Top, 0.9, 0x42b0_e9ff, 0xc4e1_f5ff),
+            (1.15, RowEdge::Top, 0.95, 0x40af_e9ff, 0xc3e1_f6ff),
+            (1.15, RowEdge::Bottom, 0.6, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Bottom, 0.65, 0x40af_eaff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Bottom, 0.7, 0x42b0_eaff, 0xc3e1_f5ff),
+            (1.15, RowEdge::Bottom, 0.75, 0x43b1_eaff, 0xc3e0_f5ff),
+            (1.15, RowEdge::Bottom, 0.8, 0x44b0_eaff, 0xc4e1_f5ff),
+            (1.15, RowEdge::Bottom, 0.85, 0x44b1_e9ff, 0xc4e1_f5ff),
+            (1.15, RowEdge::Bottom, 0.9, 0x42b0_e9ff, 0xc4e1_f5ff),
+            (1.15, RowEdge::Bottom, 0.95, 0x40af_e9ff, 0xc3e1_f6ff),
+            (1.35, RowEdge::Top, 0.7, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.35, RowEdge::Top, 0.75, 0x3faf_eaff, 0xc3e0_f5ff),
+            (1.35, RowEdge::Top, 0.8, 0x41b0_eaff, 0xc3e1_f5ff),
+            (1.35, RowEdge::Top, 0.85, 0x41b0_e9ff, 0xc3e0_f5ff),
+            (1.35, RowEdge::Top, 0.9, 0x41af_e9ff, 0xc3e1_f5ff),
+            (1.35, RowEdge::Top, 0.95, 0x3faf_e9ff, 0xc3e1_f5ff),
+            (1.35, RowEdge::Bottom, 0.7, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.35, RowEdge::Bottom, 0.75, 0x3faf_eaff, 0xc3e0_f5ff),
+            (1.35, RowEdge::Bottom, 0.8, 0x41b0_eaff, 0xc3e1_f5ff),
+            (1.35, RowEdge::Bottom, 0.85, 0x41b0_e9ff, 0xc3e0_f5ff),
+            (1.35, RowEdge::Bottom, 0.9, 0x41af_e9ff, 0xc3e1_f5ff),
+            (1.35, RowEdge::Bottom, 0.95, 0x3faf_e9ff, 0xc3e1_f5ff),
+            (1.45, RowEdge::Top, 0.75, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.45, RowEdge::Top, 0.8, 0x3faf_eaff, 0xc3e0_f5ff),
+            (1.45, RowEdge::Top, 0.85, 0x40af_e9ff, 0xc2e1_f5ff),
+            (1.45, RowEdge::Top, 0.9, 0x40af_e9ff, 0xc3e0_f5ff),
+            (1.45, RowEdge::Top, 0.95, 0x3fae_e9ff, 0xc2e1_f5ff),
+            (1.45, RowEdge::Bottom, 0.75, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.45, RowEdge::Bottom, 0.8, 0x3faf_eaff, 0xc3e0_f5ff),
+            (1.45, RowEdge::Bottom, 0.85, 0x40af_e9ff, 0xc2e1_f5ff),
+            (1.45, RowEdge::Bottom, 0.9, 0x40af_e9ff, 0xc3e0_f5ff),
+            (1.45, RowEdge::Bottom, 0.95, 0x3fae_e9ff, 0xc2e1_f5ff),
+            (1.55, RowEdge::Top, 0.8, 0x3dae_e9ff, 0xc3e0_f5ff),
+            (1.55, RowEdge::Top, 0.85, 0x3eaf_e9ff, 0xc3e0_f5ff),
+            (1.55, RowEdge::Top, 0.9, 0x3faf_e9ff, 0xc2e0_f5ff),
+            (1.55, RowEdge::Top, 0.95, 0x3faf_e9ff, 0xc2e0_f5ff),
+            (1.55, RowEdge::Bottom, 0.8, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.55, RowEdge::Bottom, 0.85, 0x3eaf_e9ff, 0xc3e0_f5ff),
+            (1.55, RowEdge::Bottom, 0.9, 0x3faf_e9ff, 0xc2e0_f5ff),
+            (1.55, RowEdge::Bottom, 0.95, 0x3faf_e9ff, 0xc2e0_f5ff),
+            (1.65, RowEdge::Top, 0.85, 0x3dae_e9ff, 0xc3e0_f5ff),
+            (1.65, RowEdge::Top, 0.9, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.65, RowEdge::Top, 0.95, 0x3faf_e9ff, 0xc2e0_f5ff),
+            (1.65, RowEdge::Bottom, 0.85, 0x3dae_e9ff, 0xc3e0_f5ff),
+            (1.65, RowEdge::Bottom, 0.9, 0x3eae_e9ff, 0xc3e0_f5ff),
+            (1.65, RowEdge::Bottom, 0.95, 0x3faf_e9ff, 0xc2e0_f5ff),
+            (1.7, RowEdge::Top, 0.9, 0x3dae_e9ff, 0xc3e0_f5ff),
+            (1.7, RowEdge::Bottom, 0.9, 0x3dae_e9ff, 0xc3e0_f5ff),
         ],
     ),
     (
@@ -3428,6 +3511,79 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 172]); 2] = [
             (1.3, RowEdge::Bottom, 0.9, 0x3cab_e4ff, 0x1b40_54ff),
             (1.4, RowEdge::Top, 0.8, 0x3cac_e6ff, 0x1c40_54ff),
             (1.4, RowEdge::Bottom, 0.8, 0x3cac_e6ff, 0x1b40_54ff),
+            (0.5, RowEdge::Bottom, 0.5, 0x399c_d0ff, 0x1b3c_4eff),
+            (1.05, RowEdge::Top, 0.55, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.05, RowEdge::Top, 0.6, 0x3cab_e6ff, 0x1b40_54ff),
+            (1.05, RowEdge::Top, 0.65, 0x3caa_e4ff, 0x1b40_54ff),
+            (1.05, RowEdge::Top, 0.7, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.05, RowEdge::Top, 0.75, 0x3ca8_e1ff, 0x1b40_53ff),
+            (1.05, RowEdge::Top, 0.8, 0x3ca8_e0ff, 0x1b40_52ff),
+            (1.05, RowEdge::Top, 0.85, 0x3ca7_e0ff, 0x1b40_52ff),
+            (1.05, RowEdge::Top, 0.9, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.05, RowEdge::Top, 0.95, 0x3cab_e5ff, 0x1b41_54ff),
+            (1.05, RowEdge::Bottom, 0.55, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.05, RowEdge::Bottom, 0.6, 0x3cab_e6ff, 0x1b40_54ff),
+            (1.05, RowEdge::Bottom, 0.65, 0x3caa_e4ff, 0x1b40_54ff),
+            (1.05, RowEdge::Bottom, 0.7, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.05, RowEdge::Bottom, 0.75, 0x3ca8_e1ff, 0x1b40_53ff),
+            (1.05, RowEdge::Bottom, 0.8, 0x3ca8_e0ff, 0x1b40_52ff),
+            (1.05, RowEdge::Bottom, 0.85, 0x3ca7_e0ff, 0x1b40_52ff),
+            (1.05, RowEdge::Bottom, 0.9, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.05, RowEdge::Bottom, 0.95, 0x3cab_e5ff, 0x1b41_54ff),
+            (1.15, RowEdge::Top, 0.6, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.15, RowEdge::Top, 0.65, 0x3cac_e6ff, 0x1b40_54ff),
+            (1.15, RowEdge::Top, 0.7, 0x3dab_e4ff, 0x1b40_54ff),
+            (1.15, RowEdge::Top, 0.75, 0x3caa_e3ff, 0x1b40_54ff),
+            (1.15, RowEdge::Top, 0.8, 0x3ca9_e2ff, 0x1b40_54ff),
+            (1.15, RowEdge::Top, 0.85, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.15, RowEdge::Top, 0.9, 0x3ca9_e3ff, 0x1b40_53ff),
+            (1.15, RowEdge::Top, 0.95, 0x3cab_e5ff, 0x1b41_54ff),
+            (1.15, RowEdge::Bottom, 0.6, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.15, RowEdge::Bottom, 0.65, 0x3cac_e6ff, 0x1b40_54ff),
+            (1.15, RowEdge::Bottom, 0.7, 0x3dab_e4ff, 0x1b40_54ff),
+            (1.15, RowEdge::Bottom, 0.75, 0x3caa_e3ff, 0x1b40_54ff),
+            (1.15, RowEdge::Bottom, 0.8, 0x3ca9_e2ff, 0x1b40_54ff),
+            (1.15, RowEdge::Bottom, 0.85, 0x3ca9_e2ff, 0x1b40_53ff),
+            (1.15, RowEdge::Bottom, 0.9, 0x3ca9_e3ff, 0x1b40_53ff),
+            (1.15, RowEdge::Bottom, 0.95, 0x3cab_e5ff, 0x1b41_54ff),
+            (1.35, RowEdge::Top, 0.7, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.35, RowEdge::Top, 0.75, 0x3cac_e7ff, 0x1b40_55ff),
+            (1.35, RowEdge::Top, 0.8, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.35, RowEdge::Top, 0.85, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.35, RowEdge::Top, 0.9, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.35, RowEdge::Top, 0.95, 0x3dac_e6ff, 0x1b41_54ff),
+            (1.35, RowEdge::Bottom, 0.7, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.35, RowEdge::Bottom, 0.75, 0x3cac_e7ff, 0x1b40_55ff),
+            (1.35, RowEdge::Bottom, 0.8, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.35, RowEdge::Bottom, 0.85, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.35, RowEdge::Bottom, 0.9, 0x3dab_e5ff, 0x1b40_54ff),
+            (1.35, RowEdge::Bottom, 0.95, 0x3dac_e6ff, 0x1b41_54ff),
+            (1.45, RowEdge::Top, 0.75, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.45, RowEdge::Top, 0.8, 0x3cac_e7ff, 0x1b40_55ff),
+            (1.45, RowEdge::Top, 0.85, 0x3dac_e6ff, 0x1b40_54ff),
+            (1.45, RowEdge::Top, 0.9, 0x3dac_e6ff, 0x1b40_54ff),
+            (1.45, RowEdge::Top, 0.95, 0x3dac_e7ff, 0x1b41_55ff),
+            (1.45, RowEdge::Bottom, 0.75, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.45, RowEdge::Bottom, 0.8, 0x3cac_e7ff, 0x1b40_55ff),
+            (1.45, RowEdge::Bottom, 0.85, 0x3dac_e6ff, 0x1b40_54ff),
+            (1.45, RowEdge::Bottom, 0.9, 0x3dac_e6ff, 0x1b40_54ff),
+            (1.45, RowEdge::Bottom, 0.95, 0x3dac_e7ff, 0x1b41_55ff),
+            (1.55, RowEdge::Top, 0.8, 0x3dad_e9ff, 0x1b41_55ff),
+            (1.55, RowEdge::Top, 0.85, 0x3cad_e7ff, 0x1b41_55ff),
+            (1.55, RowEdge::Top, 0.9, 0x3dad_e7ff, 0x1b41_55ff),
+            (1.55, RowEdge::Top, 0.95, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.55, RowEdge::Bottom, 0.8, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.55, RowEdge::Bottom, 0.85, 0x3cad_e7ff, 0x1b41_55ff),
+            (1.55, RowEdge::Bottom, 0.9, 0x3dad_e7ff, 0x1b41_55ff),
+            (1.55, RowEdge::Bottom, 0.95, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.65, RowEdge::Top, 0.85, 0x3dad_e9ff, 0x1b41_55ff),
+            (1.65, RowEdge::Top, 0.9, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.65, RowEdge::Top, 0.95, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.65, RowEdge::Bottom, 0.85, 0x3dad_e9ff, 0x1b41_55ff),
+            (1.65, RowEdge::Bottom, 0.9, 0x3cad_e8ff, 0x1b41_55ff),
+            (1.65, RowEdge::Bottom, 0.95, 0x3dad_e8ff, 0x1b41_55ff),
+            (1.7, RowEdge::Top, 0.9, 0x3dad_e8ff, 0x1b41_54ff),
+            (1.7, RowEdge::Bottom, 0.9, 0x3dad_e8ff, 0x1b41_54ff),
         ],
     ),
 ];
@@ -4596,10 +4752,22 @@ const COMBO_LIST_SIDE_MARGIN: f32 = -1.0;
 // 6 of the list row + 2 x `ComboBox_ItemMarginWidth` 3 (breezestyle.cpp `ComboBoxItemDelegate`,
 // `itemViewItemSizeFromContents` at breeze v6.8.4; measured,
 // `docs/evidence/breeze-offscreen/2026-12-14`); kde-more.md K861 (measured, probe Q38, offscreen
-// and Xvfb, light and dark, 1, 1.25, 1.5 and 2): rows of 30 at every scale, the first 31, which no
-// datum states; "Bravo"'s ink 4 from the row's edge, the pen 3 and the glyph's own bearing; the
+// and Xvfb, light and dark, 1, 1.25, 1.5 and 2): rows of 30 at every scale, the first 31
+// ([`COMBO_FIRST_ROW_PADDING`]); "Bravo"'s ink 4 from the row's edge, the pen 3 and the glyph's own bearing; the
 // text centred down the row
 const COMBO_ROW_PADDING: Edges = Edges::symmetric(6.0, 3.0);
+
+/// The padding of a combo box's open list's first row: a row's, 1 more below its text.
+// `combo_box.first_row_padding`: kde-more.md K982 (measured, probe Q44, plain and editable, light
+// 1, 1.25, 1.5, 2 and dark 1): `visualRect` row 0 31 high, rows 1 to 4 30, the view at the
+// container's top; in five rows of one text the ink lies the same distance below every row's top
+// (11 at 1, 21 at 2), so the pixel is the first row's own, under its text
+const COMBO_FIRST_ROW_PADDING: Edges = Edges::new(
+    COMBO_ROW_PADDING.top,
+    COMBO_ROW_PADDING.right,
+    COMBO_ROW_PADDING.bottom + 1.0,
+    COMBO_ROW_PADDING.left,
+);
 
 /// The corner radius of a combo box list's highlighted row.
 // `combo_box.item` corners: kde-more.md K132, K143: corners 5, `Frame_FrameRadius` (breezestyle.cpp
@@ -7400,7 +7568,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 Some(icon_size(|s| s.dialog, ICON_DIALOG)),
                 Some(icon_size(|s| s.panel, ICON_PANEL)),
             ),
-            follows_scheme: empty_theme.then_some(false),
+            // `icons.follows_scheme`: kde-more.md K985 (measured, probe Q44, `Theme=breeze` light
+            // and dark and under a marked scheme): the KDE platform theme's icon engine draws
+            // K782's pixels, in the scheme's colours (Highlight, NeutralText, NegativeText, Text);
+            // K726: no line written draws the named theme's glyphs; under an empty `Theme=` Qt's
+            // own loader draws the files' colours (K726, K844, K985)
+            follows_scheme: Some(!empty_theme),
         },
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
@@ -7570,6 +7743,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             ctx.window_active,
             ctx.title_bar_direction(),
+            system.and_then(|system| system.caption_layout.clone()),
         ),
         input: step_buttons(
             input(
@@ -10122,7 +10296,11 @@ fn list(
         .build();
     let item_icon = RuleBuilder::new(IconStyle::default())
         // `list.item_icon` in a disabled view: kde-more.md K224 (measured): as `button.icon`,
-        // selected or not
+        // selected or not. A combo box's open list's row icon is this part
+        // (`ComboBoxWidget::item`'s doc): K993 (measured, probe Q44, light and dark, 1 and 2) reads
+        // it unchanged at rest, current and hovered, a disabled row's theme icon its grey at alpha
+        // 0x7f (#7f242424 for #232629, #8c8d8d over the row's #f4f5f5, within 1 of K224's grey 37),
+        // its box 3 dev from the row's left at 1 (6 at 2), the row's padding
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             disabled_icon(as_read.window_foreground),
@@ -10564,6 +10742,7 @@ fn window(
     layout: &LayoutMetrics,
     active: bool,
     direction: Direction,
+    caption_layout: Option<CaptionLayout>,
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     let mut frame_maximized = PartStyle::default();
@@ -10612,7 +10791,10 @@ fn window(
     title_bar.apply(&PartProp::Stroke(Stroke::None));
     let mut title_bar_maximized = title_bar.clone();
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
-    // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4)
+    // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4); K988 (measured, probe Q44, a
+    // window maximized under KWin, light and dark, active and inactive): the title bar 36 high and
+    // square, its fill the normal window's, #dee0e2 / #292c30 active, #eff0f1 / #202326 inactive;
+    // the frame the screen's, no border and no shadow, the window's own fill to its last row
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
     // `window.tools_area`: kde-more.md K950 (measured, probe Q42, light and dark, 1 and 2): the
     // `QMainWindow`'s own paint, a Header-coloured block under its top bars and a 1 px line at its
@@ -10695,15 +10877,19 @@ fn window(
     // kwinrc, scale 1, light and dark, active and inactive): the window's icon at the leading end,
     // the caption centred, minimise, maximise and close at the trailing end; K952 (measured): the
     // icon the leading end's only item; K972 (measured, probe Q43): read in the title bar's
-    // direction, from right to left close, maximise and minimise from the left
-    chrome.caption_layout = Some(CaptionLayout::new(
-        Arc::from([CaptionButtonKind::WindowIcon]),
-        Arc::from([
-            CaptionButtonKind::Minimize,
-            CaptionButtonKind::Maximize,
-            CaptionButtonKind::Close,
-        ]),
-    ));
+    // direction, from right to left close, maximise and minimise from the left; K986 (measured,
+    // probe Q44): the keys unset lay M / IAX, this layout; the user's kwinrc layout where the
+    // reader read one (`reader::kde::caption_layout`)
+    chrome.caption_layout = caption_layout.or_else(|| {
+        Some(CaptionLayout::new(
+            Arc::from([CaptionButtonKind::WindowIcon]),
+            Arc::from([
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Close,
+            ]),
+        ))
+    });
     chrome
 }
 
@@ -11893,7 +12079,8 @@ fn tab(
         )
         // `tab.bar` DISABLED: kde-more.md K881 (measured, probe Q39, a `QTabWidget` disabled as a
         // whole, light and dark, 1 and 2): the line under the tabs #d6d7d9 / #2d3033, the Disabled
-        // group's frame line; K879: one disabled tab leaves the line as it is
+        // group's frame line; K879: one disabled tab leaves the line as it is; K980 (measured, probe
+        // Q44): the same line under a disabled document-mode bar, light and dark, 1 and 2
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [bottom_line(TAB_BAR_LINE_WIDTH, c.disabled_frame)],
@@ -13266,6 +13453,7 @@ fn combo_box(
     ]);
     combo_box.edit_height = combo_box.edit_height_for(typography.body.line_height);
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
+    combo_box.first_row_padding = Some(COMBO_FIRST_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is
     combo_box.swatch = Some(ColorSwatch::new(
@@ -13286,7 +13474,8 @@ fn combo_box(
     // and 2): a plain and an editable box of one size open the same popup, at the widget's x and
     // width, its top 1 above the widget's bottom; so round the editable field, the whole widget, the
     // list stands 0 at the sides and 1 over its lower edge, where the plain field's margin of 1
-    // gives the list's -1 and 0
+    // gives the list's -1 and 0; K981 (measured, probe Q44, light 1 and 2, dark 1): opened above,
+    // the editable box's list stands as the plain box's, its bottom 1 below the widget's top
     combo_box.edit_list_as_plain = Some(true);
     // `combo_box.edit_focus`: kde-more.md K948 (measured, probe Q42): the `QFocusFrame`'s band,
     // Highlight at alpha 0x4d, 2 wide from 1 outside the widget to 1 inside it, its inner edge

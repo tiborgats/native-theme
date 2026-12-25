@@ -39,6 +39,9 @@ pub enum SliderInteraction {
     ///   pointer at the press and then, while it is held, one page step after
     ///   another up to the end of the range, not stopping at the pointer;
     ///   moving the pointer does not drag, and Shift or Ctrl change nothing.
+    ///   On an idle machine (K977) the first repeat comes 475 to 479 ms after
+    ///   the press (median 476; one trial in ten a 50 ms step later), and the
+    ///   next ones every 50 ms (the 10th percentile 49, the 90th 51 to 52).
     ///   A middle press moves the handle under the pointer and holds it for
     ///   dragging; a right press changes nothing. A vertical slider's groove
     ///   has the greatest value at its top; from right to left a press on the
@@ -49,10 +52,8 @@ pub enum SliderInteraction {
     ///   the focus gone, the look at rest (K921).
     ///
     /// Not measured, and so left to the toolkit's own under this rule: the
-    /// groove's repeat times on an idle machine (K920 read the first repeat
-    /// 474 to 547 ms after the press, then one about every 50 ms, under
-    /// load), a held key's repeat, and a wheel's turn routed by the window
-    /// system.
+    /// groove's repeat times in a Plasma session (K977 ran without one), a
+    /// held key's repeat, and a wheel's turn routed by the window system.
     QSlider,
 }
 

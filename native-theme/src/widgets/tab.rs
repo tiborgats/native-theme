@@ -46,10 +46,16 @@ pub enum TabInteraction {
     ///   pixels, by their own sign, the same from right to left, held at the
     ///   bar's ends, and never change the current tab; its pixels up and
     ///   down do nothing, and on a bar whose tabs fit nothing scrolls.
+    /// * **A held arrow** (K975): every repeat of the held key moves the
+    ///   current tab on by one, none skipped or merged, at the key repeat's
+    ///   own times.
+    /// * **A press** (K976): a left press makes the tab under it current at
+    ///   the press, before the release, and moving the pointer onto another
+    ///   tab or off the bar before the release keeps it. A middle or a right
+    ///   press changes no tab.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule: a
-    /// held arrow's repeats, and whether a press chooses a tab at the press
-    /// or at the release.
+    /// Not measured: the repeat under Plasma's own key repeat settings (K975
+    /// read the X server's).
     QTabBar,
 }
 

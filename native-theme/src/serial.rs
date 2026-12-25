@@ -1434,7 +1434,8 @@ ruled_widget! {
     ComboBoxWidget {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
         disabled_opacity,
-        row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent,
+        row_padding, first_row_padding, max_rows, swatch, list_exit_transition,
+        list_enter_reaches_parent,
         edit_list_as_plain, edit_focus, interaction;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder
     }

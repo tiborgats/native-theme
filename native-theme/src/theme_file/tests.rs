@@ -1392,6 +1392,7 @@ edit_arrow_inset = 1.0
 arrow_inset = 0.5
 edit_height = 30.0
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
+first_row_padding = { top = 2.0, right = 6.0, bottom = 3.0, left = 6.0 }
 max_rows = 7
 swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
 list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
@@ -2089,6 +2090,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.combo_box.row_padding,
         Some(Edges::new(2.0, 6.0, 2.0, 6.0))
     );
+    assert_eq!(
+        resolved.combo_box.first_row_padding,
+        Some(Edges::new(2.0, 6.0, 3.0, 6.0))
+    );
     assert_eq!(resolved.combo_box.max_rows, Some(7));
     assert_eq!(
         resolved
@@ -2288,6 +2293,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);
     differs_from_base!(combo_box.row_padding);
+    differs_from_base!(combo_box.first_row_padding);
     differs_from_base!(combo_box.max_rows);
     differs_from_base!(segmented_control.segment_gap);
     differs_from_base!(segmented_control.segment_at_least_square);

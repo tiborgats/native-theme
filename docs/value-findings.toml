@@ -28370,3 +28370,21 @@ scheme = "dark"
 at = "rich_text.task_box.stroke.align"
 value = "center"
 source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K861"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.first_row_padding"
+value = { top = 6.0, right = 3.0, bottom = 7.0, left = 3.0 }
+source = "kde-more.md K982 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, a plain and an editable QComboBox, light 1, 1.25, 1.5, 2 and dark 1: visualRect row 0 31 high, rows 1 to 4 30, the ink the same distance below every row's top, so the pixel the first row's own under its text) (core round 71)"
+
+[[entry]]
+row = "KDE K861"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.first_row_padding"
+value = { top = 6.0, right = 3.0, bottom = 7.0, left = 3.0 }
+source = "kde-more.md K982 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, a plain and an editable QComboBox, light 1, 1.25, 1.5, 2 and dark 1: visualRect row 0 31 high, rows 1 to 4 30, the ink the same distance below every row's top, so the pixel the first row's own under its text) (core round 71)"
