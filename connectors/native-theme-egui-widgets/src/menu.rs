@@ -26,7 +26,7 @@ use crate::indicator::{Outline, line_inset, under_line};
 use crate::{look, marks, reads, scope, text};
 
 mod current;
-mod mnemonic;
+pub(crate) mod mnemonic;
 
 use current::Bar;
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
@@ -679,7 +679,7 @@ impl<'a> BarTitle<'a> {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
             // Alt and a title's letter while every menu of the bar is closed (K171, K590)
-            mnemonic::bar_keys(ui, r, bar);
+            mnemonic::bar_keys(ui, bar);
             let (atoms, underlined) = self.laid(ui, Some(r));
             // the pointer on this title while the bar holds a title with no entries lit opens
             // this one's menu (probe Q13)
@@ -783,7 +783,7 @@ impl<'a> BarTitle<'a> {
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
-            mnemonic::bar_keys(ui, r, bar);
+            mnemonic::bar_keys(ui, bar);
             let (atoms, underlined) = self.laid(ui, Some(r));
             let mut lit = bar.lit(ui);
             let on = last.as_ref().is_some_and(|last| last.contains_pointer()) && ui.is_enabled();
