@@ -109,7 +109,10 @@ impl ToolbarWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The bar's style for `query`.
+    /// The bar's style for `query`. A fill stated as none: the bar paints
+    /// nothing and its ground shows (under
+    /// [`ToolsAreaPlacement::QtMainWindow`](crate::ToolsAreaPlacement::QtMainWindow),
+    /// the window's tools area at the top, the window's fill elsewhere).
     #[must_use]
     pub fn bar(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.bar.eval(&query.into())

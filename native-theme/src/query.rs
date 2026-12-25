@@ -51,6 +51,27 @@ pub struct ThemeContext {
     /// other, so the lines are some a pixel lower or higher there.
     #[cfg_attr(feature = "serde", serde(default))]
     pub display_scale: Option<f32>,
+    /// The direction of a title bar that the window manager draws by its own
+    /// locale, not by the application's: KWin's (kde-more.md K972: a KWin in
+    /// a right-to-left locale mirrors the whole bar, whatever the
+    /// application's direction; the application's direction mirrors
+    /// nothing).
+    ///
+    /// `None` (the default): the application's [`direction`](Self::direction).
+    /// That is right where the application and the window manager run in the
+    /// session's locale; this is assumed, not measured. Set it where the
+    /// application's direction is not its session's (an in-app language
+    /// choice).
+    ///
+    /// No reader fills it: which of KWin's language, its translations or
+    /// LANG turns the direction is not settled (K972), and the window
+    /// manager's environment is not the application's. Presets whose title
+    /// bar the application draws in its own direction need it only where an
+    /// application imitates such a window manager.
+    /// [`title_bar_direction`](Self::title_bar_direction) gives the direction
+    /// in use.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub decoration_direction: Option<Direction>,
 }
 
 /// The smallest text scale (spec §3, `ThemeContext::text_scale`).
@@ -84,6 +105,7 @@ impl Default for ThemeContext {
             text_scale: TEXT_SCALE_DEFAULT,
             direction: Direction::Ltr,
             display_scale: None,
+            decoration_direction: None,
         }
     }
 }
@@ -180,6 +202,22 @@ impl ThemeContext {
     pub fn with_display_scale(mut self, scale: f32) -> Self {
         self.display_scale = (scale.is_finite() && scale > 0.0).then_some(scale);
         self
+    }
+
+    /// This context with the window manager's title bar direction,
+    /// [`decoration_direction`](Self::decoration_direction).
+    #[must_use]
+    pub fn with_decoration_direction(mut self, direction: Direction) -> Self {
+        self.decoration_direction = Some(direction);
+        self
+    }
+
+    /// The direction a window manager's title bar is laid out in:
+    /// [`decoration_direction`](Self::decoration_direction), or else the
+    /// application's [`direction`](Self::direction) (kde-more.md K972).
+    #[must_use]
+    pub fn title_bar_direction(&self) -> Direction {
+        self.decoration_direction.unwrap_or(self.direction)
     }
 }
 
@@ -892,6 +930,64 @@ mod tests {
         assert_eq!(read, ThemeContext::dark());
         let told = ThemeContext::dark().with_display_scale(1.5);
         let read: ThemeContext = serde_json::from_str(&serde_json::to_string(&told)?)?;
+        assert_eq!(read, told);
+        Ok(())
+    }
+
+    /// The title bar's direction is the window manager's where told, else the
+    /// application's (kde-more.md K972; datums decision §16.7).
+    #[test]
+    fn the_title_bar_direction_is_the_decoration_s_or_else_the_application_s() {
+        for (direction, decoration, expected) in [
+            (Direction::Ltr, None, Direction::Ltr),
+            (Direction::Rtl, None, Direction::Rtl),
+            (Direction::Rtl, Some(Direction::Ltr), Direction::Ltr),
+            (Direction::Ltr, Some(Direction::Rtl), Direction::Rtl),
+        ] {
+            let mut ctx = ThemeContext::light().with_direction(direction);
+            assert_eq!(ctx.decoration_direction, None);
+            if let Some(decoration) = decoration {
+                ctx = ctx.with_decoration_direction(decoration);
+            }
+            assert_eq!(ctx.decoration_direction, decoration);
+            assert_eq!(
+                ctx.title_bar_direction(),
+                expected,
+                "{direction:?} {decoration:?}"
+            );
+        }
+    }
+
+    /// A context without `decoration_direction` reads as one that tells none;
+    /// one with it reads back as written.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_context_without_a_decoration_direction_is_read() -> Result<(), serde_json::Error> {
+        const WITHOUT: &str = r#"{
+            "scheme": "light",
+            "contrast": "normal",
+            "motion": "full",
+            "reduced_transparency": false,
+            "bold_text": false,
+            "button_shapes": false,
+            "differentiate_without_color": false,
+            "window_active": true,
+            "text_scale": 1.0,
+            "direction": "rtl",
+            "display_scale": null
+        }"#;
+        let read: ThemeContext = serde_json::from_str(WITHOUT)?;
+        assert_eq!(read.decoration_direction, None);
+        assert_eq!(read, ThemeContext::light().with_direction(Direction::Rtl));
+        let told = ThemeContext::light()
+            .with_direction(Direction::Rtl)
+            .with_decoration_direction(Direction::Ltr);
+        let written = serde_json::to_string(&told)?;
+        assert!(
+            written.contains(r#""decoration_direction":"ltr""#),
+            "{written}"
+        );
+        let read: ThemeContext = serde_json::from_str(&written)?;
         assert_eq!(read, told);
         Ok(())
     }

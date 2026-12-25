@@ -2196,50 +2196,10 @@ row = "KDE B17"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.bar(NONE).fill"
-context = { window_active = false }
-value = "#eff0f1"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "toolbar.bar(NONE).fill"
-context = { window_active = false }
-value = "#202326"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "menu_bar.bar(NONE).fill"
-context = { window_active = false }
-value = "#eff0f1"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "menu_bar.bar(NONE).fill"
-context = { window_active = false }
-value = "#202326"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
 at = "window.tools_area(normal).stroke.bottom.paint"
 context = { window_active = false }
 value = "#b9bbbd"
-source = "kde.md B17: measured M2, the line stays in an inactive window; the line is the bottom side alone (kde.md B21); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B17: measured M2, the tools area's line stays #b9bbbd / #535659 in an inactive window; kde-more.md K950 (probe Q42): the line is the window's own paint at the tools area's foot, its bottom side alone (kde.md B21), the bars drawing none; K951: the same colour in an inactive window"
 
 [[entry]]
 row = "KDE B17"
@@ -2249,7 +2209,7 @@ scheme = "dark"
 at = "window.tools_area(normal).stroke.bottom.paint"
 context = { window_active = false }
 value = "#535659"
-source = "kde.md B17: measured M2, the line stays in an inactive window; the line is the bottom side alone (kde.md B21); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B17: measured M2, the tools area's line stays #b9bbbd / #535659 in an inactive window; kde-more.md K950 (probe Q42): the line is the window's own paint at the tools area's foot, its bottom side alone (kde.md B21), the bars drawing none; K951: the same colour in an inactive window"
 
 [[entry]]
 row = "KDE B18"
@@ -2500,9 +2460,9 @@ row = "KDE R9"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "Window's colour where kwinrc [org.kde.kdecoration2] BorderSizeAuto is false and BorderSize is neither None nor NoSides; else Header's"
-source = "kde.md R9: breezestyle.cpp:1322; breezehelper.cpp:1904-1941"
+source = "kde.md R9: the tools area's block, which the tool bar and the menu bar show (they paint no fill, kde.md B21; kde-more.md K950): the Window colour where kwinrc's BorderSizeAuto is false and BorderSize is neither None nor NoSides, else the Header colour (breezestyle.cpp:1322; breezehelper.cpp:1904-1941)"
 test = "src/presets/kde/tests.rs::a_window_border_size_hides_the_tools_area"
 
 [[entry]]
@@ -2510,9 +2470,9 @@ row = "KDE R9"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "Window's colour where kwinrc [org.kde.kdecoration2] BorderSizeAuto is false and BorderSize is neither None nor NoSides; else Header's"
-source = "kde.md R9: breezestyle.cpp:1322; breezehelper.cpp:1904-1941"
+source = "kde.md R9: the tools area's block, which the tool bar and the menu bar show (they paint no fill, kde.md B21; kde-more.md K950): the Window colour where kwinrc's BorderSizeAuto is false and BorderSize is neither None nor NoSides, else the Header colour (breezestyle.cpp:1322; breezehelper.cpp:1904-1941)"
 test = "src/presets/kde/tests.rs::a_window_border_size_hides_the_tools_area"
 
 # kde-more.md §1: shadows. Layers in the order the row lists them (for black layers the drawing does not depend on it).
@@ -18136,18 +18096,18 @@ row = "KDE K171"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "menu_bar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "#dee0e2"
-source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30"
+source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30, which is the window's tools area's block showing through the menu bar (K950: the block is the window's own paint; the menu bar paints no fill, datums decision §16)"
 
 [[entry]]
 row = "KDE K171"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "menu_bar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "#292c30"
-source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30"
+source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30, which is the window's tools area's block showing through the menu bar (K950: the block is the window's own paint; the menu bar paints no fill, datums decision §16)"
 
 [[entry]]
 row = "KDE K172"
@@ -19661,7 +19621,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.bar(NONE).padding"
 value = { top = 6.0, right = 6.0, bottom = 6.0, left = 6.0 }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}; since core round 68 the line in the bar's last row is the window's (kde-more.md K950), so the bar's padding is ToolBar_ItemMargin 6 on every side from its outline: 6 + 34 + 6 = 46"
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button; the line in the bar's last row is the window's (kde-more.md K950: the bars' own grabs draw no line), so the bar's padding is ToolBar_ItemMargin 6 on every side from its outline; the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 6 = 42 and 6 + 34 + 6 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
 
 [[entry]]
 row = "KDE K266"
@@ -19670,7 +19630,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.bar(NONE).padding"
 value = { top = 6.0, right = 6.0, bottom = 6.0, left = 6.0 }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}; since core round 68 the line in the bar's last row is the window's (kde-more.md K950), so the bar's padding is ToolBar_ItemMargin 6 on every side from its outline: 6 + 34 + 6 = 46"
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button; the line in the bar's last row is the window's (kde-more.md K950: the bars' own grabs draw no line), so the bar's padding is ToolBar_ItemMargin 6 on every side from its outline; the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 6 = 42 and 6 + 34 + 6 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
 
 [[entry]]
 row = "KDE K266"
@@ -19679,7 +19639,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.bottom.width"
 value = 1.0
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}; since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button, a 1 px line in the bar's last row; kde-more.md K950 (probe Q42): that line is the window's own paint at the tools area's foot, the bars drawing none; measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
 
 [[entry]]
 row = "KDE K266"
@@ -19688,7 +19648,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.bottom.width"
 value = 1.0
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}; since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button, a 1 px line in the bar's last row; kde-more.md K950 (probe Q42): that line is the window's own paint at the tools area's foot, the bars drawing none; measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
 
 [[not_taken]]
 row = "KDE K266"
@@ -21142,20 +21102,20 @@ row = "KDE K278"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 context = { window_active = false }
 value = "#eff0f1"
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+source = "kde-more.md K278 (2): in an inactive window a tool button's pressed fill #b9dcee / #284c61 lies over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326, which is the window's tools area's block showing through the tool bar (K950; kde.md B21: the tool bar paints nothing); the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
 
 [[entry]]
 row = "KDE K278"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 context = { window_active = false }
 value = "#202326"
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+source = "kde-more.md K278 (2): in an inactive window a tool button's pressed fill #b9dcee / #284c61 lies over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326, which is the window's tools area's block showing through the tool bar (K950; kde.md B21: the tool bar paints nothing); the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
 
 [[not_taken]]
 row = "KDE K278"
@@ -21168,7 +21128,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.bar(NONE).padding"
 value = { top = 6.0, right = 6.0, bottom = 6.0, left = 6.0 }
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line in the bar's last row is the window's (kde-more.md K950), so the bar's padding is ToolBar_ItemMargin 6 on every side from its outline: 6 + 34 + 6 = 46"
+source = "kde.md B21: ToolBar_ItemMargin 6 on every side; the line in the lowest tool bar's last row is the window's tools area's (kde-more.md K950: the bars' own grabs draw no line), so the bar's padding is 6 on every side from its outline: a bar of 6 + 34 + 6 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: the bar rows 30-75"
 
 [[entry]]
 row = "KDE B21"
@@ -21177,7 +21137,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.bar(NONE).padding"
 value = { top = 6.0, right = 6.0, bottom = 6.0, left = 6.0 }
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line in the bar's last row is the window's (kde-more.md K950), so the bar's padding is ToolBar_ItemMargin 6 on every side from its outline: 6 + 34 + 6 = 46"
+source = "kde.md B21: ToolBar_ItemMargin 6 on every side; the line in the lowest tool bar's last row is the window's tools area's (kde-more.md K950: the bars' own grabs draw no line), so the bar's padding is 6 on every side from its outline: a bar of 6 + 34 + 6 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: the bar rows 30-75"
 
 [[entry]]
 row = "KDE B21"
@@ -21186,7 +21146,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.bottom.width"
 value = 1.0
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21195,7 +21155,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.bottom.width"
 value = 1.0
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21204,7 +21164,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.bottom.paint"
 value = "#b9bbbd"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21213,7 +21173,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.bottom.paint"
 value = "#535659"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21222,7 +21182,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.top.paint"
 value = "none"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21231,7 +21191,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.top.paint"
 value = "none"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21240,7 +21200,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.left.paint"
 value = "none"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21249,7 +21209,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.left.paint"
 value = "none"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21258,7 +21218,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.right.paint"
 value = "none"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B21"
@@ -21267,7 +21227,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.right.paint"
 value = "none"
-source = "kde.md B21: the bar's line on the bottom edge only, 1 px, on the bar's last row inside the 6 px bottom margin; in the model's units (padding from the line's inner edge) top 6, bottom 5, sides 6: a bar of 6 + 34 + 5 + 1 = 46 (qtoolbarlayout.cpp QToolBarLayout::updateMarginAndSpacing at qtbase v6.10.1; breezemetrics.h, breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: fill rows 30-74, line row 75 (#b9bbbd / #535659); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21: the tools area's line on its bottom edge only, 1 px, on the lowest tool bar's last row (breezestyle.cpp Style::drawWidgetPrimitive, breezetoolsareamanager.cpp ToolsAreaManager::toolsAreaRect at breeze v6.8.4); measured 2026-12-15 widgets_{light,dark}.png: line row 75 (#b9bbbd / #535659); kde-more.md K950 (probe Q42): the window's own paint, not the bar's"
 
 [[entry]]
 row = "KDE B22"
@@ -24738,7 +24698,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.left.width"
 value = 0.0
-source = "kde.md B21: the row kde-breeze's builder cites for this value (kde.md B21 (bottom line only); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21 (bottom line only) and kde-more.md K950 (the window's own paint at the tools area's foot, probe Q42): the rows kde-breeze's builder cites for the tools area's line (B21 traced in the work folder's platform-measure/kde/trace-699.md, core round 62; K950 core round 68)"
 
 [[entry]]
 row = "KDE B21"
@@ -24747,7 +24707,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.left.width"
 value = 0.0
-source = "kde.md B21: the row kde-breeze's builder cites for this value (kde.md B21 (bottom line only); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21 (bottom line only) and kde-more.md K950 (the window's own paint at the tools area's foot, probe Q42): the rows kde-breeze's builder cites for the tools area's line (B21 traced in the work folder's platform-measure/kde/trace-699.md, core round 62; K950 core round 68)"
 
 [[entry]]
 row = "KDE B21"
@@ -24756,7 +24716,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.right.width"
 value = 0.0
-source = "kde.md B21: the row kde-breeze's builder cites for this value (kde.md B21 (bottom line only); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21 (bottom line only) and kde-more.md K950 (the window's own paint at the tools area's foot, probe Q42): the rows kde-breeze's builder cites for the tools area's line (B21 traced in the work folder's platform-measure/kde/trace-699.md, core round 62; K950 core round 68)"
 
 [[entry]]
 row = "KDE B21"
@@ -24765,7 +24725,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.right.width"
 value = 0.0
-source = "kde.md B21: the row kde-breeze's builder cites for this value (kde.md B21 (bottom line only); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21 (bottom line only) and kde-more.md K950 (the window's own paint at the tools area's foot, probe Q42): the rows kde-breeze's builder cites for the tools area's line (B21 traced in the work folder's platform-measure/kde/trace-699.md, core round 62; K950 core round 68)"
 
 [[entry]]
 row = "KDE B21"
@@ -24774,7 +24734,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.tools_area(normal).stroke.top.width"
 value = 0.0
-source = "kde.md B21: the row kde-breeze's builder cites for this value (kde.md B21 (bottom line only); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21 (bottom line only) and kde-more.md K950 (the window's own paint at the tools area's foot, probe Q42): the rows kde-breeze's builder cites for the tools area's line (B21 traced in the work folder's platform-measure/kde/trace-699.md, core round 62; K950 core round 68)"
 
 [[entry]]
 row = "KDE B21"
@@ -24783,7 +24743,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.tools_area(normal).stroke.top.width"
 value = 0.0
-source = "kde.md B21: the row kde-breeze's builder cites for this value (kde.md B21 (bottom line only); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62); since core round 68 the line is the window's own paint, not the bar's (kde-more.md K950: the bars' own grabs draw no line, the window draws it at the tools area's foot), so it is window.tools_area's bottom side"
+source = "kde.md B21 (bottom line only) and kde-more.md K950 (the window's own paint at the tools area's foot, probe Q42): the rows kde-breeze's builder cites for the tools area's line (B21 traced in the work folder's platform-measure/kde/trace-699.md, core round 62; K950 core round 68)"
 
 [[entry]]
 row = "KDE U42"
@@ -26648,3 +26608,177 @@ scheme = "dark"
 at = "window.window_icon_rule"
 value = "k_win_decoration"
 source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1): the window's icon in a 24 x 24 box at dev (6, 6) of the 36-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68)"
+
+# datums decision §16 (core round 69): the bars paint no fill (K971), the title bar lies in its own direction (K972)
+
+[[entry]]
+row = "KDE B21"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde.md B21: CE_ToolBar is emptyControl, the tool bar paints nothing (breezestyle.cpp at breeze v6.8.4); its ground shows: the window's tools area at the top (kde-more.md K950), the window's fill elsewhere (K971)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K950"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K950 (measured, probe Q42): the Header-coloured block under the bars is the window's own paint, the bars' grabs the block's colour all through; the menu bar paints no fill, the block showing through it (datums decision §16: no menu bar measured off the block, so this is the model's form)"
+
+[[entry]]
+row = "KDE K968"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K968 (measured, probe Q43): in an inactive window, with the Header Inactive background marked, the block and the bars read the mark: the bars show the block; the menu bar paints no fill"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame(normal).fill"
+value = "#eff0f1"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame(normal).fill"
+context = { window_active = false }
+value = "#eff0f1"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(WindowIcon).margin.right"
+context = { direction = "rtl" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(WindowIcon).margin.left"
+context = { direction = "rtl", decoration_direction = "ltr" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+
+[[entry]]
+row = "KDE B21"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde.md B21: CE_ToolBar is emptyControl, the tool bar paints nothing (breezestyle.cpp at breeze v6.8.4); its ground shows: the window's tools area at the top (kde-more.md K950), the window's fill elsewhere (K971)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K950"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K950 (measured, probe Q42): the Header-coloured block under the bars is the window's own paint, the bars' grabs the block's colour all through; the menu bar paints no fill, the block showing through it (datums decision §16: no menu bar measured off the block, so this is the model's form)"
+
+[[entry]]
+row = "KDE K968"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K968 (measured, probe Q43): in an inactive window, with the Header Inactive background marked, the block and the bars read the mark: the bars show the block; the menu bar paints no fill"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.frame(normal).fill"
+value = "#202326"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.frame(normal).fill"
+context = { window_active = false }
+value = "#202326"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button(WindowIcon).margin.right"
+context = { direction = "rtl" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button(WindowIcon).margin.left"
+context = { direction = "rtl", decoration_direction = "ltr" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"

@@ -166,8 +166,83 @@ pub enum DateTablePlacement {
     /// the week before it, its four weeks and the next month's first week.
     ///
     /// A connector draws a date table so only where this placement is
-    /// stated.
+    /// stated. Its fixed numbers are this type's methods.
     KDateTable,
+}
+
+impl DateTablePlacement {
+    /// The table's rows: the weekday names' row and the week rows
+    /// (kde-more.md K133: a grid of 7 x 7 cells; K926: always six week
+    /// rows).
+    #[must_use]
+    pub fn rows(self) -> u8 {
+        match self {
+            Self::KDateTable => 7,
+        }
+    }
+
+    /// The space between the navigation row's groups, the arrows and the
+    /// month's and the year's buttons, in logical pixels (kde-more.md K187:
+    /// 6 between the groups; K242: the same at 1, 1.25, 1.5 and 2).
+    #[must_use]
+    pub fn group_gap(self) -> f32 {
+        match self {
+            Self::KDateTable => 6.0,
+        }
+    }
+
+    /// The weekday names' weight, CSS 100 to 900 (kde-more.md K133, K187:
+    /// the names bold; kdatetable.cpp `paintCell` at kwidgetsaddons v6.33.0;
+    /// bold is 700, as K248 measured a bold title).
+    #[must_use]
+    pub fn names_weight(self) -> u16 {
+        match self {
+            Self::KDateTable => 700,
+        }
+    }
+
+    /// Today's weight, CSS 100 to 900 (kde-more.md K133, K187: today bold in
+    /// LinkVisited; K326: a Sunday that is today keeps it; bold is 700, as
+    /// K248 measured a bold title).
+    #[must_use]
+    pub fn today_weight(self) -> u16 {
+        match self {
+            Self::KDateTable => 700,
+        }
+    }
+
+    /// The width of the line under the weekday names, in logical pixels
+    /// (kde-more.md K133: a 1 px line in the text colour; K187: a pen of 1).
+    #[must_use]
+    pub fn names_line_width(self) -> f32 {
+        match self {
+            Self::KDateTable => 1.0,
+        }
+    }
+
+    /// How far above the names' row's foot the line's pen is centred, in
+    /// logical pixels (kde-more.md K187, K242 (2): a pen of 1 centred on y 23
+    /// of a row 24 high, so from 22.5 to 23.5, two device pixels thick at
+    /// 1.25, 1.5 and 2).
+    #[must_use]
+    pub fn names_line_centre(self) -> f32 {
+        match self {
+            Self::KDateTable => 1.0,
+        }
+    }
+
+    /// What a cell's text is centred in less the cell, at its right and at
+    /// its bottom, in logical pixels: the day numbers and the weekday names
+    /// are centred in the cell less this across and down (kde-more.md K187:
+    /// centred in the cell less one, 23 high; K242 (3): baseline row
+    /// `floor(s × (top + 23 / 2 + (a − d) / 2) + 0.5)`, across centred in
+    /// 39.571 of 40.571).
+    #[must_use]
+    pub fn cell_text_less(self) -> f32 {
+        match self {
+            Self::KDateTable => 1.0,
+        }
+    }
 }
 
 /// How a date picker and the date field that opens it answer the keyboard

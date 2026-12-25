@@ -40,7 +40,13 @@ pub enum DialogInteraction {
     /// * **The focus as the dialog opens** (K234, K932): the first control of
     ///   the Tab order, but the default button where that first control is a
     ///   push button; in a dialog whose only control is a button row of one
-    ///   Close button, that button.
+    ///   Close button, that button. So at every opening of a dialog made anew
+    ///   for it; the same dialog opened again gives the focus back to the
+    ///   control that had it as it closed (K967).
+    /// * **An Enter held down since before the dialog opened** (K966): its
+    ///   release presses nothing, but each of its key repeats goes to the
+    ///   dialog's focus control, so the default button is pressed and the
+    ///   dialog accepted (from a line field after the field's own submit).
     /// * **Tab** (K234, K933) goes in the order the controls were made and
     ///   Shift+Tab the other way, each going round inside the dialog; the
     ///   focus never leaves it, and a dialog of one control keeps it there.
@@ -48,7 +54,11 @@ pub enum DialogInteraction {
     ///   clicks it at the release: the accepting button accepts the dialog
     ///   and the rejecting one rejects it, each closing it, and a button of
     ///   the content is clicked, the dialog staying open; in a line field
-    ///   Space is typed (K234, K957).
+    ///   Space is typed (K234, K957). Where the focus moves while Space is
+    ///   held, by Tab or by a click on a control that takes the focus, the
+    ///   button is let go at the move and the release clicks nothing; a
+    ///   click on what takes no focus (a label) keeps the press, and the
+    ///   release clicks the button (K963).
     /// * **The arrow keys** on a focused push button move the focus along
     ///   the Tab order, going round, to every kind of control: Right and
     ///   Down to the next, Left and Up to the one before; from right to left
@@ -62,11 +72,9 @@ pub enum DialogInteraction {
     ///   focus control, so the focus is back on it as soon as that window is
     ///   active again; making it active is the window manager's.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule:
-    /// whether an Enter held down since before the dialog opened presses
-    /// anything, Space held while the focus moves away, a press outside the
-    /// dialog, and how soon KWin makes the window it was opened from active
-    /// again.
+    /// Not measured, and so left to the toolkit's own under this rule: a
+    /// press outside the dialog, and how soon KWin makes the window it was
+    /// opened from active again.
     QDialog,
     /// Kirigami's `Dialog` and `PromptDialog`, as KDE runs them (kirigami
     /// 6.33.0, Qt 6.12.1):
@@ -79,7 +87,11 @@ pub enum DialogInteraction {
     ///   closed, the title's close button and every control of the content
     ///   included, but where that was a footer button the focus goes to the
     ///   accepting one (OK), and in a dialog whose footer is one Close button,
-    ///   to the footer itself (K939).
+    ///   to the footer itself (K939). A dialog made anew for each opening has
+    ///   the focus on itself at every opening (K967).
+    /// * **An Enter held down since before the dialog opened** presses
+    ///   nothing: its release and its key repeats go to the dialog itself
+    ///   (K965).
     /// * **Enter and Return**, the keypad's Enter and **Ctrl** with either
     ///   press no button, with the focus on the dialog or on any button the
     ///   Tab key reached; in a line field they only submit the field, and in
@@ -91,7 +103,11 @@ pub enum DialogInteraction {
     ///   rejecting one (Cancel) and both close buttons, the footer's and the
     ///   title's, reject it, each closing it, and a button of the content is
     ///   clicked, the dialog staying open; in a line field Space is typed
-    ///   (K234, K956).
+    ///   (K234, K956). Where the focus moves while Space is held, by Tab or
+    ///   by a click on a control that takes the focus, the button is let go
+    ///   at the move and the release does nothing; a click on what takes no
+    ///   focus (the title's text) keeps the press, and the release acts
+    ///   (K962).
     /// * **Escape** rejects the dialog and closes it at the key's press,
     ///   from every control, the fields included (K377, K234, K941).
     /// * **Tab** (K234, K943) goes from the dialog to the footer's buttons
@@ -107,11 +123,16 @@ pub enum DialogInteraction {
     ///   accepting button at the right and the rejecting one at the left, the
     ///   title's close button at the left and the title at the right; the
     ///   Tab order does not change.
-    /// * **Left and Right** among the footer's buttons move the focus to the
-    ///   button on that side on the screen, in either direction, stopping at
-    ///   the row's end without going round; Up and Down do nothing there, and
-    ///   no arrow does anything on the title's close button or a button of
-    ///   the content; no arrow presses a button (K958).
+    /// * **Left and Right**, with the focus on a footer button, step the
+    ///   footer's current button, which is the accepting one (OK) at every
+    ///   opening and which Tab and Shift+Tab never move: one button towards
+    ///   that side on the screen, in either direction, and the focus goes to
+    ///   it; at the row's end nothing happens and the focus stays where it is
+    ///   (so with the focus on Cancel reached by Tab, left to right, Left does
+    ///   nothing and Right focuses Cancel) (K958, K964). Up and Down do
+    ///   nothing there, and no arrow does anything on the title's close
+    ///   button, the content's controls or the dialog itself; no arrow
+    ///   presses a button.
     /// * **A press and its release both outside the dialog**, of any mouse
     ///   button, reject it and close it at the release; a press outside
     ///   released inside, or the other way, does nothing; nothing under the
@@ -120,14 +141,6 @@ pub enum DialogInteraction {
     ///   control that had it before the dialog opened: the control that
     ///   opened it, or the field the focus stood in where the application
     ///   opened it (K234, K944).
-    ///
-    /// Not measured, and so left to the toolkit's own under this rule: an
-    /// Enter held down since before the dialog opened, Space held while the
-    /// focus moves away, the focus as a dialog made anew for each opening
-    /// opens (K939 opened one dialog again), and which footer button Left
-    /// and Right step from where the Tab key moved the focus (K958's key
-    /// sequences fit a current button of the footer's own that Tab does not
-    /// move, which was not measured as a rule).
     KirigamiDialog,
 }
 

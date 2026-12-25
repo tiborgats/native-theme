@@ -75,7 +75,8 @@ text that is not empty, except:
   differ from the scheme's default and `reader_fixture` (the test's
   `resolve`): `contrast`, `motion`, `reduced_transparency`, `bold_text`,
   `button_shapes`, `differentiate_without_color`, `window_active`,
-  `text_scale`, `direction`, `display_scale` (native-theme/src/query.rs,
+  `text_scale`, `direction`, `display_scale`, `decoration_direction`
+  (native-theme/src/query.rs,
   `ThemeContext`, whose serde form denies other names), each text that is not
   empty, a number, `true` or `false`; `reader_fixture` the name of a file of
   `native-theme/tests/fixtures/kde/`, text. Not `scheme`: the entry's own
@@ -511,7 +512,7 @@ VALUE_KEYS = ("preset", "scheme", "at", "value", "source")
 # denies other names) but `scheme`, and the test's `reader_fixture`.
 CONTEXT_KEYS = {
     "contrast", "motion", "reduced_transparency", "bold_text", "button_shapes", "differentiate_without_color",
-    "window_active", "text_scale", "direction", "display_scale", "reader_fixture",
+    "window_active", "text_scale", "direction", "display_scale", "decoration_direction", "reader_fixture",
 }
 
 
@@ -1207,6 +1208,7 @@ def self_test() -> int:
         ("an inactive window", "value = \"#ffffff\"\ncontext = { window_active = false }"),
         ("no motion", "value = \"#ffffff\"\ncontext = { motion = \"none\" }"),
         ("a reader fixture and right to left", "value = 1\ncontext = { reader_fixture = \"breeze-dark\", direction = \"rtl\" }"),
+        ("the title bar's own direction", "value = 6.0\ncontext = { direction = \"rtl\", decoration_direction = \"ltr\" }"),
     ):
         expect(f"accepted: {label}", parse_findings(head + text + "\n", rows).errors, [])
     for label, text in (
