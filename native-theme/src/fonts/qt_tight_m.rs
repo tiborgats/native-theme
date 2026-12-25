@@ -1,6 +1,6 @@
 //! The height of an "M" as KDE's Qt hints it, `QFontMetrics(font).tightBoundingRect("M")`'s
 //! height T, the input KWin's Breeze title bar is laid out by (K1107: g = 2 · ceil(T / 2)), from
-//! the face's own tables. A fit to measurements, probe Q54 (to be K-rows), traced in no source.
+//! the face's own tables. A fit to measurements, probe Q54 (kde-more.md K1119 to K1123), traced in no source.
 
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
@@ -9,14 +9,14 @@ const PIXEL: u64 = 64;
 /// Half of [`PIXEL`], added before a division by it rounds halves up.
 const HALF_PIXEL: u64 = 32;
 /// Added to the "o"'s top in 1/64 px before it is cut to a whole pixel: a fraction of 24/64 or
-/// more goes up (Q54, to be K-rows: of 289 pairs of thresholds tried, 16 to 32 for the "o" and 24
+/// more goes up (K1120: of 289 pairs of thresholds tried, 16 to 32 for the "o" and 24
 /// to 40 for the "M", only 24 and [`HALF_PIXEL`] reproduce every reading).
 const O_UP: u64 = 40;
 /// One in 16.16 fixed point.
 const FIXED_ONE: u64 = 65_536;
 /// Half of [`FIXED_ONE`], added before a division by it rounds halves up.
 const FIXED_HALF: u64 = 32_768;
-/// The logical DPI Qt draws a point size at (Q54, to be K-rows: offscreen and on Xvfb).
+/// The logical DPI Qt draws a point size at (K1119: offscreen and on Xvfb).
 const DPI: f64 = 96.0;
 /// Points per inch.
 const POINTS_PER_INCH: f64 = 72.0;
@@ -24,8 +24,8 @@ const POINTS_PER_INCH: f64 = 72.0;
 const F32_WHOLE: f32 = 16_777_216.0;
 
 /// Qt's T of the face at `index` in `face` at the whole pixel size `px`: the height in whole
-/// pixels of `QFontMetrics(font).tightBoundingRect("M")`, a fit to measurements (Q54, to be
-/// K-rows: 2418 of 2418 readings, at 6 to 48 px and 6 to 24 pt, of the 39 faces of 20 families
+/// pixels of `QFontMetrics(font).tightBoundingRect("M")`, a fit to measurements (Q54,
+/// K1120: 2418 of 2418 readings, at 6 to 48 px and 6 to 24 pt, of the 39 faces of 20 families
 /// of the class below; the fixture `tests/fixtures/qt-tight-m-height.txt` holds them).
 ///
 /// The fit, in 64-bit integers, every division a floor division of non-negative integers, with
@@ -66,7 +66,7 @@ pub(crate) fn qt_tight_m_height(face: &[u8], index: u32, px: u32, emboldened: bo
 }
 
 /// The whole pixel size Qt draws `points` at at 96 DPI: `round(points × 96 / 72)`, halves up
-/// (Q54, to be K-rows: 6 to 24 pt at 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28,
+/// (K1119: 6 to 24 pt at 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28,
 /// 29, 31 and 32 px, each reading the same as at that pixel size). `None` where `points` is not
 /// finite or not above 0, or the size is below 1 px or beyond `u32`.
 pub(crate) fn qt_pixel_size_of_points(points: f32) -> Option<u32> {
@@ -218,7 +218,7 @@ fn whole_units(y: f32) -> Option<i64> {
 mod tests {
     use super::*;
 
-    /// Q54's readings of its group A faces (to be K-rows).
+    /// Q54's readings of its group A faces (K1120).
     const READINGS: &str = include_str!("../../tests/fixtures/qt-tight-m-height.txt");
 
     /// One face of [`READINGS`].
@@ -265,7 +265,7 @@ mod tests {
             .collect()
     }
 
-    /// The worked checks of Q54 (to be K-rows): Noto Sans (U 1000, the "o"'s top 546, the "M"'s
+    /// The worked checks of Q54 (K1119, K1120): Noto Sans (U 1000, the "o"'s top 546, the "M"'s
     /// and the "H"'s 714) at 10 pt, 13 px, has T 9 (the bar 28, K1107); at 12 pt, 16 px, T 12.
     #[test]
     fn noto_sans_at_10_and_12_pt_is_9_and_12_high() {
@@ -339,7 +339,7 @@ mod tests {
     }
 
     /// An "M" below the baseline, or not as high as the "H", is outside the class the fit holds
-    /// for: Linux Biolinum (Q54, to be K-rows: U 2048, the "o"'s top 899, the "M" from -6 to
+    /// for: Linux Biolinum (K1123: U 2048, the "o"'s top 899, the "M" from -6 to
     /// 1356, the "H"'s top 1327), where the fit gives 9 at 13 px and Qt drew 10, is refused; so is
     /// Noto Sans with its "M" lowered or below the baseline, and a face with no units per em, an
     /// "o" not above the baseline, or no pixel size.

@@ -2557,6 +2557,86 @@ fn kwinrc_s_border_size_is_read() {
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
 }
 
+/// kde-more.md K1133 (probe Q55): `breezerc`'s `[Windeco]` `ButtonSize` sizes the title bar's
+/// buttons; the reader keeps it as written, trimmed, `None` where absent or in another group.
+#[test]
+fn breezerc_s_button_size_is_read() {
+    let read = |content: &str| decoration_button_size(&parsed(content));
+    assert_eq!(
+        read("[Windeco]\nButtonSize= ButtonLarge \n"),
+        Some(Arc::from("ButtonLarge"))
+    );
+    assert_eq!(read("[Windeco]\nDrawBorderOnMaximizedWindows=true\n"), None);
+    assert_eq!(
+        read("[org.kde.kdecoration2]\nButtonSize=ButtonLarge\n"),
+        None
+    );
+}
+
+/// kde-more.md K1119 to K1123 (probe Q54) with K1111: the title font's "M" height is asked for
+/// the family, weight 400 and the size `[WM] activeFont` states, and given as the face gives it:
+/// `None` where the face gives none (outside group A, or no face); a bold font only where its
+/// T and weight 400's are one; nothing for a style name, a slant, an unread font or none.
+#[test]
+fn the_title_font_s_m_height_is_asked_of_its_face() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    let m_height = |family: &str, weight: u16, size: FontSize| {
+        asked.borrow_mut().push((family.to_owned(), weight, size));
+        match (family, weight) {
+            ("Noto Sans", _) => Some(14),
+            ("DejaVu Sans", 400) => Some(10),
+            ("DejaVu Sans", _) => Some(11),
+            _ => None,
+        }
+    };
+    let read = |kdeglobals: &str| {
+        let ini = parsed(kdeglobals);
+        let overrides = overrides_from_kdeglobals(&ini, None, None);
+        title_m_height(&ini, &overrides, &m_height)
+    };
+    let active = |font: &str| format!("[WM]\nactiveFont={font}\n");
+    assert_eq!(
+        read(&active("Noto Sans,14,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(14)
+    );
+    assert_eq!(
+        asked.take(),
+        [("Noto Sans".to_owned(), 400, FontSize::Pt(14.0))]
+    );
+    assert_eq!(
+        read(&active("Noto Sans,-1,19,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(14)
+    );
+    assert_eq!(asked.take()[0].2, FontSize::Px(19.0));
+    assert_eq!(
+        read(&active("Noto Sans,14,-1,5,700,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(14)
+    );
+    assert_eq!(asked.take().len(), 2);
+    assert_eq!(
+        read(&active("DejaVu Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1")),
+        None
+    );
+    assert_eq!(
+        read(&active("DejaVu Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(10)
+    );
+    assert_eq!(
+        read(&active("Linux Biolinum,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        None
+    );
+    asked.take();
+    for refused in [
+        active("Noto Sans,14,-1,5,400,1,0,0,0,0,0,0,0,0,0,1"),
+        active("Noto Sans,14,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Light"),
+        active("Noto Sans,14,-1"),
+        String::new(),
+    ] {
+        assert_eq!(read(&refused), None, "{refused:?}");
+    }
+    assert!(asked.take().is_empty());
+}
+
 /// kde-more.md K986 (probe Q44): `kwinrc`'s `ButtonsOnLeft` and `ButtonsOnRight` laid letter by
 /// letter, the cases KWin was read under; what the model cannot lay is reported, no layout stated
 /// and the layout marked unread; a character K986 did not read is passed over and reported, one
