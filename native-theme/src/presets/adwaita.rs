@@ -144,7 +144,7 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{Corners, Edges, ShadowLayer, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
 use crate::marks::Marks;
@@ -154,7 +154,7 @@ use crate::palette::Palette;
 use crate::platform::adw_standalone::adw_standalone;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
+    Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
     rest_color_rules,
 };
 use crate::query::{
@@ -1141,30 +1141,68 @@ const MENU_ITEM_PADDING_HORIZONTAL: f32 = 12.0;
 // `menu.border.padding.top`, `menu.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
 const MENU_ITEM_PADDING_VERTICAL: f32 = 0.0;
 
-/// A tab's least width.
-// `tab.min_width`: 0.7.2 adwaita.toml (uncited)
-const TAB_MIN_WIDTH: f32 = 64.0;
-
 /// A tab's least height.
-// `tab.min_height`: 0.7.2 adwaita.toml (uncited)
-const TAB_MIN_HEIGHT: f32 = 30.0;
+// `tab.min_height`: gnome-black-box.md GN-46 (the GNOME black-box row) and the section "Read again
+// from the dumps" (a GtkNotebook's boxes, light, dark, high contrast and right to left at text
+// scale 1, and at text scale 1.5): every tab 37 high, its label's box 30 high at both text scales,
+// the text line centred in it; GN-79: at text scale 2 the label's line 36 and the tab 43, 3 + 36 +
+// 4, so 37 is a floor, 3 + 30 + 4, the padding 3 / 4 at both
+const TAB_MIN_HEIGHT: f32 = 37.0;
+
+/// The room from the tab bar's ends to its first and last tab.
+// `tab.bar` padding left and right: gnome-black-box.md GN-80: the first tab's box 8 from the bar's
+// leading edge and, the tabs expanded, the last one's 8 from its trailing edge, both directions,
+// light and dark: 4 of the bar's own and 4 of the tab's margin, which the model states as the
+// bar's room (its `item_gap` is the space between the tabs' boxes, two margins)
+const TAB_BAR_PADDING_HORIZONTAL: f32 = 8.0;
+
+/// The hovered or pressed unselected tab's line along its bottom, as a part of the window text.
+// `tab.indicator` HOVER, PRESSED: gnome-black-box.md GN-46 and GN-78: a 4 px line in the window
+// text at 15 % (#0000061f / #ffffff26, translucent), over the hover fill; the pixels need the
+// translucency (GN-78: #cfcfd1 over the hover fill where the same line is #dcdcdd over the window)
+const TAB_HOVER_LINE_ALPHA: f32 = 0.15;
+
+/// A scroll button's width at an end of an overflowing tab bar.
+// `tab.scroll_button` width: gnome-black-box.md GN-77: one 32 x 37 arrow at each end, the bar's
+// full height
+const TAB_SCROLL_BUTTON_WIDTH: f32 = 32.0;
+
+/// The scroll arrow's size.
+// `tab.scroll_arrow` size: gnome-black-box.md GN-77: `pan-start-symbolic` and `pan-end-symbolic`
+// in an image 16 high; inferred from that image's height and GN-51's 16 px symbolic icons, GN-77
+// itself giving no icon size, only the arrow's ink of about 6 x 10
+const TAB_SCROLL_ARROW_SIZE: f32 = 16.0;
+
+/// The opacity of the arrow at the end of the strip.
+// `tab.scroll_arrow` DISABLED: gnome-black-box.md GN-77: the arrow at the strip's end insensitive,
+// its icon under an opacity 0.3, its button no fill
+const TAB_SCROLL_ARROW_DISABLED_OPACITY: f32 = 0.3;
 
 /// The gap between tabs.
-// `tab.item_gap`: platform-facts.md (§2.11): GtkNotebook places each tab at the previous one's
-// end (gtknotebook.c:5294)
-const TAB_ITEM_GAP: f32 = 0.0;
+// `tab.item_gap`: gnome-black-box.md, "Read again from the dumps" (GN-46): the tabs' boxes 8 apart
+// (55 wide at 49, 77 at 112, 60 at 197), each tab's hover fill and selected line its own box's
+// width, every case alike; platform-facts.md (§2.11)
+const TAB_ITEM_GAP: f32 = 8.0;
 
 /// A tab's padding left and right.
 // `tab.border.padding.left`, `tab.border.padding.right`: platform-facts.md (§2.11): Adwaita CSS
-// 12; 3
+// 12; 3; gnome-black-box.md, "Read again from the dumps" (GN-46): each label 12 from its tab's
+// sides
 const TAB_PADDING_HORIZONTAL: f32 = 12.0;
 
-/// A tab's padding above and below.
-// `tab.border.padding.top`, `tab.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
-const TAB_PADDING_VERTICAL: f32 = 3.0;
+/// A tab's padding above its label.
+// `tab.border.padding.top`: gnome-black-box.md, "Read again from the dumps" (GN-46): the label's
+// box 3 below its tab's top
+const TAB_PADDING_TOP: f32 = 3.0;
+
+/// A tab's padding below its label.
+// `tab.border.padding.bottom`: gnome-black-box.md, "Read again from the dumps" (GN-46): the label's
+// box 4 above its tab's bottom, the selected tab's line (4 rows) under it
+const TAB_PADDING_BOTTOM: f32 = 4.0;
 
 /// The selected tab's indicator thickness.
-// `tab.active_indicator_width`: 0.7.2 adwaita.toml (uncited)
+// `tab.active_indicator_width`: gnome-black-box.md GN-46: a 4 px accent line at the bottom of the
+// selected tab, its box's last 4 rows across its width
 const TAB_INDICATOR_WIDTH: f32 = 4.0;
 
 /// The side of the tab the indicator lies along.
@@ -1186,19 +1224,25 @@ const TOOLBAR_BORDER_WIDTH: f32 = 0.0;
 const TOOLBAR_PADDING_HORIZONTAL: f32 = 6.0;
 
 /// The toolbar's padding above and below.
-// `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: the GNOME black-box row GN-51
-// (platform-measure/gnome): a toolbar 46 high round its 34 high buttons, the first at 6 from its
-// top
+// `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: gnome-black-box.md GN-51 (the
+// GNOME black-box row): a toolbar 46 high round its 34 high buttons, the first at 6 from its top
 const TOOLBAR_PADDING_VERTICAL: f32 = 6.0;
 
-/// The room round a toolbar button's icon, on every side.
-// `toolbar.button` padding: the GNOME black-box rows GN-51 and GN-13 (platform-measure/gnome): a
-// toolbar's image button 34 x 34, flat, its 16 px icon centred in it ((34 - 16) / 2), the first
-// button at the toolbar's padding and the next 6 after it, no room outside the button
-const TOOLBAR_BUTTON_PADDING: f32 = 9.0;
+/// The room round a toolbar button's content, on every side.
+// `toolbar.button` padding: gnome-black-box.md GN-51, GN-13 and the section "Read again from the
+// dumps": a toolbar's image button 34 x 34, flat, its content box 24 x 24 at 5 from each side, the
+// 16 px icon centred in it, the first button at the toolbar's padding and the next 6 after it, no
+// room outside the button
+const TOOLBAR_BUTTON_PADDING: f32 = 5.0;
+
+/// A toolbar button's least width and height.
+// `toolbar.button` least size: gnome-black-box.md GN-51, GN-13: an image button 34 x 34, its
+// content box 24 x 24 with a 16 px icon; a text button in a toolbar is not this part but a push
+// button (`toolbar.text_button_as_push_button`)
+const TOOLBAR_BUTTON_MIN_SIZE: f32 = 34.0;
 
 /// The menu bar's line under its titles.
-// `menu_bar.bar` stroke: the GNOME black-box row GN-48 (platform-measure/gnome): 1 px
+// `menu_bar.bar` stroke: gnome-black-box.md GN-48 (the GNOME black-box row): 1 px
 const MENU_BAR_LINE_WIDTH: f32 = 1.0;
 
 /// A menu bar title's padding above and below its label.
@@ -1221,10 +1265,16 @@ const MENU_BAR_ITEM_GAP: f32 = 0.0;
 const STATUS_BAR_PADDING_HORIZONTAL: f32 = 10.0;
 
 /// The status bar's padding above and below.
-// `status_bar.border.padding.top`, `status_bar.border.padding.bottom`: the GNOME black-box row
-// GN-52 (platform-measure/gnome): a status bar 30 high, its 18 px text line at 6 from its top and
-// 10 from its left
+// `status_bar.border.padding.top`, `status_bar.border.padding.bottom`: gnome-black-box.md GN-52 (the
+// GNOME black-box row) and the section "Read again from the dumps": a status bar 30 high, its
+// 18 px text line at 6 from its top and 10 from its left
 const STATUS_BAR_PADDING_VERTICAL: f32 = 6.0;
+
+/// The space between a status bar's items.
+// `status_bar.item_gap`: gnome-black-box.md GN-76: the status bar's inner box's spacing 4, the
+// gap between its items, light and dark, both directions (spacing 0 gives 0 and 20 gives 20: the
+// stylesheet adds none)
+const STATUS_BAR_ITEM_GAP: f32 = 4.0;
 
 /// The sidebar's padding above.
 // `sidebar.border.padding.top`: platform-facts.md (§2.12): 6 top / 4 bottom, `padding-top:
@@ -2495,7 +2545,7 @@ fn radio(
 /// (0.7.2: `list.disabled_text_color` is `defaults.disabled_text_color` where
 /// unstated); headers in the view's background, of a stated height; the grid
 /// in the default border colour (0.7.2: `list.grid_color` is
-/// `defaults.border.color` where unstated). 0.7.2 states no row height
+/// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
 /// ("sizes to content") and no header separator.
 fn list(
     c: &SchemeColors,
@@ -2553,7 +2603,7 @@ fn list(
             PartProp::MinSize([None, Some(LIST_HEADER_HEIGHT)]),
         ])
         .build();
-    ListWidget::new(
+    let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
         row,
@@ -2563,7 +2613,13 @@ fn list(
         RuleBuilder::new(label(&typography.body, None)).build(),
         RuleBuilder::new(PartStyle::default()).build(),
         c.window_border,
-    )
+    );
+    // `list.grid_shown`: gnome-black-box.md GN-49 (measured; read again from its dumps in core
+    // round 74): a `GtkColumnView` with `show-row-separators` and `show-column-separators` at their
+    // defaults draws no line between its rows and none between its columns (the column's 1 px side
+    // transparent), light and dark, both runs; the lines come only when the two are set
+    list.grid_shown = Some(false);
+    list
 }
 
 /// The parts `builder` sizes across their orientation: `thickness` wide on a
@@ -2991,23 +3047,17 @@ fn menu(
     )
 }
 
-/// The menu bar: the toolbar's background (0.7.2's
-/// `toolbar.background_color`, `defaults.background_color` where unstated),
-/// a line under its titles in the border colour, its titles padded and
-/// edge to edge (the GNOME black-box row GN-48); their looks unstated.
+/// The menu bar: no fill of its own, a line under its titles in the border
+/// colour, its titles padded and edge to edge (the GNOME black-box row
+/// GN-48); their looks unstated.
 fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.background.map(fill))
-        // `menu_bar.bar` padding and stroke: the GNOME black-box row GN-48 (platform-measure/gnome,
-        // a GtkPopoverMenuBar's boxes and render nodes, light and dark): the first title at the
-        // bar's left and top, the titles 26 high, the bar 27 with a 1 px line of the window text
-        // at 15 % (rgba(0,0,6,0.12) over #fafafb, `$border_color`) on its bottom row, below them
-        .base([PartProp::Padding(Edges::new(
-            0.0,
-            0.0,
-            MENU_BAR_LINE_WIDTH,
-            0.0,
-        ))])
+        // `menu_bar.bar` fill, padding and stroke: gnome-black-box.md GN-48 and the section "Read
+        // again from the dumps" (a GtkPopoverMenuBar's boxes and render nodes, light and dark): no
+        // fill of its own; the first title at the bar's left and top, the titles 26 high, the bar
+        // 27 with a 1 px line of the window text at 15 % (rgba(0,0,6,0.12) over #fafafb,
+        // `$border_color`) on its bottom row, below them, the line's room the stroke's own
+        .base([PartProp::Fill(Paint::None), PartProp::Padding(Edges::ZERO)])
         .base(
             roles
                 .window
@@ -3015,8 +3065,8 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
                 .map(|color| bottom_line(MENU_BAR_LINE_WIDTH, color)),
         )
         .build();
-    // `menu_bar.item` padding: GN-48: a title's label (18 high) at 8 from its left and 4 from its
-    // top, the title 8 wider than it on the right and 26 high
+    // `menu_bar.item` padding: gnome-black-box.md GN-48: a title's label (18 high) at 8 from its
+    // left and 4 from its top, the title 8 wider than it on the right and 26 high
     let item = RuleBuilder::new(PartStyle::default())
         .base([PartProp::Padding(Edges::symmetric(
             MENU_BAR_ITEM_PADDING_VERTICAL,
@@ -3032,37 +3082,37 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
     )
 }
 
-/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
-fn bottom_line(width: f32, color: Color) -> PartProp {
-    PartProp::Stroke(Stroke::sides(
-        StrokeSide::default(),
-        StrokeSide::default(),
-        StrokeSide {
-            width,
-            paint: Paint::Solid(color),
-        },
-        StrokeSide::default(),
-        StrokeAlign::Inside,
-    ))
-}
-
 /// The tab bar: the bar and the tabs in the window's background (0.7.2:
 /// `tab.bar_background` and `tab.background_color` are
-/// `defaults.background_color` where unstated), a tab of least sizes,
-/// padded, no outline, selected or not, its hover fill, the selected tab's
-/// own fill (`tab.active_background`); the window's text, which a hovered and
-/// a selected tab keep (`tab.hover_text_color`, `tab.active_text_color`); the
-/// selected tab's indicator in the accent along its bottom.
+/// `defaults.background_color` where unstated), a tab of a least height and
+/// no least width (GTK's tab has none, platform-facts.md §2.11), padded, no
+/// outline, selected or not, its hover fill, the selected tab's own fill
+/// (`tab.active_background`); the window's text, which a hovered and a
+/// selected tab keep (`tab.hover_text_color`, `tab.active_text_color`); the
+/// selected tab's indicator in the accent along its bottom, a hovered or
+/// pressed one's in the window text, translucent; the bar's room at its ends
+/// (GN-80); the overflow's scroll buttons and arrows (GN-77).
 fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
+        // `tab.bar` padding above and below: gnome-black-box.md, "Read again from the dumps"
+        // (GN-46): the tabs from the bar's top to its bottom
+        .base([PartProp::Padding(Edges::symmetric(
+            0.0,
+            TAB_BAR_PADDING_HORIZONTAL,
+        ))])
         .build();
     let tab = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
         .base([
-            PartProp::MinSize([Some(TAB_MIN_WIDTH), Some(TAB_MIN_HEIGHT)]),
-            PartProp::Padding(Edges::symmetric(
-                TAB_PADDING_VERTICAL,
+            // `tab.min_width` unstated: platform-facts.md (§2.11): Adwaita CSS states none;
+            // gnome-black-box.md, "Read again from the dumps" (GN-46): a tab with a 31 px label
+            // 55 wide, its label and padding (0.7.2's 64 had no source)
+            PartProp::MinSize([None, Some(TAB_MIN_HEIGHT)]),
+            PartProp::Padding(Edges::new(
+                TAB_PADDING_TOP,
+                TAB_PADDING_HORIZONTAL,
+                TAB_PADDING_BOTTOM,
                 TAB_PADDING_HORIZONTAL,
             )),
             // `tab.border.color`, `border.line_width`: platform-facts.md (§2.11): Notebook and
@@ -3071,7 +3121,8 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         ])
         // Hovered and pressed, no outline, as at rest: `&:hover, &:active` sets only the
         // background (_notebook.scss:127-129 at libadwaita 1.10.0); the hovered tab's 4px
-        // $border_color line on its page side (:17) is the indicator's place, not an outline.
+        // $border_color line on its page side (:17) is the indicator's place, not an outline
+        // (`tab.indicator` below).
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -3100,6 +3151,17 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
                 PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
             ],
         )
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+            ],
+            [
+                fill(layer_of(c.row_foreground, TAB_HOVER_LINE_ALPHA)),
+                PartProp::MinSize([None, Some(TAB_INDICATOR_WIDTH)]),
+                PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
+            ],
+        )
         .build();
     // `tab.active_text_color`, `hover_text_color`: 0.7.2 adwaita.toml (uncited), each stated for
     // its state (spec §2, `from_state`); pressed the same: a notebook tab's :hover and :active
@@ -3114,7 +3176,7 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
             [TextProp::Color(c.window_foreground)],
         )
         .build();
-    TabWidget::new(
+    let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
@@ -3125,7 +3187,36 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         Some(TAB_ITEM_GAP),
         Some(TAB_INDICATOR_SIDE),
         None,
-    )
+    );
+    // `tab.scroll_button`: gnome-black-box.md GN-77 (a scrollable GtkNotebook of 12 tabs, light and
+    // dark, both directions): 32 wide, the bar's full height; no fill at rest or at the strip's end
+    // (insensitive); hovered a fill over its whole box, square, the window text at 7 %, pressed at
+    // 16 %. Where the two stand (one at each end, `layout`) is not stated: no `TabLayout` says it
+    let hovered = RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED);
+    let pressed = RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED);
+    tabs.scroll_button = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Corners(Corners::NONE),
+            PartProp::MinSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+            PartProp::MaxSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+        ])
+        .rule(hovered, [fill(c.hover_layer)])
+        .rule(pressed, [fill(c.active_layer)])
+        .build();
+    // `tab.scroll_arrow`: gnome-black-box.md GN-77: the window text (#000006 at 0.8 / #ffffff),
+    // unchanged hovered and pressed; at the strip's end under an opacity 0.3
+    tabs.scroll_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Color(c.row_foreground),
+            IconProp::Size(TAB_SCROLL_ARROW_SIZE),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Opacity(TAB_SCROLL_ARROW_DISABLED_OPACITY)],
+        )
+        .build();
+    tabs
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
@@ -3139,8 +3230,8 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
         .base(roles.window.background.map(fill))
         .base(border(roles, TOOLBAR_BORDER_WIDTH))
         // `toolbar.bar` corners unstated: no black-box row gives the bar a radius (the GNOME
-        // black-box row GN-51, platform-measure/gnome, states none); 0.7.2's default radius, 9, had
-        // no source
+        // black-box row GN-51, gnome-black-box.md, states none); 0.7.2's default radius, 9, had no
+        // source
         .base([
             // `toolbar.border.shadow_enabled`: 0.7.2 adwaita.toml (uncited)
             PartProp::Shadows(None),
@@ -3158,6 +3249,7 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
+            PartProp::MinSize([Some(TOOLBAR_BUTTON_MIN_SIZE), Some(TOOLBAR_BUTTON_MIN_SIZE)]),
             PartProp::Margin(Edges::ZERO),
         ])
         .rule(
@@ -3188,7 +3280,7 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
     let button_label = label(&typography.body, None);
     let (selectors, color) =
         rest_color_rules(&button_label, [WidgetState::HOVER, WidgetState::PRESSED]);
-    ToolbarWidget::new(
+    let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
         button,
@@ -3198,12 +3290,19 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
         Some(TOOLBAR_ITEM_GAP),
-    )
+    );
+    // `toolbar.text_button_as_push_button`: gnome-black-box.md GN-51 (light, dark, right to left):
+    // a text button in a toolbar keeps its fill (fg 10 %), 66 x 34 round its label's box 32 x 24
+    // at 17 from its sides and 5 from its top, the push button's padding 5 / 17 and least height
+    // 34 (`button.body`); only the arrow, image and image-text buttons are flattened
+    // (_toolbars.scss:1-8 at libadwaita 1.10.0)
+    toolbar.text_button_as_push_button = Some(true);
+    toolbar
 }
 
 /// The status bar: the window's background (0.7.2:
 /// `status_bar.background_color` is `defaults.background_color` where
-/// unstated) with no line stated, padded.
+/// unstated), stated to draw no line, padded, its items 4 apart (GN-76).
 fn status_bar(
     roles: &ColorRoles,
     typography: &Typography,
@@ -3215,10 +3314,9 @@ fn status_bar(
         .background
         .map(fill)
         .into_iter()
-        // `status_bar.bar` stroke: the GNOME black-box row GN-52 (platform-measure/gnome,
-        // libadwaita 1.10.0): a status bar draws no line or separator, light and dark (the sheet's
-        // `statusbar` render nodes in both schemes hold its text alone); 0.7.2's partial border
-        // inheritance drew 1 px all round
+        // `status_bar.bar` stroke: gnome-black-box.md GN-52 (the GNOME black-box row, libadwaita
+        // 1.10.0): a status bar draws no line or separator, light and dark (the section "Read again
+        // from the dumps"); 0.7.2's partial border inheritance drew 1 px all round
         .chain([
             PartProp::Stroke(Stroke::None),
             PartProp::Padding(physical_edges(
@@ -3229,12 +3327,14 @@ fn status_bar(
     {
         bar.apply(&prop);
     }
-    StatusBarWidget::new(
+    let mut status_bar = StatusBarWidget::new(
         WidgetOrigin::Native,
         bar,
         label(&typography.body, None),
         PartStyle::default(),
-    )
+    );
+    status_bar.item_gap = Some(STATUS_BAR_ITEM_GAP);
+    status_bar
 }
 
 /// The sidebar: its own background in the default border colour and width

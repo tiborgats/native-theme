@@ -242,9 +242,9 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
-    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
+    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -270,7 +270,7 @@ use crate::platform::qt_lighter::{
 use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
+    Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
     rest_color_rules, transition,
 };
 use crate::query::{
@@ -3583,6 +3583,66 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 245]); 2] = [
             (1.7, RowEdge::Bottom, 0.9, 0x3dad_e8ff, 0x1b41_54ff),
         ],
     ),
+];
+
+/// The share of the alternate row's colour in the device row holding a selected alternate row's
+/// edge, in 255ths: the scale, the selected row's cover of that device row, the share. The row's
+/// colour is the selection's fill plus that share of the alternate row's colour less the fill,
+/// rounded to the nearest 8-bit level; at a cover of 1/2 only at the bottom edge, above it at
+/// either edge.
+// `list.selected_edge_fills` under other colours: kde-more.md K1069 (measured, probe Q47, Q29's
+// table with a pure palette, Base #000000, AlternateBase #0000ff, Highlight #ff0000, the edges
+// moved by 1 to 3 px, rows 25 and 37 high, the view focused and not, scales 0.95 to 0.5 by 0.05,
+// each run twice): every such device row is the fill and the alternate row's colour alone, its
+// share the same at every row height, place, focus and edge within 1/255 and set by the scale
+// and the cover only; the shares give K747 to K998's read colours under Breeze's own palettes
+// within 1 per channel. The cells here are the (scale, cover) read with one share; (0.7, 0.5),
+// (0.8, 0.6) and (0.85, 0.55) read two and are left out, as is every cell not read; at a cover of
+// 1/2 only bottom edges were read
+const SELECTED_EDGE_SHARES: [(f32, f32, u8); 43] = [
+    (0.95, 0.6, 9),
+    (0.95, 0.65, 11),
+    (0.95, 0.7, 13),
+    (0.95, 0.75, 14),
+    (0.95, 0.8, 14),
+    (0.95, 0.85, 13),
+    (0.95, 0.9, 10),
+    (0.95, 0.95, 6),
+    (0.9, 0.5, 7),
+    (0.9, 0.6, 11),
+    (0.9, 0.7, 15),
+    (0.9, 0.8, 15),
+    (0.9, 0.9, 11),
+    (0.85, 0.5, 10),
+    (0.85, 0.6, 14),
+    (0.85, 0.7, 17),
+    (0.85, 0.8, 17),
+    (0.85, 0.85, 15),
+    (0.85, 0.95, 6),
+    (0.8, 0.8, 18),
+    (0.75, 0.5, 16),
+    (0.75, 0.75, 21),
+    (0.7, 0.6, 23),
+    (0.7, 0.7, 24),
+    (0.7, 0.8, 21),
+    (0.7, 0.9, 13),
+    (0.65, 0.5, 23),
+    (0.65, 0.55, 25),
+    (0.65, 0.6, 25),
+    (0.65, 0.65, 26),
+    (0.65, 0.8, 22),
+    (0.65, 0.9, 14),
+    (0.65, 0.95, 8),
+    (0.6, 0.6, 28),
+    (0.6, 0.8, 24),
+    (0.55, 0.5, 29),
+    (0.55, 0.55, 31),
+    (0.55, 0.6, 31),
+    (0.55, 0.65, 31),
+    (0.55, 0.75, 28),
+    (0.55, 0.8, 25),
+    (0.55, 0.85, 21),
+    (0.5, 0.5, 32),
 ];
 
 /// The width of a table cell's pen, centred on the cell's edge and cut by
@@ -8656,20 +8716,6 @@ fn quick_line(width: f32, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(width, color, StrokeAlign::Outside))
 }
 
-/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
-fn bottom_line(width: f32, color: Color) -> PartProp {
-    PartProp::Stroke(Stroke::sides(
-        StrokeSide::default(),
-        StrokeSide::default(),
-        StrokeSide {
-            width,
-            paint: Paint::Solid(color),
-        },
-        StrokeSide::default(),
-        StrokeAlign::Inside,
-    ))
-}
-
 /// A text field's keyboard focus ring: the `QFocusFrame`'s band in the focus
 /// ring's colour, [`FOCUS_RING_WIDTH`] wide from [`FIELD_FOCUS_OFFSET`]
 /// outside the field, rounded by [`BUTTON_FOCUS_RADIUS`], shown for a Tab or
@@ -9904,7 +9950,8 @@ fn item_focus<M: Default>(
 
 /// The colours probe Q32 read in the device row holding a selected alternate row's edge
 /// ([`SELECTED_EDGE_FILLS`]), where the view's Base, AlternateBase and selection fills are the ones
-/// it read them under; none under other colours, which no probe read.
+/// it read them under; under other colours the colours of probe Q47's shares
+/// ([`selected_edge_fills_by_share`]).
 fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[SelectedEdgeFill]>> {
     // `list.selected_edge_fills`: kde-more.md K747 (measured, probe Q32): the view's colours the
     // tints were read under, compared with the scheme's, the selection's fill among them
@@ -9915,9 +9962,18 @@ fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[Sele
         c.selection_unfocused_background,
     ]
     .map(|color| u32::from_be_bytes(color.to_srgb8()));
-    let (_, fills) = SELECTED_EDGE_FILLS
+    let Some((_, fills)) = SELECTED_EDGE_FILLS
         .iter()
-        .find(|(palette, _)| *palette == laid)?;
+        .find(|(palette, _)| *palette == laid)
+    else {
+        // `list.selected_edge_fills` under other colours: kde-more.md K1069 (measured, probe Q47):
+        // the selection's fill with the focus and without it, and the alternate row's colour
+        return selected_edge_fills_by_share(
+            roles.selection.background,
+            c.selection_unfocused_background,
+            c.list_alternate_row,
+        );
+    };
     Some(
         fills
             .iter()
@@ -9926,6 +9982,60 @@ fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[Sele
             })
             .collect(),
     )
+}
+
+/// The colour of the device row holding a selected alternate row's edge at each scale and cover
+/// of [`SELECTED_EDGE_SHARES`], from the selection's fill with the view's focus and without it
+/// and the alternate row's colour; `None` where one of the three is not opaque, which no probe
+/// read.
+fn selected_edge_fills_by_share(
+    focused: Color,
+    unfocused: Color,
+    alternate: Color,
+) -> Option<Arc<[SelectedEdgeFill]>> {
+    let [focused, unfocused, alternate] = [focused, unfocused, alternate].map(Color::to_srgb8);
+    if [focused, unfocused, alternate]
+        .iter()
+        .any(|&[.., alpha]| alpha != u8::MAX)
+    {
+        return None;
+    }
+    let mut fills = Vec::with_capacity(SELECTED_EDGE_SHARES.len().saturating_mul(2));
+    for &(scale, cover, share) in &SELECTED_EDGE_SHARES {
+        let focused = edge_tint(focused, alternate, share)?;
+        let unfocused = edge_tint(unfocused, alternate, share)?;
+        let edges: &[RowEdge] = if cover > 0.5 {
+            &[RowEdge::Top, RowEdge::Bottom]
+        } else {
+            &[RowEdge::Bottom]
+        };
+        for &edge in edges {
+            fills.push(SelectedEdgeFill::new(
+                scale, edge, cover, focused, unfocused,
+            ));
+        }
+    }
+    Some(fills.into())
+}
+
+/// `fill` plus `share` 255ths of `alternate` less `fill`, each channel rounded to the nearest
+/// level, a tie up; opaque.
+fn edge_tint(fill: [u8; 4], alternate: [u8; 4], share: u8) -> Option<Color> {
+    let kept = u32::from(u8::MAX.checked_sub(share)?);
+    let channel = |index: usize| -> Option<u8> {
+        let fill = u32::from(*fill.get(index)?);
+        let alternate = u32::from(*alternate.get(index)?);
+        let sum = fill
+            .checked_mul(kept)?
+            .checked_add(alternate.checked_mul(u32::from(share))?)?;
+        u8::try_from(sum.checked_mul(2)?.checked_add(255)?.checked_div(510)?).ok()
+    };
+    Some(Color::from_srgb8(
+        channel(0)?,
+        channel(1)?,
+        channel(2)?,
+        u8::MAX,
+    ))
 }
 
 /// The list or table view: the view's background in the default frame
@@ -13286,6 +13396,11 @@ fn dialog(
     // 64), never stacked
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.button_row_stacks = Some(false);
+    // `dialog.button_row_shares`: kde-more.md K1070 (measured, probe Q47, a `Kirigami.Dialog` with
+    // five sets of standard buttons and with custom footer actions, the window 1200 wide down to
+    // 100, 33 widths, light, 1): each standard button an equal share of the footer less its padding
+    // and gaps, at most its natural width, no least width, 33 of 33 widths for each set
+    dialog.button_row_shares = Some(DialogButtonShares::EqualUpToNatural);
     // `dialog.interaction`: Kirigami's, as the dialog's look is (K269, K377; the datums decision's
     // §12): kde-more.md K377 (measured: no default button, Return and Enter press nothing, Escape
     // rejects), K234 (measured, Kirigami: the first focus on the dialog, the Tab order, Space at
