@@ -1622,12 +1622,40 @@ fn a_hovered_and_a_pressed_tab_take_their_rules() -> TestResult {
 /// a fill for its own state carries the line, not the selected one alone.
 /// adwaita's hovered and pressed unselected tab: its 4 px line in the
 /// window text at 15 % over its hover fill along its bottom; an unselected
-/// tab at rest has none.
+/// tab at rest has none. Under `Contrast::High` the line is the text at
+/// half (#00000666 light, #ffffff80 dark, GN-46's hc dumps).
 #[test]
 fn a_hovered_unselected_tab_carries_its_states_line() -> TestResult {
+    for (ctx, high) in adwaita_contexts() {
+        hovered_line_in(&ctx, high)?;
+    }
+    Ok(())
+}
+
+/// adwaita's contexts the notebook tests run in: light, and light and dark
+/// under `Contrast::High` with the line colour that contrast states.
+fn adwaita_contexts() -> [(ThemeContext, Option<u32>); 3] {
+    let high = |ctx: ThemeContext| ctx.with_contrast(native_theme::Contrast::High);
+    [
+        (ThemeContext::light(), None),
+        (high(ThemeContext::light()), Some(0x0000_0666)),
+        (high(ThemeContext::dark()), Some(0xffff_ff80)),
+    ]
+}
+
+/// The colour `0xRRGGBBAA` as iced draws it.
+fn rgba8(value: u32) -> Color {
+    let [r, g, b, a] = value.to_be_bytes();
+    Color::from_rgba8(r, g, b, f32::from(a) / 255.0)
+}
+
+fn hovered_line_in(ctx: &ThemeContext, high: Option<u32>) -> TestResult {
     use crate::widgets::drop_down::tests::over;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(ctx);
     let line = crate::fill_of(&r.tab.indicator(WidgetState::HOVER), "fill")?.ok_or("no line")?;
+    if let Some(high) = high {
+        assert_eq!(line, rgba8(high), "the text at half");
+    }
     let [_, thick] = r.tab.indicator(WidgetState::HOVER).min_size;
     assert_eq!(thick, Some(4.0), "GN-78's 4 px");
     let (mut window, _) = three(&r, 1)?;
@@ -1668,11 +1696,21 @@ fn a_hovered_unselected_tab_carries_its_states_line() -> TestResult {
 /// line takes no room, the bar as high as its tabs, which stand over the
 /// line's row; it is drawn before them, showing under an unselected tab at
 /// rest, which states no fill, and covered by the selected tab's opaque
-/// indicator.
+/// indicator; under `Contrast::High` the line the text at half. The
+/// selected tab states no fill (GN-46's `notebook__rest`): above its
+/// indicator it shows the bar's ground, as a tab at rest; hovered it takes
+/// the hover fill (`notebook__tab1_hover`).
 #[test]
 fn the_notebooks_line_lies_under_its_tabs() -> TestResult {
+    for (ctx, high) in adwaita_contexts() {
+        notebook_line_in(&ctx, high)?;
+    }
+    Ok(())
+}
+
+fn notebook_line_in(ctx: &ThemeContext, high: Option<u32>) -> TestResult {
     use crate::widgets::drop_down::tests::over;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(ctx);
     assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
     let bar = r.tab.bar(WidgetState::NONE);
     let native_theme::Stroke::Complex(sides) = &bar.stroke else {
@@ -1681,6 +1719,9 @@ fn the_notebooks_line_lies_under_its_tabs() -> TestResult {
     let native_theme::Paint::Solid(line) = sides.bottom.paint else {
         return Err("no line colour".into());
     };
+    if let Some(high) = high {
+        assert_eq!(crate::to_color(line), rgba8(high), "the text at half");
+    }
     let ground = crate::fill_of(&bar, "fill")?.ok_or("no bar fill")?;
     let accent =
         crate::fill_of(&r.tab.indicator(WidgetState::SELECTED), "fill")?.ok_or("no indicator")?;
@@ -1707,6 +1748,27 @@ fn the_notebooks_line_lies_under_its_tabs() -> TestResult {
         near(px(&window, &shot, selected.x + 3.0, foot), accent, 2.0),
         "under the selected tab: {:?}",
         px(&window, &shot, selected.x + 3.0, foot)
+    );
+    assert_eq!(
+        px(&window, &shot, selected.x + 3.0, selected.y + 2.0),
+        px(&window, &shot, rest.x + 3.0, rest.y + 2.0),
+        "the selected tab: no fill"
+    );
+    let hover = crate::fill_of(
+        &r.tab.tab(WidgetState::SELECTED | WidgetState::HOVER),
+        "fill",
+    )?
+    .ok_or("no hover fill")?;
+    let inside = Point::new(selected.x + 3.0, selected.y + 2.0);
+    let hovered = shot_at(&mut window, at(inside));
+    assert!(
+        near(
+            px(&window, &hovered, inside.x, inside.y),
+            over(over(Color::WHITE, ground), hover),
+            2.0
+        ),
+        "the selected tab hovered: {:?}",
+        px(&window, &hovered, inside.x, inside.y)
     );
     Ok(())
 }

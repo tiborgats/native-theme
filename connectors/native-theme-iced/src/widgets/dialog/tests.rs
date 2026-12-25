@@ -34,6 +34,8 @@ enum Msg {
     Number(i32),
     /// The button of a row of roles at this index pressed.
     Role(usize),
+    /// The row the table or the list chose.
+    Row(usize),
 }
 
 /// The application: what its view shows and what it was sent.
@@ -56,6 +58,8 @@ struct App {
     number: i32,
     /// Whether the footer is one Close button, in place of OK and Cancel.
     lone_close: bool,
+    /// The row the table or the list has chosen.
+    row: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -73,6 +77,10 @@ enum Content {
     /// iced_aw's number input of 0 to 100 in [`crate::widgets::number_arrows`].
     #[cfg(feature = "iced_aw")]
     AwNumber,
+    /// A [`crate::widgets::Table`] of two columns over two rows.
+    Table,
+    /// A [`crate::widgets::List`] of three rows.
+    Rows,
 }
 
 impl App {
@@ -91,6 +99,7 @@ impl App {
             log: Vec::new(),
             number: 5,
             lone_close: false,
+            row: None,
         }
     }
 
@@ -101,6 +110,7 @@ impl App {
             Msg::Typed(text) => self.typed.clone_from(text),
             Msg::Number(number) => self.number = *number,
             Msg::Edited(action) => self.area.perform(action.clone()),
+            Msg::Row(row) => self.row = Some(*row),
             Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Role(_) => {}
         }
         self.log.push(message);
@@ -166,6 +176,23 @@ impl App {
                 let input = iced_aw::widget::NumberInput::new(&self.number, 0..=100, Msg::Number)
                     .id("number");
                 crate::widgets::number_arrows(r, input)?
+            }
+            Content::Table => {
+                let columns = ["Name", "Size"]
+                    .map(|title| crate::widgets::Column::titled(r, title))
+                    .into();
+                let rows = (0..2)
+                    .map(|_| vec![text("Cell").into(), text("Cell").into()])
+                    .collect();
+                crate::widgets::Table::new(r, columns, rows, self.row, Msg::Row)?
+                    .id("table")
+                    .into()
+            }
+            Content::Rows => {
+                let rows = ["one", "two", "three"].map(|label| View::from(text(label)));
+                crate::widgets::List::new(r, rows, self.row, Msg::Row)?
+                    .id("rows")
+                    .into()
             }
         })
     }
@@ -243,11 +270,38 @@ impl Stage {
 
     /// `events` in one go, and each message they send to the application.
     fn send(&mut self, events: &[Event]) -> Mapped<()> {
+        self.sent(events).map(|_| ())
+    }
+
+    /// Tab, or Shift+Tab where `back`, as the application takes it: to the
+    /// widgets first, and where none takes the key, iced's `focus_next` or
+    /// `focus_previous` (`keyboard::listen` sees only the keys no widget
+    /// took).
+    fn tab(&mut self, back: bool) -> Mapped<()> {
+        let modifiers = if back {
+            keyboard::Modifiers::SHIFT
+        } else {
+            keyboard::Modifiers::empty()
+        };
+        let key = held_key(keyboard::Key::Named(Named::Tab), None, false, modifiers);
+        let taken = self.sent(&[key])?;
+        if taken.contains(&iced_core::event::Status::Captured) {
+            return Ok(());
+        }
+        if back {
+            self.operate(focusable::focus_previous::<()>())
+        } else {
+            self.operate(focusable::focus_next::<()>())
+        }
+    }
+
+    /// As [`Self::send`], and whether each event was taken.
+    fn sent(&mut self, events: &[Event]) -> Mapped<Vec<iced_core::event::Status>> {
         let mut messages = Vec::new();
         let cache = std::mem::take(&mut self.cache);
         let view = (self.view)(&self.app)?;
         let mut ui = UserInterface::build(view, self.app.size, cache, &mut self.renderer);
-        let (state, _) = ui.update(
+        let (state, statuses) = ui.update(
             events,
             self.cursor,
             &mut self.renderer,
@@ -274,7 +328,7 @@ impl Stage {
         for message in messages {
             self.app.take(message);
         }
-        Ok(())
+        Ok(statuses)
     }
 
     /// The frame `ms` ms in, drawn over white.
@@ -844,6 +898,89 @@ fn tab_stays_on_the_only_control() -> TestResult {
     assert_eq!(stage.focused()?, ids(["alone"]));
     stage.operate(focusable::focus_previous::<()>())?;
     assert_eq!(stage.focused()?, ids(["alone"]));
+    Ok(())
+}
+
+/// `KirigamiDialog`'s doc (K1099, K1102 to K1105), kde-breeze, which states
+/// it and `list.interaction` `QtItemView`: a table standing last in the
+/// content is the stop Shift+Tab from the dialog itself reaches first;
+/// once it holds the focus Tab and Shift+Tab are its own, moving its
+/// current cell, past its last cell and back past its first too, and the
+/// focus never leaves it; Return and the keypad's Enter in it neither
+/// accept nor close the dialog.
+#[test]
+fn a_table_in_a_kirigami_dialog_keeps_tab_and_enter() -> TestResult {
+    let r = kde();
+    assert_eq!(
+        r.dialog.interaction,
+        Some(DialogInteraction::KirigamiDialog)
+    );
+    assert_eq!(
+        r.list.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let mut stage = Stage::settled(App::new(r, Content::Table))?;
+    assert_eq!(stage.focused()?, [], "on the dialog itself");
+    stage.tab(true)?;
+    assert_eq!(
+        stage.focused()?,
+        ids(["table"]),
+        "Shift+Tab from the dialog"
+    );
+    for back in [false, true] {
+        for i in 0..6 {
+            stage.tab(back)?;
+            assert_eq!(stage.focused()?, ids(["table"]), "{back} {i}");
+        }
+    }
+    let rows: Vec<Msg> = stage.log();
+    assert!(
+        rows.len() >= 6 && rows.iter().all(|m| matches!(m, Msg::Row(_))),
+        "the table's own steps: {rows:?}"
+    );
+    for (keypad, modifiers) in [
+        (false, keyboard::Modifiers::empty()),
+        (true, keyboard::Modifiers::empty()),
+    ] {
+        stage.send(&[enter(keypad, modifiers)])?;
+        stage.frame(2000)?;
+        let log = stage.log();
+        assert!(
+            !log.iter()
+                .any(|m| matches!(m, Msg::Ok | Msg::Cancel | Msg::Away)),
+            "{keypad}: {log:?}"
+        );
+        assert!(stage.app.open, "{keypad}");
+        assert_eq!(stage.focused()?, ids(["table"]), "{keypad}");
+    }
+    Ok(())
+}
+
+/// `KirigamiDialog`'s doc (K1100, K1104): a list, which lets Tab out under
+/// `QtItemView`, standing last in the content: Tab from it goes round to
+/// the footer's first button, Shift+Tab to the close button before it, and
+/// back in it the current row is the one it kept (Down then chooses the
+/// row after it).
+#[test]
+fn a_list_in_a_kirigami_dialog_lets_tab_out_and_keeps_its_row() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Rows))?;
+    stage.tab(true)?;
+    assert_eq!(stage.focused()?, ids(["rows"]), "Shift+Tab from the dialog");
+    stage.key(Named::ArrowDown)?;
+    stage.frame(2000)?;
+    assert_eq!(stage.app.row, Some(1), "Down from the first row");
+    stage.tab(false)?;
+    assert_eq!(stage.focused()?, ids(["ok"]), "Tab round to the footer");
+    stage.tab(true)?;
+    assert_eq!(stage.focused()?, ids(["rows"]), "Shift+Tab back");
+    stage.tab(true)?;
+    assert_eq!(stage.focused()?, ids(["unnamed"]), "the close button");
+    stage.tab(false)?;
+    assert_eq!(stage.focused()?, ids(["rows"]), "Tab back");
+    stage.frame(3000)?;
+    stage.key(Named::ArrowDown)?;
+    stage.frame(4000)?;
+    assert_eq!(stage.app.row, Some(2), "the row kept");
     Ok(())
 }
 
