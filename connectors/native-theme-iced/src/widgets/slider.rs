@@ -300,13 +300,16 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// A slider of the theme's look over a range of `T`, which Tab focuses.
 /// Where the theme states `slider.interaction` `QSlider` (kde-breeze,
 /// K918 to K921) a press of any button focuses it too, the arrows move it
-/// by `step` (Left raising it from right to left, along either
-/// orientation), Page Up and Page Down by `shift_step`, Home and End to
+/// by the single step (Left raising it from right to left, along either
+/// orientation), Page Up and Page Down by the page step, Home and End to
 /// the range's ends; a left press on the groove moves it one page step
 /// towards the pointer, one on the handle holds the handle where it was
 /// taken, a middle press puts the handle under the pointer and holds it,
-/// and a notch of the wheel over it moves it three steps, a page step with
-/// Ctrl or Shift. Elsewhere it is iced's own slider: a left press puts the
+/// and a notch of the wheel over it moves it three single steps, a page
+/// step with Ctrl or Shift, a part of a notch its part of those single
+/// steps, the whole ones moved. The steps are
+/// [`Slider::single_step`]'s and [`Slider::page_step`]'s, Qt's 1 and 10
+/// where unset. Elsewhere it is iced's own slider: a left press puts the
 /// value at the pointer and holds it, Up and Down with the pointer over it
 /// and the wheel with Ctrl move it a step (`shift_step` with Shift), and it
 /// takes no other key.
@@ -323,6 +326,9 @@ pub struct Slider<'a, T, Message> {
     step: Option<f64>,
     /// The step of Page Up and Page Down; the step where unset.
     shift_step: Option<f64>,
+    /// Under `QSlider`, the single step and the page step the application
+    /// set ([`Slider::single_step`], [`Slider::page_step`]).
+    qt_steps: [Option<f64>; 2],
     vertical: bool,
     enabled: bool,
     backdrop: Option<Color>,
@@ -371,6 +377,7 @@ where
             on_release: None,
             step,
             shift_step: None,
+            qt_steps: [None; 2],
             vertical: false,
             enabled: true,
             backdrop: None,
@@ -400,6 +407,38 @@ where
     pub fn shift_step(mut self, step: impl Into<T>) -> Self {
         self.shift_step = Some(step.into().into());
         self
+    }
+
+    /// The single step where the theme states `slider.interaction`
+    /// `QSlider`: the arrows' and a wheel line's, Qt's `singleStep`; 1 where
+    /// unset, Qt's default. Elsewhere [`Self::step`] is the step.
+    #[must_use]
+    pub fn single_step(mut self, step: impl Into<T>) -> Self {
+        let [single, _] = &mut self.qt_steps;
+        *single = Some(step.into().into());
+        self
+    }
+
+    /// The page step where the theme states `slider.interaction`
+    /// `QSlider`: Page Up's and Page Down's, a press on the groove's and a
+    /// wheel notch's with Ctrl or Shift, Qt's `pageStep`; 10 where unset,
+    /// Qt's default. Elsewhere [`Self::shift_step`] is the step with Shift.
+    #[must_use]
+    pub fn page_step(mut self, step: impl Into<T>) -> Self {
+        let [_, page] = &mut self.qt_steps;
+        *page = Some(step.into().into());
+        self
+    }
+
+    /// The single step and the page step under `QSlider`: the
+    /// application's, else Qt's defaults ([`QT_STEPS`]).
+    fn qt_steps(&self) -> (f64, f64) {
+        let [single, page] = self.qt_steps;
+        let [single_default, page_default] = QT_STEPS;
+        (
+            single.unwrap_or(single_default),
+            page.unwrap_or(page_default),
+        )
     }
 
     /// The message sent when a drag ends.
@@ -685,13 +724,12 @@ where
             }
             key => key,
         };
-        let step = || self.step;
-        let page = || self.shift_step.or(self.step);
+        let (step, page) = self.qt_steps();
         let moved = match key {
-            keyboard::Key::Named(Named::ArrowRight | Named::ArrowUp) => value + step()?,
-            keyboard::Key::Named(Named::ArrowLeft | Named::ArrowDown) => value - step()?,
-            keyboard::Key::Named(Named::PageUp) => value + page()?,
-            keyboard::Key::Named(Named::PageDown) => value - page()?,
+            keyboard::Key::Named(Named::ArrowRight | Named::ArrowUp) => value + step,
+            keyboard::Key::Named(Named::ArrowLeft | Named::ArrowDown) => value - step,
+            keyboard::Key::Named(Named::PageUp) => value + page,
+            keyboard::Key::Named(Named::PageDown) => value - page,
             keyboard::Key::Named(Named::Home) => start,
             keyboard::Key::Named(Named::End) => end,
             _ => return None,
@@ -753,7 +791,9 @@ where
     /// towards the pointer, a middle press puts the handle under the pointer
     /// and holds it; the wheel over the slider, focused or not, moves it
     /// [`WHEEL_LINES`] single steps a notch, one page step with Ctrl or
-    /// Shift, the parts of a notch adding up; with the focus the keys of
+    /// Shift, counted in single steps whose parts add up (K919: with Ctrl
+    /// an angle of 60, half a notch, moves 5 of a page of 10, one of 15
+    /// moves 1); with the focus the keys of
     /// [`Self::keyed`]. The groove's repeat while the press is held is not
     /// measured on an idle machine, so the groove moves once.
     fn qt_update(
@@ -779,7 +819,8 @@ where
                         if on_handle {
                             state.dragging = true;
                             state.grab = at.map(|at| geometry.along(point) - at);
-                        } else if let (Some(at), Some(page)) = (at, self.shift_step.or(self.step)) {
+                        } else if let Some(at) = at {
+                            let (_, page) = self.qt_steps();
                             let toward = if geometry.along(point) > at {
                                 page
                             } else {
@@ -837,19 +878,22 @@ where
                 delta: mouse::ScrollDelta::Lines { y, .. },
             }) if cursor.is_over(geometry.bounds) => {
                 let pages = state.modifiers.control() || state.modifiers.shift();
+                let (step, page) = self.qt_steps();
                 let (sum, were_pages) = state.wheel;
                 let sum = if were_pages == pages { sum } else { 0.0 };
-                let sum = sum + if pages { *y } else { *y * WHEEL_LINES };
-                let whole = sum.trunc();
-                state.wheel = (sum - whole, pages);
-                let step = if pages {
-                    self.shift_step.or(self.step)
+                let per_notch = if pages {
+                    (page / step) as f32
                 } else {
-                    self.step
+                    WHEEL_LINES
                 };
-                if let Some(step) = step
-                    && whole != 0.0
-                {
+                let sum = sum + *y * per_notch;
+                let (whole, rest) = if sum.is_finite() {
+                    (sum.trunc(), sum - sum.trunc())
+                } else {
+                    (0.0, 0.0)
+                };
+                state.wheel = (rest, pages);
+                if whole != 0.0 {
                     let value: f64 = self.value.into();
                     let moved = value + f64::from(whole) * step;
                     if moved.is_finite() {
@@ -948,6 +992,11 @@ where
 /// the system's wheel lines, three (kde-more.md K919).
 const WHEEL_LINES: f32 = 3.0;
 
+/// Qt's defaults of a slider's single step and page step, 1 and 10 (Qt 6
+/// documentation, `QAbstractSlider`'s `singleStep` and `pageStep`
+/// properties; datums decision §15), in which K918 to K921 were measured.
+const QT_STEPS: [f64; 2] = [1.0, 10.0];
+
 impl<T, Message, Renderer> Widget<Message, Theme, Renderer> for Slider<'_, T, Message>
 where
     T: Copy + Into<f64> + FromPrimitive,
@@ -1007,7 +1056,10 @@ where
         _renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        // iced 0.14's own slider takes no focus (iced_widget 0.14.2
+        // `src/slider.rs` reports no focusable).
         if self.enabled
+            && self.look().is_some_and(|look| look.qt)
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);

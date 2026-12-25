@@ -361,16 +361,19 @@ fn ring_round_the_box_alone_where_the_indicator_states_focus() -> TestResult {
 }
 
 /// Where `checkbox.indicator` states no focus the global ring goes round
-/// the whole control, past the label's end.
+/// the whole control, past the label's end. The presets that state so
+/// state no `button.interaction`, under which the box takes no focus, as
+/// iced's: the theme here states Qt's.
 #[test]
 fn ring_round_the_row_otherwise() -> TestResult {
-    let Some(r) = Preset::ALL.iter().find_map(|&preset| {
+    let Some(mut r) = Preset::ALL.iter().find_map(|&preset| {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         let look = toggle_look(&r, Control::Checkbox).ok()?;
         (!look.ring_on_indicator && look.rings.1.is_some()).then_some(r)
     }) else {
         return Err("a preset rings a check box's row".into());
     };
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
     let look = toggle_look(&r, Control::Checkbox)?;
     let ring = look.rings.1.ok_or("no ring")?;
     let mut window = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
@@ -658,7 +661,8 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
 /// box, the radio button and the switch answer as iced's own `checkbox`,
 /// `radio` and `toggler` (iced_widget 0.14.2: each toggles at a left
 /// press): a left press toggles, its release does nothing, the press gives
-/// no focus, and focused they take no Space, Select or Enter.
+/// no focus, they are no Tab stops and take no focus, and they take no
+/// Space, Select or Enter.
 #[test]
 fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -675,9 +679,11 @@ fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
         let at = mouse::Cursor::Available(b.center());
         assert_eq!(window.event(press.clone(), at).published, 1, "{what}");
         assert_eq!(window.event(release.clone(), at).published, 0, "{what}");
-        assert_ne!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        assert_eq!(window.focused(), None, "{what}");
+        window.operate_chained(focusable::focus_next());
+        assert_eq!(window.focused(), None, "{what}: Tab passes it");
         window.focus(ID);
-        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        assert_eq!(window.focused(), None, "{what}: it takes no focus");
         for key in keys {
             assert_eq!(tap(&mut window, key), 0, "{what}: {key:?}");
         }
@@ -686,6 +692,8 @@ fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
     let at = mouse::Cursor::Available(bounds(&window).ok_or("no switch")?.center());
     assert_eq!(window.event(press, at).published, 1, "the switch");
     assert_eq!(window.event(release, at).published, 0, "the switch");
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), None, "the switch: Tab passes it");
     for key in keys {
         assert_eq!(tap(&mut window, key), 0, "the switch pressed: {key:?}");
     }

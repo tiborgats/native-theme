@@ -68,7 +68,12 @@ fn tools_look(r: &ResolvedTheme) -> Mapped<Option<ToolsLook>> {
 /// covers; with neither, no block and the line on row 0. Above scale 1 the
 /// line covers the device rows of K721's rule R (at 2, rows 2F − 1 and 2F)
 /// and the block the device rows to 2F + 1. Below scale 1, which K950 did
-/// not measure, the line is on the logical row F as iced places a quad.
+/// not measure, the line is on the logical row F as iced places a quad;
+/// bars of heights not whole, and the block's end at a scale above 1 not
+/// whole, K950 did not measure either: the block ends at the logical row
+/// F + 1 and the line starts at F, as iced places a quad. A bar laid out 0
+/// high is hidden, and none (K950: a hidden menu bar leaves the tool bar
+/// alone).
 /// The bars draw no line of their own there: kde-breeze's `toolbar.bar`
 /// and `menu_bar.bar` state none. Where the theme states no placement the
 /// window is the column of its parts alone, as iced's.
@@ -141,7 +146,13 @@ where
             Some((menu, tools)) if self.has_menu_bar => (Some(*menu), tools),
             _ => (None, &heights[..]),
         };
-        let tools = (!tools.is_empty()).then(|| tools.iter().sum());
+        // A bar laid out 0 high is hidden, which K950 counts as none.
+        let shown = |height: &&f32| **height > 0.0;
+        let menu = menu.filter(|height| shown(&height));
+        let tools = tools
+            .iter()
+            .any(|height| shown(&height))
+            .then(|| tools.iter().sum());
         placement.foot_row(menu, tools)
     }
 }

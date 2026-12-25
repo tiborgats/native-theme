@@ -695,7 +695,10 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        // Under no `button.interaction` its segments, iced's buttons, take
+        // no focus (iced_widget 0.14.2 `src/button.rs` reports none).
         if self.enabled
+            && self.look.qt
             && let Some(state) = state_mut::<State>(tree)
         {
             for (i, (focus, segment)) in state.focus.iter_mut().zip(layout.children()).enumerate() {

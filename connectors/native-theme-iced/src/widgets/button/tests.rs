@@ -857,9 +857,9 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// Where the theme states no `button.interaction` (adwaita), a button
 /// answers as iced's own `button` (iced_widget 0.14.2 `src/button.rs`,
 /// `update`): a left press and its release over it click it once, the
-/// press giving no focus; a focused button takes no Space, Enter or
-/// Select; and the expander's header, which iced lacks, toggles at a left
-/// press alone and takes no key.
+/// press giving no focus; it is no Tab stop, takes no focus and no Space,
+/// Enter or Select; and the expander's header, which iced lacks, toggles
+/// at a left press alone and takes no key.
 #[test]
 fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -872,7 +872,11 @@ fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
     assert_eq!(window.event(press(mouse::Button::Left), at).published, 0);
     assert_ne!(window.focused(), Some(widget::Id::new(ID)), "a press");
     assert_eq!(window.event(release(mouse::Button::Left), at).published, 1);
+    // iced's `button` is no Tab stop (`operate` reports no focusable).
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), None, "Tab passes it");
     window.focus(ID);
+    assert_eq!(window.focused(), None, "it takes no focus");
     for key in [key::Named::Space, key::Named::Enter, key::Named::Select] {
         let pressed = window.event(key_press(key, false), none);
         let released = window.event(key_release(key), none);

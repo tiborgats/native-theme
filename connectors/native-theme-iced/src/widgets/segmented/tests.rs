@@ -385,8 +385,9 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
 /// Where the theme states no `button.interaction` (adwaita), the control,
 /// which iced lacks, keeps a press choosing a segment and binds no key
 /// (`native_theme`'s `ButtonWidget::interaction`): a left press chooses at
-/// the press and gives no focus, its release does nothing, and a segment
-/// Tab focused takes no Space, Select or Enter.
+/// the press and gives no focus, its release does nothing, its segments
+/// are no Tab stops and take no focus, as iced's buttons, and none takes
+/// Space, Select or Enter.
 #[test]
 fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -400,8 +401,10 @@ fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     assert_ne!(window.focused(), Some(widget::Id::new(ID)), "no focus");
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
     assert_eq!(send_told(&mut window, release, at).1, 0, "the release");
+    window.operate_chained(focusable::focus_next::<()>());
+    assert_eq!(window.focused(), None, "no Tab stop");
     window.focus(ID);
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(window.focused(), None, "no focus");
     for named in [key::Named::Space, key::Named::Select, key::Named::Enter] {
         let pressed = key_event(keyboard::Key::Named(named), None, false);
         let (captured, told) = send_told(&mut window, pressed, mouse::Cursor::Unavailable);

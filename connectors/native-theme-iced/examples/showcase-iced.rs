@@ -20068,11 +20068,11 @@ fn themed_slider<'a>(
     use native_theme_iced::widgets::Slider;
     let ours = Slider::new(next, 0.0..=100.0, value, on_change).map(|ours| {
         let ours = match spec.step {
-            Some(step) => ours.step(step),
+            Some(step) => ours.step(step).single_step(step),
             None => ours,
         };
         let ours = match spec.page {
-            Some(page) => ours.shift_step(page),
+            Some(page) => ours.shift_step(page).page_step(page),
             None => ours,
         };
         let ours = match spec.marks {

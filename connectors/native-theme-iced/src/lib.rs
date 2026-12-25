@@ -499,7 +499,10 @@ where
         _renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
+        // iced 0.14's own `toggler` takes no focus (iced_widget 0.14.2
+        // `src/toggler.rs` reports no focusable).
         if self.on_toggle.is_some()
+            && self.slide.qt
             && let Some(state) = widgets::state_mut::<SwitchState>(tree)
         {
             operation.focusable(None, layout.bounds(), &mut state.focus);

@@ -859,14 +859,18 @@ fn breeze_s_measured_rows_vertical() -> TestResult {
     breeze_s_measured_rows(Orientation::Vertical)
 }
 
-/// The focused slider moves by the step on the arrows, by `shift_step` on
-/// Page Up and Page Down and to its ends on Home and End, a repeat as a
-/// press, held to the range; unfocused, it takes no key.
+/// Under `QSlider` the focused slider moves by the single step on the
+/// arrows, by the page step on Page Up and Page Down and to its ends on
+/// Home and End, a repeat as a press, held to the range; unfocused, it
+/// takes no key. iced's `step` and `shift_step` do not set them; unset,
+/// they are Qt's 1 and 10.
 #[test]
 fn keys_move_by_step_page_and_ends() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
-    let ours = slider(&r, 5.0, &seen)?.step(1.0_f32).shift_step(3.0_f32);
+    let ours = (slider(&r, 5.0, &seen)?.step(2.0_f32).shift_step(4.0_f32))
+        .single_step(1.0_f32)
+        .page_step(3.0_f32);
     let mut window = Window::new(framed(ours), WIDE)?;
     let none = mouse::Cursor::Unavailable;
     let unfocused = window.event(key_event(key::Named::ArrowRight, false), none);
@@ -887,6 +891,17 @@ fn keys_move_by_step_page_and_ends() -> TestResult {
     ] {
         let _ = window.event(key_event(named, repeat), none);
         assert_eq!(seen.get(), want, "{named:?}");
+    }
+    let ours = slider(&r, 5.0, &seen)?.step(2.0_f32).shift_step(4.0_f32);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    window.operate_chained(focusable::focus_next());
+    for (named, want) in [
+        (key::Named::ArrowRight, 6.0),
+        (key::Named::PageDown, 0.0),
+        (key::Named::PageUp, 10.0),
+    ] {
+        let _ = window.event(key_event(named, false), none);
+        assert_eq!(seen.get(), want, "Qt's steps: {named:?}");
     }
     Ok(())
 }
@@ -923,7 +938,7 @@ fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
         Some(native_theme::SliderInteraction::QSlider)
     );
     let seen = Rc::new(Cell::new(5.0));
-    let ours = slider(&r, 5.0, &seen)?.on_release(()).shift_step(2.0_f32);
+    let ours = slider(&r, 5.0, &seen)?.on_release(()).page_step(2.0_f32);
     let mut window = Window::new(framed(ours), WIDE)?;
     let b = bounds(&window).ok_or("no slider")?;
     let at = |x: f32| mouse::Cursor::Available(Point::new(b.x + x, b.center_y()));
@@ -971,12 +986,13 @@ fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
 
 /// Under `QSlider` (K919) the wheel over the slider moves it without the
 /// focus and gives none: a notch up three single steps, a notch down three
-/// back, with Ctrl or Shift one page step; parts of a notch add up.
+/// back, with Ctrl or Shift one page step; parts of a notch add up in
+/// single steps, with Ctrl or Shift too.
 #[test]
 fn the_wheel_moves_three_steps_a_notch() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
-    let ours = slider(&r, 1.0, &seen)?.shift_step(2.0_f32);
+    let ours = slider(&r, 1.0, &seen)?.page_step(2.0_f32);
     let mut window = Window::new(framed(ours), WIDE)?;
     let b = bounds(&window).ok_or("no slider")?;
     let over = mouse::Cursor::Available(b.center());
@@ -1002,12 +1018,28 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
         assert_eq!(seen.get(), 6.0, "{held:?}: a page step");
         let _ = window.event(wheel(-1.0), over);
         assert_eq!(seen.get(), 4.0, "{held:?}: a page step back");
+        let _ = window.event(wheel(0.25), over);
+        assert_eq!(seen.get(), 4.0, "{held:?}: a quarter notch, half a step");
+        let _ = window.event(wheel(0.25), over);
+        assert_eq!(seen.get(), 5.0, "{held:?}: the other quarter, one step");
+        let _ = window.event(wheel(-0.5), over);
+        assert_eq!(seen.get(), 4.0, "{held:?}: half a notch back, one step");
     }
     let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
     let _ = window.event(modifiers(keyboard::Modifiers::empty()), away);
     let elsewhere = window.event(wheel(1.0), away);
     assert!(!elsewhere.captured);
     assert_eq!(seen.get(), 4.0);
+
+    // K919 with Qt's page of 10: with Ctrl an angle of 60 moves 5, one of
+    // 15 moves 1, a quarter step left over.
+    let ours = slider(&r, 1.0, &seen)?;
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let _ = window.event(modifiers(keyboard::Modifiers::CTRL), over);
+    let _ = window.event(wheel(60.0 / 120.0), over);
+    assert_eq!(seen.get(), 6.0, "an angle of 60");
+    let _ = window.event(wheel(15.0 / 120.0), over);
+    assert_eq!(seen.get(), 7.0, "an angle of 15");
     Ok(())
 }
 
@@ -1016,9 +1048,9 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
 /// puts the value at the pointer and holds it, giving no focus, a drag
 /// follows and the release sends `on_release`; with Ctrl held a press
 /// changes nothing (iced's sets a default value); the wheel moves it a step
-/// only with Ctrl held, and Up and Down only with the pointer over it, not
-/// with the focus; Right, Page Up, Home and End move nothing; a middle press
-/// nothing.
+/// only with Ctrl held, and Up and Down only with the pointer over it; it
+/// is no Tab stop and takes no focus; Right, Page Up, Home and End move
+/// nothing; a middle press nothing.
 #[test]
 fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
     use mouse::Button::{Left, Middle};
@@ -1069,8 +1101,11 @@ fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
     assert_eq!(seen.get(), 8.0, "Down over it");
     let _ = window.event(key_event(key::Named::ArrowUp, false), at(3.0));
     assert_eq!(seen.get(), 9.0, "Up over it");
+    // iced's slider is no Tab stop (iced_widget 0.14.2 `src/slider.rs`).
     window.operate_chained(focusable::focus_next());
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(window.focused(), None, "Tab passes it");
+    window.operate_chained(focusable::focus(widget::Id::new(ID)));
+    assert_eq!(window.focused(), None, "it takes no focus");
     let away = mouse::Cursor::Unavailable;
     for named in [
         key::Named::ArrowUp,
@@ -1080,7 +1115,7 @@ fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
         key::Named::End,
     ] {
         let sent = window.event(key_event(named, false), away);
-        assert_eq!(sent.published, 0, "{named:?} with the focus");
+        assert_eq!(sent.published, 0, "{named:?}");
     }
     let middle = window.event(button(Middle, true), at(3.0));
     assert_eq!(middle.published, 0, "a middle press");

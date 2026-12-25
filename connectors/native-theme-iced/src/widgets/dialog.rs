@@ -38,7 +38,7 @@ mod inside;
 #[cfg(test)]
 mod tests;
 
-use focus::{Covered, Ends, Held, Owed};
+use focus::{Covered, Ends, Held, Owed, Reopen};
 use footer::Footer;
 use inside::{Measured, Within};
 
@@ -99,8 +99,9 @@ impl DialogLook {
 
     /// Whether Enter presses no button, Tab goes from the footer's buttons
     /// to the close button and then the content, a release outside the
-    /// panel dismisses it and a dialog opened again starts on its first Tab
-    /// stop: Kirigami's `Dialog` (K189, K234, K377).
+    /// panel dismisses it and a dialog opened again gives the focus back to
+    /// the control that had it as it closed: Kirigami's `Dialog` (K189,
+    /// K234, K377, K939).
     fn is_kirigami(&self) -> bool {
         self.rule == Some(DialogInteraction::KirigamiDialog)
     }
@@ -363,11 +364,19 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   with the focus moves it along the Tab order, going round: Right and
 ///   Down to the next control, Left and Up to the one before, Left and
 ///   Right swapped from right to left; a field keeps its arrows (K959).
-/// * `KirigamiDialog` (kde-breeze; K189, K234, K377): the dialog opens
-///   with the focus on none of its controls, and opened again on the
-///   first one Tab meets. Tab stays in the dialog: the buttons, the close
-///   button, the content and round again. Enter presses no button, also
-///   not the one the focus is on; a field takes it as its own. Escape and
+/// * `KirigamiDialog` (kde-breeze; K189, K234, K377, K939, K940): the
+///   dialog opens with the focus on none of its controls. Opened again, it
+///   gives the focus back to the control that had it as it closed, the
+///   close button and the content's controls too; where that was a footer
+///   button, to the footer's first accepting one (the default button or
+///   one of [`native_theme::DialogButtonRole::Accept`]), and where the
+///   footer has none, as one Close button, to the footer itself, which
+///   draws no ring and from which Tab goes on to the footer's first
+///   button; where none had the focus, to none. A dialog of another id
+///   ([`Self::id`]) opens as for the first time. Tab stays in the dialog:
+///   the buttons, the close button, the content and round again. Return
+///   and the keypad's Enter, Ctrl with either too, press no button, also
+///   not the one the focus is on; a field takes them as its own. Escape and
 ///   a press and release outside the panel send [`Self::on_dismiss`]'s
 ///   message, and the control that had the focus gets it back when the
 ///   dialog is gone. Left and Right on a footer's button with the focus
@@ -545,7 +554,8 @@ where
                 ButtonKind::Plain
             };
             let label = TextLine::new(r, &label_style, button.label.clone());
-            let mut made = Button::new(r, kind, label)?.on_press_maybe(Some(on_press(index)));
+            let mut made = (Button::new(r, kind, label)?.on_press_maybe(Some(on_press(index))))
+                .accepting(button.role == DialogButtonRole::Accept);
             if let Some(icon) = &button.icon {
                 made = made.icon(icon.clone());
             }
@@ -678,8 +688,9 @@ struct State {
     is_another: bool,
     /// The open dialog's control that had the focus at the last layout.
     held: Option<Held>,
-    /// Whether this dialog was open and closed since it came.
-    was_shown: bool,
+    /// Under Kirigami's rule, where this dialog puts the focus as it opens
+    /// again: as it was at its last close since it came (K939).
+    reopen: Option<Reopen>,
     /// Whether the last press was outside the panel.
     pressed_outside: bool,
     /// Whether the dialog has given its answer to this view.
@@ -1175,32 +1186,49 @@ where
         if self.open {
             let is_another = std::mem::take(&mut state.is_another);
             if is_another {
-                state.was_shown = false;
+                state.reopen = None;
             }
             let opens = is_another || !was_open;
             let before = state.held.take();
             let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
             state.held = Held::of(&stops);
+            let reopen = if self.look.is_kirigami() && opens {
+                state.reopen.take()
+            } else {
+                None
+            };
             // An application's operation comes after this, so that the focus
             // it sets as the dialog opens stays.
             let first = if self.look.is_qdialog() {
                 focus::first(&stops)
-            } else if self.look.is_kirigami() && opens && state.was_shown {
-                focus::start(&stops)
+            } else if let Some(Reopen::Control(owed)) = &reopen {
+                owed.place(&stops)
             } else {
                 None
             };
-            if first.is_some()
+            let to_footer = reopen == Some(Reopen::Footer);
+            if (first.is_some() || to_footer)
                 && state.held.is_none()
                 && (opens || before.is_some_and(|held| held.is_gone(&stops)))
             {
-                focus::focus(first, |op| visit_in(order, parts, trees, at, renderer, op));
+                if to_footer {
+                    focus::focus_footer(|op| visit_in(order, parts, trees, at, renderer, op));
+                } else {
+                    focus::focus(first, |op| visit_in(order, parts, trees, at, renderer, op));
+                }
                 let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
                 state.held = Held::of(&stops);
             }
         } else if was_open {
             state.held = None;
-            state.was_shown = true;
+            if self.look.is_kirigami() {
+                let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
+                let footer = focus::stops(|op| {
+                    visit_in([FOOTER], parts, trees, at, renderer, op);
+                })
+                .len();
+                state.reopen = Reopen::of(&stops, footer);
+            }
             focus::focus(None, |op| visit_in(order, parts, trees, at, renderer, op));
         }
         layout::Node::with_children(size, vec![base_node, panel])
@@ -1346,11 +1374,11 @@ where
             shell.request_redraw();
             return;
         }
-        // Under Kirigami's rule Enter presses no button the focus is on
-        // (K234, K377).
+        // Under Kirigami's rule Return and the keypad's Enter, Ctrl with
+        // either too, press no button the focus is on (K234, K377, K940).
         if let Some((_, modifiers)) = enter
             && self.look.is_kirigami()
-            && modifiers.is_empty()
+            && (modifiers.is_empty() || modifiers == keyboard::Modifiers::CTRL)
             && focus::is_button_held(&focus::stops(|op| {
                 visit_in(order, parts, trees, panel, renderer, op);
             }))

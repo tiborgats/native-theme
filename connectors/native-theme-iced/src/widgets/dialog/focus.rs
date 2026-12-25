@@ -10,6 +10,7 @@ use iced_core::widget::operation::{Focusable, Operation, Scrollable, TextInput};
 use iced_core::{Rectangle, Vector};
 use iced_widget::text_input::cursor;
 
+use super::footer::FooterFocus;
 use crate::widgets::button::PushButton;
 use crate::widgets::text_field::CaretPlace;
 
@@ -22,6 +23,45 @@ pub(super) struct Stop {
     caret: Option<cursor::State>,
     /// Whether it accepts, where it is a push button.
     button: Option<bool>,
+    /// Whether it accepts the dialog: the default button or one of the
+    /// accepting role.
+    accepting: bool,
+}
+
+/// Where a Kirigami dialog opened again puts the focus (kde-more.md K939).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Reopen {
+    /// On the control that had it as the dialog closed.
+    Control(Owed),
+    /// On the footer itself.
+    Footer,
+}
+
+impl Reopen {
+    /// Where the focus of `stops`, the dialog's controls in Tab order as it
+    /// closes, the first `footer` of them the footer's, goes as it opens
+    /// again: back to the control that has it, but where that is the
+    /// footer's, a button or the footer itself, to its first accepting
+    /// button, or where it has none (one Close button, K939), to the footer
+    /// itself. None where no control has it.
+    pub(super) fn of(stops: &[Stop], footer: usize) -> Option<Self> {
+        let at = stops.iter().position(|stop| stop.focused)?;
+        let at = if at < footer {
+            let accepting = stops.iter().take(footer).position(|stop| stop.accepting);
+            match accepting {
+                Some(at) => at,
+                None => return Some(Self::Footer),
+            }
+        } else {
+            at
+        };
+        let stop = stops.get(at)?;
+        Some(Self::Control(Owed {
+            id: stop.id.clone(),
+            at,
+            is_named: false,
+        }))
+    }
 }
 
 /// The controls `run` takes an operation to.
@@ -42,10 +82,10 @@ pub(super) fn first(stops: &[Stop]) -> Option<Place> {
     Some(Place { at, caret: None })
 }
 
-/// The first of `stops`, where a Kirigami dialog opened again starts
-/// (kde-more.md K234); none where it has no control.
-pub(super) fn start(stops: &[Stop]) -> Option<Place> {
-    (!stops.is_empty()).then_some(Place { at: 0, caret: None })
+/// Gives the focus to the footer itself of the controls `run` takes an
+/// operation to, and takes it from the others.
+pub(super) fn focus_footer(run: impl FnOnce(&mut dyn Operation)) {
+    run(&mut FocusFooter { given: false });
 }
 
 /// Whether the one of `stops` that holds the focus is a push button.
@@ -244,8 +284,9 @@ impl Ends {
 #[derive(Default)]
 struct Stops {
     met: Vec<Stop>,
-    /// What the push button said that comes next ([`PushButton`]).
-    button: Option<bool>,
+    /// What the push button said that comes next ([`PushButton`]): whether
+    /// it is the default one and whether it accepts.
+    button: Option<(bool, bool)>,
 }
 
 impl Operation for Stops {
@@ -254,17 +295,19 @@ impl Operation for Stops {
     }
 
     fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        let button = self.button.take();
         self.met.push(Stop {
             id: id.cloned(),
             focused: state.is_focused(),
             caret: None,
-            button: self.button.take(),
+            button: button.map(|(accepts, _)| accepts),
+            accepting: button.is_some_and(|(_, accepting)| accepting),
         });
     }
 
     fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
         if let Some(button) = state.downcast_ref::<PushButton>() {
-            self.button = Some(button.accepts);
+            self.button = (button.focusable).then_some((button.accepts, button.accepting));
         }
         if let Some(place) = state.downcast_ref::<CaretPlace>()
             && let Some(stop) = self.met.last_mut()
@@ -302,6 +345,32 @@ impl Operation for FocusAt {
             && self.met.checked_sub(1) == Some(to.at)
         {
             place.set = to.caret;
+        }
+        meet_no_ends(state);
+    }
+}
+
+/// See [`focus_footer`].
+struct FocusFooter {
+    /// Whether the footer was just given the focus, its own focus next.
+    given: bool,
+}
+
+impl Operation for FocusFooter {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if !std::mem::take(&mut self.given) && state.is_focused() {
+            state.unfocus();
+        }
+    }
+
+    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(footer) = state.downcast_mut::<FooterFocus>() {
+            footer.focused = true;
+            self.given = true;
         }
         meet_no_ends(state);
     }

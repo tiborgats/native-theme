@@ -5,9 +5,14 @@ use native_theme::{Preset, ThemeContext};
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
-/// A bar `height` high, drawing nothing of its own.
-fn bar(height: f32) -> El<'static> {
-    Space::new().width(Fill).height(height).into()
+/// A part `height` high filled with `fill`, opaque.
+fn filled(height: impl Into<Length>, fill: Color) -> El<'static> {
+    iced_widget::container(Space::new().width(Fill).height(height))
+        .style(move |_| iced_widget::container::Style {
+            background: Some(fill.into()),
+            ..iced_widget::container::Style::default()
+        })
+        .into()
 }
 
 /// The window of `r` with the bars `menu` and `tools` high, over a content
@@ -18,12 +23,28 @@ fn laid(
     tools: Option<f32>,
     scale: f32,
 ) -> Result<Window<'static>, Box<dyn std::error::Error>> {
-    let mut main = MainWindow::new(r, Space::new().width(Fill).height(Fill))?;
+    laid_in(r, menu, tools, scale, None)
+}
+
+/// [`laid`], the menu bar, the tool bar and the content filled with the
+/// opaque `fills` where given.
+fn laid_in(
+    r: &ResolvedTheme,
+    menu: Option<f32>,
+    tools: Option<f32>,
+    scale: f32,
+    fills: Option<[Color; 3]>,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let part = |height: Length, at: usize| match fills.and_then(|fills| fills.get(at).copied()) {
+        Some(fill) => filled(height, fill),
+        None => Space::new().width(Fill).height(height).into(),
+    };
+    let mut main = MainWindow::new(r, part(Fill, 2))?;
     if let Some(height) = menu {
-        main = main.menu_bar(bar(height));
+        main = main.menu_bar(part(Length::Fixed(height), 0));
     }
     if let Some(height) = tools {
-        main = main.tool_bar(bar(height));
+        main = main.tool_bar(part(Length::Fixed(height), 1));
     }
     let element = crate::window_scale_ruled(Some(scale), r.layout.raster_rule, main);
     Ok(Window::new(element, Size::new(200.0, 150.0))?)
@@ -77,6 +98,13 @@ fn the_tools_area_stands_where_k950_reads_it() -> TestResult {
     assert_eq!(at(60), Some(line), "at 2, row 60");
     assert_eq!(at(61), Some(fill), "at 2, row 61");
     assert_eq!(at(62), Some(ground), "at 2, row 62");
+    // A menu bar laid out 0 high is none (K950): no block, the line on
+    // device row 0 alone.
+    let mut window = laid(&r, Some(0.0), None, 2.0)?;
+    let shot = window.shot(2.0);
+    let at = |y: u32| window.pixel(&shot, 2.0, 100, y);
+    assert_eq!(at(0), Some(line), "a hidden menu bar: row 0");
+    assert_eq!(at(1), Some(ground), "a hidden menu bar: no block");
 
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(adwaita.window.tools_area_placement, None);
@@ -86,5 +114,45 @@ fn the_tools_area_stands_where_k950_reads_it() -> TestResult {
         shot.chunks(4).all(|pixel| pixel[..3] == ground),
         "nothing under no placement"
     );
+    Ok(())
+}
+
+/// The line lies over the bars' own paint and under the content (K950,
+/// K951): with opaque bars and an opaque content, row 41 under a tool bar
+/// 42 high is the line over the bar, row 40 the bar's; under a menu bar 30
+/// high alone the content covers row 30, the bar's own row 29; under both
+/// row 71 is the line, the tool bar's row 70 and the content's row 72.
+#[test]
+fn the_tools_area_line_lies_over_the_bars_and_under_the_content() -> TestResult {
+    let r = kde();
+    let look = tools_look(&r)?.ok_or("kde-breeze states a placement")?;
+    let line = bytes(look.line.ok_or("a line")?.1);
+    let fills = [
+        Color::from_rgb8(200, 0, 0),
+        Color::from_rgb8(0, 200, 0),
+        Color::from_rgb8(0, 0, 200),
+    ];
+    let [menu, tools, content] = fills.map(bytes);
+    for (bars, rows) in [
+        ((None, Some(42.0)), [(40, tools), (41, line), (42, content)]),
+        (
+            (Some(30.0), None),
+            [(29, menu), (30, content), (31, content)],
+        ),
+        (
+            (Some(30.0), Some(42.0)),
+            [(70, tools), (71, line), (72, content)],
+        ),
+    ] {
+        let mut window = laid_in(&r, bars.0, bars.1, 1.0, Some(fills))?;
+        let shot = window.shot(1.0);
+        for (y, want) in rows {
+            assert_eq!(
+                window.pixel(&shot, 1.0, 100, y),
+                Some(want),
+                "{bars:?}: row {y}"
+            );
+        }
+    }
     Ok(())
 }

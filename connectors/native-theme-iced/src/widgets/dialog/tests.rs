@@ -54,6 +54,8 @@ struct App {
     log: Vec<Msg>,
     /// The number field's number.
     number: i32,
+    /// Whether the footer is one Close button, in place of OK and Cancel.
+    lone_close: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -88,6 +90,7 @@ impl App {
             size: Size::new(400.0, 300.0),
             log: Vec::new(),
             number: 5,
+            lone_close: false,
         }
     }
 
@@ -176,12 +179,17 @@ impl App {
                     .id(id),
             )
         };
-        Ok(Dialog::new(r, self.window()?, self.body()?)?
-            .title(self.title)
-            .footer([
+        let footer = if self.lone_close {
+            vec![button(ButtonKind::Plain, "Close", Msg::Cancel, "close")?]
+        } else {
+            vec![
                 button(ButtonKind::Default, "OK", Msg::Ok, "ok")?,
                 button(ButtonKind::Plain, "Cancel", Msg::Cancel, "cancel")?,
-            ])
+            ]
+        };
+        Ok(Dialog::new(r, self.window()?, self.body()?)?
+            .title(self.title)
+            .footer(footer)
             .on_dismiss(Msg::Away)
             .open(self.open)
             .id(self.id)
@@ -1456,9 +1464,13 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
     stage.click(AWAY)?;
     stage.frame(1020)?;
     assert_eq!(stage.log(), [], "no key and no press outside");
-    // adwaita states no close button: Cancel is the last control.
+    // adwaita states no close button and no `button.interaction`, so its
+    // buttons are no Tab stops, as iced's: the field is the only control.
     assert_ne!(stage.app.r.dialog.close_button, Some(true));
+    assert_eq!(stage.app.r.button.interaction, None);
     stage.focus("cancel")?;
+    assert_eq!(stage.focused()?, [], "a button takes no focus");
+    stage.focus("field")?;
     stage.operate(focusable::focus_next::<()>())?;
     assert_eq!(stage.focused()?, [], "past the last control");
     stage.operate(focusable::focus_next::<()>())?;
@@ -1483,8 +1495,10 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
 /// the focus on none of its controls, the window's field's taken; Enter
 /// presses no button, with no control focused and with the focus on the
 /// default button or another one; Escape dismisses it; at close the
-/// window's field gets the focus back; opened again, the dialog starts on
-/// its first Tab stop, the footer's first button.
+/// window's field gets the focus back; opened again, the dialog gives the
+/// focus that was on Cancel to OK (K939). Return, the keypad's Enter and
+/// Ctrl with either press neither OK, Cancel, the title's close button
+/// nor a button of the content (K940).
 #[test]
 fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     let r = kde();
@@ -1504,13 +1518,20 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     stage.key(Named::Enter)?;
     stage.frame(3010)?;
     assert_eq!(stage.log(), [], "no control focused");
-    for id in ["ok", "cancel"] {
-        stage.focus(id)?;
-        stage.key(Named::Enter)?;
-        stage.frame(3020)?;
-        assert_eq!(stage.log(), [], "{id} focused");
-        assert!(stage.app.open, "{id}");
+    let ctrl = keyboard::Modifiers::CTRL;
+    let none = keyboard::Modifiers::empty();
+    // OK, Cancel, the title's close button and a button of the content:
+    // Return, the keypad's Enter and Ctrl with either (K940).
+    for id in ["ok", "cancel", "unnamed", "inner"] {
+        for (keypad, modifiers) in [(false, none), (true, none), (false, ctrl), (true, ctrl)] {
+            focus_on(&mut stage, id)?;
+            stage.send(&[enter(keypad, modifiers)])?;
+            stage.frame(3020)?;
+            assert_eq!(stage.log(), [], "{id} focused, {keypad} {modifiers:?}");
+            assert!(stage.app.open, "{id}, {keypad} {modifiers:?}");
+        }
     }
+    stage.focus("cancel")?;
     stage.key(Named::Escape)?;
     assert_eq!(stage.log(), [Msg::Away]);
     stage.app.open = false;
@@ -1521,6 +1542,91 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     stage.frame(5000)?;
     stage.frame(6000)?;
     assert_eq!(stage.focused()?, ids(["ok"]), "opened again");
+    Ok(())
+}
+
+/// Closes the open dialog of `stage` by Escape at `ms`, opens it again
+/// and gives the control with the focus then.
+fn reopened(stage: &mut Stage, ms: u64) -> Result<Vec<widget::Id>, Box<dyn std::error::Error>> {
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [Msg::Away], "Escape at {ms}");
+    stage.app.open = false;
+    stage.frame(ms)?;
+    stage.frame(ms + 1000)?;
+    stage.app.open = true;
+    stage.frame(ms + 2000)?;
+    stage.frame(ms + 3000)?;
+    Ok(stage.focused()?)
+}
+
+/// A Kirigami dialog opened again gives the focus back to the control that
+/// had it as it closed (K939): a field of the content, a button of it and
+/// the title's close button to themselves; a footer button, Cancel too,
+/// to the accepting one, OK; none to none; in a dialog whose footer is
+/// one Close button, a footer button to the footer itself, which Tab
+/// leaves for that button. Opened the first time, and as a dialog of
+/// another id, on none.
+#[test]
+fn a_kirigami_dialog_opened_again_gives_the_focus_back() -> TestResult {
+    let mut app = App::new(kde(), Content::Form);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    assert_eq!(stage.focused()?, [], "the first time");
+    let mut ms = 2000;
+    for (id, want) in [
+        ("field", "field"),
+        ("inner", "inner"),
+        ("unnamed", "unnamed"),
+        ("cancel", "ok"),
+        ("ok", "ok"),
+    ] {
+        focus_on(&mut stage, id)?;
+        assert_eq!(reopened(&mut stage, ms)?, ids([want]), "{id} at the close");
+        ms += 4000;
+    }
+    stage.operate(focusable::unfocus::<()>())?;
+    assert_eq!(reopened(&mut stage, ms)?, [], "none at the close");
+    ms += 4000;
+
+    focus_on(&mut stage, "inner")?;
+    stage.key(Named::Escape)?;
+    stage.app.open = false;
+    stage.frame(ms)?;
+    stage.frame(ms + 1000)?;
+    stage.app.id = "another";
+    stage.app.open = true;
+    stage.frame(ms + 2000)?;
+    stage.frame(ms + 3000)?;
+    assert_eq!(stage.focused()?, [], "another dialog");
+    ms += 4000;
+
+    let mut app = App::new(kde(), Content::Form);
+    app.stays = true;
+    app.lone_close = true;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("close")?;
+    assert_eq!(
+        reopened(&mut stage, ms)?,
+        ids(["unnamed"]),
+        "the footer itself"
+    );
+    let footer = stage
+        .reach()?
+        .focusables
+        .first()
+        .copied()
+        .ok_or("no stop")?;
+    let close = stage.bounds("close")?;
+    assert!(
+        footer.contains(close.center()),
+        "the first stop, the footer round the Close button: {footer:?}"
+    );
+    stage.send(&[enter(false, keyboard::Modifiers::empty())])?;
+    stage.key(Named::Space)?;
+    stage.frame(ms + 3100)?;
+    assert_eq!(stage.log(), [], "the footer takes no key");
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["close"]), "Tab: its button");
     Ok(())
 }
 

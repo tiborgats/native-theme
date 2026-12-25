@@ -1027,7 +1027,7 @@ where
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let mut spot = Spot::new(control, self.enabled(), owner(tree, 0));
+            let mut spot = Spot::new(control, self.enabled() && self.look.qt, owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
@@ -1037,7 +1037,11 @@ where
         }
         if !self.enabled() {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
-        } else if let Some(state) = state_mut::<State>(tree) {
+        } else if self.look.qt
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            // iced 0.14's own `checkbox` and `radio` take no focus
+            // (iced_widget 0.14.2 `src/checkbox.rs`, `src/radio.rs`).
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
         }
         operation.container(self.id.as_ref(), bounds);

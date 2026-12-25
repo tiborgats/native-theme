@@ -231,13 +231,14 @@ let controls: Column<'_, Message> = column![
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. A press toggles
-  it. It takes the keyboard focus by Tab, and where the theme states
-  `button.interaction` `QAbstractButton` (kde-breeze, K177) by a press too,
+  it. Where the theme states `button.interaction` `QAbstractButton`
+  (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
   Qt's buttons, its track drawn as `switch.track(PRESSED)` states it while
   the key holds it with the pointer away, Escape or the focus leaving
   letting it go untoggled, and Enter left to the application, a dialog's
-  default button; elsewhere it takes no key, as iced's `Toggler`. It draws
+  default button; elsewhere it takes no key and no focus, Tab passing it,
+  as iced's `Toggler`. It draws
   the focus ring round its track. Toggled, its thumb slides as
   `switch.thumb`'s transition states, from where it stands when toggled
   back on the way; where the theme states `switch.slide_fill`
@@ -249,13 +250,13 @@ let controls: Column<'_, Message> = column![
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
   while checked), pressed, focused and disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
-  iced's own check glyph. They take the keyboard focus by Tab. Where the
-  theme states `button.interaction` `QAbstractButton` (kde-breeze, K177) a
-  press gives it too, and a click, Space and Select toggle once per press,
+  iced's own check glyph. Where the theme states `button.interaction`
+  `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
+  and by a press, and a click, Space and Select toggle once per press,
   at the release, the control drawn pressed while the key is held and let
   go untoggled by Escape or the focus leaving, Enter left to the
   application; elsewhere a left press toggles, as iced's `checkbox` and
-  `radio`, and no key does (a click on a mixed box asks `true`),
+  `radio`, and no key does nor Tab focuses them (a click on a mixed box asks `true`),
   and draw the focus ring round the indicator where its part
   states one, else round the whole control. `checkbox.container` and
   `radio.container` are drawn round both, where the theme states a fill, a
@@ -271,10 +272,10 @@ let controls: Column<'_, Message> = column![
   mixed mark standing at their end; on and mixed change at once into each
   other.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
-  enabled segment a Tab stop of its own (where the theme states
-  `button.interaction` `QAbstractButton`, a click, Space and Select choose
-  it, at the release; elsewhere a left press chooses it at once and no key
-  does; Enter, Return and the arrow keys are left to the application),
+  enabled segment a Tab stop of its own where the theme states
+  `button.interaction` `QAbstractButton` (a click, Space and Select choose
+  it, at the release; elsewhere a left press chooses it at once, no key
+  does and no segment is a Tab stop, as iced's buttons; Enter, Return and the arrow keys are left to the application),
   laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and
@@ -776,14 +777,14 @@ let controls: Column<'_, Message> = column![
   left (not measured) and a text centred elsewhere stand where iced lays
   them.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
-  tool button in its kind's `styles` function that takes the keyboard focus
-  (Tab; a tool button only where `toolbar.button_takes_focus` lets it).
-  Where the theme states `button.interaction` `QAbstractButton`
-  (kde-breeze, K177) a press gives it the focus too, Space holds it pressed
+  tool button in its kind's `styles` function. Where the theme states
+  `button.interaction` `QAbstractButton` (kde-breeze, K177) it takes the
+  keyboard focus by Tab (a tool button only where
+  `toolbar.button_takes_focus` lets it) and by a press, Space holds it pressed
   and clicks at the key's release, Escape or the focus leaving cancels, as
   Qt's buttons, and Enter presses it once per key press; elsewhere it
   answers as iced's `button`, a left press and its release over it, no
-  key. It draws the theme's
+  key, and no focus: Tab passes it. It draws the theme's
   focused line and focus ring (`focus_ring.trigger`), its shadow in each
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or
@@ -818,9 +819,9 @@ let controls: Column<'_, Message> = column![
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
   application's own iced `button` in `styles::toolbar_button` alike.
   `Button::expander_header` is an expander's header in
-  `styles::expander`: a Tab stop that a pointer's press toggles at once
-  without giving it the focus; where the theme states `button.interaction`
-  `QAbstractButton` a press of any button does and Space and Enter toggle
+  `styles::expander` that a pointer's press toggles at once without giving
+  it the focus; where the theme states `button.interaction`
+  `QAbstractButton` it is a Tab stop and a press of any button toggles it and Space and Enter toggle
   it at the key's press, as KDE's `KCollapsibleGroupBox` was read to (not
   measured), elsewhere a left press alone and no key; ringed by `expander.header(FOCUSED)`'s focus where
   the theme states one, else the theme's `focus_ring`.
@@ -841,21 +842,25 @@ let controls: Column<'_, Message> = column![
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
   pressed, focused and disabled, with the handle's shadow and focus ring.
-  Tab focuses it. Where the theme states `slider.interaction` `QSlider`
-  (kde-breeze, K918 to K921) a press of any button focuses it too, the
-  arrows move it by `step` (from right to left Left raises it, along either
-  orientation), Page Up and Page Down by `shift_step`, Home and End to the
-  ends; a left press on the groove moves it one page step towards the
-  pointer (not again while held: the repeat's times are not measured on an
-  idle machine), one on the handle holds the handle where it was taken, a
-  middle press puts the handle under the pointer and holds it, and a notch
-  of the wheel over it moves it three steps, a page step with Ctrl or
-  Shift, its parts adding up. Elsewhere it is iced's own `slider`: a left
-  press puts the value at the pointer and holds it, giving no focus (with
-  Ctrl it changes nothing, as iced's sets a default value), Up and Down
-  with the pointer over it and the wheel with Ctrl move it a step
-  (`shift_step` with Shift), and no other key does. Disabled, it answers
-  nothing and is no Tab stop. `ticks(values, side)` draws a mark
+  Where the theme states `slider.interaction` `QSlider`
+  (kde-breeze, K918 to K921) Tab focuses it and a press of any button too,
+  the arrows move it by the single step (from right to left Left raises it,
+  along either orientation), Page Up and Page Down by the page step, Home
+  and End to the ends; a left press on the groove moves it one page step
+  towards the pointer (not again while held: the repeat's times are not
+  measured on an idle machine), one on the handle holds the handle where it
+  was taken, a middle press puts the handle under the pointer and holds it,
+  and a notch of the wheel over it moves it three single steps, a page step
+  with Ctrl or Shift, its parts adding up in single steps. The steps are
+  `single_step` and `page_step`, Qt's documented defaults 1 and 10 where
+  the application sets none. The wheel's sideways turns move nothing: K919
+  measured that one lowers the value, but not the sign winit gives it.
+  Elsewhere it is iced's own `slider`: no Tab stop, a left press puts the
+  value at the pointer and holds it, giving no focus (with Ctrl it changes
+  nothing, as iced's sets a default value), Up and Down with the pointer
+  over it and the wheel with Ctrl move it by `step` (`shift_step` with
+  Shift), and no other key does. Disabled, it answers nothing and is no
+  Tab stop. `ticks(values, side)` draws a mark
   under each value, in `slider.tick(CHECKED)`'s colour up to the value.
   The handle is centred in its space, `slider.thumb`'s size with its margin
   on both sides, whose ends are the slider's (kde-breeze: 20 across, 23 with
@@ -940,14 +945,20 @@ let controls: Column<'_, Message> = column![
   control sees it; Escape sends `Dialog::on_dismiss`'s message; an arrow
   key on a push button with the focus moves it along the Tab order, going
   round, Left and Right swapped from right to left (K959). Under
-  `KirigamiDialog` (kde-breeze; K189, K234, K377) it opens with the focus on
-  none of its controls, and opened again on the first one Tab meets; Tab
-  stays in it, the buttons, the close button and then the content; Enter
-  presses no button, a focused one neither; Escape and a press and release
+  `KirigamiDialog` (kde-breeze; K189, K234, K377, K939, K940) it opens with
+  the focus on none of its controls; opened again it gives the focus back
+  to the control that had it as it closed, but one that was on a footer
+  button to the footer's first accepting button (`ButtonKind::Default` or
+  the `Accept` role), and in a footer with none, as one Close button, to
+  the footer itself, which draws no ring; none where none had it. Tab
+  stays in it, the buttons, the close button and then the content; Return
+  and the keypad's Enter, Ctrl with either too, press no button, a focused
+  one neither; Escape and a press and release
   outside the panel send `Dialog::on_dismiss`'s message; Left and Right on
   a footer's button go to the button on that side on the screen, stopping
-  at the row's end (K958). Under both Space presses a focused button at its
-  release (K956, K957), and the control that had the focus gets it back, a
+  at the row's end (K958). Under both, where the theme states
+  `button.interaction` `QAbstractButton`, Space presses a focused button at
+  its release (K956, K957); under both the control that had the focus gets it back, a
   `TextField` with its caret or selection. Where the theme states no rule it
   binds no key: it opens with no control focused, Tab goes as iced's
   `focus_next` does, past the last control to none, Enter, Escape, the

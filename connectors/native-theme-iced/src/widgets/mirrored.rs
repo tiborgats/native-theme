@@ -348,7 +348,8 @@ fn a_slider_s_side_keys_follow_its_direction() -> TestResult {
 }
 
 /// A left press on the groove near a right-to-left slider's left end
-/// raises the value by a page step (K246, K920), and a middle press there,
+/// raises the value by a page step, Qt's 10 where the application sets
+/// none (K246, K920), and a middle press there,
 /// which puts the handle under the pointer, asks for a high value.
 #[test]
 fn a_press_on_a_mirrored_slider_counts_from_the_right() -> TestResult {
@@ -367,7 +368,7 @@ fn a_press_on_a_mirrored_slider_counts_from_the_right() -> TestResult {
     let area = field(&window).ok_or("no slider")?;
     let at = iced_core::Point::new(area.x + 1.0, area.center_y());
     let _ = press(&mut window, at);
-    assert_eq!(sent.get(), Some(51.0));
+    assert_eq!(sent.get(), Some(60.0));
     let mut window = Window::new(framed(made()?, None), SIZE)?;
     let middle = iced_core::Event::Mouse(iced_core::mouse::Event::ButtonPressed(
         iced_core::mouse::Button::Middle,

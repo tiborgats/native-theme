@@ -697,6 +697,11 @@ pub(crate) struct PushButton {
     /// Whether it is the button Enter presses in a dialog
     /// ([`ButtonKind::Default`]).
     pub(crate) accepts: bool,
+    /// Whether it accepts the dialog it stands in: the default button, or
+    /// one of the accepting role ([`native_theme::DialogButtonRole::Accept`]).
+    pub(crate) accepting: bool,
+    /// Whether its focus follows, a Tab stop.
+    pub(crate) focusable: bool,
     /// Set by the operation to click the button, which it answers in the
     /// next frame.
     pub(crate) click: bool,
@@ -893,6 +898,8 @@ pub struct Button<'a, Message, Renderer> {
     /// `QtFontMetrics`): an icon and the label after it lie where KDE's Qt
     /// lays them ([`beside::BesideIcon`]).
     qt: bool,
+    /// Whether it accepts the dialog it stands in ([`Self::accepting`]).
+    accepting: bool,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1025,6 +1032,7 @@ where
             label_spaces,
             mnemonic: None,
             qt: super::drop_down::bounding::qt_metrics(r),
+            accepting: false,
         })
     }
 
@@ -1081,6 +1089,7 @@ where
             label_spaces: None,
             mnemonic: None,
             qt: false,
+            accepting: false,
         }
     }
 
@@ -1193,6 +1202,16 @@ where
         self
     }
 
+    /// The button as one that accepts the dialog it stands in, as a
+    /// [`native_theme::DialogButtonRole::Accept`] one does: a Kirigami dialog
+    /// opened again gives it the focus that was on a footer button
+    /// ([`super::Dialog`]). The default button accepts whatever this says.
+    #[must_use]
+    pub(super) fn accepting(mut self, accepting: bool) -> Self {
+        self.accepting = accepting;
+        self
+    }
+
     /// The message a press sends; `None` disables the button.
     #[must_use]
     pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
@@ -1281,6 +1300,8 @@ struct ButtonWidget<'a, Message, Renderer> {
     own_colors: [bool; 2],
     /// Whether Enter presses it in a dialog.
     accepts: bool,
+    /// Whether it accepts the dialog it stands in.
+    accepting: bool,
     /// An expander header's title: its index in the content's row.
     title: Option<usize>,
     /// Whether the expander whose header this is stands open.
@@ -1376,10 +1397,12 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
         body_look(&self.style, &self.look, self.checked, theme, state)
     }
 
-    /// Whether the button is a Tab stop and takes the focus: enabled and
-    /// of a kind that does.
+    /// Whether the button is a Tab stop and takes the focus: enabled, of a
+    /// kind that does, and where the theme states `button.interaction`
+    /// `QAbstractButton`; iced 0.14's own `button` takes none (iced_widget
+    /// 0.14.2 `src/button.rs`, `operate`, reports no focusable).
     fn focusable(&self) -> bool {
-        self.enabled && self.look.takes_focus
+        self.enabled && self.look.takes_focus && self.look.qt
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1485,17 +1508,23 @@ where
                 state.mnemonic = spot.effect;
             }
         }
-        if self.focusable()
+        if self.enabled
+            && self.look.takes_focus
             && let Some(state) = state_mut::<State>(tree)
         {
+            let focusable = self.focusable();
             let mut button = PushButton {
                 accepts: self.accepts,
+                accepting: self.accepting,
+                focusable,
                 click: false,
             };
             operation.custom(self.id.as_ref(), bounds, &mut button);
             state.clicked |= button.click;
-            operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
-        } else if self.look.takes_focus {
+            if focusable {
+                operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+            }
+        } else if !self.enabled && self.look.takes_focus {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
         }
         operation.container(self.id.as_ref(), bounds);
@@ -1677,7 +1706,7 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.status = Some(status);
             if std::mem::take(&mut state.clicked)
-                && focusable
+                && self.enabled
                 && let Some(message) = &self.on_press
             {
                 shell.publish(message.clone());
@@ -1949,6 +1978,7 @@ where
             icon: paint,
             own_colors,
             accepts: button.kind == ButtonKind::Default,
+            accepting: button.kind == ButtonKind::Default || button.accepting,
             title,
             expanded: button.expanded,
             mnemonic: button.mnemonic,
