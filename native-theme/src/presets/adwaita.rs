@@ -144,7 +144,7 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke};
+use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
 use crate::marks::Marks;
@@ -1186,8 +1186,34 @@ const TOOLBAR_BORDER_WIDTH: f32 = 0.0;
 const TOOLBAR_PADDING_HORIZONTAL: f32 = 6.0;
 
 /// The toolbar's padding above and below.
-// `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: the GNOME black-box row GN-51
+// (platform-measure/gnome): a toolbar 46 high round its 34 high buttons, the first at 6 from its
+// top
 const TOOLBAR_PADDING_VERTICAL: f32 = 6.0;
+
+/// The room round a toolbar button's icon, on every side.
+// `toolbar.button` padding: the GNOME black-box rows GN-51 and GN-13 (platform-measure/gnome): a
+// toolbar's image button 34 x 34, flat, its 16 px icon centred in it ((34 - 16) / 2), the first
+// button at the toolbar's padding and the next 6 after it, no room outside the button
+const TOOLBAR_BUTTON_PADDING: f32 = 9.0;
+
+/// The menu bar's line under its titles.
+// `menu_bar.bar` stroke: the GNOME black-box row GN-48 (platform-measure/gnome): 1 px
+const MENU_BAR_LINE_WIDTH: f32 = 1.0;
+
+/// A menu bar title's padding above and below its label.
+// `menu_bar.item` padding: GN-48: the label's 18 px line at 4 from the title's top, the title 26
+// high
+const MENU_BAR_ITEM_PADDING_VERTICAL: f32 = 4.0;
+
+/// A menu bar title's padding left and right of its label.
+// `menu_bar.item` padding: GN-48: "File" at 8 from its title's left, the title 8 wider than it
+// (41 for a label 25 wide)
+const MENU_BAR_ITEM_PADDING_HORIZONTAL: f32 = 8.0;
+
+/// The gap between menu bar titles.
+// `menu_bar.item_gap`: GN-48: each title starts where the one before it ends (40 + 41 = 81)
+const MENU_BAR_ITEM_GAP: f32 = 0.0;
 
 /// The status bar's padding left and right.
 // `status_bar.border.padding.left`, `status_bar.border.padding.right`: platform-facts.md (§2.14):
@@ -1195,8 +1221,9 @@ const TOOLBAR_PADDING_VERTICAL: f32 = 6.0;
 const STATUS_BAR_PADDING_HORIZONTAL: f32 = 10.0;
 
 /// The status bar's padding above and below.
-// `status_bar.border.padding.top`, `status_bar.border.padding.bottom`: 0.7.2 adwaita.toml
-// (uncited)
+// `status_bar.border.padding.top`, `status_bar.border.padding.bottom`: the GNOME black-box row
+// GN-52 (platform-measure/gnome): a status bar 30 high, its 18 px text line at 6 from its top and
+// 10 from its left
 const STATUS_BAR_PADDING_VERTICAL: f32 = 6.0;
 
 /// The sidebar's padding above.
@@ -2965,19 +2992,58 @@ fn menu(
 }
 
 /// The menu bar: the toolbar's background (0.7.2's
-/// `toolbar.background_color`, `defaults.background_color` where unstated);
-/// 0.7.2 states nothing of its titles.
+/// `toolbar.background_color`, `defaults.background_color` where unstated),
+/// a line under its titles in the border colour, its titles padded and
+/// edge to edge (the GNOME black-box row GN-48); their looks unstated.
 fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
+        // `menu_bar.bar` padding and stroke: the GNOME black-box row GN-48 (platform-measure/gnome,
+        // a GtkPopoverMenuBar's boxes and render nodes, light and dark): the first title at the
+        // bar's left and top, the titles 26 high, the bar 27 with a 1 px line of the window text
+        // at 15 % (rgba(0,0,6,0.12) over #fafafb, `$border_color`) on its bottom row, below them
+        .base([PartProp::Padding(Edges::new(
+            0.0,
+            0.0,
+            MENU_BAR_LINE_WIDTH,
+            0.0,
+        ))])
+        .base(
+            roles
+                .window
+                .border
+                .map(|color| bottom_line(MENU_BAR_LINE_WIDTH, color)),
+        )
+        .build();
+    // `menu_bar.item` padding: GN-48: a title's label (18 high) at 8 from its left and 4 from its
+    // top, the title 8 wider than it on the right and 26 high
+    let item = RuleBuilder::new(PartStyle::default())
+        .base([PartProp::Padding(Edges::symmetric(
+            MENU_BAR_ITEM_PADDING_VERTICAL,
+            MENU_BAR_ITEM_PADDING_HORIZONTAL,
+        ))])
         .build();
     MenuBarWidget::new(
         WidgetOrigin::Native,
         bar,
-        RuleBuilder::new(PartStyle::default()).build(),
+        item,
         RuleBuilder::new(TextStyle::default()).build(),
-        None,
+        Some(MENU_BAR_ITEM_GAP),
     )
+}
+
+/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
+fn bottom_line(width: f32, color: Color) -> PartProp {
+    PartProp::Stroke(Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    ))
 }
 
 /// The tab bar: the bar and the tabs in the window's background (0.7.2:
@@ -3090,6 +3156,10 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
     // :checked $selected_color, layers of the window text at 7, 16 and 10 % (_colors.scss:268-270,
     // _buttons.scss:250-260).
     let button = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
+            PartProp::Margin(Edges::ZERO),
+        ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
             [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
@@ -3145,13 +3215,17 @@ fn status_bar(
         .background
         .map(fill)
         .into_iter()
-        // `status_bar.bar` stroke unstated: the GNOME black-box row GN-52 (platform-measure/gnome,
-        // libadwaita 1.10.0, the light scheme): a status bar draws no line or separator; the dark
-        // scheme has no row; 0.7.2's partial border inheritance drew 1 px all round
-        .chain([PartProp::Padding(physical_edges(
-            Edges::symmetric(STATUS_BAR_PADDING_VERTICAL, STATUS_BAR_PADDING_HORIZONTAL),
-            direction,
-        ))])
+        // `status_bar.bar` stroke: the GNOME black-box row GN-52 (platform-measure/gnome,
+        // libadwaita 1.10.0): a status bar draws no line or separator, light and dark (the sheet's
+        // `statusbar` render nodes in both schemes hold its text alone); 0.7.2's partial border
+        // inheritance drew 1 px all round
+        .chain([
+            PartProp::Stroke(Stroke::None),
+            PartProp::Padding(physical_edges(
+                Edges::symmetric(STATUS_BAR_PADDING_VERTICAL, STATUS_BAR_PADDING_HORIZONTAL),
+                direction,
+            )),
+        ])
     {
         bar.apply(&prop);
     }

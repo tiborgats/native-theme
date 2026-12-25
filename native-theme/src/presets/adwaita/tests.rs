@@ -11,18 +11,46 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Adwaita).resolve(&ctx))
 }
 
-/// The tool bar states no corners (no black-box row gives it a radius; GN-51 states none) and the
-/// status bar no line (the GNOME black-box row GN-52: no line or separator), so a connector that
-/// draws what is stated draws neither.
+/// The tool bar states no corners (no black-box row gives it a radius; GN-51 states none), and the
+/// status bar states that it draws no line (the GNOME black-box row GN-52: no line or separator,
+/// light and dark), so that no toolkit's own line is drawn in its place.
 #[test]
 fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
     for theme in both_schemes() {
         let tool = theme.toolbar.bar(WidgetState::NONE);
         assert!(!tool.stated.contains(crate::style::PartStated::CORNERS));
         let status = &theme.status_bar.bar;
-        assert!(!status.stated.contains(crate::style::PartStated::STROKE));
+        assert!(status.stated.contains(crate::style::PartStated::STROKE));
         assert_eq!(status.stroke, Stroke::None);
     }
+}
+
+/// The menu bar, its titles and the tool bar's buttons as the GNOME black-box rows GN-48, GN-51
+/// and GN-13 read their boxes: titles 26 high edge to edge, their labels padded 4 and 8, a 1 px
+/// line in the border colour on the bar's bottom row below them; a 16 px icon in a 34 x 34 button.
+#[test]
+fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult {
+    for theme in both_schemes() {
+        let bar = theme.menu_bar.bar(WidgetState::NONE);
+        assert_eq!(bar.padding, Edges::new(0.0, 0.0, 1.0, 0.0));
+        let border = theme.colors.window.border.ok_or("no border colour")?;
+        let line = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(border),
+        };
+        let none = StrokeSide::default;
+        let sides = Stroke::sides(none(), none(), line, none(), StrokeAlign::Inside);
+        assert_eq!(bar.stroke, sides);
+        let item = theme.menu_bar.item(WidgetState::NONE);
+        assert_eq!(item.padding, Edges::symmetric(4.0, 8.0));
+        assert_eq!(theme.menu_bar.item_gap, Some(0.0));
+        let button = theme.toolbar.button(WidgetState::NONE);
+        let icon = theme.toolbar.button_icon(WidgetState::NONE).size;
+        assert_eq!(icon + button.padding.left + button.padding.right, 34.0);
+        assert_eq!(icon + button.padding.top + button.padding.bottom, 34.0);
+        assert_eq!(button.margin, Edges::ZERO);
+    }
+    Ok(())
 }
 
 #[test]

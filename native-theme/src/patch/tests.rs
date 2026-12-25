@@ -2445,6 +2445,69 @@ fn a_patch_states_rich_text() -> Result<(), String> {
     Ok(())
 }
 
+/// A patch states rich text's headings, the six levels in order, and its rule, table, table cell,
+/// table header, link and task box over a preset that states none of them (`adwaita`); a heading's
+/// invalid value is refused at its level's index; a new UI family clears the headings' baseline
+/// offset and line gap, which belong to the old face, and keeps their sizes: the walk's rescale of
+/// each level, without which the six keep them.
+#[test]
+fn a_patch_states_rich_text_s_headings_and_blocks() -> Result<(), String> {
+    let sizes = [30.0, 24.0, 20.0, 16.0, 14.0, 12.0];
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().rich_text(
+                    RichTextPatch::new()
+                        .headings(sizes.map(|size| TextPatch::new().size_px(size)))
+                        .rule(PartPatch::new().fill(Paint::Solid(RED)))
+                        .table(PartPatch::new().margin(Edges::new(4.0, 0.0, 4.0, 0.0)))
+                        .table_cell(PartPatch::new().padding(Edges::new(1.0, 2.0, 1.0, 2.0)))
+                        .table_header(TextPatch::new().weight(700))
+                        .link(TextPatch::new().color(BLUE))
+                        .task_box(PartPatch::new().fill(Paint::Solid(GREEN))),
+                ),
+            ),
+        )
+        .resolve_current();
+    let r = &theme.rich_text;
+    let got: Vec<f32> = r.headings.iter().map(|heading| heading.size_px).collect();
+    assert_eq!(got, sizes);
+    assert_eq!(r.rule.fill, Paint::Solid(RED));
+    assert_eq!(r.table.margin, Edges::new(4.0, 0.0, 4.0, 0.0));
+    assert_eq!(r.table_cell.padding, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(r.table_header.weight, 700);
+    assert_eq!(r.link.color, BLUE);
+    assert_eq!(r.task_box.fill, Paint::Solid(GREEN));
+
+    let bad = std::array::from_fn(|level| {
+        if level == 2 {
+            TextPatch::new().size_px(-1.0)
+        } else {
+            TextPatch::new()
+        }
+    });
+    assert_rejected(
+        &ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().rich_text(RichTextPatch::new().headings(bad))),
+        "widgets.rich_text.headings[2].size_px",
+        "negative",
+    )?;
+
+    let base = breeze();
+    let renamed = patched([ThemePatch::new().font_family("Patch Sans")]);
+    for (before, after) in base
+        .rich_text
+        .headings
+        .iter()
+        .zip(&renamed.rich_text.headings)
+    {
+        assert!(before.centre_baseline.is_some() && before.line_gap.is_some());
+        assert_eq!((after.centre_baseline, after.line_gap), (None, None));
+        assert_eq!(after.size_px, before.size_px);
+    }
+    Ok(())
+}
+
 /// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
 /// it scales the row's padding, and not the icon's size.
 #[test]

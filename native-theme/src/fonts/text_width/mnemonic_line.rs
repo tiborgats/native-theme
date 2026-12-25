@@ -1,5 +1,6 @@
 //! Where KDE's Qt draws a mnemonic's line and how thick, from the face's own tables
-//! (kde-more.md K667 to K674, probe QU; K707 to K710, probe Q26): the line's band in device
+//! (kde-more.md K667 to K674, probe QU; K707 to K710, probe Q26; K1020 to K1030, probe Q46,
+//! K674's open items): the line's band in device
 //! pixels, where a label's rect cuts it, and whether it is antialiased, for the piece
 //! [`crate::fonts::qt_mnemonic_pieces`] splits off for the marked character.
 
@@ -21,8 +22,15 @@ pub enum MnemonicLineHost {
     /// A control's label: not antialiased. QU measured push buttons and check boxes (K667 to
     /// K669), Q26 radio buttons and left-aligned labels with a buddy too (K709, K710); K627 saw
     /// one solid row, as a band that is not antialiased gives, under group boxes and a tab bar,
-    /// whose rows were not checked against the rule (K674).
+    /// whose rows were not checked against the rule (K674); K1029 (probe Q46) checked them, and
+    /// a menu's entries, light and dark at 1, 1.25, 1.5 and 2: the rule's rows in 97 or 98 of 98
+    /// lines on 11 controls in 7 faces.
     Control,
+    /// A text-only tool button's label: not antialiased, its rows and columns the rule's (K1029,
+    /// probe Q46). Where its button's rect would cut its line was not measured (K1028: no line
+    /// built passed the button's edge), so [`QtMnemonicLine::cut_to_label`] refuses a cut that
+    /// takes anything off it.
+    ToolButton,
 }
 
 /// A mnemonic's line as KDE's Qt draws it ([`qt_mnemonic_line`]): a band across the device
@@ -50,6 +58,8 @@ pub struct QtMnemonicLine {
     /// first column at (K856, K857): [`HALF_READ_PIXEL_SIZES`], [`HALF_READ_SCALES`] and a pen
     /// of at most [`HALF_READ_LAST_RUN_PEN`] or one of [`HALF_READ_HIGH_PENS`].
     half_read: bool,
+    /// Where the line is drawn.
+    host: MnemonicLineHost,
 }
 
 /// The pixel sizes probe Q38 read a wide line starting on a device half at: kde-breeze's caption,
@@ -97,7 +107,10 @@ impl QtMnemonicLine {
     /// a device x of 16 the first column was never painted (K857: 132155 lines), as the rule
     /// gives, so the rule answers there; below it some lines painted it and others did not, with
     /// no rule found (K858), and at 24 pt and above it was painted at 17.5 (K785), so it stays
-    /// `None` there and at sizes, scales and pens not read.
+    /// `None` there and at sizes, scales and pens not read; probe Q46 read 21 faces more and found
+    /// no rule either (K1030: a wide line's left end on a half at 1.25 painted in 965 images and
+    /// not in 1185). A right end on a half is painted, as the rule gives, in 3546 of 3562 images
+    /// (K1030).
     #[must_use]
     pub fn aliased_columns(&self) -> Option<Range<i64>> {
         let on_half = (f64::from(self.left) - 0.5).fract() == 0.0;
@@ -126,24 +139,37 @@ impl QtMnemonicLine {
     /// inside it (K787, which reads those titles' cuts as the overflow's; the two readings hold
     /// together, a kerning mark's band cut where it passes the rect).
     ///
-    /// A title's band (antialiased) starts no further left than `start` rounded to a whole
-    /// pixel, painted whole from there: halves up (DejaVu Sans `&File`'s title edge at 137.5:
-    /// from 138; 222.5 and 247.5 likewise), the only fractions measured but for one edge at a
-    /// quarter, 476.25, kept at 476, so rounding to the nearest is pinned only at halves. A
-    /// left-aligned label's band (not antialiased) ends no further right than `end` (a check
-    /// box's, a radio button's or a menu entry's label rect ends at its start plus the label's
-    /// laid-out width rounded up to a whole logical pixel: DejaVu Sans `T&o`, 13.6875 wide from
-    /// 24, ends at 38, K670, K709; a radio button's line as a check box's, light, at scales 1 and
-    /// 2). An infinite edge is no edge: `start` of minus infinity, `end` of plus infinity.
+    /// The cut applies only at an edge the band passes, its start left of `start` or its end
+    /// right of `end`; a band that ends exactly at an edge keeps its own column there (K1027,
+    /// probe Q46: 510 of 512 titles, light and dark at 1, 1.25, 1.5 and 2). A title's band
+    /// (antialiased) is cut at the edge rounded to a whole pixel, halves up, and painted whole up
+    /// to it (DejaVu Sans `&File`'s title edge at 137.5: from 138; 222.5 and 247.5 likewise;
+    /// K1027 at both edges). A band that is not antialiased is cut at the edge rounded so too,
+    /// where K1028's lines tell the rounding from the edge's floor and ceiling: a check box's, a
+    /// radio button's or a menu entry's label rect ends at its start plus the label's laid-out
+    /// width rounded up to a whole logical pixel (DejaVu Sans `T&o`, 13.6875 wide from 24, ends
+    /// at 38, K670, K709); a `QLabel`'s line is cut at the widget's rect, a centred label's on
+    /// both sides and a left-aligned one's on the right, the device edge the scale times the
+    /// logical one rounded, halves up (K1028, probe Q46: every line that passes an edge, at 1,
+    /// 1.25, 1.5 and 2, the edge's fraction 0, a quarter, a half or three quarters; floored or
+    /// ceiled edges fit fewer lines; K710's 20 lines in wider labels passed none); a checkable
+    /// group box's line at its title's left (K1028: Fira Sans `&Checkable`, the "C" at 823.98,
+    /// its line from 824, where rounding and ceiling agree). An infinite edge is no edge: `start`
+    /// of minus infinity, `end` of plus infinity.
     ///
-    /// A push button's line is cut by [`QtMnemonicLine::cut_to_push_button`], not here (K708). A
-    /// left-aligned `QLabel`'s line is never cut, its rect the widget's, wider than its text
-    /// (K710: 20 of 20 lines whole, light, at scales 1 and 2): no cut is called for it.
+    /// A push button's line is cut by [`QtMnemonicLine::cut_to_push_button`], not here (K708).
     ///
     /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
-    /// where the cut is of a kind that was not measured, the right end of an antialiased band and
-    /// the left end of a band that is not, and where an edge is not a number, or `start` is plus
-    /// infinity or `end` minus infinity.
+    /// where the cut is of a kind that was not measured: an antialiased band that starts exactly
+    /// at `start` on a device half (K1027: of 46 such bands, the 38 whose mark does not kern by
+    /// [`qt_mark_kerns`] keep the column, uncut; of the 8 whose mark kerns 4 drop it, Noto Sans
+    /// `&AV` at 20 pt and Liberation Sans `&View` at 10 pt, light and dark at 1.25, as K670's
+    /// `&View` title, from 242.5 cut to 243, and 4 keep it, Fira Sans `&File` at 1.25 and
+    /// `&Edit` at 1.5, light and dark), a tool button's band the cut would shorten
+    /// ([`MnemonicLineHost::ToolButton`]), and a band that is not antialiased passing an edge
+    /// whose rounding against its ceiling K1028 left open (a fraction below a half, not 0 or a
+    /// quarter); and where an edge is not a number, or `start` is plus infinity or `end` minus
+    /// infinity.
     #[must_use]
     pub fn cut_to_label(self, start: f32, end: f32) -> Option<Self> {
         let no_edge = start.is_nan()
@@ -153,18 +179,25 @@ impl QtMnemonicLine {
         if no_edge {
             return None;
         }
+        let passes_start = self.left < start;
+        let passes_end = self.right > end;
+        if self.host == MnemonicLineHost::ToolButton && (passes_start || passes_end) {
+            return None;
+        }
+        #[allow(
+            clippy::float_cmp,
+            reason = "the tie K1027 read is a band starting exactly at the edge"
+        )]
+        let tie = self.left == start && (f64::from(start) - 0.5).fract() == 0.0;
+        if self.antialiased && tie {
+            return None;
+        }
         let mut cut = self;
-        if self.antialiased {
-            if end < self.right {
-                return None;
-            }
-            let edge = (f64::from(start) + 0.5).floor() as f32;
-            cut.left = cut.left.max(edge);
-        } else {
-            if start > self.left {
-                return None;
-            }
-            cut.right = cut.right.min(end);
+        if passes_start {
+            cut.left = cut.left.max(cut_edge(start, self.antialiased)?);
+        }
+        if passes_end {
+            cut.right = cut.right.min(cut_edge(end, self.antialiased)?);
         }
         cut.right = cut.right.max(cut.left);
         Some(cut)
@@ -206,6 +239,28 @@ impl QtMnemonicLine {
     }
 }
 
+/// The device column a label's edge at `value` cuts a band at ([`QtMnemonicLine::cut_to_label`]):
+/// the edge rounded to a whole pixel, halves up (K1027, K1028). For a band that is not
+/// antialiased, `None` where the edge's fraction is below a half and not 0 or a quarter: K1028
+/// told rounding from flooring and ceiling on edges of a scale times a whole logical pixel at 1,
+/// 1.25, 1.5 and 2 (fractions 0, a quarter, a half and three quarters), and its one other edge,
+/// the checkable group box's title at 823.98, lies where rounding and ceiling agree; `None` where
+/// `value` is not finite.
+fn cut_edge(value: f32, antialiased: bool) -> Option<f32> {
+    let value = f64::from(value);
+    if !value.is_finite() {
+        return None;
+    }
+    let rounded = (value + 0.5).floor() as f32;
+    let fraction = value - value.floor();
+    #[allow(
+        clippy::float_cmp,
+        reason = "the fractions K1028 measured are exact in binary"
+    )]
+    let measured = fraction == 0.0 || fraction == 0.25 || fraction >= 0.5;
+    (antialiased || measured).then_some(rounded)
+}
+
 /// The whole pixels whose centre lies in `(low, high]`; `None` where an edge is not finite or
 /// beyond `i64`.
 fn centres_within(low: f32, high: f32) -> Option<Range<i64>> {
@@ -240,7 +295,7 @@ impl Underline {
     fn of(face: &Face<'_>) -> Option<Self> {
         let metrics = face.underline_metrics()?;
         let thickness = i64::from(metrics.thickness);
-        if thickness <= 0 {
+        if thickness < 0 {
             return None;
         }
         Some(Self {
@@ -256,7 +311,9 @@ impl Underline {
 /// reader's pick (kde-more.md K175) for a face without embedded bitmaps: OS/2's pair where the
 /// table has 78 bytes, its typo ascender and descender where `fsSelection` has
 /// `USE_TYPO_METRICS` (bit 7), else its win ascent and descent, else `hhea`'s ascender and
-/// descender where the table has 10 bytes, each pair taken only where it is not 0 and 0. `None`
+/// descender where the table has 10 bytes, each pair taken only where it is not 0 and 0
+/// (K1023, probe Q46: Roboto's tables without OS/2 and with a 68-byte OS/2 take hhea's pair at
+/// 44 of 44 sizes, the line's rule exact at 1, 1.25, 1.5 and 2). `None`
 /// for a face with embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt
 /// keeps FreeType's metrics there, with which no line was measured) and where the pair taken
 /// sums to 0 or less or none is.
@@ -438,24 +495,30 @@ pub fn qt_mark_kerns(
 /// Qt takes at KDE's default hinting, light, and with no hinting set: with hinting medium or
 /// full at a scale of 1 Qt rounds the descent to a whole pixel, `round(units × px /
 /// unitsPerEm)`, and leaves the position and `lineWidth` as they are; the rule's rows and
-/// columns hold with that descent (K783: 704 of 704 lines, Noto Sans and DejaVu Sans), which
-/// this does not take. Under a fallback face
-/// (K640) the bound by the descent was not measured: the rows K640 recorded lie where the
-/// position puts them.
+/// columns hold with that descent (K783: 704 of 704 lines, Noto Sans and DejaVu Sans; K1024,
+/// probe Q46: 9856 of 9856 images of QU's seven faces, the hinting set by `Xft.hintstyle`,
+/// which KDE's default preference follows, medium and full giving the full preference's
+/// metrics), which this does not take.
+///
+/// `face` is the face that draws the marked character: where a fallback face draws it, the
+/// line takes that face's position, thickness and descent, the baseline staying the label's
+/// (K1025, probe Q46: 108 of 108 marks drawn by another face than the label's, at 1 and 2 and
+/// hinted; the label's own face fits 39). A face whose `post` underline thickness is 0 draws a
+/// line 1 pixel thick at its position, as the rule gives (K1020, K1021, probe Q46: FontAwesome
+/// and icomoon, their own glyphs marked, 704 of 704 images a scale). A line whose pen lies
+/// left of the window's edge is cut there, at device 0 (K1026, probe Q46).
 ///
 /// `None` where the face does not parse or its table directory's tags do not rise strictly
-/// (as [`crate::fonts::TextWidthFace::new`]), has no `post` table, an underline thickness of 0
-/// or less (K784: FontAwesome's 0 gives a `lineWidth` of 1 and an `underlinePos` of 0, but its
-/// glyphs' ink hid the line's rows from the read; no face of a negative one was found),
-/// embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt keeps FreeType's
-/// metrics there; K784's AR PL New Sung, which has them, follows the rule, but how Qt takes
-/// its ascent and descent there was not read), no ascent and descent pair, or
+/// (as [`crate::fonts::TextWidthFace::new`]), has no `post` table, a negative underline
+/// thickness (no installed face has one, K1020), embedded bitmaps (an `EBLC`, `CBLC` or `bdat`
+/// table that is not empty: Qt keeps FreeType's metrics there; K784's and K1022's AR PL New
+/// Sung, which has them beside outlines, follows the rule with Qt's own metrics, but how Qt
+/// takes its ascent and descent there was not read, and Noto Color Emoji's line cannot be
+/// read, its colour glyph drawn otherwise under the line), no ascent and descent pair, or
 /// one that sums to 0 or less, or 0 units per em; where the size is refused as
 /// [`crate::fonts::qt_bounding_width`] refuses it,
-/// `scale` is not a positive number, `baseline` is not finite, the piece's start is not a
-/// number of 0 or more (a pen left of the window's edge was not measured: the integer part is
-/// taken of positions of 0 or more) or its end is not a finite number of at least its start;
-/// a figure beyond `i64`.
+/// `scale` is not a positive number, `baseline` is not finite, the piece's start is not
+/// finite or its end is not a finite number of at least its start; a figure beyond `i64`.
 #[must_use]
 pub fn qt_mnemonic_line(
     face: &[u8],
@@ -487,7 +550,7 @@ fn line(
     if !(scale.is_finite() && scale > 0.0 && baseline.is_finite()) {
         return None;
     }
-    if !(piece.start >= 0.0 && piece.end.is_finite() && piece.end >= piece.start) {
+    if !(piece.start.is_finite() && piece.end.is_finite() && piece.end >= piece.start) {
         return None;
     }
     let antialiased = host == MnemonicLineHost::MenuBarTitle;
@@ -513,11 +576,13 @@ fn line(
     Some(QtMnemonicLine {
         top: device(f64::from(baseline) + logical(below)),
         height: device(logical(thickness)),
-        left: device(f64::from(piece.start).trunc()),
-        right: device(f64::from(piece.end).trunc()),
+        // K1026: a line that starts left of the window is cut at its edge, device 0
+        left: device(f64::from(piece.start).trunc()).max(0.0),
+        right: device(f64::from(piece.end).trunc()).max(0.0),
         antialiased,
         wide: at.line_width > PIXEL,
         half_read,
+        host,
     })
 }
 
@@ -716,7 +781,7 @@ mod tests {
     fn qu_s_lines_are_the_rule_s() -> Result<(), String> {
         let (_, _, lines) = fixture();
         let underlines = underlines();
-        let (mut kinds, mut either) = (BTreeMap::new(), 0);
+        let (mut kinds, mut either, mut refused) = (BTreeMap::new(), 0, Vec::new());
         for fields in &lines {
             let at = replay::Drawing::of(fields);
             let what = format!("{} at {}", fields[1], at.scale);
@@ -729,9 +794,13 @@ mod tests {
                 at.piece,
             )
             .ok_or_else(|| format!("{what}: no line"))?;
-            if replay::check(fields, drawn) {
-                assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
-                either += 1;
+            match replay::check(fields, drawn) {
+                Some(true) => {
+                    assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
+                    either += 1;
+                }
+                Some(false) => {}
+                None => refused.push(what),
             }
             *kinds.entry(replay::kind(fields)).or_insert(0) += 1;
         }
@@ -740,6 +809,8 @@ mod tests {
             BTreeMap::from([("kern", 144), ("sweep", 9856), ("widget", 160)])
         );
         assert_eq!(either, 752);
+        // K670's Liberation Sans `&View` title, its band starting at its edge on a half (K1027)
+        assert_eq!(refused, ["widget title V at 1.25"]);
         Ok(())
     }
 
@@ -990,11 +1061,15 @@ mod tests {
         typo[os2 + 76..os2 + 78].copy_from_slice(&280_u16.to_be_bytes());
         assert_eq!(read(&typo).map(|u| u.descent), Some(280));
         let (post, _) = table(&face, b"post");
-        for thickness in [0_i16, -50] {
-            let mut none = face.clone();
-            none[post + 10..post + 12].copy_from_slice(&thickness.to_be_bytes());
-            assert_eq!(read(&none), None, "thickness {thickness}");
-        }
+        // K1020, K1021: a thickness of 0 is read, its line 1 pixel thick; a negative one refused
+        let mut zero = face.clone();
+        zero[post + 10..post + 12].copy_from_slice(&0_i16.to_be_bytes());
+        assert_eq!(read(&zero).map(|u| u.thickness), Some(0));
+        let line_width = read(&zero).and_then(|u| u.at(13)).map(|at| at.line_width);
+        assert_eq!(line_width, Some(PIXEL));
+        let mut negative = face.clone();
+        negative[post + 10..post + 12].copy_from_slice(&(-50_i16).to_be_bytes());
+        assert_eq!(read(&negative), None);
         // an odd thickness, its half taken down (K784): at 40 px 25 units of 51 put the line at
         // the baseline plus 3 (ceil(191 / 64)), where 26 would put it at plus 4
         let mut odd = face.clone();
@@ -1170,6 +1245,11 @@ mod tests {
             antialiased,
             wide,
             half_read: false,
+            host: if antialiased {
+                MnemonicLineHost::MenuBarTitle
+            } else {
+                MnemonicLineHost::Control
+            },
         };
         assert_eq!(band(10.5, 2.0, false, false).aliased_rows(), Some(11..12));
         assert_eq!(band(10.25, 2.0, false, false).aliased_rows(), Some(10..11));
@@ -1181,13 +1261,43 @@ mod tests {
             title.cut_to_label(137.5, f32::INFINITY).map(|l| l.left),
             Some(138.0)
         );
-        assert_eq!(title.cut_to_label(137.5, 140.0), None);
-        // K670: Liberation Sans &View at 1.25, its pieces kerned within the rect: 242.5 to 243
-        let view = band(10.0, 242.5, false, true);
+        // K1027: the right edge too, rounded, where the band passes it
         assert_eq!(
-            view.cut_to_label(242.5, f32::INFINITY)
+            title.cut_to_label(137.5, 140.0).map(|l| (l.left, l.right)),
+            Some((138.0, 140.0))
+        );
+        assert_eq!(
+            title.cut_to_label(130.0, 150.0).map(|l| (l.left, l.right)),
+            Some((136.25, 144.25))
+        );
+        // K1027: a title band starting exactly at the edge on a half whose mark kerns: kept 4
+        // times, dropped 4: refused; K670's Liberation Sans `&View` at 1.25 dropped its column,
+        // from 242.5 to 243, the column the rounded edge gives a band that passes it
+        let view = band(10.0, 242.5, false, true);
+        assert_eq!(view.cut_to_label(242.5, f32::INFINITY), None);
+        let passing = band(10.0, 242.25, false, true);
+        assert_eq!(
+            passing.cut_to_label(242.5, f32::INFINITY).map(|l| l.left),
+            Some(243.0)
+        );
+        // K1027: an edge the band does not pass leaves its column, at either end, where a cut
+        // there would take it
+        let at_start = band(10.0, 136.75, false, true);
+        assert_eq!(
+            at_start
+                .cut_to_label(136.75, 150.0)
                 .map(|l| (l.left, l.right)),
-            Some((243.0, 250.5))
+            Some((136.75, 144.75))
+        );
+        assert_eq!(
+            title.cut_to_label(130.0, 144.25).map(|l| (l.left, l.right)),
+            Some((136.25, 144.25))
+        );
+        // on a whole edge the band keeps its own column
+        let whole = band(10.0, 242.0, false, true);
+        assert_eq!(
+            whole.cut_to_label(242.0, f32::INFINITY).map(|l| l.left),
+            Some(242.0)
         );
         assert_eq!(
             title
@@ -1214,7 +1324,40 @@ mod tests {
                 .map(|l| l.right),
             Some(319.25)
         );
-        assert_eq!(entry.cut_to_label(312.0, 330.0), None);
+        // K1028: a label's line cut at its rect's left too
+        assert_eq!(
+            entry.cut_to_label(312.0, 330.0).map(|l| (l.left, l.right)),
+            Some((312.0, 319.25))
+        );
+        // K1028: the edge rounded, halves up, at the fractions measured; a line ending exactly
+        // at an edge keeps its last column
+        assert_eq!(
+            entry
+                .cut_to_label(312.75, 318.25)
+                .map(|l| (l.left, l.right)),
+            Some((313.0, 318.0))
+        );
+        assert_eq!(
+            entry.cut_to_label(300.0, 319.25).map(|l| l.right),
+            Some(319.25)
+        );
+        // a wide line cut at an edge on a half starts on a whole pixel, its first column the
+        // rule's
+        let wide = band(10.5, 136.25, true, false);
+        let cut = wide.cut_to_label(137.5, f32::INFINITY);
+        assert_eq!(cut.map(|l| l.left), Some(138.0));
+        assert_eq!(cut.and_then(|l| l.aliased_columns()), Some(138..144));
+        // an edge whose rounding K1028 did not tell from its ceiling: refused
+        assert_eq!(entry.cut_to_label(312.3, 330.0), None);
+        assert_eq!(entry.cut_to_label(300.0, 318.125), None);
+        // a tool button's cut was not measured: refused where it would take anything off
+        let tool = QtMnemonicLine {
+            host: MnemonicLineHost::ToolButton,
+            ..entry
+        };
+        assert_eq!(tool.cut_to_label(312.0, 330.0), None);
+        assert_eq!(tool.cut_to_label(300.0, 319.0), None);
+        assert_eq!(tool.cut_to_label(300.0, 330.0), Some(tool));
         let empty = entry.cut_to_label(300.0, 311.0);
         assert_eq!(empty.map(|l| (l.left, l.right)), Some((311.25, 311.25)));
         assert_eq!(empty.and_then(|l| l.aliased_columns()), Some(311..311));
@@ -1236,7 +1379,15 @@ mod tests {
         let narrow = button.cut_to_push_button(0.0, 3.0, 1.0);
         assert_eq!(narrow.map(|l| (l.left, l.right)), Some((2.0, 2.0)));
         let at = |scale, piece| line(NOTO_SANS, 13, scale, MnemonicLineHost::Control, 0.0, piece);
-        assert!(at(1.0, -1.0..5.0).is_none());
+        // K1026: a pen left of the window's edge is cut at device 0
+        let left_of = at(1.25, -2.25..5.0);
+        assert_eq!(left_of.map(|l| (l.left, l.right)), Some((0.0, 6.25)));
+        assert_eq!(left_of.and_then(|l| l.aliased_columns()), Some(0..6));
+        assert_eq!(
+            at(1.0, -9.0..-4.5).map(|l| (l.left, l.right)),
+            Some((0.0, 0.0))
+        );
+        assert!(at(1.0, f32::NEG_INFINITY..5.0).is_none());
         assert!(at(1.0, 5.0..4.0).is_none());
         assert!(at(f32::NAN, 0.0..5.0).is_none());
         assert!(at(0.0, 0.0..5.0).is_none());

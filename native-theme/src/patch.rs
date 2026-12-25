@@ -437,8 +437,11 @@ macro_rules! widget_patch {
                 )*
                 $($(
                     #[doc = concat!(
-                        "The properties of each of `", stringify!($level), "`, in order."
+                        "The properties of each of `", stringify!($level), "`: all ",
+                        stringify!($count), ", in order (a theme file lists exactly ",
+                        stringify!($count), ")."
                     )]
+                    #[cfg_attr(feature = "serde", serde(with = "crate::serial::exact"))]
                     $level: all [$LevelPatch; $count],
                 )*)?
             }

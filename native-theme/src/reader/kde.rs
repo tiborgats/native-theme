@@ -104,9 +104,10 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
         snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
         snapshot.overrides.kde_decoration_border_size = border_size;
-        let (layout, report) = caption_layout(&kwinrc);
-        snapshot.overrides.caption_layout = layout;
-        snapshot.overrides.diagnostics.extend(report);
+        let read = caption_layout(&kwinrc);
+        snapshot.overrides.caption_layout = read.layout;
+        snapshot.overrides.caption_layout_unread = read.unread;
+        snapshot.overrides.diagnostics.extend(read.reports);
     }
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
@@ -1399,28 +1400,29 @@ const KWINRC_SOURCE: &str = "kwinrc";
 /// read under KWin with the keys set): `M` the window's icon, `I` minimise,
 /// `A` maximise, `X` close, a letter twice drawn twice; another capital
 /// letter and a small one draw nothing (K986: Q, Z, W, m, x) and are passed
-/// over; an empty string lays no buttons. `None` where neither key is
-/// written (the preset's layout, K986's unset keys). `_` (a space 18 wide),
-/// `F` and `B` (keep above and below) take room no [`CaptionButtonKind`]
-/// stands for, and `S`, `H`, `L` and `N` draw buttons where the session
-/// offers what they do (K986 read none of them drawn); a string holding one
-/// of them, or one key written without the other, states no layout and is
-/// reported.
-pub(crate) fn caption_layout(kwinrc: &Ini) -> (Option<CaptionLayout>, Option<DiagnosticEntry>) {
+/// over; every other character K986 did not read is passed over too and
+/// reported, one report each. An empty string lays no buttons. No layout
+/// where neither key is written (the preset's layout, K986's unset keys).
+/// `_` (a space 18 wide), `F` and `B` (keep above and below) take room no
+/// [`CaptionButtonKind`] stands for, and `S`, `H`, `L` and `N` draw buttons
+/// where the session offers what they do (K986 read none of them drawn); a
+/// string holding one of them, or one key written without the other, states
+/// no layout, is reported and marks the layout unread, as the user's differs
+/// from the preset's.
+pub(crate) fn caption_layout(kwinrc: &Ini) -> KwinLayout {
     const GROUP: &str = "org.kde.kdecoration2";
     let left = kwinrc.get(GROUP, "ButtonsOnLeft");
     let right = kwinrc.get(GROUP, "ButtonsOnRight");
-    let refused = |why: String| {
-        (
-            None,
-            Some(DiagnosticEntry::new(
-                KWINRC_SOURCE,
-                format!("[{GROUP}] {why}; the title bar's layout is not read"),
-            )),
-        )
+    let refused = |why: String| KwinLayout {
+        layout: None,
+        unread: true,
+        reports: vec![DiagnosticEntry::new(
+            KWINRC_SOURCE,
+            format!("[{GROUP}] {why}; the title bar's layout is not read"),
+        )],
     };
     let (left, right) = match (left, right) {
-        (None, None) => return (None, None),
+        (None, None) => return KwinLayout::default(),
         (Some(left), Some(right)) => (left, right),
         (Some(_), None) => {
             return refused("ButtonsOnLeft is written without ButtonsOnRight".into());
@@ -1429,7 +1431,8 @@ pub(crate) fn caption_layout(kwinrc: &Ini) -> (Option<CaptionLayout>, Option<Dia
             return refused("ButtonsOnRight is written without ButtonsOnLeft".into());
         }
     };
-    let kinds = |key: &str, value: &str| -> Result<Arc<[CaptionButtonKind]>, String> {
+    let mut unmeasured = Vec::new();
+    let mut kinds = |key: &str, value: &str| -> Result<Arc<[CaptionButtonKind]>, String> {
         value
             .chars()
             .filter_map(|letter| match letter {
@@ -1440,17 +1443,43 @@ pub(crate) fn caption_layout(kwinrc: &Ini) -> (Option<CaptionLayout>, Option<Dia
                 '_' | 'F' | 'B' | 'S' | 'H' | 'L' | 'N' => Some(Err(format!(
                     "{key} {value:?} holds {letter:?}, which the model does not lay"
                 ))),
-                _ => None,
+                // K986: drawn as nothing by KWin
+                'Q' | 'Z' | 'W' | 'm' | 'x' => None,
+                _ => {
+                    unmeasured.push(DiagnosticEntry::new(
+                        KWINRC_SOURCE,
+                        format!(
+                            "[{GROUP}] {key} {value:?} holds {letter:?}, whose drawing was not \
+                             measured; passed over"
+                        ),
+                    ));
+                    None
+                }
             })
             .collect()
     };
-    match (
-        kinds("ButtonsOnLeft", &left),
-        kinds("ButtonsOnRight", &right),
-    ) {
-        (Ok(leading), Ok(trailing)) => (Some(CaptionLayout::new(leading, trailing)), None),
+    let leading = kinds("ButtonsOnLeft", &left);
+    let trailing = kinds("ButtonsOnRight", &right);
+    match (leading, trailing) {
+        (Ok(leading), Ok(trailing)) => KwinLayout {
+            layout: Some(CaptionLayout::new(leading, trailing)),
+            unread: false,
+            reports: unmeasured,
+        },
         (Err(why), _) | (_, Err(why)) => refused(why),
     }
+}
+
+/// What [`caption_layout`] reads from `kwinrc`.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct KwinLayout {
+    /// The layout read; `None` where the keys are not written or the layout
+    /// is not read.
+    pub(crate) layout: Option<CaptionLayout>,
+    /// Whether the keys are written and state a layout the model cannot lay.
+    pub(crate) unread: bool,
+    /// The reports of what was refused or passed over.
+    pub(crate) reports: Vec<DiagnosticEntry>,
 }
 
 /// The environment `var` gives (`std::env::var_os` in [`read`]) laid into
