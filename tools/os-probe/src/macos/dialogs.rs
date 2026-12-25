@@ -276,9 +276,8 @@ pub(super) fn dialogs_table(session: &Session<'_>) -> Table {
     t
 }
 
-/// What a sheet's or a popover's pairs of captures are taken over: the
-/// parent's content painted, and the backdrop made the parent's child
-/// window.
+/// The sheet's and the popovers' parent, the fill their pairs of captures
+/// are taken over, and the alerts' backdrop.
 struct Grounds<'a> {
     parent: &'a NSWindow,
     paint: &'a Paint,
@@ -286,20 +285,18 @@ struct Grounds<'a> {
 }
 
 impl Grounds<'_> {
-    /// The window `number` at `frame`, one of `parent`'s group (a sheet, a
-    /// popover), captured in pairs into `t`: `capture` over the parent's
-    /// content painted black and white ([`Paint`]), with whether the region
-    /// lies inside that content; then `capture_child` over the backdrop
-    /// made a child window of the parent and ordered just below the
-    /// window, with the parent's child windows and the probe's windows
-    /// front to back once the backdrop is first shown.
-    #[allow(clippy::too_many_arguments)]
+    /// The window at `frame`, which AppKit keeps in front of `parent` (a
+    /// sheet, a popover), captured in a pair into `t` (`capture`) over the
+    /// parent's content painted black and white ([`Paint`]), with whether
+    /// the region lies inside that content. A backdrop window ordered just
+    /// below such a window is ordered below its parent too (run
+    /// 51695951352), and one made the parent's child window is dimmed with
+    /// the parent under a sheet (run 51707658674).
     fn captures(
         &self,
         session: &Session<'_>,
         t: &mut Table,
         frame: NSRect,
-        number: isize,
         dir: &std::path::Path,
         key: &str,
         stem: &str,
@@ -326,56 +323,6 @@ impl Grounds<'_> {
             out::boolean(self.paint.covers(frame)),
         );
         out::put_table(t, "capture", painted);
-
-        let child_stem = format!("{stem}-child");
-        let child_at = PairAt {
-            frame,
-            below: Some(number),
-            level: self.parent.level(),
-            dir,
-            rel: key,
-            stem: &child_stem,
-        };
-        let cover = shots::grown(shots::grown(frame, shots::SHADOW_MARGIN), 1.0);
-        self.backdrop.attach(self.parent);
-        let first = self
-            .backdrop
-            .show(0, cover, child_at.below, child_at.level, ph);
-        let children: Vec<Value> = self
-            .parent
-            .childWindows()
-            .map(|c| c.iter().map(|w| out::int_isize(w.windowNumber())).collect())
-            .unwrap_or_default();
-        let stack = session.own_windows_value();
-        let mut child = shots::pair_over(
-            ph,
-            &child_at,
-            |byte| {
-                self.backdrop
-                    .show(byte, cover, child_at.below, child_at.level, ph)
-            },
-            || self.backdrop.detach(self.parent),
-        );
-        out::put(
-            &mut child,
-            "first_show",
-            match first {
-                Ok(after) => out::float(after.as_secs_f64() * 1000.0),
-                Err(reason) => out::unavailable(reason),
-            },
-        );
-        out::put(
-            &mut child,
-            "backdrop_number",
-            out::int_isize(self.backdrop.number()),
-        );
-        out::put(
-            &mut child,
-            "parent_childWindows_numbers",
-            out::array(children),
-        );
-        out::put(&mut child, "windows_front_to_back", stack);
-        out::put_table(t, "capture_child", child);
     }
 }
 
@@ -569,15 +516,7 @@ fn sheet_table(
     );
     out::put(&mut t, "sheet_frame_xywh", rect(sheet.frame()));
     out::put_table(&mut t, "reads", alert_reads(&alert, &sheet));
-    grounds.captures(
-        session,
-        &mut t,
-        sheet.frame(),
-        sheet.windowNumber(),
-        dir,
-        key,
-        "sheet",
-    );
+    grounds.captures(session, &mut t, sheet.frame(), dir, key, "sheet");
     out::put(
         &mut t,
         "attachedSheet_is_alert_window_after_captures",
@@ -644,7 +583,7 @@ fn popover_table(
                 rect(shots::screen_frame(&view)),
             );
             out::put(&mut t, "subviews", subviews_value(w));
-            grounds.captures(session, &mut t, w.frame(), w.windowNumber(), dir, key, stem);
+            grounds.captures(session, &mut t, w.frame(), dir, key, stem);
             out::put(
                 &mut t,
                 "isShown_after_captures",
@@ -664,7 +603,7 @@ fn popover_table(
 
 fn method_text() -> String {
     format!(
-        "per appearance: each alert case an NSAlert (new, messageText, the case's setup), laid out (layout), its window given the appearance, centred (center), ordered front and made key (never run modally), the run loop pumped {SETTLE_STEPS} steps; reads: the window's frame, class and level, the content view's frame, each button's title, frame (from the window frame's top left) and keyEquivalent, the suppression button's frame, and every view under the window's frame view {WALK_DEPTH} deep (depth, class, frame from the top left, isHidden; a text field's first 48 characters, alignment and font, a button's title, an image view's image size); capture: {}; then a titled window (\"Parent\", content {} from {}) made key, and the two-button alert begun as a sheet on it (beginSheetModalForWindow:completionHandler: nil): its window's bounds and alpha in CGWindowListCopyWindowInfo polled every 5 ms for {} ms (entrance: [ms, number bounds alpha] at each change), read, then captured in two pairs (a backdrop window ordered just below a sheet or a popover is ordered below its parent too: run 51695951352's captures showed the parent over both backdrops): capture over the parent's content painted (an NSBox of the content view's bounds added last to it, fill colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown, the window displayed, and the run loop run {} ms at a time in its default mode until the parent's own image (CGWindowListCreateImage of it alone) at the region's top-left pixel reads, at two steps in a row, a colour other in every channel than it read before the fill was set, at most {} ms; region_inside_parent_content says whether the region lies inside the content view), the same file names as an alert's; then capture_child over the backdrop window made a child window of the parent (addChildWindow:ordered: NSWindowAbove) and ordered just below the sheet's or popover's window (orderWindow:relativeTo:) as an alert's backdrop, then taken off the parent (removeChildWindow:) (<stem>-child-over-black.png, <stem>-child-over-white.png, <stem>-child-layer.png; first_show, the backdrop's first fill of 0 before the pair; parent_childWindows_numbers and windows_front_to_back, read after it); ended with endSheet: and polled again (exit); then an NSPopover (an NSViewController's view {} x {} pt, behaviour transient, animates as AppKit sets it) shown relativeToRect: the bounds of a push button \"Anchor\" at {} in the parent's content view, preferredEdge min Y and then max X, the probe's new windows polled as for the sheet (entrance), the popover's window read (frame, level, class, the content view's screen frame, subviews) and captured in the sheet's two pairs (isShown_after_captures read after them), closed (close) and polled (exit); the image's Reduce Motion as it is (the dialogs-reduce-motion-off variant turns it off)",
+        "per appearance: each alert case an NSAlert (new, messageText, the case's setup), laid out (layout), its window given the appearance, centred (center), ordered front and made key (never run modally), the run loop pumped {SETTLE_STEPS} steps; reads: the window's frame, class and level, the content view's frame, each button's title, frame (from the window frame's top left) and keyEquivalent, the suppression button's frame, and every view under the window's frame view {WALK_DEPTH} deep (depth, class, frame from the top left, isHidden; a text field's first 48 characters, alignment and font, a button's title, an image view's image size); capture: {}; then a titled window (\"Parent\", content {} from {}) made key, and the two-button alert begun as a sheet on it (beginSheetModalForWindow:completionHandler: nil): its window's bounds and alpha in CGWindowListCopyWindowInfo polled every 5 ms for {} ms (entrance: [ms, number bounds alpha] at each change), read, then captured in a pair (a backdrop window ordered just below a sheet or a popover is ordered below its parent too: run 51695951352's captures showed the parent over both backdrops; one made the parent's child window is dimmed with the parent under a sheet: run 51707658674) over the parent's content painted (an NSBox of the content view's bounds added last to it, fill colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown, the window displayed, and the run loop run {} ms at a time in its default mode until the parent's own image (CGWindowListCreateImage of it alone) at the region's top-left pixel reads, at two steps in a row, a colour other in every channel than it read before the fill was set, at most {} ms; region_inside_parent_content says whether the region lies inside the content view), the same keys and file names as an alert's; ended with endSheet: and polled again (exit); then an NSPopover (an NSViewController's view {} x {} pt, behaviour transient, animates as AppKit sets it) shown relativeToRect: the bounds of a push button \"Anchor\" at {} in the parent's content view, preferredEdge min Y and then max X, the probe's new windows polled as for the sheet (entrance), the popover's window read (frame, level, class, the content view's screen frame, subviews) and captured in a pair as the sheet is (isShown_after_captures read after them), closed (close) and polled (exit); the image's Reduce Motion as it is (the dialogs-reduce-motion-off variant turns it off)",
         shots::pair_text(),
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), PARENT_FRAME.size)),
         point_text(PARENT_FRAME.origin),

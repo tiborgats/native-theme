@@ -618,19 +618,6 @@ impl Backdrop {
     pub(super) fn number(&self) -> isize {
         self.window.windowNumber()
     }
-
-    /// Make the backdrop a child window of `parent` (addChildWindow:ordered:
-    /// NSWindowAbove), so it is ordered among `parent`'s own group of
-    /// windows.
-    pub(super) fn attach(&self, parent: &NSWindow) {
-        ffi::add_child_window(parent, &self.window);
-    }
-
-    /// Take the backdrop off `parent`'s child windows and off the screen.
-    pub(super) fn detach(&self, parent: &NSWindow) {
-        parent.removeChildWindow(&self.window);
-        self.window.orderOut(None);
-    }
 }
 
 /// A fill over the whole of a window's content view, in front of its other

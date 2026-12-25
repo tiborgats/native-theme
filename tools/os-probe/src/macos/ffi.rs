@@ -1724,14 +1724,6 @@ pub(super) fn set_drop_table(table: &NSTableView, source: Option<&DropTable>) {
     }
 }
 
-/// `-[NSWindow addChildWindow:ordered:]` with `NSWindowAbove`: `child`
-/// ordered in front of `parent` and moved with it.
-pub(super) fn add_child_window(parent: &NSWindow, child: &NSWindow) {
-    // SAFETY: the caller keeps both windows alive and takes `child` off
-    // `parent` (removeChildWindow:) before it closes either.
-    unsafe { parent.addChildWindow_ordered(child, objc2_app_kit::NSWindowOrderingMode::Above) };
-}
-
 thread_local! {
     /// The character index of each link a link label was clicked on, in
     /// order.
