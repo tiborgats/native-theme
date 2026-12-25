@@ -6760,6 +6760,53 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     );
 }
 
+/// K949, K1009, K1010: under kde-breeze, whose trigger is keyboard only, a
+/// window made inactive keeps the band a Tab put round the button; made
+/// active again, it gives the focus back as no key's, so the plugin turns
+/// gpui-component's band off while the button keeps the focus, until a key
+/// moves the focus. Under adwaita, which states no trigger, the plugin writes
+/// nothing and the band stays as `apply` set it.
+#[gpui::test]
+fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) {
+    apply_light(cx, Preset::KdeBreeze);
+    let opened = band_window(cx);
+    assert!(opened.is_some(), "the field has a focus handle");
+    let Some(w) = opened else {
+        return;
+    };
+    let cx = &mut VisualTestContext::from_window(w.window, cx);
+    activate(cx);
+    click_on(cx, "band-field");
+    cx.simulate_keystrokes("tab");
+    assert!(focused_is(cx, &w.button), "Tab focused the button");
+    assert_band(cx, true, Some("band-button"), "Tab");
+    cx.deactivate_window();
+    redraw(cx);
+    assert!(band_flag(cx), "the window made inactive: Theme::focus_ring");
+    activate(cx);
+    redraw(cx);
+    assert!(focused_is(cx, &w.button), "the focus given back");
+    assert_band(cx, false, None, "the window made active again");
+    cx.simulate_keystrokes("shift-tab");
+    assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
+    assert_band(cx, true, Some("band-field"), "Shift+Tab after it");
+
+    apply_light(cx, Preset::Adwaita);
+    let opened = band_window(cx);
+    assert!(opened.is_some(), "the field has a focus handle");
+    let Some(w) = opened else {
+        return;
+    };
+    let cx = &mut VisualTestContext::from_window(w.window, cx);
+    activate(cx);
+    cx.simulate_keystrokes("tab");
+    assert!(band_flag(cx), "adwaita: Tab");
+    cx.deactivate_window();
+    activate(cx);
+    redraw(cx);
+    assert!(band_flag(cx), "adwaita: the window made active again");
+}
+
 /// Decision 18: each window's `Root` sets `Theme::focus_ring` for its own
 /// window when it renders, so two windows under kde-breeze paint each its
 /// own answer. The flag, which is the window's whose `Root` rendered last, is

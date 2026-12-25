@@ -789,14 +789,20 @@ struct FocusVisible {
 /// (`focus_ring.trigger`, keyboard-only), a control draws it only for a focus that
 /// followed a key press, decided when it gets the focus and kept until it loses it. The
 /// answer is taken at render, so a control that loses the focus and gets it back with no
-/// frame between keeps the first answer.
+/// frame between keeps the first answer. There a window made active again gives the focus
+/// back as no key's ([`regained_focus_by_no_key`]).
 fn focus_seen(
     key: impl Into<ElementId>,
     focused: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
-    let state = window.use_keyed_state(key, cx, |_, _| FocusVisible::default());
+    let state = window.use_keyed_state(key, cx, |window, cx| {
+        regained_focus_by_no_key(window, cx, |seen: &mut FocusVisible| {
+            seen.keyboard = false;
+        });
+        FocusVisible::default()
+    });
     let last = *state.read(cx);
     let mut seen = last;
     if focused && !last.focused {
@@ -844,9 +850,20 @@ fn states_own_focus(
 /// not its own (`TabBar`: gpui-base's `Tab` keeps each tab's): decided at the render that
 /// first sees the focus on another element, and kept until it moves again
 /// (docs/issues/0004_kde-open-items-rationale.md D4). Taken at render, as `ring_shows`' answer.
+/// A window made active again gives the focus back as no key's where the theme says so
+/// ([`regained_focus_by_no_key`]).
 fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> bool {
     let now = window.focused(cx).map(|handle| handle.downgrade());
-    let state = window.use_keyed_state(key, cx, |_, _| (None::<gpui::WeakFocusHandle>, false));
+    let state = window.use_keyed_state(key, cx, |window, cx| {
+        regained_focus_by_no_key(
+            window,
+            cx,
+            |stored: &mut (Option<gpui::WeakFocusHandle>, bool)| {
+                stored.1 = false;
+            },
+        );
+        (None::<gpui::WeakFocusHandle>, false)
+    });
     let (stored, by_key) = state.read(cx).clone();
     if stored == now {
         return by_key;
@@ -854,6 +871,30 @@ fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut A
     let by_key = now.is_some() && window.last_input_was_keyboard();
     state.update(cx, |stored, _| *stored = (now, by_key));
     by_key
+}
+
+/// Has the focus answer of the keyed state `cx` builds made no key's by `no_key` each time
+/// the window is made active again, where the installed theme shows its focus ring for
+/// keyboard focus only (`focus_ring.trigger` is `FocusTrigger::KeyboardOnly`): the focus the
+/// window gives back then followed no key, so its ring is gone until a key moves the focus,
+/// as KDE's line edit, check box, segmented tool buttons and Kirigami switch draw none
+/// after the window's activation (kde-more.md K949, K1009, K1010). Under any other trigger,
+/// or none, the answer stands. The hook ends with the state.
+fn regained_focus_by_no_key<T: 'static>(
+    window: &mut Window,
+    cx: &mut gpui::Context<T>,
+    no_key: fn(&mut T),
+) {
+    cx.observe_window_activation(window, move |state, window, cx| {
+        let keyboard_only = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
+        });
+        if window.is_window_active() && keyboard_only {
+            no_key(state);
+            cx.notify();
+        }
+    })
+    .detach();
 }
 
 /// One colour of a control faded as one widget over `ground`, the colour
