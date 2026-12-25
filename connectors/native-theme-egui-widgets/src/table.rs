@@ -2035,13 +2035,8 @@ fn grid_line(
     let Some(mut pen) = pen.filter(|_| qt && pixels_per_point < 1.0) else {
         return plain();
     };
-    pen.device = match rise.scrolled {
-        Some(v) => {
-            let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
-            (scale * (f64::from(c) - v)).floor()
-        }
-        None => pen.device - up,
-    };
+    let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+    pen.device = pen_row(c, rise, scale);
     let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
     let device = span.and_then(|span| {
         let (x, y) = if upright {
@@ -2056,6 +2051,18 @@ fn grid_line(
             egui::Shape::rect_filled(line, egui::CornerRadius::ZERO, pen.color(stroke.color))
         }
         None => plain(),
+    }
+}
+
+/// The device row the thin pen lays a line of the body's grid on ([`grid_line`]) at `scale` (as
+/// stated, `native_theme_egui::pixels::device_scale`), `c` the line's middle at rest in the
+/// table's frame, moved by `rise`: `floor(s × (c − v))`, v the scroll offset unrounded, where it
+/// is read (kde-more.md K720), else `floor(s × c)` less the whole device pixels egui moved the
+/// content by.
+fn pen_row(c: f32, rise: Rise, scale: f64) -> f64 {
+    match rise.scrolled {
+        Some(v) => (scale * (f64::from(c) - v)).floor(),
+        None => (scale * f64::from(c)).floor() - rise.whole,
     }
 }
 
@@ -2821,6 +2828,19 @@ impl Pending {
         }
         if let Some((_, cell)) = &mut self.hovered_cell {
             *cell = cell.translate(down);
+        }
+    }
+
+    /// Fills the row's device rows `rows`: its rectangle's, and its current and its hovered
+    /// cell's, which span the row.
+    fn set_rows(&mut self, rows: egui::Rangef) {
+        let across = |rect: egui::Rect| egui::Rect::from_x_y_ranges(rect.x_range(), rows);
+        self.rect = across(self.rect);
+        if let Some((_, cell)) = &mut self.current {
+            *cell = across(*cell);
+        }
+        if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = across(*cell);
         }
     }
 }
@@ -3754,15 +3774,76 @@ impl Look {
             .scrolled
             .filter(|_| ppp.1 && ppp.0 < 1.0)
             .map(|v| (rise.whole / f64::from(ppp.0) - v) as f32);
-        let mut done = Vec::new();
+        let scale = native_theme_egui::pixels::device_scale(ppp.0);
+        // the lines between two rows set, by their shapes, each with the device row the thin pen
+        // lays it on where it does ([`pen_row`])
+        let mut done: Vec<(usize, Option<f64>)> = Vec::new();
         for mut row in self.pending.take() {
             // the gap above the row ends at its top; the one below begins at its bottom, which a
             // clipped cell taller than the row lays further down: as egui laid them
             let top = row.rect.top() + shift.y;
             let bottom = row.rect.bottom() + shift.y;
             let laid_rows = row.rect.y_range();
+            let (above, below) = row.around;
+            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
+            // the device row of the thin pen's line above the row
+            let mut over = None;
+            painter.ctx().graphics_mut(|graphics| {
+                let list = graphics.entry(layer);
+                // a line between two rows is the one's below and the other's above: set once
+                for (at, is_above) in lines.into_iter().flatten() {
+                    if let Some(&(_, pen)) = done.iter().find(|(set, _)| *set == at.0) {
+                        if is_above {
+                            over = pen;
+                        }
+                        continue;
+                    }
+                    list.mutate_shape(at, |drawn| {
+                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                            return;
+                        };
+                        let ([from, to], stroke) = (*points, *stroke);
+                        let y = from.y;
+                        let in_gap = if is_above {
+                            y >= top - stroke.width - 0.5 && y <= top + 0.5
+                        } else {
+                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
+                        };
+                        if from.y == to.y && from.x != to.x && in_gap {
+                            let across = view.unwrap_or_else(|| {
+                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
+                            });
+                            let c = y - rise.off;
+                            let pen = ThinPen::at(c, stroke.width, ppp.0)
+                                .filter(|_| ppp.1 && ppp.0 < 1.0)
+                                .map(|_| pen_row(c, rise, scale));
+                            drawn.shape = grid_line((c, rise), across, stroke, false, ppp);
+                            if let Some(view) = view {
+                                widen(&mut drawn.clip_rect, view);
+                            }
+                            done.push((at.0, pen));
+                            if is_above {
+                                over = pen;
+                            }
+                        }
+                    });
+                }
+            });
             if let Some(lift) = lift {
                 row.lift(lift);
+            }
+            // with the grid, below 1, where the theme states Qt's raster, a row is filled from
+            // the device row after the thin pen's line above it, the selected row's highlight
+            // too, not from the centre rule's row (kde-more.md K1089, K720), at rest and
+            // scrolled; its bottom keeps the centre rule, under the line below where that
+            // reaches it, which the line's colour over the row above shows (K508); the first row
+            // has no line above it
+            if let Some(line) = over {
+                let ys = row.rect.y_range();
+                let min = ((line + 1.0) / scale) as f32;
+                if min < ys.max {
+                    row.set_rows(egui::Rangef::new(min, ys.max));
+                }
             }
             let mut rect = row.rect;
             if let Some(view) = view {
@@ -3776,8 +3857,6 @@ impl Look {
                 painter.set(at, egui::Shape::Vec(shapes));
                 clips.push((at, clip));
             }
-            let (above, below) = row.around;
-            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
                 for (at, clip) in clips {
@@ -3804,35 +3883,6 @@ impl Look {
                             let rows = laid_rows;
                             let x = (from.x - shift.x, Rise::default());
                             drawn.shape = grid_line(x, rows, stroke, true, ppp);
-                        }
-                    });
-                }
-                // a line between two rows is the one's below and the other's above: set once
-                for (at, is_above) in lines.into_iter().flatten() {
-                    if done.contains(&at.0) {
-                        continue;
-                    }
-                    list.mutate_shape(at, |drawn| {
-                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
-                            return;
-                        };
-                        let ([from, to], stroke) = (*points, *stroke);
-                        let y = from.y;
-                        let in_gap = if is_above {
-                            y >= top - stroke.width - 0.5 && y <= top + 0.5
-                        } else {
-                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
-                        };
-                        if from.y == to.y && from.x != to.x && in_gap {
-                            let across = view.unwrap_or_else(|| {
-                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
-                            });
-                            let y = (y - rise.off, rise);
-                            drawn.shape = grid_line(y, across, stroke, false, ppp);
-                            if let Some(view) = view {
-                                widen(&mut drawn.clip_rect, view);
-                            }
-                            done.push(at.0);
                         }
                     });
                 }
