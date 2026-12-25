@@ -409,6 +409,25 @@ impl Focus {
         }
     }
 
+    /// The window's gaining or losing the OS's focus. A focus the field
+    /// gets back with the window's is no keyboard focus: no ring shows for
+    /// it where the ring shows for keyboard focus alone, until the next one
+    /// (kde-more.md K949, a `QLineEdit` and a `QComboBox`, editable and
+    /// plain: the ring gone after the window is made inactive and active
+    /// again).
+    pub(crate) fn window_event(&mut self, event: &window::Event) {
+        match event {
+            window::Event::Focused => {
+                if !self.window {
+                    self.by_key = false;
+                }
+                self.window = true;
+            }
+            window::Event::Unfocused => self.window = false,
+            _ => {}
+        }
+    }
+
     /// Whether an underline shows: the field and the window hold the focus,
     /// and it followed a key where the line shows for keyboard focus alone.
     pub(crate) fn underlines(self, line: &UnderlineLook) -> bool {
@@ -714,11 +733,7 @@ where
         if let Event::Window(window_event) = event
             && let Some(focus) = focus_mut(tree)
         {
-            match window_event {
-                window::Event::Focused => focus.window = true,
-                window::Event::Unfocused => focus.window = false,
-                _ => {}
-            }
+            focus.window_event(window_event);
         }
         self.learn(tree, layout, renderer);
         if self.shown(tree) != was {
@@ -1238,6 +1253,45 @@ mod tests {
                 "a pointer move took the key's ring"
             );
         }
+    }
+
+    /// K949: a field ringed for keyboard focus alone, focused by Tab, shows
+    /// no ring once the window has lost the OS's focus and got it back, the
+    /// field keeping its own, and none after a click on it then; the next
+    /// Tab focus rings it again.
+    #[test]
+    fn the_window_s_focus_regained_rings_nothing() {
+        use iced_core::widget::operation::focusable;
+        let color = Color::from_rgb(0.9, 0.8, 0.1);
+        let mut element: Element<'_, (), Theme, Recorder> = FocusRing::new(
+            Element::new(Clicked),
+            ring_look_from(color, 2.0, 1.0, 4.0, true),
+        )
+        .into();
+        let mut tree = Tree::new(&element);
+        let node = laid(&mut element, &mut tree);
+        let tab = || key(keyboard::Key::Named(keyboard::key::Named::Tab));
+        send(&mut element, &mut tree, &node, tab());
+        operate_chained(&mut element, &mut tree, &node, focusable::focus_next());
+        assert_eq!(ring_colors(&element, &tree, &node), vec![color], "Tab");
+        for (event, what) in [
+            (window::Event::Unfocused, "the window lost the focus"),
+            (window::Event::Focused, "the window has it back"),
+        ] {
+            send(&mut element, &mut tree, &node, Event::Window(event));
+            assert!(ring_colors(&element, &tree, &node).is_empty(), "{what}");
+        }
+        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        send(&mut element, &mut tree, &node, press);
+        assert!(ring_colors(&element, &tree, &node).is_empty(), "a click");
+        operate_chained(&mut element, &mut tree, &node, focusable::unfocus());
+        send(&mut element, &mut tree, &node, tab());
+        operate_chained(&mut element, &mut tree, &node, focusable::focus_next());
+        assert_eq!(
+            ring_colors(&element, &tree, &node),
+            vec![color],
+            "Tab again"
+        );
     }
 
     /// The ring follows the focus as `update` moves it: under macos-tahoe a

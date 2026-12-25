@@ -1801,6 +1801,20 @@ fn field_states() -> TestResult {
     assert_eq!(window.focused(), Some(widget::Id::new(ID)));
     let s = state(&window).ok_or("no state")?;
     assert_eq!(s.focus_index(), 2, "a focus by Tab is FOCUS_VISIBLE");
+    // K949: the focus the window gives back is no Tab's.
+    for event in [
+        iced_core::window::Event::Unfocused,
+        iced_core::window::Event::Focused,
+    ] {
+        let _ = send(
+            &mut window,
+            Event::Window(event),
+            mouse::Cursor::Unavailable,
+        );
+    }
+    let s = state(&window).ok_or("no state")?;
+    assert!(s.focus.field && s.focus.window);
+    assert_eq!(s.focus_index(), 1, "the window's focus regained");
     Ok(())
 }
 

@@ -463,7 +463,8 @@ let controls: Column<'_, Message> = column![
   "Custom…" does, they never do.
 - `widgets::ComboBox` is ringed round its whole widget by
   `combo_box.edit_focus` where the theme states it (kde-breeze: the
-  `QFocusFrame`'s band, for a focus by Tab alone, K948, K949), elsewhere by
+  `QFocusFrame`'s band, for a focus by Tab alone, none once the window is
+  made inactive and active again, K948, K949), elsewhere by
   the plain box's ring, `combo_box.field`'s, as `widgets::DropDown` is.
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
@@ -717,7 +718,8 @@ let controls: Column<'_, Message> = column![
   caret stays shown), the selected text in `colors.text_selection.foreground`,
   a selection kept in the inactive selection colours while the window is in
   the background, and the focus ring of the field's own part (kde-breeze's
-  field: the `QFocusFrame`'s band, for a focus by Tab alone, K948, K949). Where the
+  field: the `QFocusFrame`'s band, for a focus by Tab alone, none once the
+  window is made inactive and active again, K948, K949). Where the
   theme states `input.caret_typing` and `text_area.caret_typing`, typing
   holds the caret as they state (kde-breeze: the field's blink starting
   again, shown, at each key's press, a repeat's too, and at each release, a

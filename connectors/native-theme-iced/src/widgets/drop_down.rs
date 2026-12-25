@@ -2297,10 +2297,8 @@ where
         if let Some(key) = key_or_pointer(event) {
             state.focus.key_last = key;
         }
-        match event {
-            Event::Window(window::Event::Focused) => state.focus.window = true,
-            Event::Window(window::Event::Unfocused) => state.focus.window = false,
-            _ => {}
+        if let Event::Window(window_event) = event {
+            state.focus.window_event(window_event);
         }
         if !self.enabled {
             state.focus.unfocus();
