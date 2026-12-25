@@ -577,7 +577,6 @@ fn tab_comes_before_the_measure() -> TestResult {
             keyed,
             ..Content::default()
         })?;
-        let close = Some(scene.button("Close")?);
         for (from, to) in [("Go", "Yes"), ("Yes", "No"), ("No", "Close")] {
             let (from, to) = (scene.button(from)?, scene.button(to)?);
             scene.ctx.memory_mut(|m| m.request_focus(from));
@@ -587,9 +586,9 @@ fn tab_comes_before_the_measure() -> TestResult {
             let events = tab().events;
             let frame = scene.frame(events)?;
             assert_eq!(frame.passes(), 1, "{keyed}");
-            // past the last widget egui finds the first one a pass later
-            let now = (Some(to) != close).then_some(to);
-            assert_eq!(scene.ctx.memory(|m| m.focused()), now, "{keyed}");
+            // under kde-breeze's Kirigami dialog the dialog moves the focus itself in the Tab's
+            // pass, to the close button too (K943, K958)
+            assert_eq!(scene.ctx.memory(|m| m.focused()), Some(to), "{keyed}");
             let frame = scene.frame(vec![])?;
             assert_eq!(scene.ctx.memory(|m| m.focused()), Some(to), "{keyed}");
             if keyed {

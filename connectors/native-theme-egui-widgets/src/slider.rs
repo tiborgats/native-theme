@@ -33,11 +33,15 @@ pub const QT_SINGLE_STEP: f64 = 1.0;
 /// class, the `pageStep` property), the step K918 and K920 measured in.
 pub const QT_PAGE_STEP: f64 = 10.0;
 
-/// The seconds from a held press on a `QSlider`'s rail to its first repeat, and from one repeat
-/// to the next: Qt's documented `QAbstractSlider::setRepeatAction(action, thresholdTime = 500,
-/// repeatTime = 50)` (Qt 6 documentation, `QAbstractSlider` class), the times
-/// `SliderInteraction::QSlider` states and K977, K1014 and K1033 read (kde-more.md).
-const QT_RAIL_REPEAT: (f64, f64) = (0.5, 0.05);
+/// The seconds from a held press on a `QSlider`'s rail to its first repeat: Qt's documented
+/// `QAbstractSlider::setRepeatAction(action, thresholdTime = 500, repeatTime = 50)` (Qt 6
+/// documentation, `QAbstractSlider` class), the times `SliderInteraction::QSlider` states and
+/// K977, K1014 and K1033 read (kde-more.md).
+const QT_RAIL_REPEAT_DELAY: f64 = 0.5;
+
+/// The seconds from one repeat of a held `QSlider` rail to the next: `repeatTime = 50`, as
+/// [`QT_RAIL_REPEAT_DELAY`].
+const QT_RAIL_REPEAT_INTERVAL: f64 = 0.05;
 
 /// The single steps one wheel notch moves a `QSlider` by: the system's wheel lines, read as Qt's
 /// documented default of `QApplication::wheelScrollLines`, 3 (Qt 6 documentation,
@@ -963,7 +967,7 @@ enum Held {
 /// the focus; a left press on the knob holds it where it was taken, one on the rail moves one
 /// page step towards the pointer, a middle press puts the knob under the pointer and holds it;
 /// a held knob follows the pointer until every button is released. A rail held repeats its
-/// page step the same way ([`QT_RAIL_REPEAT`], one a pass however late it comes) up to the end
+/// page step the same way ([`QT_RAIL_REPEAT_DELAY`], [`QT_RAIL_REPEAT_INTERVAL`], one a pass however late it comes) up to the end
 /// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014).
 fn qt_pointer(
     ui: &egui::Ui,
@@ -1000,7 +1004,7 @@ fn qt_pointer(
                 } else {
                     None
                 };
-                let (delay, _) = QT_RAIL_REPEAT;
+                let delay = QT_RAIL_REPEAT_DELAY;
                 let next = ui.input(|i| i.time) + delay;
                 let moved = paged(value, up, steps, &track.range);
                 if up.is_some() {
@@ -1027,7 +1031,7 @@ fn qt_pointer(
         (Some(Held::Knob(offset)), Some((_, x))) => track.value_of(x - offset),
         (Some(Held::Rail { up, next }), _) => {
             let now = ui.input(|i| i.time);
-            let (_, interval) = QT_RAIL_REPEAT;
+            let interval = QT_RAIL_REPEAT_INTERVAL;
             let moved = if now >= next {
                 let on_time = next + interval;
                 let next = if on_time > now {

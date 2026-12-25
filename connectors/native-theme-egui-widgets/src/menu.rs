@@ -391,7 +391,7 @@ impl<'a> SubMenu<'a> {
 fn leftwards(ui: &egui::Ui, row: egui::Rect, sub: egui::Id, margin: f32, gap: f32) -> Option<f32> {
     let width = ui.ctx().memory(|m| m.area_rect(sub))?.width();
     let left = row.left() - 0.5 * margin - gap - width;
-    (left >= ui.ctx().content_rect().left()).then(|| -(row.width() + margin + 2.0 * gap + width))
+    (left >= ui.ctx().content_rect().left()).then(|| -(row.width() + margin + gap + gap + width))
 }
 
 /// The place egui lays the submenu `sub` of the row `handed` at, before it rounds it, read before

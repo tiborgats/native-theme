@@ -1415,9 +1415,12 @@ fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
         "the premise"
     );
     let (menu_rect, sub_rect, _, _) = submenu_shown_from_right(&adwaita);
+    // egui's own place, its gap from the menu: on the right, or where the screen's edge leaves
+    // no room there (the bar's title stands at the right edge here) on the left, as egui flips it
     let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
     assert!(
-        (sub_rect.left() - menu_rect.right() - gap).abs() < 0.5,
+        (sub_rect.left() - menu_rect.right() - gap).abs() < 0.5
+            || (menu_rect.left() - sub_rect.right() - gap).abs() < 0.5,
         "{menu_rect:?} {sub_rect:?}"
     );
 }

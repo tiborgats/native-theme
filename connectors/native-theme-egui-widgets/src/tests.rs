@@ -2931,30 +2931,29 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
-/// calendar's gap, twelve months, bold weight, seven days and six weeks (`date_picker`), Qt's
+/// calendar's twelve months and seven days (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
-/// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`), the spin box's ten steps
+/// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
+/// (`slider::QT_RAIL_REPEAT_INTERVAL`), the spin box's ten steps
 /// (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 17] = [
+const NAMED_LITERALS: [(&str, &str, &str); 15] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
-    ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
-    ("date_picker/grid.rs", "BOLD: u16", "700"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
-    ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("indicator.rs", "GRID: f32", "1024.0"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
+    ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
