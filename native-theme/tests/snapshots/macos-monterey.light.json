@@ -1965,6 +1965,7 @@
     "item_centring": null,
     "layout": null,
     "menu_arrow_room": null,
+    "text_button_as_push_button": null,
     "bar": {
       "base": {
         "fill": "#ececec",

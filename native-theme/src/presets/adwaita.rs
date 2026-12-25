@@ -1169,7 +1169,8 @@ const TAB_SCROLL_BUTTON_WIDTH: f32 = 32.0;
 
 /// The scroll arrow's size.
 // `tab.scroll_arrow` size: gnome-black-box.md GN-77: `pan-start-symbolic` and `pan-end-symbolic`
-// in an image 16 high
+// in an image 16 high; inferred from that image's height and GN-51's 16 px symbolic icons, GN-77
+// itself giving no icon size, only the arrow's ink of about 6 x 10
 const TAB_SCROLL_ARROW_SIZE: f32 = 16.0;
 
 /// The opacity of the arrow at the end of the strip.
@@ -1236,8 +1237,8 @@ const TOOLBAR_BUTTON_PADDING: f32 = 5.0;
 
 /// A toolbar button's least width and height.
 // `toolbar.button` least size: gnome-black-box.md GN-51, GN-13: an image button 34 x 34, its
-// content box 24 x 24 with a 16 px icon; a text button in a toolbar is a filled button of its own
-// (GN-51: the label at 17 from its sides), which this part does not state
+// content box 24 x 24 with a 16 px icon; a text button in a toolbar is not this part but a push
+// button (`toolbar.text_button_as_push_button`)
 const TOOLBAR_BUTTON_MIN_SIZE: f32 = 34.0;
 
 /// The menu bar's line under its titles.
@@ -3190,6 +3191,7 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
     tabs.scroll_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
+            PartProp::Corners(Corners::NONE),
             PartProp::MinSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
             PartProp::MaxSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
         ])
@@ -3272,7 +3274,7 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
     let button_label = label(&typography.body, None);
     let (selectors, color) =
         rest_color_rules(&button_label, [WidgetState::HOVER, WidgetState::PRESSED]);
-    ToolbarWidget::new(
+    let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
         button,
@@ -3282,7 +3284,14 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
         Some(TOOLBAR_ITEM_GAP),
-    )
+    );
+    // `toolbar.text_button_as_push_button`: gnome-black-box.md GN-51 (light, dark, right to left):
+    // a text button in a toolbar keeps its fill (fg 10 %), 66 x 34 round its label's box 32 x 24
+    // at 17 from its sides and 5 from its top, the push button's padding 5 / 17 and least height
+    // 34 (`button.body`); only the arrow, image and image-text buttons are flattened
+    // (_toolbars.scss:1-8 at libadwaita 1.10.0)
+    toolbar.text_button_as_push_button = Some(true);
+    toolbar
 }
 
 /// The status bar: the window's background (0.7.2:

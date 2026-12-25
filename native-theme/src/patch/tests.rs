@@ -1912,6 +1912,34 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
 }
 
+/// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): adwaita alone states it; a
+/// patch states it on kde-breeze, where the arrow's room alone states none.
+#[test]
+fn a_patch_states_the_toolbar_text_button_as_push_button() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        assert_eq!(
+            theme.toolbar.text_button_as_push_button,
+            (preset == Preset::Adwaita).then_some(true),
+            "{preset:?}"
+        );
+    }
+    let kde = |patch: ThemePatch| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve_current()
+            .toolbar
+            .text_button_as_push_button
+    };
+    let room = ToolbarPatch::new().menu_arrow_room(20.0);
+    assert_eq!(kde(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    let stated = ToolbarPatch::new().text_button_as_push_button(false);
+    assert_eq!(
+        kde(widgets(WidgetPatchMap::new().toolbar(stated))),
+        Some(false)
+    );
+}
+
 a_patch_states! {
     /// `input.password_mask` (K823): the reveal time alone states no mask.
     a_patch_states_the_input_password_mask:

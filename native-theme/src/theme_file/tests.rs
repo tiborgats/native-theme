@@ -2735,6 +2735,22 @@ a_theme_file_states! {
     "widgets.toolbar", "menu_arrow_room = 20.0"; "layout = \"q_tool_bar\""
 }
 
+/// `toolbar.text_button_as_push_button` in a theme file on kde-breeze, which states none; the
+/// arrow's room alone states none.
+#[test]
+fn a_theme_file_states_the_toolbar_text_button_as_push_button() -> TestResult {
+    let file = |key: &str| {
+        format!("name = \"stated\"\nbase = \"kde-breeze\"\n\n[widgets.toolbar]\n{key}\n")
+    };
+    let stated = Theme::from_toml(&file("text_button_as_push_button = true"))?.resolve_current();
+    assert_eq!(stated.toolbar.text_button_as_push_button, Some(true));
+    let base = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(base.toolbar.text_button_as_push_button, None);
+    let other = Theme::from_toml(&file("menu_arrow_room = 20.0"))?.resolve_current();
+    assert_eq!(other.toolbar.text_button_as_push_button, None);
+    Ok(())
+}
+
 a_theme_file_states! {
     /// `input.password_mask`; the reveal time alone states none.
     a_theme_file_states_the_input_password_mask:

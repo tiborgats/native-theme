@@ -98,10 +98,13 @@ fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
     for (theme, colours) in both_schemes().into_iter().zip([LIGHT, DARK]) {
         let button = theme.tab.scroll_button(WidgetState::NONE);
         assert_eq!(button.fill, Paint::None);
+        assert_eq!(button.corners, Corners::NONE);
+        assert!(button.stated.contains(crate::style::PartStated::CORNERS));
         assert_eq!(button.min_size[0], Some(32.0));
         assert_eq!(button.max_size[0], Some(32.0));
         let hover = theme.tab.scroll_button(WidgetState::HOVER);
         assert_eq!(hover.fill, Paint::Solid(colours.hover_layer));
+        assert_eq!(hover.corners, Corners::NONE);
         let pressed = theme.tab.scroll_button(WidgetState::PRESSED);
         assert_eq!(pressed.fill, Paint::Solid(colours.active_layer));
         let end = theme
@@ -115,6 +118,28 @@ fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
         let off = theme.tab.scroll_arrow(WidgetState::DISABLED);
         assert_eq!(off.opacity, 0.3);
         assert_eq!(theme.status_bar.item_gap, Some(4.0));
+    }
+}
+
+/// A text button in a tool bar is a push button (GN-51: its fill kept, 66 x 34 round a label 32 x 24
+/// at 17 from its sides and 5 from its top): the push button's padding 5 / 17 and least height 34,
+/// where the bar's own image buttons are flat at 5.
+#[test]
+fn a_text_button_in_the_tool_bar_is_a_push_button_as_gn_51_reads_it() {
+    for theme in both_schemes() {
+        assert_eq!(theme.toolbar.text_button_as_push_button, Some(true));
+        let body = theme.button.body(ButtonQuery::default());
+        assert_eq!(body.padding, Edges::symmetric(5.0, 17.0));
+        assert_eq!(body.min_size[1], Some(34.0));
+        let label_box = 32.0;
+        assert_eq!(
+            [
+                body.padding.left + label_box + body.padding.right,
+                body.padding.top + 24.0 + body.padding.bottom
+            ],
+            [66.0, 34.0]
+        );
+        assert_ne!(body.fill, Paint::None);
     }
 }
 

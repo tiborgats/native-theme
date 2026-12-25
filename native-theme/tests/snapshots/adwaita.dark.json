@@ -1714,6 +1714,7 @@
     "scroll_button": {
       "base": {
         "fill": "none",
+        "corners": "none",
         "min_size": [
           32.0,
           "none"
@@ -2179,6 +2180,7 @@
     "item_centring": null,
     "layout": null,
     "menu_arrow_room": null,
+    "text_button_as_push_button": true,
     "bar": {
       "base": {
         "fill": "#222226",
