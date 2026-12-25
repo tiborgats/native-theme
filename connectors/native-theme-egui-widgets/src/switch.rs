@@ -797,7 +797,10 @@ fn switch_ui(
     // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
     let knob = egui::Rect::from_center_size(centre, egui::Vec2::splat(diameter));
     let drawn = layers::Drawn::round(knob, thumb, stroke)
-        .filled_to(thumb_end)
+        .filled_to(
+            thumb_end,
+            part.as_ref().and_then(crate::indicator::line_inset),
+        )
         .faded(ground.map(|_| alpha));
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);

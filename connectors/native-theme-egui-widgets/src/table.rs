@@ -1726,7 +1726,8 @@ fn show_themed<R>(
         ctx.data_mut(|d| d.insert_temp(across_id, first));
     }
     let end = under_line(&part);
-    let drawn = layers::Drawn::framed(rect, &painted).filled_to(end);
+    let drawn =
+        layers::Drawn::framed(rect, &painted).filled_to(end, crate::indicator::line_inset(&part));
     slot.fill(ui, &part, drawn);
     let edge = Outline::Box(rect, painted.corner_radius);
     let hidden = egui::Stroke::new(painted.stroke.width, egui::Color32::TRANSPARENT);
