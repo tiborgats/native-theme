@@ -14,7 +14,7 @@ use gpui::{
 };
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
-use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
@@ -711,6 +711,35 @@ impl Steps {
     }
 }
 
+/// Under `input.interaction` `QLineEdit` a focus by Tab selects all the
+/// single-line field's text (kde-more.md K957: Tab into a `QLineEdit`
+/// selected its whole text). Only Tab: Shift+Tab, a click and the other
+/// ways in were not measured, so they keep gpui-component's own caret.
+fn tab_selects_all(state: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    let stated = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
+    });
+    if !stated {
+        return;
+    }
+    let key = ElementId::NamedInteger("native-tab-selects-all".into(), state.entity_id().as_u64());
+    window.use_keyed_state(key, cx, |window, cx| {
+        cx.subscribe_in(
+            state,
+            window,
+            |_, input: &Entity<InputState>, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Focus)
+                    && window.last_input_was_keyboard()
+                    && !window.modifiers().shift
+                {
+                    let length = input.read(cx).value().len();
+                    input.update(cx, |input, cx| input.set_selected_range(0..length, cx));
+                }
+            },
+        )
+    });
+}
+
 impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -722,6 +751,7 @@ impl RenderOnce for TextField {
         match field {
             Field::Time(state) => time_field(&state, disabled, window, cx),
             Field::Input(state, input) => {
+                tab_selects_all(&state, window, cx);
                 let mut input = input
                     .bordered(false)
                     .focus_bordered(false)

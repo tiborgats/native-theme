@@ -3842,7 +3842,7 @@ mod tests {
             .window
             .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
         let place = window_icon_place_of(&part, &icon, false).expect("kde-breeze states both");
-        assert_eq!((place.box_size, place.size), ([24.0, 24.0], 24.0));
+        assert_eq!((place.box_size, place.size), ([20.0, 20.0], 20.0));
         let mut sizeless = icon.clone();
         sizeless.stated = native_theme::IconStated::default();
         let home = |placed: crate::Mapped<WindowIconPlace>| placed.err().map(|u| u.home());

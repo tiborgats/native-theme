@@ -137,14 +137,31 @@ impl BarLine {
     /// bottom, read for the pages' variant (`TabVariant::Document` in
     /// document mode, else `Standard`), laid as [`TabPages`] says, alone on
     /// the bar's last device row; `None` where `tab.bar` draws no line at
-    /// its bottom. Under no stated layout, gpui-component's own
-    /// ([`KIT_LINE`]), alone or not.
+    /// its bottom. Under `GtkNotebook`: `tab.bar`'s stroke at its bottom, its
+    /// width on the bar's bottom across it, taking no room, alone or not
+    /// (`TabLayout::GtkNotebook`'s doc: GN-46, GN-78); `None` where `tab.bar`
+    /// draws no line at its bottom. Under no stated layout, gpui-component's
+    /// own ([`KIT_LINE`]), alone or not.
     pub(super) fn of(
         r: &ResolvedTheme,
         state: WidgetState,
         pages: Option<TabPages>,
         cx: &App,
     ) -> Option<Self> {
+        if r.tab.layout == Some(TabLayout::GtkNotebook) {
+            let bar = r.tab.bar(TabQuery::new(state));
+            let [_, _, bottom, _] = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")
+                .ok()
+                .flatten()?;
+            let (color, width) = bottom.filter(|(_, width)| width.is_finite())?;
+            return Some(Self {
+                color,
+                rows: Rows::Band(width),
+                below: 0.0,
+                padding: [None; 4],
+                qt: false,
+            });
+        }
         if r.tab.layout != Some(TabLayout::QTabBar) {
             return Some(Self {
                 color: cx.theme().border,

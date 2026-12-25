@@ -1656,8 +1656,9 @@ fn the_title_bar_sample_is_drawn_and_leaves_the_window_alone(cx: &mut TestAppCon
 
 /// §14.7 (core round 68, K952): under kde-breeze's `window_icon_rule`
 /// `KWinDecoration` the Layout page's TitleBar sample shows the window's
-/// icon in a 24 box at (6, 6) of the bar, a 16 px icon at its own size,
-/// centred, on (10, 10) to (25, 25), and a 64 px one scaled to the box.
+/// icon in a 20 box at (4, 4) of the bar, a 16 px icon at its own size,
+/// centred, on (6, 6) to (21, 21), and a 64 px one scaled to the box (K952
+/// as core round 75 reads it, a bar 28 high).
 /// Under adwaita, which states no rule, no icon.
 #[gpui::test]
 fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut TestAppContext) {
@@ -1697,12 +1698,12 @@ fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut
     };
     assert_eq!(
         place(&mut cx, "kde-breeze", 16),
-        Some([(6., 6., 24., 24.), (10., 10., 16., 16.)]),
-        "the 24 box at (6, 6), a 16 px icon not scaled up"
+        Some([(4., 4., 20., 20.), (6., 6., 16., 16.)]),
+        "the 20 box at (4, 4), a 16 px icon not scaled up"
     );
     assert_eq!(
         place(&mut cx, "kde-breeze", 64),
-        Some([(6., 6., 24., 24.), (6., 6., 24., 24.)]),
+        Some([(4., 4., 20., 20.), (4., 4., 20., 20.)]),
         "a 64 px icon, scaled to the box"
     );
     let none = place(&mut cx, "adwaita", 16);

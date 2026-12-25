@@ -502,16 +502,16 @@ fn a_disabled_bar_stands_on_the_disabled_line(cx: &mut TestAppContext) {
 /// across it; over its pages it is the same, the bar no higher.
 #[gpui::test]
 fn under_no_stated_layout_the_line_is_gpui_components(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
     assert_eq!(
         r.tab.layout, None,
-        "precondition: adwaita states no tab.layout"
+        "precondition: windows-11 states no tab.layout"
     );
     let mut heights = Vec::new();
     for pages in [None, Some(TabPages::Document)] {
         let seen = Seen::default();
         let mut app = cx.clone();
-        let cx = line_window(&mut app, Preset::Adwaita, pages, false, &seen);
+        let cx = line_window(&mut app, Preset::Windows11, pages, false, &seen);
         let Some(line) = at_scale(cx, 1.0, &seen) else {
             panic!("{pages:?}: the line was not reported");
         };
@@ -533,4 +533,59 @@ fn under_no_stated_layout_the_line_is_gpui_components(cx: &mut TestAppContext) {
         heights.last(),
         "over its pages the bar is no higher"
     );
+}
+
+/// `TabLayout::GtkNotebook` (adwaita, GN-46, GN-78): the line is
+/// `tab.bar`'s bottom stroke, 1 px on the bar's last row across it, taking
+/// no room, painted before the tabs; under a resting tab, which states no
+/// fill, nothing covers it.
+#[gpui::test]
+fn under_gtk_notebook_the_line_is_the_bars_bottom_stroke(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.tab.layout,
+        Some(native_theme::TabLayout::GtkNotebook),
+        "precondition: adwaita states GtkNotebook"
+    );
+    let bar = r.tab.bar(TabQuery::new(WidgetState::NONE));
+    let Ok(Some([_, _, Some((colour, width)), _])) = crate::stroke_sides(&bar, "tab.bar") else {
+        panic!("adwaita states the bar's bottom stroke");
+    };
+    assert_eq!(width, 1.0, "precondition: GN-46's 1 px line");
+    let seen = Seen::default();
+    let cx = line_window(cx, Preset::Adwaita, None, false, &seen);
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    let Some(line) = at_scale(cx, 1.0, &seen) else {
+        panic!("the line was not reported");
+    };
+    let (bar, one) = (bounds(cx, "native-tab-bar"), bounds(cx, "one"));
+    assert_eq!(
+        (line.top(), line.bottom(), line.left(), line.right()),
+        (bar.bottom() - px(1.), bar.bottom(), bar.left(), bar.right()),
+        "1 px on the bar's last row across it"
+    );
+    assert_eq!(bar.bottom(), one.bottom(), "no room kept");
+    let lines = quads_over(cx, colour, line, 1.0);
+    assert!(!lines.is_empty(), "painted in tab.bar's bottom stroke");
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let first = places(cx, |q| {
+            q.background.as_solid() == Some(colour) && lies_on(q, line, 1.0)
+        });
+        let at = point(one.center().x, line.center().y);
+        let over = cx.update(|window, _| {
+            let at = at.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .enumerate()
+                .filter(|(_, q)| q.bounds.contains(&at) && !q.background.is_transparent())
+                .map(|(ix, _)| ix)
+                .next_back()
+        });
+        assert_eq!(
+            over,
+            first.first().copied(),
+            "under the resting tab the line is the last quad painted"
+        );
+    }
 }

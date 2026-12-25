@@ -1728,3 +1728,33 @@ fn typing_keeps_the_caret_as_the_theme_states(cx: &mut TestAppContext) {
         assert!(!caret_shown(cx), "550 ms after the release");
     }
 }
+
+/// kde-more.md K957: under kde-breeze (`input.interaction` `QLineEdit`) Tab
+/// into a field selects its whole text; under adwaita, which states no
+/// interaction, the field keeps gpui-component's caret with nothing
+/// selected.
+#[gpui::test]
+fn tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
+    for (preset, whole) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let mut app = cx.clone();
+        let (cx, state) = field_window(&mut app, preset, ThemeContext::light(), Some("abc"), false);
+        // The test window binds no Tab: the key is seen, the focus moved
+        // as gpui's Tab moves it.
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| window.focus_next(cx));
+        redraw(cx);
+        redraw(cx);
+        let (focused, range) = cx.update(|window, cx| {
+            (
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window),
+                state.read(cx).selected_range(),
+            )
+        });
+        assert!(focused, "{preset:?}: Tab focuses the field");
+        assert_eq!(
+            range.len() == 3,
+            whole,
+            "{preset:?}: the selection {range:?}"
+        );
+    }
+}

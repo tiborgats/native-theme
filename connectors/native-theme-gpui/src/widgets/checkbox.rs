@@ -1,8 +1,7 @@
 //! `Checkbox`, `Radio` and `RadioGroup` (gpui-widgets spec §2.1, §2.2): gpui-base's
 //! headless checkbox and radio, painted from `CheckboxWidget` and `RadioWidget`.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, Axis, Bounds, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton,
