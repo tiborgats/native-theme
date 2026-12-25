@@ -2515,19 +2515,23 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
         let r = preset_resolved(preset, &context);
         let closed = Rc::new(Cell::new(0));
         let count = closed.clone();
+        let laid = r.clone();
         let cx = window_with_preset_resolved(
             cx,
             &r,
             Box::new(move |_, _| {
                 let count = count.clone();
+                // The bar as the connector's title bar is laid: its height
+                // where the theme states one (K1109's buttons in a 28 bar).
+                let mut bar = crate::widgets::TitleBar::new()
+                    .on_close_window(move |_, _, _| count.set(count.get() + 1));
+                if let Ok(style) = crate::geometry::title_bar(&laid) {
+                    *bar.style() = style;
+                }
                 div()
                     .w(px(640.))
                     .debug_selector(|| "title-bar".into())
-                    .child(
-                        crate::widgets::TitleBar::new()
-                            .on_close_window(move |_, _, _| count.set(count.get() + 1))
-                            .child(div().child("Title")),
-                    )
+                    .child(bar.child(div().child("Title")))
                     .into_any_element()
             }),
         );
@@ -2568,18 +2572,43 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
             "native-caption-close",
         ]
         .map(|name| bounds(cx, name));
+        // K1109 (core round 76): each button 20 square, 4 below the bar's
+        // top, the trailing one 4 from the trailing edge, at a pitch of 24.
+        for (name, button) in [("minimise", min), ("maximise", max), ("close", close)] {
+            assert_eq!(
+                (button.size, button.top() - bar.top()),
+                (gpui::size(px(20.), px(20.)), px(4.)),
+                "{context:?}: {name}"
+            );
+        }
         if rtl {
             assert!(
                 close.right() <= max.left() && max.right() <= min.left(),
                 "close, maximise, minimise from the left: {close:?} {max:?} {min:?}"
             );
-            assert_eq!(close.left(), bar.left(), "close at the left edge");
+            assert_eq!(
+                (
+                    close.left() - bar.left(),
+                    max.left() - close.left(),
+                    min.left() - max.left()
+                ),
+                (px(4.), px(24.), px(24.)),
+                "close 4 from the left edge, a pitch of 24"
+            );
         } else {
             assert!(
                 min.right() <= max.left() && max.right() <= close.left(),
                 "minimise, maximise, close from the left: {min:?} {max:?} {close:?}"
             );
-            assert_eq!(close.right(), bar.right(), "close at the right edge");
+            assert_eq!(
+                (
+                    bar.right() - close.right(),
+                    close.left() - max.left(),
+                    max.left() - min.left()
+                ),
+                (px(4.), px(24.), px(24.)),
+                "close 4 from the right edge, a pitch of 24"
+            );
         }
         let right = gpui::MouseButton::Right;
         cx.simulate_mouse_down(close.center(), right, Modifiers::default());

@@ -5669,8 +5669,9 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
 ///
 /// On the right, the page TabBar's menu Button ends the trailing padding so
 /// laid from the panel's right edge, and the inspector's last tab ends no
-/// nearer to it. The page row's bar stands on its line, on its bottom rows;
-/// the bar spans the panel, so the line spans the panel's whole width too.
+/// nearer to it; under `GtkNotebook` there is no menu Button (GN-77). The
+/// page row's bar stands on its line, on its bottom rows; the bar spans the
+/// panel, so the line spans the panel's whole width too.
 #[gpui::test]
 fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
     use native_theme::{TabLayout, TabQuery, TabVariant, WidgetState};
@@ -5812,6 +5813,11 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
                             .get("chrome.page_tabs.menu")
                             .copied()
                     });
+                    // A GTK notebook draws no menu of its pages (GN-77).
+                    if notebook {
+                        assert_eq!(menu, None, "{preset}: a notebook's menu Button");
+                        continue;
+                    }
                     assert!(
                         menu.is_some_and(
                             |menu| (panel.right() - menu.right() - right).abs() <= slack

@@ -355,12 +355,6 @@ pub(crate) fn buttons(
             && strip
                 .as_ref()
                 .is_some_and(|strip| strip.can_scroll(forward));
-        let release = {
-            let held = held.clone();
-            move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
-                held.update(cx, |held, _| *held = None);
-            }
-        };
         let on_press = {
             let (scroll, held) = (scroll.clone(), held.clone());
             move |_: &MouseDownEvent, window: &mut Window, cx: &mut App| {
@@ -393,11 +387,25 @@ pub(crate) fn buttons(
             }
         };
         button_box(look, forward, rtl, enabled).when(enabled, |button| {
-            button
-                .on_mouse_down(MouseButton::Left, on_press)
-                .on_mouse_up(MouseButton::Left, release.clone())
-                .on_mouse_up_out(MouseButton::Left, release)
+            button.on_mouse_down(MouseButton::Left, on_press)
         })
+    };
+    // A left release anywhere ends a held press, heard before any element
+    // can take the release for itself.
+    let release = {
+        let held = held.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture && event.button == MouseButton::Left {
+                        held.update(cx, |held, _| *held = None);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size(px(0.))
     };
     div()
         .flex_none()
@@ -406,6 +414,7 @@ pub(crate) fn buttons(
         .w(px(2.0 * f32::from(look.width) - OVERLAP))
         .child(button(false))
         .child(button(true))
+        .child(release)
         .into_any_element()
 }
 

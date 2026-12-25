@@ -238,6 +238,57 @@ fn a_held_scroll_button_repeats_after_300_ms_every_100(cx: &mut TestAppContext) 
     assert!(near(offset(&handle), third), "the release ended the repeat");
 }
 
+/// A release over another element that takes it for itself (stopping its
+/// propagation) still ends a held button's repeat.
+#[gpui::test]
+fn a_release_another_element_takes_ends_the_repeat(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let tracked = handle.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    TabBar::new("t")
+                        .w_full()
+                        .children(
+                            TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())),
+                        )
+                        .track_scroll(&tracked),
+                )
+                .child(
+                    div()
+                        .h(px(40.))
+                        .debug_selector(|| "catcher".into())
+                        .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    repaint(cx);
+    let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+    let away = bounds(cx, "catcher").center();
+    let offset = |handle: &gpui::ScrollHandle| f32::from(handle.offset().x);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert!(offset(&handle) < 0.0, "a step at the press");
+    cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    let released = offset(&handle);
+    after(cx, 1000);
+    assert!(
+        near(offset(&handle), released),
+        "the release the catcher took ended the repeat"
+    );
+}
+
 /// Under `tab.layout` `QTabBar` with no `tab.interaction`, the buttons stand
 /// and a press reveals a tab as gpui does, the one before the strip's start
 /// at its leading edge; a held button does not repeat.

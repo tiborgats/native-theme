@@ -3209,6 +3209,11 @@ fn native_tab_bar(
             false,
             NATIVE_TAB_BAR,
         ),
+        // A GTK notebook draws no menu of its pages (gnome-black-box.md
+        // GN-77: `enable-popup` adds no drawn node).
+        TabBarKind::Pages if r.tab.layout == Some(native_theme::TabLayout::GtkNotebook) => {
+            ("page-tabs", "chrome-page-tabs", false, NATIVE_TAB_BAR)
+        }
         TabBarKind::Pages => ("page-tabs", "chrome-page-tabs", true, NATIVE_TAB_BAR_MENU),
     };
     let mut bar_info = info::layout::native_tab_row(cx.theme(), r, variant)

@@ -476,6 +476,12 @@ impl RenderOnce for TitleBar {
             },
             ..Corners::default()
         };
+        // A button whose top margin the theme states stands that far below
+        // the bar's top (kde-more.md K1109), not centred in the bar.
+        let from_top = left
+            .iter()
+            .chain(right.iter())
+            .any(|(_, look)| look.margin[0][0].is_some());
         let left = buttons(left, &left_corner, cx);
         let right = buttons(right, &right_corner, cx);
         let end = |id: &'static str, buttons: Vec<Stateful<gpui::Div>>| {
@@ -485,7 +491,13 @@ impl RenderOnce for TitleBar {
                 .flex()
                 .flex_row()
                 .flex_shrink_0()
-                .items_center()
+                .map(|end| {
+                    if from_top {
+                        end.items_start()
+                    } else {
+                        end.items_center()
+                    }
+                })
                 .h_full()
                 .children(buttons)
         };
