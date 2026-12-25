@@ -800,7 +800,7 @@ impl RowHeights {
     fn top(self, index: usize) -> f32 {
         match index {
             0 => 0.0,
-            _ => self.first + self.row * (index - 1) as f32,
+            _ => self.first + self.row * index.saturating_sub(1) as f32,
         }
     }
 
@@ -821,7 +821,7 @@ impl RowHeights {
         let index = if y < self.first {
             0
         } else {
-            ((y - self.first) / self.row).floor() as usize + 1
+            (((y - self.first) / self.row).floor() as usize).saturating_add(1)
         };
         (index < count).then_some(index)
     }
