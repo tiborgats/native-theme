@@ -1059,3 +1059,70 @@ fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> Tes
     );
     Ok(())
 }
+
+/// Below scale 1, where the theme states Qt's raster (kde-breeze), a box is laid at its logical
+/// place, not on the device pixels egui rounds it to, and painted cut to its device pixels as
+/// Qt's painter clips a widget (kde-more.md K390: D42's list frame and K162's focus frame on one
+/// logical place at 0.9 to 0.5; K449, K450, K451, probes G8 and G9: the paths at their logical
+/// places, the clips on whole device pixels); at 1, and with no theme, on egui's pixels.
+#[test]
+fn below_one_a_box_lies_at_its_logical_place_cut_to_its_device_pixels() -> TestResult {
+    use native_theme_egui::pixels::DeviceBox;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let line = egui::Stroke::new(1.0, egui::Color32::RED);
+    let fill = egui::Color32::BLUE;
+    // its edges on no device pixel at 1, 0.75 or 0.5
+    let rect = egui::Rect::from_min_size(egui::pos2(10.3, 13.7), egui::vec2(40.6, 20.9));
+    let outline = Outline::Box(rect, egui::CornerRadius::ZERO);
+    for (ppp, themed, logical) in [
+        (0.75_f32, true, true),
+        (0.5, true, true),
+        (1.0, true, false),
+        (0.75, false, false),
+    ] {
+        let at_place = format!("{ppp}, themed {themed}");
+        let ctx = if themed { installed(&theme) } else { bare() };
+        ctx.set_pixels_per_point(ppp);
+        let mut laid = Vec::new();
+        let mut add = |ui: &mut egui::Ui| {
+            let painter = ui.painter();
+            laid = outline.shapes_at(painter, Some(fill), line, (0.0, None));
+            outline.paint_at(painter, Some(fill), line, (0.0, None));
+        };
+        let _ = pass(&ctx, at(0.0), &mut add);
+        let out = pass(&ctx, at(0.0), &mut add);
+        let filled = laid
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Rect(r) if r.fill == fill => Some(r.rect),
+                _ => None,
+            })
+            .ok_or_else(|| format!("{at_place}: no fill in {laid:?}"))?;
+        assert_eq!(filled == rect, logical, "{at_place}: {filled:?}");
+        let clips: Vec<egui::Rect> = out
+            .shapes
+            .iter()
+            .filter(|c| matches!(&c.shape, egui::Shape::Rect(r) if r.fill == fill))
+            .map(|c| c.clip_rect)
+            .collect();
+        let [clip] = clips[..] else {
+            return Err(format!("{at_place}: {clips:?}"));
+        };
+        if logical {
+            let device = DeviceBox::of_widget(rect, ppp)
+                .and_then(DeviceBox::to_rect)
+                .ok_or("the box's device pixels")?;
+            let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+            assert!(
+                near(clip.min.x, device.min.x)
+                    && near(clip.min.y, device.min.y)
+                    && near(clip.max.x, device.max.x)
+                    && near(clip.max.y, device.max.y),
+                "{at_place}: the clip {clip:?}, the box's device pixels {device:?}"
+            );
+        } else {
+            assert!(clip.contains_rect(rect), "{at_place}: the clip {clip:?}");
+        }
+    }
+    Ok(())
+}
