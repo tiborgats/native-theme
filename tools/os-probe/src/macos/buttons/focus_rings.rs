@@ -304,6 +304,17 @@ fn appearance_table(pass: &Pass<'_>, built: &Built, key: &str) -> Table {
     let mut clicks = Table::new();
     for (name, view) in &built.controls {
         let mut s = Table::new();
+        if *name == "link" {
+            out::put(
+                &mut s,
+                "error",
+                out::unavailable(format!(
+                    "not clicked: a click follows {LINK_URL} into the browser, whose window then covers the probe's (run 51695951352); the link's ring is read by Tab only"
+                )),
+            );
+            out::put_table(&mut clicks, name, s);
+            continue;
+        }
         let _ = window.makeFirstResponder(None);
         let _ = pass.park(window, Parking::Controls);
         pass.settle(window, SETTLE_STEPS);
@@ -496,7 +507,7 @@ fn changed_box(a: &Rgba, b: &Rgba, frame: NSRect, window: NSSize) -> Value {
 
 fn method_text() -> String {
     format!(
-        "a titled window (content {} from {}) of ten controls at the regular size, each sized to fit: row 0 a push button \"Button\", a check box \"Check\" off, a radio \"Radio\" off, an NSSwitch off, an NSSlider 0 to 100 at 50 widened to {SLIDER_WIDTH} pt; row 1 an NSSegmentedControl of three segments (One, Two, Six; segment 0 selected), an NSPopUpButton (Item 1, Item 2), a bezeled editable NSTextField \"Text\", a selectable label \"{LINK_TEXT}\" with NSLinkAttributeName {LINK_URL} over it (allowsEditingTextAttributes; Apple's QA1487), columns at x {COLUMN_X:?}; a view-based NSTableView of three rows without a header in a scroll view framed {}; the window made key and main, AppleKeyboardUIMode (NSUserDefaults) and isFullKeyboardAccessEnabled read; per appearance: makeFirstResponder: nil, the cursor parked, rest captured (screencapture -o -l, <appearance>/focus_rings/rest.png), then {TABS} Tab key downs and ups posted one at a time, each followed by {EVENT_STEPS} pump steps and the window captured (tab-NN.png); then per control the first responder cleared, the cursor parked, a real press at its centre (the table's: its second row's) captured during the press (pressed-<control>.png; the pop-up's menu closed by Escape), the cursor parked again and the window captured (clicked-<control>.png), the control set back; each capture's reads: the control the first responder is (a text field answers while it has a field editor) and its class, the table's selectedRow, and per control focusRingMaskBounds and the box of the pixels that differ from rest inside its frame grown by {RING_MARGIN} pt (points from the frame's top left)",
+        "a titled window (content {} from {}) of ten controls at the regular size, each sized to fit: row 0 a push button \"Button\", a check box \"Check\" off, a radio \"Radio\" off, an NSSwitch off, an NSSlider 0 to 100 at 50 widened to {SLIDER_WIDTH} pt; row 1 an NSSegmentedControl of three segments (One, Two, Six; segment 0 selected), an NSPopUpButton (Item 1, Item 2), a bezeled editable NSTextField \"Text\", a selectable label \"{LINK_TEXT}\" with NSLinkAttributeName {LINK_URL} over it (allowsEditingTextAttributes; Apple's QA1487), columns at x {COLUMN_X:?}; a view-based NSTableView of three rows without a header in a scroll view framed {}; the window made key and main, AppleKeyboardUIMode (NSUserDefaults) and isFullKeyboardAccessEnabled read; per appearance: makeFirstResponder: nil, the cursor parked, rest captured (screencapture -o -l, <appearance>/focus_rings/rest.png), then {TABS} Tab key downs and ups posted one at a time, each followed by {EVENT_STEPS} pump steps and the window captured (tab-NN.png); then per control but the link (a click would follow its URL into the browser) the first responder cleared, the cursor parked, a real press at its centre (the table's: its second row's) captured during the press (pressed-<control>.png; the pop-up's menu closed by Escape), the cursor parked again and the window captured (clicked-<control>.png), the control set back; each capture's reads: the control the first responder is (a text field answers while it has a field editor) and its class, the table's selectedRow, and per control focusRingMaskBounds and the box of the pixels that differ from rest inside its frame grown by {RING_MARGIN} pt (points from the frame's top left)",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), CONTENT)),
         point_text(ORIGIN),
         rect_text(TABLE_FRAME),
