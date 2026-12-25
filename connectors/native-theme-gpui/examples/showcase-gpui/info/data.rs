@@ -773,16 +773,16 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
     } else {
         "drawn by the showcase"
     });
-    // A table's selected row in a view without the focus, which the table
-    // never takes (`demo::selection_pair`).
-    let at = crate::demo::table_query(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
+    // A selected row in a view without the focus, which the table never
+    // takes (`demo::selection_pair`).
     let info = if selected {
         let info = info
             .colors(stated_claim(
                 "bg",
                 "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
                 fill_of(
-                    &r.list.highlight(at),
+                    &r.list
+                        .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
                     "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
                 ),
                 "showcase",
@@ -790,7 +790,10 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
             .colors(stated_claim(
                 "text",
                 "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
-                text_color_of(&r.list.item_label(at)),
+                text_color_of(
+                    &r.list
+                        .item_label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
                 "showcase",
             ))
             .config(

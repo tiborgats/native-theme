@@ -115,8 +115,7 @@ use crate::colors::over;
 pub enum Part {
     /// A checkbox's box or a radio button's circle.
     Indicator,
-    /// A checkbox's check mark or a radio button's dot, laid out whether it
-    /// shows or not.
+    /// A checkbox's check mark or a radio button's dot, laid out whether it shows or not.
     Mark,
     /// The text beside a checkbox, a radio button or a switch.
     Label,
@@ -138,8 +137,7 @@ pub enum Part {
     Segment(usize),
     /// The line before the segment at this index: its start edge, no width, where none is drawn; not reported where the theme states a `segment_gap`.
     SegmentLine(usize),
-    /// The item at this index of an [`Expander`], its title row and its
-    /// open content.
+    /// The item at this index of an [`Expander`], its title row and its open content.
     ExpanderItem(usize),
     /// The title row of an [`Expander`]'s item at this index.
     ExpanderHeader(usize),
@@ -147,9 +145,7 @@ pub enum Part {
     ExpanderArrow(usize),
     /// The title of an [`Expander`]'s item at this index.
     ExpanderTitle(usize),
-    /// A [`Button`]'s frame or a [`DropDown`]'s field: the control's box
-    /// less the margin it keeps round it (`button.body(NONE).margin`,
-    /// `toolbar.button(NONE).margin`, `combo_box.field(NONE).margin`).
+    /// A [`Button`]'s frame or a [`DropDown`]'s field: the control's box less the margin it keeps round it (`button.body(NONE).margin`, `toolbar.button(NONE).margin`, `combo_box.field(NONE).margin`).
     Frame,
 }
 

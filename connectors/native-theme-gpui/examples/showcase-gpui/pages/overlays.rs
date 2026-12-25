@@ -108,6 +108,13 @@ impl Showcase {
                 demo::confirm_dialog(&ui, cx, dialog, &icon)
             });
         });
+        #[cfg(feature = "widgets")]
+        let open_role_dialog = cx.listener(|this, _ev, window, cx| {
+            let ui = this.info_ui.clone();
+            open_dialog_with(window, cx, move |dialog, _window, cx| {
+                demo::role_dialog(&ui, cx, dialog)
+            });
+        });
         let open_alert_dialog = cx.listener(|this, _ev, window, cx| {
             let opened = this.sample_icon(IconName::TriangleAlert);
             let icons = this.dialog_icons.clone();
@@ -167,17 +174,27 @@ impl Showcase {
             .flex_1()
             // Dialog
             .child(demo::heading(ui, cx, "overlays-heading-dialog", "Dialog"))
-            .child(
-                demo::overlay_button(
+            .child({
+                let row = with_gap(h_flex(), widget_gap).child(demo::overlay_button(
                     ui,
                     cx,
                     OVERLAYS_DIALOG_TRIGGER,
                     "Open Dialog",
                     Overlay::Dialog,
                     open_dialog,
-                )
-                .self_start(),
-            )
+                ));
+                // A row by roles (kde-more.md K66): the connector's alone.
+                #[cfg(feature = "widgets")]
+                let row = row.child(demo::overlay_button(
+                    ui,
+                    cx,
+                    crate::OVERLAYS_ROLE_DIALOG_TRIGGER,
+                    "Open Dialog (Help, OK, Apply, Cancel)",
+                    Overlay::Dialog,
+                    open_role_dialog,
+                ));
+                row.self_start()
+            })
             // AlertDialog
             .child(demo::heading(
                 ui,

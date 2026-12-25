@@ -31,8 +31,8 @@ use crate::support::{
     NativeStyled, frame_drawer, geometry, ghost_variant, metric, refined, with_gap, with_padding,
 };
 use crate::{
-    INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE,
-    INSPECTOR_TOKENS_NOTE, demo, probe,
+    INSPECTOR_COPY, INSPECTOR_HINT, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
+    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, demo, probe,
 };
 
 /// The inspector's two views, in the order its TabBar shows them.
@@ -132,13 +132,19 @@ impl Inspector {
             Some(info) => (info.title(), info.to_text(), info_sections(info, gap, cx)),
             None => {
                 self.title_drawn = None;
-                // Clipped to the panel's width, as the other rows are.
+                // Clipped to the panel's width, as the other rows are; its
+                // element is the text's box, as wide as its widest line.
                 let hint = div()
+                    .debug_selector(|| INSPECTOR_HINT.into())
                     .relative()
                     .w_full()
                     .overflow_hidden()
                     .child(INFO_HINT)
-                    .child(elements::record(&self.ui, "chrome.info.hint"));
+                    .child(elements::record_text(
+                        &self.ui,
+                        "chrome.info.hint",
+                        INFO_HINT,
+                    ));
                 return v_flex().items_start().child(match look {
                     Some(look) => look.text(hint).text_color(look.muted),
                     None => hint.text_sm().text_color(muted),

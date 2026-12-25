@@ -3357,3 +3357,128 @@ fn a_toast_is_the_popovers_panel_and_goes_by_itself(cx: &mut TestAppContext) {
     }
     assert!(!shown(&mut cx, "native-toast"));
 }
+
+/// The application's buttons by roles, Cancel, Apply, OK and Help in its
+/// order, each told by its own press.
+fn role_row(dialog: Dialog, pressed: &Rc<RefCell<Vec<&'static str>>>) -> Dialog {
+    use native_theme::DialogButtonRole as Role;
+    let button = |label: &'static str| {
+        let pressed = pressed.clone();
+        DialogButton::new(label).on_click(move |_, _| {
+            pressed.borrow_mut().push(label);
+            true
+        })
+    };
+    dialog.title("Title").child(body(40.)).role_buttons([
+        (Role::Reject, button("Cancel")),
+        (Role::Apply, button("Apply")),
+        (Role::Accept, button("OK")),
+        (Role::Help, button("Help")),
+    ])
+}
+
+/// kde-breeze's row by roles (kde-more.md K66, K375, K376): Help, OK, Apply
+/// and Cancel from the leading end, in one block at the trailing end, the
+/// footer's padding 8 from the panel's outer edge, boxes 84 x 34 `button_gap`
+/// 6 apart, the i-th from the trailing end at W - p - 84 - 90 i; right to
+/// left the mirror, the same widths. No button is the default (K377): none
+/// drawn apart. Each press tells its own button.
+#[gpui::test]
+fn kdes_role_row_stands_as_measured(cx: &mut TestAppContext) {
+    let r = kde();
+    assert_eq!(r.dialog.button_gap, 6.0);
+    assert_eq!(
+        r.dialog.default_button,
+        Some(native_theme::DialogDefaultButton::None)
+    );
+    use native_theme::DialogButtonRole as Role;
+    let placed = crate::widgets::overlay::RoleRow::of(
+        &r.dialog,
+        &[Role::Reject, Role::Apply, Role::Accept, Role::Help],
+    );
+    assert_eq!(placed.order, [3, 2, 1, 0], "Help, OK, Apply, Cancel");
+    assert_eq!(placed.default, None, "no default button (K377)");
+    // The application's index of each, from the trailing end.
+    let trailing_first = [0_usize, 1, 2, 3];
+    let selectors = [
+        "native-dialog-button-0",
+        "native-dialog-button-1",
+        "native-dialog-button-2",
+        "native-dialog-button-3",
+    ];
+    for rtl in [false, true] {
+        let direction = if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        };
+        cx.update(|cx| direction.set_global(cx));
+        let pressed = Rc::new(RefCell::new(Vec::new()));
+        let (mut cx, _) = themed(cx, &r);
+        let told = pressed.clone();
+        open(&mut cx, move |dialog| role_row(dialog, &told));
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        for (i, at) in trailing_first.into_iter().enumerate() {
+            let b = bounds(&mut cx, selectors[at]);
+            let what = format!("rtl {rtl}, button {at}");
+            assert_eq!(b.size, size(px(84.), px(34.)), "{what}");
+            assert_eq!(panel.bottom() - b.bottom(), px(8.), "{what}");
+            let step = px(8. + 90. * i as f32);
+            if rtl {
+                assert_eq!(b.left() - panel.left(), step, "{what}");
+            } else {
+                assert_eq!(panel.right() - b.right(), step, "{what}");
+            }
+        }
+        let apply = bounds(&mut cx, selectors[1]);
+        cx.simulate_click(apply.center(), gpui::Modifiers::default());
+        settle(&mut cx);
+        assert_eq!(*pressed.borrow(), ["Apply"], "rtl {rtl}");
+    }
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// Where the theme places no role row (adwaita states no `button_roles`,
+/// and its `button_order` places only accepting and rejecting buttons), the
+/// buttons stand in the application's order; where it states no default
+/// button, the first accepting button in the row's order is the default,
+/// pressed by Enter under Qt's dialog rules, and Escape presses the first
+/// rejecting one.
+#[gpui::test]
+fn an_unplaced_role_row_keeps_the_applications_order(cx: &mut TestAppContext) {
+    let r = adwaita();
+    assert_eq!(r.dialog.button_roles, None);
+    assert_eq!(r.dialog.default_button, None);
+    let pressed = Rc::new(RefCell::new(Vec::new()));
+    let (mut cx, _) = themed(cx, &r);
+    let told = pressed.clone();
+    // Wide enough for the four on one row.
+    open(&mut cx, move |dialog| {
+        role_row(dialog, &told).width(px(800.))
+    });
+    settle(&mut cx);
+    let lefts = [
+        "native-dialog-button-0",
+        "native-dialog-button-1",
+        "native-dialog-button-2",
+        "native-dialog-button-3",
+    ]
+    .map(|name| bounds(&mut cx, name).left());
+    assert!(
+        lefts.windows(2).all(|pair| pair[0] < pair[1]),
+        "not in the application's order: {lefts:?}"
+    );
+    use native_theme::DialogButtonRole as Role;
+    let row = crate::widgets::overlay::RoleRow::of(
+        &r.dialog,
+        &[Role::Reject, Role::Apply, Role::Accept, Role::Help],
+    );
+    assert_eq!(
+        (row.order, row.align, row.default, row.reject),
+        (vec![0, 1, 2, 3], r.dialog.button_align, Some(2), Some(0))
+    );
+    cx.simulate_keystrokes("escape");
+    settle(&mut cx);
+    assert_eq!(*pressed.borrow(), ["Cancel"]);
+}

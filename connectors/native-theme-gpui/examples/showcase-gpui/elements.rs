@@ -438,6 +438,68 @@ pub fn record(ui: &Entity<InfoRegistry>, id: &'static str) -> impl IntoElement {
     .size_full()
 }
 
+/// Records, as the element `id` of the list, the box of `text` wrapped in the
+/// box it is laid out over (an absolute child pinned over its parent, as
+/// [`record`]), in the text style in force there: as tall as that box and
+/// as wide as its widest line, its trailing spaces left out, as a label's
+/// rectangle is its text's box. gpui lays the text out alike: one run in the
+/// text style, wrapped at the box's width.
+pub fn record_text(
+    ui: &Entity<InfoRegistry>,
+    id: &'static str,
+    text: &'static str,
+) -> impl IntoElement {
+    let (ui, on_paint) = (ui.clone(), ui.clone());
+    canvas(
+        move |bounds, window: &mut Window, cx: &mut App| {
+            let widest = widest_line(text, bounds.size.width, window);
+            let presence = begin_record(&ui, id.into(), window, cx);
+            let bounds = gpui::Bounds {
+                size: gpui::size(widest.unwrap_or(bounds.size.width), bounds.size.height),
+                ..bounds
+            };
+            ui.update(cx, |r, _| r.record_layout(id, bounds, presence));
+        },
+        move |_, _, _, cx: &mut App| painted(&on_paint, cx),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The width of `text`'s widest line wrapped at `width` in `window`'s text
+/// style, each line's trailing spaces left out; `None` where gpui shapes no
+/// line.
+fn widest_line(text: &str, width: gpui::Pixels, window: &Window) -> Option<gpui::Pixels> {
+    let style = window.text_style();
+    let font_size = style.font_size.to_pixels(window.rem_size());
+    let line_height = window.line_height();
+    let run = style.to_run(text.len());
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "its one run is the text's whole length, so it neither splits a character \
+                  nor runs past the text, the cases the ban names"
+    )]
+    let lines = window
+        .text_system()
+        .shape_text(text.to_owned().into(), font_size, &[run], Some(width), None)
+        .ok()?;
+    let line = lines.first()?;
+    // Each line ends where its last character other than a space does.
+    let mut rows: Vec<(gpui::Pixels, gpui::Pixels)> = Vec::new();
+    for (at, ch) in text.char_indices().filter(|(_, ch)| !ch.is_whitespace()) {
+        let Some(end) = line.position_for_index(at + ch.len_utf8(), line_height) else {
+            continue;
+        };
+        match rows.iter_mut().find(|(y, _)| *y == end.y) {
+            Some((_, x)) => *x = (*x).max(end.x),
+            None => rows.push((end.y, end.x)),
+        }
+    }
+    rows.into_iter().map(|(_, x)| x).reduce(gpui::Pixels::max)
+}
+
 /// Records, as the row `id`'s, the text colour in force where it is
 /// prepainted inside a label, for the tests: the colour the label's text was
 /// laid out in. A text takes its colour from the text style it is laid out

@@ -388,6 +388,10 @@ pub(crate) const INSPECTOR_TITLE: &str = "inspector-title";
 /// title row and its sections.
 pub(crate) const INSPECTOR_INFO: &str = "inspector-info";
 
+/// The debug selector the box the hint wraps in carries, where no info is
+/// shown.
+pub(crate) const INSPECTOR_HINT: &str = "inspector-hint";
+
 /// The debug selector the inspector's TabBar carries.
 pub(crate) const INSPECTOR_TABS: &str = "inspector-tabs";
 
@@ -648,6 +652,13 @@ pub(crate) const OVERLAYS_DIALOG_TRIGGER: &str = "overlays-dialog-trigger";
 pub(crate) const OVERLAYS_DIALOG_CLOSE: &str = "overlays-dialog-close";
 #[cfg(not(feature = "widgets"))]
 pub(crate) const OVERLAYS_DIALOG_FOOTER: &str = "overlays-dialog-footer";
+/// The ids and debug selectors of the Overlays page's trigger of the Dialog
+/// with a button row by roles (kde-more.md K66), and of the line of text in
+/// it that reports it.
+#[cfg(feature = "widgets")]
+pub(crate) const OVERLAYS_ROLE_DIALOG_TRIGGER: &str = "overlays-role-dialog-trigger";
+#[cfg(feature = "widgets")]
+pub(crate) const OVERLAYS_ROLE_DIALOG_CONTENT: &str = "overlays-role-dialog-content";
 /// The ids and debug selectors of the Overlays page's two Sheet triggers and
 /// of the part of the Sheets they open that reports them, which
 /// `a_right_sheet_and_a_bottom_sheet_show_different_infos` hovers.

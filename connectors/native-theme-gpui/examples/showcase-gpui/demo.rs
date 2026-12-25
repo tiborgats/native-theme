@@ -2,6 +2,8 @@
 
 use std::{cell::RefCell, num::NonZeroU32, ops::Range, rc::Rc, time::Duration};
 
+#[cfg(feature = "widgets")]
+use crate::OVERLAYS_ROLE_DIALOG_CONTENT;
 #[cfg(not(feature = "widgets"))]
 use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
 use gpui::DefiniteLength;
@@ -2367,16 +2369,16 @@ pub(crate) fn panel_toggle(
             icon: glyph.is_some() && !drawn.is_raster(),
             loading: false,
         };
+        // `button.icon(state).size` where stated, else the chrome's small
+        // icon, `icons.sizes.small`, as the other showcases size it; the
+        // Button's own 1 rem only where neither is.
         let size = widgets::ButtonLook::of(r, query, false)
             .ok()
-            .and_then(|look| look.icon_size);
-        let glyph = glyph.map(|glyph| {
-            listed_icon(
-                ui,
-                glyph_at(glyph, size.map(Size::Size)),
-                elements::icon_of(id),
-            )
-        });
+            .and_then(|look| look.icon_size)
+            .map(Size::Size)
+            .or_else(|| native_theme_gpui::geometry::icon_size_small(r).ok());
+        let glyph =
+            glyph.map(|glyph| listed_icon(ui, glyph_at(glyph, size), elements::icon_of(id)));
         let dispatched = action.boxed_clone();
         let button = widgets::Button::new(id)
             .variant(native_theme::ButtonVariant::Flat)
@@ -11983,6 +11985,49 @@ pub(crate) fn confirm_dialog(
             .child("This cannot be undone.")
             .info(ui, "overlays-dialog-content", body_info)
             .debug_selector(|| "overlays-dialog-content".into()),
+        )
+}
+
+/// The Overlays page's Dialog with a button row by roles: `dialog`, titled,
+/// over a line of text it reports itself on, with Help, OK, Apply and Cancel
+/// in the application's order, which the theme places
+/// (`Dialog::role_buttons`, kde-more.md K66, K375 to K377).
+#[cfg(feature = "widgets")]
+pub(crate) fn role_dialog(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    dialog: widgets::Dialog,
+) -> widgets::Dialog {
+    use native_theme::DialogButtonRole as Role;
+    let row = resolved(cx).map(|r| {
+        let roles = [Role::Help, Role::Accept, Role::Apply, Role::Reject];
+        match r.dialog.button_places(&roles) {
+            Some(_) => "placed by dialog.button_roles and dialog.button_order (DialogWidget::button_places), at the end dialog.button_align names, dialog.button_gap apart; the default button what dialog.default_button names",
+            None => "in the application's order, Help, OK, Apply, Cancel: the theme places no row of these roles (DialogWidget::button_places gives none); the default button the first accepting one where dialog.default_button is unstated",
+        }
+    });
+    let body_info = info::WidgetInfo::new("Dialog")
+        .variant("drawn by the connector, a button row by roles")
+        .config(
+            "buttons",
+            row.unwrap_or("the two-button form's place: no 0.8.0 theme is installed"),
+        );
+    dialog
+        .title("Settings")
+        .role_buttons([
+            (Role::Help, widgets::DialogButton::new("Help")),
+            (Role::Accept, widgets::DialogButton::new("OK")),
+            (
+                Role::Apply,
+                widgets::DialogButton::new("Apply").on_click(|_, _| false),
+            ),
+            (Role::Reject, widgets::DialogButton::new("Cancel")),
+        ])
+        .child(
+            div()
+                .child("Apply keeps the dialog open.")
+                .info(ui, OVERLAYS_ROLE_DIALOG_CONTENT, body_info)
+                .debug_selector(|| OVERLAYS_ROLE_DIALOG_CONTENT.into()),
         )
 }
 

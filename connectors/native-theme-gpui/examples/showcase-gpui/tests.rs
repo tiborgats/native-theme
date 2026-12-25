@@ -8143,6 +8143,62 @@ fn the_layout_dump_records_a_controls_frame_inside_its_margin(cx: &mut TestAppCo
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The status bar's panel toggle draws its icon at `icons.sizes.small` where
+/// the button states no icon size (adwaita), not at the Button's 1 rem.
+#[gpui::test]
+fn the_panel_toggles_icon_is_the_small_icon_size(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    draw(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let small = r.icons.sizes.small;
+    assert!(small.is_some(), "adwaita states icons.sizes.small");
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui
+            .read(cx)
+            .layout_drawn()
+            .get("chrome.status_bar.toggle.icon")
+            .copied()
+    });
+    assert_eq!(
+        drawn.map(|b| (f32::from(b.size.width), f32::from(b.size.height))),
+        small.map(|s| (s, s)),
+        "the toggle's icon is not icons.sizes.small square"
+    );
+}
+
+/// The side panel's hint is dumped as its text's box, as wide as its widest
+/// line, not as the box it wraps in: a label's rectangle is its text's box.
+#[gpui::test]
+fn the_hint_is_dumped_as_wide_as_its_widest_line(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    draw(&mut cx);
+    let wrap = bounds_of(&mut cx, crate::INSPECTOR_HINT);
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui
+            .read(cx)
+            .layout_drawn()
+            .get("chrome.info.hint")
+            .copied()
+    });
+    assert!(drawn.is_some(), "the hint is not dumped");
+    let Some(drawn) = drawn else { return };
+    assert_eq!(
+        (drawn.origin, drawn.size.height),
+        (wrap.origin, wrap.size.height),
+        "the hint's text box starts and ends where the box it wraps in does"
+    );
+    assert!(
+        drawn.size.width > px(0.) && drawn.size.width < wrap.size.width,
+        "the hint is dumped {:?} wide in a box {:?} wide: the wrap width, not its widest line",
+        drawn.size.width,
+        wrap.size.width
+    );
+}
+
 /// The menu bar's sides are `menu_bar.bar(NONE).padding`'s where the theme
 /// states it: under kde-breeze, 0 (kde-more.md K809), so the first title
 /// stands at the bar's left edge.
@@ -34335,8 +34391,7 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
     };
     // The theme-drawn side-panel toggle, a flat Button, draws its icon at
     // `button.icon`'s size where the theme states it, else at
-    // `widgets::BUTTON_ICON_SIZE` (native-theme-gpui/widgets/button.rs,
-    // Button::built).
+    // `icons.sizes.small` (`demo::panel_toggle`).
     #[cfg(feature = "widgets")]
     let toggle = {
         use native_theme::{ButtonQuery, WidgetState};
@@ -34352,12 +34407,7 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
         let stated = native_theme_gpui::widgets::ButtonLook::of(&r, query, false)
             .ok()
             .and_then(|look| look.icon_size);
-        match stated {
-            Some(side) => side,
-            None => cx.update(|window, _cx| {
-                native_theme_gpui::widgets::BUTTON_ICON_SIZE.to_pixels(window.rem_size())
-            }),
-        }
+        stated.unwrap_or(small)
     };
     #[cfg(not(feature = "widgets"))]
     let toggle = small;

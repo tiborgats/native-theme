@@ -362,24 +362,6 @@ struct Line {
     readings: Vec<(i64, String, [f32; 3])>,
 }
 
-/// A tab's `state` as its focus line reads it: a focus shows the line
-/// whatever moved it (kde-more.md K1009), so a tab focused but not by a key
-/// is looked up as one focused by a key. The file's pictures of a tab
-/// focused not by a key were taken after a click, which gives a `QTabBar`
-/// no focus (K1009), and show none; the fade on `FOCUSED` (kde-breeze's
-/// `tab.tab`) asks for that state on its way out. One not focused is looked
-/// up as one focused not by a key, whose pictures show no line, as the
-/// file's pictures of a tab with no focus show the same colours wherever it
-/// has both; the file has more of them: the fade's state without `FOCUSED`
-/// keeps `SELECTED`, which the file pictures focused alone.
-fn focus_shown(state: WidgetState) -> WidgetState {
-    if state.contains(WidgetState::FOCUSED) {
-        state | WidgetState::FOCUS_VISIBLE
-    } else {
-        (state | WidgetState::FOCUSED).difference(WidgetState::FOCUS_VISIBLE)
-    }
-}
-
 /// The state of the file's letters.
 fn state_of(letters: &Value) -> WidgetState {
     let letters = letters.as_str().expect("a state");
@@ -565,11 +547,6 @@ impl Line {
                 if weight <= 0.0 {
                     continue;
                 }
-                let state = if self.family == "tab.tab" {
-                    focus_shown(state)
-                } else {
-                    state
-                };
                 let look = looks
                     .get(&state)
                     .copied()

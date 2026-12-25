@@ -26,8 +26,9 @@ use gpui_component::dialog::{
 use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_paddings};
 use native_theme::icons::IconRole;
 use native_theme::{
-    ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
-    DialogTitlePlacement, OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
+    ButtonQuery, ButtonVariant, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTitlePlacement, DialogWidget,
+    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
 };
 
 use centred::{Centred, Centring};
@@ -77,11 +78,12 @@ const LEAST_GAP: f32 = 8.0;
 /// (`dialog/dialog.rs`, `RenderOnce for Dialog`, `layer_offset`).
 const STACK_OFFSET: f32 = 16.0;
 
-/// One of a [`Dialog`]'s two buttons.
+/// One of a [`Dialog`]'s buttons.
 #[derive(Clone)]
 pub struct DialogButton {
     label: SharedString,
     decide: Decide,
+    icon: Option<&'static str>,
 }
 
 impl DialogButton {
@@ -91,6 +93,7 @@ impl DialogButton {
         Self {
             label: label.into(),
             decide: Rc::new(|_, _| true),
+            icon: None,
         }
     }
 
@@ -100,6 +103,65 @@ impl DialogButton {
     pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
         self.decide = Rc::new(f);
         self
+    }
+
+    /// The icon of the freedesktop name `name` (`document-save`) it shows
+    /// in a row by roles ([`Dialog::role_buttons`]) where the theme states
+    /// `dialog.button_icons`: there the application names each button's
+    /// icon, as one role holds buttons of different icons (OK and Save
+    /// accept). The two-button form ([`Dialog::buttons`]) shows `dialog-ok`
+    /// and `dialog-cancel` (kde-more.md K67).
+    #[must_use]
+    pub fn icon(mut self, name: &'static str) -> Self {
+        self.icon = Some(name);
+        self
+    }
+}
+
+/// Where a [`Dialog`]'s buttons by roles stand ([`Dialog::role_buttons`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct RoleRow {
+    /// The buttons' indices in the application's order, from the row's
+    /// leading end to its trailing end in the reading direction.
+    pub(super) order: Vec<usize>,
+    /// `dialog.button_align`.
+    pub(super) align: Option<DialogButtonAlign>,
+    /// The default button's index, where there is one.
+    pub(super) default: Option<usize>,
+    /// The index of the button that Escape and the close button press: the
+    /// first rejecting one in the application's order, where there is one.
+    pub(super) reject: Option<usize>,
+}
+
+impl RoleRow {
+    /// The row of buttons of `roles`, in the application's order, as
+    /// `dialog` places them: by `DialogWidget::button_places`, the
+    /// application's order where it places none (kde-more.md K375, K376).
+    /// The default button is what `dialog.default_button` names: none, or the
+    /// first of the application's buttons of its role (K374, K377); where
+    /// unstated, the first accepting button in the row's order, as the
+    /// two-button form's accepting button is its default.
+    pub(super) fn of(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Self {
+        let order = dialog
+            .button_places(roles)
+            .map_or_else(|| (0..roles.len()).collect(), |places| places.main);
+        let first = |wanted: DialogButtonRole| roles.iter().position(|role| *role == wanted);
+        let default = match dialog.default_button {
+            Some(DialogDefaultButton::Role(role)) => first(role),
+            None => order
+                .iter()
+                .copied()
+                .find(|&at| roles.get(at) == Some(&DialogButtonRole::Accept)),
+            // `None`, and a variant this crate does not know: no button is
+            // drawn apart.
+            Some(_) => None,
+        };
+        Self {
+            order,
+            align: dialog.button_align,
+            default,
+            reject: first(DialogButtonRole::Reject),
+        }
     }
 }
 
@@ -135,6 +197,7 @@ pub struct Dialog {
     body: Vec<AnyElement>,
     accept: Option<DialogButton>,
     reject: Option<DialogButton>,
+    roles: Vec<(DialogButtonRole, DialogButton)>,
     on_close: Option<Act>,
     close_label: Option<SharedString>,
     width: Option<Pixels>,
@@ -155,6 +218,28 @@ impl Dialog {
     pub fn buttons(mut self, accept: DialogButton, reject: DialogButton) -> Self {
         self.accept = Some(accept);
         self.reject = Some(reject);
+        self
+    }
+
+    /// Its button row by roles, in place of [`buttons`](Self::buttons): each
+    /// button with what it does, in the application's order. The theme
+    /// places them by `DialogWidget::button_places` (the application's order
+    /// where it places none), at the footer's end `dialog.button_align`
+    /// names (the trailing end where unstated), `dialog.button_gap` apart,
+    /// mirrored right to left (kde-more.md K375, K376). The default button,
+    /// drawn apart and pressed by Return and Enter where the dialog's keys
+    /// press one, is what `dialog.default_button` names: none (kde-breeze,
+    /// K377), or the first of the buttons of its role in the application's
+    /// order (K374); where unstated, the first accepting button in the row's
+    /// order. Escape and the close button press the first rejecting button in
+    /// the application's order, where there is one. Each button tells its own
+    /// press ([`DialogButton::on_click`]).
+    #[must_use]
+    pub fn role_buttons(
+        mut self,
+        buttons: impl IntoIterator<Item = (DialogButtonRole, DialogButton)>,
+    ) -> Self {
+        self.roles = buttons.into_iter().collect();
         self
     }
 
@@ -195,24 +280,50 @@ impl Dialog {
     fn upstream(self, dialog: UpstreamDialog) -> UpstreamDialog {
         let (accept, reject) = (self.accept, self.reject);
         let decide = |button: &Option<DialogButton>| button.as_ref().map(|b| b.decide.clone());
-        let (on_accept, on_reject) = (decide(&accept), decide(&reject));
-        let footer = (accept.is_some() || reject.is_some()).then(|| {
-            DialogFooter::new()
-                .children(reject.map(|b| {
-                    DialogClose::new().trigger(move |close| {
-                        close
-                            .label(b.label)
-                            .debug_selector(|| "native-dialog-reject".into())
+        let (mut on_accept, mut on_reject) = (decide(&accept), decide(&reject));
+        let roles = self.roles;
+        if !roles.is_empty() {
+            let first = |wanted: DialogButtonRole| {
+                roles
+                    .iter()
+                    .find(|(role, _)| *role == wanted)
+                    .map(|(_, b)| b.decide.clone())
+            };
+            on_accept = first(DialogButtonRole::Accept);
+            on_reject = first(DialogButtonRole::Reject);
+        }
+        // A row by roles in the application's order: no theme places it.
+        let row = (!roles.is_empty()).then(|| {
+            DialogFooter::new().children(roles.into_iter().enumerate().map(|(at, (_, b))| {
+                let decide = b.decide;
+                UpstreamButton::new(("native-dialog-button", at))
+                    .label(b.label)
+                    .on_click(move |_, window, cx| {
+                        if decide(window, cx) {
+                            window.close_dialog(cx);
+                        }
                     })
-                }))
-                .children(accept.map(|b| {
-                    DialogAction::new().child(
-                        UpstreamButton::new("native-dialog-accept")
-                            .debug_selector(|| "native-dialog-accept".into())
-                            .primary()
-                            .label(b.label),
-                    )
-                }))
+            }))
+        });
+        let footer = row.or_else(|| {
+            (accept.is_some() || reject.is_some()).then(|| {
+                DialogFooter::new()
+                    .children(reject.map(|b| {
+                        DialogClose::new().trigger(move |close| {
+                            close
+                                .label(b.label)
+                                .debug_selector(|| "native-dialog-reject".into())
+                        })
+                    }))
+                    .children(accept.map(|b| {
+                        DialogAction::new().child(
+                            UpstreamButton::new("native-dialog-accept")
+                                .debug_selector(|| "native-dialog-accept".into())
+                                .primary()
+                                .label(b.label),
+                        )
+                    }))
+            })
         });
         let closable = !self.fixed;
         dialog
@@ -1218,9 +1329,37 @@ impl DialogLayer {
         let dialog = (open.build)(Dialog::default(), window, cx);
         let closable = !dialog.fixed;
         let title = dialog.title.clone();
-        let accepts = dialog.accept.is_some();
-        let accept = self.act(dialog.accept.as_ref(), &dialog.on_close);
-        let reject = self.act(dialog.reject.as_ref(), &dialog.on_close);
+        let roles: Vec<DialogButtonRole> = dialog.roles.iter().map(|(role, _)| *role).collect();
+        // Without a theme of the model's, the application's order and no
+        // default button.
+        let row = (!roles.is_empty()).then(|| {
+            ThemeSource::of(cx)
+                .and_then(|t| t.look(|r| Ok(RoleRow::of(&r.dialog, &roles))))
+                .unwrap_or_else(|| RoleRow {
+                    order: (0..roles.len()).collect(),
+                    reject: roles.iter().position(|r| *r == DialogButtonRole::Reject),
+                    ..RoleRow::default()
+                })
+        });
+        let role_acts: Vec<Act> = dialog
+            .roles
+            .iter()
+            .map(|(_, button)| self.act(Some(button), &dialog.on_close))
+            .collect();
+        let (accepting, rejecting) = match &row {
+            Some(row) => {
+                let at = |index: Option<usize>| {
+                    index
+                        .and_then(|at| dialog.roles.get(at))
+                        .map(|(_, button)| button)
+                };
+                (at(row.default), at(row.reject))
+            }
+            None => (dialog.accept.as_ref(), dialog.reject.as_ref()),
+        };
+        let accepts = accepting.is_some();
+        let accept = self.act(accepting, &dialog.on_close);
+        let reject = self.act(rejecting, &dialog.on_close);
 
         let edge = window_paddings(window);
         let view = within(window.viewport_size(), &edge);
@@ -1254,6 +1393,7 @@ impl DialogLayer {
             dialog,
             accept: accept.clone(),
             reject: reject.clone(),
+            row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
             rules,
@@ -1463,6 +1603,9 @@ struct Panel<'a> {
     dialog: Dialog,
     accept: Act,
     reject: Act,
+    /// The row by roles where the application gave one, with each button's
+    /// act in the application's order.
+    row: Option<(RoleRow, Vec<Act>)>,
     body: &'a ScrollHandle,
     /// The room the window leaves it.
     most: Size<Pixels>,
@@ -1478,6 +1621,7 @@ impl Panel<'_> {
             body,
             accept,
             reject,
+            roles,
             close_label,
             width,
             fixed,
@@ -1485,7 +1629,7 @@ impl Panel<'_> {
         } = self.dialog;
         let closes = look.close_button && !fixed;
         let header = title.is_some() || closes;
-        let footer = accept.is_some() || reject.is_some();
+        let footer = accept.is_some() || reject.is_some() || !roles.is_empty();
         let [first, middle, last] = look.paddings(header, footer);
         let line = look
             .area_line
@@ -1578,36 +1722,64 @@ impl Panel<'_> {
                 .min_h_0(),
             );
         let footer = footer.then(|| {
-            let accept = accept.map(|b| {
-                let icon = look.button_icons.then_some("dialog-ok");
-                row_button(
-                    "native-dialog-accept",
-                    b,
-                    true,
-                    icon,
-                    self.accept,
-                    window,
-                    cx,
-                )
-            });
-            let reject = reject.map(|b| {
-                let icon = look.button_icons.then_some("dialog-cancel");
-                row_button(
-                    "native-dialog-reject",
-                    b,
-                    false,
-                    icon,
-                    self.reject,
-                    window,
-                    cx,
-                )
-            });
-            let (one, other) = if look.accept_first {
-                (accept, reject)
-            } else {
-                (reject, accept)
+            let (buttons, align) = match self.row {
+                Some((row, acts)) => {
+                    let mut roles: Vec<Option<DialogButton>> =
+                        roles.into_iter().map(|(_, b)| Some(b)).collect();
+                    let buttons = row
+                        .order
+                        .iter()
+                        .filter_map(|&at| {
+                            let b = roles.get_mut(at)?.take()?;
+                            let act = acts.get(at)?.clone();
+                            let icon = b.icon.filter(|_| look.button_icons);
+                            Some(row_button(
+                                ("native-dialog-button", at),
+                                b,
+                                row.default == Some(at),
+                                icon,
+                                act,
+                                window,
+                                cx,
+                            ))
+                        })
+                        .collect();
+                    (buttons, row.align)
+                }
+                None => {
+                    let accept = accept.map(|b| {
+                        let icon = look.button_icons.then_some("dialog-ok");
+                        row_button(
+                            "native-dialog-accept",
+                            b,
+                            true,
+                            icon,
+                            self.accept,
+                            window,
+                            cx,
+                        )
+                    });
+                    let reject = reject.map(|b| {
+                        let icon = look.button_icons.then_some("dialog-cancel");
+                        row_button(
+                            "native-dialog-reject",
+                            b,
+                            false,
+                            icon,
+                            self.reject,
+                            window,
+                            cx,
+                        )
+                    });
+                    let (one, other) = if look.accept_first {
+                        (accept, reject)
+                    } else {
+                        (reject, accept)
+                    };
+                    (one.into_iter().chain(other).collect::<Vec<_>>(), None)
+                }
             };
-            padded(div(), last)
+            let row = padded(div(), last)
                 .debug_selector(|| "native-dialog-footer".into())
                 .key_context(FOOTER)
                 .tab_group()
@@ -1618,12 +1790,18 @@ impl Panel<'_> {
                 .flex_row_dir(cx)
                 // Buttons without room beside one another stand in two rows,
                 // their labels whole.
-                .flex_wrap()
-                .justify_flex_end()
-                .items_center()
+                .flex_wrap();
+            // At the end `dialog.button_align` names, in the reading
+            // direction; the trailing end where unstated, and for an end
+            // this crate does not know.
+            let row = match align {
+                Some(DialogButtonAlign::Start) => row.justify_start(),
+                Some(DialogButtonAlign::Center) => row.justify_center(),
+                _ => row.justify_flex_end(),
+            };
+            row.items_center()
                 .gap(px(look.button_gap))
-                .children(one)
-                .children(other)
+                .children(buttons)
                 .children(line("native-dialog-footer-line").map(|line| line.top_0()))
         });
 
@@ -1661,7 +1839,7 @@ impl Panel<'_> {
 
 /// One of a dialog's buttons.
 fn row_button(
-    id: &'static str,
+    id: impl Into<gpui::ElementId>,
     button: DialogButton,
     accept: bool,
     icon: Option<&'static str>,
