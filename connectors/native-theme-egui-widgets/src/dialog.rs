@@ -87,8 +87,11 @@ use width::{Needs, Width};
 /// order, the last to get it; with the focus on a push button ([`Button`] but for
 /// [`ButtonKind::Tool`]) Right and Down move it to the next widget of the Tab order and Left and
 /// Up to the one before, going round, Left and Right swapped right to left (K959). Under
-/// `KirigamiDialog` (kde-breeze; K234, K377) the focus is on the dialog itself as it opens, on
-/// none of its widgets; Tab goes to the footer's buttons from the leading side, then to the close
+/// `KirigamiDialog` (kde-breeze; K234, K377) the focus is on the dialog itself as it first
+/// opens, on none of its widgets; as a dialog of the same id opens again, on the close button
+/// or the body's widget that had it at the close, on the accept button of [`buttons`] where a
+/// footer button had it, and on the dialog itself where the footer holds no such button or
+/// nothing had it (K939, K1011); Tab goes to the footer's buttons from the leading side, then to the close
 /// button, then to the body, and round again, Shift+Tab the other way (K943, K958); with the focus
 /// on a footer button Left and Right step the footer's current button, which is its first at
 /// every opening and which Tab does not move, by one toward that side, with no going round, and
@@ -148,6 +151,10 @@ struct Kept {
     /// Under `KirigamiDialog`, the footer's current button, counted from the leading side, which
     /// Left and Right step from and Tab leaves alone: the first at every opening (K964).
     current: usize,
+    /// The widget that had the focus at the end of its last open pass, a pass with Escape left
+    /// out, as egui takes the focus away at Escape before the dialog closes
+    /// (`Focus::begin_pass`).
+    focus_at: Option<egui::Id>,
 }
 
 impl Kept {
@@ -165,6 +172,7 @@ impl Kept {
             foot: None,
             close: None,
             current: 0,
+            focus_at: None,
         }
     }
 }
@@ -209,6 +217,16 @@ impl Within {
     /// Where every push button of a pass is kept.
     fn pushes_key(key: egui::Id) -> egui::Id {
         key.with("pushes")
+    }
+
+    /// Where the accept button of [`buttons`] is kept, with its pass.
+    fn accept_key(key: egui::Id) -> egui::Id {
+        key.with("accept")
+    }
+
+    /// Where what gets the focus as the dialog opens again is kept.
+    fn reopen_key(key: egui::Id) -> egui::Id {
+        key.with("reopen")
     }
 }
 
@@ -268,6 +286,31 @@ fn last_pushes(ctx: &egui::Context, key: egui::Id) -> Vec<egui::Id> {
     kept.filter(|(at, _)| at.saturating_add(1) == pass)
         .map(|(_, pushes)| pushes)
         .unwrap_or_default()
+}
+
+/// Under `KirigamiDialog`, what gets the focus as the dialog `key`, laid out in `layer` and
+/// closing now, opens again (kde-more.md K939, K1011): the close button or the body's widget
+/// that had it at the close; for a footer button the accept button of [`buttons`], where the
+/// footer holds one, else none; none where nothing had it. None is the dialog itself.
+fn reopen_target(
+    ctx: &egui::Context,
+    (key, layer): (egui::Id, egui::LayerId),
+    kept: &Kept,
+) -> Option<egui::Id> {
+    let focus = kept.focus_at?;
+    if Some(focus) == kept.close {
+        return Some(focus);
+    }
+    let stops = last_stops(ctx, layer);
+    let (_, rect) = stops.iter().find(|(id, _)| *id == focus)?;
+    if !kept.foot.is_some_and(|foot| foot.contains(rect.center())) {
+        return Some(focus);
+    }
+    let pass = ctx.cumulative_pass_nr();
+    let accept = ctx.data(|d| d.get_temp::<(u64, egui::Id)>(Within::accept_key(key)));
+    accept
+        .filter(|(at, _)| at.saturating_add(1) >= pass)
+        .map(|(_, id)| id)
 }
 
 /// The last of this pass's presses of Tab, of Shift+Tab (`true` with it) or of an arrow, each
@@ -750,6 +793,10 @@ impl<'a> Dialog<'a> {
             return None;
         }
         if !self.open && !kept.leaving {
+            if kirigami_rules {
+                let back = reopen_target(ctx, (key, layer), &kept);
+                ctx.data_mut(|d| d.insert_temp(Within::reopen_key(key), back));
+            }
             stack::give_up_focus(ctx, layer);
             if opacity <= 0.0 {
                 // the pass that takes it away
@@ -950,10 +997,16 @@ impl<'a> Dialog<'a> {
                     kept.unfocused = false;
                     let close = close_button.map(|(id, _)| id);
                     // Qt Widgets' first stop (K234, K932); Kirigami's focus is on the dialog
-                    // itself, on none of its controls (K234, K377)
-                    if !kirigami_rules
-                        && ctx.memory(|m| m.focused()).is_none()
-                        && let Some(stop) = first_stop(ctx, (key, layer), default, close)
+                    // itself, on none of its controls, at the first opening (K234, K377), and at
+                    // a later one where the last close left it (K939, K1011)
+                    let stop = if kirigami_rules {
+                        let back = Within::reopen_key(key);
+                        ctx.data(|d| d.get_temp::<Option<egui::Id>>(back)).flatten()
+                    } else {
+                        first_stop(ctx, (key, layer), default, close)
+                    };
+                    if ctx.memory(|m| m.focused()).is_none()
+                        && let Some(stop) = stop
                     {
                         ctx.memory_mut(|m| m.request_focus(stop));
                         ctx.request_repaint();
@@ -962,6 +1015,11 @@ impl<'a> Dialog<'a> {
                     // egui knows the top dialog a pass late
                     ctx.request_repaint();
                 }
+            }
+            // what has the focus, for the next opening (K939, K1011); not in a pass of Escape,
+            // whose focus egui has taken away before the dialog closes (`Focus::begin_pass`)
+            if !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                kept.focus_at = ctx.memory(|m| m.focused());
             }
             // a list that closed in this pass may let its Enter pass on
             let closed_on_enter = || keys::lets_enter_pass(ctx) && !popups::any_open(ctx);
@@ -1567,6 +1625,14 @@ pub fn buttons(
             width += own + if n > 0 { gap } else { 0.0 };
             if shown.clicked() {
                 choice = Some(this);
+            }
+            if this == Choice::Accept
+                && let Some(within) = within
+            {
+                // the button a Kirigami dialog's footer gives the focus to as it opens again
+                let pass = ui.ctx().cumulative_pass_nr();
+                let at = Within::accept_key(within.key);
+                ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));
             }
         }
         (choice, from, width)

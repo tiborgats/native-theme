@@ -1580,17 +1580,53 @@ fn under_none_the_dialog_is_egui_modals() -> TestResult {
     Ok(())
 }
 
-/// A press of `key` with Shift, with its release.
-fn shifted(key: egui::Key) -> Vec<egui::Event> {
+/// A press of `key` with `modifiers`, with its release.
+fn struck(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
     [true, false]
         .map(|pressed| egui::Event::Key {
             key,
             physical_key: None,
             pressed,
             repeat: false,
-            modifiers: egui::Modifiers::SHIFT,
+            modifiers,
         })
         .to_vec()
+}
+
+/// A press of `key` with Shift, with its release.
+fn shifted(key: egui::Key) -> Vec<egui::Event> {
+    struck(key, egui::Modifiers::SHIFT)
+}
+
+/// Under `KirigamiDialog` Return and Enter with Shift or Alt press no button that has the focus,
+/// a footer button or the close button; Space presses it (kde-more.md K1012).
+#[test]
+fn under_kirigami_enter_with_shift_or_alt_presses_no_button() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        let _ = kirigami_pass(&ctx, ms, vec![]);
+    }
+    // Tab twice from the dialog itself: No (K943)
+    for ms in [520.0, 540.0] {
+        let _ = kirigami_pass(&ctx, ms, strike(egui::Key::Tab, true));
+        let _ = kirigami_pass(&ctx, ms + 10.0, vec![]);
+    }
+    for (ms, modifiers) in [
+        (600.0, egui::Modifiers::SHIFT),
+        (620.0, egui::Modifiers::ALT),
+    ] {
+        assert_eq!(
+            kirigami_made(&ctx, ms, struck(ENTER, modifiers)),
+            None,
+            "{modifiers:?}+Enter on No"
+        );
+    }
+    assert_eq!(
+        kirigami_made(&ctx, 700.0, strike(egui::Key::Space, true)),
+        Some(Choice::Reject),
+        "Space on No"
+    );
+    Ok(())
 }
 
 /// A dialog titled "Body" whose body is a push button "Body" and whose footer is [`buttons`],
@@ -1602,8 +1638,21 @@ fn body_pass(
     events: Vec<egui::Event>,
     closable: bool,
 ) -> egui::FullOutput {
+    body_pass_open(ctx, ms, events, closable, true)
+}
+
+/// [`body_pass`], the dialog `open` or not.
+fn body_pass_open(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    closable: bool,
+    open: bool,
+) -> egui::FullOutput {
     run(ctx, ms, events, |ui| {
-        let mut dialog = Dialog::new(egui::Id::unique("body dialog")).title("Body");
+        let mut dialog = Dialog::new(egui::Id::unique("body dialog"))
+            .title("Body")
+            .open(open);
         if closable {
             dialog = dialog.on_close(|| {});
         }
@@ -1755,5 +1804,51 @@ fn under_qdialog_the_arrows_on_a_push_button_follow_the_tab_order() -> TestResul
     ];
     let seen = walk(&rtl, 520.0, &steps, false);
     assert_eq!(seen, [no, yes, no, yes], "right to left");
+    Ok(())
+}
+
+/// Closes the dialog of [`body_pass`] in `ctx` from `ms` on, with `events` in the last pass it is
+/// open in, opens it again and gives the focus it then has.
+fn reopened(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+) -> Option<egui::accesskit::NodeId> {
+    let _ = body_pass(ctx, ms, events, true);
+    for n in 1..4 {
+        let _ = body_pass_open(ctx, ms + 10.0 * f64::from(n), vec![], true, false);
+    }
+    for n in 4..8 {
+        let _ = body_pass(ctx, ms + 10.0 * f64::from(n), vec![], true);
+    }
+    focused_node(ctx)
+}
+
+/// Under `KirigamiDialog` a dialog opened again gives the focus to what had it at the close: the
+/// close button and a body widget again, OK (the accept button) for any footer button, by any way
+/// of closing, Escape too; at its first opening to none of its widgets (kde-more.md K939, K1011).
+#[test]
+fn under_kirigami_a_dialog_opened_again_focuses_where_it_closed() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let [yes, no, close, body] = opened_body(&ctx, true)?;
+    assert_eq!(focused_node(&ctx), None, "the first opening");
+    let tab = || strike(egui::Key::Tab, true);
+    // Tab twice: No, a footer button
+    let _ = walk(&ctx, 520.0, &[tab(), tab()], true);
+    assert_eq!(focused_node(&ctx), no, "the case");
+    assert_eq!(reopened(&ctx, 600.0, vec![]), yes, "a footer button: OK");
+    // from OK, Tab twice: the close button
+    let _ = walk(&ctx, 700.0, &[tab(), tab()], true);
+    assert_eq!(focused_node(&ctx), close, "the case");
+    assert_eq!(reopened(&ctx, 800.0, vec![]), close, "the close button");
+    // from the close button, Tab: the body's button, the dialog closed by Escape
+    let _ = walk(&ctx, 900.0, &[tab()], true);
+    assert_eq!(focused_node(&ctx), body, "the case");
+    let escape = strike(egui::Key::Escape, true);
+    assert_eq!(
+        reopened(&ctx, 1000.0, escape),
+        body,
+        "a body widget, by Escape"
+    );
     Ok(())
 }
