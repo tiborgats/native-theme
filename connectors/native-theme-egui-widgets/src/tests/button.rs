@@ -1616,6 +1616,39 @@ fn a_tool_button_filled_at_rest_shows_its_frame() -> TestResult {
     Ok(())
 }
 
+/// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): under adwaita a tool button
+/// of a text and no image is drawn as a push button, its fill at rest and its size a push
+/// button's; patched to `false` it is the bar's flat button.
+#[test]
+fn adwaitas_text_tool_button_is_drawn_as_a_push_button() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        light(&adwaita).toolbar.text_button_as_push_button,
+        Some(true),
+        "the premise"
+    );
+    let flat = patched_theme(
+        Preset::Adwaita,
+        "[widgets.toolbar]\ntext_button_as_push_button = false\n",
+    );
+    let laid = |theme: &NtTheme, kind: ButtonKind| {
+        let ctx = installed(theme);
+        let (out, shown) = driven(&ctx, Drive::Rest, |ui| {
+            ui.add(Button::new("Bold").kind(kind))
+        });
+        let (frame, _) = painted(&out, shown.rect, "Bold");
+        (frame.map(|(fill, _)| fill), shown.rect.size())
+    };
+    let (push_fill, push_size) = laid(&adwaita, ButtonKind::Push);
+    assert!(push_fill.is_some(), "the premise: a push button's fill");
+    let (tool_fill, tool_size) = laid(&adwaita, ButtonKind::Tool);
+    assert_eq!(tool_fill, push_fill);
+    assert_eq!(tool_size, push_size);
+    let (flat_fill, _) = laid(&flat, ButtonKind::Tool);
+    assert_eq!(flat_fill, None, "patched to false");
+    Ok(())
+}
+
 /// The colour of the label `text` a pass painted.
 fn painted_label(out: &egui::FullOutput, text: &str) -> Option<egui::Color32> {
     flat(&out.shapes).into_iter().find_map(|s| match s {

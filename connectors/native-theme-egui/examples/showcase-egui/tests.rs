@@ -4098,7 +4098,7 @@ fn no_id_is_recorded_twice() {
 /// each once more than the page without it; OK and Cancel close it, Help and Apply leave it
 /// open.
 #[test]
-fn the_role_dialog_shows_its_four_roles_and_closes_by_two() {
+fn the_role_dialog_shows_its_four_roles_and_closes_by_two() -> Result<(), String> {
     let labels = crate::pages::overlays::ROLE_DIALOG_BUTTONS.map(|(_, label)| label);
     let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, "kde-breeze");
     harness.run_steps(SETTLE);
@@ -4121,22 +4121,62 @@ fn the_role_dialog_shows_its_four_roles_and_closes_by_two() {
             .map(|node| node.rect())
             .collect();
         let dialog = all.into_iter().max_by(|a, b| a.top().total_cmp(&b.top()));
-        rects.push(dialog.expect("the dialog's button"));
+        rects.push(dialog.ok_or("the dialog's button")?);
     }
-    let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("kde-breeze installed")?;
     let roles = crate::pages::overlays::ROLE_DIALOG_BUTTONS.map(|(role, _)| role);
     let places = r
-        .and_then(|r| r.dialog.button_places(&roles))
-        .expect("kde-breeze places the four roles")
+        .dialog
+        .button_places(&roles)
+        .ok_or("kde-breeze places the four roles")?
         .main;
+    let rect = |index: usize| rects.get(index).copied().ok_or("a place's button");
+    // each frame 1 inside its box (K261), the boxes `dialog.button_gap` apart
+    let gap = r.dialog.button_gap;
     for pair in places.windows(2) {
-        let (before, after) = (rects[pair[0]], rects[pair[1]]);
-        assert!(before.right() < after.left(), "{before:?} before {after:?}");
+        let [first, second] = pair else {
+            continue;
+        };
+        let (before, after) = (rect(*first)?, rect(*second)?);
+        assert!(
+            (after.left() - before.right() - gap - 2.0).abs() < 0.5,
+            "{before:?} before {after:?}, {gap} apart"
+        );
         assert!(
             (before.center().y - after.center().y).abs() < 0.5,
             "one row"
         );
     }
+    // gpui's element names in the dump: the trigger, the content and each button by the
+    // application's index; the row at the footer's trailing end, inside its padding
+    let placed = harness.state().registry.places().clone();
+    assert!(
+        placed.contains_key("overlays-role-dialog-trigger"),
+        "the trigger"
+    );
+    let content = placed
+        .get("overlays-role-dialog-content")
+        .copied()
+        .ok_or("the content")?;
+    for (index, button) in rects.iter().enumerate() {
+        let name = format!("native-dialog-button-{index}");
+        let at = placed.get(&name).copied().ok_or(format!("{name} placed"))?;
+        assert!(
+            (at.min - button.min).length() < 0.5 && (at.max - button.max).length() < 0.5,
+            "{name}: {at:?}, the button {button:?}"
+        );
+    }
+    let padding = r.dialog.footer_padding.ok_or("a footer padding")?;
+    let last = rect(*places.last().ok_or("a place")?)?;
+    assert!(
+        (content.right() - padding.right - 1.0 - last.right()).abs() < 0.5,
+        "the row's end: {last:?} in {content:?}"
+    );
     for (label, closes) in [
         ("Help", false),
         ("Apply", false),
@@ -4148,7 +4188,7 @@ fn the_role_dialog_shows_its_four_roles_and_closes_by_two() {
             .query_all_by_role_and_label(Role::Button, label)
             .map(|node| node.rect())
             .max_by(|a, b| a.top().total_cmp(&b.top()))
-            .expect("the dialog's button");
+            .ok_or("the dialog's button")?;
         harness.hover_at(at.center());
         harness.run_steps(2);
         harness.event(egui::Event::PointerButton {
@@ -4171,6 +4211,7 @@ fn the_role_dialog_shows_its_four_roles_and_closes_by_two() {
             "{label}"
         );
     }
+    Ok(())
 }
 
 #[test]
@@ -14415,15 +14456,18 @@ fn below_one_a_tool_bars_separator_is_one_device_column_at_floor() -> Result<(),
             r.layout.raster_rule,
             Some(native_theme::RasterRule::QtRaster)
         );
-        let fill = crate::demo::drawn_fill(&r.toolbar.separator(S::NONE)).ok_or("no fill")?;
+        let part = r.toolbar.separator(S::NONE);
+        let fill = crate::demo::drawn_fill(&part).ok_or("no fill")?;
+        let width = part.min_size[0].ok_or("no width")?;
         let records = harness.state().registry.records();
         let room = records
             .iter()
             .find(|r| r.info.kind == "tool bar separator")
             .ok_or("no separator")?
             .rect;
-        let pen = native_theme_egui::pixels::ThinPen::at(room.left() + 4.0, 1.0, ppp)
-            .ok_or("a thin pen")?;
+        let pen =
+            native_theme_egui::pixels::ThinPen::at(room.left() + part.margin.left, width, ppp)
+                .ok_or("a thin pen")?;
         let s = native_theme_egui::pixels::device_scale(ppp);
         let lines: Vec<(egui::Rect, egui::Color32)> = flat_shapes(&harness)
             .iter()

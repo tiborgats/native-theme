@@ -1,4 +1,4 @@
-//! The twelve `Surface` frames (spec §3.4, §4.4, §5.2, §5.6).
+//! The thirteen `Surface` frames (spec §3.4, §4.4, §5.2, §5.6).
 //!
 //! Each frame starts from the frame egui builds for that container over the scheme's base
 //! style and sets only the fields its surface's rows state; every other field keeps the

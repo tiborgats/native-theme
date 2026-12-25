@@ -1746,6 +1746,87 @@ fn a_bar_under_an_open_dialog_takes_no_letter() -> TestResult {
     Ok(())
 }
 
+/// K622, K625: under an open dialog only the dialog's own controls take a letter. With `&Find`
+/// and `&Go` under the dialog, the window's own shortcut on Alt+F handed in, and `&Fetch` in
+/// the dialog, Alt+F clicks Fetch at each press, the focus never on Find (neither the control
+/// under the dialog nor the window's shortcut shares the letter); Alt+G, a letter only Go under
+/// the dialog marks, goes on as typed and clicks nothing.
+#[test]
+fn under_an_open_dialog_only_its_own_controls_take_a_letter() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (fetched, found, went) = (Cell::new(0_u32), Cell::new(0_u32), Cell::new(0_u32));
+    let find_id = Cell::new(egui::Id::NULL);
+    let left: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let clock = Cell::new(0.0);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let find = ui.add(crate::button::Button::mnemonic("&Find"));
+            find_id.set(find.id);
+            if find.clicked() {
+                found.set(found.get() + 1);
+            }
+            if ui.add(crate::button::Button::mnemonic("&Go")).clicked() {
+                went.set(went.get() + 1);
+            }
+            crate::menu::alt_shortcuts(ui.ctx(), &[crate::menu::AltShortcut::new('f', true)]);
+            let _ = crate::dialog::Dialog::new(egui::Id::unique("over the controls"))
+                .open(true)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        if ui.add(crate::button::Button::mnemonic("&Fetch")).clicked() {
+                            fetched.set(fetched.get() + 1);
+                        }
+                    },
+                    |_| {},
+                );
+            let typed = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            left.replace(typed);
+        });
+    };
+    let quiet = || {
+        for _ in 0..4 {
+            step(egui::Modifiers::NONE, Vec::new());
+        }
+    };
+    quiet();
+    for press in 1..=3 {
+        let (modifiers, events) = typed('f', true, false);
+        step(modifiers, events);
+        quiet();
+        assert_eq!(fetched.get(), press, "Alt+F clicks Fetch at press {press}");
+        assert_eq!(found.get(), 0, "press {press}: Find");
+        assert_ne!(
+            ctx.memory(|m| m.focused()),
+            Some(find_id.get()),
+            "press {press}: the focus on Find"
+        );
+    }
+    let (modifiers, events) = typed('g', true, false);
+    step(modifiers, events);
+    assert_eq!(*left.borrow(), ["g"], "Alt+G goes on as typed");
+    quiet();
+    assert_eq!(went.get(), 0, "Go under the dialog");
+    Ok(())
+}
+
 /// One press of Alt and `ch` in a window of a bar `&File` [`&New`], `&Edit` [`&Undo`], `&Help`
 /// [`&About`] whose own Alt shortcuts `shortcuts` are handed to the bar (`menu::alt_shortcuts`),
 /// tested after it as an application tests a key, then passes until the bar settles: per press,

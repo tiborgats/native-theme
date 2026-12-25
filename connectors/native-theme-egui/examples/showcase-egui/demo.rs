@@ -3142,6 +3142,16 @@ pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme, enabled: bool) -> 
     if !enabled {
         state |= native_theme::WidgetState::DISABLED;
     }
+    indicator_line_at(r, state)
+}
+
+/// [`indicator_line`] of a tab in `state`: every tab whose `tab.indicator` states a fill for
+/// its own state carries the line, an unselected one too (adwaita's hovered and pressed tab,
+/// gnome-black-box.md GN-78, a translucent line over the hover fill).
+pub(crate) fn indicator_line_at(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> Option<TabLine> {
     let indicator = r.tab.indicator(state);
     let colour = drawn_fill(&indicator)?;
     let width = indicator.min_size[1].filter(|w| w.is_finite() && *w > 0.0)?;
@@ -3639,6 +3649,21 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         }
                         if let Some(fades) = &fades {
                             tab_focus_line(ui, look, label, selected, (&r, fades));
+                        }
+                        if !selected {
+                            use native_theme::WidgetState as S;
+                            let mut state = S::NONE;
+                            if r.hovered() {
+                                state |= S::HOVER;
+                            }
+                            if r.is_pointer_button_down_on() {
+                                state |= S::PRESSED;
+                            }
+                            if off {
+                                state |= S::DISABLED;
+                            }
+                            let own = value(ui, |theme| indicator_line_at(theme, state)).flatten();
+                            tab_indicator(ui, r.rect, top, own);
                         }
                         if selected {
                             tab_indicator(ui, r.rect, top, line);

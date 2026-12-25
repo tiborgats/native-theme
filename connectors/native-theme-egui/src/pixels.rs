@@ -1275,6 +1275,84 @@ mod tests {
         Ok(())
     }
 
+    /// A rounded box's thin line ([`qt_box_line`], the scroll bar's thumb) is the thin line
+    /// drawer's passes on Qt's own path of the box, its cubics, at 0.75 under kde-breeze (which
+    /// states `QtRaster`): each device pixel the core covers is one rectangle of the mesh, none
+    /// else; at 1, where the line is a whole device pixel, and under adwaita (no `QtRaster`),
+    /// none.
+    #[test]
+    fn a_rounded_box_s_thin_line_is_qt_s_passes_on_its_path() -> Result<(), String> {
+        use native_theme::Preset;
+        let white = egui::Color32::WHITE;
+        let rect = Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(40.0, 20.0));
+        let radii = egui::epaint::CornerRadiusF32::same(5.0);
+        let (inset, line) = (0.5, egui::Stroke::new(1.0, white));
+        let laid = |preset: Preset, ppp: f32| -> Result<(Option<egui::Shape>, Rect), String> {
+            let ctx = egui::Context::default();
+            crate::install_tests::preset_atlas(preset)
+                .map_err(|e| format!("{e:?}"))?
+                .install(&ctx);
+            ctx.set_pixels_per_point(ppp);
+            let mut got = (None, Rect::NOTHING);
+            for _ in 0..2 {
+                let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let painter = ui.painter().clone();
+                    got = (
+                        qt_box_line(&painter, (rect, radii), inset, line),
+                        painter.clip_rect(),
+                    );
+                });
+                out.textures_delta.clear();
+            }
+            Ok(got)
+        };
+        let ppp = 0.75;
+        let (shape, clip) = laid(Preset::KdeBreeze, ppp)?;
+        let Some(egui::Shape::Mesh(mesh)) = shape else {
+            return Err(format!("no mesh: {shape:?}"));
+        };
+        let window = clip;
+        let device = device_pixels(DeviceBox::of_widget(window, ppp).ok_or("window")?);
+        let path = box_path(rect, radii, inset).ok_or("the box's path")?;
+        let pen = native_theme::qt_thin_pen_path(
+            &path,
+            device_scale(ppp),
+            [0.0; 2],
+            1.0,
+            native_theme::QtPenCap::Square,
+            device,
+            device,
+        )
+        .ok_or("the core's passes")?;
+        let mut want: Vec<(i64, i64)> = pen
+            .pixels()
+            .filter(|&(x, y, _)| pen.coverage(x, y) > 0)
+            .map(|(x, y, _)| (x, y))
+            .collect();
+        let mut got: Vec<(i64, i64)> = mesh
+            .vertices
+            .chunks(4)
+            .filter_map(|quad| {
+                let min = quad.iter().map(|v| v.pos).reduce(|a, b| a.min(b))?;
+                let at = |v: f32| (v * ppp).round() as i64;
+                Some((at(min.x), at(min.y)))
+            })
+            .collect();
+        want.sort_unstable();
+        got.sort_unstable();
+        assert!(!want.is_empty(), "the core lays pixels");
+        assert_eq!(got, want, "the mesh's pixels are the core's");
+        assert!(
+            laid(Preset::KdeBreeze, 1.0)?.0.is_none(),
+            "at 1 the line is whole"
+        );
+        assert!(
+            laid(Preset::Adwaita, ppp)?.0.is_none(),
+            "adwaita states no QtRaster"
+        );
+        Ok(())
+    }
+
     /// A rectangle's thin line, an antialiased frame's in Qt, is the thin line drawer's passes
     /// on its centre line (the ruling on G1's pen, 2.3): at 0.8 a frame 1 wide inside the
     /// window's left edge lays its left side over two device columns, column 0 at

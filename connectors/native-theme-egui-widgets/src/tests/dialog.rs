@@ -7,7 +7,7 @@ use super::motion::{enter, press};
 use super::*;
 
 use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
-use native_theme_egui::native_theme::{DialogButtonRole, Direction};
+use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, Direction};
 
 /// A window of 800 x 600 with one button, and a dialog over it.
 struct Stage {
@@ -1320,6 +1320,74 @@ fn a_row_of_roles_stands_in_the_themes_order_of_roles() -> TestResult {
         <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
     assert!(cancel.right() < apply.left() && apply.right() < ok.left());
     assert!(ok.right() < help.left());
+    Ok(())
+}
+
+/// K1070 (probe Q47, `Kirigami.Dialog`): in a footer too narrow for its standard buttons each
+/// is `min(natural, floor((F − left − right − gap (n − 1)) / n))` wide, `F` the footer's width,
+/// with no least width, the row ending at the right padding: OK keeps its own width beside a
+/// cut Restore Defaults, and the room it leaves goes to no other. Each width counted on the
+/// button's box, its frame 1 inside (K261).
+#[test]
+fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    assert_eq!(
+        r.dialog.button_row_shares,
+        Some(DialogButtonShares::EqualUpToNatural),
+        "the premise"
+    );
+    let padding = r.dialog.footer_padding.ok_or("no footer padding")?;
+    let gap = r.dialog.button_gap;
+    let names = ["OK", "Cancel", "Restore Defaults"];
+    let roles: Vec<DialogButton> = [
+        DialogButtonRole::Accept,
+        DialogButtonRole::Reject,
+        DialogButtonRole::Reset,
+    ]
+    .into_iter()
+    .zip(names)
+    .map(|(role, text)| DialogButton::new(role, text))
+    .collect();
+    let laid = |window: f32| -> Result<(egui::Rect, Vec<egui::Rect>), String> {
+        let mut stage = Stage::of(&theme);
+        stage.window = egui::vec2(window, 600.0);
+        stage.body = egui::vec2(40.0, 40.0);
+        stage.roles = Some(roles.clone());
+        let shown = stage.settled();
+        let frames: Result<Vec<egui::Rect>, String> =
+            names.iter().map(|name| shown.button(name)).collect();
+        Ok((shown.place()?, frames?))
+    };
+    let (_, natural) = laid(800.0)?;
+    let (panel, narrow) = laid(240.0)?;
+    let room = panel.width() - padding.left - padding.right - gap - gap;
+    let share = (room / 3.0).floor();
+    let own = |frame: &egui::Rect| frame.width() + 2.0;
+    let case = format!("{panel:?}, share {share}, {natural:?}, {narrow:?}");
+    let (ok, defaults) = (natural.first(), natural.last());
+    assert!(
+        ok.is_some_and(|ok| own(ok) < share) && defaults.is_some_and(|d| own(d) > share),
+        "the premise: OK within its share, Restore Defaults past it: {case}"
+    );
+    for (wide, cut) in natural.iter().zip(&narrow) {
+        assert!(
+            close_to(own(cut), own(wide).min(share)),
+            "{wide:?} {cut:?}: {case}"
+        );
+    }
+    let mut boxes = narrow.clone();
+    boxes.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    for pair in boxes.windows(2) {
+        if let [before, after] = pair {
+            assert!(close_to(after.left(), before.right() + gap + 2.0), "{case}");
+        }
+    }
+    let last = boxes.last().ok_or("no button")?;
+    assert!(
+        close_to(last.right() + 1.0, panel.right() - padding.right),
+        "the row's end: {case}"
+    );
     Ok(())
 }
 

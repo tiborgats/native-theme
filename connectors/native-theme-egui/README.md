@@ -868,9 +868,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
   themselves follow Breeze's rule under that datum too (`pixels::ThinPen`,
   `pixels::DeviceBox`); where it is unstated every line is epaint's own.
-  A path's line is laid along the points egui flattened its curves to, not
-  Qt's own cut of them, and an ellipse's and a Bézier curve's line stay one
-  device pixel at the share. Below scale 1 the showcase's selected tab is
+  A path egui gives as points (`Shape::Path`) has its line laid along those
+  points, not Qt's own cut of its curves; an ellipse's, a Bézier curve's and
+  a rounded box's thin line (the scroll bar's thumb) are laid on Qt's own path
+  of the shape (`pixels::qt_box_line`). Below scale 1 the showcase's selected tab is
   laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
   foot's line on the bar's last device row.
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag

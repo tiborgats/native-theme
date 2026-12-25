@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
 use crate::date_picker::{
-    DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height,
+    DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height, weeks_of,
 };
 use crate::reads;
 
@@ -230,7 +230,7 @@ fn a_month_starting_on_sunday_and_a_february() -> TestResult {
 }
 
 /// The table's week rows are `DateTablePlacement::KDateTable`'s only where the theme states the
-/// placement (audit egui row 10); with it taken away they are egui_extras' picker's: the weeks
+/// placement (K926); with it taken away they are egui_extras' picker's: the weeks
 /// the month spans from the week of its first day, a month on the first column starting in the
 /// first row.
 #[test]
@@ -2645,6 +2645,47 @@ fn a_second_press_and_a_press_outside_close_the_calendar() {
     picker.click(egui::pos2(900.0, 700.0), |picker| picker);
     picker.rest(|picker| picker);
     assert!(!picker.is_open(), "outside");
+}
+
+/// KDE's week box (kde-more.md K1055): one entry an ISO week, from the week holding 1 January to
+/// the one holding 31 December, each on the shown date's weekday; 53 in each year read, "Week 53*"
+/// at the head of 2027 and "Week 1*" at the end of 2025.
+#[test]
+fn the_week_box_lists_the_iso_weeks_from_1_january_to_31_december() {
+    let cases = [
+        (date(2027, 6, 16), date(2026, 12, 30), date(2027, 12, 29)),
+        (date(2025, 3, 3), date(2024, 12, 30), date(2025, 12, 29)),
+        (date(2021, 1, 6), date(2020, 12, 30), date(2021, 12, 29)),
+        (date(2020, 12, 31), date(2020, 1, 2), date(2020, 12, 31)),
+    ];
+    for (shown, first, last) in cases {
+        let weeks = weeks_of(shown);
+        assert_eq!(weeks.len(), 53, "{shown}");
+        assert_eq!(weeks.first(), Some(&first), "{shown}");
+        assert_eq!(weeks.last(), Some(&last), "{shown}");
+        assert!(
+            weeks.iter().all(|day| day.weekday() == shown.weekday()),
+            "{shown}"
+        );
+        assert!(
+            weeks.windows(2).all(|pair| match pair {
+                [a, b] => a.iso_week_date().week() != b.iso_week_date().week(),
+                _ => true,
+            }),
+            "{shown}: a week each"
+        );
+    }
+    let ends = |shown: Date| {
+        let weeks = weeks_of(shown);
+        let year = |day: Option<&Date>| day.map(|day| day.iso_week_date().year());
+        (year(weeks.first()), year(weeks.last()))
+    };
+    assert_eq!(
+        ends(date(2027, 6, 16)),
+        (Some(2026), Some(2027)),
+        "Week 53*"
+    );
+    assert_eq!(ends(date(2025, 3, 3)), (Some(2025), Some(2026)), "Week 1*");
 }
 
 #[test]

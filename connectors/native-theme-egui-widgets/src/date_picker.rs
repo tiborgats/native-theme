@@ -968,12 +968,7 @@ impl Parts<'_, '_> {
             weeks.len(),
             |row| weeks.get(row).map(|day| label(*day)).unwrap_or_default(),
         );
-        let day = weeks.get(chosen).filter(|_| response.changed());
-        let to = day.and_then(|day| {
-            let days = i64::from(date.weekday().to_monday_zero_offset())
-                .checked_sub(i64::from(day.weekday().to_monday_zero_offset()))?;
-            days_on(*day, days)
-        });
+        let to = weeks.get(chosen).filter(|_| response.changed()).copied();
         let name = format!("{}: {}", picker.labels.week, label(date));
         (to, response.accessible_name(name))
     }
@@ -985,20 +980,21 @@ fn same_week(a: Date, b: Date) -> bool {
     a.year() == b.year() && a.week() == b.week()
 }
 
-/// A day of each week of `date`'s year: every seventh from 1 January, and the year's last where
-/// its week is not yet among them, as KDE's week box is taken to list them (not measured: a
-/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations).
-fn weeks_of(date: Date) -> Vec<Date> {
-    let last = date.last_of_year();
-    let first = date.first_of_year();
-    let mut out: Vec<Date> = std::iter::successors(Some(first), |day| {
+/// The weeks of `date`'s year as KDE's week box lists them (kde-more.md K1055): one a week of
+/// ISO 8601, from the week holding 1 January to the one holding 31 December, each the day of
+/// that week on `date`'s weekday, so the first and the last may fall in a year next to it.
+pub(crate) fn weeks_of(date: Date) -> Vec<Date> {
+    let monday = |day: Date| days_on(day, -i64::from(day.weekday().to_monday_zero_offset()));
+    let (Some(first), Some(last)) = (monday(date.first_of_year()), monday(date.last_of_year()))
+    else {
+        return Vec::new();
+    };
+    let weekday = i64::from(date.weekday().to_monday_zero_offset());
+    std::iter::successors(Some(first), |day| {
         days_on(*day, WEEK).filter(|d| *d <= last)
     })
-    .collect();
-    if out.last().is_some_and(|day| !same_week(*day, last)) {
-        out.push(last);
-    }
-    out
+    .filter_map(|day| days_on(day, weekday))
+    .collect()
 }
 
 /// The fills the calendar reads of the theme `r` that egui cannot paint, each a

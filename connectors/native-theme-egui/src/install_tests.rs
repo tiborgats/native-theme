@@ -168,7 +168,7 @@ fn the_atlas_is_send_and_sync() {
     assert_send_sync::<ThemeAtlas>();
 }
 
-/// `surface_frame` is total over the twelve surfaces and both themes, and every frame equals
+/// `surface_frame` is total over the thirteen surfaces and both themes, and every frame equals
 /// itself (no `NaN`); `style::frames`'s tests and T10 pin the values.
 #[test]
 fn surface_frame_is_total_over_both_themes() -> TestResult {
@@ -7856,6 +7856,32 @@ fn a_tool_bar_at_the_foot_shows_the_windows_colour() -> TestResult {
                 "{at}: the top bar's is another"
             );
         }
+    }
+    Ok(())
+}
+
+/// The other side of [`a_tool_bar_at_the_foot_shows_the_windows_colour`]: a tool bar that
+/// states a fill of its own (adwaita's `toolbar.bar(NONE)`) keeps it at the window's foot, not
+/// the window's.
+#[test]
+fn a_tool_bar_with_its_own_fill_keeps_it_at_the_foot() -> TestResult {
+    use native_theme::{Paint, WidgetState};
+    let atlas = preset_atlas(Preset::Adwaita)?;
+    for (theme, context) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = NtTheme::preset(Preset::Adwaita).resolve(&context);
+        let Paint::Solid(own) = r.toolbar.bar(WidgetState::NONE).fill else {
+            return Err(format!("{theme:?}: the premise, a bar's own fill").into());
+        };
+        let window = match r.window.frame(native_theme::WindowState::default()).fill {
+            Paint::Solid(c) => Some(crate::to_color32(c)),
+            _ => None,
+        };
+        let frame = atlas.scheme(theme).frame(Surface::ToolbarAtFoot);
+        assert_eq!(frame.fill, crate::to_color32(own), "{theme:?}: its own");
+        assert_ne!(Some(frame.fill), window, "{theme:?}: not the window's");
     }
     Ok(())
 }

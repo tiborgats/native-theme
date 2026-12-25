@@ -1844,7 +1844,8 @@ fn line_across(
         return None;
     }
     if let Some(pen) = ThinPen::at(c, width, pixels_per_point) {
-        let coverage = (pen.share * f32::from(u8::MAX)).round() as u8;
+        // the share is 0 to 1; clamped, the cast cannot wrap
+        let coverage = (pen.share.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8;
         return Some((pen.across(), coverage));
     }
     let s = native_theme_egui::pixels::device_scale(pixels_per_point);

@@ -613,8 +613,8 @@ fn path_shape(
         Stroke::NONE,
     )];
     if !line.is_empty() {
-        // a thin line along the path's own cubics, as Qt's thin drawer lays it (limits: a thin
-        // line along a path follows egui's flattening of its curves)
+        // a thin line along the box path's own cubics, as Qt's thin drawer lays it; else the
+        // line along the points egui flattened the curves to
         let drawn = match crate::pixels::qt_box_line(painter, (rect, radii), inset, line) {
             Some(mesh) => mesh,
             None => Shape::closed_line(rounded_box(rect, radii, inset, tolerance)?, line),

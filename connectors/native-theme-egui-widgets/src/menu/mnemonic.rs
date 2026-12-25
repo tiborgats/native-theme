@@ -447,14 +447,14 @@ enum Cut {
     PushButton(egui::Rect),
 }
 
-/// Cuts the text `galley` was painted as in `ui`'s layer since `first` at `end`, its glyphs drawn
-/// up to it only (K709).
 /// Whether `painted` is `galley` as laid: the same job, a control kept in its stated line laying
 /// a copy of the galley (`contained::Room::add`).
 fn same_text(painted: &Arc<egui::Galley>, galley: &Arc<egui::Galley>) -> bool {
     Arc::ptr_eq(&painted.job, &galley.job)
 }
 
+/// Cuts the text `galley` was painted as in `ui`'s layer since `first` at `end`, its glyphs drawn
+/// up to it only (K709).
 fn clip_glyphs(ui: &egui::Ui, first: ShapeIdx, galley: &Arc<egui::Galley>, end: f32) {
     let layer = ui.layer_id();
     ui.ctx().graphics_mut(|graphics| {
@@ -732,7 +732,7 @@ fn take(ui: &egui::Ui, ch: char) {
 /// Takes the key that typed `ch` from `events`: its text and its key press.
 fn take_from(events: &mut Vec<egui::Event>, ch: char) {
     let key = egui::Key::from_name(&ch.to_uppercase().to_string());
-    let mut text_taken = false;
+    let (mut text_taken, mut key_taken) = (false, false);
     events.retain(|event| match event {
         egui::Event::Text(text) if !text_taken && text.starts_with(ch) => {
             text_taken = true;
@@ -742,7 +742,10 @@ fn take_from(events: &mut Vec<egui::Event>, ch: char) {
             key: pressed,
             pressed: true,
             ..
-        } => Some(*pressed) != key,
+        } if !key_taken && Some(*pressed) == key => {
+            key_taken = true;
+            false
+        }
         _ => true,
     });
 }
@@ -990,9 +993,12 @@ fn answered_key(viewport: egui::ViewportId) -> Id {
 /// window laid in the pass before, as the keys always have.
 #[derive(Debug, Default)]
 pub(crate) struct MnemonicKeys {
+    /// The window whose pass is ending: its end ([`egui::Plugin::on_end_pass`]) comes before
+    /// egui's memory ends the pass, its output ([`egui::Plugin::output_hook`]) after.
+    ending: Option<egui::ViewportId>,
     /// The window whose pass ended last: egui's memory outside a pass is that window's.
     ended_last: Option<egui::ViewportId>,
-    /// Whether a popup was open and the modal layer, at the end of each window's last pass.
+    /// Whether a popup was open and the modal layer, as each window's last pass ended them.
     ended: HashMap<egui::ViewportId, (bool, Option<egui::LayerId>)>,
 }
 
@@ -1002,8 +1008,16 @@ impl egui::Plugin for MnemonicKeys {
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx();
-        let viewport = ctx.viewport_id();
+        self.ending = Some(ui.ctx().viewport_id());
+    }
+
+    /// After egui's memory ended the window's pass, which takes this pass's modal layer as the
+    /// top one (`Memory::end_pass`): its state as the window's next pass begins, so that another
+    /// window's pass between does not leave it a pass old.
+    fn output_hook(&mut self, ctx: &egui::Context, _: &mut egui::FullOutput) {
+        let Some(viewport) = self.ending.take() else {
+            return;
+        };
         let open = egui::Popup::is_any_open(ctx);
         let modal = ctx.memory(|m| m.top_modal_layer());
         self.ended_last = Some(viewport);

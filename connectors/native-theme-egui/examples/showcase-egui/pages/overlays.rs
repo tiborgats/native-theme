@@ -575,6 +575,9 @@ pub(crate) fn show(
                         );
                         // gpui's element names, for the parity run
                         for (index, frame) in row.frames.iter().enumerate() {
+                            if !frame.is_positive() {
+                                continue;
+                            }
                             let name = format!("native-dialog-button-{index}");
                             reg.place(ui, &name, *frame);
                         }

@@ -1515,7 +1515,8 @@ fn an_unstated_submenu_offset_is_eguis_gap() {
 /// edge by `submenu_offset`'s first number, as a `QMenu`'s: 4 px under KWin Wayland (kde-more.md
 /// K913, kde-breeze with no session read, `[-4, 0]`, its top level with the item) and on X11
 /// (K775, `[-4, -4]`, its first item level with the item). Where the theme states no offset
-/// (adwaita) it stays where egui lays it, on the right, 2 points from its menu (audit 55).
+/// (adwaita) it stays where egui lays it, on the right, 2 points from its menu: K775 and K913
+/// state the offset for KDE only.
 #[test]
 fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
     let rtl = ThemeContext::light().with_direction(Direction::Rtl);
@@ -1560,6 +1561,111 @@ fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
             || (menu_rect.left() - sub_rect.right() - gap).abs() < 0.5,
         "{menu_rect:?} {sub_rect:?}"
     );
+}
+
+/// [`from_right_to_left_a_submenu_opens_on_its_menus_left`] with the submenu opened by keys, as
+/// K775 and K913 read its place by key and by pointer: Down, Down and Left from the menu the
+/// title's click opened, the submenu's right edge 4 over its menu's left edge and its first row
+/// 0 (X11) or 4 (Wayland) lower than its row; at its first opening, where egui has no width of
+/// it from a pass before, and at a second one after Right closed it.
+#[test]
+fn from_right_to_left_a_submenu_a_key_opens_lands_on_its_menus_left() {
+    let wayland = NtTheme::preset(Preset::KdeBreeze);
+    let x11 = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.menu]\nsubmenu_offset = [-4.0, -4.0]",
+    );
+    for (session, theme, over, lower) in [("Wayland", &wayland, 4.0, 4.0), ("X11", &x11, 4.0, 0.0)]
+    {
+        let openings = submenu_by_keys_from_right(theme);
+        assert_eq!(openings.len(), 2, "{session}: two openings");
+        for (n, (menu_rect, sub_rect, row, first)) in openings.into_iter().enumerate() {
+            let case = format!("{session}, opening {n}: {menu_rect:?} {sub_rect:?}");
+            assert!(
+                (sub_rect.right() - menu_rect.left() - over).abs() < 0.5,
+                "{case}"
+            );
+            assert!(
+                (first.top() - row.top() - lower).abs() < 0.5,
+                "{case}: {first:?} {row:?}"
+            );
+        }
+    }
+}
+
+/// [`submenu_shown_from_right`] with the submenu opened by Down, Down and Left, twice, Right
+/// closing it between: the menu's, the submenu's, the submenu row's and its first row's
+/// rectangles at each opening.
+fn submenu_by_keys_from_right(
+    theme: &NtTheme,
+) -> Vec<(egui::Rect, egui::Rect, egui::Rect, egui::Rect)> {
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(Direction::Rtl)));
+    let title = RefCell::new(None);
+    let sub = RefCell::new(None);
+    let first = RefCell::new(None);
+    let step = |input: egui::RawInput| {
+        *first.borrow_mut() = None;
+        let _ = pass(&ctx, input, |ui| {
+            let style =
+                native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (shown, _) = BarTitle::new("File").show(ui, |ui| {
+                            ui.add(Item::new("Open"));
+                            let (row, _) = SubMenu::new("Recent").show(ui, |ui| {
+                                *first.borrow_mut() = Some(ui.add(Item::new("One")).rect);
+                            });
+                            *sub.borrow_mut() = Some(row);
+                        });
+                        *title.borrow_mut() = Some(shown);
+                    });
+                });
+        });
+    };
+    let key = |key: egui::Key| {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let mut t = 0.25;
+    step(at(t));
+    let centre = title.borrow().as_ref().unwrap().rect.center();
+    for events in [button(centre, true), button(centre, false)] {
+        t += 0.25;
+        step(at_with(t, events));
+    }
+    let mut openings = Vec::new();
+    let mut keys = vec![
+        egui::Key::ArrowDown,
+        egui::Key::ArrowDown,
+        egui::Key::ArrowLeft,
+    ];
+    for _ in 0..2 {
+        for pressed in keys.drain(..) {
+            t += 0.05;
+            step(at_with(t, key(pressed)));
+        }
+        for _ in 0..3 {
+            t += 0.05;
+            step(at(t));
+        }
+        let title = title.borrow().clone().unwrap();
+        let row = sub.borrow().clone().unwrap();
+        let menu_id = egui::Popup::default_response_id(&title);
+        let sub_id = EguiSubMenu::id_from_widget_id(row.id);
+        let rects = ctx.memory(|m| m.area_rect(menu_id).zip(m.area_rect(sub_id)));
+        if let (Some((menu_rect, sub_rect)), Some(first)) = (rects, *first.borrow()) {
+            openings.push((menu_rect, sub_rect, row.rect, first));
+        }
+        keys = vec![egui::Key::ArrowRight, egui::Key::ArrowLeft];
+    }
+    openings
 }
 
 /// [`submenu_shown`] from right to left: `theme` resolved for [`Direction::Rtl`], the bar's title

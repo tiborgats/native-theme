@@ -254,6 +254,13 @@ fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
 }
 
+/// Whether `atoms` show an image.
+fn shows_image(atoms: &egui::Atoms<'_>) -> bool {
+    atoms
+        .iter()
+        .any(|atom| matches!(atom.kind, egui::AtomKind::Image(_)))
+}
+
 /// The room a text-only tool button keeps beside its label, `toolbar.button_label_spaces`, in
 /// advances of the space: `None` where the theme states none, `Err(home)` where it states one
 /// that is no length.
@@ -464,6 +471,19 @@ impl egui::Widget for Button<'_> {
         };
         let skips_tab =
             kind == ButtonKind::Tool && !tab_stop && r.toolbar.button_takes_focus == Some(false);
+        // a bar's button of a text and no image drawn as a push button where the theme says so
+        // (`toolbar.text_button_as_push_button`, GN-51): the push button's look, padding, margin
+        // and least size, still the bar's in its keys, focus, role and place in the bar
+        let tool = kind == ButtonKind::Tool;
+        let kind = if tool
+            && r.toolbar.text_button_as_push_button == Some(true)
+            && shows_text(&atoms)
+            && !shows_image(&atoms)
+        {
+            ButtonKind::Push
+        } else {
+            kind
+        };
         let filled_at_rest = kind == ButtonKind::Tool
             && reads::fill_of(
                 &r.toolbar.button(WidgetState::NONE),
@@ -478,7 +498,7 @@ impl egui::Widget for Button<'_> {
         let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
         let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
-                if kind == ButtonKind::Tool {
+                if tool {
                     // its own height, not the toolbar cell's `interact_size.y`, the bar's
                     // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
                     ui.spacing_mut().interact_size.y = 0.0;
@@ -649,11 +669,12 @@ impl egui::Widget for Button<'_> {
                 })
             })
         };
-        let response = if kind == ButtonKind::Tool {
+        let response = if tool {
             in_tool_box(ui, margin, lay)
         } else {
             in_margin(ui, margin, lay)
         };
+        let kind = if tool { ButtonKind::Tool } else { kind };
         dialog::keep_button(ui, kind, &response);
         response
     }

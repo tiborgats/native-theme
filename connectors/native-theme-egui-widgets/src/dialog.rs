@@ -12,9 +12,10 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction, Edges, IconStated,
-    IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated, WidgetState,
+    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
+    DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction,
+    Edges, IconStated, IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated,
+    WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
@@ -1596,6 +1597,7 @@ pub fn buttons(
         icon,
         default: default == Some(choice),
         accepting: choice == Choice::Accept,
+        narrows: true,
     };
     let mut row = vec![
         (
@@ -1688,6 +1690,7 @@ pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> RoleRow {
                 icon: None,
                 default: default == Some(index),
                 accepting: accepting == Some(index),
+                narrows: button.role != DialogButtonRole::Action,
             };
             Some((index, laid))
         })
@@ -1710,6 +1713,9 @@ struct Laid {
     default: bool,
     /// Whether a Kirigami dialog's footer gives it the focus as it opens again.
     accepting: bool,
+    /// Whether it narrows in a row too narrow (`dialog.button_row_shares`): a standard button
+    /// does, an action of the application's own does not (K1070).
+    narrows: bool,
 }
 
 /// Lays `row`, each button with its tag, from the row's leading end to its trailing end in the
@@ -1762,6 +1768,19 @@ fn lay_row_at<T: Copy>(
     let stacked = may_stack && !sizing && before.is_some_and(|width| width > room);
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
+    // a row too narrow shares the room (K1070): each standard button at most an equal share,
+    // floored, the room a narrower one leaves to no other; not where an action of the
+    // application's own stands in the row, which never narrows (a mix not measured)
+    let equal =
+        r.and_then(|r| r.dialog.button_row_shares) == Some(DialogButtonShares::EqualUpToNatural);
+    let share = u16::try_from(row.len())
+        .ok()
+        .filter(|count| *count > 0 && equal && !stacked)
+        .filter(|_| row.iter().all(|(_, laid)| laid.narrows))
+        .map(|count| {
+            let gaps = gap * f32::from(count.saturating_sub(1));
+            clamp_length((size.x - gaps) / f32::from(count)).floor()
+        });
     let layout = if stacked {
         egui::Layout::top_down(align)
     } else {
@@ -1790,6 +1809,7 @@ fn lay_row_at<T: Copy>(
                 icon,
                 default,
                 accepting: accepts,
+                narrows: _,
             } = laid;
             let button = match icon {
                 Some((icon, tinted)) => {
@@ -1804,11 +1824,20 @@ fn lay_row_at<T: Copy>(
             };
             // the box the frame stands in, its margin round it, which the footer's padding and
             // the gap reach (K261)
-            let laid = ui.scope(|ui| ui.add(button.kind(kind)));
+            let laid = ui.scope(|ui| {
+                if let Some(share) = share {
+                    // a label wider than its share is cut (whether Kirigami elides it is not
+                    // measured; egui's cut does)
+                    ui.set_max_width(share);
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                }
+                ui.add(button.kind(kind))
+            });
             let (shown, room) = (laid.inner, laid.response.rect.width());
             // unwrapped, as a stacked row wraps its labels
             let own =
                 shown.intrinsic_size().unwrap_or(shown.rect.size()).x + room - shown.rect.width();
+            let own = if share.is_some() { own.min(room) } else { own };
             width += own + if n > 0 { gap } else { 0.0 };
             if shown.clicked() {
                 choice = Some(this);

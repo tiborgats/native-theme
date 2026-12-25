@@ -752,6 +752,60 @@ fn entry_of(home: &str) -> &str {
     .unwrap_or(home)
 }
 
+/// What [`guarded`] makes of a neighbour `h` of `home` that moved under the splice, `unstated`
+/// where the splice stated `home`'s entry whole or `h` was unstated before, `in_rows` where a row
+/// holds `h`: `Some(true)` a row's home that moves with it (a component of `home`'s entry, or
+/// any row's home of the window chrome, which T2 splices whole); `Some(false)` a home of the
+/// chrome no row holds (the tools area's line, which egui does not draw), which moves with the
+/// chrome and declares nothing; `None` a move of its own, which fails the splice: a home outside
+/// the chrome no row holds included, also where the chrome was spliced.
+fn neighbour_moved(home: &str, h: &str, unstated: bool, in_rows: bool) -> Option<bool> {
+    let window = home.starts_with("window.");
+    let together = window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
+    if together && in_rows {
+        Some(true)
+    } else if window && h.starts_with("window.") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// [`neighbour_moved`] under a splice of the window chrome: a row's home moves with it, a home
+/// of the chrome no row holds moves and declares nothing, and a home outside the chrome no row
+/// holds fails the splice; outside the chrome only a component of the spliced entry moves with
+/// it.
+#[test]
+fn a_window_splice_lets_only_the_chromes_homes_move() {
+    let chrome = "window.frame(normal).fill";
+    assert_eq!(
+        neighbour_moved(chrome, "window.title_bar(normal).fill", false, true),
+        Some(true)
+    );
+    assert_eq!(
+        neighbour_moved(chrome, "button.body(NONE).fill", false, true),
+        Some(true)
+    );
+    assert_eq!(
+        neighbour_moved(chrome, "window.tools_area.line", false, false),
+        Some(false)
+    );
+    assert_eq!(
+        neighbour_moved(chrome, "button.body(NONE).fill", false, false),
+        None,
+        "a home outside the chrome no row holds"
+    );
+    let stroke = "menu.item(NONE).stroke.color";
+    assert_eq!(
+        neighbour_moved(stroke, "menu.item(NONE).stroke.width", true, true),
+        Some(true)
+    );
+    assert_eq!(
+        neighbour_moved(stroke, "button.body(NONE).fill", true, true),
+        None
+    );
+}
+
 /// Whether `spliced` states `home` alone against `a`: `home` moved (to `want`, where a preset's
 /// value was spliced) and every neighbour kept its value — but the point size a stated pixel
 /// size replaces (`TextStyle::defined_size`); the rows of the entry `home` is a component of,
@@ -789,14 +843,10 @@ fn guarded(
         let (x, y) = (reading(a, h), reading(spliced, h));
         if x != y {
             let unstated = whole || x.0 == Ok(super::Native::Null);
-            let together =
-                window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
-            if together && m.rows.contains_key(h) {
-                moved.push(h.clone());
-            } else if !(window && h.starts_with("window.")) {
-                // (a home of the chrome no row holds, the tools area's line, which egui does not
-                // draw, moves with the chrome spliced whole and declares nothing)
-                return Err(format!("`{h}` moved too: {x:?} -> {y:?}"));
+            match neighbour_moved(home, h, unstated, m.rows.contains_key(h)) {
+                Some(true) => moved.push(h.clone()),
+                Some(false) => {}
+                None => return Err(format!("`{h}` moved too: {x:?} -> {y:?}")),
             }
         }
     }
