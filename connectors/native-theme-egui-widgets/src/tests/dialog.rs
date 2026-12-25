@@ -6,8 +6,8 @@ use std::cell::Cell;
 use super::motion::{enter, press};
 use super::*;
 
-use crate::dialog::{Choice, Dialog, buttons};
-use native_theme_egui::native_theme::Direction;
+use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
+use native_theme_egui::native_theme::{DialogButtonRole, Direction};
 
 /// A window of 800 x 600 with one button, and a dialog over it.
 struct Stage {
@@ -24,6 +24,10 @@ struct Stage {
     clicks: Cell<u32>,
     body_at: Cell<egui::Rect>,
     choice: Cell<Option<Choice>>,
+    /// The footer's buttons by their roles ([`role_buttons`]) in place of the two, and the index
+    /// of the one pressed.
+    roles: Option<Vec<DialogButton>>,
+    pressed: Cell<Option<usize>>,
 }
 
 impl Stage {
@@ -40,6 +44,8 @@ impl Stage {
             clicks: Cell::new(0),
             body_at: Cell::new(egui::Rect::NOTHING),
             choice: Cell::new(None),
+            roles: None,
+            pressed: Cell::new(None),
         }
     }
 
@@ -77,7 +83,9 @@ impl Stage {
                     self.body_at.set(rect);
                 },
                 |ui| {
-                    if self.footer {
+                    if let Some(roles) = &self.roles {
+                        self.pressed.set(role_buttons(ui, roles));
+                    } else if self.footer {
                         self.choice.set(buttons(ui, "Yes", "No"));
                     }
                 },
@@ -1219,6 +1227,85 @@ fn the_buttons_mirror_right_to_left() -> TestResult {
         shown.button("Close")?.left(),
         panel.left() + 8.0 + 1.0
     ));
+    Ok(())
+}
+
+/// The buttons of a row of roles in the application's order: Cancel, Apply, OK and Help.
+fn four_roles() -> Vec<DialogButton> {
+    [
+        (DialogButtonRole::Reject, "Cancel"),
+        (DialogButtonRole::Apply, "Apply"),
+        (DialogButtonRole::Accept, "OK"),
+        (DialogButtonRole::Help, "Help"),
+    ]
+    .into_iter()
+    .map(|(role, text)| DialogButton::new(role, text))
+    .collect()
+}
+
+/// K66, K375, K376: a row of roles stands in the order `dialog.button_places` gives, kde-breeze's
+/// Help, OK, Apply and Cancel, at the row's right end, `dialog.button_gap` apart, mirrored right
+/// to left; a press answers with the button's index in the application's order. Where the theme
+/// places none of them (adwaita), the application's order.
+#[test]
+fn a_row_of_roles_stands_in_the_themes_order_of_roles() -> TestResult {
+    let names = ["Cancel", "Apply", "OK", "Help"];
+    let roles = four_roles();
+    let row = |stage: &Stage| -> Result<Vec<egui::Rect>, String> {
+        let shown = stage.settled();
+        names.iter().map(|name| shown.button(name)).collect()
+    };
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let gap = r.dialog.button_gap;
+    let mut stage = Stage::of(&theme);
+    stage.roles = Some(roles.clone());
+    let panel = stage.settled().place()?;
+    let [cancel, apply, ok, help] =
+        <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
+    // each frame 1 inside its box (K261), the boxes `gap` apart
+    for (before, after) in [(help, ok), (ok, apply), (apply, cancel)] {
+        assert!(
+            close_to(after.left(), before.right() + gap + 2.0),
+            "{before:?} {after:?}"
+        );
+    }
+    assert!(
+        close_to(cancel.right(), panel.right() - 9.0),
+        "{cancel:?} {panel:?}"
+    );
+    let _ = click(&stage, 0.0, apply.center());
+    assert_eq!(stage.pressed.get(), Some(1), "Apply");
+    let _ = click(&stage, 100.0, help.center());
+    assert_eq!(stage.pressed.get(), Some(3), "Help");
+
+    let atlas = atlas_of(&theme, |ctx| ctx.with_direction(Direction::Rtl));
+    let mut stage = Stage::on(installed_atlas(&atlas));
+    stage.roles = Some(roles.clone());
+    let panel = stage.settled().place()?;
+    let [cancel, apply, ok, help] =
+        <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
+    assert!(cancel.right() < apply.left() && apply.right() < ok.left());
+    assert!(ok.right() < help.left());
+    assert!(
+        close_to(cancel.left(), panel.left() + 9.0),
+        "{cancel:?} {panel:?}"
+    );
+
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let places = light(&adwaita).dialog.button_places(
+        &roles
+            .iter()
+            .map(|_| DialogButtonRole::Help)
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(places, None, "the premise: adwaita places no Help");
+    let mut stage = Stage::of(&adwaita);
+    stage.roles = Some(roles);
+    let [cancel, apply, ok, help] =
+        <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
+    assert!(cancel.right() < apply.left() && apply.right() < ok.left());
+    assert!(ok.right() < help.left());
     Ok(())
 }
 

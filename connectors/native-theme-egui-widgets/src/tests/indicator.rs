@@ -1106,7 +1106,7 @@ fn below_one_a_box_lies_at_its_logical_place_cut_to_its_device_pixels() -> TestR
             .map(|c| c.clip_rect)
             .collect();
         let [clip] = clips[..] else {
-            return Err(format!("{at_place}: {clips:?}"));
+            return Err(format!("{at_place}: {clips:?}").into());
         };
         if logical {
             let device = DeviceBox::of_widget(rect, ppp)

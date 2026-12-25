@@ -68,6 +68,8 @@ pub(crate) struct DemoState {
     pub table_selected: Option<usize>,
     pub window_open: bool,
     pub modal_open: bool,
+    /// Whether the dialog of four roles is open (`overlays::ROLE_DIALOG_BUTTONS`, K66).
+    pub role_dialog_open: bool,
     /// The part of the `Scene` in view; `Rect::ZERO` lets the scene fit its contents first.
     pub scene_rect: egui::Rect,
     /// The drag-and-drop demo: the items, and which column each sits in.
@@ -189,6 +191,7 @@ impl Default for DemoState {
             table_selected: Some(1),
             window_open: false,
             modal_open: false,
+            role_dialog_open: false,
             scene_rect: egui::Rect::ZERO,
             dnd_columns: [vec!["First", "Second"], vec!["Third"]],
             theme_map_filter: None,

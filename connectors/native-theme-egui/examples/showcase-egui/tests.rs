@@ -4093,6 +4093,86 @@ fn no_id_is_recorded_twice() {
     }
 }
 
+/// K66's demo: the Overlays page's dialog of four roles, opened by its button, shows Help, OK,
+/// Apply and Cancel on one row in kde-breeze's order of roles (`dialog.button_places`, K375),
+/// each once more than the page without it; OK and Cancel close it, Help and Apply leave it
+/// open.
+#[test]
+fn the_role_dialog_shows_its_four_roles_and_closes_by_two() {
+    let labels = crate::pages::overlays::ROLE_DIALOG_BUTTONS.map(|(_, label)| label);
+    let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(SETTLE);
+    let count = |harness: &Harness<'_, App>, label: &str| {
+        harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .count()
+    };
+    let closed = labels.map(|label| count(&harness, label));
+    let opened = |harness: &mut Harness<'static, App>| {
+        harness.state_mut().demo_state.role_dialog_open = true;
+        harness.run_steps(SETTLE);
+    };
+    opened(&mut harness);
+    let mut rects = Vec::new();
+    for (label, before) in labels.into_iter().zip(closed) {
+        assert_eq!(count(&harness, label), before + 1, "{label}: one more");
+        let all: Vec<egui::Rect> = harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
+            .collect();
+        let dialog = all.into_iter().max_by(|a, b| a.top().total_cmp(&b.top()));
+        rects.push(dialog.expect("the dialog's button"));
+    }
+    let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
+    let roles = crate::pages::overlays::ROLE_DIALOG_BUTTONS.map(|(role, _)| role);
+    let places = r
+        .and_then(|r| r.dialog.button_places(&roles))
+        .expect("kde-breeze places the four roles")
+        .main;
+    for pair in places.windows(2) {
+        let (before, after) = (rects[pair[0]], rects[pair[1]]);
+        assert!(before.right() < after.left(), "{before:?} before {after:?}");
+        assert!(
+            (before.center().y - after.center().y).abs() < 0.5,
+            "one row"
+        );
+    }
+    for (label, closes) in [
+        ("Help", false),
+        ("Apply", false),
+        ("OK", true),
+        ("Cancel", true),
+    ] {
+        opened(&mut harness);
+        let at = harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
+            .max_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("the dialog's button");
+        harness.hover_at(at.center());
+        harness.run_steps(2);
+        harness.event(egui::Event::PointerButton {
+            pos: at.center(),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+        harness.event(egui::Event::PointerButton {
+            pos: at.center(),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(SETTLE);
+        assert_eq!(
+            !harness.state().demo_state.role_dialog_open,
+            closes,
+            "{label}"
+        );
+    }
+}
+
 #[test]
 fn the_innermost_hovered_target_wins() {
     let mut harness = open_page(Page::Overlays, egui::Theme::Light);

@@ -6,7 +6,7 @@ use egui::Button;
 use egui::containers::menu::SubMenuButton;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
-use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
+use native_theme::{DialogButtonOrder, DialogButtonRole, IconStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeResponseExt as _, NativeThemeUiExt as _};
 use native_theme_egui::{Role, RoleVariant, Surface};
 use native_theme_egui::{dialog_button_order, to_color32, window_title_bar_text_color};
@@ -34,6 +34,15 @@ const WINDOW_EDGE_NOTES: [(&str, &str); 2] = [
          Ui::delayed_highlight), and is immediate under reduced motion, where the connector sets \
          animation_time to 0",
     ),
+];
+
+/// The buttons of the Overlays page's dialog of roles, as the K66 entry names them, in the order
+/// the application adds them.
+pub(crate) const ROLE_DIALOG_BUTTONS: [(DialogButtonRole, &str); 4] = [
+    (DialogButtonRole::Help, "Help"),
+    (DialogButtonRole::Accept, "OK"),
+    (DialogButtonRole::Apply, "Apply"),
+    (DialogButtonRole::Reject, "Cancel"),
 ];
 
 /// The modal's message: its two buttons stand in `order`, the platform's
@@ -183,6 +192,89 @@ pub(crate) fn show(
             let (_, choice) = out.inner;
             if choice.is_some() || closed.get() {
                 *modal_open = false;
+            }
+            Some(out.response)
+        },
+    );
+
+    caption(
+        reg,
+        ui,
+        "Dialog of four roles (K66): Help, OK, Apply and Cancel by dialog::role_buttons, in the \
+         order and at the end the theme states",
+    );
+    let open = demo::scoped(
+        reg,
+        ui,
+        Role::Button,
+        normal,
+        "open role dialog button",
+        |ui| ui.add(Button::new("Open").min_size(min)),
+    );
+    if open.clicked() {
+        state.role_dialog_open = true;
+    }
+    let role_dialog_open = &mut state.role_dialog_open;
+    demo::surfaced(
+        reg,
+        ui,
+        Surface::Dialog,
+        false,
+        None,
+        "role dialog",
+        |ui, chrome, reg| {
+            let closed = std::cell::Cell::new(false);
+            let reg = std::cell::RefCell::new(reg);
+            let buttons: Vec<dialog::DialogButton> = ROLE_DIALOG_BUTTONS
+                .iter()
+                .map(|&(role, text)| {
+                    dialog::DialogButton::new(role, text)
+                        .default_where_unstated(role == DialogButtonRole::Accept)
+                })
+                .collect();
+            let out = Dialog::new(egui::Id::unique("overlays/role-dialog"))
+                .title("Dialog")
+                .open(*role_dialog_open)
+                .on_close(|| closed.set(true))
+                .frame(chrome.frame)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        let mut reg = reg.borrow_mut();
+                        let body = demo::styled(*reg, ui, Role::Dialog, normal, "role dialog body");
+                        body.add(*reg, ui, "role dialog message", |ui| {
+                            ui.label(
+                                "A row of four roles, in the order and at the end the theme \
+                                 states.",
+                            )
+                        });
+                    },
+                    |ui| {
+                        let mut pressed = None;
+                        let mut reg = reg.borrow_mut();
+                        demo::widget(
+                            *reg,
+                            ui,
+                            Role::Button,
+                            normal,
+                            "role dialog buttons",
+                            |ui| {
+                                ui.scope(|ui| pressed = dialog::role_buttons(ui, &buttons))
+                                    .response
+                            },
+                        );
+                        pressed
+                    },
+                )?;
+            let (_, pressed) = out.inner;
+            // the accepting and the rejecting button close it, Help and Apply leave it open
+            let closes = pressed
+                .and_then(|index| ROLE_DIALOG_BUTTONS.get(index))
+                .is_some_and(|(role, _)| {
+                    matches!(role, DialogButtonRole::Accept | DialogButtonRole::Reject)
+                });
+            if closes || closed.get() {
+                *role_dialog_open = false;
             }
             Some(out.response)
         },
