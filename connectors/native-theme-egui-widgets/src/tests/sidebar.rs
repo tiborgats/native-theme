@@ -2033,6 +2033,112 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
     Ok(())
 }
 
+/// One pass of a side bar of 12 items named by their number, `selected` the selected one, alone
+/// in a scroll area `view` high, its view, which stands at the top of a scroll area as high
+/// round it, with room under it for that one to scroll: the side bar's answer, the items'
+/// rectangles and the view. `own` and `round`, where given, are the vertical offsets the view
+/// and the area round it are set to in this pass.
+fn nested_bar(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    selected: Option<usize>,
+    view: f32,
+    (own, round): (Option<f32>, Option<f32>),
+) -> (SidebarResponse, Vec<egui::Rect>, egui::Rect) {
+    let mut got: Option<(SidebarResponse, Vec<egui::Rect>, egui::Rect)> = None;
+    let _ = pass(ctx, input, |ui| {
+        ui.set_max_width(200.0);
+        let mut outer = egui::ScrollArea::vertical()
+            .id_salt("round")
+            .max_height(view)
+            .min_scrolled_height(view)
+            .auto_shrink(false);
+        if let Some(offset) = round {
+            outer = outer.vertical_scroll_offset(offset);
+        }
+        let _ = outer.show(ui, |ui| {
+            let mut inner = egui::ScrollArea::vertical()
+                .id_salt("own")
+                .max_height(view)
+                .min_scrolled_height(view)
+                .auto_shrink(false);
+            if let Some(offset) = own {
+                inner = inner.vertical_scroll_offset(offset);
+            }
+            let area = inner.show(ui, |ui| {
+                let mut side = Sidebar::new("pages");
+                for i in 0..12 {
+                    side =
+                        side.item(SidebarItem::new(format!("{i}")).selected(selected == Some(i)));
+                }
+                let shown = side.show(ui);
+                let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+                let rows: Vec<egui::Rect> = (0..12)
+                    .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
+                    .collect();
+                (shown, rows)
+            });
+            // room under the view, for the area round it to scroll
+            ui.add_space(view);
+            let (shown, rows) = area.inner;
+            got = Some((shown, rows, area.inner_rect));
+        });
+    });
+    got.expect("the pass laid the side bar")
+}
+
+/// K1065: of the scrolls in the wait a press on an item shown in part starts, the view's own
+/// ends it, so the item is not shown whole after it, and a scroll of the area round the view
+/// does not, the item shown whole at the wait's end, as KDE's page list in a `QScrollArea`.
+#[test]
+fn only_the_views_own_scroll_ends_the_sidebars_wait() -> TestResult {
+    for (scroll, whole_after) in [("none", true), ("own", false), ("round", true)] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let (_, rows, _) = long_bar(&ctx, at(0.0), (12, Some(0)), 1000.0);
+        let view = 3.5 * (rows[1].top() - rows[0].top());
+        let time = std::cell::Cell::new(0.0);
+        let selected = std::cell::Cell::new(Some(0));
+        let run = |input: egui::RawInput, offsets: (Option<f32>, Option<f32>)| {
+            time.set(time.get() + 1.0 / 30.0);
+            let mut input = input;
+            input.time = Some(time.get());
+            let (shown, rows, area) = nested_bar(&ctx, input, selected.get(), view, offsets);
+            if shown.chosen.is_some() {
+                selected.set(shown.chosen);
+            }
+            (rows, area)
+        };
+        let _ = run(idle(), (None, None));
+        let (rows, area) = run(idle(), (None, None));
+        // the fourth item, shown in its top half
+        let part = rows[3];
+        assert!(part.bottom() > area.bottom() && part.top() < area.bottom());
+        let point = egui::pos2(part.center().x, 0.5 * (part.top() + area.bottom()));
+        let _ = run(pointer(point, true), (None, None));
+        let pressed_at = time.get();
+        let _ = run(pointer(point, false), (None, None));
+        assert_eq!(selected.get(), Some(3), "{scroll}: the fourth item chosen");
+        // a whole device pixel, less than the part the view hides
+        let round = (scroll == "round").then_some(1.0);
+        let own = (scroll == "own").then_some(1.0);
+        let _ = run(idle(), (own, round));
+        while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
+            let _ = run(idle(), (None, round));
+        }
+        let mut last = (Vec::new(), area);
+        for _ in 0..30 {
+            last = run(idle(), (None, round));
+        }
+        let (rows, area) = last;
+        let whole = rows[3].bottom() <= area.bottom() + 0.5;
+        assert_eq!(
+            whole, whole_after,
+            "{scroll}: the fourth item whole: {whole}"
+        );
+    }
+    Ok(())
+}
+
 /// kde-more.md K301: in KDE's page list an item Ctrl+Space deselected stays current and
 /// unselected after a key that cannot move, Up, Home or PageUp on the first item, Down or End on
 /// the last, each pressed twice: nothing chosen, the item still ringed, the focus kept.

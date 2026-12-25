@@ -186,6 +186,12 @@ pub struct SidebarResponse {
 ///   press; an assistive technology's click chooses as a press does. A press on the side bar
 ///   where no item lies, a section's heading or the room between and under the items, gives it
 ///   the focus and changes nothing else (K538, K539).
+/// - *Shown whole:* a press on an item the view shows in part scrolls nothing; the theme's
+///   `timings.row_reveal_wait_ms()` after it the view scrolls the least that shows the current
+///   item whole (K466, K503). A double click's second press, a key the side bar receives or a
+///   scroll of the view itself, on either axis, ends that wait with no scroll; a scroll of an
+///   area round the view does not (K465, K779, K1065). The view is the nearest `ScrollArea`
+///   round the side bar: lay the side bar alone in one of its own.
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
 ///   too where a key gave the focus: its fill and line round the item's rectangle, from the
@@ -273,8 +279,9 @@ impl<'a> Sidebar<'a> {
         // (`timings.row_reveal_wait_ms()`, counted from the press, each press on an item
         // starting it anew; K503) the side bar scrolls the least that shows the item current then whole,
         // as a list's does, KDE's page list too (kde-more.md K303, K348; K466); a double
-        // click's second press, a key the side bar receives or a scroll of its view ends the wait
-        // with no scroll (K362, K363; K465; K779 for KDE's page list)
+        // click's second press, a key the side bar receives or a scroll of its view, not of an
+        // area round it, ends the wait with no scroll (K362, K363; K465; K779 and K1065 for
+        // KDE's page list)
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let timings = r.map(|r| r.timings).unwrap_or_default();
@@ -563,12 +570,14 @@ struct Wait {
     doubled: Option<(usize, egui::PointerButton)>,
     /// How far the scroll area round the rows was scrolled at the press that started the wait
     /// ([`scroll_offset`]).
-    scrolled: Option<f32>,
+    scrolled: Option<Scrolled>,
 }
 
 impl Wait {
-    /// After the rows `laid`: a scroll of the scroll area they lie in ends the wait, a move of
-    /// the rows by the layout round them or by the window not; a press of any button on an item
+    /// After the rows `laid`: a scroll of the scroll area they lie in, the side bar's view, on
+    /// either axis ends the wait; a scroll of an area round that one does not, as only the
+    /// view's own scroll ends KDE's (kde-more.md K1065), nor a move of the rows by the layout
+    /// round them or by the window; a press of any button on an item
     /// starts it anew, ending `reveal` after the press ([`views::reveal_at`]), but a left double
     /// click's second ([`views::Presses::double_on`], paired by the theme's `timings`) ends it
     /// with no scroll (K465), and a right or a middle one's leaves the first's running
@@ -581,7 +590,7 @@ impl Wait {
         let moved = self
             .scrolled
             .zip(scrolled)
-            .is_some_and(|(at_press, now)| (at_press - now).abs() >= pixel);
+            .is_some_and(|(at_press, now)| at_press.scrolled_to(now, pixel));
         if moved {
             self.end = None;
         }
@@ -607,14 +616,42 @@ impl Wait {
     }
 }
 
-/// How far the nearest scroll area round `ui` is scrolled down: its view's top less its
-/// contents' top, as egui laid them this pass; `None` outside a scroll area.
-fn scroll_offset(ui: &egui::Ui) -> Option<f32> {
+/// How far a scroll area has scrolled its contents, read two ways ([`scroll_offset`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Scrolled {
+    /// The area's view's top-left corner, as `ui` is clipped to it, less its contents'.
+    clipped: egui::Vec2,
+    /// The top-left corner of the `Ui` the area was laid in less its contents'.
+    laid: egui::Vec2,
+}
+
+impl Scrolled {
+    /// Whether the area itself has scrolled from `self` to `now`, by `pixel` or more on an axis:
+    /// on that axis both readings moved. A scroll of an area round it, where that area clips its
+    /// view, moves `clipped` alone, and a move of what is laid before it in its `Ui` moves `laid`
+    /// alone.
+    fn scrolled_to(self, now: Self, pixel: f32) -> bool {
+        let clipped = (self.clipped - now.clipped).abs();
+        let laid = (self.laid - now.laid).abs();
+        (clipped.x >= pixel && laid.x >= pixel) || (clipped.y >= pixel && laid.y >= pixel)
+    }
+}
+
+/// How far the nearest scroll area round `ui` has scrolled its contents, as egui laid them this
+/// pass: egui lays them from the view's top-left corner less the area's offset (egui-0.38.0
+/// `src/containers/scroll_area.rs`, `ScrollArea::begin`), the view at the place the `Ui` round
+/// the area had reached; `None` outside a scroll area.
+fn scroll_offset(ui: &egui::Ui) -> Option<Scrolled> {
     let stack = ui.stack();
     let area = stack
         .iter()
         .find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea))?;
-    Some(ui.clip_rect().top() - area.max_rect.top())
+    let clipped = ui.clip_rect().min - area.max_rect.min;
+    let laid = area
+        .parent
+        .as_ref()
+        .map_or(clipped, |round| round.max_rect.min - area.max_rect.min);
+    Some(Scrolled { clipped, laid })
 }
 
 /// What a pass laid of a side bar's rows.
