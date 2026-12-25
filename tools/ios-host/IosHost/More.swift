@@ -436,15 +436,15 @@ func moreSpecimens() -> [Specimen] {
                 let delegate = LinkDelegate()
                 textView.delegate = delegate
                 let marker = partMarker(in: textView)
-                // The press mode turns the text view's long presses off (the
-                // loupe's and the link menu's, which a held press opens over
-                // the page and which end the touch), listed in the read.
+                // The text view's recognizers as the press mode arms it, for
+                // the read: each waits for the press to fail, so none begins
+                // while it is held (HostViewController's
+                // gestureRecognizer(_:shouldBeRequiredToFailBy:)).
                 var recognizers: [String]?
-                func quietLongPresses() {
+                func listRecognizers() {
                     var listed: [String] = []
                     func visit(_ view: UIView) {
                         for recognizer in view.gestureRecognizers ?? [] where recognizer.name != "press" {
-                            if recognizer is UILongPressGestureRecognizer { recognizer.isEnabled = false }
                             listed.append(
                                 "{ class = \(quoted(String(describing: type(of: recognizer)))), "
                                     + "enabled = \(recognizer.isEnabled) }")
@@ -458,7 +458,7 @@ func moreSpecimens() -> [Specimen] {
                     view: textView, harnessSize: CGSize(width: 0, height: 44), spansWidth: true,
                     pressView: { textView },
                     pressTarget: {
-                        quietLongPresses()
+                        listRecognizers()
                         textView.layoutIfNeeded()
                         guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
                             let end = textView.position(from: start, offset: range.length),

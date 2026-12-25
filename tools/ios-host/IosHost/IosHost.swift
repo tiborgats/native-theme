@@ -3222,9 +3222,16 @@ final class HostViewController: UIViewController {
     }
 }
 
-/// The press mode's toolbar recognizer runs beside the bar item's own.
+/// The press mode's toolbar recognizer runs beside the bar item's own. On a
+/// text view the others wait for it to fail, which it does not while the
+/// touch is held: the text loupe, opened by a held press over the page, ended
+/// the touch (run 51671482023).
 extension HostViewController: UIGestureRecognizerDelegate {
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool { true }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool { gestureRecognizer.name == "press" && gestureRecognizer.view is UITextView }
 }
