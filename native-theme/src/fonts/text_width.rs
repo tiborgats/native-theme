@@ -495,7 +495,10 @@ pub fn qt_space_advance(face: &[u8], index: u32, size_px: f32, space: u16) -> Op
 /// nothing. The pen of a centred text stands on it ([`qt_centred_pen_x`]). It is the logical
 /// advance, the same at every device-pixel ratio (Qt reads the design metrics where it hints
 /// light or not at all), not the advance of the font at the device size; Noto Sans at 9 pt
-/// (12 px) gives "H" 569, "Ok" 1009, "Apply" 2023 and "First" 1557.
+/// (12 px) gives "H" 569, "Ok" 1009, "Apply" 2023 and "First" 1557. The integer
+/// `QFontMetrics::horizontalAdvance(text)` is this rounded to the nearest pixel, a tie up,
+/// `(advance + 32) / 64` (K1053: 5519 of 5519 strings in Noto Sans 10 at 1, 1.25, 1.5 and 2,
+/// 89 ties, all up).
 ///
 /// `glyphs` and `size_px` as for [`qt_bounding_width`]. `None` where [`qt_bounding_width`]
 /// refuses the face or the size, or would refuse a glyph of the text at a ratio other than `1`;

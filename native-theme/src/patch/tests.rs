@@ -1844,12 +1844,28 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().calendar(CalendarPatch::new().popup_date_actions(true)))
 }
 
-a_patch_states! {
-    /// `status_bar.item_gap` (K811): a menu bar's gap alone states no status bar's.
-    a_patch_states_the_status_bar_item_gap:
-    status_bar.item_gap = 6.0;
-    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
-    widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)))
+/// `status_bar.item_gap`: kde-breeze (K811) and adwaita (GN-76) state it, no other preset; a
+/// patch over a preset that states none states it, and a menu bar's gap alone states none.
+#[test]
+fn a_patch_states_the_status_bar_item_gap() {
+    assert_eq!(patched([]).status_bar.item_gap, Some(6.0));
+    for &preset in Preset::ALL {
+        let gap = Theme::preset(preset).resolve_current().status_bar.item_gap;
+        let stated = matches!(preset, Preset::KdeBreeze | Preset::Adwaita);
+        assert_eq!(gap.is_some(), stated, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .status_bar
+            .item_gap
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    let menu_bar = widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
+    assert_eq!(windows(menu_bar), None);
+    let status_bar = widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)));
+    assert_eq!(windows(status_bar), Some(6.0));
 }
 
 a_patch_states! {
@@ -1868,12 +1884,36 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().list(ListPatch::new().grid_width(1.0)))
 }
 
-a_patch_states! {
-    /// `tab.layout` (K249, K813, K815): the tabs' gap alone states no layout.
-    a_patch_states_the_tab_layout:
-    tab.layout = crate::widgets::TabLayout::QTabBar;
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().layout(crate::widgets::TabLayout::QTabBar)))
+/// `tab.layout`: kde-breeze (K249, K813, K815) and adwaita (GN-46, GN-77 to GN-80) state it, no
+/// other preset; a patch over a preset that states none states it, and the tabs' gap alone states
+/// none.
+#[test]
+fn a_patch_states_the_tab_layout() {
+    use crate::widgets::TabLayout;
+    assert_eq!(patched([]).tab.layout, Some(TabLayout::QTabBar));
+    for &preset in Preset::ALL {
+        let layout = Theme::preset(preset).resolve_current().tab.layout;
+        let stated = matches!(preset, Preset::KdeBreeze | Preset::Adwaita);
+        assert_eq!(layout.is_some(), stated, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .tab
+            .layout
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0))
+        )),
+        None
+    );
+    for layout in [TabLayout::QTabBar, TabLayout::GtkNotebook] {
+        let stating = widgets(WidgetPatchMap::new().tab(TabPatch::new().layout(layout)));
+        assert_eq!(windows(stating), Some(layout));
+    }
 }
 
 a_patch_states! {
@@ -1894,6 +1934,34 @@ a_patch_states! {
         ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
     ));
     widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
+}
+
+/// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): adwaita alone states it; a
+/// patch states it on kde-breeze, where the arrow's room alone states none.
+#[test]
+fn a_patch_states_the_toolbar_text_button_as_push_button() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        assert_eq!(
+            theme.toolbar.text_button_as_push_button,
+            (preset == Preset::Adwaita).then_some(true),
+            "{preset:?}"
+        );
+    }
+    let kde = |patch: ThemePatch| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve_current()
+            .toolbar
+            .text_button_as_push_button
+    };
+    let room = ToolbarPatch::new().menu_arrow_room(20.0);
+    assert_eq!(kde(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    let stated = ToolbarPatch::new().text_button_as_push_button(false);
+    assert_eq!(
+        kde(widgets(WidgetPatchMap::new().toolbar(stated))),
+        Some(false)
+    );
 }
 
 a_patch_states! {
@@ -1928,6 +1996,16 @@ a_patch_states! {
     dialog.button_row_stacks = false;
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)));
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)))
+}
+
+a_patch_states! {
+    /// `dialog.button_row_shares` (K1070): a button row kept in one row alone states no sharing.
+    a_patch_states_the_dialog_button_row_shares:
+    dialog.button_row_shares = crate::DialogButtonShares::EqualUpToNatural;
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().button_row_shares(crate::DialogButtonShares::EqualUpToNatural),
+    ))
 }
 
 a_patch_states! {

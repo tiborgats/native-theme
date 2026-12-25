@@ -242,9 +242,9 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
-    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
+    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -270,7 +270,7 @@ use crate::platform::qt_lighter::{
 use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
+    Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
     rest_color_rules, transition,
 };
 use crate::query::{
@@ -2710,23 +2710,24 @@ const WINDOW_INACTIVE_SHADOW: [ShadowLayer; 2] = [
 /// icon's size in it.
 // `window.caption_button(WindowIcon)` least and most size, `window.caption_icon(WindowIcon)` size:
 // kde-more.md K952 (measured, probe Q42, the private KWin 6.8.4's Breeze decoration, default
-// kwinrc, light and dark, active and inactive, scale 1): a 64 px pixmap drawn scaled to 24 x 24 at
-// dev (6, 6) to (29, 29) of the 36-high title bar
-const WINDOW_ICON_BOX: f32 = 24.0;
+// kwinrc, light and dark, active and inactive, scale 1; as corrected 2026-12-25, KWin under
+// Noto Sans 10, gridUnit 10): a 64 px pixmap drawn scaled to 20 x 20 at dev (4, 4) to (23, 23)
+// of the 28-high title bar
+const WINDOW_ICON_BOX: f32 = 20.0;
 
 /// The room above and before the window's icon in the title bar.
-// `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured): the box
-// from dev (6, 6), left to right; K972 (measured, probe Q43): the application's direction mirrors
-// nothing, KWin's own locale the whole bar, the box then 6 from the right edge (x 610..633 of 640)
-const WINDOW_ICON_MARGIN: f32 = 6.0;
+// `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured, as
+// corrected 2026-12-25): the box from dev (4, 4), left to right; K972 (measured, probe Q43, as
+// corrected): the application's direction mirrors nothing, KWin's own locale the whole bar, the
+// box then 4 from the right edge (x 616..635 of 640)
+const WINDOW_ICON_MARGIN: f32 = 4.0;
 
-/// The ink of a monochrome theme icon in the title bar, in every scheme.
-// `window.caption_icon(WindowIcon)` colour: kde-more.md K970 (measured, probe Q43, the private KWin
-// 6.8.4, `document-edit`, light, dark and both marked schemes, active and inactive): #232629 in all
-// four, none of the schemes' text or WM colours; the colour the light Breeze icon file carries
-// (KWin drawing it from that theme unrecoloured is the prober's inference); K953: a colour icon in
-// its own colours
-const WINDOW_ICON_MONOCHROME_INK: Color = srgb8(0x2326_29ff);
+/// The title bar's height, normal and maximized.
+// `window.title_bar` and `window.title_bar(maximized)` least height: kde-more.md K914, K988
+// (measured, the private KWin 6.8.4, default kwinrc, light and dark, active and inactive, scale 1;
+// as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10): client top − frame top 28;
+// K1036, K1050 (measured, the desktop pass on a real Plasma session): 28, normal and maximized
+const TITLE_BAR_HEIGHT: f32 = 28.0;
 
 /// The line under a segment.
 // `segmented_control.segment` shadows: kde-more.md K31: a filled rectangle of the segment's size
@@ -3583,6 +3584,66 @@ const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 245]); 2] = [
             (1.7, RowEdge::Bottom, 0.9, 0x3dad_e8ff, 0x1b41_54ff),
         ],
     ),
+];
+
+/// The share of the alternate row's colour in the device row holding a selected alternate row's
+/// edge, in 255ths: the scale, the selected row's cover of that device row, the share. The row's
+/// colour is the selection's fill plus that share of the alternate row's colour less the fill,
+/// rounded to the nearest 8-bit level; at a cover of 1/2 only at the bottom edge, above it at
+/// either edge.
+// `list.selected_edge_fills` under other colours: kde-more.md K1069 (measured, probe Q47, Q29's
+// table with a pure palette, Base #000000, AlternateBase #0000ff, Highlight #ff0000, the edges
+// moved by 1 to 3 px, rows 25 and 37 high, the view focused and not, scales 0.95 to 0.5 by 0.05,
+// each run twice): every such device row is the fill and the alternate row's colour alone, its
+// share the same at every row height, place, focus and edge within 1/255 and set by the scale
+// and the cover only; the shares give K747 to K998's read colours under Breeze's own palettes
+// within 1 per channel. The cells here are the (scale, cover) read with one share; (0.7, 0.5),
+// (0.8, 0.6) and (0.85, 0.55) read two and are left out, as is every cell not read; at a cover of
+// 1/2 only bottom edges were read
+const SELECTED_EDGE_SHARES: [(f32, f32, u8); 43] = [
+    (0.95, 0.6, 9),
+    (0.95, 0.65, 11),
+    (0.95, 0.7, 13),
+    (0.95, 0.75, 14),
+    (0.95, 0.8, 14),
+    (0.95, 0.85, 13),
+    (0.95, 0.9, 10),
+    (0.95, 0.95, 6),
+    (0.9, 0.5, 7),
+    (0.9, 0.6, 11),
+    (0.9, 0.7, 15),
+    (0.9, 0.8, 15),
+    (0.9, 0.9, 11),
+    (0.85, 0.5, 10),
+    (0.85, 0.6, 14),
+    (0.85, 0.7, 17),
+    (0.85, 0.8, 17),
+    (0.85, 0.85, 15),
+    (0.85, 0.95, 6),
+    (0.8, 0.8, 18),
+    (0.75, 0.5, 16),
+    (0.75, 0.75, 21),
+    (0.7, 0.6, 23),
+    (0.7, 0.7, 24),
+    (0.7, 0.8, 21),
+    (0.7, 0.9, 13),
+    (0.65, 0.5, 23),
+    (0.65, 0.55, 25),
+    (0.65, 0.6, 25),
+    (0.65, 0.65, 26),
+    (0.65, 0.8, 22),
+    (0.65, 0.9, 14),
+    (0.65, 0.95, 8),
+    (0.6, 0.6, 28),
+    (0.6, 0.8, 24),
+    (0.55, 0.5, 29),
+    (0.55, 0.55, 31),
+    (0.55, 0.6, 31),
+    (0.55, 0.65, 31),
+    (0.55, 0.75, 28),
+    (0.55, 0.8, 25),
+    (0.55, 0.85, 21),
+    (0.5, 0.5, 32),
 ];
 
 /// The width of a table cell's pen, centred on the cell's edge and cut by
@@ -8656,26 +8717,17 @@ fn quick_line(width: f32, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(width, color, StrokeAlign::Outside))
 }
 
-/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
-fn bottom_line(width: f32, color: Color) -> PartProp {
-    PartProp::Stroke(Stroke::sides(
-        StrokeSide::default(),
-        StrokeSide::default(),
-        StrokeSide {
-            width,
-            paint: Paint::Solid(color),
-        },
-        StrokeSide::default(),
-        StrokeAlign::Inside,
-    ))
-}
-
 /// A text field's keyboard focus ring: the `QFocusFrame`'s band in the focus
 /// ring's colour, [`FOCUS_RING_WIDTH`] wide from [`FIELD_FOCUS_OFFSET`]
 /// outside the field, rounded by [`BUTTON_FOCUS_RADIUS`], shown for a Tab or
 /// Shift+Tab focus alone (kde-more.md K948, K949 on a `QLineEdit`; K960,
 /// K961 on a `QSpinBox`, a `QDoubleSpinBox` and a `QTextEdit`).
 fn field_focus_ring(roles: &ColorRoles) -> PartProp {
+    // `focus` ring: kde-more.md K948 (measured, probe Q42): the `QFocusFrame`'s band round a
+    // `QLineEdit`, Highlight at alpha 0x4d, 2 wide from 1 outside the field to 1 inside it, its
+    // inner edge rounded by 5; K949 (measured): shown for a Tab or Shift+Tab focus alone; K960,
+    // K961 (measured, probe Q43): the same band round a `QSpinBox`, a `QDoubleSpinBox` and a
+    // `QTextEdit`
     PartProp::Focus(Some(Arc::new(FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
@@ -9899,7 +9951,8 @@ fn item_focus<M: Default>(
 
 /// The colours probe Q32 read in the device row holding a selected alternate row's edge
 /// ([`SELECTED_EDGE_FILLS`]), where the view's Base, AlternateBase and selection fills are the ones
-/// it read them under; none under other colours, which no probe read.
+/// it read them under; under other colours the colours of probe Q47's shares
+/// ([`selected_edge_fills_by_share`]).
 fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[SelectedEdgeFill]>> {
     // `list.selected_edge_fills`: kde-more.md K747 (measured, probe Q32): the view's colours the
     // tints were read under, compared with the scheme's, the selection's fill among them
@@ -9910,9 +9963,18 @@ fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[Sele
         c.selection_unfocused_background,
     ]
     .map(|color| u32::from_be_bytes(color.to_srgb8()));
-    let (_, fills) = SELECTED_EDGE_FILLS
+    let Some((_, fills)) = SELECTED_EDGE_FILLS
         .iter()
-        .find(|(palette, _)| *palette == laid)?;
+        .find(|(palette, _)| *palette == laid)
+    else {
+        // `list.selected_edge_fills` under other colours: kde-more.md K1069 (measured, probe Q47):
+        // the selection's fill with the focus and without it, and the alternate row's colour
+        return selected_edge_fills_by_share(
+            roles.selection.background,
+            c.selection_unfocused_background,
+            c.list_alternate_row,
+        );
+    };
     Some(
         fills
             .iter()
@@ -9921,6 +9983,60 @@ fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[Sele
             })
             .collect(),
     )
+}
+
+/// The colour of the device row holding a selected alternate row's edge at each scale and cover
+/// of [`SELECTED_EDGE_SHARES`], from the selection's fill with the view's focus and without it
+/// and the alternate row's colour; `None` where one of the three is not opaque, which no probe
+/// read.
+fn selected_edge_fills_by_share(
+    focused: Color,
+    unfocused: Color,
+    alternate: Color,
+) -> Option<Arc<[SelectedEdgeFill]>> {
+    let [focused, unfocused, alternate] = [focused, unfocused, alternate].map(Color::to_srgb8);
+    if [focused, unfocused, alternate]
+        .iter()
+        .any(|&[.., alpha]| alpha != u8::MAX)
+    {
+        return None;
+    }
+    let mut fills = Vec::with_capacity(SELECTED_EDGE_SHARES.len().saturating_mul(2));
+    for &(scale, cover, share) in &SELECTED_EDGE_SHARES {
+        let focused = edge_tint(focused, alternate, share)?;
+        let unfocused = edge_tint(unfocused, alternate, share)?;
+        let edges: &[RowEdge] = if cover > 0.5 {
+            &[RowEdge::Top, RowEdge::Bottom]
+        } else {
+            &[RowEdge::Bottom]
+        };
+        for &edge in edges {
+            fills.push(SelectedEdgeFill::new(
+                scale, edge, cover, focused, unfocused,
+            ));
+        }
+    }
+    Some(fills.into())
+}
+
+/// `fill` plus `share` 255ths of `alternate` less `fill`, each channel rounded to the nearest
+/// level, a tie up; opaque.
+fn edge_tint(fill: [u8; 4], alternate: [u8; 4], share: u8) -> Option<Color> {
+    let kept = u32::from(u8::MAX.checked_sub(share)?);
+    let channel = |index: usize| -> Option<u8> {
+        let fill = u32::from(*fill.get(index)?);
+        let alternate = u32::from(*alternate.get(index)?);
+        let sum = fill
+            .checked_mul(kept)?
+            .checked_add(alternate.checked_mul(u32::from(share))?)?;
+        u8::try_from(sum.checked_mul(2)?.checked_add(255)?.checked_div(510)?).ok()
+    };
+    Some(Color::from_srgb8(
+        channel(0)?,
+        channel(1)?,
+        channel(2)?,
+        u8::MAX,
+    ))
 }
 
 /// The list or table view: the view's background in the default frame
@@ -10770,9 +10886,9 @@ fn tooltip(
 /// no line at its foot (kde-more.md K914). The main window's tools area, a
 /// block in the Header colour ([`bar_background`]), which the bars show, with
 /// the tools area's line at its foot, is the window's own paint (K950, K951).
-/// The caption layout
+/// The title bar is 28 high (K914, K1036). The caption layout
 /// is a default kwinrc's, the window's icon leading (K915, K952): its box
-/// and size are stated, and its margin 6 from the top and the leading side,
+/// and size are stated, and its margin 4 from the top and the leading side,
 /// both laid out in the title bar's direction `direction`
 /// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
 /// locale and not with the application's direction (K972); a monochrome
@@ -10836,12 +10952,17 @@ fn window(
     // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row, the tools
     // area's line below
     title_bar.apply(&PartProp::Stroke(Stroke::None));
+    // `window.title_bar` least height: [`TITLE_BAR_HEIGHT`]
+    title_bar.apply(&PartProp::MinSize([None, Some(TITLE_BAR_HEIGHT)]));
     let mut title_bar_maximized = title_bar.clone();
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4); K988 (measured, probe Q44, a
-    // window maximized under KWin, light and dark, active and inactive): the title bar 36 high and
-    // square, its fill the normal window's, #dee0e2 / #292c30 active, #eff0f1 / #202326 inactive;
-    // the frame the screen's, no border and no shadow, the window's own fill to its last row
+    // window maximized under KWin, light and dark, active and inactive; as corrected 2026-12-25):
+    // the title bar 28 high and square, its fill the normal window's, #dee0e2 / #292c30 active,
+    // #eff0f1 / #202326 inactive; the frame the screen's, no border and no shadow, the client from
+    // row 28, the window's own fill to its last row; K1050, K1051 (measured, the desktop pass on a
+    // real session): the same look, the frame what the output leaves free (less a panel's rows at
+    // its foot), the title bar 28 high
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
     // `window.tools_area`: kde-more.md K950 (measured, probe Q42, light and dark, 1 and 2): the
     // `QMainWindow`'s own paint, a Header-coloured block under its top bars and a 1 px line at its
@@ -10858,10 +10979,11 @@ fn window(
     ] {
         tools_area.apply(&prop);
     }
-    // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured): the icon's 24 x 24 box at
-    // (6, 6) of a left-to-right title bar; K972 (measured, probe Q43): with KWin in C.UTF-8 the
-    // same whatever the application's direction, with KWin in he_IL or ar_EG the box at x 610..633
-    // of 640, 6 from the right edge, rows 6..29; both laid out in the title bar's direction
+    // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured, as corrected 2026-12-25):
+    // the icon's 20 x 20 box at (4, 4) of a left-to-right title bar; K972 (measured, probe Q43, as
+    // corrected): with KWin in C.UTF-8 the same whatever the application's direction, with KWin in
+    // he_IL or ar_EG the box at x 616..635 of 640, 4 from the right edge, rows 4..23; both laid out
+    // in the title bar's direction
     let icon_margin = match direction {
         Direction::Ltr => PartProp::MarginSides(
             Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
@@ -10882,15 +11004,21 @@ fn window(
             ],
         )
         .build();
-    // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured): an icon at least as
-    // large drawn at 24; colour: K970 (measured, probe Q43): a monochrome theme icon's ink
+    // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured, as corrected 2026-12-25):
+    // an icon at least as large drawn at 20; colour: K970 (measured, probe Q43, as corrected): a
+    // monochrome theme icon's ink the Header set's ForegroundNormal, its Inactive group's in an
+    // inactive window (#232629 light, #fcfcfc dark; `cfg-lightmark` #2828fa active, #fafa28
+    // inactive), the inactive one being the inactive title's colour (kde.md D35); measured only
+    // under schemes with a Header group; K953: a colour icon in its own colours
+    let icon_ink = if active {
+        c.header_foreground
+    } else {
+        c.title_bar_inactive_foreground
+    };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
-            [
-                IconProp::Size(WINDOW_ICON_BOX),
-                IconProp::Color(WINDOW_ICON_MONOCHROME_INK),
-            ],
+            [IconProp::Size(WINDOW_ICON_BOX), IconProp::Color(icon_ink)],
         )
         .build();
     let mut chrome = WindowChrome::new(
@@ -13278,6 +13406,11 @@ fn dialog(
     // 64), never stacked
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.button_row_stacks = Some(false);
+    // `dialog.button_row_shares`: kde-more.md K1070 (measured, probe Q47, a `Kirigami.Dialog` with
+    // five sets of standard buttons and with custom footer actions, the window 1200 wide down to
+    // 100, 33 widths, light, 1): each standard button an equal share of the footer less its padding
+    // and gaps, at most its natural width, no least width, 33 of 33 widths for each set
+    dialog.button_row_shares = Some(DialogButtonShares::EqualUpToNatural);
     // `dialog.interaction`: Kirigami's, as the dialog's look is (K269, K377; the datums decision's
     // §12): kde-more.md K377 (measured: no default button, Return and Enter press nothing, Escape
     // rejects), K234 (measured, Kirigami: the first focus on the dialog, the Tab order, Space at

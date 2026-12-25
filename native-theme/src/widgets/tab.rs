@@ -135,12 +135,51 @@ pub enum TabLayout {
     /// scales below 0.75, and a bar alone (with no pages under it) below 1
     /// (K1008 read a `QTabWidget`'s bar).
     QTabBar,
+    /// GTK 4's `GtkNotebook` with its tabs above its pages, as libadwaita
+    /// 1.10 styles it (gnome-black-box.md, the GNOME black-box rows GN-46
+    /// and GN-77 to GN-80, light and dark, both directions).
+    ///
+    /// * **The line** is the bottom side of the `bar`'s stroke, on the bar's
+    ///   last row, taking no room: the bar is as high as its tabs, and the
+    ///   tabs stand over the line's row (GN-46: the bar and its tabs 37 high,
+    ///   the line on the 37th row). It is drawn before the tabs, so it shows
+    ///   under a tab that states no fill and beside the tabs, a translucent
+    ///   hover fill and a translucent line show it through, and an opaque
+    ///   indicator covers it (GN-78: the selected tab's accent line).
+    /// * **The tabs' places**: as many as fit, from the bar's padding at its
+    ///   leading end, [`item_gap`](TabWidget::item_gap) apart, the rest of
+    ///   the bar left free at the trailing end (GN-80).
+    /// * **The overflow**: tabs that do not fit are not elided, and no menu
+    ///   button is shown. One scroll button
+    ///   ([`scroll_button`](TabWidget::scroll_button)) stands at each end of
+    ///   the bar, the bar's full height, reaching 1 past the bar's end over
+    ///   the frame's side line where the bar is framed; the one at the
+    ///   leading end scrolls back, the one at the trailing end forward, and
+    ///   the one whose end the strip has reached is disabled. Each
+    ///   [`scroll_arrow`](TabWidget::scroll_arrow) points to its own end, in
+    ///   both directions. Between the buttons only whole tabs show, as many
+    ///   as fit at their own widths with `item_gap` between them, widened to
+    ///   share what is left of the room; the first and the last shown run 1
+    ///   under the buttons, and the bar's padding is not laid at an end that
+    ///   has a button (GN-77's dumps: 358 between the frame's lines, buttons
+    ///   32 wide, four tabs shown at text scale 1, each widened by 6 at the
+    ///   strip's start and by 1, 2, 2 and 2 at its end; two at text scale 2).
+    ///
+    /// Not measured: the scrolling's motion; a hover on a disabled button; a
+    /// bar with its tabs at the side or below.
+    GtkNotebook,
 }
 
-/// A tab bar and its tabs. The current tab is queried with `SELECTED`; its
-/// indicator is `indicator(SELECTED)`, whose thickness is an exact height
-/// (`min_size[1]` equal to `max_size[1]`). At rest the indicator is unstated,
-/// so the line is drawn for the selected tab only.
+/// A tab bar and its tabs. The current tab is queried with `SELECTED`.
+///
+/// Every tab whose `indicator(query)` states a fill, for the tab's own state,
+/// gets that line: laid over the tab's fill, as thick as the indicator states
+/// (an exact height, `min_size[1]` equal to `max_size[1]`), along
+/// [`indicator_side`](Self::indicator_side). The selected tab's line,
+/// `indicator(SELECTED)`, is one case of it; a preset may state a line for
+/// other states too (adwaita a translucent one on a hovered or pressed
+/// unselected tab, gnome-black-box.md GN-78). Where the indicator states no
+/// fill for a state, a tab in that state has no line.
 ///
 /// A selected tab whose stroke has a bottom side of width 0 is open to its
 /// page: the tab's fill runs on into it, the tab's side lines go down to the
@@ -166,8 +205,9 @@ pub struct TabWidget {
     /// The space between adjacent tabs, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
-    /// The edge of the selected tab its indicator lies along, for tabs above
-    /// their pages; `None` where no source states it.
+    /// The edge of a tab its indicator lies along, for tabs above their
+    /// pages: the selected tab's, and any other tab's whose indicator states
+    /// a fill for its state; `None` where no source states it.
     pub indicator_side: Option<TabIndicatorSide>,
     /// The radius of the outward curves at the selected tab's two feet,
     /// which spread its fill into the bar's edge; `None` where the
@@ -219,7 +259,9 @@ pub struct TabParts {
     pub tab: PartStyle,
     /// A tab's text.
     pub label: TextStyle,
-    /// The line that marks the current tab.
+    /// The line along a tab, drawn where it states a fill for the tab's
+    /// state: the one that marks the current tab, and any other the preset
+    /// states (see [`TabWidget`]).
     pub indicator: PartStyle,
     /// A tab's close button.
     pub close_button: PartStyle,
@@ -309,7 +351,8 @@ impl TabWidget {
         self.label.eval(&query.into())
     }
 
-    /// The indicator's style for `query`: its colour is the `fill`.
+    /// The indicator's style for `query`: its colour is the `fill`. A tab in
+    /// any state whose indicator states a fill gets the line ([`TabWidget`]).
     #[must_use]
     pub fn indicator(&self, query: impl Into<TabQuery>) -> PartStyle {
         self.indicator.eval(&query.into())

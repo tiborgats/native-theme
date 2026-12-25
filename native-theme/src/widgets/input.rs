@@ -77,34 +77,63 @@ pub enum InputInteraction {
     ///   stepped past the range's end, the text selected after a step. A held
     ///   arrow's timings are
     ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms)'s
-    ///   and its interval's, the wheel [`InputWidget::wheel_steps`]'.
+    ///   and its interval's, the wheel [`InputWidget::wheel_steps`]'. A held
+    ///   arrow steps no more once the pointer moves onto the text or off the
+    ///   box, and steps the other way once it moves onto the other arrow
+    ///   (kde-more.md K1076).
+    /// * **A double spin box's decimals** (K1078, 2 decimals, locales C,
+    ///   en_US and de_DE): a typed digit past the last decimal is refused,
+    ///   the value not rounded (1.23 stays at a typed 4), and a pasted text
+    ///   with more decimals is refused whole.
     /// * **The text's side**: the text stands at the side of its own
     ///   direction whatever
     ///   [`ThemeContext::direction`](crate::ThemeContext::direction) is:
     ///   Latin text and its placeholder at the left, Hebrew text and its
     ///   placeholder at the right, the caret of an empty field at the left;
     ///   only the parts around it are mirrored (K246; a text area, a number
-    ///   field and an editable combo box alike).
+    ///   field and an editable combo box alike). The first strong letter
+    ///   decides the direction, digits, spaces and brackets before it not:
+    ///   "(abc) א" and "1 abc" at the left, " אבג abc" and "123 אבג" at the
+    ///   right (K1077).
     /// * **The wheel's units** (K826, probe Q37, a `QSpinBox` and synthesised
     ///   wheel events): only the angle delta steps, its parts adding up, a
     ///   step at each 120 of their sum ([`InputWidget::wheel_steps`]); an
     ///   event with only a pixel delta never steps. Two-thirds of a notch
     ///   alone, or any part below 120, does not step: 40 three times steps
     ///   at the third, 80 then 40 at the second (K1016, each on a new spin
-    ///   box). Not measured: a real touchpad's stream.
+    ///   box). The remainder is kept from event to event: per event `r +=
+    ///   angle`, then `trunc(r / 120)` steps and `r -= 120 × steps`, the
+    ///   remainder kept across a pause of 1.5 s at least; the scroll's
+    ///   phase, its source and a momentum change nothing, and an event with
+    ///   both deltas steps by its angle alone (K1081: 172 of 172 cases, 87
+    ///   of them pixel deltas alone, none stepping). Not measured: a real
+    ///   touchpad's stream.
     /// * **Group separators** (K827, probe Q37, `QSpinBox::validate` under
     ///   en_US and de_DE): the field accepts its locale's group separator
-    ///   only where its range reaches four digits (±1000 or beyond). In en_US
+    ///   only where its range reaches four digits (±1000 or beyond),
+    ///   `max(|min|, |max|) ≥ 1000` (K1082: 249 of 249 accepted and 50 of 50
+    ///   refused over C, en_US, en_GB, de_DE, fr_FR, hu_HU, sv_SE and de_CH;
+    ///   in a shorter range a typed separator is dropped and a pasted text
+    ///   with one refused whole; the separator's place is not checked, "1,0"
+    ///   reads 10). Where the range reaches 1000 a separator at the end
+    ///   ("1,") is accepted, and an ASCII space stands for fr_FR's U+202F and
+    ///   sv_SE's U+00A0 but not for hu_HU's U+00A0 (K1083). In en_US
     ///   "1,000" is valid in 0..1000 and invalid in 0..999, and "1.000" is
     ///   invalid. The value read is the number without the separator, and the
     ///   text is shown without it. The locale is the application's data: a
     ///   connector's number field takes the separator from the application,
     ///   and where none is given it accepts none (the documented Rust parse,
     ///   as under `None`).
+    /// * **Tab into the field selects all its text** (K957: a `QLineEdit`
+    ///   "abc" in a `QDialog`, reached by Tab; the Space typed next replaced
+    ///   the whole text, light, scale 1, both directions, offscreen and
+    ///   Xvfb).
     ///
     /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
     /// Not measured: a text field's or a text area's Escape at other scales
-    /// than 1.
+    /// than 1; the selection at other ways into the field (Shift+Tab, a
+    /// click, the dialog's first focus, a mnemonic), in a text area or a
+    /// spin box, and outside a dialog.
     QLineEdit,
 }
 

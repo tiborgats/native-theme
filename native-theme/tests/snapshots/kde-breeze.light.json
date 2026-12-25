@@ -426,12 +426,20 @@
     },
     "title_bar": {
       "fill": "#dee0e2",
-      "stroke": "none"
+      "stroke": "none",
+      "min_size": [
+        "none",
+        28.0
+      ]
     },
     "title_bar_maximized": {
       "fill": "#dee0e2",
       "stroke": "none",
-      "corners": "none"
+      "corners": "none",
+      "min_size": [
+        "none",
+        28.0
+      ]
     },
     "tools_area": {
       "fill": "#dee0e2",
@@ -474,16 +482,16 @@
           "variant": "window_icon",
           "caption_button": {
             "margin": {
-              "top": 6.0,
-              "left": 6.0
+              "top": 4.0,
+              "left": 4.0
             },
             "min_size": [
-              24.0,
-              24.0
+              20.0,
+              20.0
             ],
             "max_size": [
-              24.0,
-              24.0
+              20.0,
+              20.0
             ]
           }
         }
@@ -495,7 +503,7 @@
         {
           "variant": "window_icon",
           "caption_icon": {
-            "size": 24.0,
+            "size": 20.0,
             "color": "#232629"
           }
         }
@@ -7400,6 +7408,7 @@
     "item_centring": "odd_pixel_below",
     "layout": "q_tool_bar",
     "menu_arrow_room": 20.0,
+    "text_button_as_push_button": null,
     "bar": {
       "base": {
         "fill": "none",
@@ -8911,6 +8920,7 @@
     "title_placement": "rounded_half_up",
     "title_close_gap": 4.0,
     "button_row_stacks": false,
+    "button_row_shares": "equal_up_to_natural",
     "interaction": "kirigami_dialog",
     "panel": {
       "fill": "#ffffff",

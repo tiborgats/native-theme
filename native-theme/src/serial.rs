@@ -1453,7 +1453,7 @@ ruled_widget! {
     }
     ToolbarWidget {
         origin, item_gap, button_takes_focus, button_label_spaces, item_centring, layout,
-        menu_arrow_room;
+        menu_arrow_room, text_button_as_push_button;
         bar, button, button_label, button_icon, separator, handle, extension_button,
         extension_arrow
     }
