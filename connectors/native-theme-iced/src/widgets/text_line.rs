@@ -45,8 +45,8 @@ use crate::scale;
 /// all of them centred together.
 ///
 /// Where the theme states `typography.text_metrics` `QtFontMetrics`
-/// (kde-breeze), a one-line label of a push button without an icon or of a
-/// tab, centred in it, starts where KDE's Qt starts the pen of a text it
+/// (kde-breeze), a one-line label of a push button without an icon, of a
+/// tab or a progress bar's value text, centred in it, starts where KDE's Qt starts the pen of a text it
 /// centres: on the line's advance as Qt gives it, not iced's width
 /// (`fonts::qt_centred_pen_x`, K325, K350). Elsewhere it starts at the
 /// left of the box it is laid in.
@@ -108,7 +108,8 @@ fn stated<R>(centring: Centring, draw: impl FnOnce() -> R) -> R {
 /// theme states `typography.text_metrics` `QtFontMetrics` starts where
 /// KDE's Qt starts the pen of a centred text, on the line's advance
 /// (`fonts::qt_centred_pen_x`, K325, K350), where iced centres its own
-/// width. A push button without an icon and a tab state theirs; a
+/// width. A push button without an icon, a tab and a progress bar's text
+/// box state theirs; a
 /// button's icon and label take it as their room ([`beside_icon`]).
 pub(crate) fn with_centring<R>(room: Rectangle, draw: impl FnOnce() -> R) -> R {
     stated(Centring::Across(room), draw)

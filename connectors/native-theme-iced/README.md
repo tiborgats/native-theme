@@ -765,8 +765,8 @@ let controls: Column<'_, Message> = column![
   `centre_baseline`), where iced's `text` stands one row higher at some
   sizes; elsewhere it stands where iced's `text` does. Where the theme
   states `QtFontMetrics`, a one-line label of a push button without an
-  icon or of a tab starts where KDE's Qt starts the pen of a text it
-  centres, on its advance as Qt gives it (`fonts::qt_centred_pen_x`,
+  icon, of a tab or a progress bar's value text in its box starts where
+  KDE's Qt starts the pen of a text it centres, on its advance as Qt gives it (`fonts::qt_centred_pen_x`,
   K325, K350), where iced centres its own width in a push button (up to
   0.07 px apart for Noto Sans at 9 to 19 px, enough to put about one
   label in five on another quarter pixel at a scale of 2) and starts it
