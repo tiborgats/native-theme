@@ -125,7 +125,7 @@ pub enum CaretDirectionMark {
     ///
     /// (kde-more.md K808, probe Q36: a `QLineEdit` and a `QTextEdit`
     /// holding Latin and Hebrew, every position, light and dark; the plain
-    /// Latin line's caret with no flag, KQ-36.8.)
+    /// Latin line's caret with no flag, K804.)
     ///
     /// Where the flag points (K1031, probe Q46: a left-to-right and a
     /// right-to-left paragraph of Latin and Hebrew in a `QTextEdit` and a

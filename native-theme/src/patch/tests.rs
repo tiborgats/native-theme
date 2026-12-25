@@ -2448,7 +2448,8 @@ fn a_patch_states_rich_text() -> Result<(), String> {
 /// A patch states rich text's headings, the six levels in order, and its rule, table, table cell,
 /// table header, link and task box over a preset that states none of them (`adwaita`); a heading's
 /// invalid value is refused at its level's index; a new UI family clears the headings' baseline
-/// offset and line gap, which belong to the old face, and keeps their sizes.
+/// offset and line gap, which belong to the old face, and keeps their sizes: the walk's rescale of
+/// each level, without which the six keep them.
 #[test]
 fn a_patch_states_rich_text_s_headings_and_blocks() -> Result<(), String> {
     let sizes = [30.0, 24.0, 20.0, 16.0, 14.0, 12.0];
