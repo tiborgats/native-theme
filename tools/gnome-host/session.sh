@@ -231,6 +231,27 @@ EOF
       note "preedit simple $scheme: exit $?"
     done
     ;;
+  P8)
+    # 0.8.3's notebook and status bar questions: GN-46's notebook (the hovered tab's line), the scrollable
+    # notebook's arrows, GN-52's status bar with a second label and with a toggle, light and dark, left to
+    # right and right to left; the notebook at text scale 2 (the session's text-scaling-factor)
+    cases="notebook notebook_scroll statusbar statusbar_label2 statusbar_toggle"
+    for scheme in light dark; do
+      for d in ltr rtl; do
+        r=0; [ $d = rtl ] && r=1
+        run env PROBE_SESSION_SETTINGS=1 SHEET_SHOT=1 SHEET_RTL=$r timeout 900 python3 -I "$P/sheet.py" \
+          "$dir/${scheme}_$d" $scheme 1 $cases >"$dir/sheet-${scheme}_$d.log" 2>&1
+        note "sheet $scheme $d: exit $?, $(grep -c '^dumped' "$dir/sheet-${scheme}_$d.log") dumps, $(grep -c 'CASE ERROR' "$dir/sheet-${scheme}_$d.log") case errors"
+      done
+    done
+    gs org.gnome.desktop.interface text-scaling-factor 2.0; sleep 1
+    for scheme in light dark; do
+      run env PROBE_SESSION_SETTINGS=1 SHEET_SHOT=1 timeout 600 python3 -I "$P/sheet.py" "$dir/${scheme}_t2" $scheme 2 \
+        notebook notebook_scroll >"$dir/sheet-${scheme}_t2.log" 2>&1
+      note "sheet $scheme t2: exit $?, $(grep -c '^dumped' "$dir/sheet-${scheme}_t2.log") dumps, $(grep -c 'CASE ERROR' "$dir/sheet-${scheme}_t2.log") case errors"
+    done
+    gsettings reset org.gnome.desktop.interface text-scaling-factor
+    ;;
   *)
     note "unknown pass $pass"
     failed=1

@@ -34,6 +34,10 @@ on:
         description: "The kde-accent job's pairs file (scripts/measure_kde_accent.sh's pairs.tsv); the default is the KDE facts' accent run"
         required: false
         default: "tools/kde-host/accent-pairs.tsv"
+      gnome_passes:
+        description: "The gnome-passes job's passes, a JSON list (tools/gnome-host/passes.sh); the default is every pass"
+        required: false
+        default: '["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]'
 
 permissions:
   contents: read
@@ -683,7 +687,8 @@ jobs:
           name: gnome-vectors
           path: gnome-vectors-out
 
-  # The GNOME session passes (P1 to P7 of the 0.8.4 GNOME measurement): the
+  # The GNOME session passes (P1 to P7 of the 0.8.4 GNOME measurement, P8 the
+  # notebook's and the status bar's questions of 0.8.3): the
   # session image's headless GNOME Shell with GTK on its Wayland display, the
   # desktop portal as the session activates it, IBus for the input method;
   # each pass run twice, each run in a fresh session, and the two compared
@@ -702,7 +707,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pass: [P1, P2, P3, P4, P5, P6, P7]
+        pass: ${{ fromJSON(inputs.gnome_passes) }}
     env:
       IMAGE: ghcr.io/tiborgats/native-theme-gnome:2026-10-29-session
       OUT: gnome-passes-out

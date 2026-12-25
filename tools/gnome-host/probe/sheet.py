@@ -314,6 +314,67 @@ def notebook():
                 ('tab2_pressed', (lambda: tab(1).set_state_flags(F.PRELIGHT | F.ACTIVE, False), lambda: tab(1).unset_state_flags(F.PRELIGHT | F.ACTIVE)))]
 
 
+def _by_css(w, name, acc=None):
+    """The widgets under w whose CSS name is `name`, in the widget tree's order."""
+    if acc is None:
+        acc = []
+    c = w.get_first_child()
+    while c is not None:
+        if c.get_css_name() == name:
+            acc.append(c)
+        _by_css(c, name, acc)
+        c = c.get_next_sibling()
+    return acc
+
+
+NB_TABS = 12
+
+
+@case
+def notebook_scroll():
+    # GN-46's notebook with scrollable tabs: 12 tabs in a 360 px wide notebook (Adw.Clamp holds its width at 360),
+    # the overflow arrows per page shown and state; enable-popup false (the default) and true
+    nb = Gtk.Notebook(); nb.set_scrollable(True); nb.set_size_request(360, 120)
+    for i in range(NB_TABS):
+        nb.append_page(Gtk.Label(label='Page %d' % (i + 1)), Gtk.Label(label='Tab %d' % (i + 1)))
+    holder = Adw.Clamp(maximum_size=360, tightening_threshold=360); holder.set_child(nb)
+    def arrows():
+        a = _by_css(nb, 'arrow')
+        log('notebook_scroll arrows', len(a), [(x.get_css_name(), list(x.get_css_classes()), flags_str(x.get_state_flags()),
+                                                 x.get_sensitive()) for x in a])
+        return a
+    def page(i):
+        def on():
+            nb.set_current_page(i)
+            log('notebook_scroll page', nb.get_current_page(), 'scrollable', nb.get_scrollable(), 'popup', nb.get_property('enable-popup'))
+        return on
+    states = []
+    for pname, pi in (('first', 0), ('last', NB_TABS - 1)):
+        states.append((pname, (page(pi), lambda: None)))
+        for ai in range(4):
+            for sname, f in (('hover', F.PRELIGHT), ('pressed', F.PRELIGHT | F.ACTIVE)):
+                def on(pi=pi, ai=ai, f=f):
+                    page(pi)()
+                    a = arrows()
+                    if ai < len(a):
+                        a[ai].set_state_flags(f, False)
+                    else:
+                        log('notebook_scroll no arrow', ai)
+                def off(ai=ai, f=f):
+                    a = arrows()
+                    if ai < len(a):
+                        a[ai].unset_state_flags(f)
+                states.append(('%s_arrow%d_%s' % (pname, ai, sname), (on, off)))
+    def popup_on():
+        nb.set_current_page(0); nb.popup_enable(); arrows()
+        log('notebook_scroll popup', nb.get_property('enable-popup'))
+    states.append(('popup_enabled', (popup_on, lambda: nb.popup_disable())))
+    def unscrolled_on():
+        nb.set_scrollable(False); nb.set_current_page(0); arrows()
+    states.append(('not_scrollable', (unscrolled_on, lambda: nb.set_scrollable(True))))
+    return holder, states
+
+
 @case
 def tabbar():
     v = box(spacing=0); tv = Adw.TabView(); tb = Adw.TabBar(view=tv); tb.set_autohide(False)
@@ -473,6 +534,53 @@ def adw_sidebar():
 def statusbar():
     sb = Gtk.Statusbar(); sb.push(0, 'Ready'); sb.set_size_request(300, -1)
     return sb, [('rest', (lambda: None, lambda: None))]
+
+
+def _statusbar_inner(sb):
+    inner = sb.get_first_child()
+    log('statusbar inner', type(inner).__name__, inner.get_css_name(), list(inner.get_css_classes()),
+        'spacing', inner.get_spacing() if isinstance(inner, Gtk.Box) else 'not a GtkBox')
+    return inner
+
+
+def _spacing_states(inner):
+    # the gap with the inner box's spacing property at 0 and at 20 tells the property's share from the stylesheet's
+    def set_(v):
+        def on():
+            old = inner.get_spacing(); inner.set_spacing(v); log('statusbar spacing', old, '->', inner.get_spacing())
+        return on
+    sp0 = inner.get_spacing()
+    return [('spacing0', (set_(0), set_(sp0))), ('spacing20', (set_(20), set_(sp0)))]
+
+
+@case
+def statusbar_label2():
+    # GN-52's status bar with a second label ("Ln 1") appended to its inner box
+    sb = Gtk.Statusbar(); sb.push(0, 'Ready'); sb.set_size_request(300, -1)
+    inner = _statusbar_inner(sb)
+    inner.append(Gtk.Label(label='Ln 1'))
+    return sb, [('rest', (lambda: None, lambda: None))] + _spacing_states(inner)
+
+
+@case
+def statusbar_toggle():
+    # GN-52's status bar with a flat toggle button holding a 16 px icon as its inner box's second child
+    sb = Gtk.Statusbar(); sb.push(0, 'Ready'); sb.set_size_request(300, -1)
+    inner = _statusbar_inner(sb)
+    t = Gtk.ToggleButton(icon_name='format-text-bold-symbolic'); t.add_css_class('flat')
+    inner.append(t)
+    def checked(extra=None):
+        def on():
+            t.set_active(True)
+            if extra is not None:
+                t.set_state_flags(extra, False)
+        def off():
+            if extra is not None:
+                t.unset_state_flags(extra)
+            t.set_active(False)
+        return (on, off)
+    return sb, std_states(t) + [('checked', checked()), ('checked_hover', checked(F.PRELIGHT)),
+                                ('checked_pressed', checked(F.PRELIGHT | F.ACTIVE))] + _spacing_states(inner)
 
 
 @case
