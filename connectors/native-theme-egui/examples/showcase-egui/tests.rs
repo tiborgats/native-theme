@@ -14193,6 +14193,60 @@ fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
     Ok(())
 }
 
+/// Below scale 1 the tool bar's separator under kde-breeze is one device column, floor(s × x)
+/// with x the line's column at scale 1, at the pen's share of its colour (kde-more.md K239, K397:
+/// alpha s, 0.9 to 0.2), not the logical column egui rounds halves up.
+#[test]
+fn below_one_a_tool_bars_separator_is_one_device_column_at_floor() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    for ppp in [0.9_f32, 0.75, 0.6, 0.5] {
+        let mut harness = open_page_under(Page::Buttons, egui::Theme::Light, "kde-breeze");
+        harness.set_pixels_per_point(ppp);
+        harness.run_steps(SETTLE);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        assert_eq!(
+            r.layout.raster_rule,
+            Some(native_theme::RasterRule::QtRaster)
+        );
+        let fill = crate::demo::drawn_fill(&r.toolbar.separator(S::NONE)).ok_or("no fill")?;
+        let records = harness.state().registry.records();
+        let room = records
+            .iter()
+            .find(|r| r.info.kind == "tool bar separator")
+            .ok_or("no separator")?
+            .rect;
+        let pen = native_theme_egui::pixels::ThinPen::at(room.left() + 4.0, 1.0, ppp)
+            .ok_or("a thin pen")?;
+        let s = native_theme_egui::pixels::device_scale(ppp);
+        let lines: Vec<(egui::Rect, egui::Color32)> = flat_shapes(&harness)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape) if room.contains_rect(shape.rect) => {
+                    Some((shape.rect, shape.fill))
+                }
+                _ => None,
+            })
+            .collect();
+        let [(line, colour)] = lines[..] else {
+            return Err(format!("{ppp}: {lines:?}"));
+        };
+        let device = |v: f32| f64::from(v) * s;
+        assert!(
+            (device(line.left()) - pen.device).abs() < 1e-3
+                && (device(line.right()) - pen.device - 1.0).abs() < 1e-3,
+            "{ppp}: the line {line:?}, want device column {}",
+            pen.device
+        );
+        assert_eq!(colour, fill.gamma_multiply(pen.share), "{ppp}");
+    }
+    Ok(())
+}
+
 /// The tabs of the Basic page's bar, in order: each one's id, its place, and whether it is selected
 /// and has the focus.
 fn basic_tabs(harness: &Harness<'static, App>) -> Vec<(egui::Id, egui::Rect, bool, bool)> {

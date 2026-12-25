@@ -2306,7 +2306,10 @@ pub(crate) fn tool_button(ui: &mut egui::Ui) {
 /// A line between two groups of a tool bar, in a «toolbar» scope's row, as high as `items`, the
 /// items beside it: `toolbar.separator`'s fill, width and the room its margin gives it at both
 /// sides, asked with `DISABLED` in a disabled `Ui` (kde-breeze K239); egui's own separator where
-/// the theme states no fill or no width.
+/// the theme states no fill or no width. Where the theme lays lines as Qt's raster does
+/// (`layout.raster_rule` `QtRaster`) and the line is thinner than a device pixel, it is one
+/// device column, floor(s × x) with x its column at scale 1, at the pen's share of its colour
+/// (kde-more.md K239, K397; `native_theme_egui::pixels::ThinPen`).
 pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Response {
     use native_theme::WidgetState as S;
     let state = if ui.is_enabled() {
@@ -2326,7 +2329,20 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
     let (rect, response) = ui.allocate_exact_size(room, egui::Sense::hover());
     let left = rect.left() + margin.left;
     let down = items.min + margin.top..=items.max - margin.bottom;
-    let line = egui::Rect::from_x_y_ranges(left..=left + width, down);
+    let qt = value(ui, |r| r.layout.raster_rule) == Some(Some(native_theme::RasterRule::QtRaster));
+    let ppp = ui.pixels_per_point();
+    let thin = qt
+        .then(|| native_theme_egui::pixels::ThinPen::at(left, width, ppp))
+        .flatten();
+    let (line, fill) = match thin {
+        Some(pen) => {
+            let (first, past) = pen.across();
+            let s = native_theme_egui::pixels::device_scale(ppp);
+            let column = (first / s) as f32..=(past / s) as f32;
+            (egui::Rect::from_x_y_ranges(column, down), pen.color(fill))
+        }
+        None => (egui::Rect::from_x_y_ranges(left..=left + width, down), fill),
+    };
     ui.painter()
         .rect_filled(line, egui::CornerRadius::ZERO, fill);
     response
