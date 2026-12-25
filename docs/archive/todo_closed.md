@@ -6932,3 +6932,68 @@ platform (`native-theme/src/watch/`).
       `[error 0.8.3] (KDE K950)`. Tests `the_qt_main_window_s_foot_row_stands_as_k950_read`,
       `kde_breeze_states_the_tools_area_and_no_bar_line`, `only_kde_breeze_states_a_tools_area`,
       `a_window_border_size_hides_the_tools_area`.
+- [x] [measure 0.8.3] (KDE K948) presets/kde.rs, the keyboard focus ring of a text area and a spin box: K948 read
+      the `QFocusFrame`'s band on a `QLineEdit`, an editable and a plain `QComboBox` (2 wide from 1 outside the
+      widget to 1 inside, radii 5 and 7, Tab focus alone, K949), which kde-breeze's `input.field` now states, the
+      number field with it (`input` holds both); `text_area.field` states none (K162 read the widgets' own grabs,
+      which do not hold the `QFocusFrame`, its parent's child). Crate: native-theme; size S; checked: K948, K949,
+      K162. Run: the next probe, a `QSpinBox` and a `QTextEdit` focused by Tab, the parent's render read as Q42
+      read it, light and dark, 1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K960, K961, probe Q43):* a `QSpinBox`, a `QDoubleSpinBox`
+      and a `QTextEdit` get the `QLineEdit`'s ring exactly (the `QFocusFrame`'s even-odd band, #3daee9 at 0x4d, 1
+      outside to 1 inside the widget, radii 7 and 5 at 1, 1.25, 1.5 and 2, light and dark), for a Tab or Shift+Tab
+      focus alone; a `QPlainTextEdit` gets none. kde-breeze's `input.field` (the number field with it) keeps the
+      ring and `text_area.field` states the same ring (`field_focus_ring`). Test
+      `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.
+- [x] [measure 0.8.3] (KDE K956) widgets/dialog.rs, both `DialogInteraction` variants: Space held on a focused
+      dialog button while the focus moves away (by Tab or a click) before the release: whether the button acts,
+      and its look meanwhile; K956 and K957 (probe Q42) read Space's press and release on the button alone.
+      Under the datum it is left to the toolkit's own. Crate: native-theme; size S; checked: K956, K957, K234.
+      Run: the next probe, a Kirigami `Dialog` and a `QDialog`, Space pressed on OK, Tab, then the release, light,
+      at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K962, K963, probe Q43):* where the focus moves while
+      Space is held, by Tab or by a click on a control that takes the focus, the button is let go at the move and the
+      release does nothing (Kirigami) or clicks nothing (`QDialog`); a click on what takes no focus (the title's
+      text, a label) keeps the press, and the release acts. Both variants' docs state it.
+- [x] [measure 0.8.3] (KDE K958) widgets/dialog.rs, `DialogInteraction::KirigamiDialog`: where Left and Right
+      among the footer's buttons start once the Tab key has moved the focus there: K958 measured their sequences
+      (by the side on the screen, not going round) and the prober read them as stepping from a current button of
+      the footer's own that Tab does not move, an inference, not measured as a rule; the datum leaves the start to
+      the toolkit's own. Crate: native-theme; size S; checked: K958, K943. Run: the next probe, the footer's
+      current index read directly (the button box's own property) after each Tab and arrow key, both
+      directions; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K964, probe Q43):* Left and Right step the footer's
+      `currentIndex`, 0 (OK) at every opening and never moved by Tab or Shift+Tab, one button towards that side on the
+      screen, and focus it; at the row's end nothing happens and the focus stays; on the title's close button and the
+      content they do nothing. `KirigamiDialog`'s doc states it.
+- [x] [measure 0.8.3] (KDE K377) widgets/dialog.rs, `DialogInteraction::KirigamiDialog`, which kde-breeze states:
+      K377 and K234's Kirigami part read the default button (none), Return and Enter (nothing), Escape, the first
+      focus on the dialog, Tab's order going round and the focus given back; probe Q42 (K939 to K944, core round
+      67) read the focus on a later opening, Return, Enter and Ctrl with either on every control (nothing; a
+      field's own), Escape at the press, the scrim's press and release both outside (K189's close, measured), the
+      whole Tab order and the focus given back after every way of closing, and K956, K958 Space at the release
+      and right to left (mirrored, the Tab order kept, Left and Right among the footer's buttons by their side,
+      not going round); not read: an Enter held since before the dialog opened, and the focus of a dialog made
+      anew for each opening (the review of round 65, M1); Space held while the focus moves away and where Left
+      and Right start are the two entries below. Crate: native-theme; size S; checked: K377, K234, K189, K939 to
+      K944, K956, K958. Run: the next probe of Kirigami dialogs, a dialog made anew for each opening and Return
+      held since before it opens; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K965 to K967, probe Q43):* an Enter held since before the
+      dialog opened presses nothing, its release and its repeats going to the dialog itself (K965; a `QDialog`'s
+      repeats do press its default button, K966); a dialog made anew for each opening has the focus on itself at
+      every opening (K967; a new `QDialog` its first control, one reopened the control that had the focus at the
+      close). Both variants' docs state it.
+- [x] [measure 0.8.3] (KDE K915) presets/kde.rs, the title bar's icon from right to left: K952 read the icon's
+      24 x 24 box at (6, 6) of a left-to-right title bar alone, so kde-breeze's `caption_button(WindowIcon, _)` states
+      its margin's top and left sides from left to right and only the top side from right to left (the review of
+      core round 68, M1); whether KWin then places the icon at the right end, and its margin from that edge, is not
+      read (probe Q43 read none). Crate: native-theme; size S; checked: K915, K952, `WindowIconRule`'s doc. Run: the
+      next probe, a `QMainWindow` laid right to left (`setLayoutDirection` or `-reverse`) under the private KWin
+      6.8.4, default kwinrc, light, scale 1, the icon box's place; then kde-breeze states the horizontal side for
+      `Direction::Rtl` from the row; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 68; kde-more.md K972, probe Q43):* the application's direction mirrors
+      nothing of KWin's title bar; a KWin started in a right-to-left locale mirrors the whole bar whatever the
+      application's direction (the icon box 6 from the right edge, close at the left end, the caption centred, the
+      icon not flipped). The context's direction does not tell the two apart, so kde-breeze keeps the margin's top
+      side alone from right to left; the model's question went to the entry `[error 0.8.3] (KDE K972)`.
+      `WindowIconRule::KWinDecoration`'s doc states it; test `right_to_left_is_left_to_right_mirrored`.

@@ -203,7 +203,8 @@
 //! scroll bar's line takes its side from Breeze's own rule (`S1`), and the
 //! first segment's rounded corners are the leading ones (K26), and the title
 //! bar icon's margin states its left side from left to right alone, its top
-//! in both (K952 measured left to right only); every other
+//! in both (KWin's title bar mirrors with KWin's own locale, not with the
+//! application's direction, K972); every other
 //! per-side value the preset states is the same on both sides, and the
 //! segments' are its only per-corner radii. The
 //! text scale is linear (spec §6, resolution step 2): every font size,
@@ -2711,8 +2712,17 @@ const WINDOW_ICON_BOX: f32 = 24.0;
 
 /// The room above and before the window's icon in the title bar.
 // `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured): the box
-// from dev (6, 6), left to right; right to left not measured
+// from dev (6, 6), left to right; K972 (measured, probe Q43): the application's direction mirrors
+// nothing, KWin's own locale the whole bar
 const WINDOW_ICON_MARGIN: f32 = 6.0;
+
+/// The ink of a monochrome theme icon in the title bar, in every scheme.
+// `window.caption_icon(WindowIcon)` colour: kde-more.md K970 (measured, probe Q43, the private KWin
+// 6.8.4, `document-edit`, light, dark and both marked schemes, active and inactive): #232629 in all
+// four, none of the schemes' text or WM colours; the colour the light Breeze icon file carries
+// (KWin drawing it from that theme unrecoloured is the prober's inference); K953: a colour icon in
+// its own colours
+const WINDOW_ICON_MONOCHROME_INK: Color = srgb8(0x2326_29ff);
 
 /// The line under a segment.
 // `segmented_control.segment` shadows: kde-more.md K31: a filled rectangle of the segment's size
@@ -7440,15 +7450,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 // the `QFocusFrame`'s band, 2 wide from 1 outside the widget to 1 inside it, its
                 // inner edge rounded by 5 and its outer by 7, for a Tab or Shift+Tab focus alone;
                 // the frame's line alone shows a click's focus, DecorationFocus (the field's focused
-                // rule); the number field, which `input` holds too, not measured
-                PartProp::Focus(Some(Arc::new(FocusIndicator::new(
-                    FocusKind::Ring,
-                    Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
-                    Stroke::None,
-                    FIELD_FOCUS_OFFSET,
-                    Some(Corners::uniform(BUTTON_FOCUS_RADIUS)),
-                    Some(FocusTrigger::KeyboardOnly),
-                )))),
+                // rule); K960, K961 (measured, probe Q43): the number field's, which `input` holds
+                // too, the same ring on a `QSpinBox` and a `QDoubleSpinBox`, at 1, 1.25, 1.5 and 2
+                field_focus_ring(&colors),
                 motion,
             ),
             c,
@@ -7471,11 +7475,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             // `text_area.caret_typing`: kde-more.md K807 (measured, probe Q36, `QTextEdit`): a press
             // shows the caret, the blink keeps its own phase
             CaretTyping::ShownAtPress,
-            // `text_area.field` focus: kde-more.md K162 (the review of the heights batch): a
-            // focused Breeze frame draws no ring, its line alone shows the focus, `[Colors:View]`
-            // DecorationFocus (the focused rule); K948 measured the ring on a `QLineEdit`, not on a
-            // text edit
-            PartProp::Focus(None),
+            // `text_area.field` focus: kde-more.md K960, K961 (measured, probe Q43, the parent's
+            // render, light and dark, 1 to 2): a `QTextEdit` gets the line edit's ring, for a Tab
+            // or Shift+Tab focus alone, its frame's line showing every focus, `[Colors:View]`
+            // DecorationFocus (the focused rule; K162 read the widget's own grab, which does not
+            // hold the `QFocusFrame`); a `QPlainTextEdit` draws no ring (K960)
+            field_focus_ring(&colors),
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -8342,6 +8347,22 @@ fn bottom_line(width: f32, color: Color) -> PartProp {
         StrokeSide::default(),
         StrokeAlign::Inside,
     ))
+}
+
+/// A text field's keyboard focus ring: the `QFocusFrame`'s band in the focus
+/// ring's colour, [`FOCUS_RING_WIDTH`] wide from [`FIELD_FOCUS_OFFSET`]
+/// outside the field, rounded by [`BUTTON_FOCUS_RADIUS`], shown for a Tab or
+/// Shift+Tab focus alone (kde-more.md K948, K949 on a `QLineEdit`; K960,
+/// K961 on a `QSpinBox`, a `QDoubleSpinBox` and a `QTextEdit`).
+fn field_focus_ring(roles: &ColorRoles) -> PartProp {
+    PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
+        Stroke::None,
+        FIELD_FOCUS_OFFSET,
+        Some(Corners::uniform(BUTTON_FOCUS_RADIUS)),
+        Some(FocusTrigger::KeyboardOnly),
+    ))))
 }
 
 /// The selected tab's line in `color`: on its left, right and top side, none
@@ -10343,7 +10364,9 @@ fn tooltip(
 /// is a default kwinrc's, the window's icon leading (K915, K952): its box
 /// and size are stated, and its margin's top and left sides for a
 /// left-to-right title bar; from right to left (`direction`) only the top
-/// side, the horizontal place being unmeasured; no caption button's look.
+/// side, as the bar mirrors with KWin's own locale and not with the
+/// application's direction (K972); a monochrome icon's ink (K970); no
+/// caption button's look.
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -10417,8 +10440,10 @@ fn window(
         tools_area.apply(&prop);
     }
     // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured): the icon's 24 x 24 box at
-    // (6, 6) of the title bar, left to right; right to left the horizontal place is not measured
-    // (the entry `[measure 0.8.3] (KDE K915)`), so only the top side is stated
+    // (6, 6) of the title bar, left to right; right to left K972 (measured, probe Q43): the
+    // application's direction mirrors nothing, a KWin started in a right-to-left locale mirrors the
+    // whole bar (the box 6 from the right edge); the context's direction does not say which of the
+    // two, so only the top side is stated (the entry `[error 0.8.3] (KDE K972)`)
     let icon_margin_sides = match direction {
         Direction::Ltr => EdgeFlags::TOP | EdgeFlags::LEFT,
         Direction::Rtl => EdgeFlags::TOP,
@@ -10437,12 +10462,14 @@ fn window(
         )
         .build();
     // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured): an icon at least as
-    // large drawn at 24; the colour of a monochrome icon in a dark scheme is not settled (K953), so
-    // none is stated
+    // large drawn at 24; colour: K970 (measured, probe Q43): a monochrome theme icon's ink
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
-            [IconProp::Size(WINDOW_ICON_BOX)],
+            [
+                IconProp::Size(WINDOW_ICON_BOX),
+                IconProp::Color(WINDOW_ICON_MONOCHROME_INK),
+            ],
         )
         .build();
     let mut chrome = WindowChrome::new(
@@ -11475,10 +11502,12 @@ fn menu(
 }
 
 /// The fill of the tool bar, the menu bar and the window's tools area
-/// (`window.tools_area`): the Header set's background,
+/// (`window.tools_area`, kde-more.md K950, K968): the Header set's background,
 /// its Inactive one in an inactive window (`window_active` false) (kde.md
 /// B17: breezestyle.cpp:1341 at breeze v6.8.2; BreezeLight.colors:73,
-/// BreezeDark.colors:74; measured), the inactive title bar's colour; the
+/// BreezeDark.colors:74; measured), the inactive title bar's colour (K968:
+/// a marked `[Colors:Header][Inactive]` BackgroundNormal is the block's and
+/// the bars', the window's fill staying its own); the
 /// window's background where Breeze does not draw the tools area (kde.md R9:
 /// breezestyle.cpp `drawWidgetPrimitive` at breeze v6.8.4 guards the fill
 /// alone, the line below it is drawn either way).

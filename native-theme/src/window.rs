@@ -48,8 +48,8 @@ pub enum CaptionButtonKind {
     Restore,
     /// The window's icon (the application's), at the size and place of its
     /// caption rules; how it fits and which icon stands for none is
-    /// [`WindowChrome::window_icon_rule`]'s. What a press on it does is not
-    /// measured (probe Q42).
+    /// [`WindowChrome::window_icon_rule`]'s, and so is what a press on it
+    /// does.
     WindowIcon,
 }
 
@@ -201,9 +201,15 @@ pub enum WindowIconRule {
     /// [`caption_button`](WindowChrome::caption_button)`(WindowIcon, _)` (its
     /// `min_size` = `max_size`) placed by its margin's top and left sides,
     /// stated for a left-to-right title bar, from the title bar's top left
-    /// corner; from right to left a preset states the top side alone where
-    /// the horizontal place is not measured.
+    /// corner.
     ///
+    /// * **Right to left** (kde-more.md K972): the application's direction
+    ///   mirrors nothing of the title bar; a KWin started in a right-to-left
+    ///   locale mirrors the whole bar, whatever the application's direction:
+    ///   the box 6 from the right edge, the close button at the left end, then
+    ///   maximise and minimise, the caption still centred, the icon itself not
+    ///   flipped. A context's direction does not say which of the two holds,
+    ///   so a preset states the margin's top side alone from right to left.
     /// * An icon at least as large as the box is drawn scaled to it, at
     ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).size`.
     ///   A smaller one is drawn at its own size, centred in the box, not
@@ -215,12 +221,20 @@ pub enum WindowIconRule {
     ///   desktop file's icon comes first is not measured). It is loaded only
     ///   under the freedesktop icon set; under another set, no icon (never
     ///   another set's).
+    /// * **A monochrome theme icon** (one ink colour, as Breeze's action icons
+    ///   such as `document-edit`) is drawn in
+    ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).color`
+    ///   in every scheme, the scheme's colours not taken (K970: #232629,
+    ///   light and dark, the light Breeze icon's own colour); a colour icon
+    ///   (`wayland`, an application's pixmap) in its own colours (K953).
     /// * Active and inactive alike (K952).
+    /// * **A press** on the icon opens the window manager's window menu at
+    ///   its release, nothing at the press, its top left corner at the box's
+    ///   left edge and its last row; hovering it shows the tooltip "Window
+    ///   menu" (K969). The menu is the window manager's own.
     ///
-    /// Not measured: right to left, a taller title bar (whether 6 is the
-    /// margin or centring: at 36 the two agree), the press, and the colour
-    /// of a monochrome icon in a dark scheme (K953: KWin draws it dark; its
-    /// colour source is not settled, so no colour is stated).
+    /// Not measured: a taller title bar (whether 6 is the margin or
+    /// centring: at 36 the two agree).
     KWinDecoration,
 }
 

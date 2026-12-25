@@ -5216,8 +5216,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 /// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
 /// swatch (K133), the segments' outer
 /// corners (K26) and the tab bar's padding (K814), in every state; the title
-/// bar icon's margin, measured left to right alone (K952), states its top
-/// side only; nothing else differs.
+/// bar icon's margin states its top side only (K972: KWin's title bar
+/// mirrors with KWin's locale, not the application's direction); nothing else
+/// differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -5348,8 +5349,9 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
-        // kde-more.md K952: the title bar icon's place was measured left to right alone, so right
-        // to left its margin states the top side and leaves the horizontal ones unstated.
+        // kde-more.md K972: the title bar mirrors with KWin's own locale, not with the
+        // application's direction, which the context's direction does not tell apart, so right to
+        // left the icon's margin states the top side and leaves the horizontal ones unstated.
         let icon = crate::window::CaptionButtonKind::WindowIcon;
         let margins = PartStated::MARGIN_TOP
             | PartStated::MARGIN_RIGHT
@@ -12011,6 +12013,43 @@ fn a_window_border_size_hides_the_tools_area() {
     }
 }
 
+/// kde-more.md K968 (probe Q43): in an inactive window the tools area's block and the bars take
+/// the Header set's Inactive background: with it marked (#fac8c8) the block, the tool bar and the
+/// menu bar read the mark, the window's fill stays the Window set's (#eff0f1) and the line stays.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_window_s_tools_area_takes_the_header_set_s_inactive_background() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    let breeze = "[Colors:Header][Inactive]\nBackgroundAlternate=227,229,231\nBackgroundNormal=239,240,241\n";
+    let marked = "[Colors:Header][Inactive]\nBackgroundAlternate=227,229,231\nBackgroundNormal=250,200,200\n";
+    if !file.contains(breeze) {
+        return Err("the fixture's Header Inactive group is not Breeze's".into());
+    }
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &file.replace(breeze, marked));
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context.with_window_active(false));
+    let mark = Some(hex(0xfac8c8));
+    let area = theme.window.tools_area(WindowState::default());
+    assert_eq!(solid(&area.fill), mark, "the block");
+    assert_eq!(solid(&theme.toolbar.bar(WidgetState::NONE).fill), mark);
+    assert_eq!(solid(&theme.menu_bar.bar(WidgetState::NONE).fill), mark);
+    assert_eq!(
+        solid(&theme.window.frame(WindowState::default()).fill),
+        Some(hex(0xeff0f1)),
+        "the window's fill"
+    );
+    assert_eq!(area.stroke, bottom_line_of(hex(0xb9bbbd)), "the line");
+    Ok(())
+}
+
 /// kde.md D39: the switch's hovered and focused lines are the Button set's DecorationHover, not
 /// the View set's.
 #[test]
@@ -12496,10 +12535,10 @@ fn a_progress_bar_s_value_is_body_text_beside_the_groove() {
     }
 }
 
-/// A focused field's line turns DecorationFocus. A text area draws no ring (the review of the
-/// heights batch, kde-more.md K162); a single-line field, the spin box's field with it (`input`'s
-/// standard field), states the keyboard's ring K948 measured on a `QLineEdit`, which a widget's
-/// own grab does not hold (the `QFocusFrame` is its parent's child).
+/// A focused field's line turns DecorationFocus (kde-more.md K162). A single-line field, the spin
+/// box's field with it (`input`'s standard field), and a text area state the keyboard's ring K948
+/// measured on a `QLineEdit` and K960 on a `QSpinBox`, a `QDoubleSpinBox` and a `QTextEdit`, the
+/// same ring, which a widget's own grab does not hold (the `QFocusFrame` is its parent's child).
 #[test]
 fn a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read() {
     for theme in both_schemes() {
@@ -12508,8 +12547,16 @@ fn a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read() {
                 let part = field.field(state);
                 assert!(part.stated.contains(PartStated::FOCUS), "{name} {state:?}");
                 let ring = part.focus.as_deref().map(|ring| ring.trigger);
-                let expected = (name == "input").then_some(Some(FocusTrigger::KeyboardOnly));
-                assert_eq!(ring, expected, "{name} {state:?}");
+                assert_eq!(
+                    ring,
+                    Some(Some(FocusTrigger::KeyboardOnly)),
+                    "{name} {state:?}"
+                );
+                assert_eq!(
+                    part.focus,
+                    theme.input.field(state).focus,
+                    "{name} {state:?}"
+                );
             }
             assert_ne!(
                 field.field(WidgetState::FOCUSED).stroke,
@@ -15919,9 +15966,8 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
 }
 
 /// The title bar's icon (kde-more.md K952, K953): a 24 x 24 box at (6, 6) of the title bar, the
-/// icon drawn at 24, fitted by KWin's decoration, active and inactive alike; no rule for any other
-/// caption button, none being measured, and no colour for the icon (K953's dark ink is not
-/// settled).
+/// icon drawn at 24, fitted by KWin's decoration, active and inactive alike, a monochrome one in
+/// #232629 in both schemes (K970); no rule for any other caption button, none being measured.
 #[test]
 fn the_title_bar_s_icon_stands_as_k952_read() {
     use crate::window::{CaptionButtonKind, WindowIconRule};
@@ -15963,7 +16009,8 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 );
                 let icon = window.caption_icon(CaptionButtonKind::WindowIcon, state);
                 assert_eq!(icon.size, 24.0, "{on} {state:?}");
-                assert!(!icon.stated.contains(IconStated::COLOR), "{on} {state:?}");
+                assert!(icon.stated.contains(IconStated::COLOR), "{on} {state:?}");
+                assert_eq!(icon.color, hex(0x232629), "{on} {state:?}");
             }
             for kind in [
                 CaptionButtonKind::Close,
