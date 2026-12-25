@@ -1459,7 +1459,7 @@ fn breeze_row() -> Result<f32, String> {
 }
 
 /// The sixteen columns of the review of round 2 (`reviews/egui-cal-2-review.md`, item 1) that
-/// Qt's fill decides by the rows' height: at the height the calendar lays below 1 under
+/// Qt's fill decides by the rows' height: at the height a `KDatePicker` alone lays below 1 under
 /// kde-breeze in the probes' window ([`row_height`], [`PROBES_WINDOW`]) each holds what KDE's holds in every reading of it, and at the
 /// calendar's own rows of 1 none does: 0.5 W 294 at x0 0, 2, 4, 6 and 8, columns 20 to 24,
 /// both ways; 0.3 W 296 at 0, column 88, the ground and the line, both ways; 0.5 right to left
@@ -1527,10 +1527,9 @@ fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
 
 /// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,
 /// in their order, each on its whole device pixels from the popup panel's corner, in the names'
-/// ground or the line at the layer's alpha, for the table it lays out, its rows as high as
-/// [`row_height`] says in the popup that holds them, its height with the rows at their own
-/// (K485), both ways, at scales from 0.9 to 0.3; and what the layers leave of the row is the
-/// view's ground.
+/// ground or the line at the layer's alpha, for the table it lays out, its rows at their own
+/// height, as a `KDateComboBox`'s popup lays them (K778), both ways, at scales from 0.9 to 0.3;
+/// and what the layers leave of the row is the view's ground.
 #[test]
 fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
     use native_theme_egui::native_theme::MotionPreference;
@@ -1576,10 +1575,7 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 })
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
-            // the popup's height with its rows at their own height, the window's that holds the
-            // table (K485)
-            let window = panel.height() + 7.0 * (at_one - monday.height());
-            let height = row_height(scale, at_one, f64::from(window));
+            let height = f64::from(at_one);
             if (f64::from(monday.height()) - height).abs() > 1e-4 {
                 wrong.push(format!(
                     "{rtl} at {ppp}: rows {monday:?}, not {height} high"
@@ -1829,13 +1825,12 @@ fn the_names_end_where_the_theme_states_it() -> TestResult {
     Ok(())
 }
 
-/// KDE's rows below 1 are the theme's `calendar.table_placement` too: adwaita with its rows'
-/// height stated (`cell_min_height` 24, by a patch) lays each week 24 below the one before at
-/// every scale below 1, egui's own; with `k_date_table` stated as well, the rows are a seventh of
-/// what the window holds ([`row_height`]), which at some scales is not 24.
+/// The popup is a date field's, a `KDateComboBox`'s, whose table is its own height at every
+/// scale (kde-more.md K778): adwaita with its rows' height stated (`cell_min_height` 24, by a
+/// patch) lays each week 24 below the one before at every scale below 1, with `k_date_table`
+/// stated as well or not.
 #[test]
-fn below_one_the_rows_are_kdes_where_the_theme_states_it() -> TestResult {
-    let mut unlike = 0;
+fn below_one_the_rows_are_the_themes_as_in_a_date_fields_popup() -> TestResult {
     for stated in [false, true] {
         let placement = if stated {
             "table_placement = \"k_date_table\"\n"
@@ -1853,14 +1848,12 @@ fn below_one_the_rows_are_kdes_where_the_theme_states_it() -> TestResult {
             let (first, _) = picker.day(date(2026, 11, 30))?;
             let (next, _) = picker.day(date(2026, 12, 7))?;
             let step = next.top() - first.top();
-            if stated {
-                unlike += usize::from((step - 24.0).abs() > 0.001);
-            } else {
-                assert!((step - 24.0).abs() < 0.001, "at {ppp}: a week {step} below");
-            }
+            assert!(
+                (step - 24.0).abs() < 0.001,
+                "{stated} at {ppp}: a week {step} below"
+            );
         }
     }
-    assert!(unlike > 0, "KDE's rows are not 24 at some scale");
     Ok(())
 }
 

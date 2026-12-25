@@ -29,16 +29,17 @@ fn kde_pen() -> f64 {
     f64::from(DateTablePlacement::KDateTable.names_line_width())
 }
 
-/// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high,
-/// in a popup `window` high where its table is at its own height, as Qt lays `KDateTable` (probe
-/// Q4, K484 to K487, 264 runs at 22 scales and six fonts): the table's own height is its
-/// seven rows, 7 (h + 6) with h the font's height, which the theme's rows are (kde-breeze's
-/// `calendar.cell_min_height`); the window that holds it is round(s × window) device pixels
+/// The height of each row of a `KDatePicker` alone in a window `window` high where its table is
+/// at its own height, at the scale `scale`, the rows being `row` high, as Qt lays `KDateTable`
+/// there (probe Q4, K484 to K487, 264 runs at 22 scales and six fonts; K778): the table's own
+/// height is its seven rows, 7 (h + 6) with h the font's height, which the theme's rows are
+/// (kde-breeze's `calendar.cell_min_height`); the window is round(s × window) device pixels
 /// high, so round(device / s) logical, both rounded half up; the table takes all that the
-/// window has over or under `window`, and its rows each a seventh of it. At 1 and above `row`:
-/// there the table is its own height in every run (K486), the round trip giving Qt's whole
-/// logical window back, where egui's popup, laid on whole device pixels, need not be whole
-/// logical pixels high.
+/// window has over or under `window`, and its rows each a seventh of it. At 1 and above `row`.
+/// The probes' readings of the names' row were taken so; the crate's calendar is a date field's
+/// popup, a `KDateComboBox`'s, whose table is its own height at every scale (K778), so the
+/// readings' heights are the tests'.
+#[cfg(test)]
 pub(crate) fn row_height(scale: f64, row: f32, window: f64) -> f64 {
     if scale >= 1.0 {
         return f64::from(row);
@@ -116,7 +117,7 @@ fn nearest(v: f64) -> f64 {
 }
 
 /// The names' row at a scale `scale` below 1 of a table `width` wide whose corner stands `left`
-/// and `top` inside the popup's panel, its rows `height` high ([`row_height`]), as Qt lays
+/// and `top` inside the popup's panel, its rows `height` high, as Qt lays
 /// KDE's recorded paint commands there (kde-more.md K383 to K387,
 /// reviews/design-below-scale-1-part2 §5), in the order it lays them. Each cell is a rectangle
 /// c − 1 by h − 1 under a transform of scale s moved to l = s × (x0 + X), t = s × top, so that
@@ -421,15 +422,13 @@ pub(super) struct Look {
     /// fill; its text is then as another day's.
     refused: Option<(Highlight, Highlight)>,
     margin: Margin,
+    /// Each row's height: the theme's `calendar.cell_min_height`, KDE's `KDateTable`'s h + 6,
+    /// at every scale, as a `KDateComboBox`'s popup lays its table at its own height (K778);
+    /// else egui's.
     row: f32,
-    /// Whether the theme states the rows' height (`calendar.cell_min_height`), KDE's
-    /// `KDateTable`'s, whose table takes what its window gains or loses below scale 1
-    /// ([`row_height`]).
-    stated_row: bool,
     extra: Option<f32>,
     /// The date table's placement where the theme states `KDateTable`'s
-    /// (`calendar.table_placement`): its week rows ([`dates`]), the rows of a seventh of the
-    /// window's height below 1 ([`row_height`]), the end of the names' ground and line
+    /// (`calendar.table_placement`): its week rows ([`dates`]), the end of the names' ground and line
     /// ([`names_last_from_one`], [`names_below_one`]), the line's pen, the names' and today's
     /// weights, the room the texts leave in their cells and the gap between the groups above the
     /// days; else egui_extras' picker's: the weeks the month spans, the rows their own height,
@@ -565,7 +564,6 @@ impl Look {
             refused,
             margin,
             row: stated_row.map_or(own_row, |row| row.max(line)),
-            stated_row: stated_row.is_some(),
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
@@ -613,22 +611,6 @@ impl Look {
             .fold(0.0, f32::max);
         let column = self.extra.map_or(widest, |extra| widest + extra);
         egui::vec2(column.max(self.day.size(ui, "88").x), self.row)
-    }
-
-    /// The grid's own height under the date table's placement, its rows at their height; `None`
-    /// under none, where the rows keep their own height ([`Self::row_height`]).
-    pub(super) fn height(&self) -> Option<f32> {
-        self.table.map(|table| f32::from(table.rows()) * self.row)
-    }
-
-    /// The height of each row at `pixels_per_point` in a popup `window` high where the grid is
-    /// at its own height: where the theme states the rows' height and `KDateTable`'s placement,
-    /// Qt's ([`row_height`]); else, or before the popup's height is known, the rows' own.
-    fn row_height(&self, pixels_per_point: f32, window: Option<f32>) -> f64 {
-        match window.filter(|_| self.stated_row && self.table.is_some()) {
-            Some(window) => row_height(device_scale(pixels_per_point), self.row, f64::from(window)),
-            None => f64::from(self.row),
-        }
     }
 
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
@@ -839,20 +821,19 @@ pub(super) enum Act {
     Accept(Date),
 }
 
-/// The grid `id` of `month`, as wide as `width`, in a popup `window` high where the grid is at
-/// its own height ([`Look::height`]).
+/// The grid `id` of `month`, as wide as `width`.
 pub(super) fn show(
     ui: &mut egui::Ui,
     id: egui::Id,
     look: &Look,
     month: &Month<'_>,
-    (width, window): (f32, Option<f32>),
+    width: f32,
 ) -> Option<Act> {
     let mut act = keys(ui, id, month);
     let dates = dates(month.shown, month.first, look.table);
     let rows = dates.chunks(COLUMNS).len().saturating_add(1) as f32;
-    let exact = look.row_height(ui.pixels_per_point(), window);
-    let height = exact as f32;
+    let height = look.row;
+    let exact = f64::from(height);
     let gap = look.names_gap(ui);
     let tall = match gap {
         Some(gap) => rows * height + gap,
