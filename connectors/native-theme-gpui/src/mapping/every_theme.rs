@@ -214,6 +214,8 @@ fn failures(
             text_area,
             editor,
             inline_code,
+            blockquote,
+            list_marker,
             input_token,
             menu_item,
             list_item,

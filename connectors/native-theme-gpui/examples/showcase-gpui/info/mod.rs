@@ -455,7 +455,15 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "inline_code",
-        "the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent, through TextView::inline_code_style (gpui-component/text/compat.rs); list markers and blockquotes stay upstream's, as no platform states them",
+        "rich_text.code's fill (none: transparent), line, corners and padding sides and rich_text.code_label's colour, family, size, weight and slant, each where stated; where the fill is unstated the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent; through TextView::inline_code_style (gpui-component/text/compat.rs)",
+    ),
+    (
+        "blockquote",
+        "rich_text.quote's fill (none: transparent), line (none: upstream's 2px bar taken away) and padding sides and rich_text.quote_label's text, each where stated, over upstream's muted text, bar and 0.9 body padding, through TextView::blockquote_style (gpui-component/text/compat.rs); its margin is not laid, as upstream lays the quote full width (gpui-base/text/node.rs, BlockNode::Blockquote)",
+    ),
+    (
+        "list_marker",
+        "rich_text.bullet's fill as the markers' colour where rich_text.number states the same colour, over upstream's muted_foreground, through TextView::list_style (gpui-component/text/compat.rs); the marker, its column, its gap and the items' gap stay upstream's (gpui-base/text/node.rs, render_list_item_row)",
     ),
     (
         "input_token",

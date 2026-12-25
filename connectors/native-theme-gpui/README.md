@@ -1424,6 +1424,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `widgets::SegmentedControl` pads them by `segmented_control.track`'s stated
   sides, kde-breeze's 0, and draws the track's fill and line only where the
   theme states them.
+- **A Markdown `TextView`'s lists and quotes:** the connector refines inline
+  code (`geometry::inline_code`: `rich_text.code` and `code_label`), a
+  quote's fill, line, padding and text (`geometry::blockquote`) and the
+  markers' colour (`geometry::list_marker`), each where the theme states it.
+  The list itself stays gpui-base's: the glyph "•" or the number in a column
+  1.4 body sizes wide, its end 0.3 of that before the text, the items a
+  quarter body size apart, no paragraph gap inside a list (gpui-base 1.0.0
+  `text/node.rs`, `render_list_item_row`). gpui-base has no seam for the
+  marker's element, the indent or the gap between items, so
+  `rich_text.bullet`'s disc (kde-breeze's 6 x 6, K743), `list_indent`,
+  `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
+  (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
+  width.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor

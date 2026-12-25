@@ -1118,7 +1118,95 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
 
 /// [`super::geometry::inline_code`].
 pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
-    Ok(StyleRefinement::default().bg(theme_color(r)?.muted))
+    let code = &r.rich_text.code;
+    let mut style = match fill_of(code, "rich_text.code.fill")? {
+        Some(fill) => StyleRefinement::default().bg(fill),
+        None => StyleRefinement::default().bg(theme_color(r)?.muted),
+    };
+    style = geometry::bordered(style, line_of(code, "rich_text.code.stroke.color"));
+    if let Some(width) = no_line_width(code) {
+        style = style.border(px(width));
+    }
+    if let Some(radius) = radius_of(code) {
+        style = style.rounded(px(radius));
+    }
+    let [top, right, bottom, left] = padding_of(code);
+    if let Some(top) = top {
+        style = style.pt(px(top));
+    }
+    if let Some(right) = right {
+        style = style.pr(px(right));
+    }
+    if let Some(bottom) = bottom {
+        style = style.pb(px(bottom));
+    }
+    if let Some(left) = left {
+        style = style.pl(px(left));
+    }
+    Ok(text_refined(style, &r.rich_text.code_label))
+}
+
+/// [`super::geometry::blockquote`].
+pub(crate) fn blockquote(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let quote = &r.rich_text.quote;
+    let mut style = StyleRefinement::default();
+    if let Some(fill) = fill_of(quote, "rich_text.quote.fill")? {
+        style = style.bg(fill);
+    }
+    style = geometry::bordered(style, line_of(quote, "rich_text.quote.stroke.color"));
+    if let Some(width) = no_line_width(quote) {
+        style = style.border(px(width));
+    }
+    let [top, right, bottom, left] = padding_of(quote);
+    if let Some(top) = top {
+        style = style.pt(px(top));
+    }
+    if let Some(right) = right {
+        style = style.pr(px(right));
+    }
+    if let Some(bottom) = bottom {
+        style = style.pb(px(bottom));
+    }
+    if let Some(left) = left {
+        style = style.pl(px(left));
+    }
+    Ok(text_refined(style, &r.rich_text.quote_label))
+}
+
+/// [`super::geometry::list_marker`].
+pub(crate) fn list_marker(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let bullet = fill_of(&r.rich_text.bullet, "rich_text.bullet.fill")?;
+    let number = text_color_of(&r.rich_text.number);
+    Ok(match bullet.zip(number) {
+        Some((bullet, number)) if bullet == number => StyleRefinement::default().text_color(bullet),
+        _ => StyleRefinement::default(),
+    })
+}
+
+/// `style` with what `label`, a document's text, states: its colour, its
+/// family, its size, its weight and its slant, each where stated, as
+/// `TextView`'s inline code and block quote styles take them (gpui-base
+/// `text/style.rs`, `with_inline_code_style`, `with_blockquote_style`).
+fn text_refined(mut style: StyleRefinement, label: &TextStyle) -> StyleRefinement {
+    let stated = label.stated;
+    if let Some(colour) = text_color_of(label) {
+        style = style.text_color(colour);
+    }
+    if stated.contains(TextStated::FAMILY) {
+        style = style.font_family(crate::font_family(&label.family));
+    }
+    if stated.contains(TextStated::SIZE_PX) {
+        style = style.text_size(px(label.size_px));
+    }
+    if stated.contains(TextStated::WEIGHT) {
+        style = style.font_weight(gpui::FontWeight(f32::from(label.weight)));
+    }
+    if let Some(slant) =
+        super::font_style(label.style).filter(|_| stated.contains(TextStated::STYLE))
+    {
+        style.text_style().font_style = Some(slant);
+    }
+    style
 }
 
 /// [`super::geometry::input_token`].
