@@ -1076,6 +1076,39 @@ fn a_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
     Ok(())
 }
 
+/// The flag K1031 read at every one of its two paragraphs' 40 positions:
+/// against the paragraph's direction only where the characters on both
+/// sides of the caret are resolved against it (positions 11 to 18 and 31
+/// to 33 in both), else the paragraph's way, its end the paragraph's way
+/// too.
+#[test]
+fn a_line_s_flag_points_as_k1031_reads() -> TestResult {
+    let r = kde();
+    let mark = r.caret.direction_mark;
+    for (text, rtl) in [
+        ("abcd efgh אבגד הוזח ijkl mnop שלום qrst", false),
+        ("אבגד הוזח abcd efgh שלום אבגד ijkl הוזח", true),
+    ] {
+        let mut window = Window::new(ours(&r, text, |f| f)?, Size::new(600.0, SIZE.height))?;
+        window.focus(ID);
+        let raw = state_of::<State<Paragraph>>(&window.tree)
+            .ok_or("no state")?
+            .value
+            .raw();
+        let ways: Vec<Option<bool>> = (0..40)
+            .map(|i| caret_flag(mark, raw, i).map(|(_, left)| left))
+            .collect();
+        let want: Vec<Option<bool>> = (0..40)
+            .map(|i| {
+                let against = (11..=18).contains(&i) || (31..=33).contains(&i);
+                Some(against != rtl)
+            })
+            .collect();
+        assert_eq!(ways, want, "{text:?}");
+    }
+    Ok(())
+}
+
 /// A caret `caret.width` 2 wide: both columns in `colors.caret`, the next
 /// not.
 #[test]

@@ -472,9 +472,7 @@ fn caret_shown_at(window: &mut Window<'_>, at: Instant) -> Result<CaretPixels, S
 /// toward the left its mirror); the caret before the Hebrew, at byte 4,
 /// stands at the column the logical end takes, past the one at 3. A line
 /// of Latin alone has no flag; under no `direction_mark` neither, the end
-/// where iced stands it, past the Hebrew. A line of both directions that
-/// wraps has none either, its caret where iced stands it (K808 read a
-/// single line).
+/// where iced stands it, past the Hebrew.
 #[test]
 fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
     let r = kde();
@@ -510,14 +508,84 @@ fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResul
     let (_, (at_end, _), rest) = area_caret_in(&none, text, &[Motion::DocumentEnd])?;
     assert!(rest.is_empty(), "no mark: {rest:?}");
     assert!(at_end > stem(4)?, "no mark: iced's end");
+    Ok(())
+}
 
-    let wrapped = text.repeat(12);
-    let moves = [Motion::Home, Motion::Right, Motion::Right];
-    assert_eq!(
-        area_caret_in(&r, &wrapped, &moves)?,
-        area_caret_in(&none, &wrapped, &moves)?,
-        "a wrapped line: no flag, iced's caret"
-    );
+/// The flag K1031 read at every one of its paragraphs' 40 positions, in a
+/// `QTextEdit` 600 wide (one line) and 120 wide (three lines): against
+/// the paragraph's direction only where the characters on both sides of
+/// the caret are resolved against it, else the paragraph's way, its end
+/// the paragraph's way too; a wrapped paragraph flagged as on one line.
+/// In both paragraphs the positions whose flag points against the
+/// paragraph are 11 to 18 (in and round the two words of the other
+/// direction joined by a space) and 31 to 33. Wrapped here 160 wide, on
+/// two lines: 120 wide (and 200) cosmic-text lays a line of the area past
+/// its text box, where the caret is cut away. A caret after the space a
+/// line wraps at stands at the line's end, as Qt's at K1031's position 30.
+#[test]
+fn a_flag_points_as_k1031_reads_on_one_line_and_wrapped() -> TestResult {
+    let r = kde();
+    let paragraphs = [
+        ("abcd efgh אבגד הוזח ijkl mnop שלום qrst", false),
+        ("אבגד הוזח abcd efgh שלום אבגד ijkl הוזח", true),
+    ];
+    let right = vec![(1, 1), (2, 2), (1, 3)];
+    let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
+    for (text, rtl) in paragraphs {
+        let columns: Vec<usize> = (text.char_indices().map(|(at, _)| at))
+            .chain([text.len()])
+            .collect();
+        assert_eq!(columns.len(), 40, "K1031's 40 positions");
+        for width in [600.0, 160.0] {
+            let mut tops = Vec::new();
+            let mut compared = 0;
+            for (position, &column) in columns.iter().enumerate() {
+                let mut content = Content::with_text(text);
+                content.move_to(text_editor::Cursor {
+                    position: Position { line: 0, column },
+                    selection: None,
+                });
+                let mut window = Window::new(
+                    area(&r, &content).map_err(|e| format!("{e:?}"))?,
+                    Size::new(width, SIZE.height),
+                )?;
+                window.focus(ID);
+                let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+                let ((stem, top), rest) =
+                    caret_shown_at(&mut window, changed + Duration::from_millis(1250))
+                        .map_err(|e| format!("{text:?} {width} wide, position {position}: {e}"))?;
+                let against = (11..=18).contains(&position) || (31..=33).contains(&position);
+                let want = if against == rtl { &right } else { &left };
+                // A flag at a wrapped line's end may be cut at the text
+                // box's edge, as the stem is.
+                let text_box = window
+                    .node
+                    .bounds()
+                    .shrink(Padding::new(ICED_EDITOR_PADDING));
+                let inside =
+                    (text_box.x + 3.0..text_box.x + text_box.width - 3.0).contains(&(stem as f32));
+                if inside {
+                    assert_eq!(&rest, want, "{text:?} {width} wide, position {position}");
+                    compared += 1;
+                }
+                tops.push(top);
+            }
+            // The caret on the visual line where the text before it ends:
+            // in logical order, the first line's positions, then the
+            // second's.
+            let mut lines = tops.clone();
+            lines.dedup();
+            let want_lines = if width > 300.0 { 1 } else { 2 };
+            assert_eq!(lines.len(), want_lines, "{text:?} {width} wide: {tops:?}");
+            // Only the wrapped lines' ends at the edge go uncompared.
+            assert!(compared >= 36, "{text:?} {width} wide: {compared} compared");
+            assert!(
+                tops.windows(2)
+                    .all(|pair| matches!(pair, [above, below] if above <= below)),
+                "{text:?} {width} wide: {tops:?}"
+            );
+        }
+    }
     Ok(())
 }
 

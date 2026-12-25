@@ -984,6 +984,117 @@ fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze's `QSlider` a left press anywhere in the handle's
+/// square box, its size with `slider.thumb`'s margin on both sides, holds
+/// the handle, at its corners outside the 18 px knob drawn too, and 1 and
+/// 2 px outside the box along the slider is the groove's page step
+/// (kde-more.md K1015: every point of Qt's 20 x 20 rect grabs the knob).
+/// From 0 to 100 at 50, the handle's centre is at 10 + 50 * 2 = 110 of
+/// the slider's 220: the box from 100 to 120 along it and 0 to 20 across.
+#[test]
+fn a_press_in_the_handle_s_box_holds_it_as_k1015_reads() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let press_at = |along: f32, over: f32| -> Result<(f32, f32), Box<dyn std::error::Error>> {
+        let ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, {
+            let seen = Rc::clone(&seen);
+            move |v| seen.set(v)
+        })?
+        .id(ID)
+        .page_step(10.0_f32);
+        seen.set(50.0);
+        let mut window = Window::new(framed(ours), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let at = |along: f32| mouse::Cursor::Available(Point::new(b.x + along, b.y + over));
+        let _ = window.event(button(Left, true), at(along));
+        let pressed = seen.get();
+        let _ = window.event(moved(at(along + 12.0)), at(along + 12.0));
+        let dragged = seen.get();
+        let _ = window.event(button(Left, false), at(along + 12.0));
+        Ok((pressed, dragged))
+    };
+    for (along, over) in [(100.5, 0.5), (119.5, 0.5), (100.5, 19.5), (119.5, 19.5)] {
+        let (pressed, dragged) = press_at(along, over)?;
+        assert_eq!(
+            pressed, 50.0,
+            "a press at the box's corner ({along}, {over})"
+        );
+        assert_eq!(
+            dragged, 56.0,
+            "the corner's press holds the handle, 12 px on 6 ({along}, {over})"
+        );
+    }
+    for (along, want) in [(99.5, 40.0), (98.5, 40.0), (120.5, 60.0), (121.5, 60.0)] {
+        let (pressed, dragged) = press_at(along, 10.0)?;
+        assert_eq!(pressed, want, "a press {along} along, outside the box");
+        assert_eq!(dragged, want, "the groove's press drags nothing ({along})");
+    }
+    Ok(())
+}
+
+/// Under kde-breeze's `QSlider` a left press held on the groove moves one
+/// page step at once, the next 500 ms later and then one every 50 ms, past
+/// the pointer up to the range's end, where it stops; the release stops it
+/// (kde-more.md K1033, the coordinator's ruling: Qt's `setRepeatAction`'s
+/// 500 and 50 ms; K1014: not stopping at the pointer).
+#[test]
+fn a_held_press_on_the_groove_repeats_as_k1033_reads() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let build = || -> Mapped<Ours> {
+        let into = Rc::clone(&seen);
+        Ok(
+            Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+                .id(ID)
+                .page_step(10.0_f32),
+        )
+    };
+    let mut window = Window::new(framed(build()?), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    // At 190 along, the value 90 under the pointer.
+    let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+    let _ = window.event(button(Left, true), at);
+    assert_eq!(seen.get(), 60.0, "the press's own page step");
+    let start = Instant::now();
+    let first = window.frame(start, at);
+    assert_eq!(
+        first.asked,
+        window::RedrawRequest::At(start + Duration::from_millis(500)),
+        "the first repeat asked for 500 ms after the press"
+    );
+    for (ms, want) in [
+        (499, 60.0),
+        (500, 70.0),
+        (549, 70.0),
+        (550, 80.0),
+        (600, 90.0),
+        (650, 100.0),
+        (700, 100.0),
+    ] {
+        let _ = window.frame(start + Duration::from_millis(ms), at);
+        assert_eq!(seen.get(), want, "{ms} ms after the press");
+    }
+    let ended = window.frame(start + Duration::from_millis(750), at);
+    assert_eq!(
+        ended.asked,
+        window::RedrawRequest::Wait,
+        "no frame asked once the range's end is reached"
+    );
+
+    seen.set(50.0);
+    let mut window = Window::new(framed(build()?), WIDE)?;
+    let _ = window.event(button(Left, true), at);
+    let _ = window.frame(start, at);
+    let _ = window.frame(start + Duration::from_millis(500), at);
+    assert_eq!(seen.get(), 70.0);
+    let _ = window.event(button(Left, false), at);
+    let _ = window.frame(start + Duration::from_millis(550), at);
+    assert_eq!(seen.get(), 70.0, "the release stops the repeat");
+    Ok(())
+}
+
 /// Under `QSlider` (K919) the wheel over the slider moves it without the
 /// focus and gives none: a notch up three single steps, a notch down three
 /// back, with Ctrl or Shift one page step; parts of a notch add up in

@@ -858,9 +858,11 @@ let controls: Column<'_, Message> = column![
   the arrows move it by the single step (from right to left Left raises it,
   along either orientation), Page Up and Page Down by the page step, Home
   and End to the ends; a left press on the groove moves it one page step
-  towards the pointer (not again while held: the repeat's times are not
-  measured on an idle machine), one on the handle holds the handle where it
-  was taken, a middle press puts the handle under the pointer and holds it,
+  towards the pointer and, while held, again 500 ms later and then every
+  50 ms, past the pointer up to the range's end (K1014, K1033), one in the
+  handle's square box, its corners outside the round handle and the
+  thumb's margin included (K1015), holds the handle where it was taken, a
+  middle press puts the handle under the pointer and holds it,
   and a notch of the wheel over it moves it three single steps, a page step
   with Ctrl or Shift, its parts adding up in single steps (K919 measured a
   page step of 10 single ones; one that is no whole number of single steps

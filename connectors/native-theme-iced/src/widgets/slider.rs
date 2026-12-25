@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::{self, Quad};
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
@@ -565,10 +566,22 @@ struct State {
     /// Under `QSlider`, the steps the wheel turned that are not yet whole,
     /// and whether they are page steps.
     wheel: (f32, bool),
+    /// Under `QSlider`, a left press held on the groove, which repeats
+    /// its page step.
+    held: Option<Held>,
     focus: Focus,
     pointer: Option<[usize; 2]>,
     /// The handle's fades.
     fades: Fades,
+}
+
+/// A left press held on the groove under `QSlider`.
+#[derive(Clone, Copy)]
+struct Held {
+    /// The page step it moves the value by, up or down.
+    toward: f64,
+    /// When it steps again; `None` until the first frame after the press.
+    due: Option<Instant>,
 }
 
 /// The index into [`FOCUS`] of `focus`, as the window holds it.
@@ -742,7 +755,22 @@ where
 
     /// The handle's rectangle at the slider's value.
     fn handle(&self, geometry: &Geometry) -> Option<Rectangle> {
-        let [along, across] = self.look()?.handle;
+        self.centred(geometry, self.look()?.handle)
+    }
+
+    /// The handle's square box at the slider's value, its space: a left
+    /// press anywhere in it holds the handle under `QSlider`, at the
+    /// corners outside the round handle drawn too, and 1 outside it is the
+    /// groove's (kde-more.md K1015: Qt's 20 x 20 handle rect round
+    /// kde-breeze's 18 px handle).
+    fn handle_box(&self, geometry: &Geometry) -> Option<Rectangle> {
+        self.centred(geometry, self.look()?.space)
+    }
+
+    /// The rectangle `along` long and `across` wide centred on the
+    /// handle's centre at the slider's value, across on the groove's
+    /// middle.
+    fn centred(&self, geometry: &Geometry, [along, across]: [f32; 2]) -> Option<Rectangle> {
         let at = self.position(geometry, self.value.into())?;
         Some(geometry.rect(
             (at - along / 2.0, along),
@@ -774,6 +802,20 @@ where
         }
     }
 
+    /// Moves the value by `toward`, a page step up or down, held to the
+    /// range; whether it moved.
+    fn page_moved(&mut self, toward: f64, shell: &mut Shell<'_, Message>) -> bool {
+        let value: f64 = self.value.into();
+        let moved = value + toward;
+        if !moved.is_finite() {
+            return false;
+        }
+        let moved = self.clamped(moved);
+        let changes = (moved - value).abs() > f64::EPSILON;
+        self.change(moved, shell);
+        changes
+    }
+
     /// Lets the handle go, where it is held, and sends the release message.
     fn let_go(&self, state: &mut State, shell: &mut Shell<'_, Message>)
     where
@@ -789,16 +831,18 @@ where
     }
 
     /// The events under `QSlider` (K918 to K921): a press of any button on
-    /// the slider gives it the focus; a left press on the handle holds it
-    /// where it was taken, one on the groove moves the value one page step
-    /// towards the pointer, a middle press puts the handle under the pointer
+    /// the slider gives it the focus; a left press in the handle's box
+    /// ([`Self::handle_box`], K1015) holds the handle where it was taken,
+    /// one on the groove moves the value one page step towards the pointer
+    /// and, while it is held, one more [`GROOVE_REPEAT`]'s 500 ms later and
+    /// then every 50 ms, past the pointer up to the range's end (K1014,
+    /// K1033), a middle press puts the handle under the pointer
     /// and holds it; the wheel over the slider, focused or not, moves it
     /// [`WHEEL_LINES`] single steps a notch, one page step with Ctrl or
     /// Shift, counted in single steps whose parts add up (K919: with Ctrl
     /// an angle of 60, half a notch, moves 5 of a page of 10, one of 15
     /// moves 1); with the focus the keys of
-    /// [`Self::keyed`]. The groove's repeat while the press is held is not
-    /// measured on an idle machine, so the groove moves once.
+    /// [`Self::keyed`].
     fn qt_update(
         &mut self,
         state: &mut State,
@@ -818,7 +862,8 @@ where
                 let at = self.position(geometry, self.value.into());
                 match button {
                     mouse::Button::Left => {
-                        let on_handle = self.handle(geometry).is_some_and(|b| b.contains(point));
+                        let on_handle =
+                            (self.handle_box(geometry)).is_some_and(|b| b.contains(point));
                         if on_handle {
                             state.dragging = true;
                             state.grab = at.map(|at| geometry.along(point) - at);
@@ -829,10 +874,9 @@ where
                             } else {
                                 -page
                             };
-                            let value: f64 = self.value.into();
-                            let moved = value + toward;
-                            if moved.is_finite() {
-                                self.change(self.clamped(moved), shell);
+                            if self.page_moved(toward, shell) {
+                                state.held = Some(Held { toward, due: None });
+                                shell.request_redraw();
                             }
                         }
                     }
@@ -863,7 +907,31 @@ where
                 mouse::Button::Left | mouse::Button::Middle,
             ))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
+                state.held = None;
                 self.let_go(state, shell);
+            }
+            Event::Window(window::Event::Unfocused) => state.held = None,
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                let Some(held) = state.held else {
+                    return;
+                };
+                let next = match held.due {
+                    None => now.checked_add(GROOVE_REPEAT[0]),
+                    Some(due) if *now < due => Some(due),
+                    Some(due) => {
+                        if !self.page_moved(held.toward, shell) {
+                            state.held = None;
+                            return;
+                        }
+                        due.checked_add(GROOVE_REPEAT[1])
+                            .filter(|next| next > now)
+                            .or_else(|| now.checked_add(GROOVE_REPEAT[1]))
+                    }
+                };
+                state.held = Some(Held { due: next, ..held });
+                if let Some(next) = next {
+                    shell.request_redraw_at(next);
+                }
             }
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
@@ -1000,6 +1068,14 @@ where
 /// the system's wheel lines, three (kde-more.md K919).
 const WHEEL_LINES: f32 = 3.0;
 
+/// When a left press held on the groove under `QSlider` repeats its page
+/// step: 500 ms after the press, then every 50 ms
+/// (`SliderInteraction::QSlider`; kde-more.md K1033, the coordinator's
+/// ruling of 2026-12-25: Qt's `QAbstractSlider::setRepeatAction`'s
+/// `thresholdTime = 500` and `repeatTime = 50`; K977 and K1014 read 475
+/// to 532 ms, then 42 to 58).
+const GROOVE_REPEAT: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(50)];
+
 /// Qt's defaults of a slider's single step and page step, 1 and 10 (Qt 6
 /// documentation, `QAbstractSlider`'s `singleStep` and `pageStep`
 /// properties; datums decision §15), in which K918 to K921 were measured.
@@ -1021,6 +1097,7 @@ where
             grab: None,
             modifiers: keyboard::Modifiers::empty(),
             wheel: (0.0, false),
+            held: None,
             focus: Focus {
                 field: false,
                 window: true,

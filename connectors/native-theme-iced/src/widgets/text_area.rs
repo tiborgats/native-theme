@@ -19,7 +19,7 @@ use iced_widget::text_input;
 use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
-use super::caret_flag::{draw_flag, line_caret_flag};
+use super::caret_flag::{LineFlag, draw_flag, line_caret_flag};
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
@@ -278,7 +278,8 @@ struct State {
 }
 
 /// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
-/// cursor's place, its line's text, the text box's width, the theme's
+/// cursor's place, its line's text, the text box's width, iced's caret's
+/// offset from its visual line's start, the theme's
 /// `caret.direction_mark`, and the text's size and line height. The font
 /// is not kept: a new area, built under another theme or font, clears it
 /// ([`TextArea::diff`]).
@@ -287,10 +288,11 @@ struct Flagged {
     position: Position,
     line: String,
     width: f32,
+    iced_x: f32,
     mark: Option<CaretDirectionMark>,
     size: Pixels,
     line_height: text::LineHeight,
-    flag: Option<(f32, bool)>,
+    flag: Option<LineFlag>,
 }
 
 impl State {
@@ -363,9 +365,12 @@ fn focused(tree: &Tree) -> bool {
 /// `caret.shown_in_read_only` `false` (K803). Where the theme states
 /// `caret.direction_mark` `QtFlag` (kde-breeze, K808), the caret in a line
 /// of both directions stands where the text before it ends, a flag at its
-/// top pointing the way that text runs, as [`super::TextField`]'s does; a
-/// line that wraps keeps iced's caret, with no flag, as K808 read a single
-/// line. While the window is in the background a selection is painted in
+/// top, as [`super::TextField`]'s does: pointing against the paragraph's
+/// direction only where the characters on both sides of the caret run
+/// against it, else the paragraph's way, at the text's end the way of the
+/// text before it (K1031); a line that wraps flagged as the same line
+/// unwrapped, its caret on the visual line where the text before it ends
+/// (K1031). While the window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
 /// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
@@ -536,12 +541,19 @@ where
     }
 
     /// Where the caret's flag stands, from the start of `text_box`, the
-    /// area's text box, and whether it points left ([`line_caret_flag`]):
-    /// the caret's line laid in the editor's font, size, line height and
-    /// width, shaped and wrapped as iced lays the editor's text; `laid`
-    /// where it was laid for the same place, line, width, mark, size and
-    /// line height.
-    fn flag(&self, renderer: &Renderer, text_box: Rectangle, laid: Option<&Flagged>) -> Flagged {
+    /// area's text box, and of the visual line iced stands its caret on at
+    /// `iced_x`, whether it points left and how far below that line its
+    /// own lies ([`line_caret_flag`]): the caret's line laid in the
+    /// editor's font, size, line height and width, shaped and wrapped as
+    /// iced lays the editor's text; `laid` where it was laid for the same
+    /// place, line, width, iced's caret, mark, size and line height.
+    fn flag(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        iced_x: f32,
+        laid: Option<&Flagged>,
+    ) -> Flagged {
         let position = self.content.cursor().position;
         let line = (self.content.line(position.line))
             .map_or_else(String::new, |line| line.text.into_owned());
@@ -550,6 +562,7 @@ where
         if let Some(laid) = laid
             && laid.position == position
             && laid.width == text_box.width
+            && laid.iced_x == iced_x
             && laid.line == line
             && laid.mark == mark
             && laid.size == size
@@ -557,7 +570,7 @@ where
         {
             return laid.clone();
         }
-        let flag = line_caret_flag(mark, &line, position.column, || {
+        let flag = line_caret_flag(mark, &line, position.column, iced_x, || {
             <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
                 content: line.as_str(),
                 bounds: Size::new(text_box.width, f32::INFINITY),
@@ -574,6 +587,7 @@ where
             position,
             line,
             width: text_box.width,
+            iced_x,
             mark,
             size,
             line_height: self.line_height,
@@ -889,7 +903,8 @@ where
         };
         state.caret_at = caret_at;
         let text_box = layout.bounds().shrink(self.padding);
-        state.flag = caret_at.map(|_| self.flag(renderer, text_box, state.flag.as_ref()));
+        state.flag = caret_at
+            .map(|at| self.flag(renderer, text_box, at.x - text_box.x, state.flag.as_ref()));
         let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, now, shell);
@@ -953,11 +968,14 @@ where
             && self.content.selection().is_none()
         {
             // In a line of both directions under `caret.direction_mark`
-            // `QtFlag`, where Qt stands it, flagged (K808).
-            let flag = self.flag(renderer, text_box, state.flag.as_ref()).flag;
+            // `QtFlag`, where Qt stands it, flagged (K808), on the visual
+            // line the text before it ends on (K1031).
+            let iced_x = at.x - text_box.x;
+            let flag = (self.flag(renderer, text_box, iced_x, state.flag.as_ref())).flag;
             let at = match flag {
-                Some((x, _)) => Rectangle {
-                    x: (text_box.x + x).floor(),
+                Some(flag) => Rectangle {
+                    x: (text_box.x + flag.x).floor(),
+                    y: at.y + flag.below,
                     ..at
                 },
                 None => at,
@@ -976,12 +994,12 @@ where
                 );
                 // At the stem's own top, cut to the text box as the stem
                 // is, where its line is partly scrolled out.
-                if let Some((_, left)) = flag {
+                if let Some(flag) = flag {
                     renderer.with_layer(text_box, |renderer| {
                         draw_flag(
                             renderer,
                             stem,
-                            left,
+                            flag.left,
                             self.look.caret,
                             crate::scale::current(),
                         );
