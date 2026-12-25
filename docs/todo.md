@@ -2581,10 +2581,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
       so `window.window_icon_rule` is not drawn there. Crate: egui; size M; checked: the work folder's
       `prep/datums-decision.md` §14.4 and §14.7, K950, K951; test: as gpui's; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K950) The iced connector draws the window's tools area (core round 68): as the gpui entry
-      `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
-      M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
       `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
       `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback

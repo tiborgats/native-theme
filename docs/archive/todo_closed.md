@@ -7932,3 +7932,14 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `[error 0.8.3] (KDE K950)`. Tests `the_qt_main_window_s_foot_row_stands_as_k950_read`,
       `kde_breeze_states_the_tools_area_and_no_bar_line`, `only_kde_breeze_states_a_tools_area`,
       `a_window_border_size_hides_the_tools_area`.
+- [x] [error 0.8.3] (KDE K950) The iced connector draws the window's tools area (core round 68): as the gpui entry
+      `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
+      M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 50, after core round 68):* `widgets::MainWindow` lays the menu bar and the
+      top tool bars over the content and, under `QtMainWindow`, fills the rows 0 to `foot_row`'s F with
+      `window.tools_area`'s fill before the bars and draws its stroke's bottom side on row F after them and before the
+      content (above scale 1 on rule R's device rows, `table`'s `rule_r`); under `None` the column alone. The
+      showcase's shell is one: its menu bar and tool bar over its body and status bar. Test
+      `the_tools_area_stands_where_k950_reads_it` (scale 1: the line on rows 30, 41, 71 and 0, the block above it,
+      none below; at 2 under the menu bar alone rows 59 and 60 the line and 61 the block; adwaita draws nothing).

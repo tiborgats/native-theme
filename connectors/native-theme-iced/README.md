@@ -740,6 +740,17 @@ let controls: Column<'_, Message> = column![
   press, where iced's give up the focus. Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
+- `widgets::MainWindow` — a window's menu bar and top tool bars over its
+  content (`MainWindow::new(r, content).menu_bar(..).tool_bar(..)`). Where
+  the theme states `window.tools_area_placement` `QtMainWindow`
+  (kde-breeze), it draws the window's tools area as Qt's `QMainWindow` under
+  Breeze paints it (K950, K951): `window.tools_area`'s fill over the rows 0
+  to F under the bars and its bottom line on row F over them, F the lowest
+  tool bar's last row, or the row under the menu bar alone (which an opaque
+  content covers), or row 0 with neither; above scale 1 on rule R's device
+  rows (at 2, under a menu bar 30 high, rows 59 and 60). kde-breeze's tool
+  bar and menu bar draw no line of their own, so a tool bar outside the
+  window's top shows none. Elsewhere it is a column of its parts.
 - `widgets::TextLine` — one line of text in a text style of the theme: the
   label of a button, a tab, a segment, a row or a table's header, in the
   text colour round it unless `color` sets one, ending in "…" where it lacks

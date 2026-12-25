@@ -100,7 +100,7 @@ const MIRRORED_ONE_RIGHT: f32 = 1.0;
 /// and left of its place; at 2 the line on column x covers device [2x − 1,
 /// 2x + 1) (K163 left to right, K454 right to left). Read with lines a
 /// logical pixel wide.
-fn rule_r(from: f32, to: f32, scale: f32) -> (f64, f64) {
+pub(super) fn rule_r(from: f32, to: f32, scale: f32) -> (f64, f64) {
     let s = device_scale(scale);
     let first = |at: f32| (s * (f64::from(at) - 0.5) - 0.5).floor() + 1.0;
     (first(from), first(to))
@@ -118,7 +118,7 @@ fn cut_to(pixels: (f64, f64), at: f32, length: f32, scale: f32) -> (f64, f64) {
 
 /// `pixels`, device pixels from the first to the end, as a logical place
 /// and length at `scale`; `None` where they hold no pixel.
-fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
+pub(super) fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
     let s = device_scale(scale);
     let (first, end) = pixels;
     (end > first).then(|| ((first / s) as f32, ((end - first) / s) as f32))

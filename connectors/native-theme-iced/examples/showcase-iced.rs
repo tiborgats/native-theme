@@ -3742,39 +3742,28 @@ fn update_inner(state: &mut State, message: Message) {
 // ---------------------------------------------------------------------------
 
 fn view(state: &State) -> Element<'_, Message> {
-    let content = content_panel(state);
-    let content = tagged("chrome.content", content);
-    let body: Element<'_, Message> = if state.side_panel_visible {
-        let body = row![
-            tagged(
-                "chrome.side_panel",
-                container(probe(probes::SIDE_PANEL, Fill, side_panel(state)))
-                    .width(Length::Fixed(state.side_panel_width))
-                    .height(Fill)
-            ),
-            splitter(state),
-            content,
-        ]
-        .height(Fill);
-        // While the splitter is dragged, the pointer anywhere over the body
-        // moves it, and letting go, or leaving the body, ends the drag.
-        let area = mouse_area(body);
-        if state.splitter_dragging {
-            area.on_move(Message::SplitterDragged)
-                .on_release(Message::SplitterReleased)
-                .on_exit(Message::SplitterReleased)
-                .interaction(iced::mouse::Interaction::ResizingHorizontally)
-                .into()
-        } else {
-            area.into()
+    // The bars over the rest, with the window's tools area under them where
+    // the theme states one (`window.tools_area_placement`).
+    let r = state.shown();
+    let rest = || column![container(body(state)).height(Fill), status_bar(state)];
+    let window: Element<'_, Message> = match native_theme_iced::widgets::MainWindow::new(r, rest())
+    {
+        Ok(bars) => {
+            let bars = bars.tool_bar(toolbar(state));
+            if menus_in_window() {
+                bars.menu_bar(menu_bar(state)).into()
+            } else {
+                bars.into()
+            }
         }
-    } else {
-        content.into()
+        Err(unmapped) => column![
+            text(format!("The tools area is not drawn: {unmapped}")).body(r),
+            menus_in_window().then(|| menu_bar(state)),
+            toolbar(state),
+            rest(),
+        ]
+        .into(),
     };
-
-    let window = column![menus_in_window().then(|| menu_bar(state)), toolbar(state)]
-        .push(container(body).height(Fill))
-        .push(status_bar(state));
     // The window's fill, `window.frame(normal).fill`, under everything.
     let window = tagged(
         "chrome.window",
@@ -3814,6 +3803,40 @@ fn view(state: &State) -> Element<'_, Message> {
         state.shown().layout.raster_rule,
         page,
     )
+}
+
+/// The window's body under its bars: the side panel, where shown, and its
+/// splitter beside the content panel.
+fn body(state: &State) -> Element<'_, Message> {
+    let content = content_panel(state);
+    let content = tagged("chrome.content", content);
+    if state.side_panel_visible {
+        let body = row![
+            tagged(
+                "chrome.side_panel",
+                container(probe(probes::SIDE_PANEL, Fill, side_panel(state)))
+                    .width(Length::Fixed(state.side_panel_width))
+                    .height(Fill)
+            ),
+            splitter(state),
+            content,
+        ]
+        .height(Fill);
+        // While the splitter is dragged, the pointer anywhere over the body
+        // moves it, and letting go, or leaving the body, ends the drag.
+        let area = mouse_area(body);
+        if state.splitter_dragging {
+            area.on_move(Message::SplitterDragged)
+                .on_release(Message::SplitterReleased)
+                .on_exit(Message::SplitterReleased)
+                .interaction(iced::mouse::Interaction::ResizingHorizontally)
+                .into()
+        } else {
+            area.into()
+        }
+    } else {
+        content.into()
+    }
 }
 
 /// The content panel (showcase-layout S3): the page tab row at its top, under it the
@@ -44928,8 +44951,9 @@ mod tests {
     /// at the home `native_theme_iced::part_focus` picks: the global ring's
     /// `focus_ring`, but macos-tahoe's, whose text field states its own,
     /// `input.field(FOCUSED).focus` (measured: os-probe runs 45231684209 and
-    /// 45252258079, `native-theme/src/presets/macos.rs`); kde-breeze's
-    /// focused field states none (kde-more.md K162), so no ring is drawn.
+    /// 45252258079, `native-theme/src/presets/macos.rs`), and kde-breeze's,
+    /// whose field states its own too, 2 wide from 1 inside its edge, so
+    /// not a band (core round 67).
     /// The other branches, read directly ([`focus_ring_route`]) on
     /// kde-breeze patched: the field's own ring, named at
     /// `input.field(FOCUSED).focus`; a field that states none; on windows-11
@@ -44953,6 +44977,7 @@ mod tests {
             ("adwaita", true, "focus_ring."),
             ("macos-tahoe", false, "input.field(FOCUSED).focus."),
             ("windows-11", false, "focus_ring."),
+            ("kde-breeze", false, "input.field(FOCUSED).focus."),
         ] {
             let state = loaded(preset, false);
             for home in homes {
@@ -44967,18 +44992,6 @@ mod tests {
             let width = iced_route(&state, element, "focus_ring.stroke.width");
             if width.contains("a band over the field") != band {
                 return Err(format!("{preset}: the ring inset {band}: {width}"));
-            }
-        }
-        // kde-breeze's focused field states no ring: Breeze draws the focus
-        // in the frame's colour (kde-more.md K162).
-        let state = loaded("kde-breeze", false);
-        for home in homes {
-            let route = iced_route(&state, element, home);
-            if route
-                != "not drawn: input.field(FOCUSED).focus states that the field has no focus \
-                    indicator"
-            {
-                return Err(format!("kde-breeze {home}: {route}"));
             }
         }
         let preset = Preset::from_name("kde-breeze").ok_or("kde-breeze is no 0.8.0 preset")?;

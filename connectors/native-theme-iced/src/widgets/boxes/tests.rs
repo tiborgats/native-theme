@@ -64,11 +64,12 @@ fn a_bar_draws_the_frame_the_theme_states() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze states one line on each bar's edge, and the bar draws it as
-/// stated: the tool bar's lowest row and the status bar's first, whole from
-/// side to side, none at the sides or the opposite edge, and the content
-/// beside it, so its tool bar of 34 px buttons is 46 high (B21) and its
-/// status bar one pixel higher than its padding and content (B19).
+/// The bars draw their edge's line as stated: kde-breeze's status bar its
+/// first row, whole from side to side, none at the sides or the opposite
+/// edge, and the content beside it, one pixel higher than its padding and
+/// content (B19); its tool bar none, the window's tools area drawing that
+/// line (core round 68, K950), so its tool bar of 34 px buttons is 46 high,
+/// padded 6 all round (B21).
 #[test]
 fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
     let content = || -> El<'static> {
@@ -92,8 +93,12 @@ fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
                 let size = Layout::new(&window.node).bounds().size();
                 let (right, last) = (size.width as u32 - 1, size.height as u32 - 1);
                 if preset == Preset::KdeBreeze {
-                    let high = if below { 45 } else { 1 + 3 + 34 + 2 - 1 };
-                    assert_eq!((last, width), (high, 1.0), "below: {below}");
+                    let (high, line) = if below {
+                        (6 + 34 + 6 - 1, 0.0)
+                    } else {
+                        (1 + 3 + 34 + 2 - 1, 1.0)
+                    };
+                    assert_eq!((last, width), (high, line), "below: {below}");
                 }
                 let shot = window.shot(1.0);
                 let pixel = |x, y| window.pixel(&shot, 1.0, x, y);

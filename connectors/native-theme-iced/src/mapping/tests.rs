@@ -1281,9 +1281,10 @@ fn the_dialog_helpers_return_their_leaves() -> TestResult {
 }
 
 /// The toolbar helpers return the stated values: windows-11's outer
-/// height and gap as stated and its rule 0 wide, kde-breeze's rule 1 wide,
-/// macos-tahoe's, whose bar states no line, 0 wide as iced's border, and
-/// `None` for the height adwaita does not state.
+/// height and gap as stated and its rule 0 wide, kde-breeze's 0 wide, its
+/// bar stating no line (the window's tools area draws it, core round 68,
+/// K950), macos-tahoe's, whose bar states none, 0 wide as iced's border,
+/// and `None` for the height adwaita does not state.
 #[test]
 fn the_toolbar_helpers_return_their_leaves() -> TestResult {
     let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
@@ -1291,7 +1292,9 @@ fn the_toolbar_helpers_return_their_leaves() -> TestResult {
     assert_eq!(super::toolbar_item_gap(&r), Some(0.0));
     assert_eq!(super::toolbar_border_line_width(&r)?, 0.0);
     let breeze = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    assert_eq!(super::toolbar_border_line_width(&breeze)?, 1.0);
+    let bar = breeze.toolbar.bar(native_theme::WidgetState::NONE);
+    assert!(bar.stated.contains(native_theme::PartStated::STROKE));
+    assert_eq!(super::toolbar_border_line_width(&breeze)?, 0.0);
     let tahoe = Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     let bar = tahoe.toolbar.bar(native_theme::WidgetState::NONE);
     assert!(!bar.stated.contains(native_theme::PartStated::STROKE));

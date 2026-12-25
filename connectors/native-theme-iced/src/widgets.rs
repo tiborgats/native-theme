@@ -29,6 +29,7 @@ mod frames;
 mod gray;
 mod group_box;
 mod list;
+mod main_window;
 mod mark;
 mod marked;
 #[cfg(test)]
@@ -98,6 +99,7 @@ pub use group_box::{group_box, group_box_mnemonic};
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
+pub use main_window::MainWindow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
