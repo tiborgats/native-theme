@@ -2495,6 +2495,10 @@ pub(crate) fn frame_source(
             Facing::Top,
             notes,
         ),
+        bar_lines: [
+            bar_frame_draws(&r.toolbar.bar(S::NONE), Facing::Bottom),
+            bar_frame_draws(&r.status_bar.bar, Facing::Top),
+        ],
         shadow_color: rgba(r.colors.shadow),
         window_margin: r.layout.window_margin,
     }

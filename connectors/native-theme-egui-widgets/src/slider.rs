@@ -233,6 +233,11 @@ impl Ticks {
 /// the knob under the pointer and drags it, a right press changes nothing. Not drawn: the rail's
 /// repeat while a press on it is held, whose times K920 did not measure on an idle machine and
 /// egui has none of; a wheel's points or pages (a touchpad's), which K919 did not measure.
+/// A range given high to low (`100.0..=0.0`) is laid from its start, as egui lays it, while the
+/// keys and the wheel raise and lower the number itself: Right raises it and so moves such a
+/// slider's knob back towards the range's start; a press on the rail still steps towards the
+/// pointer. Qt has no such range (a
+/// `QSlider`'s minimum lies below its maximum), so no measurement reaches it.
 ///
 /// Elsewhere interaction is egui's on a linear range: a drag sets the value from the pointer;
 /// while focused, the arrow keys along the rail move the knob one point per press and do not
@@ -1069,8 +1074,13 @@ fn qt_keys(
 /// `value` after this pass's wheel over a `QSlider` (K919), focused or not, giving no focus: a
 /// notch up raises the value, one sideways (egui's content moved right) lowers it, each
 /// [`WHEEL_SINGLE_STEPS`] single steps, with Ctrl or Shift one page step; the parts of a notch
-/// add up, the value moving by the whole steps of the sum. Only a wheel's lines are taken (the
-/// class doc); the wheel moving the slider scrolls nothing under it.
+/// add up in single steps (K919: with Ctrl half a notch is 5 and an eighth 1 of the 10 a page
+/// step holds), the value moving by the whole single steps of the sum (a page step that is no
+/// whole number of single steps, which K919 did not measure, moves by those it holds); whether a
+/// part left over is kept across Ctrl's press or release is not measured, and it is kept. Only a
+/// wheel's finite lines are taken (the class doc); the wheel moving the slider scrolls nothing
+/// under it, neither in the pass of its notch nor in the passes egui spreads the notch's scroll
+/// over (`egui/src/input_state/wheel_state.rs`) while that scroll lasts.
 fn qt_wheel(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -1078,6 +1088,15 @@ fn qt_wheel(
     value: f64,
     steps: QtSteps,
 ) -> f64 {
+    let taken = response.id.with("qt-wheel-taken");
+    if ui.data(|d| d.get_temp::<bool>(taken)).unwrap_or_default() {
+        if ui.input(|i| i.is_scrolling()) {
+            ui.ctx()
+                .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+        } else {
+            ui.data_mut(|d| d.remove::<bool>(taken));
+        }
+    }
     if !response.hovered() {
         return value;
     }
@@ -1091,11 +1110,12 @@ fn qt_wheel(
                     modifiers,
                     ..
                 } => Some((
-                    f64::from(delta.y - delta.x),
+                    f64::from(delta.y) - f64::from(delta.x),
                     modifiers.ctrl || modifiers.shift,
                 )),
                 _ => None,
             })
+            .filter(|(notch, _)| notch.is_finite())
             .collect()
     });
     if notches.is_empty() {
@@ -1105,17 +1125,24 @@ fn qt_wheel(
     let mut sum = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or_default();
     let mut value = value;
     for (notch, paged) in notches {
-        let (per_notch, step) = if paged {
-            (1.0, steps.page)
+        let per_notch = if paged {
+            steps.page / steps.single
         } else {
-            (WHEEL_SINGLE_STEPS, steps.single)
+            WHEEL_SINGLE_STEPS
         };
         sum += notch * per_notch;
+        if !sum.is_finite() {
+            sum = 0.0;
+            continue;
+        }
         let whole = sum.trunc();
         sum -= whole;
-        value = clamp_to(value + whole * step, &track.range);
+        value = clamp_to(value + whole * steps.single, &track.range);
     }
-    ui.data_mut(|d| d.insert_temp(id, sum));
+    ui.data_mut(|d| {
+        d.insert_temp(id, sum);
+        d.insert_temp(taken, true);
+    });
     ui.ctx()
         .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
     value
@@ -1427,7 +1454,16 @@ fn slider_ui(
                 fraction(v, range) <= reached
             });
         }
-        let on_knob = response.dragged()
+        // under `QSlider` the knob is pressed only while a press holds it (K920, K921), not
+        // while the rail or a right press holds the slider, which egui counts as a drag
+        let pressed = match p.qt {
+            Some(_) => matches!(
+                ui.data(|d| d.get_temp::<Held>(response.id.with("qt-held"))),
+                Some(Held::Knob(_))
+            ),
+            None => response.dragged(),
+        };
+        let on_knob = pressed
             || response
                 .hover_pos()
                 .is_some_and(|p| p.distance(centre) <= knob_radius);
@@ -1440,7 +1476,7 @@ fn slider_ui(
             lit: response.hovered(),
             on_knob,
             focused: response.has_focus(),
-            pressed: response.dragged(),
+            pressed,
         };
         paint_handle(ui, p, &knob);
     }

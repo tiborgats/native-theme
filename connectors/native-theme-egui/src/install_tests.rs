@@ -7649,6 +7649,25 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
         });
         assert_eq!(plain_shown, Some(true), "{}", atlas.is_some());
     }
+    // the status bar: a line all round, which its frame draws, shows no separator line;
+    // kde-breeze's line above it alone is the panel's separator, which shows
+    let status = Surface::Panel(crate::PanelSide::Bottom);
+    let framed = patched(
+        Preset::Adwaita,
+        "[widgets.status_bar]\nbar = { stroke = { width = 1.0, color = \"#ff00ff\" } }\n",
+    )?;
+    for (atlas, want) in [
+        (theme_atlas(&framed)?, false),
+        (preset_atlas(Preset::KdeBreeze)?, true),
+    ] {
+        let ctx = bare_context();
+        atlas.install(&ctx);
+        let mut status_shown = None;
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            status_shown = Some(ui.native_separator_line(status));
+        });
+        assert_eq!(status_shown, Some(want), "the status bar's separator line");
+    }
     Ok(())
 }
 

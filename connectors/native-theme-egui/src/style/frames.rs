@@ -100,6 +100,9 @@ pub(crate) struct FrameSource {
     pub sidebar: SurfaceSource,
     pub toolbar: SurfaceSource,
     pub status_bar: SurfaceSource,
+    /// Whether the toolbar's and the status bar's frames draw their bar's stated stroke
+    /// themselves (`mapping::build::bar_frame_draws`), in that order.
+    pub bar_lines: [bool; 2],
     /// The colour of a popup surface's shadow.
     pub shadow_color: Rgba,
     /// The central panel's inner margin on all four sides.
@@ -225,15 +228,15 @@ pub(crate) fn lines_drawn(surface: Surface, src: &FrameSource) -> bool {
 
 /// Whether `surface`'s frame draws a bar's stated stroke itself, its outline or its sided lines
 /// (`mapping::build::bar_surface`): the toolbar's and the status bar's where the theme states a
-/// stroke the panel's separator line does not draw; a panel on that surface then shows no
-/// separator line (`NativeThemeUiExt::native_separator_line`).
+/// stroke the panel's separator line does not draw ([`FrameSource::bar_lines`]); a panel on
+/// that surface then shows no separator line (`NativeThemeUiExt::native_separator_line`).
 pub(crate) fn draws_bar_line(surface: Surface, src: &FrameSource) -> bool {
-    let bar = match surface {
-        Surface::Panel(PanelSide::Top) => &src.toolbar,
-        Surface::Panel(PanelSide::Bottom) => &src.status_bar,
-        _ => return false,
-    };
-    bar.stroke.is_some() || bar.lines.is_some()
+    let [toolbar, status_bar] = src.bar_lines;
+    match surface {
+        Surface::Panel(PanelSide::Top) => toolbar,
+        Surface::Panel(PanelSide::Bottom) => status_bar,
+        _ => false,
+    }
 }
 
 /// A box in the page, `Card` or `GroupBox`, through `Frame::show` (`frame.rs:404`) over

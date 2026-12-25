@@ -40,6 +40,17 @@ impl Rig {
         self
     }
 
+    /// What a pass with `input` paints.
+    fn shapes(&mut self, input: egui::RawInput) -> Vec<egui::epaint::ClippedShape> {
+        let build = self.build;
+        let value = &mut self.value;
+        response(&self.ctx, input, |ui| {
+            ui.add(build(Slider::new(value, 0.0..=100.0)))
+        })
+        .0
+        .shapes
+    }
+
     fn key(&mut self, key: egui::Key) -> f64 {
         self.run(pressed(key));
         self.value
@@ -122,6 +133,160 @@ fn under_qslider_a_wheel_notch_is_three_single_steps() {
         46.0
     );
     assert_eq!(rig.wheel(egui::vec2(1.0, 0.0), none), 43.0);
+}
+
+/// K919: with Ctrl or Shift the parts of a notch add up in single steps, as without: half a
+/// notch 5 of a page step's 10, an eighth 1, the eighths adding up; Shift as Ctrl.
+#[test]
+fn under_qslider_a_part_of_a_paged_notch_moves_its_single_steps() {
+    let ctrl = egui::Modifiers::CTRL;
+    let mut rig = Rig::new(breeze(), plain);
+    assert_eq!(rig.wheel(egui::vec2(0.0, 0.5), ctrl), 55.0);
+    assert_eq!(rig.wheel(egui::vec2(0.0, 0.125), ctrl), 56.0);
+    assert_eq!(rig.wheel(egui::vec2(0.0, 0.125), ctrl), 57.0, "1.25 + 1.25");
+    assert_eq!(
+        rig.wheel(egui::vec2(0.0, 0.5), egui::Modifiers::SHIFT),
+        62.0
+    );
+}
+
+/// The notch that moves the slider scrolls nothing under it: egui spreads a notch's scroll over
+/// the passes after its event (`egui/src/input_state/wheel_state.rs`), and an enclosing
+/// `ScrollArea` stays where it was in each of them; under none (adwaita) the area scrolls.
+#[test]
+fn under_qslider_the_wheel_scrolls_no_area_around_the_slider() {
+    for (preset, moved) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let ctx = installed(&NtTheme::preset(preset));
+        let mut value = 50.0;
+        let mut frame = |events: Vec<egui::Event>, time: f64| {
+            let input = egui::RawInput {
+                events,
+                time: Some(time),
+                focused: true,
+                ..Default::default()
+            };
+            let mut seen = (0.0_f32, egui::Rect::NOTHING);
+            let _ = pass(&ctx, input, |ui| {
+                let out = egui::ScrollArea::vertical()
+                    .max_height(60.0)
+                    .show(ui, |ui| {
+                        let r = ui.add(Slider::new(&mut value, 0.0..=100.0));
+                        ui.add_space(400.0);
+                        r
+                    });
+                seen = (out.state.clamped_offset().y, out.inner.rect);
+            });
+            seen
+        };
+        let at = frame(Vec::new(), 0.0).1.center();
+        frame(
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta: egui::vec2(0.0, -1.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            0.016,
+        );
+        let mut most = 0.0_f32;
+        for n in 2..60 {
+            most = most.max(frame(Vec::new(), 0.016 * f64::from(n)).0);
+        }
+        assert_eq!(most > 0.0, moved, "{preset:?}: the area scrolled {most}");
+        if !moved {
+            assert_eq!(value, 47.0, "the notch down took three single steps");
+        }
+    }
+}
+
+/// K920: a right press moves nothing; a left press on the rail below the value moves one page
+/// step down; a knob dragged and released stays where it was let go, and the pointer moving on
+/// after the release moves it no more.
+#[test]
+fn under_qslider_a_right_press_moves_nothing_and_a_release_ends_the_drag() {
+    use egui::PointerButton as B;
+    let press = |at: egui::Pos2, button: B, down: bool| egui::RawInput {
+        events: vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed: down,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    let moved = |at: egui::Pos2| egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        focused: true,
+        ..Default::default()
+    };
+    let mut rig = Rig::new(breeze(), plain);
+    let rect = rig.run(idle()).rect;
+    let near_start = egui::pos2(rect.left() + 2.0, rect.center().y);
+    rig.run(press(near_start, B::Secondary, true));
+    rig.run(moved(near_start + egui::vec2(20.0, 0.0)));
+    rig.run(press(near_start, B::Secondary, false));
+    assert_eq!(rig.value, 50.0, "a right press moves nothing");
+    rig.run(press(near_start, B::Primary, true));
+    assert_eq!(rig.value, 40.0, "one page step down, towards the pointer");
+    rig.run(press(near_start, B::Primary, false));
+    let centre = Parts::of(&rig.run(idle()))
+        .and_then(|parts| parts.get("thumb"))
+        .expect("the slider's knob")
+        .center();
+    rig.run(press(centre, B::Primary, true));
+    rig.run(moved(centre + egui::vec2(15.0, 0.0)));
+    rig.run(press(centre + egui::vec2(15.0, 0.0), B::Primary, false));
+    let let_go = rig.value;
+    assert!(let_go > 40.0, "the drag moved the knob: {let_go}");
+    rig.run(moved(centre + egui::vec2(40.0, 0.0)));
+    rig.run(idle());
+    assert_eq!(rig.value, let_go, "the release ended the drag");
+}
+
+/// K920, K921: under `QSlider` the knob looks pressed only while a press holds it; a left press
+/// held on the rail draws the knob as it is drawn once released, one held on the knob as
+/// pressed.
+#[test]
+fn under_qslider_a_held_rail_leaves_the_knob_unpressed() {
+    use egui::PointerButton as B;
+    let button = |at: egui::Pos2, down: bool| egui::RawInput {
+        events: vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: B::Primary,
+                pressed: down,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    let mut rig = Rig::new(installed_still(&NtTheme::preset(Preset::KdeBreeze)), plain);
+    let rect = rig.run(idle()).rect;
+    let near_end = egui::pos2(rect.right() - 2.0, rect.center().y);
+    rig.run(button(near_end, true));
+    let held = rig.shapes(idle());
+    rig.run(button(near_end, false));
+    let released = rig.shapes(idle());
+    assert!(held == released, "a held rail presses no knob");
+    let centre = Parts::of(&rig.run(idle()))
+        .and_then(|parts| parts.get("thumb"))
+        .expect("the slider's knob")
+        .center();
+    rig.run(button(centre, true));
+    let held = rig.shapes(idle());
+    rig.run(button(centre, false));
+    let released = rig.shapes(idle());
+    assert!(held != released, "a held knob is drawn pressed");
 }
 
 /// K920: a left press on the rail moves one page step towards the pointer and gives the focus;

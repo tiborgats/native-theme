@@ -100,8 +100,13 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   fill it has none, and the text of another month's day.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks.
-/// - *Keys* with the focus in the days: Up, Down a week; Left, Right, Minus, Plus a day, from
-///   right to left too; N today; Enter takes the day. Escape closes the calendar.
+/// - *Keys* with the focus in the days, where the theme states `calendar.interaction`
+///   `KDatePicker` (kde-more.md K235, K925): Up, Down a week; Left, Right, Minus, Plus a day,
+///   from right to left too; N today; Enter takes the day; each with any modifier. The days then
+///   take the focus at the open and after a step (K330), and the month's menu opens over its
+///   button with the current month focused (K927, K945). Under no such rule no key moves the
+///   day, no focus is moved and the menu opens at egui's place, as egui_extras' picker. Escape
+///   closes the calendar.
 ///
 /// The calendar moves about on a day of its own: the date changes at a click on a day, at Enter
 /// in the days or at Enter after a typed date that reads, and the calendar closes; the response
@@ -266,7 +271,7 @@ struct State {
     /// The calendar's day; `None` while it is closed.
     shown: Option<Date>,
     month_open: bool,
-    /// How far the month's row lay below the top of its menu.
+    /// How far the month's row's centre lay below the top of its menu.
     month_drop: f32,
     /// The year field's text while it is open.
     year: Option<String>,
@@ -717,15 +722,13 @@ impl Parts<'_, '_> {
         if !state.month_open {
             return (None, height);
         }
-        // the current month over the button, as KDE's month menu is taken to open (not
-        // measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source
-        // citations)
-        let (x, align) = if self.look.rtl() {
-            (button.rect.right(), egui::RectAlign::BOTTOM_END)
-        } else {
-            (button.rect.left(), egui::RectAlign::BOTTOM_START)
-        };
-        let at = egui::pos2(x, button.rect.top() - state.month_drop);
+        // KDE's month menu (K927, K945): its left edge at the button's, from right to left too,
+        // the current month's row centred down the button (its top 4 below the button's top, a
+        // row 29 high on a button 37 high)
+        let at = egui::pos2(
+            button.rect.left(),
+            button.rect.center().y - state.month_drop,
+        );
         // on the screen, as egui takes a position to lay a popup at: the calendar's layer may be
         // moved (K558)
         let at = ui
@@ -740,7 +743,7 @@ impl Parts<'_, '_> {
             .layout(egui::Layout::top_down_justified(egui::Align::Min));
         // over the button under `KDatePicker` (K927, K945); else egui's own place under it
         let popup = if self.kdate_picker() {
-            popup.at_position(at).align(align)
+            popup.at_position(at).align(egui::RectAlign::BOTTOM_START)
         } else {
             popup
         };
@@ -754,7 +757,7 @@ impl Parts<'_, '_> {
             for (at, name) in picker.months.iter().enumerate() {
                 let row = ui.add(menu::Item::new(name.as_str()));
                 if Some(at) == current {
-                    drop = Some(row.rect.top());
+                    drop = Some(row.rect.center().y);
                     if fresh && self.kdate_picker() {
                         row.request_focus();
                     }

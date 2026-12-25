@@ -259,7 +259,8 @@ fn the_keys_move_the_chosen_day() -> TestResult {
     Ok(())
 }
 
-/// K925: under `KDatePicker` (kde-breeze) Plus, Minus and N act with Ctrl or Shift as without;
+/// K925: under `KDatePicker` (kde-breeze) Plus, Minus, N and the arrows act with Ctrl, Shift or
+/// Alt as without;
 /// under no `calendar.interaction` (adwaita) the picker is egui_extras': no key moves the day and
 /// the days take no focus at the open, and Escape closes it.
 #[test]
@@ -287,6 +288,14 @@ fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
         Some("2026-12-15"),
         "Shift+Minus"
     );
+    picker.frame(with(Key::ArrowRight, egui::Modifiers::CTRL), |picker| {
+        picker
+    });
+    picker.rest(|picker| picker);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-16"), "Ctrl+Right");
+    picker.frame(with(Key::ArrowUp, egui::Modifiers::ALT), |picker| picker);
+    picker.rest(|picker| picker);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-09"), "Alt+Up");
     let adwaita = NtTheme::preset(Preset::Adwaita);
     let mut picker = Picker::open(&adwaita, egui::Theme::Light, TODAY);
     assert!(picker.is_open());
@@ -302,6 +311,136 @@ fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
     picker.press(Key::Escape);
     assert!(!picker.is_open());
     assert_eq!(picker.date, TODAY);
+    Ok(())
+}
+
+/// The node of this pass labelled `name` whose role is not `not`, its id and place, and the
+/// node the focus is on.
+fn node_and_focus(
+    picker: &Picker,
+    name: &str,
+    not: egui::accesskit::Role,
+) -> Result<
+    (
+        (egui::accesskit::NodeId, egui::Rect),
+        egui::accesskit::NodeId,
+    ),
+    String,
+> {
+    let update = picker
+        .out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .ok_or("no AccessKit tree")?;
+    let found = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.label() == Some(name) && node.role() != not)
+        .find_map(|(id, node)| {
+            let b = node.bounds()?;
+            let rect = egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
+            Some((*id, rect))
+        })
+        .ok_or_else(|| format!("no {name:?}"))?;
+    Ok((found, update.focus))
+}
+
+/// K927, K945: under `KDatePicker` (kde-breeze) the month's menu opens with its left edge at the
+/// button's, from right to left too, the current month's row centred down the button and
+/// focused; under no `calendar.interaction` (adwaita) it opens at egui's place below the button,
+/// no row focused, as egui_extras' picker.
+#[test]
+fn the_month_menu_stands_over_its_button_only_under_kdes_rule() -> TestResult {
+    use egui::accesskit::Role as AkRole;
+    for (theme, rtl, kde) in [
+        (breeze(), false, true),
+        (breeze(), true, true),
+        (NtTheme::preset(Preset::Adwaita), false, false),
+    ] {
+        let atlas = atlas_of(&theme, |c| {
+            if rtl {
+                c.with_direction(Direction::Rtl)
+            } else {
+                c
+            }
+        });
+        let ctx = installed_atlas(&atlas);
+        // January: its row first, so the menu over the button lies on the screen
+        let mut picker = Picker::of(ctx, date(2027, 1, 15), |picker| picker);
+        let button = picker.named("January")?;
+        picker.click_named("January")?;
+        let ((row_id, row), focus) = node_and_focus(&picker, "January", AkRole::Button)?;
+        let at = format!("kde {kde}, rtl {rtl}: the row {row:?}, the button {button:?}");
+        if kde {
+            // the menu's panel: the filled box round the row, taller than a few rows
+            let panel = flat(&picker.out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Rect(shape)
+                        if shape.fill.a() > 0
+                            && shape.rect.contains_rect(row)
+                            && shape.rect.height() > 4.0 * row.height() =>
+                    {
+                        Some(shape.rect)
+                    }
+                    _ => None,
+                })
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .ok_or_else(|| format!("{at}: no menu panel"))?;
+            assert!(
+                (panel.left() - button.left()).abs() <= 1.0,
+                "{at}: the panel {panel:?}"
+            );
+            assert!((row.center().y - button.center().y).abs() <= 1.0, "{at}");
+            assert_eq!(focus, row_id, "{at}: the current month focused");
+        } else {
+            assert!(row.top() >= button.bottom(), "{at}: below the button");
+            assert_ne!(focus, row_id, "{at}: no row focused");
+        }
+    }
+    Ok(())
+}
+
+/// The arrows are the day table's under `KDatePicker` alone: with the focus on the days
+/// (reached by Tab) Down keeps it there under kde-breeze, where under adwaita egui moves the
+/// focus on, as it does from any widget.
+#[test]
+fn the_days_hold_the_arrows_only_under_kdes_rule() -> TestResult {
+    use egui::accesskit::Role as AkRole;
+    for (theme, kde) in [(breeze(), true), (NtTheme::preset(Preset::Adwaita), false)] {
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        let grid = |picker: &Picker| -> Result<_, String> {
+            let update = picker
+                .out
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .ok_or("no AccessKit tree")?;
+            let id = update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == AkRole::Grid)
+                .map(|(id, _)| *id)
+                .ok_or("no grid")?;
+            Ok((id, update.focus))
+        };
+        let mut tabs = 0;
+        while {
+            let (id, focus) = grid(&picker)?;
+            id != focus
+        } {
+            tabs += 1;
+            assert!(tabs < 40, "kde {kde}: Tab never reached the days");
+            picker.press(egui::Key::Tab);
+        }
+        picker.press(egui::Key::ArrowDown);
+        let (id, focus) = grid(&picker)?;
+        assert_eq!(id == focus, kde, "kde {kde}: the focus after Down");
+    }
     Ok(())
 }
 

@@ -854,10 +854,10 @@ pub(super) fn show(
 
 /// What the keys of this pass do to the grid `id` while it has the focus, where the theme states
 /// `calendar.interaction` `KDatePicker` ([`Month::keys`]): Up and Down a week, Left and Right a
-/// day, the same ways from right to left (kde-more.md K235); with Shift, Ctrl or Alt or without,
-/// Minus and Plus a day, N today, Enter and Return take the day (K925); Page Up, Page Down, Home
-/// and End nothing. The keys are used; a step to a date jiff does not hold is none. Under no
-/// such rule no key acts, as in egui_extras' picker.
+/// day, the same ways from right to left (kde-more.md K235); Minus and Plus a day, N today, Enter
+/// and Return take the day (K925); each with any modifier as without (K925); Page Up, Page
+/// Down, Home and End nothing. The keys are used; a step to a date jiff does not hold is none.
+/// Under no such rule no key acts, as in egui_extras' picker.
 fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
     if !month.keys || !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
         return None;
@@ -867,26 +867,12 @@ fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
     ui.input_mut(|i| {
         i.events.retain(|event| {
             let egui::Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
+                key, pressed: true, ..
             } = event
             else {
                 return true;
             };
-            let arrow = matches!(
-                key,
-                egui::Key::ArrowUp
-                    | egui::Key::ArrowDown
-                    | egui::Key::ArrowLeft
-                    | egui::Key::ArrowRight
-            );
-            // K925 read Minus, Plus, N and Return with a modifier as without; the arrows'
-            // modifiers are not measured, and keep egui's
-            if arrow && (modifiers.command || modifiers.ctrl || modifiers.alt) {
-                return true;
-            }
+            // K925 read every key here with any modifier as without, the arrows' too
             let to = match key {
                 egui::Key::ArrowUp => days_on(at, WEEK.saturating_neg()),
                 egui::Key::ArrowDown => days_on(at, WEEK),
