@@ -123,7 +123,18 @@ pub struct Typography {
 pub enum MnemonicLinePlacement {
     /// KDE's Qt (Qt 6.12.1, Breeze; `fonts::qt_mnemonic_line`, feature
     /// `text-width`), in the label font's `QFontMetricsF` figures, logical
-    /// px, a device pixel the scale `s` times smaller:
+    /// px, a device pixel the scale `s` times smaller.
+    ///
+    /// While the line shows, the label is drawn in the pieces
+    /// `fonts::qt_mnemonic_pieces` splits at its mark, each shaped alone, so
+    /// the kerning across the mark is lost and kept inside a piece; while it
+    /// is hidden, as one text, kerned (kde-more.md K637). The label's
+    /// laid-out width stays the unsplit text's: one laid from its start
+    /// keeps its start, right to left too, and a centred one is centred on
+    /// the width it is drawn in (K638, K707, K709 to K711; a label laid from
+    /// its end was not measured). A connector splits the label only
+    /// under this placement; under any other, or `None`, it draws the label
+    /// as the toolkit does, the line shown or not.
     ///
     /// * **The band**, `w` thick, its top `min(ceil(underlinePos), descent
     ///   − w)` below the unrounded baseline, `w` the font's `lineWidth`, or

@@ -27,7 +27,9 @@
 //!   `position`, `orientation`, `variant`, `shape`, `alternate`, each
 //!   `name=Value`; a message's and a badge's status kind as `kind` or
 //!   `variant`); the window's as `window.<frame|title_bar|title|tools_area>(<state>)`,
-//!   the state `normal`, `maximized`, `tiled` (every edge) or `fullscreen`; an
+//!   the state `normal`, `maximized`, `tiled` (every edge) or `fullscreen`, and
+//!   a caption button's at rest as `window.caption_button(<kind>)`, the kind
+//!   as [`CaptionButtonKind`] names it (`WindowIcon`); an
 //!   item of a list by its index (`min_size[1]`). A ruled part is compared as
 //!   its getter returns it for the query.
 //! - `value`: the serialised form's spelling. A colour is compared by its
@@ -78,7 +80,7 @@ use crate::required::RequiredValue;
 use crate::roles::StatusKind;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 use crate::widgets::ResolvedTheme;
-use crate::window::{EdgeFlags, WindowState};
+use crate::window::{CaptionButtonKind, EdgeFlags, WindowState};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -879,8 +881,19 @@ fn ruled(
 }
 
 /// The serialised style of the window's `getter` in `state`, and what it
-/// is.
+/// is; for `caption_button`, `state` names the button's kind, at rest.
 fn window(theme: &ResolvedTheme, getter: &str, state: &str) -> Result<(Json, Within), String> {
+    if getter == "caption_button" {
+        let kind = match state {
+            "Close" => CaptionButtonKind::Close,
+            "Minimize" => CaptionButtonKind::Minimize,
+            "Maximize" => CaptionButtonKind::Maximize,
+            "Restore" => CaptionButtonKind::Restore,
+            "WindowIcon" => CaptionButtonKind::WindowIcon,
+            other => return Err(format!("no caption button `{other}`")),
+        };
+        return style(theme.window.caption_button(kind, WidgetState::NONE));
+    }
     let state = match state {
         "normal" => WindowState::default(),
         "maximized" => WindowState {
@@ -1268,7 +1281,7 @@ fn the_value_findings_hold() -> TestResult {
 mod tests {
     use super::*;
 
-    use crate::query::{ButtonVariant, MotionPreference};
+    use crate::query::{ButtonVariant, Direction, MotionPreference};
 
     /// A list file in a folder of its own, removed when dropped.
     struct ListFile(PathBuf);
@@ -1523,6 +1536,48 @@ mod tests {
                     context(&[("window_active", toml::Value::Boolean(false))]),
                 ),
                 "match",
+            ),
+            (
+                with(
+                    entry(
+                        "a caption button, the title bar's own direction",
+                        "light",
+                        "window.caption_button(WindowIcon).margin.left",
+                        written(
+                            property(
+                                json(
+                                    breeze(
+                                        &ThemeContext::light()
+                                            .with_direction(Direction::Rtl)
+                                            .with_decoration_direction(Direction::Ltr),
+                                    )
+                                    .window
+                                    .caption_button(
+                                        CaptionButtonKind::WindowIcon,
+                                        WidgetState::NONE,
+                                    ),
+                                )?,
+                                "margin",
+                            )
+                            .and_then(|margin| margin.get("left").cloned()),
+                        )?,
+                    ),
+                    "context",
+                    context(&[
+                        ("direction", text("rtl")),
+                        ("decoration_direction", text("ltr")),
+                    ]),
+                ),
+                "match",
+            ),
+            (
+                entry(
+                    "no caption button",
+                    "light",
+                    "window.caption_button(Help).margin.left",
+                    text("unstated"),
+                ),
+                "unresolved",
             ),
             (
                 with(

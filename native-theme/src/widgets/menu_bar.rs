@@ -74,7 +74,10 @@ impl MenuBarWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The strip's style for `query`.
+    /// The strip's style for `query`. A fill stated as none: the strip
+    /// paints nothing and its ground shows (under
+    /// [`ToolsAreaPlacement::QtMainWindow`](crate::ToolsAreaPlacement::QtMainWindow),
+    /// the window's tools area).
     #[must_use]
     pub fn bar(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.bar.eval(&query.into())

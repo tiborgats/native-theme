@@ -2491,7 +2491,15 @@ fn an_inactive_window_s_tool_bar_follows_the_effected_inactive_group() -> TestRe
             .with_system_overrides(overrides)
             .resolve(&ctx);
         let bar = &theme.toolbar;
-        let Paint::Solid(ground) = bar.bar(WidgetState::NONE).fill else {
+        if bar.bar(WidgetState::NONE).fill != Paint::None {
+            return Err("the bar paints a fill of its own".into());
+        }
+        // the tool bar paints no fill: its ground is the window's tools area (kde-more.md K950)
+        let Paint::Solid(ground) = theme
+            .window
+            .tools_area(crate::window::WindowState::default())
+            .fill
+        else {
             return Err("the bar's ground is not one colour".into());
         };
         let got = [

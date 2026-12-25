@@ -48,13 +48,18 @@ pub enum CaptionButtonKind {
     Restore,
     /// The window's icon (the application's), at the size and place of its
     /// caption rules; how it fits and which icon stands for none is
-    /// [`WindowChrome::window_icon_rule`]'s. What a press on it does is not
-    /// measured (probe Q42).
+    /// [`WindowChrome::window_icon_rule`]'s, and so is what a press on it
+    /// does.
     WindowIcon,
 }
 
 /// The title bar's buttons and the window's icon at its leading and
 /// trailing ends (GNOME's `button-layout`, KDE's `kwinrc`).
+///
+/// Leading, trailing and the order of each list are read in the title bar's
+/// direction, [`ThemeContext::title_bar_direction`](crate::ThemeContext::title_bar_direction):
+/// from right to left the leading end is the right one, and each list runs
+/// from right to left.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -152,11 +157,16 @@ pub enum ToolsAreaPlacement {
     ///   (K951, kde.md B17).
     /// * **A `QDialog`** draws the same line at row 0 (K950); kde-breeze's
     ///   dialog is Kirigami's, so this variant does not apply to the dialog.
+    /// * **Other bars.** A tool bar at the bottom or at a side: no block, no
+    ///   line at its edge, the window's fill under it, active and inactive;
+    ///   the line on row 0 across a left bar's top row (K971).
+    ///
+    /// Under kde-breeze the bars state no fill, so the block and the line show
+    /// through them.
     ///
     /// Not measured: fractional scales and scales below 1; the device rows
     /// at 2 with neither bar; two stacked top tool bars (B21's source reading
-    /// only); a bottom or left tool bar's own fill; a Kirigami
-    /// `ApplicationWindow`.
+    /// only); a Kirigami `ApplicationWindow`.
     QtMainWindow,
 }
 
@@ -164,18 +174,19 @@ impl ToolsAreaPlacement {
     /// The tools area's foot, row F, in logical pixels from the window's
     /// client top, from the menu bar's height and the summed height of the
     /// top tool bars, each `None` where the window has none (a hidden menu
-    /// bar is none): with top tool bars, `menu + tools − 1`, the lowest tool
-    /// bar's last row; with the menu bar alone, `menu`, the row under it;
-    /// with neither, `None`: no block, and the line on row 0 (kde-more.md
-    /// K950, K951).
+    /// bar is none, and so is a height of 0 or below, or not a number): with
+    /// top tool bars, `menu + tools − 1`, the lowest tool bar's last row;
+    /// with the menu bar alone, `menu`, the row under it; with neither,
+    /// `None`: no block, and the line on row 0 (kde-more.md K950, K951).
     #[must_use]
     pub fn foot_row(
         self,
         menu_bar_height: Option<f32>,
         top_tool_bars_height: Option<f32>,
     ) -> Option<f32> {
+        let present = |height: Option<f32>| height.filter(|height| *height > 0.0);
         match self {
-            Self::QtMainWindow => match (menu_bar_height, top_tool_bars_height) {
+            Self::QtMainWindow => match (present(menu_bar_height), present(top_tool_bars_height)) {
                 (Some(menu), Some(tools)) => Some(menu + tools - 1.0),
                 (None, Some(tools)) => Some(tools - 1.0),
                 (Some(menu), None) => Some(menu),
@@ -198,9 +209,17 @@ impl ToolsAreaPlacement {
 pub enum WindowIconRule {
     /// KWin's decoration (Breeze), at the box of
     /// [`caption_button`](WindowChrome::caption_button)`(WindowIcon, _)` (its
-    /// `min_size` = `max_size`) placed by its margin from the title bar's
-    /// leading top corner.
+    /// `min_size` = `max_size`) placed by its margin from the title bar's top
+    /// corner at its leading end, in
+    /// [`ThemeContext::title_bar_direction`](crate::ThemeContext::title_bar_direction).
     ///
+    /// * **Right to left** (kde-more.md K972): KWin's own locale mirrors the
+    ///   whole bar. The box is 6 from the right edge; close is at the left
+    ///   end, then maximise and minimise (the layout read right to left); the
+    ///   caption stays centred; the icon itself is not mirrored. The
+    ///   application's direction mirrors nothing, so a preset lays the chrome
+    ///   out in `title_bar_direction`, not in
+    ///   [`direction`](crate::ThemeContext::direction).
     /// * An icon at least as large as the box is drawn scaled to it, at
     ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).size`.
     ///   A smaller one is drawn at its own size, centred in the box, not
@@ -212,12 +231,21 @@ pub enum WindowIconRule {
     ///   desktop file's icon comes first is not measured). It is loaded only
     ///   under the freedesktop icon set; under another set, no icon (never
     ///   another set's).
+    /// * **A monochrome theme icon** (one ink colour, as Breeze's action icons
+    ///   such as `document-edit`) is drawn in
+    ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).color`
+    ///   in every scheme, the scheme's colours not taken (K970: #232629,
+    ///   light and dark, the light Breeze icon's own colour); a colour icon
+    ///   (`wayland`, an application's pixmap) in its own colours (K953).
     /// * Active and inactive alike (K952).
+    /// * **A press** on the icon opens the window manager's window menu at
+    ///   its release, nothing at the press, its top left corner at the box's
+    ///   left edge and its last row; hovering it shows the tooltip "Window
+    ///   menu" (K969). The menu is the window manager's own.
     ///
-    /// Not measured: right to left, a taller title bar (whether 6 is the
-    /// margin or centring: at 36 the two agree), the press, and the colour
-    /// of a monochrome icon in a dark scheme (K953: KWin draws it dark; its
-    /// colour source is not settled, so no colour is stated).
+    /// Not measured: a taller title bar (whether 6 is the margin or
+    /// centring: at 36 the two agree); what in KWin's locale turns the
+    /// direction; a left-aligned caption from right to left.
     KWinDecoration,
 }
 
@@ -265,9 +293,9 @@ type CaptionIconRules = RuleSet<IconStyle, IconProp, Option<CaptionButtonKind>>;
 pub struct WindowChrome {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The title bar's buttons at its two ends; `None` where no source
-    /// states the platform's buttons (an empty layout is a stated "no
-    /// buttons").
+    /// The title bar's buttons and the window's icon at its two ends;
+    /// `None` where no source states the platform's buttons (an empty
+    /// layout is a stated "no buttons").
     pub caption_layout: Option<CaptionLayout>,
     /// What the frame does where the window is tiled at any edge; `None`
     /// where no source states it, and then, as with both fields `false`,
@@ -792,6 +820,26 @@ mod tests {
         assert_eq!(placement.foot_row(None, Some(42.0)), Some(41.0));
         assert_eq!(placement.foot_row(Some(30.0), Some(42.0)), Some(71.0));
         assert_eq!(placement.foot_row(None, None), None);
+    }
+
+    /// A bar 0 high or less, or of no number, is no bar.
+    #[test]
+    fn a_bar_of_no_height_is_no_bar_for_the_foot_row() {
+        let placement = ToolsAreaPlacement::QtMainWindow;
+        for none in [0.0, -1.0, f32::NAN] {
+            assert_eq!(
+                placement.foot_row(Some(30.0), Some(none)),
+                Some(30.0),
+                "{none}"
+            );
+            assert_eq!(
+                placement.foot_row(Some(none), Some(42.0)),
+                Some(41.0),
+                "{none}"
+            );
+            assert_eq!(placement.foot_row(Some(none), Some(none)), None, "{none}");
+            assert_eq!(placement.foot_row(Some(none), None), None, "{none}");
+        }
     }
 
     #[test]
